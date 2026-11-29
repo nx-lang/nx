@@ -1171,7 +1171,8 @@ export const styles = `
   font-size: 9px;
   font-weight: 600;
   line-height: 1.3;
-  vertical-align: 0.1em;
+  /* Its 9px box centred on the swatch and the hex beside it, which 0.1em left about 1px low. */
+  vertical-align: 0.25em;
   opacity: 0.8;
 }
 .popover .named-rule { height: 1px; margin: 3px 8px; background: var(--nx-viewer-rule, light-dark(#0000001f, #ffffff1f)); }
