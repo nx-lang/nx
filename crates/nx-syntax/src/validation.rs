@@ -2007,6 +2007,12 @@ fn starts_pattern_term(text: &str) -> bool {
 }
 
 /// Reports an error or missing node as a syntax error, with a message from its context.
+const UNBRACED_LET_VALUE_MESSAGE: &str = "Qualified name in unbraced let value";
+
+fn is_qualified_name_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+}
+
 fn push_syntax_error(
     node: tree_sitter::Node,
     source: &str,
@@ -2020,7 +2026,14 @@ fn push_syntax_error(
 
     // Generate context-aware error message
     let (message, suggestion) = analyze_error_context(&node, error_text, source);
-    let (start, end) = refine_error_range(raw_start, raw_end, error_text, &message);
+    let (mut start, end) = refine_error_range(raw_start, raw_end, error_text, &message);
+    // The error node can start after the value's leading name; the label covers the whole value.
+    if message == UNBRACED_LET_VALUE_MESSAGE && error_text.starts_with('.') {
+        let bytes = source.as_bytes();
+        while start > 0 && is_qualified_name_byte(bytes[start as usize - 1]) {
+            start -= 1;
+        }
+    }
     let range = TextRange::new(start.into(), end.into());
 
     let mut diagnostic_builder = Diagnostic::error("syntax-error")
@@ -2255,10 +2268,13 @@ fn analyze_error_context(
     // An unbraced `let` value is a literal too, so `let c: Color = env.color.accent` fails the same
     // way, often on an environment read copied from inside braces.
     if let Some(qualified) = unbraced_qualified_let_value(node, error_text, source) {
+        let member = qualified.rsplit('.').next().unwrap_or(qualified);
         return (
-            "Qualified name in unbraced let value".to_string(),
+            UNBRACED_LET_VALUE_MESSAGE.to_string(),
             Some(format!(
-                "An unbraced let value must be a literal; wrap the expression: `{{ {qualified} }}`."
+                "An unbraced let value must be a literal. If `{qualified}` names a union case, \
+                 write `{member}` and it resolves against the declared type; otherwise wrap the \
+                 expression: `{{ {qualified} }}`."
             )),
         );
     }
@@ -2443,12 +2459,35 @@ mod tests {
             let error = result
                 .errors
                 .iter()
-                .find(|error| error.message() == "Qualified name in unbraced let value")
+                .find(|error| error.message() == UNBRACED_LET_VALUE_MESSAGE)
                 .unwrap_or_else(|| panic!("source `{source}` produced {:?}", result.errors));
             assert!(
                 error.note().is_some_and(|note| note.contains("{ ")),
                 "the note shows the braced form: {:?}",
                 error.note()
+            );
+            let value_start = source.find(" = ").expect("a let") + 3;
+            assert_eq!(
+                usize::from(error.labels()[0].range.start()),
+                value_start,
+                "the label starts at the value in `{source}`"
+            );
+        }
+
+        // Not a let value, or not a dotted name: the hint stays out of it.
+        for source in [
+            "let c = { env.color.accent\n",
+            "type T = { a: int\n",
+            "let c = 1 +\n",
+        ] {
+            let result = parse_str(source, "t.nx");
+            assert!(
+                !result
+                    .errors
+                    .iter()
+                    .any(|error| error.message() == UNBRACED_LET_VALUE_MESSAGE),
+                "source `{source}` produced {:?}",
+                result.errors
             );
         }
     }
@@ -3134,9 +3173,6 @@ mod tests {
     }
 }
 
-/// Finds an unbraced property value that is a dotted name, as in `fit=Fit.cover`.
-///
-/// Returns the property name and the qualified value it was given.
 /// The dotted name an error node holds when it is the whole unbraced value of a `let`.
 ///
 /// <para>The `let` itself parsed up to its `=`, so the error node is the value, or its tail after
@@ -3146,7 +3182,7 @@ fn unbraced_qualified_let_value<'s>(
     error_text: &str,
     source: &'s str,
 ) -> Option<&'s str> {
-    let is_name_byte = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
+    let is_name_byte = is_qualified_name_byte;
     // The parser takes a leading bare name as the value, a union case, so the error node can
     // start at the first `.`: the name before it belongs to the value too.
     let mut start = node.start_byte();
@@ -3176,6 +3212,9 @@ fn unbraced_qualified_let_value<'s>(
     (head.starts_with("let ") && head.ends_with('=')).then_some(value)
 }
 
+/// Finds an unbraced property value that is a dotted name, as in `fit=Fit.cover`.
+///
+/// Returns the property name and the qualified value it was given.
 fn unbraced_qualified_property(text: &str) -> Option<(&str, &str)> {
     let bytes = text.as_bytes();
     let is_name_byte = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';

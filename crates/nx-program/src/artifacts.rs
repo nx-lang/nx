@@ -2053,12 +2053,22 @@ fn prepare_library_source_file(
         ));
     };
     let mut prepared_module = PreparedModule::new(&source_file.file_name, preserved_module);
-    apply_build_context_imports(
+    let resolved_imports = apply_build_context_imports(
         &mut prepared_module,
         &source_file.path,
         dependency_context,
         &source_file.source,
     );
+    // What this module reads, so a sibling whose contract names one of these libraries' types
+    // can resolve it (see `share_graph_namespaces`). Selection problems are a program's to
+    // report; the import diagnostics above already cover the library's own.
+    let libraries = selected_program_libraries(
+        &resolved_imports,
+        &source_file.file_name,
+        source_file.source.as_ref(),
+        dependency_context,
+    )
+    .libraries;
     apply_current_library_items(
         &mut prepared_module,
         library_root,
@@ -2070,7 +2080,7 @@ fn prepare_library_source_file(
         identity: source_file.file_name.clone(),
         module: Box::new(prepared_module),
         diagnostics,
-        libraries: Vec::new(),
+        libraries,
         selection_diagnostics: Vec::new(),
     }
 }
@@ -2526,17 +2536,18 @@ fn share_graph_namespaces(
         else {
             continue;
         };
+        // A peer's contract can name a type from a library this module does not import: `fill:
+        // colors.Color` in a catalog the consumer imports without `@nx/color`. The peer's
+        // namespace reaches that library's declaration, so its module must be readable here,
+        // or the reference reaches nothing and the property accepts any value. Added first, so
+        // a workspace module wins any identity it shares with one, as its peer module does.
+        for library in &libraries {
+            add_library_peer_modules(module, library);
+        }
         for (peer_identity, namespace) in &namespaces {
             if peer_identity != identity {
                 module.add_peer_namespace(peer_identity.clone(), namespace.clone());
             }
-        }
-        // A peer's contract can name a type from a library this module does not import: `fill:
-        // colors.Color` in a catalog the consumer imports without `@nx/color`. The peer's
-        // namespace reaches that library's declaration, so its module must be readable here,
-        // or the reference reaches nothing and the property accepts any value.
-        for library in &libraries {
-            add_library_peer_modules(module, library);
         }
     }
     namespaces
@@ -4989,6 +5000,45 @@ mod tests {
             normalize_workspace_import_identity(&identity, "../question-flow"),
             Ok("Users/runneradmin/AppData/Local/Temp/nx-prepared/question-flow".to_string())
         );
+    }
+
+    /// Review RF1 on PR #84: inside a library, a sibling's contract typed by a library type the
+    /// using module does not import is checked too, as it is between workspace modules.
+    #[test]
+    fn a_library_sibling_property_typed_by_a_standard_library_type_is_checked() {
+        let temp = TempDir::new().expect("temp dir");
+        let ui_dir = temp.path().join("ui");
+        fs::create_dir_all(&ui_dir).expect("ui dir");
+        fs::write(
+            ui_dir.join("box.nx"),
+            "import \"@nx/color\" as colors\nexport external component <Box fill?: colors.Color />\n",
+        )
+        .expect("box");
+        fs::write(
+            ui_dir.join("card.nx"),
+            "export let <Card /> = <Box fill=\"#FFFFFF\" />\n",
+        )
+        .expect("card");
+        // Its own hex literal would make it read `@nx/color`, so the accepted form is apart.
+        fs::write(
+            ui_dir.join("swatch.nx"),
+            "export let <Swatch /> = <Box fill=#FFFFFF />\n",
+        )
+        .expect("swatch");
+
+        let artifact =
+            build_library_artifact_from_directory(&ui_dir).expect("Expected library artifact");
+        let mismatches = artifact
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic
+                    .message()
+                    .contains("Property 'fill' on 'Box' expects")
+                    && diagnostic.message().contains("found string")
+            })
+            .count();
+        assert_eq!(mismatches, 1, "{:?}", artifact.diagnostics);
     }
 
     /// Review RF3: a library module a program reaches can't be an entry module, so its top-level

@@ -221,3 +221,15 @@ clients that build colors by hand write the union case, as
 need the runtime feature `standard-color-v2`. Replace `color="#2563eb"` with `color=#2563eb`, use
 constructors for computed channels, and call `toCss` for string host APIs. Color-only applications
 never need to import graphics.
+
+A host that draws in sRGB itself reads a color's screen channels the way graphics does: in
+TypeScript with `colorToSrgb(value)` from `@nx-lang/ir-runtime`, in Rust with
+`nx_value::color::srgb_channels`. Both take any `Color` case, gamut-map it into sRGB, and return
+`[red, green, blue, alpha]` in `[0, 1]`, each rounded to float32. A channel a host writes by hand
+must already be a float32 value, or the color is refused as invalid.
+
+```ts
+import { colorToSrgb } from "@nx-lang/ir-runtime";
+
+const [r, g, b, a] = colorToSrgb(props.fill); // e.g. a Color.oklch value from env.color.accent
+```
