@@ -546,6 +546,7 @@ The Rust runtime names the same argument for the same call.
 | `NxRuntimeOrigins`, `NxOriginEntry` | The type of the `origins` object among the options, and of each of its `entries`: a record's JSON pointer within the call's value, and the module identity and byte span of the element that constructed it. |
 | `applyUpdate`, `mergeUpdates`, `diffRecords`, `changedFields` | Record update arithmetic over host-held values. |
 | `float32Text` | The canonical text of a `float32` carried as a `number`: the shortest digits that round-trip as a `float32`, which is what a `text` node naming `float32` prints. |
+| `colorToSrgb` | The `[red, green, blue, alpha]` channels, each in `[0, 1]`, that an sRGB screen shows for an `@nx/color` `Color` value: a color outside sRGB is gamut-mapped as NX graphics maps it, and every channel is rounded to `float32`. It matches the Rust runtime's `nx_value::color::srgb_channels`, so a host draws a color the same way under either runtime. Throws an `Error` with `code` `color-invalid-channel` for a value that is not a `Color`. |
 | `NX_IR_SCHEMA_VERSION`, `NX_IR_RUNTIME_ABI` | The schema and ABI this runtime accepts. |
 | `NX_IR_REQUIRED_FEATURE_*` | The required features this runtime knows, including `ranges-v1` for iteration over a range. An image listing a feature this runtime does not know is refused by name. |
 | `NX_PRELUDE_MODULE_IDENTITY`, `NX_DEFAULT_MAX_CALL_DEPTH`, `NX_DEFAULT_MAX_RANGE_LENGTH` | The prelude's reserved identity, and the defaults of the call-depth and range-length limits. |

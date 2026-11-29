@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { nxStandardColor, nxStandardColorNames } from "../dist/src/color.js";
+import { colorToSrgb } from "../dist/src/index.js";
 const corpus = JSON.parse(readFileSync(new URL("../../../crates/nx-value/src/color-cases.json", import.meta.url), "utf8"));
 const call = (name, args) => nxStandardColor(nxStandardColorNames.indexOf(name), args);
 const channels = {
@@ -35,4 +36,13 @@ for (const channels of [[0.123456789, 0.4, 0.8, 0.5], [1, 0, 0, 0], [1e-30, 0.99
   const value = call("srgb", channels);
   assert.deepEqual(call("parse", [call("toCss", [value])]), value, "CSS preserves exact float32 components");
 }
+// A host's sRGB view of a color is the color's own channels in sRGB and its gamut-mapped ones in
+// any other space, rounded to float32.
+assert.deepEqual(colorToSrgb(call("srgb", [0.1, 0.2, 0.3, 0.5])), [0.1, 0.2, 0.3, 0.5].map(Math.fround));
+for (const color of [call("displayP3", [1, 0, 0, 1]), call("oklch", [0.7, 0.4, 150, 0.25]), call("oklab", [0.5, 0.1, -0.1, 1])]) {
+  const mapped = call("toGamut", [color, "srgb"]);
+  assert.deepEqual(colorToSrgb(color), channels.srgb.map(key => mapped[key]), `colorToSrgb(${color.$type})`);
+}
+assert.deepEqual(colorToSrgb({ $type: "@nx/color/color.nx::Color.srgb", r: 1, g: 0, b: 0, alpha: 1 }), [1, 0, 0, 1]);
+assert.throws(() => colorToSrgb("#FFFFFF"), error => error.code === "color-invalid-channel");
 console.log(`${corpus.cases.length} standard color reference cases passed in TypeScript.`);

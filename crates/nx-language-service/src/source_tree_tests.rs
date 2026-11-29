@@ -2812,3 +2812,17 @@ fn every_graphics_property_has_a_label() {
         }
     }
 }
+
+/// A hex color literal is the sRGB case of `Color`, not one of the `float32` channels it lowers to.
+///
+/// Found from the DrawnUI fiddle, where the literal's node came back typed `float32`.
+#[test]
+fn a_color_literal_is_typed_as_a_color() {
+    let tree = tree_for(
+        r#"import "@nx/color" as colors
+let accent: colors.Color = #2E7D32
+"#,
+    );
+    let literal = valued(&tree, SourceRole::Literal, "#2E7D32");
+    assert_eq!(literal.ty.as_deref(), Some("Color.srgb"));
+}

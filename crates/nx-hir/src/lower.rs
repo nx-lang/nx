@@ -1609,10 +1609,13 @@ impl LoweringContext {
                     } else {
                         255
                     };
+                    // A channel is not written on its own, so it takes no span of the literal's:
+                    // sharing it would make the channel, typed `float32`, the expression that
+                    // editors and the source tree find at the literal.
                     let value = self.literal_expr(
                         Literal::Float32(OrderedFloat((byte as f64 / 255.0) as f32 as f64)),
                         TypeTag::Float32,
-                        node.span(),
+                        TextSpan::empty(node.span().start()),
                     );
                     properties.push(Property {
                         key: Name::new(name),
