@@ -1161,7 +1161,10 @@ export const styles = `
   box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.25), rgb(255 255 255 / 0.4));
   vertical-align: -0.05em;
 }
-/* A color outside sRGB: its gamut before its nearest sRGB hex, so the column stays one format. */
+/* A color outside sRGB: its gamut before its nearest sRGB hex, so the column stays one format. The
+   tag, the swatch and the hex are centered on each other, since the tag's small sans text would sit
+   low on the row's monospace baseline, by an amount that depends on the fonts. */
+.popover .named-preview:has(.gamut-tag) { display: inline-flex; align-items: center; }
 .popover .named-preview .gamut-tag {
   margin-right: 0.4em;
   padding: 0 0.3em;
@@ -1171,7 +1174,6 @@ export const styles = `
   font-size: 9px;
   font-weight: 600;
   line-height: 1.3;
-  vertical-align: 0.1em;
   opacity: 0.8;
 }
 .popover .named-rule { height: 1px; margin: 3px 8px; background: var(--nx-viewer-rule, light-dark(#0000001f, #ffffff1f)); }
