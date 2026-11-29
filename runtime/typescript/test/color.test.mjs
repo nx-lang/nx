@@ -45,4 +45,9 @@ for (const color of [call("displayP3", [1, 0, 0, 1]), call("oklch", [0.7, 0.4, 1
 }
 assert.deepEqual(colorToSrgb({ $type: "@nx/color/color.nx::Color.srgb", r: 1, g: 0, b: 0, alpha: 1 }), [1, 0, 0, 1]);
 assert.throws(() => colorToSrgb("#FFFFFF"), error => error.code === "color-invalid-channel");
+// The same screen channels as the Rust runtime's `srgb_channels`, bit for bit.
+const srgbCases = JSON.parse(readFileSync(new URL("../../../crates/nx-value/src/srgb-channel-cases.json", import.meta.url), "utf8"));
+for (const { color, expected } of srgbCases.cases) {
+  assert.deepEqual(colorToSrgb(call("parse", [color])), expected, `colorToSrgb(${color})`);
+}
 console.log(`${corpus.cases.length} standard color reference cases passed in TypeScript.`);

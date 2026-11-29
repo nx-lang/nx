@@ -1,0 +1,86 @@
+{
+  "description": "Screen channels a host draws for a Color: Rust nx_value::color::srgb_channels and TypeScript colorToSrgb must return these exactly. Regenerate with: cargo test -p nx-value print_srgb_channel_cases -- --ignored --nocapture",
+  "cases": [
+    {
+      "color": "#336699cc",
+      "expected": [
+        0.20000000298023224,
+        0.4000000059604645,
+        0.6000000238418579,
+        0.800000011920929
+      ]
+    },
+    {
+      "color": "#ff000000",
+      "expected": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "color": "color(display-p3 1 0 0)",
+      "expected": [
+        1.0,
+        0.0445694699883461,
+        0.045931264758110046,
+        1.0
+      ]
+    },
+    {
+      "color": "color(display-p3 0.2 0.6 0.3)",
+      "expected": [
+        0.0,
+        0.6101743578910828,
+        0.2594389021396637,
+        1.0
+      ]
+    },
+    {
+      "color": "oklch(0.7 0.4 150 / 0.25)",
+      "expected": [
+        0.0,
+        0.7606784701347351,
+        0.28081846237182617,
+        0.25
+      ]
+    },
+    {
+      "color": "oklch(0.5 0.25 30)",
+      "expected": [
+        0.7659206986427307,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "color": "oklab(0.5 0.1 -0.1)",
+      "expected": [
+        0.505007803440094,
+        0.27247515320777893,
+        0.6021294593811035,
+        1.0
+      ]
+    },
+    {
+      "color": "oklch(0 0.2 30)",
+      "expected": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "color": "oklch(1 0.1 30)",
+      "expected": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    }
+  ]
+}

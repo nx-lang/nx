@@ -73,3 +73,48 @@ fn standard_color_reference_corpus() {
         compare(&actual, expected, &format!("case {index}: {name}"));
     }
 }
+
+/// The screen channels a host draws, which both runtimes must agree on bit for bit: Rust's
+/// `srgb_channels` here and TypeScript's `colorToSrgb` in `runtime/typescript/test/color.test.mjs`.
+#[test]
+fn srgb_channel_reference_cases() {
+    let corpus: serde_json::Value =
+        serde_json::from_str(include_str!("srgb-channel-cases.json")).unwrap();
+    for case in corpus["cases"].as_array().unwrap() {
+        let text = case["color"].as_str().unwrap();
+        let channels = color::srgb_channels(&color::parse(text).unwrap()).unwrap();
+        let expected = case["expected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_f64().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            channels.map(f64::to_bits).to_vec(),
+            expected.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+            "{text}: {channels:?} vs {expected:?}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "prints the expected channels for srgb-channel-cases.json"]
+fn print_srgb_channel_cases() {
+    for text in [
+        "#336699cc",
+        "#ff000000",
+        "color(display-p3 1 0 0)",
+        "color(display-p3 0.2 0.6 0.3)",
+        "oklch(0.7 0.4 150 / 0.25)",
+        "oklch(0.5 0.25 30)",
+        "oklab(0.5 0.1 -0.1)",
+        "oklch(0 0.2 30)",
+        "oklch(1 0.1 30)",
+    ] {
+        let channels = color::srgb_channels(&color::parse(text).unwrap()).unwrap();
+        println!(
+            "{}",
+            serde_json::json!({ "color": text, "expected": channels.to_vec() })
+        );
+    }
+}

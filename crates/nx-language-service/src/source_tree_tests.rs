@@ -2826,3 +2826,21 @@ let accent: colors.Color = #2E7D32
     let literal = valued(&tree, SourceRole::Literal, "#2E7D32");
     assert_eq!(literal.ty.as_deref(), Some("Color.srgb"));
 }
+
+/// Hover inside a hex color literal describes the color, not a `float32` channel, as the source
+/// tree does.
+#[test]
+fn hover_in_a_color_literal_is_not_a_channel() {
+    let source = "import \"@nx/color\" as colors\nlet accent: colors.Color = #2E7D32\n";
+    let snapshot = snapshot_for(source);
+    let character = source.lines().nth(1).unwrap().find("#2E").unwrap() as u32 + 3;
+    let hover = snapshot
+        .hover(&DocumentUri::from(URI), TextPosition::new(1, character))
+        .expect("hover")
+        .expect("hover at the literal");
+    assert!(
+        hover.contents.contains("Color.srgb") && !hover.contents.contains("float32"),
+        "hover describes {}",
+        hover.contents
+    );
+}
