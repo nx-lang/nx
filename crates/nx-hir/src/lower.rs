@@ -2475,10 +2475,16 @@ impl LoweringContext {
                 .set_annotation_span(node.span(), type_node.span());
             self.lower_type(type_node)
         });
-        let value = node
-            .child_by_field("value")
-            .map(|value_node| self.lower_expr(value_node))
-            .unwrap_or_else(|| self.error_expr(node.span()));
+        let value = match node.child_by_field("value") {
+            // `let c: Color = env.color.accent` parses `env` as the value and leaves `.color.accent`
+            // as a syntax error, which already says to brace the value. The partial value is not
+            // checked, so it adds no second error that contradicts that hint.
+            Some(value_node) if Self::value_tail_is_syntax_error(node) => {
+                self.error_expr(value_node.span())
+            }
+            Some(value_node) => self.lower_expr(value_node),
+            None => self.error_expr(node.span()),
+        };
         let visibility = Self::lower_visibility(node);
 
         let value_ty = ty
@@ -2495,6 +2501,16 @@ impl LoweringContext {
             doc: self.doc_for(node),
             span: node.span(),
         }
+    }
+
+    /// Whether a syntax error starts right where a `let` ends with a `.`, so the value it holds is
+    /// only the first part of a dotted name.
+    fn value_tail_is_syntax_error(node: SyntaxNode) -> bool {
+        node.next_sibling().is_some_and(|next| {
+            next.is_error()
+                && next.span().start() == node.span().end()
+                && next.text().starts_with('.')
+        })
     }
 
     /// Lowers an `environment name: Type = default` declaration to the value item it is kept as,

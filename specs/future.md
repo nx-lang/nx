@@ -982,14 +982,6 @@ node the parser left. These spellings still get the generic "Syntax error":
 A more robust hint would come from the grammar: a recovery rule for a dotted name in a `let`
 value, rather than text matching on the error node.
 
-### A second error after the hint for an unannotated `let`
-
-For `let c = env.color.accent`, which has no declared type, the parser takes `env` as the value,
-a bare union-case name, and leaves `.color.accent` as the error. The hint says to brace the value,
-and type checking then also reports "'env' is a bare name, which resolves only against a declared
-type; annotate 'c'". That advice conflicts with the hint. Lowering could drop the recovered value,
-or mark it as recovered, when the syntax error covers its tail.
-
 ### A library build drops library-selection diagnostics
 
 `prepare_library_source_file` (`crates/nx-program/src/artifacts.rs`) now asks
