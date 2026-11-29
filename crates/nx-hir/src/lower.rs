@@ -2503,14 +2503,24 @@ impl LoweringContext {
         }
     }
 
-    /// Whether a syntax error starts right where a `let` ends with a `.`, so the value it holds is
-    /// only the first part of a dotted name.
+    /// Whether a syntax error starting with a `.` follows a `let` or `environment` declaration on
+    /// its own line, with at most spaces or tabs between, so the value it holds is only the first
+    /// part of a dotted name.
     fn value_tail_is_syntax_error(node: SyntaxNode) -> bool {
-        node.next_sibling().is_some_and(|next| {
-            next.is_error()
-                && next.span().start() == node.span().end()
-                && next.text().starts_with('.')
-        })
+        let Some(next) = node.next_sibling() else {
+            return false;
+        };
+        let Some(parent) = node.parent() else {
+            return false;
+        };
+        let base = parent.start_byte();
+        let gap = node.end_byte() - base..next.start_byte() - base;
+        next.is_error()
+            && next.text().trim_start_matches([' ', '\t']).starts_with('.')
+            && parent
+                .text()
+                .get(gap)
+                .is_some_and(|between| between.chars().all(|c| c == ' ' || c == '\t'))
     }
 
     /// Lowers an `environment name: Type = default` declaration to the value item it is kept as,
@@ -2546,6 +2556,10 @@ impl LoweringContext {
             }
         };
         let value = match node.child_by_field("value") {
+            // As at a `let`: `env.color.accent` unbraced leaves `.color.accent` as a syntax error.
+            Some(value_node) if Self::value_tail_is_syntax_error(node) => {
+                self.error_expr(value_node.span())
+            }
             Some(value_node) => self.lower_expr(value_node),
             None => {
                 self.add_diagnostic(

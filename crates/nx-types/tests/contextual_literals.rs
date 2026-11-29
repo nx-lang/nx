@@ -366,3 +366,15 @@ fn an_unbraced_dotted_let_value_reports_only_the_brace_hint() {
         );
     }
 }
+
+/// The same holds for an environment value's default.
+#[test]
+fn an_unbraced_dotted_environment_default_adds_no_case_error() {
+    let errors = errors(&format!("{FIT}environment fit: Fit = env.color.accent\n"));
+    assert!(
+        !errors
+            .iter()
+            .any(|message| message.contains("is not a case")),
+        "expected only the syntax error, got: {errors:?}"
+    );
+}

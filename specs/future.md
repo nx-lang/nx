@@ -977,10 +977,23 @@ node the parser left. These spellings still get the generic "Syntax error":
 
 - a value on the line after the `=` (`let c =` followed by `env.color.accent` on the next line);
 - a trailing `;` (`let c = palette.blue600;`);
-- `export` or `private` followed by more than one space.
+- `export` or `private` followed by more than one space;
+- a space before the dot (`let c = env .color.accent`);
+- an `environment` default (`environment fit: Fit = env.color.accent`).
+
+In each of these, lowering still drops the partial value, so the syntax error is the only error.
 
 A more robust hint would come from the grammar: a recovery rule for a dotted name in a `let`
 value, rather than text matching on the error node.
+
+### The swatch's color input stays when its picker is dismissed
+
+Clicking a color swatch in Visual adds a hidden `<input type="color">` over it and opens the
+browser's picker (`#pickSwatch` in `packages/viewer/src/index.ts`). It is removed on `change`, but
+a picker dismissed with no change fires none, so the input stays in the frame until the next pick,
+and a screen reader still finds it as "…: pick a color". Browsers give no reliable "closed without
+a change" event; removing it on `blur`, on re-render and in `finishEditing`, with `aria-hidden`,
+would cover it (review R3-2, `/mnt/project-files/reviews/pr-84-review-3.md`).
 
 ### A library build drops library-selection diagnostics
 
