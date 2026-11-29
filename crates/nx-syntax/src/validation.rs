@@ -2026,12 +2026,18 @@ fn push_syntax_error(
 
     // Generate context-aware error message
     let (message, suggestion) = analyze_error_context(&node, error_text, source);
-    let (mut start, mut end) = refine_error_range(raw_start, raw_end, error_text, &message);
-    // The label covers the value alone: the error node can start after its leading name and run
-    // on over the declarations after it.
+    let (mut start, end) = refine_error_range(raw_start, raw_end, error_text, &message);
+    // The label starts at the value: the error node can start after its leading name. It keeps
+    // the node's end, since the node can run on over declarations the parser could not read.
+    let mut suggestion = suggestion;
     if message == UNBRACED_LET_VALUE_MESSAGE {
         if let Some(value) = unbraced_qualified_let_value(&node, error_text, source) {
-            (start, end) = (value.start as u32, value.end as u32);
+            start = value.start as u32;
+            if value.end < end as usize && !source[value.end..end as usize].trim().is_empty() {
+                suggestion = suggestion.map(|note| {
+                    format!("{note} The lines after it are not read until the value is fixed.")
+                });
+            }
         }
     }
     let range = TextRange::new(start.into(), end.into());
@@ -2271,7 +2277,8 @@ fn analyze_error_context(
         let qualified = value.text;
         let member = qualified.rsplit('.').next().unwrap_or(qualified);
         // A bare case resolves only against a declared type, so it is offered only with one.
-        let note = if value.annotated {
+        // An `env.` read is never a case, so the bare form would only mislead there.
+        let note = if value.annotated && !qualified.starts_with("env.") {
             format!(
                 "An unbraced let value must be a literal. If `{qualified}` names a union case, \
                  write `{member}` and it resolves against the declared type; otherwise wrap the \
@@ -2473,18 +2480,31 @@ mod tests {
                 error.note()
             );
             let value_start = source.find(" = ").expect("a let") + 3;
-            let value_end = source.find('\n').expect("a line");
             let range = error.labels()[0].range;
             assert_eq!(
-                (usize::from(range.start()), usize::from(range.end())),
-                (value_start, value_end),
-                "the label covers the value in `{source}`"
+                usize::from(range.start()),
+                value_start,
+                "the label starts at the value in `{source}`"
             );
-            // A bare case is offered only where a declared type would resolve it.
+            // Declarations the parser could not read stay under the label, and the note says so.
+            let first_line_end = source.find('\n').expect("a line");
+            let runs_on = !source[first_line_end..].trim().is_empty();
+            assert!(usize::from(range.end()) >= first_line_end);
+            assert_eq!(
+                error
+                    .note()
+                    .is_some_and(|note| note.contains("lines after it")),
+                usize::from(range.end()) > first_line_end && runs_on,
+                "note for `{source}`: {:?}",
+                error.note()
+            );
+            // A bare case is offered only where a declared type would resolve it, and never for an
+            // `env.` read.
             let annotated = source
                 .split(" = ")
                 .next()
-                .is_some_and(|head| head.contains(':'));
+                .is_some_and(|head| head.contains(':'))
+                && !source.contains("= env.");
             assert_eq!(
                 error.note().is_some_and(|note| note.contains("union case")),
                 annotated,
