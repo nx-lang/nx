@@ -1664,10 +1664,20 @@ describe("colors in an inspector", () => {
   it("opens the color picker from the swatch, live as it moves, committing once", async () => {
     const { element, key, value } = await fill();
     const { edits, lives } = events(element);
-    value().querySelector<HTMLElement>(":scope > .swatch")!.click();
+    const swatch = value().querySelector<HTMLElement>(":scope > .swatch")!;
+    const rect = (left: number, top: number, width: number, height: number) => () =>
+      ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+    // Where the swatch is, so the picker opens there (over it, not under it as a 1px box).
+    swatch.getBoundingClientRect = rect(140, 90, 12, 12);
+    root(element).querySelector<HTMLElement>(".frame")!.getBoundingClientRect = rect(100, 50, 600, 400);
+    swatch.click();
     assert.equal(popover(element).hidden || !popover(element).isConnected || popover(element).querySelector(".popover-hex") === null, true, "no popover");
     const picker = root(element).querySelector<HTMLInputElement>(".swatch-picker")!;
     assert.equal(picker.value, "#336699");
+    assert.deepEqual(
+      [picker.style.left, picker.style.top, picker.style.width, picker.style.height],
+      ["40px", "40px", "12px", "12px"],
+    );
     for (const next of ["#112233", "#445566"]) {
       picker.value = next;
       picker.dispatchEvent(new window.Event("input", { bubbles: true }));

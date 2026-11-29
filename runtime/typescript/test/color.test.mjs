@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { nxStandardColor, nxStandardColorNames } from "../dist/src/color.js";
+import { colorToSrgb } from "../dist/src/index.js";
 const corpus = JSON.parse(readFileSync(new URL("../../../crates/nx-value/src/color-cases.json", import.meta.url), "utf8"));
 const call = (name, args) => nxStandardColor(nxStandardColorNames.indexOf(name), args);
 const channels = {
@@ -34,5 +35,14 @@ for (const [index, entry] of corpus.cases.entries()) {
 for (const channels of [[0.123456789, 0.4, 0.8, 0.5], [1, 0, 0, 0], [1e-30, 0.99, 0, 1]]) {
   const value = call("srgb", channels);
   assert.deepEqual(call("parse", [call("toCss", [value])]), value, "CSS preserves exact float32 components");
+}
+// A host's sRGB view of a color: a qualified case name reads, and anything but a valid Color throws.
+assert.deepEqual(colorToSrgb({ $type: "@nx/color/color.nx::Color.srgb", r: 1, g: 0, b: 0, alpha: 1 }), [1, 0, 0, 1]);
+assert.throws(() => colorToSrgb("#FFFFFF"), error => error.code === "color-invalid-channel");
+assert.throws(() => colorToSrgb({ $type: "Color.srgb", r: 0.1, g: 0, b: 0, alpha: 1 }), error => error.code === "color-invalid-channel", "a channel that is not a float32 value");
+// The same screen channels as the Rust runtime's `srgb_channels`, bit for bit.
+const srgbCases = JSON.parse(readFileSync(new URL("../../../crates/nx-value/src/srgb-channel-cases.json", import.meta.url), "utf8"));
+for (const { color, expected } of srgbCases.cases) {
+  assert.deepEqual(colorToSrgb(call("parse", [color])), expected, `colorToSrgb(${color})`);
 }
 console.log(`${corpus.cases.length} standard color reference cases passed in TypeScript.`);

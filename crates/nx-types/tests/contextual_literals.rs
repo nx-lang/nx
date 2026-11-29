@@ -344,3 +344,37 @@ fn an_integer_literal_binds_at_a_float32_property_as_the_literal_a_real_one_is_t
     );
     assert_eq!(converted[0].1, "float32");
 }
+
+/// `let c: Fit = env.color.accent` reports only the syntax error that says to brace the value, not
+/// also that `env` is not a case of the declared union, nor (unannotated) that `env` needs a type.
+#[test]
+fn an_unbraced_dotted_let_value_reports_only_the_brace_hint() {
+    for source in [
+        format!("{FIT}let c: Fit = env.color.accent\n"),
+        "let c = env.color.accent\n".to_string(),
+        format!("{FIT}let c: Fit = theme.fit\n"),
+    ] {
+        let errors = errors(&source);
+        assert_eq!(
+            errors.len(),
+            1,
+            "expected only the brace hint for {source:?}, got: {errors:?}"
+        );
+        assert!(
+            errors[0].contains("Qualified name in unbraced let value"),
+            "expected the brace hint for {source:?}, got: {errors:?}"
+        );
+    }
+}
+
+/// The same holds for an environment value's default.
+#[test]
+fn an_unbraced_dotted_environment_default_adds_no_case_error() {
+    let errors = errors(&format!("{FIT}environment fit: Fit = env.color.accent\n"));
+    assert!(
+        !errors
+            .iter()
+            .any(|message| message.contains("is not a case")),
+        "expected only the syntax error, got: {errors:?}"
+    );
+}

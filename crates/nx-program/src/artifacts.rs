@@ -2053,12 +2053,22 @@ fn prepare_library_source_file(
         ));
     };
     let mut prepared_module = PreparedModule::new(&source_file.file_name, preserved_module);
-    apply_build_context_imports(
+    let resolved_imports = apply_build_context_imports(
         &mut prepared_module,
         &source_file.path,
         dependency_context,
         &source_file.source,
     );
+    // What this module reads, so a sibling whose contract names one of these libraries' types
+    // can resolve it (see `share_graph_namespaces`). Selection problems are a program's to
+    // report; the import diagnostics above already cover the library's own.
+    let libraries = selected_program_libraries(
+        &resolved_imports,
+        &source_file.file_name,
+        source_file.source.as_ref(),
+        dependency_context,
+    )
+    .libraries;
     apply_current_library_items(
         &mut prepared_module,
         library_root,
@@ -2070,7 +2080,7 @@ fn prepare_library_source_file(
         identity: source_file.file_name.clone(),
         module: Box::new(prepared_module),
         diagnostics,
-        libraries: Vec::new(),
+        libraries,
         selection_diagnostics: Vec::new(),
     }
 }
@@ -2518,6 +2528,7 @@ fn share_graph_namespaces(
     prepared_files: &mut [PreparedSourceFile],
 ) -> Vec<(String, Arc<ModuleNamespace>)> {
     let namespaces = graph_namespaces(prepared_files);
+    let libraries = graph_libraries(prepared_files);
     for prepared in prepared_files.iter_mut() {
         let PreparedSourceFile::Prepared {
             identity, module, ..
@@ -2525,6 +2536,14 @@ fn share_graph_namespaces(
         else {
             continue;
         };
+        // A peer's contract can name a type from a library this module does not import: `fill:
+        // colors.Color` in a catalog the consumer imports without `@nx/color`. The peer's
+        // namespace reaches that library's declaration, so its module must be readable here,
+        // or the reference reaches nothing and the property accepts any value. Added first, so
+        // a workspace module wins any identity it shares with one, as its peer module does.
+        for library in &libraries {
+            add_library_peer_modules(module, library);
+        }
         for (peer_identity, namespace) in &namespaces {
             if peer_identity != identity {
                 module.add_peer_namespace(peer_identity.clone(), namespace.clone());
@@ -2532,6 +2551,33 @@ fn share_graph_namespaces(
         }
     }
     namespaces
+}
+
+/// Every library some module of the graph reads, once each, in the order first reached.
+fn graph_libraries(prepared_files: &[PreparedSourceFile]) -> Vec<Arc<LibraryArtifact>> {
+    let mut seen = FxHashSet::default();
+    prepared_files
+        .iter()
+        .filter_map(|prepared| match prepared {
+            PreparedSourceFile::Prepared { libraries, .. } => Some(libraries),
+            PreparedSourceFile::ParseFailed(_) => None,
+        })
+        .flatten()
+        .filter(|library| seen.insert(Arc::as_ptr(library)))
+        .cloned()
+        .collect()
+}
+
+/// Makes every module of a library readable as a peer, binding none of its names.
+fn add_library_peer_modules(module: &mut PreparedModule, library: &LibraryArtifact) {
+    for artifact in &library.modules {
+        if let Some(lowered_module) = artifact.lowered_module.as_ref() {
+            module.add_peer_module(artifact.file_name.clone(), lowered_module.clone());
+        }
+        if let Some(namespace) = library.namespaces.get(&artifact.file_name) {
+            module.add_peer_namespace(artifact.file_name.clone(), namespace.clone());
+        }
+    }
 }
 
 /// Completes every prepared module's property unions and shares the completed modules as peers.
@@ -3795,13 +3841,8 @@ fn add_imported_interface_bindings(
         if let Some(prepared) = artifact.prepared_module.as_ref() {
             module.add_peer_context(prepared);
         }
-        if let Some(lowered_module) = artifact.lowered_module.as_ref() {
-            module.add_peer_module(artifact.file_name.clone(), lowered_module.clone());
-        }
-        if let Some(namespace) = library.namespaces.get(&artifact.file_name) {
-            module.add_peer_namespace(artifact.file_name.clone(), namespace.clone());
-        }
     }
+    add_library_peer_modules(module, library);
 
     let mut candidates = FxHashMap::<PreparedNamespace, Vec<usize>>::default();
 
@@ -4959,6 +5000,45 @@ mod tests {
             normalize_workspace_import_identity(&identity, "../question-flow"),
             Ok("Users/runneradmin/AppData/Local/Temp/nx-prepared/question-flow".to_string())
         );
+    }
+
+    /// Review RF1 on PR #84: inside a library, a sibling's contract typed by a library type the
+    /// using module does not import is checked too, as it is between workspace modules.
+    #[test]
+    fn a_library_sibling_property_typed_by_a_standard_library_type_is_checked() {
+        let temp = TempDir::new().expect("temp dir");
+        let ui_dir = temp.path().join("ui");
+        fs::create_dir_all(&ui_dir).expect("ui dir");
+        fs::write(
+            ui_dir.join("box.nx"),
+            "import \"@nx/color\" as colors\nexport external component <Box fill?: colors.Color />\n",
+        )
+        .expect("box");
+        fs::write(
+            ui_dir.join("card.nx"),
+            "export let <Card /> = <Box fill=\"#FFFFFF\" />\n",
+        )
+        .expect("card");
+        // Its own hex literal would make it read `@nx/color`, so the accepted form is apart.
+        fs::write(
+            ui_dir.join("swatch.nx"),
+            "export let <Swatch /> = <Box fill=#FFFFFF />\n",
+        )
+        .expect("swatch");
+
+        let artifact =
+            build_library_artifact_from_directory(&ui_dir).expect("Expected library artifact");
+        let mismatches = artifact
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic
+                    .message()
+                    .contains("Property 'fill' on 'Box' expects")
+                    && diagnostic.message().contains("found string")
+            })
+            .count();
+        assert_eq!(mismatches, 1, "{:?}", artifact.diagnostics);
     }
 
     /// Review RF3: a library module a program reaches can't be an entry module, so its top-level
@@ -6432,6 +6512,68 @@ export let <Img fit: Fit = {Fit.fill}  state: LoadState = {LoadState.idle} /> = 
             ),
         ]);
         validate_workspace(&workspace, &ProgramBuildContext::empty())
+    }
+
+    /// The messages a two-module workspace reports, `lib.nx` declaring and `app.nx` consuming.
+    fn library_typed_messages(lib: &str, app: &str) -> Vec<String> {
+        let workspace = workspace(vec![
+            workspace_module("app.nx", app.as_bytes().to_vec()),
+            workspace_module("lib.nx", lib.as_bytes().to_vec()),
+        ]);
+        validate_workspace(&workspace, &ProgramBuildContext::empty())
+            .iter()
+            .map(|diagnostic| diagnostic.message.clone())
+            .collect()
+    }
+
+    /// A property typed by a standard library's type in another module is checked like a local one.
+    ///
+    /// <para>Found from the DrawnUI fiddle: its catalog declares `Color` as `@nx/color`'s `Color`,
+    /// and a quoted string written for such a property compiled silently and failed only at run
+    /// time. The library type reached the consumer as a name nothing stood behind.</para>
+    #[test]
+    fn a_standard_library_property_type_from_another_module_is_checked() {
+        let libs = [
+            // The library type written directly.
+            r#"import "@nx/color" as colors
+export external component <Box fill?: colors.Color />"#,
+            // Through an alias of the declaring module's own.
+            r#"import "@nx/color" as colors
+export type Color = colors.Color
+export external component <Box fill?: Color />"#,
+            // Through a library alias of another library's type.
+            r#"import "@nx/design" as design
+export external component <Box fill?: design.Color />"#,
+            // Inherited from an abstract base.
+            r#"import "@nx/color" as colors
+export abstract external component <Shape fill?: colors.Color />
+export external component <Box extends Shape />"#,
+        ];
+        for lib in libs {
+            let rejected = library_typed_messages(
+                lib,
+                r##"import "./lib.nx"
+let root() = { <Box fill="#FFFFFF" /> }"##,
+            );
+            assert!(
+                rejected.iter().any(|message| {
+                    message.contains("Property 'fill' on 'Box' expects")
+                        && message.contains("found string")
+                }),
+                "expected the string to be rejected for the Color property of\n{lib}\ngot: {rejected:?}"
+            );
+
+            let accepted = library_typed_messages(
+                lib,
+                r##"import "./lib.nx"
+let root() = { <Box fill=#FFFFFF /> }"##,
+            );
+            assert_eq!(
+                accepted,
+                Vec::<String>::new(),
+                "a color literal must still be accepted for\n{lib}"
+            );
+        }
     }
 
     fn contextual_messages(app: &str) -> Vec<String> {

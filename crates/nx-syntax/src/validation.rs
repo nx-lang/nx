@@ -2006,6 +2006,12 @@ fn starts_pattern_term(text: &str) -> bool {
         || text.strip_prefix('-').is_some_and(starts_number)
 }
 
+const UNBRACED_LET_VALUE_MESSAGE: &str = "Qualified name in unbraced let value";
+
+fn is_qualified_name_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+}
+
 /// Reports an error or missing node as a syntax error, with a message from its context.
 fn push_syntax_error(
     node: tree_sitter::Node,
@@ -2020,7 +2026,27 @@ fn push_syntax_error(
 
     // Generate context-aware error message
     let (message, suggestion) = analyze_error_context(&node, error_text, source);
-    let (start, end) = refine_error_range(raw_start, raw_end, error_text, &message);
+    let (mut start, mut end) = refine_error_range(raw_start, raw_end, error_text, &message);
+    // The label starts at the value: the error node can start after its leading name. It keeps
+    // the node's end, since the node can run on over declarations the parser could not read.
+    let mut suggestion = suggestion;
+    if message == UNBRACED_LET_VALUE_MESSAGE {
+        if let Some(value) = unbraced_qualified_let_value(&node, error_text, source) {
+            start = value.start as u32;
+            let rest = source.get(value.end..end as usize).unwrap_or("");
+            // Only comments after the value: the label covers the value alone.
+            let only_comments = rest
+                .lines()
+                .all(|line| line.split("//").next().unwrap_or("").trim().is_empty());
+            if only_comments {
+                end = value.end as u32;
+            } else {
+                suggestion = suggestion.map(|note| {
+                    format!("{note} The lines after it are not read until the value is fixed.")
+                });
+            }
+        }
+    }
     let range = TextRange::new(start.into(), end.into());
 
     let mut diagnostic_builder = Diagnostic::error("syntax-error")
@@ -2252,6 +2278,25 @@ fn analyze_error_context(
         );
     }
 
+    // An unbraced `let` value is a literal too, so `let c: Color = env.color.accent` fails the same
+    // way, often on an environment read copied from inside braces.
+    if let Some(value) = unbraced_qualified_let_value(node, error_text, source) {
+        let qualified = value.text;
+        let member = qualified.rsplit('.').next().unwrap_or(qualified);
+        // A bare case resolves only against a declared type, so it is offered only with one, and
+        // never for an environment read: `env` is reserved, so `env.…` names no union case.
+        let note = if value.annotated && !qualified.starts_with("env.") {
+            format!(
+                "An unbraced let value must be a literal. If `{qualified}` names a union case, \
+                 write `{member}` and it resolves against the declared type; otherwise wrap the \
+                 expression: `{{ {qualified} }}`."
+            )
+        } else {
+            format!("An unbraced let value must be a literal; wrap the expression: `{{ {qualified} }}`.")
+        };
+        return (UNBRACED_LET_VALUE_MESSAGE.to_string(), Some(note));
+    }
+
     // Common error patterns
     if error_text.contains('{') && !error_text.contains('}') {
         return (
@@ -2417,6 +2462,110 @@ mod enum_keyword_tests {
 mod tests {
     use super::*;
     use crate::parse_str;
+
+    /// An unbraced `let` value that is a dotted name says to brace it, not just "Syntax error".
+    ///
+    /// Found from the DrawnUI fiddle, where `let c: Color = env.color.accent` also went on to
+    /// report `'env' is not a case of union Color`.
+    #[test]
+    fn an_unbraced_qualified_let_value_says_to_brace_it() {
+        for source in [
+            "let c: colors.Color = theme.accent\n",
+            "export let c = palette.blue600\n",
+            "let c = env.color.accent\nlet d = 1\n",
+            "let c: Kind = Kind.one\nlet <A /> = <b />\n",
+        ] {
+            let result = parse_str(source, "t.nx");
+            let error = result
+                .errors
+                .iter()
+                .find(|error| error.message() == UNBRACED_LET_VALUE_MESSAGE)
+                .unwrap_or_else(|| panic!("source `{source}` produced {:?}", result.errors));
+            assert!(
+                error.note().is_some_and(|note| note.contains("{ ")),
+                "the note shows the braced form: {:?}",
+                error.note()
+            );
+            let value_start = source.find(" = ").expect("a let") + 3;
+            let range = error.labels()[0].range;
+            assert_eq!(
+                usize::from(range.start()),
+                value_start,
+                "the label starts at the value in `{source}`"
+            );
+            // Declarations the parser could not read stay under the label, and the note says so.
+            let first_line_end = source.find('\n').expect("a line");
+            let runs_on = !source[first_line_end..].trim().is_empty();
+            assert!(usize::from(range.end()) >= first_line_end);
+            assert_eq!(
+                error
+                    .note()
+                    .is_some_and(|note| note.contains("lines after it")),
+                usize::from(range.end()) > first_line_end && runs_on,
+                "note for `{source}`: {:?}",
+                error.note()
+            );
+            // A bare case is offered only where a declared type would resolve it, and never for an
+            // `env.` read.
+            let annotated = source
+                .split(" = ")
+                .next()
+                .is_some_and(|head| head.contains(':'))
+                && !source.contains("= env.");
+            assert_eq!(
+                error.note().is_some_and(|note| note.contains("union case")),
+                annotated,
+                "note for `{source}`: {:?}",
+                error.note()
+            );
+        }
+
+        // A comment after the value: the hint still fires, and its label stops at the value.
+        let source = "let c = palette.blue600 // the brand\n";
+        let result = parse_str(source, "t.nx");
+        let error = result
+            .errors
+            .iter()
+            .find(|error| error.message() == UNBRACED_LET_VALUE_MESSAGE)
+            .unwrap_or_else(|| panic!("source `{source}` produced {:?}", result.errors));
+        let range = error.labels()[0].range;
+        assert_eq!(
+            (usize::from(range.start()), usize::from(range.end())),
+            (8, 23),
+            "the label covers the value alone"
+        );
+
+        // An environment read is never a union case, so the note does not suggest one.
+        let result = parse_str("let c: colors.Color = env.color.accent\n", "t.nx");
+        let note = result
+            .errors
+            .iter()
+            .find(|error| error.message() == UNBRACED_LET_VALUE_MESSAGE)
+            .and_then(|error| error.note())
+            .expect("a note");
+        assert!(
+            !note.contains("union case") && note.contains("{ env.color.accent }"),
+            "{note}"
+        );
+
+        // Not a let value, or not a dotted name: the hint stays out of it.
+        for source in [
+            "let c = { env.color.accent\n",
+            "type T = { a: int\n",
+            "let c = 1 +\n",
+            "let <Box /> = a.b\n",
+        ] {
+            let result = parse_str(source, "t.nx");
+            assert!(
+                !result
+                    .errors
+                    .iter()
+                    .any(|error| error.message() == UNBRACED_LET_VALUE_MESSAGE),
+                "source `{source}` produced {:?}",
+                result.errors
+            );
+        }
+    }
 
     #[test]
     fn test_validate_matching_tags() {
@@ -3097,6 +3246,68 @@ mod tests {
             "Expected state-only concrete component diagnostic, got: {messages}"
         );
     }
+}
+
+/// A dotted name written as the whole unbraced value of a value `let`.
+struct UnbracedLetValue<'s> {
+    text: &'s str,
+    start: usize,
+    end: usize,
+    /// Whether the `let` declares a type, which a bare union case would resolve against.
+    annotated: bool,
+}
+
+/// The dotted name an error node holds when it is the unbraced value of a value `let`.
+///
+/// <para>The `let` itself parsed up to its `=`, so the error node is the value, or its tail after a
+/// leading name the parser took as a union case. It can run on over the declarations that follow,
+/// so only its first line is the value. The text before the value on its line is the
+/// declaration's head.</para>
+fn unbraced_qualified_let_value<'s>(
+    node: &tree_sitter::Node,
+    error_text: &str,
+    source: &'s str,
+) -> Option<UnbracedLetValue<'s>> {
+    let mut start = node.start_byte();
+    if error_text.starts_with('.') {
+        let bytes = source.as_bytes();
+        while start > 0 && is_qualified_name_byte(bytes[start - 1]) {
+            start -= 1;
+        }
+    }
+    let first_line = error_text.split('\n').next().unwrap_or(error_text);
+    // A comment after the value is not part of it; a dotted name holds no `/`.
+    let first_line = first_line.split("//").next().unwrap_or(first_line);
+    let end = node.start_byte() + first_line.trim_end().len();
+    let raw = source.get(start..end)?;
+    let text = raw.trim_start();
+    let start = end - text.len();
+    let is_name = |part: &str| {
+        part.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && part.bytes().all(is_qualified_name_byte)
+    };
+    if !text.contains('.') || !text.split('.').all(is_name) {
+        return None;
+    }
+    let prefix = source.get(..start)?;
+    let line_prefix = prefix.rsplit('\n').next().unwrap_or("").trim();
+    let head = line_prefix
+        .strip_prefix("export ")
+        .or_else(|| line_prefix.strip_prefix("private "))
+        .unwrap_or(line_prefix);
+    // `let <Box /> = …` declares a component, whose body is not a value of this kind.
+    if !(head.starts_with("let ") && head.ends_with('=')) || head.starts_with("let <") {
+        return None;
+    }
+    let annotated = head
+        .strip_prefix("let ")
+        .is_some_and(|rest| rest.contains(':'));
+    Some(UnbracedLetValue {
+        text,
+        start,
+        end,
+        annotated,
+    })
 }
 
 /// Finds an unbraced property value that is a dotted name, as in `fit=Fit.cover`.

@@ -2384,12 +2384,17 @@ export class NxViewerElement extends ElementBase {
     picker.tabIndex = -1;
     picker.setAttribute("aria-label", `${this.#labelOf(target)}: pick a color`);
     picker.value = pickerColor(from, swatch);
-    // Where the swatch is, so the browser opens its picker there.
+    // Over the swatch, so the browser opens its picker there.
     const box = swatch.getBoundingClientRect();
     const frame = this.#frame.getBoundingClientRect();
     picker.style.left = `${box.left - frame.left}px`;
-    picker.style.top = `${box.bottom - frame.top}px`;
+    picker.style.top = `${box.top - frame.top}px`;
+    picker.style.width = `${box.width}px`;
+    picker.style.height = `${box.height}px`;
     this.#frame.append(picker);
+    // Laid out before it opens: Chromium anchors the picker to the input's box, and an input not yet
+    // laid out has none, so the picker would open in the page's top left corner.
+    picker.getBoundingClientRect();
     this.#swatchPicker = picker;
     const color = (): string => colorFromPart("hex", picker.value, from);
     picker.addEventListener("input", () => this.#showStepped(target, color()));

@@ -9,6 +9,21 @@
  * one prepared catalog serves any number of programs.
  */
 import { NX_PRELUDE_IMAGE_BASE64, NX_PRELUDE_VERSION } from "./prelude-image.js";
+/**
+ * The channels of an `@nx/color` `Color` as an sRGB screen shows it, for a host that draws in sRGB.
+ *
+ * Takes a `Color` value as the runtime hands it to a host (a `Color.srgb`, `Color.displayP3`,
+ * `Color.oklab` or `Color.oklch` record) and returns `[red, green, blue, alpha]`, each in `[0, 1]`.
+ * A color outside sRGB is mapped into it with the CSS Color 4 gamut-mapping algorithm, and every
+ * channel is rounded to float32, exactly as NX graphics and the Rust runtime's
+ * `nx_value::color::srgb_channels` do. Throws an `Error` whose `code` is `color-invalid-channel`
+ * for anything that is not a valid `Color`.
+ */
+export function colorToSrgb(value) {
+    const srgb = nxStandardColor(colorToGamutOperation, [value, "srgb"]);
+    return [srgb.r, srgb.g, srgb.b, srgb.alpha];
+}
+const colorToGamutOperation = nxStandardColorNames.indexOf("toGamut");
 export const NX_IR_SCHEMA_VERSION = 6;
 export const NX_IR_RUNTIME_ABI = "nx-ir-runtime-v2";
 import { nxStandardColor, nxStandardColorNames, nxStandardColorArities } from "./color.js";

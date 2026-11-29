@@ -2812,3 +2812,38 @@ fn every_graphics_property_has_a_label() {
         }
     }
 }
+
+/// A hex color literal is the sRGB case of `Color`, not one of the `float32` channels it lowers to.
+///
+/// Found from the DrawnUI fiddle, where the literal's node came back typed `float32`.
+#[test]
+fn a_color_literal_is_typed_as_a_color() {
+    let tree = tree_for(
+        r#"import "@nx/color" as colors
+let accent: colors.Color = #2E7D32
+"#,
+    );
+    let literal = valued(&tree, SourceRole::Literal, "#2E7D32");
+    assert_eq!(literal.ty.as_deref(), Some("Color.srgb"));
+}
+
+/// Hover inside a hex color literal describes the color, not a `float32` channel, as the source
+/// tree does.
+#[test]
+fn hover_in_a_color_literal_is_not_a_channel() {
+    let source = "import \"@nx/color\" as colors\nlet accent: colors.Color = #2E7D32\n";
+    let snapshot = snapshot_for(source);
+    let start = source.lines().nth(1).unwrap().find("#2E").unwrap() as u32;
+    // The first character, one inside, and the last.
+    for character in [start, start + 3, start + 6] {
+        let hover = snapshot
+            .hover(&DocumentUri::from(URI), TextPosition::new(1, character))
+            .expect("hover")
+            .expect("hover at the literal");
+        assert!(
+            hover.contents.contains("Color.srgb") && !hover.contents.contains("float32"),
+            "hover at {character} describes {}",
+            hover.contents
+        );
+    }
+}

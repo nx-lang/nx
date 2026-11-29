@@ -1609,10 +1609,13 @@ impl LoweringContext {
                     } else {
                         255
                     };
+                    // A channel is not written on its own, so it takes no span of the literal's:
+                    // sharing it would make the channel, typed `float32`, the expression that
+                    // editors and the source tree find at the literal.
                     let value = self.literal_expr(
                         Literal::Float32(OrderedFloat((byte as f64 / 255.0) as f32 as f64)),
                         TypeTag::Float32,
-                        node.span(),
+                        TextSpan::empty(node.span().start()),
                     );
                     properties.push(Property {
                         key: Name::new(name),
@@ -2472,10 +2475,16 @@ impl LoweringContext {
                 .set_annotation_span(node.span(), type_node.span());
             self.lower_type(type_node)
         });
-        let value = node
-            .child_by_field("value")
-            .map(|value_node| self.lower_expr(value_node))
-            .unwrap_or_else(|| self.error_expr(node.span()));
+        let value = match node.child_by_field("value") {
+            // `let c: Color = env.color.accent` parses `env` as the value and leaves `.color.accent`
+            // as a syntax error, which already says to brace the value. The partial value is not
+            // checked, so it adds no second error that contradicts that hint.
+            Some(value_node) if Self::value_tail_is_syntax_error(node) => {
+                self.error_expr(value_node.span())
+            }
+            Some(value_node) => self.lower_expr(value_node),
+            None => self.error_expr(node.span()),
+        };
         let visibility = Self::lower_visibility(node);
 
         let value_ty = ty
@@ -2492,6 +2501,26 @@ impl LoweringContext {
             doc: self.doc_for(node),
             span: node.span(),
         }
+    }
+
+    /// Whether a syntax error starting with a `.` follows a `let` or `environment` declaration on
+    /// its own line, with at most spaces or tabs between, so the value it holds is only the first
+    /// part of a dotted name.
+    fn value_tail_is_syntax_error(node: SyntaxNode) -> bool {
+        let Some(next) = node.next_sibling() else {
+            return false;
+        };
+        let Some(parent) = node.parent() else {
+            return false;
+        };
+        let base = parent.start_byte();
+        let gap = node.end_byte() - base..next.start_byte() - base;
+        next.is_error()
+            && next.text().trim_start_matches([' ', '\t']).starts_with('.')
+            && parent
+                .text()
+                .get(gap)
+                .is_some_and(|between| between.chars().all(|c| c == ' ' || c == '\t'))
     }
 
     /// Lowers an `environment name: Type = default` declaration to the value item it is kept as,
@@ -2527,6 +2556,10 @@ impl LoweringContext {
             }
         };
         let value = match node.child_by_field("value") {
+            // As at a `let`: `env.color.accent` unbraced leaves `.color.accent` as a syntax error.
+            Some(value_node) if Self::value_tail_is_syntax_error(node) => {
+                self.error_expr(value_node.span())
+            }
             Some(value_node) => self.lower_expr(value_node),
             None => {
                 self.add_diagnostic(
