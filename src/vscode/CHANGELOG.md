@@ -2,6 +2,49 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.12.0
+
+### Environment values and design tokens
+- Add environment values: `environment name: Type = default` declares one, `env.name` reads it,
+  an `env.` attribute overrides it for an element and everything inside it, and a `provide`
+  block overrides it for its body, in an expression or among an element's children. The main
+  module can provide values app-wide, and a host sets root values (`nxlang run --env`). Images
+  that use them require `environment-v1`.
+- Add `with` expressions and bundles: `env.Update` values that set several environment values at
+  once, applied with `provide env with bundle { … }` and built up with `bundle with { … }`.
+  Overrides that read the environment are computed where they are read. Requires `environment-v2`.
+- Action handlers keep the overrides around them: a handler reads the environment where it is
+  written. Requires `environment-v3`. **Breaking:** two handlers that differ only in the
+  overrides around them are no longer equal.
+- Add unstable `@nx/design`, the standard design tokens: `env.colorMode`, semantic colors with
+  light and dark defaults, space, radius, border width, fonts, text styles, shadows and motion,
+  the Tailwind-based `standardPalette`, and themes as `.Update` bundles.
+
+### Color
+- **Breaking.** `@nx/color`'s `Color` is a union of color spaces, `Color.srgb`,
+  `Color.displayP3`, `Color.oklab` and `Color.oklch`, with alpha named `alpha` in each. Read
+  channels by matching on the space or converting first.
+- **Breaking.** `lighten`, `darken`, `saturate`, `desaturate`, `rotateHue`, `complement` and
+  `grayscale` work in OKLCH instead of HSL. Images require `standard-color-v2`.
+- Graphics accepts any color and maps it into sRGB. Hosts can do the same with the TypeScript
+  runtime's new `colorToSrgb`, or `nx_value::color::srgb_channels` in Rust.
+- A quoted string written for a property typed with a library type, such as `fill="#FFFFFF"` for a
+  `Color`, is now rejected when the component is declared in another module.
+
+### Reactivity
+- The instance tree skips a child whose inputs did not change, re-renders only what read a changed
+  environment value or state field, keeps computed results between renders, and reports what
+  changed as change sets, so a host no longer walks the tree to find out.
+
+### Editor and Visual view (unstable)
+- Named values in Visual: past a value, a button (or Ctrl+Space) lists the environment tokens,
+  the component's properties and the module's values that fit the property, with swatches and
+  documentation, and a value that names one reads as a token.
+- Hover, completion and the source tree know environment values, `provide` blocks and bundles.
+- A hex color literal reads as a color in hover and the source tree, and the color picker opens
+  at the swatch.
+- `let c: Color = env.color.accent` says to brace the value instead of reporting a syntax error.
+
 ## 0.11.0
 
 ### Visual view (unstable)
