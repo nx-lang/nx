@@ -2270,8 +2270,9 @@ fn analyze_error_context(
     if let Some(value) = unbraced_qualified_let_value(node, error_text, source) {
         let qualified = value.text;
         let member = qualified.rsplit('.').next().unwrap_or(qualified);
-        // A bare case resolves only against a declared type, so it is offered only with one.
-        let note = if value.annotated {
+        // A bare case resolves only against a declared type, so it is offered only with one, and
+        // never for an environment read: `env` is reserved, so `env.…` names no union case.
+        let note = if value.annotated && !qualified.starts_with("env.") {
             format!(
                 "An unbraced let value must be a literal. If `{qualified}` names a union case, \
                  write `{member}` and it resolves against the declared type; otherwise wrap the \
@@ -2456,7 +2457,7 @@ mod tests {
     #[test]
     fn an_unbraced_qualified_let_value_says_to_brace_it() {
         for source in [
-            "let c: colors.Color = env.color.accent\n",
+            "let c: colors.Color = theme.accent\n",
             "export let c = palette.blue600\n",
             "let c = env.color.accent\nlet d = 1\n",
             "let c: Kind = Kind.one\nlet <A /> = <b />\n",
@@ -2492,6 +2493,34 @@ mod tests {
                 error.note()
             );
         }
+
+        // A comment after the value: the hint still fires, and its label stops at the value.
+        let source = "let c = palette.blue600 // the brand\n";
+        let result = parse_str(source, "t.nx");
+        let error = result
+            .errors
+            .iter()
+            .find(|error| error.message() == UNBRACED_LET_VALUE_MESSAGE)
+            .unwrap_or_else(|| panic!("source `{source}` produced {:?}", result.errors));
+        let range = error.labels()[0].range;
+        assert_eq!(
+            (usize::from(range.start()), usize::from(range.end())),
+            (8, 23),
+            "the label covers the value alone"
+        );
+
+        // An environment read is never a union case, so the note does not suggest one.
+        let result = parse_str("let c: colors.Color = env.color.accent\n", "t.nx");
+        let note = result
+            .errors
+            .iter()
+            .find(|error| error.message() == UNBRACED_LET_VALUE_MESSAGE)
+            .and_then(|error| error.note())
+            .expect("a note");
+        assert!(
+            !note.contains("union case") && note.contains("{ env.color.accent }"),
+            "{note}"
+        );
 
         // Not a let value, or not a dotted name: the hint stays out of it.
         for source in [
@@ -3221,6 +3250,8 @@ fn unbraced_qualified_let_value<'s>(
         }
     }
     let first_line = error_text.split('\n').next().unwrap_or(error_text);
+    // A comment after the value is not part of it; a dotted name holds no `/`.
+    let first_line = first_line.split("//").next().unwrap_or(first_line);
     let end = node.start_byte() + first_line.trim_end().len();
     let raw = source.get(start..end)?;
     let text = raw.trim_start();
