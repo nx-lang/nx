@@ -1170,9 +1170,14 @@ export const styles = `
   font-family: var(--sans, system-ui, sans-serif);
   font-size: 9px;
   font-weight: 600;
+  /* A box of its own: an inline span's border doesn't count toward the line, so the preview's
+     overflow clipped it, the top edge on some fonts. Centred on the row's middle, which sits 1px
+     below the swatch and the hex, whatever font the tag itself is drawn in. */
+  display: inline-block;
   line-height: 1.3;
-  /* Its 9px box centred on the swatch and the hex beside it, which 0.1em left about 1px low. */
-  vertical-align: 0.25em;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
   opacity: 0.8;
 }
 .popover .named-rule { height: 1px; margin: 3px 8px; background: var(--nx-viewer-rule, light-dark(#0000001f, #ffffff1f)); }
