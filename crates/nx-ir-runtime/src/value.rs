@@ -11,7 +11,7 @@ use crate::eval::{utf16_len, Meter, Stack, TEXT_UNITS};
 use crate::origins::{Collected, Origin};
 use nx_value::NxValue;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// The `$type` of a rendered handler, and of the batch entry that invokes one by token.
 pub(crate) const ACTION_HANDLER_TYPE: &str = "ActionHandler";
@@ -94,11 +94,17 @@ pub(crate) struct Handler {
 }
 
 impl Value {
+    /// The empty value. Every empty sequence shares one allocation: an unset optional field is
+    /// empty, and a large component has many.
     pub(crate) fn empty() -> Value {
-        Value::Seq(Arc::from(Vec::new()))
+        static EMPTY: OnceLock<Arc<[Value]>> = OnceLock::new();
+        Value::Seq(Arc::clone(EMPTY.get_or_init(|| Arc::from(Vec::new()))))
     }
 
     pub(crate) fn seq(items: Vec<Value>) -> Value {
+        if items.is_empty() {
+            return Value::empty();
+        }
         Value::Seq(Arc::from(items))
     }
 
@@ -692,8 +698,8 @@ fn to_host_at(
         Value::Bool(value) => NxValue::Bool(*value),
         Value::Int(value) => NxValue::Int(*value),
         Value::Float(value) => NxValue::Float(*value),
-        Value::Str(value) => NxValue::String(value.to_string()),
-        Value::Case(case) => NxValue::String(case.case.to_string()),
+        Value::Str(value) => NxValue::String(String::from(&**value)),
+        Value::Case(case) => NxValue::String(String::from(&*case.case)),
         Value::Seq(items) => {
             let mut written = Vec::with_capacity(items.len());
             for (index, item) in items.iter().enumerate() {
@@ -713,18 +719,18 @@ fn to_host_at(
             properties: BTreeMap::from([
                 (
                     "module".to_string(),
-                    NxValue::String(function.module.to_string()),
+                    NxValue::String(String::from(&*function.module)),
                 ),
                 (
                     "name".to_string(),
-                    NxValue::String(function.name.to_string()),
+                    NxValue::String(String::from(&*function.name)),
                 ),
             ]),
         },
         Value::Handler(handler) => {
             let mut properties = BTreeMap::from([(
                 "action".to_string(),
-                NxValue::String(handler.action_name.to_string()),
+                NxValue::String(String::from(&*handler.action_name)),
             )]);
             if let Some(tokens) = walk.tokens.as_mut() {
                 tokens.handlers.push(Arc::clone(handler));
@@ -763,7 +769,7 @@ fn to_host_at(
                 } else {
                     written
                 };
-                properties.insert(name.to_string(), written);
+                properties.insert(String::from(&**name), written);
             }
             NxValue::Record {
                 type_name: record.type_name().map(str::to_string),

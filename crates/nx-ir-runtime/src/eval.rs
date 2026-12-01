@@ -220,7 +220,12 @@ pub(crate) fn bind(frame: &mut Frame, slot: usize, value: Value) -> Result<()> {
             format!("Local slot {slot} is past the {MAX_SLOTS} slots a frame may hold."),
         );
     }
-    if frame.len() <= slot {
+    // Fields and loop variables bind the next slot, which a push fills.
+    if frame.len() == slot {
+        frame.push(Some(value));
+        return Ok(());
+    }
+    if frame.len() < slot {
         frame.resize(slot.saturating_add(1), None);
     }
     if let Some(entry) = frame.get_mut(slot) {
@@ -533,23 +538,33 @@ impl<'p> Machine<'p> {
         Err(self.error(Some(cx), Some(node), code, message))
     }
 
+    #[inline]
     fn node(&self, cx: Cx, index: u32) -> Result<&'p Node> {
-        let linked = self.program.linked(cx.module).ok_or_else(|| {
-            self.error(
+        match self
+            .program
+            .linked(cx.module)
+            .map(|linked| linked.module.node(index))
+        {
+            Some(Ok(node)) => Ok(node),
+            Some(Err(message)) => Err(self.malformed_node(cx, message)),
+            None => Err(self.error(
                 None,
                 None,
                 "nx-ir-reference",
                 "The program has no such module.",
-            )
-        })?;
-        linked.module.node(index).map_err(|message| {
-            self.error(
-                Some(cx),
-                None,
-                "nx-ir-malformed",
-                format!("NX IR image is malformed: {message}."),
-            )
-        })
+            )),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn malformed_node(&self, cx: Cx, message: String) -> NxIrRuntimeError {
+        self.error(
+            Some(cx),
+            None,
+            "nx-ir-malformed",
+            format!("NX IR image is malformed: {message}."),
+        )
     }
 
     fn resolve(
@@ -1433,19 +1448,7 @@ impl<'p> Machine<'p> {
             declaration: index,
             depth,
         };
-        let mut frame: Frame = Vec::with_capacity(function.params.len());
-        let mut args = args.into_iter();
-        for param in &function.params {
-            let arg = args.next().flatten();
-            // A parameter the host gave nothing for and that has a default is the function's own
-            // to fill: what its default raises is not in anything the host passed.
-            let names = caller == Caller::Host && (arg.is_some() || param.default.is_none());
-            let value = match self.bind_parameter(cx, &mut frame, name, param, arg) {
-                Err(error) if names => return Err(self.naming_argument(error, &param.name)),
-                bound => bound?,
-            };
-            frame.push(Some(value));
-        }
+        let mut frame = self.bind_parameters(cx, name, function, args, caller)?;
         let result = self.eval(cx, &mut frame, function.body)?;
         match &function.result {
             None => Ok(result),
@@ -1456,6 +1459,47 @@ impl<'p> Machine<'p> {
                 &Path::Root(&Quoted("return value for '", name, "'")),
             ),
         }
+    }
+
+    /// The frame a call starts with: each parameter bound to its argument or filled.
+    ///
+    /// <para>When every argument was given no default runs, so the argument list becomes the frame
+    /// and each parameter is bound in its argument's place. This is out of line so its locals are
+    /// not on the stack while the body evaluates.</para>
+    #[inline(never)]
+    fn bind_parameters(
+        &self,
+        cx: Cx,
+        name: &str,
+        function: &FunctionDecl,
+        args: Vec<Option<Value>>,
+        caller: Caller,
+    ) -> Result<Frame> {
+        let in_place = args.len() == function.params.len() && args.iter().all(Option::is_some);
+        let (mut frame, mut rest): (Frame, _) = if in_place {
+            (args, Vec::new().into_iter())
+        } else {
+            (Vec::with_capacity(function.params.len()), args.into_iter())
+        };
+        for (slot, param) in function.params.iter().enumerate() {
+            let arg = if in_place {
+                frame.get_mut(slot).and_then(Option::take)
+            } else {
+                rest.next().flatten()
+            };
+            // A parameter the host gave nothing for and that has a default is the function's own
+            // to fill: what its default raises is not in anything the host passed.
+            let names = caller == Caller::Host && (arg.is_some() || param.default.is_none());
+            let value = match self.bind_parameter(cx, &mut frame, name, param, arg) {
+                Err(error) if names => return Err(self.naming_argument(error, &param.name)),
+                bound => bound?,
+            };
+            match frame.get_mut(slot) {
+                Some(entry) if in_place => *entry = Some(value),
+                _ => frame.push(Some(value)),
+            }
+        }
+        Ok(frame)
     }
 
     /// The value a parameter of `function` is bound to: the argument, the default the parameter

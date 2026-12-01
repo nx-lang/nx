@@ -1,0 +1,3 @@
+// Recursion: 21,891 calls of a small function.
+let fib(n: int): int = { if n < 2 { n } else { fib(n - 1) + fib(n - 2) } }
+let root(): int = { fib(20) }

@@ -501,6 +501,8 @@ impl<'p> Machine<'p> {
             }
         }
         let first_slot = frame.len();
+        // Every field takes a slot: one allocation for all of them.
+        frame.reserve(fields.len());
         let mut output = Vec::with_capacity(fields.len());
         for (offset, field) in fields.iter().enumerate() {
             let at = Path::Field(path, &field.name);
@@ -615,20 +617,27 @@ fn normalize_primitive(primitive: Primitive, value: Value, path: &Path<'_>) -> R
         // A host cannot spell the narrow types either, so a number takes the width of its site
         // on the terms a literal written there does.
         Primitive::Int32 => {
-            let (integer, shown) = match &value {
-                Value::Int(integer) => (Some(*integer), integer.to_string()),
-                Value::Float(float) => (integral(*float), crate::text::float64_text(*float)),
+            let integer = match &value {
+                Value::Int(integer) => Some(*integer),
+                Value::Float(float) => integral(*float),
                 _ => return not_a_number(),
+            };
+            // The value as the message shows it, formatted only for a message.
+            let shown = || match &value {
+                Value::Float(float) => crate::text::float64_text(*float),
+                Value::Int(integer) => integer.to_string(),
+                _ => String::new(),
             };
             match integer {
                 None => fail(
                     "nx-ir-boundary-type",
-                    format!("Expected {path} to be an int32, got {shown}."),
+                    format!("Expected {path} to be an int32, got {}.", shown()),
                 ),
                 Some(integer) if i32::try_from(integer).is_err() => fail(
                     "nx-ir-boundary-type",
                     format!(
-                        "Expected {path} to be an int32, got {shown} (out of range for int32)."
+                        "Expected {path} to be an int32, got {} (out of range for int32).",
+                        shown()
                     ),
                 ),
                 Some(integer) => Ok(Value::Int(integer)),

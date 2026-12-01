@@ -1585,7 +1585,20 @@ impl ModuleData {
     }
 
     /// Node `index`, decoded the first time it is asked for.
+    #[inline]
     pub(crate) fn node(&self, index: u32) -> std::result::Result<&Node, Malformed> {
+        // Every evaluation step asks for its node, so the decoded case is kept small enough to
+        // inline and everything else is out of line.
+        match self.nodes.get(index as usize).and_then(OnceLock::get) {
+            Some(Some(node)) => Ok(node),
+            _ => self.node_slow(index),
+        }
+    }
+
+    /// Node `index` when it is not decoded yet, or is malformed or out of range.
+    #[cold]
+    #[inline(never)]
+    fn node_slow(&self, index: u32) -> std::result::Result<&Node, Malformed> {
         let slot = self
             .nodes
             .get(index as usize)
