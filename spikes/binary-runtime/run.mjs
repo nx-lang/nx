@@ -30,7 +30,7 @@ await page.goto(url);
 await page.evaluate(() => window.ready);
 const info = await page.evaluate(() => ({ compileMs: window.wasm.compileMs, loadMs: window.wasm.loadMs, wasmBytes: window.wasm.wasmBytes }));
 console.log(JSON.stringify({ info }));
-const kinds = ["vanilla", "tmpl", "ops", "json"];
+const kinds = (process.env.KINDS ?? "vanilla,codegen,interp,tmpl,ops,json").split(",");
 const snaps = {};
 for (const kind of kinds) snaps[kind] = await page.evaluate((k) => window.bench.snapshot(k, window.wasm), kind);
 for (const kind of kinds) console.log(JSON.stringify({ same: kind, equal: snaps[kind] === snaps.vanilla, length: snaps[kind].length }));

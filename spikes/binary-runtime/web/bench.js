@@ -289,6 +289,277 @@ class Vanilla {
   }
 }
 
+
+// ---------------------------------------------------------------- JS codegen with templates and reactivity
+//
+// What an NX-to-JS compiler would emit for rows.nx under a template-with-holes design: the static
+// row is a cloned template, each hole is a compiled closure run as a tracked computation, and only
+// a hole whose value changed touches the DOM. The signals library uses the same algorithm as the
+// Rust interpreter variant (generation-stamped subscriptions, a run queue, equality cutoff), so the
+// two differ only in compiled JS closures against interpreted expressions in wasm.
+
+let Listener = null;
+const Queue = [];
+
+class Sig {
+  constructor(v) {
+    this.v = v;
+    this.subs = [];
+  }
+  get() {
+    const l = Listener;
+    if (l !== null) this.subs.push(l, l.gen);
+    return this.v;
+  }
+  set(v) {
+    if (v === this.v) return;
+    this.v = v;
+    const subs = this.subs;
+    this.subs = [];
+    for (let i = 0; i < subs.length; i += 2) {
+      const c = subs[i];
+      if (c.alive && c.gen === subs[i + 1] && !c.queued) {
+        c.queued = true;
+        Queue.push(c);
+      }
+    }
+  }
+}
+
+class Comp {
+  constructor(fn) {
+    this.fn = fn;
+    this.gen = 0;
+    this.alive = true;
+    this.queued = false;
+  }
+  run() {
+    if (!this.alive) return;
+    this.gen++;
+    this.queued = false;
+    const prev = Listener;
+    Listener = this;
+    try {
+      this.fn();
+    } finally {
+      Listener = prev;
+    }
+  }
+  dispose() {
+    this.alive = false;
+    this.gen++;
+  }
+}
+
+function flush() {
+  for (let i = 0; i < Queue.length; i++) Queue[i].run();
+  Queue.length = 0;
+}
+
+class Codegen {
+  constructor(root) {
+    this.seed = 0;
+    this.nextId = 0;
+    const page = document.createElement("div");
+    page.className = "container";
+    page.innerHTML =
+      '<div class="jumbotron"><div class="row"><div class="col-md-6"><h1>NX rows</h1></div></div></div>' +
+      '<table class="table table-hover table-striped test-data"><tbody></tbody></table>';
+    root.appendChild(page);
+    this.tbody = page.querySelector("tbody");
+    const t = document.createElement("template");
+    t.innerHTML =
+      '<tr><td class="col-md-1"> </td><td class="col-md-4"><a class="lbl"> </a></td>' +
+      '<td class="col-md-1"><a class="remove"><span class="glyphicon glyphicon-remove"></span></a></td><td class="col-md-6"></td></tr>';
+    this.rowTemplate = t.content.firstChild;
+    this.rows = new Sig([]);
+    this.selected = new Sig(0);
+    this.entries = [];
+    this.list = new Comp(() => this.reconcile(this.rows.get()));
+    this.list.run();
+  }
+  random(max) {
+    this.seed = (Math.imul(this.seed, 1103515245) + 12345) >>> 0;
+    return (this.seed >>> 16) % max;
+  }
+  make(count, out) {
+    for (let i = 0; i < count; i++) {
+      const id = ++this.nextId;
+      out.push({ id, label: new Sig(`${A[this.random(A.length)]} ${C[this.random(C.length)]} ${N[this.random(N.length)]}`) });
+    }
+    return out;
+  }
+
+  // The compiled body of <RowView row selected />.
+  rowView(row) {
+    const selected = this.selected;
+    const tr = this.rowTemplate.cloneNode(true);
+    const idText = tr.firstChild.firstChild;
+    const labelText = tr.firstChild.nextSibling.firstChild.firstChild;
+    idText.data = String(row.id);
+    let lastLabel;
+    let lastClass;
+    const label = new Comp(() => {
+      const v = row.label.get();
+      if (v !== lastLabel) {
+        labelText.data = v;
+        lastLabel = v;
+      }
+    });
+    const cls = new Comp(() => {
+      const v = row.id === selected.get() ? "danger" : "";
+      if (v !== lastClass) {
+        if (v === "") {
+          if (lastClass !== undefined) tr.removeAttribute("class");
+        } else {
+          tr.setAttribute("class", v);
+        }
+        lastClass = v;
+      }
+    });
+    label.run();
+    cls.run();
+    return { row, tr, label, cls };
+  }
+
+  // The keyed `for`: same algorithm as the Rust variant.
+  reconcile(rows) {
+    const old = this.entries;
+    const tbody = this.tbody;
+    if (rows.length === 0) {
+      if (old.length > 0) {
+        tbody.textContent = "";
+        for (const e of old) {
+          e.label.dispose();
+          e.cls.dispose();
+        }
+      }
+      this.entries = [];
+      return;
+    }
+    const n = old.length;
+    const m = rows.length;
+    let start = 0;
+    while (start < n && start < m && old[start].row === rows[start]) start++;
+    let endOld = n;
+    let endNew = m;
+    while (endOld > start && endNew > start && old[endOld - 1].row === rows[endNew - 1]) {
+      endOld--;
+      endNew--;
+    }
+    const entries = old.slice(0, start);
+    const insert = (before) => {
+      for (let i = start; i < endNew; i++) {
+        const e = this.rowView(rows[i]);
+        tbody.insertBefore(e.tr, before);
+        entries.push(e);
+      }
+    };
+    if (start === endOld) {
+      insert(endOld < n ? old[endOld].tr : null);
+    } else if (
+      endOld - start === endNew - start &&
+      endNew - start >= 2 &&
+      old[start].row === rows[endNew - 1] &&
+      old[endOld - 1].row === rows[start] &&
+      (() => {
+        for (let i = start + 1; i < endNew - 1; i++) if (old[i].row !== rows[i]) return false;
+        return true;
+      })()
+    ) {
+      const a = old[start];
+      const b = old[endOld - 1];
+      const afterA = a.tr.nextSibling;
+      const afterB = b.tr.nextSibling;
+      tbody.insertBefore(b.tr, afterA);
+      tbody.insertBefore(a.tr, afterB);
+      entries.push(b);
+      for (let i = start + 1; i < endOld - 1; i++) entries.push(old[i]);
+      entries.push(a);
+    } else {
+      for (let i = start; i < endOld; i++) {
+        old[i].tr.remove();
+        old[i].label.dispose();
+        old[i].cls.dispose();
+      }
+      insert(endOld < n ? old[endOld].tr : null);
+    }
+    for (let i = endOld; i < n; i++) entries.push(old[i]);
+    this.entries = entries;
+  }
+
+  create(count) {
+    this.rows.set(this.make(count, []));
+    flush();
+  }
+  append(count) {
+    this.rows.set(this.make(count, this.rows.v.slice()));
+    flush();
+  }
+  update10() {
+    const rows = this.rows.v;
+    for (let i = 0; i < rows.length; i += 10) rows[i].label.set(rows[i].label.v + " !!!");
+    flush();
+  }
+  select(index) {
+    const row = this.rows.v[index];
+    if (row) this.selected.set(row.id);
+    flush();
+  }
+  swap() {
+    const rows = this.rows.v.slice();
+    if (rows.length > 998) {
+      [rows[1], rows[998]] = [rows[998], rows[1]];
+      this.rows.set(rows);
+    }
+    flush();
+  }
+  clear() {
+    this.rows.set([]);
+    flush();
+  }
+}
+
+// ---------------------------------------------------------------- the wasm interpreter with templates and reactivity
+
+class RxDriver {
+  constructor(wasm, root) {
+    this.w = wasm.exports;
+    this.applier = new Applier(this.w.memory, root);
+    this.applier.strings = wasm.strings ??= [];
+    this.parts = {};
+    this.w.nx_rx_reset();
+    this.w.nx_reset_mirror();
+    this.step(() => this.w.nx_rx_start());
+  }
+  step(f) {
+    let t = now();
+    f();
+    this.parts.rust = (this.parts.rust ?? 0) + (now() - t);
+    t = now();
+    this.applier.apply(this.w.nx_buf_ptr());
+    this.parts.apply = (this.parts.apply ?? 0) + (now() - t);
+  }
+  create(count) {
+    this.step(() => this.w.nx_rx_create(count));
+  }
+  append(count) {
+    this.step(() => this.w.nx_rx_append(count));
+  }
+  update10() {
+    this.step(() => this.w.nx_rx_update10());
+  }
+  select(index) {
+    this.step(() => this.w.nx_rx_select(index));
+  }
+  swap() {
+    this.step(() => this.w.nx_rx_swap());
+  }
+  clear() {
+    this.step(() => this.w.nx_rx_clear());
+  }
+}
+
 // ---------------------------------------------------------------- the wasm drivers
 
 class WasmDriver {
@@ -377,6 +648,13 @@ class WasmDriver {
 
 // ---------------------------------------------------------------- the harness
 
+function makeDriver(kind, wasm, root) {
+  if (kind === "vanilla") return new Vanilla(root);
+  if (kind === "codegen") return new Codegen(root);
+  if (kind === "interp") return new RxDriver(wasm.instance, root);
+  return new WasmDriver(kind, wasm.instance, root);
+}
+
 export async function load() {
   const [wasmBytes, image] = await Promise.all([
     fetch("nx_binary_runtime_spike.wasm").then((r) => r.arrayBuffer()),
@@ -424,7 +702,7 @@ export async function run(kind, wasm, reps) {
     host.textContent = "";
     const root = document.createElement("div");
     host.appendChild(root);
-    const driver = kind === "vanilla" ? new Vanilla(root) : new WasmDriver(kind, wasm.instance, root);
+    const driver = makeDriver(kind, wasm, root);
     driver.parts = {};
     return { root, driver };
   };
@@ -459,7 +737,7 @@ export function snapshot(kind, wasm) {
   host.textContent = "";
   const root = document.createElement("div");
   host.appendChild(root);
-  const driver = kind === "vanilla" ? new Vanilla(root) : new WasmDriver(kind, wasm.instance, root);
+  const driver = makeDriver(kind, wasm, root);
   driver.create(1000);
   driver.update10();
   driver.select(5);

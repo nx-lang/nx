@@ -10,6 +10,7 @@
 
 pub mod data;
 pub mod ops;
+pub mod reactive;
 
 use data::Rows;
 use nx_ir_runtime::{Program, RuntimeOptions};
@@ -26,6 +27,7 @@ struct State {
     mirror: Option<Mirror>,
     root_parent: u32,
     tmpl: ops::TemplateCore,
+    rx: reactive::Reactive,
 }
 
 thread_local! {
@@ -38,6 +40,7 @@ thread_local! {
         mirror: None,
         root_parent: 0,
         tmpl: ops::TemplateCore::default(),
+        rx: reactive::Reactive::default(),
     });
 }
 
@@ -204,4 +207,64 @@ pub extern "C" fn nx_tmpl_reset() {
 #[no_mangle]
 pub extern "C" fn nx_buf_ptr() -> *const u32 {
     with(|s| s.writer.ptr())
+}
+
+// ---- The interpreter variant: templates as data, hole expressions interpreted under a reactive graph. ----
+
+fn rx_op(f: impl FnOnce(&mut reactive::Reactive, &mut OpWriter)) -> u32 {
+    with(|s| {
+        let State {
+            rx,
+            writer,
+            root_parent,
+            ..
+        } = s;
+        writer.begin();
+        rx.begin(writer, *root_parent);
+        f(rx, writer);
+        writer.finish()
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn nx_rx_reset() {
+    with(|s| {
+        s.rx = reactive::Reactive::default();
+        s.writer.reset();
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn nx_rx_start() -> u32 {
+    rx_op(|_, _| {})
+}
+
+#[no_mangle]
+pub extern "C" fn nx_rx_create(count: u32) -> u32 {
+    rx_op(|rx, w| rx.create(count as usize, w))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_rx_append(count: u32) -> u32 {
+    rx_op(|rx, w| rx.append(count as usize, w))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_rx_update10() -> u32 {
+    rx_op(|rx, w| rx.update10(w))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_rx_select(index: u32) -> u32 {
+    rx_op(|rx, w| rx.select(index as usize, w))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_rx_swap() -> u32 {
+    rx_op(|rx, w| rx.swap(w))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_rx_clear() -> u32 {
+    rx_op(|rx, w| rx.clear(w))
 }

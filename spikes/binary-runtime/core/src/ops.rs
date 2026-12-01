@@ -98,7 +98,12 @@ impl OpWriter {
         let out = &mut self.out;
         out.clear();
         let new = self.utf16_ends.len() as u32;
-        out.extend_from_slice(&[self.ops.len() as u32, new, self.first_new, self.blob.len() as u32]);
+        out.extend_from_slice(&[
+            self.ops.len() as u32,
+            new,
+            self.first_new,
+            self.blob.len() as u32,
+        ]);
         out.extend_from_slice(&self.utf16_ends);
         let bytes = self.blob.as_bytes();
         for chunk in bytes.chunks(4) {
@@ -318,7 +323,11 @@ impl TemplateCore {
         w.append(row, col);
         w.append(jumbotron, row);
         w.append(container, jumbotron);
-        let table = Self::elem(w, "table", Some("table table-hover table-striped test-data"));
+        let table = Self::elem(
+            w,
+            "table",
+            Some("table table-hover table-striped test-data"),
+        );
         let tbody = Self::elem(w, "tbody", None);
         w.append(table, tbody);
         w.append(container, table);
@@ -350,6 +359,12 @@ impl TemplateCore {
         self.row_template = 1;
         w.op(&[TEMPLATE, self.row_template, tr, 2, id_text, label_text]);
         self.started = true;
+    }
+
+    /// Writes the page and the row template; returns the tbody's id and the template's.
+    pub fn start_public(&mut self, w: &mut OpWriter, root_parent: u32) -> (u32, u32) {
+        self.start(w, root_parent);
+        (self.tbody, self.row_template)
     }
 
     fn create_row(&mut self, w: &mut OpWriter, id: i64, label: &str, version: u32) -> RowNode {

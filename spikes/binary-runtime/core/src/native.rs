@@ -9,7 +9,10 @@ fn time(label: &str, runs: u32, mut f: impl FnMut()) {
     for _ in 0..runs {
         f();
     }
-    println!("{label:44} {:8.3} ms", start.elapsed().as_secs_f64() * 1000.0 / runs as f64);
+    println!(
+        "{label:44} {:8.3} ms",
+        start.elapsed().as_secs_f64() * 1000.0 / runs as f64
+    );
 }
 
 fn main() {
@@ -37,13 +40,21 @@ fn main() {
             nx_json();
         });
         nx_reset_mirror();
-        time(&format!("diff into ops (first build), {count} rows"), 1, || {
-            nx_reset_mirror();
-            nx_diff_ops();
-        });
-        time(&format!("diff into ops (no change), {count} rows"), 10, || {
-            nx_diff_ops();
-        });
+        time(
+            &format!("diff into ops (first build), {count} rows"),
+            1,
+            || {
+                nx_reset_mirror();
+                nx_diff_ops();
+            },
+        );
+        time(
+            &format!("diff into ops (no change), {count} rows"),
+            10,
+            || {
+                nx_diff_ops();
+            },
+        );
         println!("JSON bytes {}", nx_json());
     }
 }
