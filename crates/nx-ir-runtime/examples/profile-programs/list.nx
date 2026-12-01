@@ -1,0 +1,19 @@
+// A list render: 1,000 records built, filtered and mapped to elements.
+type Item = {
+  id: int
+  name: string
+  price: float64
+  inStock: boolean
+}
+
+let items(n: int): Item* = { for i in 0..n { <Item id={i} name="Item" price={i * 1.5} inStock={i % 3 != 0} /> } }
+
+let row(item: Item) = { <Row key={item.id} title={item.name} price={item.price} /> }
+
+let root() = {
+  <List>
+    for item in items(1000) {
+      if item.inStock { {row(item)} }
+    }
+  </List>
+}
