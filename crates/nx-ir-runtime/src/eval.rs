@@ -539,7 +539,7 @@ impl<'p> Machine<'p> {
     }
 
     #[inline]
-    fn node(&self, cx: Cx, index: u32) -> Result<&'p Node> {
+    pub(crate) fn node(&self, cx: Cx, index: u32) -> Result<&'p Node> {
         match self
             .program
             .linked(cx.module)
@@ -728,6 +728,8 @@ impl<'p> Machine<'p> {
     }
 
     fn eval_node(&self, cx: Cx, frame: &mut Frame, index: u32) -> Result<Value> {
+        #[cfg(feature = "census")]
+        crate::census::observe(self, cx, index);
         match self.node(cx, index)? {
             Node::Bool(value) => Ok(Value::Bool(*value)),
             Node::String(text) => Ok(Value::Str(Arc::clone(text))),

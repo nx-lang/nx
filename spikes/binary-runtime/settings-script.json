@@ -1,0 +1,6 @@
+{"steps":[
+ {"name":"type in Name","action":"TextField.Changed","where":{"label":"Name"},"payload":{"$type":"TextField.Changed","value":"Hive5 Toolz"}},
+ {"name":"toggle two-factor","action":"Toggle.Toggled","where":{"label":"Require two-factor sign-in"},"payload":{"$type":"Toggle.Toggled","on":true}},
+ {"name":"click Delete workspace","action":"Button.Tapped","where":{"label":"Delete workspace"},"payload":{"$type":"Button.Tapped"}},
+ {"name":"clear Name","action":"TextField.Changed","where":{"label":"Name"},"payload":{"$type":"TextField.Changed","value":""}}
+]}

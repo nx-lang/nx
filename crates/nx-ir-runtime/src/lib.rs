@@ -27,6 +27,8 @@
     )
 )]
 
+#[cfg(feature = "census")]
+pub mod census;
 mod component;
 mod environment;
 mod error;

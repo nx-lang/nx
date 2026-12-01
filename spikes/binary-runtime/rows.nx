@@ -1,0 +1,27 @@
+// The benchmark page: a table of rows like the js-framework-benchmark's, rendered from host data.
+
+type RowData = { id:int label:string }
+
+let <RowView row:RowData selected:boolean /> =
+  <tr class={if selected { "danger" } else { "" }}>
+    <td class="col-md-1">{row.id}</td>
+    <td class="col-md-4"><a class="lbl">{row.label}</a></td>
+    <td class="col-md-1"><a class="remove"><span class="glyphicon glyphicon-remove" /></a></td>
+    <td class="col-md-6" />
+  </tr>
+
+let page(selected:int, rows?:RowData+) =
+  <div class="container">
+    <div class="jumbotron">
+      <div class="row">
+        <div class="col-md-6"><h1>NX rows</h1></div>
+      </div>
+    </div>
+    <table class="table table-hover table-striped test-data">
+      <tbody>
+        for row in rows {
+          <RowView row={row} selected={row.id == selected} />
+        }
+      </tbody>
+    </table>
+  </div>

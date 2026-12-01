@@ -1,0 +1,12 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>NX binary runtime spike</title></head>
+<body>
+<div id="host"></div>
+<script type="module">
+import * as bench from "./bench.js";
+window.bench = bench;
+window.ready = bench.load().then((wasm) => { window.wasm = wasm; return true; });
+</script>
+</body>
+</html>

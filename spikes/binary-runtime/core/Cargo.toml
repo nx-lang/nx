@@ -1,0 +1,26 @@
+[package]
+name = "nx-binary-runtime-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Kept out of the repository's workspace on purpose: this is a measurement spike.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[[bin]]
+name = "native-bench"
+path = "src/native.rs"
+
+[dependencies]
+nx-ir-runtime = { path = "../../../crates/nx-ir-runtime" }
+nx-value = { path = "../../../crates/nx-value" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -18,5 +18,9 @@ nx-ir = { workspace = true }
 nx-value = { workspace = true }
 serde = { workspace = true, features = ["rc"] }
 
+[features]
+# Spike only: counts the constructions each render evaluates and classifies their properties.
+census = []
+
 [dev-dependencies]
 serde_json = { workspace = true }
