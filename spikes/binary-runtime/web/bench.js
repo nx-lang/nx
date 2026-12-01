@@ -520,6 +520,229 @@ class Codegen {
   }
 }
 
+
+// ---------------------------------------------------------------- JS interpreter with templates and reactivity
+//
+// The same design as the wasm interpreter, as static JS (like today's TypeScript IR runtime): the
+// template and its hole expressions are data, a generic evaluator interprets each expression with
+// a switch per node, and hole computations run under the same signals library as the codegen
+// variant. Nothing is generated per program; DOM writes are direct.
+
+const E_LIT = 0, E_ITEM_FIELD = 1, E_GLOBAL = 2, E_EQ = 3, E_IF = 4, E_TEXT = 5;
+const H_TEXT = 0, H_CLASS = 1;
+
+class JsInterp {
+  constructor(root) {
+    this.seed = 0;
+    this.nextId = 0;
+    // What a runtime would hold after preparing an image: a static page, a row template with
+    // hole paths, and hole expressions as node tables. Field reads are resolved to indices.
+    const page = document.createElement("div");
+    page.className = "container";
+    page.innerHTML =
+      '<div class="jumbotron"><div class="row"><div class="col-md-6"><h1>NX rows</h1></div></div></div>' +
+      '<table class="table table-hover table-striped test-data"><tbody></tbody></table>';
+    root.appendChild(page);
+    this.tbody = page.querySelector("tbody");
+    const t = document.createElement("template");
+    t.innerHTML =
+      '<tr><td class="col-md-1"> </td><td class="col-md-4"><a class="lbl"> </a></td>' +
+      '<td class="col-md-1"><a class="remove"><span class="glyphicon glyphicon-remove"></span></a></td><td class="col-md-6"></td></tr>';
+    this.signals = [new Sig([]), new Sig(0)]; // rows, selected
+    this.exprs = [
+      { k: E_ITEM_FIELD, field: 0 }, // 0: row.id
+      { k: E_GLOBAL, signal: 1 }, // 1: selected
+      { k: E_EQ, a: 0, b: 1 }, // 2: row.id == selected
+      { k: E_LIT, value: "danger" }, // 3
+      { k: E_LIT, value: "" }, // 4
+      { k: E_IF, c: 2, a: 3, b: 4 }, // 5: class
+      { k: E_ITEM_FIELD, field: 1 }, // 6: row.label
+      { k: E_TEXT, a: 0 }, // 7: text(row.id)
+    ];
+    this.template = {
+      root: t.content.firstChild,
+      // Holes: a path of child indices from the root, a kind, an expression, and whether it is
+      // static per item (evaluated once, no computation).
+      holes: [
+        { path: [], kind: H_CLASS, expr: 5, tracked: true },
+        { path: [0, 0], kind: H_TEXT, expr: 7, tracked: false },
+        { path: [1, 0, 0], kind: H_TEXT, expr: 6, tracked: true },
+      ],
+    };
+    this.entries = [];
+    this.list = new Comp(() => this.reconcile(this.signals[0].get()));
+    this.list.run();
+  }
+
+  // The interpreter: one switch per node, values read through the item's field array.
+  eval(id, item) {
+    const e = this.exprs[id];
+    switch (e.k) {
+      case E_LIT:
+        return e.value;
+      case E_ITEM_FIELD: {
+        const v = item.fields[e.field];
+        return v instanceof Sig ? v.get() : v;
+      }
+      case E_GLOBAL:
+        return this.signals[e.signal].get();
+      case E_EQ:
+        return this.eval(e.a, item) === this.eval(e.b, item);
+      case E_IF:
+        return this.eval(e.c, item) === true ? this.eval(e.a, item) : this.eval(e.b, item);
+      case E_TEXT: {
+        const v = this.eval(e.a, item);
+        return typeof v === "number" ? String(v) : v;
+      }
+      default:
+        throw new Error(`bad expression ${e.k}`);
+    }
+  }
+
+  write(kind, node, value, last) {
+    if (kind === H_TEXT) {
+      node.data = value;
+    } else if (value === "") {
+      if (last !== undefined) node.removeAttribute("class");
+    } else {
+      node.setAttribute("class", value);
+    }
+  }
+
+  instantiate(item) {
+    const t = this.template;
+    const root = t.root.cloneNode(true);
+    const comps = [];
+    for (const hole of t.holes) {
+      let node = root;
+      for (const index of hole.path) {
+        node = node.firstChild;
+        for (let k = 0; k < index; k++) node = node.nextSibling;
+      }
+      if (!hole.tracked) {
+        this.write(hole.kind, node, this.eval(hole.expr, item), undefined);
+        continue;
+      }
+      let last;
+      const comp = new Comp(() => {
+        const v = this.eval(hole.expr, item);
+        if (v !== last) {
+          this.write(hole.kind, node, v, last);
+          last = v;
+        }
+      });
+      comp.run();
+      comps.push(comp);
+    }
+    return { row: item, tr: root, comps };
+  }
+
+  dispose(e) {
+    for (const c of e.comps) c.dispose();
+  }
+
+  reconcile(rows) {
+    const old = this.entries;
+    const tbody = this.tbody;
+    if (rows.length === 0) {
+      if (old.length > 0) {
+        tbody.textContent = "";
+        for (const e of old) this.dispose(e);
+      }
+      this.entries = [];
+      return;
+    }
+    const n = old.length;
+    const m = rows.length;
+    let start = 0;
+    while (start < n && start < m && old[start].row === rows[start]) start++;
+    let endOld = n;
+    let endNew = m;
+    while (endOld > start && endNew > start && old[endOld - 1].row === rows[endNew - 1]) {
+      endOld--;
+      endNew--;
+    }
+    const entries = old.slice(0, start);
+    const insert = (before) => {
+      for (let i = start; i < endNew; i++) {
+        const e = this.instantiate(rows[i]);
+        tbody.insertBefore(e.tr, before);
+        entries.push(e);
+      }
+    };
+    let swapped = endOld - start === endNew - start && endNew - start >= 2 &&
+      old[start].row === rows[endNew - 1] && old[endOld - 1].row === rows[start];
+    for (let i = start + 1; swapped && i < endNew - 1; i++) if (old[i].row !== rows[i]) swapped = false;
+    if (start === endOld) {
+      insert(endOld < n ? old[endOld].tr : null);
+    } else if (swapped) {
+      const a = old[start];
+      const b = old[endOld - 1];
+      const afterA = a.tr.nextSibling;
+      const afterB = b.tr.nextSibling;
+      tbody.insertBefore(b.tr, afterA);
+      tbody.insertBefore(a.tr, afterB);
+      entries.push(b);
+      for (let i = start + 1; i < endOld - 1; i++) entries.push(old[i]);
+      entries.push(a);
+    } else {
+      for (let i = start; i < endOld; i++) {
+        old[i].tr.remove();
+        this.dispose(old[i]);
+      }
+      insert(endOld < n ? old[endOld].tr : null);
+    }
+    for (let i = endOld; i < n; i++) entries.push(old[i]);
+    this.entries = entries;
+  }
+
+  random(max) {
+    this.seed = (Math.imul(this.seed, 1103515245) + 12345) >>> 0;
+    return (this.seed >>> 16) % max;
+  }
+  make(count, out) {
+    for (let i = 0; i < count; i++) {
+      const id = ++this.nextId;
+      const label = `${A[this.random(A.length)]} ${C[this.random(C.length)]} ${N[this.random(N.length)]}`;
+      out.push({ fields: [id, new Sig(label)] });
+    }
+    return out;
+  }
+  create(count) {
+    this.signals[0].set(this.make(count, []));
+    flush();
+  }
+  append(count) {
+    this.signals[0].set(this.make(count, this.signals[0].v.slice()));
+    flush();
+  }
+  update10() {
+    const rows = this.signals[0].v;
+    for (let i = 0; i < rows.length; i += 10) {
+      const label = rows[i].fields[1];
+      label.set(label.v + " !!!");
+    }
+    flush();
+  }
+  select(index) {
+    const row = this.signals[0].v[index];
+    if (row) this.signals[1].set(row.fields[0]);
+    flush();
+  }
+  swap() {
+    const rows = this.signals[0].v.slice();
+    if (rows.length > 998) {
+      [rows[1], rows[998]] = [rows[998], rows[1]];
+      this.signals[0].set(rows);
+    }
+    flush();
+  }
+  clear() {
+    this.signals[0].set([]);
+    flush();
+  }
+}
+
 // ---------------------------------------------------------------- the wasm interpreter with templates and reactivity
 
 class RxDriver {
@@ -651,6 +874,7 @@ class WasmDriver {
 function makeDriver(kind, wasm, root) {
   if (kind === "vanilla") return new Vanilla(root);
   if (kind === "codegen") return new Codegen(root);
+  if (kind === "jsinterp") return new JsInterp(root);
   if (kind === "interp") return new RxDriver(wasm.instance, root);
   return new WasmDriver(kind, wasm.instance, root);
 }
