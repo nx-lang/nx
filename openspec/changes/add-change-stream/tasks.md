@@ -33,14 +33,14 @@
 
 ## 3. JavaScript package `@nx-lang/change-stream`
 
-- [ ] 3.1 Create `packages/change-stream`: `decodeBatch` (structural validation, one
+- [x] 3.1 Create `packages/change-stream`: `decodeBatch` (structural validation, one
   `TextDecoder("utf-8", { ignoreBOM: true, fatal: true })` call per batch with an offset check, a
   copy for unaligned input), `HostMirror` (semantic validation, tagged read-back keeping int and
   float apart) and `encodeDispatch`.
-- [ ] 3.2 `DomApplier`: mounting into a container, namespaces, the setter table, one DOM node per
+- [x] 3.2 `DomApplier`: mounting into a container, namespaces, the setter table, one DOM node per
   content item, deferred `select` values, template cloning with addressable nodes, and external
   component factories with dispatch.
-- [ ] 3.3 Tests: every golden through `HostMirror`, dispatch goldens through `encodeDispatch`, and
+- [x] 3.3 Tests: every golden through `HostMirror`, dispatch goldens through `encodeDispatch`, and
   DOM tests (happy-dom or jsdom) for every `dom-applier` scenario.
 - [ ] 3.4 Port the spike's rows benchmark to the package as a script, and record create, select,
   swap, update and clear numbers in the PR next to the spike's.
