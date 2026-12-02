@@ -14,41 +14,41 @@ whose field indices and templates the stream uses.
 
 ## What Changes
 
-- **A versioned binary stream of batches** in little-endian u32 cells, transport-safe: every
-  reference is an id that means the same thing on both ends of a socket, with no pointers or memory
-  offsets. A batch holds new schema types, new templates, new strings, freed strings, and ops.
-- **A schema sent incrementally.** A host type is a record, union, external component or element
-  tag, with its fields in order (name and value kind) and union case names. Field indices follow
-  `ir-templates`. Element shapes for one tag from several modules merge into one host type.
-- **Values as tagged cells:** empty, bool, int (i64), float (f64), string (interned id), constant
-  case (type, case index), node (id), list, inline record (type, then field and value pairs), and
-  handler (token, side).
-- **Value-shaped ops**, addressed by `(node, field)`:
-  - `ROOT` sets the displayed root.
-  - `CREATE` makes a node of a type with its fields. `INSTANCE` makes a template's nodes from
-    consecutive ids, given the hole values.
-  - `SET` sets a field, and `SET_NAMED` sets a name-keyed field for `object`-typed and open
-    records.
-  - `LIST_INSERT`, `LIST_REMOVE` and `LIST_MOVE` change a list field. A keyed reorder is a move.
-  - `FREE` releases a node and the nodes it owns.
-- **Strings.** Each batch carries its new strings as one UTF-8 blob plus UTF-16 end offsets, so a JS
-  host decodes the batch with one `TextDecoder` call and slices it. The producer frees strings by id
-  range, so the table does not grow without bound.
-- **Actions back.** A host dispatches `(token, value)`. A handler value carries its side: local, or
-  remote for a server component. That lets a later `add-server-components` change route actions
-  without changing the format.
-- **What hosts see.** Authored components are transparent: the host sees their rendered output.
-  External components and elements are nodes. A record value is a node when the producer may change
-  it later, and inline otherwise.
-- **Reference implementation** (`crates/nx-change-stream`): an encoder, a decoder, a host mirror
-  that applies a stream and reads back the value, and a slow reference producer that diffs two
-  values into ops. Phase 3's runtime replaces the producer, not the format.
-- **JavaScript** (`@nx-lang/change-stream`): a decoder and mirror, and a DOM applier. The applier
-  maps element types to tags, fields to attributes, properties or event listeners through setters
-  precomputed per `(type, field)`, and content to children.
-- **Golden streams** in `specs/change-stream/`: a build stream for every corpus function
-  entrypoint's result, plus hand-written value-pair diffs. The Rust and JS decoders must read every
-  golden stream back to the expected values.
+- **A versioned binary stream of batches** in little-endian u32 cells, specified to the cell:
+  - a six-cell header with a reset flag and a direction;
+  - sections in a fixed order: strings, types, templates, ops, frees;
+  - one list encoding, `none` reserved, and deterministic, transport-safe ids with stated lifetimes.
+- **A schema sent before use and extendable.** Types carry their kind (record, union, union case,
+  external or authored component, or element), module and name, and an element namespace. Fields
+  carry their value kind, occurrence, a content flag and a handler's action type. Element types are
+  one per namespace and tag, merging every module's shapes in link order.
+- **Values as tagged cells:**
+  - `absent` and empty;
+  - bool, i64, f64 (canonical NaN) and string;
+  - constant case, node and list;
+  - inline record and open record;
+  - handler (token, side, action type) and function.
+
+  Whether a record is a node or inline follows from its type.
+- **Ops:** `ROOT`, `CREATE`, `INSTANCE`, `SET`, `SET_NAMED`, `LIST_SPLICE`, `LIST_SET`, `LIST_MOVE`
+  and `FREE`. Ownership is single, and a batch may not leak a node.
+- **Templates** with addressable nodes only, and a fixed rule for deriving stream templates from IR
+  templates: authored components become holes, spreads become per-field holes, defaults become
+  holes.
+- **Strings** batched into one UTF-8 blob with UTF-16 offsets, decoded once per batch with
+  `ignoreBOM` and `fatal`.
+- **Dispatch batches** going back, with batch-local strings. Handler tokens are never reused, an
+  equal handler keeps its token, and a stale dispatch is ignored and reported.
+- **Two-level validation:** every host checks structure, and the mirror also checks semantics.
+- **Events.** NX intrinsic elements have no handlers, so DOM events reach NX through external
+  components rendered by host factories.
+- **Reference implementation** (`crates/nx-change-stream`): an encoder, a decoder, a host mirror, and
+  a positional reference producer that takes the program's schema. Phase 3's runtime replaces the
+  producer, not the format.
+- **JavaScript** (`@nx-lang/change-stream`): a decoder, a mirror, a dispatch encoder, and a DOM
+  applier with a setter table, one DOM node per content item, and template cloning.
+- **Goldens** in `specs/change-stream/`, of three kinds: producer streams, hand-built streams and
+  dispatch batches. Expected values are tagged JSON, which both mirrors must read back exactly.
 
 ## Capabilities
 
@@ -56,7 +56,7 @@ whose field indices and templates the stream uses.
 
 - `change-stream`: the batch format, schema, values, ops, strings, actions, determinism, versioning
   and the reference producer and mirror.
-- `dom-applier`: the JavaScript decoder, mirror and DOM applier.
+- `dom-applier`: the JavaScript decoder, mirror, dispatch encoder and DOM applier.
 
 ### Modified Capabilities
 
@@ -64,8 +64,8 @@ None. `InstanceTree` and `take_changes` are replaced in phase 3, not here.
 
 ## Impact
 
-- **New crate** `crates/nx-change-stream`, which depends on `nx-value` and `nx-ir` (templates and
-  declarations, for the schema).
+- **New crate** `crates/nx-change-stream`, which depends on `nx-value` and `nx-ir` (declarations and
+  templates, for the schema and the stream-template rule).
 - **New package** `packages/change-stream` (`@nx-lang/change-stream`), with no dependencies.
 - **Corpus:** `specs/change-stream/`, holding golden batches with their source values.
 - **Docs:** `docs/nx-change-stream.md`, the format reference, with a worked example from the spike's

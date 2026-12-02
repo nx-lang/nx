@@ -5,15 +5,17 @@
   component nodes that changed. The host re-reads those nodes' values and diffs them itself. No host
   uses `take_changes` yet.
 - **The spike** (`spikes/binary-runtime`, branch `claude/project-thread-zpy43m`) wrote an op stream
-  of u32 cells (`ops.rs`) and applied it in JS (`web/bench.js`, `Applier`). Building 1,000 rows took
-  3.8 ms, against 3.4 ms for plain JS. The JSON route cost 2–3 ms more per 1,000 rows than the
-  binary one. Most of a stream's bytes were strings, and per-string `TextDecoder` calls dominated
-  until the strings were batched.
+  of u32 cells (`ops.rs`) and applied it in JS (`web/bench.js`). Building 1,000 rows took 3.8 ms,
+  against 3.4 ms for plain JS. Most of a stream's bytes were strings, and per-string `TextDecoder`
+  calls dominated until the strings were batched.
 - **`add-template-ir`** gives every construction a template with field indices: flattened
-  declaration fields, component props, emits, and per-module element shapes.
-- **Decided in the plan:** the stream is value-shaped, not DOM-shaped. It is transport-safe so
-  server components can use it later. Handler tokens know their side. Keys are not sent, because a
+  declaration fields, component props and emits, and per-module element shapes, plus spread and
+  default holes.
+- **Decided in the plan:** the stream is value-shaped, not DOM-shaped. It is transport-safe so server
+  components can use it later, and handler tokens know their side. Keys are not sent, because a
   keyed reorder arrives as moves.
+
+The spec is the normative wire format. This document explains the choices.
 
 ## Goals / Non-Goals
 
@@ -21,15 +23,17 @@
 
 - One format every host reads: DOM, DrawnUI, native, tests, devtools, and later a network peer.
 - Applying an op is an array index and a call, with no string compares on the common path.
-- Bytes are deterministic, so golden streams can pin the format and phase 4 can require byte
-  parity between the Rust and TS runtimes.
+- Bytes are deterministic, so golden streams pin the format and phase 4 can require byte parity
+  between the Rust and TS runtimes.
 - A reference producer and mirror, so the format is testable before the reactive runtime exists.
 
 **Non-Goals:**
 
 - Producing streams from the runtime (phase 3) and switching hosts over (phase 5).
-- Server components and their routing (a later change). This change only reserves the handler side
-  bit.
+- Server components and their routing. This change reserves the handler side bit and the reset flag,
+  and states that a relay remaps ids. The routing design is a later change.
+- Event handlers on intrinsic elements. NX has none today. External components own DOM events
+  (Decision 9).
 - Compression and framing on a network. A transport sends batches as opaque bytes.
 - A .NET applier (phase 5).
 
@@ -37,169 +41,162 @@
 
 ### 1. Batches of u32 cells, stateful per session
 
-A **session** is one producer talking to one host. The host keeps four tables, each filled
-incrementally by the batches: types, templates, strings and live nodes. A batch is:
+A session is one producer talking to one host. The host keeps types, templates, strings and live
+nodes, all filled incrementally. The header has six cells: magic, version, flags, direction,
+sequence and cell count. Every list in the format is a count followed by its elements. Sections come
+in the order strings, types, templates, ops and frees, so every name a type or template uses is
+already defined, and frees happen after the ops that stop using the strings.
 
-```
-header   magic "NXCS", version 1, sequence, cell count
-types    count, then entries
-tmpls    count, then entries
-strings  first id, count, byte length, UTF-16 end offsets × count, UTF-8 blob (padded)
-freed    count, (first string id, count) ranges
-ops      the rest
-```
+The reset flag starts the session over at sequence `0`, which is how a host recovers from a lost
+batch or a broken session. Direction `1` is a dispatch batch with its own sequence numbers.
 
-Every section is present, and an empty one is a count of `0`. Sequence numbers start at `0` and
-increase by one, so a host detects a lost or reordered batch and refuses it. A version the host
-does not know is refused, as is an op code. There is no partial application: a host decodes and
-validates the whole batch before it applies any op, so a bad batch leaves the host unchanged.
+Alternatives: JSON patches cost 2–3 ms more per 1,000 rows in the spike, repeat names and need a
+parse. FlatBuffers or Cap'n Proto bring a schema compiler and still need a delta model on top. Cells
+match the IR's own encoding.
 
-Alternatives: JSON patches cost 2–3 ms more per 1,000 rows, repeat names, and need a parse.
-FlatBuffers or Cap'n Proto messages bring a schema compiler and still need a delta model on top.
-Cells match the IR's own encoding, so the same reader idioms serve both.
+### 2. Ids and their lifetimes
 
-### 2. Ids
+| Id | Assignment | Reuse |
+| --- | --- | --- |
+| Node | the lowest free id; a run for `INSTANCE` takes the lowest-starting run of free ids | from the batch after its `FREE` |
+| Type, template | from `0`, in order of first use | never within a session |
+| String | from `0`, in order of first use | never; frees release memory only |
+| Handler token | from `0`, in order of first appearance | never; an equal handler keeps its token |
 
-Node, type, template and string ids are u32s that the producer assigns. Node ids are dense and are
-reused after `FREE`, so a host can keep nodes in an array. `INSTANCE` takes a base id and uses
-`base … base + n − 1` for a template's `n` nodes. That gives one op per row in the spike's table.
-Assignment is deterministic: the lowest free ids, in order.
+Append-only string and token ids remove the reuse ambiguities and make a stale dispatch detectable:
+a token that is gone is never another handler's. A session that nears `2^32` strings or tokens
+resets.
 
 ### 3. Schema
 
-A type entry is:
+A type entry carries a kind, a module identity (so two modules' `Card` records differ), a name, a
+namespace, fields and case names. A field carries its value kind, occurrence, a content flag and,
+for a handler field, the action's type. Occurrence and the content flag let the mirror bind content
+the way evaluation does and let a host find the content field. The value kind lets a host
+precompute one setter per `(type, field)`.
 
-```
-[type id, kind, name str, [field...], [case str...]]
-field: [name str, value kind]
-kind:  0 record · 1 union · 2 external component · 3 element
-```
+An element type is one per namespace and tag. Its fields merge the element shapes of every module
+in link order. That order is fixed for a program, so both producers number fields alike. A type can
+be extended by sending it again with fields appended, which covers a module linked later or a remote
+peer that uses a new property.
 
-A type is sent in the batch before its first use. A record's or union case's fields follow the
-flattened declaration order, an external component's follow its prop list, and emits come after the
-props as handler-kind fields. An element's fields are the property names used on that tag across
-every module of the program, in first-use order. The producer maps each module's element shape and
-declaration field references onto host field indices, so a host sees one field list per type. The
-value kind (string, int, float, bool, node, list, any) lets a host precompute a setter per
-`(type, field)`. For the DOM, that's an attribute, a property or a listener. For DrawnUI it's a
-delegate. A union's constant cases travel as `(type, case index)`, so their names come from the
-schema too.
+Namespaces are part of the type because DOM elements must be created in the right namespace, and
+`a`, `title`, `style` and `script` exist in both HTML and SVG. The producer knows the namespace from
+the element's place in the output: inside `svg` it is SVG, except under `foreignObject`.
 
-### 4. Values
+### 4. Values, and node versus inline
 
-```
-0 empty
-1 bool    b
-2 int     lo hi           (i64)
-3 float   lo hi           (f64 bits)
-4 string  id
-5 case    type index      (a constant union case)
-6 node    id
-7 list    count, values
-8 record  type, count, (field, value) × count   (inline, immutable)
-9 handler token side      (side 0 local, 1 remote)
-```
+The value tags cover the NX value model, including `absent` (a field removed, distinct from the
+empty value), case values, open records for untyped data, handlers and functions. `int32` and
+`float32` are widened. NaN is canonical and `-0.0` is preserved, so bytes are deterministic.
 
-A JS host reads an int as a number when it is within the safe range, and as a `BigInt` otherwise.
-The producer sends a record as a `node` when it may change the record's fields later: every
-construction a template instantiates, and every external component. It sends a record inline
-otherwise, which covers data passed through, action payloads and anything the reference producer
-cannot track. Hosts treat the two alike when they read a value back.
+Whether a record is a node or inline is decided by its type, not by the producer's intent. Element,
+external-component and authored-component values are nodes, and so is any record holding one at any
+depth. Every other record is inline and never contains a node. Both producers then agree, and goldens
+are fixed. A change inside an inline record re-sends the field.
 
 ### 5. Ops
 
-| Code | Op | Cells | Meaning |
-| --- | --- | --- | --- |
-| 1 | `ROOT` | value | The displayed root value. |
-| 2 | `CREATE` | node, type, count, (field, value) × count | A node of a type with its fields. |
-| 3 | `INSTANCE` | base, template, hole values | A template's nodes at consecutive ids, with each hole filled in order. |
-| 4 | `SET` | node, field, value | Sets one field. Setting a node-valued field to another node replaces a subtree. |
-| 5 | `SET_NAMED` | node, string, value | Sets a field by name, for `object`-typed and open records. |
-| 6 | `LIST_INSERT` | node, field, position, value | Inserts into a list field. |
-| 7 | `LIST_REMOVE` | node, field, position | Removes from a list field. |
-| 8 | `LIST_MOVE` | node, field, from, to | Moves within a list field. |
-| 9 | `FREE` | node | Releases the node and every node it owns. |
+The op set is `ROOT`, `CREATE`, `INSTANCE`, `SET`, `SET_NAMED`, `LIST_SPLICE`, `LIST_SET`,
+`LIST_MOVE` and `FREE`. `LIST_SPLICE` covers insert, remove, append and clear in one op, so clearing
+1,000 rows is one splice plus frees. `LIST_SET` updates one item, such as a text label, without
+recreating its neighbours. `LIST_MOVE` is defined as remove-then-insert in the resulting list.
 
-There is no separate replace op. A replace is a `SET` followed by a `FREE` of the old node, which
-keeps the op set small. A value-shaped `REPLACE` would only save the `FREE`. An items hole's
-contribution to a list field is a run of list items, so moves and inserts address final positions.
-A list field holding one item still follows the declaration's occurrence. The mirror applies the
-same one-item content rule evaluation uses when it reads a value back.
+Ownership is single: a node has one placement, and replacing it detaches it. `FREE` takes only a
+detached node and cascades through its fields. A batch must end with every live node placed or the
+root, so leaks show up at once in the mirror.
 
-### 6. Templates in the stream
+### 6. Templates
 
-A template entry carries what `INSTANCE` needs: its nodes in pre-order, each with a host type id,
-its parent `(node, field, position)` and its static fields as `(field, value)`, then its holes as
-`(node, field, position?, kind)`. Default holes and spread holes are resolved by the producer, so a
-host only sees value holes and items holes. A host builds the static part of a template once, such
-as a DOM `template` element or a DrawnUI factory, and clones it per instance. A host may also skip
-templates and expand `INSTANCE` into creates. The mirror does that.
+A stream template has fixed-shape entries: a pre-order tnode list and holes sorted by
+`(tnode, field, position)`. Only addressable tnodes get ids: the root, nodes holding holes, and
+nodes with list fields. A `RowView` row then uses 3 ids instead of 8. `INSTANCE` carries its hole
+count, so a validator or relay can skip it without the template.
+
+Stream templates are derived from IR templates. Authored components become holes, because hosts see
+rendered output. Spreads become one value hole per field they can set, with `absent` where no bag
+set it. Defaults become value holes. Each namespace context gets its own template. Template ids
+follow first instantiation, so the derivation is deterministic.
 
 ### 7. Strings
 
-The batch's new strings are one UTF-8 blob plus UTF-16 end offsets. A JS host makes one
-`TextDecoder.decode` call per batch and slices with `substring` by the offsets. A .NET host decodes
-the blob into one string and uses `AsSpan` slices. The producer frees strings by id ranges once no
-live node or template references them, and it reuses freed ids. Ids stay below `2^31`.
+New strings are one UTF-8 blob with cumulative UTF-16 end offsets. A JS host makes one
+`TextDecoder` call per batch with `ignoreBOM` and `fatal`, then checks the last offset. Without
+those options, a leading U+FEFF or an invalid byte would shift every offset, which was a latent bug
+in the spike.
 
-### 8. Actions
+### 8. Validation in two levels
 
-The host sends `DISPATCH token value` batches the other way, in the same cell format with the same
-header. A handler value's side bit tells a host or a relay where the token belongs: `0` means the
-runtime that sent it, and `1` means a remote peer. Nothing produces `1` until server components
-exist.
+Structural validation (header, layout, op codes, operand shapes, id bounds) is cheap and every host
+does it. Semantic validation (liveness, ownership, the end-of-batch rule) needs a dry run. The
+mirror always does it. The DOM applier may skip it and treat a semantic error found while applying
+as a broken session that needs a reset. That avoids two passes over every batch on the hot path.
 
-### 9. What hosts see of components
+### 9. Actions and events
 
-Authored components are transparent: the stream shows their rendered output where the descriptor
-was. This matches what a host displays. It is also what the reference producer gets from today's
-lifecycle values by substituting each component's render. External components are nodes with their
-props, because the host implements them. Component state never travels in the stream.
+A handler value carries a token, a side and its action type. Dispatch batches carry
+`DISPATCH token value`, with batch-local strings for text the host creates, such as an input's
+value. The producer sends an action type in or before the batch that sends a handler for it, so the
+host can encode the action. A stale token is ignored and reported.
 
-### 10. Reference implementation and golden streams
+In NX, handlers bind only as `on<Emit>` on a component that emits the action. Intrinsic elements
+have none, and `onClick` on a `button` is an ordinary property. So DOM events reach NX through
+external components: the host registers a factory per external-component type, the factory renders
+the element and calls the dispatch function with the handler field's token. A catalog of intrinsic
+element events is a possible later language change (Open Questions).
 
-`crates/nx-change-stream` holds:
+### 10. What hosts see of components
 
-- the encoder and decoder;
-- `HostMirror`, which applies batches to an arena and reads back an `NxValue`;
-- `diff_values(old, new)`, a positional reference producer like the spike's `Mirror`. It emits
-  `CREATE`, `SET`, list ops and `FREE`, and uses no templates.
+A producer that renders components (phase 3) places their output where the descriptor was, and
+sends no component state. The reference producer works on values, which hold authored descriptors
+unrendered in function results, so it encodes them as nodes of their component type. The mirror
+reads them back unchanged, which is what lets every corpus function result round-trip.
 
-`specs/change-stream/` holds:
+### 11. Reference implementation and goldens
 
-- a build stream for every corpus function entrypoint result;
-- hand-written value pairs whose diffs cover every op, including moves, named fields, inline
-  records, handlers and string freeing.
+`crates/nx-change-stream` holds the encoder and decoder, the mirror, and `diff_values`. That
+function is a positional reference producer which takes the linked program's schema, so it can
+tell a constant case from a string and knows field order and occurrence. Its op order is the
+output's pre-order with fields ascending.
 
-Each golden case stores the batch bytes and the value(s) the mirror must read back. The JS package
-decodes the same files. A golden stream pins the reference producer's bytes. Phase 3's runtime is
-held to the mirror's read-back values and to its own goldens, not to the reference producer's bytes,
-because it uses `INSTANCE`.
+The goldens come in three kinds:
 
-### 11. The DOM applier
+- producer goldens, from builds of every corpus function result and from positional diffs;
+- hand-built streams for what a positional diff never writes, such as `INSTANCE`, `LIST_MOVE`, type
+  extension and reset;
+- dispatch batches.
 
-`@nx-lang/change-stream` exports `decodeBatch`, `HostMirror` and `DomApplier`. For each element type,
-`DomApplier` precomputes:
+Expected values are tagged JSON, with ints as decimal strings and floats as hex bits, so both
+mirrors compare exactly, including large ints, NaN and `-0.0`. Handler tokens are compared by order
+of first appearance, because today's `h<gen>-<n>` tokens have no stream equivalent.
 
-- the tag;
-- per field, a setter: a property for `value`, `checked` and `selected`, a listener for
-  handler-kind fields (`onClick` becomes a `click` listener calling the host's dispatch with the
-  token), and an attribute otherwise. A string-valued `style` is set as an attribute;
-- the content field, whose items become children, with strings as text nodes.
+### 12. The DOM applier
 
-Templates become cloned `template` elements. Non-element node types render through a host-supplied
-factory, or as a placeholder comment when there is none. The applier holds no NX logic.
+`DomApplier` precomputes the namespace, tag and a setter per field, following the setter table in
+the spec:
+
+- a bool means presence;
+- numbers and cases become text;
+- `absent` and `empty` remove the attribute;
+- `value`, `checked` and `selected` are properties only on form elements, and a `select`'s value is
+  set after its children.
+
+Each content item is one DOM node, so list positions are child indices. Strings and numbers become
+text nodes, and anything else becomes a comment placeholder. Templates become cloned structures in
+their namespace. External components render through host factories.
 
 ## Risks / Trade-offs
 
 - **Two producers until phase 3.** The reference diff and the future runtime write different but
   valid streams. The mirror's read-back values are the shared check.
 - **Transparent authored components** lose component boundaries in devtools. A later debug section
-  can carry them, and they are not needed for display.
-- **Element type merging across modules** puts some cost in the producer. It's done once per tag
-  per session.
-- **Stateful sessions.** A lost batch breaks the session. Recovery is a fresh session (`ROOT` of a
-  full build), which the transport layer decides to request.
+  can carry them.
+- **Stateful sessions.** A lost batch breaks the session, and recovery is a reset with a full build.
+- **Relays for server components** must remap ids. Values tag themselves and `INSTANCE` carries its
+  hole count, so a relay can do it without understanding templates deeply. The design is left to
+  the server-components change.
+- **No intrinsic events.** Web apps need a small library of external components for interactive
+  elements until NX gets an element event catalog.
 
 ## Migration Plan
 
@@ -207,5 +204,8 @@ Nothing to migrate. The crate, package and corpus are new and unused until phase
 
 ## Open Questions
 
-- Should external components declare their own DOM mapping, for custom elements? That can wait
-  until a host needs it.
+- Should intrinsic elements get a declared event catalog (`<button onClick=…>` with a `Click`
+  action), or should DOM events stay with external components? This is a language question for
+  Bret, and it doesn't block this change.
+- Should external components declare their own DOM mapping, for custom elements? That can wait until
+  a host needs it.

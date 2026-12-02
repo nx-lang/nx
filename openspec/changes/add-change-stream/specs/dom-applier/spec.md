@@ -1,41 +1,77 @@
 ## ADDED Requirements
 
-### Requirement: A JavaScript package decodes change streams and applies them to the DOM
-The `@nx-lang/change-stream` package SHALL export `decodeBatch`, `HostMirror` and `DomApplier`, and
-SHALL have no runtime dependencies. `decodeBatch` SHALL validate a batch completely before returning
-it. `HostMirror` SHALL apply batches and read back NX values exactly as the Rust mirror does.
+### Requirement: A JavaScript package decodes, mirrors, applies and encodes dispatches
+The `@nx-lang/change-stream` package SHALL export `decodeBatch`, `HostMirror`, `DomApplier` and
+`encodeDispatch`, and SHALL have no runtime dependencies. `decodeBatch` SHALL validate a batch
+structurally. `HostMirror` SHALL validate semantics and read values back in the same tagged form as
+the Rust mirror. `encodeDispatch` SHALL write dispatch batches byte-identical to the Rust encoder's.
 
 #### Scenario: The package reads the golden streams
 - **WHEN** the package's tests apply every golden stream in `specs/change-stream/` to a `HostMirror`
 - **THEN** every read-back value SHALL equal the recorded value
 
+#### Scenario: Dispatch batches match the goldens
+- **WHEN** the package encodes each dispatch in the goldens
+- **THEN** its bytes SHALL equal the golden's
+
 ### Requirement: The DOM applier maps types and fields through precomputed setters
-For each element type, `DomApplier` SHALL compute the tag and one setter per field once, when the
-type arrives. A handler-kind field named `on<Event>` SHALL become an event listener that calls the
-host's dispatch with the token. `value`, `checked` and `selected` SHALL be set as properties, and
-every other field as an attribute, removed when its value is empty. The content field's items SHALL
-become children, with strings and numbers as text nodes. Applying an op SHALL NOT compare field
-names.
+`DomApplier` SHALL mount the root into a container element the host gives it. For each element type
+it SHALL compute, once when the type arrives, the element's namespace and tag and one setter per
+field:
+
+- a bool sets the attribute when `true` and removes it when `false`;
+- an int or float sets the attribute to its decimal text;
+- a case sets the attribute to the case name;
+- a string sets the attribute, the empty string included;
+- `absent` or `empty` removes the attribute;
+- `value`, `checked` and `selected` are properties on `input`, `select`, `textarea` and `option`,
+  and attributes elsewhere. A `select`'s `value` SHALL be set after its children in the same batch;
+- a field of any other value kind is ignored.
+
+Field names SHALL be used as attribute names verbatim. Applying an op SHALL NOT compare field names.
 
 #### Scenario: A row selection sets one attribute
 - **WHEN** a batch holds `SET n 0 "danger"`, where field `0` of `tr` is `class`
 - **THEN** the applier SHALL set the `class` attribute of node `n`'s element to `danger`
 - **AND** SHALL touch no other element
 
-#### Scenario: A handler field becomes a listener
-- **WHEN** a `button` node's `onClick` field holds `handler 12 0` and the user clicks the button
-- **THEN** the applier SHALL call the host's dispatch with token `12`
+#### Scenario: False removes a boolean attribute
+- **WHEN** a batch sets a `button`'s `disabled` field to `false`
+- **THEN** the applier SHALL remove the `disabled` attribute
 
-### Requirement: The DOM applier clones templates
-When a template arrives, `DomApplier` SHALL build its static structure once as a `template` element.
-On `INSTANCE` it SHALL clone that element and fill the holes. A node type that is not an element
-SHALL be rendered by a factory the host registers for it, or as a comment placeholder when there is
-none.
+### Requirement: Each content item is one DOM node
+The content field's items SHALL become children, one DOM node per item, so a list position is a
+child index. An element node SHALL be its element, a string, int or float a text node, and any other
+item a comment placeholder.
 
-#### Scenario: A thousand rows clone one template
-- **WHEN** a batch instantiates the `RowView` template 1,000 times
-- **THEN** the applier SHALL build the template's static structure once and clone it 1,000 times
+#### Scenario: A label update replaces one text node
+- **WHEN** a batch holds `LIST_SET a content 0 "new label"` for an `a` element whose one child is a
+  text node
+- **THEN** the applier SHALL replace that text node and touch no other
+
+### Requirement: External components render through host factories and own their events
+NX intrinsic elements have no action handlers. A node of an external-component type SHALL render
+through a factory the host registers for that type, which receives the node's fields and a dispatch
+function. The factory's DOM events reach NX only through that function, as `DISPATCH` with the
+token of the handler field and an action value of the field's action type. A type with no factory
+SHALL render as a comment placeholder naming the type. Setting a handler field again SHALL give the
+factory the new token, and `absent` SHALL remove it.
+
+#### Scenario: An external button dispatches its handler
+- **WHEN** `action Tapped = { }`, `external component <Button label:string emits { Tapped } />`, a
+  page renders `<Button label="Add" onTapped=<State.Update count={count + 1} /> />`, and the host's
+  `Button` factory reports a click
+- **THEN** the applier SHALL send a dispatch with the `onTapped` field's token and a `Tapped` value
 
 #### Scenario: An external component without a factory is a placeholder
 - **WHEN** a batch creates a node of an external component type with no registered factory
 - **THEN** the applier SHALL insert a comment naming the type in its place
+
+### Requirement: The DOM applier clones templates
+When a template arrives, `DomApplier` SHALL build its static structure once in the template's
+namespace. On `INSTANCE` it SHALL clone it, fill the holes and record the elements of the
+addressable tnodes.
+
+#### Scenario: A thousand rows clone one template
+- **WHEN** a batch instantiates the `RowView` template 1,000 times
+- **THEN** the applier SHALL build the template's static structure once and clone it 1,000 times
