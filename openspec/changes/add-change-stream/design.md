@@ -192,6 +192,45 @@ Each content item is one DOM node, so list positions are child indices. Strings 
 text nodes, and anything else becomes a comment placeholder. Templates become cloned structures in
 their namespace. External components render through host factories.
 
+### 13. Clarifications found while implementing
+
+The spec left these points open or could not be followed literally. Each is settled the simplest way
+that keeps streams deterministic, and both mirrors and the goldens follow it.
+
+1. **`$type` on open records.** A host value whose `$type` names no schema type and no element tag
+   (prelude `Range`, host-only types, `nx.int`) becomes an open record that keeps `$type` as a
+   string entry. It reads back as that type name.
+2. **List ops on `empty` and absent fields.** `LIST_SPLICE`, `LIST_SET` and `LIST_MOVE` apply to a
+   field that holds a list, `empty` or nothing. A list left with no items becomes `empty`, since a
+   list value holds at least one item. The producer diffs an element's absent content as `empty`, so
+   clearing a table is one splice, as the spec's scenario requires.
+3. **Link order.** This is a depth-first pre-order walk from the entry module over the module
+   tables. Images the entry does not reach are appended in the order given.
+4. **Node or inline is decided on the value.** A record that holds a node at any depth is a node,
+   even when its declared type also admits inline values.
+5. **The tagged JSON form** is defined in `specs/change-stream/README.md`.
+6. **Type extensions.** An extended type is re-sent at the start of the types section, in id
+   order, before the batch's new types.
+7. **String frees.** The reference producer never frees strings. The mirrors accept and check
+   frees, and a hand-built golden covers them.
+8. **Items holes.** An inline-record tnode with holes at a list position becomes an items hole,
+   because a value hole has no position.
+9. **The first batch.** A fresh mirror accepts a reset batch with any epoch. Later resets must
+   raise the epoch by one.
+10. **Extra refusals.** The mirrors refuse a node id freed earlier in the same batch, and a node
+    inside an inline record.
+11. **Handler fields** have occurrence `?`.
+12. **A union's value kind** is `case` when every case is constant, `record` when none is, and `any`
+    when the cases are mixed.
+13. **Untyped fields.** A value in an `object` field carries no type hint, so a constant case there
+    stays a string.
+14. **The DOM applier keeps template fields lazily.** It registers only an instance's addressable
+    tnodes. It builds a tnode's fields from the template's plan when an op first needs them, and
+    frees an instance's other tnodes through the template's structure.
+15. **The JavaScript package also exports `encodeBatch`.** Its tests and the rows benchmark build
+    streams with it. A decoded batch encodes back to its bytes, and the tests check this for every
+    golden.
+
 ## Risks / Trade-offs
 
 - **Two producers until phase 3.** The reference diff and the future runtime write different but

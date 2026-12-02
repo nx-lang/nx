@@ -42,14 +42,14 @@
   component factories with dispatch.
 - [x] 3.3 Tests: every golden through `HostMirror`, dispatch goldens through `encodeDispatch`, and
   DOM tests (happy-dom or jsdom) for every `dom-applier` scenario.
-- [ ] 3.4 Port the spike's rows benchmark to the package as a script, and record create, select,
+- [x] 3.4 Port the spike's rows benchmark to the package as a script, and record create, select,
   swap, update and clear numbers in the PR next to the spike's.
 
 ## 4. Docs
 
-- [ ] 4.1 `docs/nx-change-stream.md`: the wire format from the spec with a worked example from the
+- [x] 4.1 `docs/nx-change-stream.md`: the wire format from the spec with a worked example from the
   rows page, and the rationale for node versus inline, ids and validation levels.
-- [ ] 4.2 The package README, including how a web host provides external components for events.
+- [x] 4.2 The package README, including how a web host provides external components for events.
 
 ## 5. Review
 
