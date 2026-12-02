@@ -486,7 +486,8 @@ test("a thousand rows clone one template", () => {
     s.batch({ ops: [{ op: "listSet", node: 3 * 3 + 2, field: 1, position: 0, value: s.string("relabelled") }] })
   );
   assert.equal(tbody.childNodes[3]!.textContent, "4relabelled");
-  assert.equal(applier.liveNodes, 1000 * 8 + 1);
+  // The applier tracks the 3 addressable nodes of each row; the others stay with their instance.
+  assert.equal(applier.liveNodes, 1000 * 3 + 1);
 });
 
 test("a semantic error breaks the session until a reset", () => {

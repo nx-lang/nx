@@ -102,13 +102,26 @@ interface DType {
   readonly setters: readonly (Setter | "content" | null)[];
 }
 
+/**
+ * A node. Its fields are kept only once something needs them: a node built by `INSTANCE` points to
+ * its instance and builds them from the template's plan on first use.
+ */
 interface DNode {
   readonly type: number | null;
   dom: Node;
-  readonly fields: Map<number, MValue>;
-  readonly named: Map<string, MValue>;
+  fieldMap: Map<number, MValue> | null;
+  named: Map<string, MValue> | null;
+  readonly instance: Instance | null;
+  readonly index: number;
   view?: ExternalView;
   freed?: boolean;
+}
+
+interface Instance {
+  readonly template: DTemplate;
+  readonly keys: readonly number[];
+  readonly nodes: readonly DNode[];
+  readonly resolved: readonly (MValue | null)[];
 }
 
 type PlanEntry =
@@ -139,6 +152,9 @@ interface DTemplate {
   /** Property statics, applied to each clone because cloning does not copy properties. */
   readonly properties: readonly (readonly [number, number, MValue])[];
   readonly externals: readonly number[];
+  /** Per tnode: its child tnodes and the holes it holds, for freeing a node whose fields were never built. */
+  readonly children: readonly (readonly number[])[];
+  readonly holesOf: readonly (readonly number[])[];
 }
 
 function contentItems(value: MValue | null | undefined): readonly MValue[] {
@@ -185,7 +201,7 @@ export class DomApplier {
     return this.broken;
   }
 
-  /** The live nodes, as tests count them. */
+  /** The nodes the applier tracks by key: every node with an id, and template nodes it has needed. */
   get liveNodes(): number {
     return this.nodes.size;
   }
@@ -477,11 +493,62 @@ export class DomApplier {
     }
   }
 
+  /** A node's fields, built from its template's plan on first use. */
+  private fields(node: DNode): Map<number, MValue> {
+    if (node.fieldMap !== null) {
+      return node.fieldMap;
+    }
+    const fields = new Map<number, MValue>();
+    node.fieldMap = fields;
+    const instance = node.instance;
+    if (instance === null) {
+      return fields;
+    }
+    const { resolved } = instance;
+    for (const plan of instance.template.plans[node.index]!) {
+      if (plan.single) {
+        const e = plan.entries[0]!;
+        const value =
+          e.e === "static" ? e.value : e.e === "tnode" ? this.tnodeRef(instance, e.index) : resolved[e.index];
+        if (value !== null && value !== undefined) {
+          fields.set(plan.field, value);
+        }
+        continue;
+      }
+      const items: MValue[] = [];
+      for (const e of plan.entries) {
+        if (e.e === "static") {
+          items.push(...contentItems(e.value));
+        } else if (e.e === "tnode") {
+          items.push(this.tnodeRef(instance, e.index));
+        } else {
+          items.push(...contentItems(resolved[e.index]));
+        }
+      }
+      fields.set(plan.field, listOf(items));
+    }
+    return fields;
+  }
+
+  /** A reference to an instance's tnode, which registers a tnode built without an id. */
+  private tnodeRef(instance: Instance, index: number): MValue {
+    const key = instance.keys[index]!;
+    const node = instance.nodes[index]!;
+    if (key >= ANONYMOUS_BASE && node.freed !== true) {
+      this.nodes.set(key, node);
+    }
+    return { k: "node", key };
+  }
+
+  private namedOf(node: DNode): Map<string, MValue> {
+    return (node.named ??= new Map());
+  }
+
   private setField(node: DNode, field: number, value: MValue | null): void {
     if (value === null) {
-      node.fields.delete(field);
+      this.fields(node).delete(field);
     } else {
-      node.fields.set(field, value);
+      this.fields(node).set(field, value);
     }
     if (node.type === null) {
       return;
@@ -510,7 +577,7 @@ export class DomApplier {
   /** A list op: the new items, and the content element when the field is an element's content. */
   private listField(id: number, field: number): [DNode, MValue[], Element | null] {
     const node = this.liveNode(id);
-    const value = node.fields.get(field);
+    const value = this.fields(node).get(field);
     const items = contentItems(value).slice();
     const type = node.type === null ? undefined : this.types[node.type];
     const content = type !== undefined && type.setters[field] === "content" ? (node.dom as Element) : null;
@@ -518,7 +585,7 @@ export class DomApplier {
   }
 
   private storeList(node: DNode, field: number, items: MValue[]): void {
-    node.fields.set(field, listOf(items));
+    this.fields(node).set(field, listOf(items));
     if (node.view !== undefined) {
       this.dirty.add(node);
     }
@@ -532,10 +599,18 @@ export class DomApplier {
         return;
       }
       case "create": {
-        const node: DNode = { type: op.type, dom: this.nodeDom(op.type), fields: new Map(), named: new Map() };
+        const node: DNode = {
+          type: op.type,
+          dom: this.nodeDom(op.type),
+          fieldMap: new Map(),
+          named: null,
+          instance: null,
+          index: 0
+        };
         if (op.type === null) {
+          const named = this.namedOf(node);
           for (const [name, v] of op.fields) {
-            node.named.set(this.string(name), this.resolve(v));
+            named.set(this.string(name), this.resolve(v));
           }
         } else {
           for (const [field, v] of op.fields) {
@@ -558,9 +633,9 @@ export class DomApplier {
         const node = this.liveNode(op.node);
         const name = this.string(op.name);
         if (op.value.tag === "absent") {
-          node.named.delete(name);
+          this.namedOf(node).delete(name);
         } else {
-          node.named.set(name, this.resolve(op.value));
+          this.namedOf(node).set(name, this.resolve(op.value));
         }
         return;
       }
@@ -569,12 +644,21 @@ export class DomApplier {
         const inserted = op.values.map((v) => this.resolve(v));
         items.splice(op.position, op.remove, ...inserted);
         if (content !== null) {
-          for (let i = 0; i < op.remove; i++) {
-            content.childNodes[op.position]!.remove();
+          if (op.position === 0 && op.remove === content.childNodes.length) {
+            content.textContent = "";
+          } else {
+            for (let i = 0; i < op.remove; i++) {
+              content.childNodes[op.position]!.remove();
+            }
           }
-          const before = content.childNodes[op.position] ?? null;
-          for (const value of inserted) {
-            content.insertBefore(this.itemDom(value), before);
+          if (inserted.length === 1) {
+            content.insertBefore(this.itemDom(inserted[0]!), content.childNodes[op.position] ?? null);
+          } else if (inserted.length > 1) {
+            const fragment = this.doc.createDocumentFragment();
+            for (const value of inserted) {
+              fragment.appendChild(this.itemDom(value));
+            }
+            content.insertBefore(fragment, content.childNodes[op.position] ?? null);
           }
         }
         this.storeList(node, op.field, items);
@@ -610,22 +694,44 @@ export class DomApplier {
 
   private release(key: number): void {
     const node = this.nodes.get(key);
-    if (node === undefined) {
+    if (node !== undefined) {
+      this.releaseNode(node, key);
+    }
+  }
+
+  /** Frees a node and, as FREE does, every node it holds. */
+  private releaseNode(node: DNode, key: number): void {
+    if (node.freed === true) {
       return;
     }
     this.nodes.delete(key);
     node.freed = true;
-    this.dirty.delete(node);
-    node.view?.dispose?.();
-    const visit = (value: MValue): void => {
+    if (node.view !== undefined) {
+      this.dirty.delete(node);
+      node.view.dispose?.();
+    }
+    const visit = (value: MValue | null | undefined): void => {
+      if (value === null || value === undefined) {
+        return;
+      }
       if (value.k === "node") {
         this.release(value.key);
       } else if (value.k === "list") {
         value.items.forEach(visit);
       }
     };
-    node.fields.forEach(visit);
-    node.named.forEach(visit);
+    if (node.fieldMap !== null) {
+      node.fieldMap.forEach(visit);
+    } else if (node.instance !== null) {
+      const { template, keys, nodes, resolved } = node.instance;
+      for (const child of template.children[node.index]!) {
+        this.releaseNode(nodes[child]!, keys[child]!);
+      }
+      for (const hole of template.holesOf[node.index]!) {
+        visit(resolved[hole]);
+      }
+    }
+    node.named?.forEach(visit);
   }
 
   /** Builds a template's static structure once: islands of DOM, paths, and field plans. */
@@ -728,7 +834,9 @@ export class DomApplier {
       properties,
       externals: entry.tnodes
         .flatMap((t, i) => (this.type(t.type).kind === TypeKind.externalComponent ? [i] : []))
-        .reverse()
+        .reverse(),
+      children: entry.tnodes.map((_, i) => entry.tnodes.flatMap((t, c) => (t.parent === i ? [c] : []))),
+      holesOf: entry.tnodes.map((_, i) => entry.holes.flatMap((h, index) => (h.tnode === i ? [index] : [])))
     };
     this.stats.templatesBuilt++;
   }
@@ -742,47 +850,18 @@ export class DomApplier {
     const clones = tpl.islands.map((island) => island.cloneNode(true));
     const keys: number[] = [];
     const nodes: DNode[] = [];
+    const resolved = values.map((v) => (v.tag === "absent" ? null : this.resolve(v)));
+    const instance: Instance = { template: tpl, keys, nodes, resolved };
     let nextId = base;
-    tpl.types.forEach((type, index) => {
+    for (let index = 0; index < tpl.types.length; index++) {
       const [island, path] = tpl.places[index]!;
       let dom = clones[island]!;
       for (const step of path) {
         dom = dom.childNodes[step]!;
       }
       keys.push(tpl.addressable[index] ? nextId++ : this.nextAnonymous++);
-      nodes.push({ type, dom, fields: new Map(), named: new Map() });
-    });
-    const resolved = values.map((v) => (v.tag === "absent" ? null : this.resolve(v)));
-    // Fields as the mirror builds them, from statics, child tnodes and hole values.
-    tpl.plans.forEach((plans, index) => {
-      const node = nodes[index]!;
-      for (const plan of plans) {
-        if (plan.single) {
-          const e = plan.entries[0]!;
-          const value =
-            e.e === "static"
-              ? e.value
-              : e.e === "tnode"
-                ? { k: "node" as const, key: keys[e.index]! }
-                : resolved[e.index];
-          if (value !== null && value !== undefined) {
-            node.fields.set(plan.field, value);
-          }
-          continue;
-        }
-        const items: MValue[] = [];
-        for (const e of plan.entries) {
-          if (e.e === "static") {
-            items.push(...contentItems(e.value));
-          } else if (e.e === "tnode") {
-            items.push({ k: "node", key: keys[e.index]! });
-          } else {
-            items.push(...contentItems(resolved[e.index]));
-          }
-        }
-        node.fields.set(plan.field, listOf(items));
-      }
-    });
+      nodes.push({ type: tpl.types[index]!, dom, fieldMap: null, named: null, instance, index });
+    }
     // Holes in the DOM: items holes in descending order per field, so each finds its static anchor.
     for (let i = tpl.holes.length - 1; i >= 0; i--) {
       const hole = tpl.holes[i]!;
@@ -808,9 +887,12 @@ export class DomApplier {
         setter(nodes[tnode]!.dom as Element, value);
       }
     }
-    nodes.forEach((node, index) => {
-      this.nodes.set(keys[index]!, node);
-    });
+    // Only the addressable tnodes are registered now; the others when their parent's fields are built.
+    for (let index = 0; index < nodes.length; index++) {
+      if (tpl.addressable[index]) {
+        this.nodes.set(keys[index]!, nodes[index]!);
+      }
+    }
     for (const index of tpl.externals) {
       this.mountExternal(nodes[index]!);
     }
@@ -820,13 +902,13 @@ export class DomApplier {
   private hostFields(node: DNode): Record<string, HostField> {
     const out: Record<string, HostField> = {};
     if (node.type === null) {
-      for (const [name, value] of node.named) {
+      for (const [name, value] of this.namedOf(node)) {
         out[name] = this.hostField(value);
       }
       return out;
     }
     const type = this.types[node.type]!;
-    for (const [field, value] of node.fields) {
+    for (const [field, value] of this.fields(node)) {
       out[type.fields[field]!.name] = this.hostField(value);
     }
     return out;
@@ -875,7 +957,7 @@ export class DomApplier {
     }
     const type = this.types[node.type]!;
     const field = type.fields.findIndex((f) => f.name === fieldName);
-    const handler = field < 0 ? undefined : node.fields.get(field);
+    const handler = field < 0 ? undefined : this.fields(node).get(field);
     if (handler === undefined || handler.k !== "handler") {
       return false;
     }
