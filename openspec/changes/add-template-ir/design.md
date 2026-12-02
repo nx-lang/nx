@@ -37,8 +37,8 @@ to `tbody` are one template, and the `for` is an items hole in `tbody`'s content
   directly from the template section.
 - A template describes the complete record. Literal defaults are filled in at compile time, and the
   others are marked.
-- Nothing changes for any runtime, host or operation count. A test proves that templates plus holes
-  rebuild exactly the values ordinary evaluation produces.
+- Nothing changes for a well-formed image in any runtime, host or operation count. A test proves
+  that templates plus holes rebuild exactly the values ordinary evaluation produces.
 
 **Non-Goals:**
 
@@ -46,6 +46,8 @@ to `tbody` are one template, and the `for` is an items hole in `tbody`'s content
 - Type-level keys and keyed `for` (a separate language change before phase 3).
 - A cost model in template terms. It arrives with the metered build in phase 3.
 - The TypeScript runtime reading the section (phase 4).
+- Recording which slots or environment values a hole reads. Phase 3 derives that at prepare time
+  from the hole's node, as tracked reads already do.
 - Removing any node kind. Construction nodes stay, because the value-evaluation API and both
   current runtimes use them.
 
@@ -75,136 +77,231 @@ required feature, because a runtime that doesn't use templates loses nothing by 
 compiler always writes it, from the CLI and the SDKs alike. Phase 3's runtime will refuse to run UI
 from an image without it, with a diagnostic naming the section.
 
+The Rust reader validates the section when it opens an image and refuses a malformed one with
+`nx-ir-templates`. The TypeScript runtime skips the section, so it would still evaluate an image
+whose templates section is damaged. That gap is accepted until phase 4: the compiler never writes
+such a section, so it only affects hand-built or corrupted images. Checks that need a linked module
+(field references into it, and whether its union case is constant) run only in the test suite in
+phase 1, so linking behaves exactly as it does today. Phase 3 moves them into linking, with the
+diagnostic `nx-ir-templates-link`.
+
+The other sections stay byte-identical except the string table. A string that only the templates
+section names, such as `content` or a shape's tag, is appended after every string the other
+sections name, including the module section's, so no existing index moves.
+
 ### 3. Template trees and where they split
 
-A **template** is a maximal tree of construction nodes in one frame, joined by property values and
-content items that are themselves construction nodes. Its **root** is a construction node whose
-parent is anything else: a declaration body, a `for` body, an `if` branch, a call argument, an
-`envProvide` body, a list literal, a `let` value or a handler body.
+A **construction node** is a `record`, `component` or `element` node, or a `unionCase` node of a
+case that is not constant. An `element` node tagged `$bindings` is a binding bag, not a
+construction (Decision 6). A **template** is a tree of construction nodes in which each child is a
+property value or content item of its parent. Its **root** is a construction node that is not a
+property value or content item of another construction node. Typical places are a declaration body,
+a `for` body, an `if` branch, a call argument, a default, an `envProvide` body or override value, or
+a handler body. Every construction node is in exactly one template.
 
-Within the tree, each property and content item is exactly one of the following:
+Each property entry and content item of a template node is exactly one of the following:
 
 | What the source has | In the template |
 | --- | --- |
-| A construction node | A child template node, at `(field, position)` in its parent |
-| A literal: `bool`, `string`, `number`, the empty value `{}`, or a constant union case | A static entry |
-| Any other node in a single-valued property | A **value hole** |
-| Any other node in a content list | An **items hole**, which yields zero or more items |
-| A `$spread` entry | A **spread hole** |
-| A field left out whose default is a literal | A static entry, taken from the default |
-| A field left out whose default is anything else | A **default hole** |
+| A construction node | A child template node at `(field, position)` |
+| A literal whose value at the field's type is itself (Decision 5) | A static entry |
+| Any other node in a single-valued field, or the whole body of a single-valued content field | A **value hole** |
+| Any other node in a content list whose field admits many items, or on an element | An **items hole**, yielding zero or more items |
+| A `$spread` entry | A **spread hole** (Decision 6) |
+| A field left out whose default is a local literal at its own type | A static entry, from the default |
+| Any other field left out that has a default | A **default hole** |
 
-So `if`, `ifIs`, `for`, `forRange`, `call`, `namedCall`, `slot`, `envProvide`, `member` and
-`concat` chains all become holes. Splitting at calls matters: `RowView(...)` is an items hole, and
-`RowView`'s body is its own template, instantiated by the call.
+So `if`, `ifIs`, `for`, `forRange`, `call`, `namedCall`, `slot`, `envProvide`, `member` and `concat`
+nodes all become holes. `RowView(...)` is an items hole, and `RowView`'s body is its own template.
+An element written with `env.` attributes is wrapped in an `envProvide`, so it always starts a new
+template under an items hole.
 
-A constant union case is static because its value is its bare name. A union case with fields is a
-construction. A literal under a constrained field is static only when the checker has proved it
-(the emitter writes no `check` node for it). Otherwise the `check` node is a value hole.
+A text body bound to a `string` content field is one `concat` chain. It is one value hole, and its
+static text runs are not visible to the template. Phase 1 accepts that, and the stats count it as a
+hole. Splitting text into runs is a later refinement for phase 3's text updates.
 
 ### 4. Field addressing
 
 A **field reference** is one cell:
 
-- For a `record` or `unionCase`, the index into the referenced declaration's flattened field list
-  (the case's fields for a union case). The declaration may be in a linked module, and the
-  reference is checked when the module is linked.
-- For a `component`, the index into the declaration's prop list. A handler property, `on<Emit>`,
-  sets bit 30 and indexes the declaration's emit list.
-- For an `element`, the index into the module's **element shape** for the tag: the tag, then the
-  property names the module uses on that tag, in first-use order, with `content` among them when an
-  element of that tag has content.
+- For a `record` or `unionCase`: the index into the referenced declaration's flattened field list,
+  or the case's fields.
+- For a `component`: the index into the declaration's prop list. A handler property sets bit 30 and
+  indexes the emit list. The compiler applies the runtime's rule exactly: a property named
+  `on<Emit>` for an emit the component declares is a handler, even when it could also name a prop.
+- For an `element`: the index into the module's element shape for that tag.
 
-Bit 31 is never set, and `0xFFFFFFFF` stays `none`. The flattened declaration order is the order
-the host schema in `add-change-stream` uses, so phase 2 needs no new numbering. Element shapes are
-per module. Merging shapes across modules is a host-schema concern, left to phase 2.
+An element shape is a tag followed by property names. The module has one shape per tag. The shapes
+are in the order their tags are first used, and each shape's names are in the order they are first
+used. "First" means the lowest node index, scanning each node's property list in order, then the
+property lists of the binding bags spread into it, then `content` when the node has content items.
+An element template node names its shape by index, so no lookup by tag string is needed. Bit 31 is
+never set in a field reference, and `0xFFFFFFFF` stays `none`.
 
-### 5. The complete record
+### 5. Static entries mean the field's value
 
-A template node lists a static entry or a hole for every field the construction sets, plus every
-field it leaves out that has a default. A field with no default that the construction leaves out
-is absent from the template, which is the same as today's value. Static entries are sorted by
-`(field, position)`.
+A literal is a static entry only when its value at the field's declared type is the literal itself,
+so a consumer can use it without normalizing. Otherwise it is a value hole. That covers:
 
-Content is not special. It is the list-valued field the declaration marks as content, or `content`
-for an element. Its items are static entries, child template nodes and items holes at increasing
-positions. A static item has a position. A single-valued field's entry has position `none`. When
-the content field is built, the existing rule still applies: one item is bound as itself and
-several as a list. The template keeps the item list, and the value keeps today's shape.
+- a literal at a `+` or `*` field, which normalization wraps in a list;
+- `{}` at an optional field, which normalization omits;
+- any value on an update record, where `{}` means cleared;
+- a float at an integer field;
+- a literal under a constrained field that has a `check` node.
 
-A default hole names the default node, and it runs in the declaration's frame after the fields
-before it are bound, exactly as normalization runs it today. A default that reads the environment
-is a default hole too, which is what lets phase 3 make it reactive.
+An integer at a float field is static, because widening is unobservable. A constant union case is a
+literal, written as its `unionCase` node. For a union in a linked module, the compiler decides
+constness from the declaration it checked against, and the test suite confirms the decision against
+the linked module.
 
-### 6. Layout
+### 6. Binding bags and spread holes
 
-The section is two tables in the shape every other table has: `count`, `count + 1` cell offsets,
-then a pool.
+A `$spread` entry's bags are `element` nodes tagged `$bindings` under `if` and `ifIs` branches. They
+are not construction nodes and belong to no template. The spread hole runs the existing bag
+evaluation. A spread hole carries the list of the target's field references that any of its bags
+can set, resolved against the target. The compiler knows the target when it builds the bag. An
+element's shape includes the names its bags set. A handler property inside a bag sets bit 30 like
+any other.
+
+A field that a spread hole can set and that no plain property sets is **conditional**: the spread
+wins when it sets the field, and the default applies otherwise. Such a field's default is always a
+default hole with the conditional flag, never a static entry, so a consumer evaluates it only when
+no bag set the field. A required field that only a spread sets is listed in the spread hole's
+fields and has no entry of its own.
+
+A spread hole's position is the index of its entry in the node's property list. That orders two
+spreads on one node against each other and against plain properties, in written order.
+
+### 7. Content
+
+Content is the field the declaration marks as content, of any occurrence, or `content` on an
+element. Positions are source positions in the node's content list, dense from `0`. They are not
+value indices, because an items hole yields any number of items, `{}` included. How the items
+become the field's value is today's rule (`bind_content`), which a consumer applies in this order:
+
+1. No body (an empty content list) leaves the field to its default.
+2. On an element, one item is bound as itself, several as a list, and none leaves the field absent.
+3. On a record, union case or component, a field that admits many items binds a list, even for one
+   item. A field of exactly one or `?` binds a single item as itself. A written body that produced
+   nothing binds the empty value.
+
+A single-valued content field's body is one value hole or one static entry at position `none`.
+Content supplied as an ordinary property is a value hole or static entry like any other property.
+
+### 8. Defaults
+
+A defaulted field the construction leaves out is in the template, so the template describes the
+complete record:
+
+- **A local declaration's literal default** at its own type is a static entry holding the default's
+  node. It is frozen at compile time, which is safe because the declaration and the construction
+  are compiled together.
+- **Any other default of a local declaration** is a default hole naming the default's node. It runs
+  in the declaration's frame after the fields before it are bound, as normalization runs it.
+- **A default of a declaration in a linked module** is always a default hole whose node is `none`.
+  The runtime finds the default in the declaring module at link time, so the default a program gets
+  is the one that module declares when linked, as today.
+
+A field left out with no default is absent from the template.
+
+### 9. Layout
+
+The section is two tables, each `count`, then `count + 1` cell offsets, then a pool. The template
+table starts at the cell after the shape table's pool.
 
 ```
-element shapes:  [str tag, [str...]]
-templates:       [decl, root, [tnode...], [hole...]]
-  tnode:         [node, parent?, field?, position?, [[field, position?, node]...]]
-  hole:          [kind, tnode, field, position?, node]
-                 kind 0 value · 1 items · 2 default · 3 spread
+shape:     [str tag, [str...]]
+template:  [decl, case?, handler?, root, [tnode...], [static...], [hole...], [[field...]...]]
+tnode:     node, shape?, parent?, field?, position?, staticStart, staticCount, holeStart, holeCount
+static:    field, position?, node
+hole:      kind, tnode, field?, position?, node?, extra     kind 0 value · 1 items · 2 default · 3 spread
 ```
 
-`decl` is the declaration whose frame owns the template, so a runtime knows the slots a hole may
-read. `root` is the root's node index. A template's tnodes are in pre-order, root first, so
-`parent` is always an earlier tnode and is `none` only for the root. A hole's `field` is `none` for
-a spread hole. Templates are sorted by root node index, so a runtime that reaches a construction
-node while evaluating a hole finds its template by binary search.
+- `decl`, `case` and `handler` name the frame the template's holes run in: the declaration, the
+  union case when the frame is a case's, and the `actionHandler` node when the template is in a
+  handler body. `root` is tnode `0`'s node.
+- Template nodes are fixed-width, 9 cells, in pre-order. Each one's static entries and holes are
+  contiguous runs of the template's static and hole lists, so a runtime indexes tnode `k`, its
+  statics and its holes in place.
+- Statics are 3 cells, sorted by `(field, position)` within a tnode.
+- Holes are 6 cells. Within a tnode, value, items and spread holes come in the order of their entries
+  in the node's property and content lists, and default holes follow in field order.
+- `extra` is a hole's flags for a default hole (bit 0: conditional). For a spread hole, it is the
+  index into the template's last list, which holds each spread hole's field references.
+- A default hole's `node` is `none` for a linked declaration's default. A spread hole's `field` is
+  `none`, and its `position` is its property-list index.
+- Templates are sorted by root node index, so a runtime finds a construction's template by binary
+  search and its tnode by a per-template scan, or by an index it builds once.
 
-### 7. Validation
+### 10. What templates do not describe
 
-The Rust reader (`NxIrImage::open`) checks:
+`$type`, origins and the `$env` stamp an `envProvide` puts on component descriptors inside it are
+not fields. They come from the node and from the hole around it, as today.
 
-- the layouts, with every index inside its table;
-- that `parent` precedes its child;
-- that every construction node in the node table is the `node` of exactly one tnode;
-- that each tnode accounts for each property entry and content item of its construction exactly
-  once;
-- that positions within a list field are dense from `0`;
-- that static entries are sorted and unique and their nodes are literal kinds;
-- that element field references are inside their shape and declared ones are inside the
-  declaration's lists when the declaration is local.
+### 11. Validation
 
-Field references into linked declarations are checked when the runtime links the module. A section
-that fails is refused like any malformed table, with a diagnostic. The corpus damage tests already
-sweep every cell of the small images, so they cover the new section.
+The Rust reader checks, when it opens an image:
 
-### 8. The expander: proof that nothing is lost
+- **Layout:** layouts and fixed widths, every index inside its table, templates strictly increasing
+  by root, and `root` equal to tnode `0`'s node.
+- **Tree:** each parent precedes its child, and a child's `(field, position)` matches the parent
+  node's property or content entry that holds it.
+- **Coverage:** every construction node of a local declaration is the node of exactly one tnode, and
+  each tnode accounts for each property entry (matched by its index in the property list) and
+  content item exactly once.
+- **Entries:** a field is never both static and a hole. Value and default holes are unique per
+  field. Items holes and positions appear only on the content field, and bit 30 appears only on
+  component nodes.
+- **Statics:** static nodes are `bool`, `string`, `number`, an empty `array`, or a `unionCase` of a
+  local constant case.
+- **Defaults:** for a local declaration, every defaulted field the node leaves out has exactly one
+  default entry, and its node is that field's declared default.
+- **Field references:** element references are inside their shape, and local declaration
+  references are inside the declaration's lists.
 
-`nx-ir-runtime` gets a test-only expander behind `#[cfg(test)]` (or a `template-check` feature for
-the corpus harness). It builds each construction from its template: static entries, child tnodes,
-then holes evaluated by the existing evaluator in the template's frame, and default holes through
-the existing default path. For every corpus entrypoint and component lifecycle, the expander's value
-must equal ordinary evaluation's, including `$type`, field order, the one-child content rule and
-`$env` on descriptors. Operation counts are not compared, because the expander isn't a cost path.
-The check guards the extraction for as long as the reactive runtime is being built.
+A section that fails is refused with `nx-ir-templates`. Two kinds of check run only in the test
+suite in phase 1: field references into linked declarations, and constness of a linked union's
+case. `decl` ownership is not checked, because nodes carry no owner, and the expander test covers
+it. The corpus damage sweep is extended to the templates section of the swept images.
 
-### 9. Explain and stats
+### 12. The expander: proof that nothing is lost
 
-`nxlang ir explain` prints a *templates* block after the declarations. Each template is printed as
-its tree, with static fields as `name=value` and holes as `name={hole k: <kind> @node}`.
-`--stats` prints per-module totals: templates, template nodes, nodes per template (mean and
-maximum), static entries, and holes by kind. The census numbers from the spike can then be
-reproduced from any image without a special build.
+`nx-ir-runtime` gets a template expander under `#[cfg(test)]`, which is not part of any API. It
+builds each construction from its template:
+
+- static entries;
+- child tnodes;
+- value, items and spread holes, evaluated by the existing evaluator in the template's frame;
+- content bound by the rules of Decision 7;
+- defaults through the existing default path, conditional ones only when no spread set the field.
+
+It also runs the linked-module checks. For every corpus entrypoint and component lifecycle, the
+expander's value must equal ordinary evaluation's, including `$type`, the content rules and `$env`
+on descriptors. Field order follows the node's property list, as ordinary evaluation does.
+Operation counts are not compared.
+
+### 13. Explain and stats
+
+`nxlang ir explain` prints a *templates* block after the declarations. Each template is printed as a
+tree, with static entries as `name=value`, holes as `name={hole k: kind @node}`, and conditional
+defaults marked. `--stats` prints per-module totals: templates, template nodes, nodes per template
+(mean and maximum), static entries, holes by kind, and spread holes' bags. Bags are not counted as
+templates.
 
 ## Risks / Trade-offs
 
-- **Image size.** The section repeats structure the node table has. Static entries are three cells
-  and holes five, so the corpus images should grow by roughly a quarter. The task list measures it
-  on large-catalog and settings-screen. If it is too much for SDK users who never run UI, an SDK
-  option can drop the section the way the debug section is dropped. That stays out of scope unless
-  the numbers call for it.
+- **Image size.** A template costs a header, 9 cells per tnode, 3 per static and 6 per hole, plus
+  offsets. As a rough estimate, the corpus images grow by about a third. The task list measures it
+  on large-catalog and settings-screen. If that is too much for SDK users who never run UI, a later
+  change can add an option to drop the section. This change always writes it.
 - **Two descriptions of one construction.** The node table and the template can disagree if the
-  extractor has a bug. Validation catches structural disagreement, and the expander catches
-  semantic disagreement on the corpus.
+  extractor has a bug. Validation catches structural disagreement, and the expander catches semantic
+  disagreement on the corpus.
+- **Opaque text holes.** Text bound to a `string` content field is one hole, so the census and the
+  stats undercount static text there.
 - **Small templates.** Templates are 2–8 nodes in the examples, so per-template overhead matters in
   phase 3. The stats make this visible early.
-- **Element shapes are per module.** A tag used in two modules has two shapes. Phase 2 has to merge
-  them into one host schema, which is cheap, but it is a step.
+- **Rust-only refusal of a malformed section** until phase 4 (Decision 2).
 
 ## Migration Plan
 
@@ -213,4 +310,4 @@ existing readers skip it. Rolling back means not writing the section.
 
 ## Open Questions
 
-None blocking. Whether the SDKs drop the section by default is decided once its size is measured.
+None blocking.

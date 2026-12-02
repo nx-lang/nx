@@ -1,12 +1,11 @@
 ## 1. Format crate
 
-- [ ] 1.1 Add `NxIrTemplates` (element shapes, templates, template nodes, static entries, holes) to
-  `crates/nx-ir/src/model.rs` as an optional field of `NxIrArtifact`, and section kind `7` to the
-  section constants.
-- [ ] 1.2 Write and read the section in `crates/nx-ir/src/image.rs`, with every validation rule of
-  the `ir-templates` delta: indices, parent order, one template node per construction node, each
-  property entry and content item accounted for once, dense positions, sorted unique literal static
-  entries, and element and local-declaration field references in range.
+- [ ] 1.1 Add `NxIrTemplates` (element shapes, templates with frame, fixed-width template nodes,
+  static entries, holes, spread field lists) to `crates/nx-ir/src/model.rs` as an optional field of
+  `NxIrArtifact`, and section kind `7` to the section constants.
+- [ ] 1.2 Write and read the section in `crates/nx-ir/src/image.rs`, with the shape table followed
+  by the template table, and every open-time check of the `ir-templates` delta, refusing with
+  `nx-ir-templates`.
 - [ ] 1.3 Print the templates block and `--stats` in `crates/nx-ir/src/explain.rs`.
 - [ ] 1.4 Reader tests: a valid section, each validation failure with its diagnostic, and an image
   without the section still opening.
@@ -14,28 +13,31 @@
 ## 2. Compiler
 
 - [ ] 2.1 Extract templates in `crates/nx-codegen/src/ir.rs` after the node table is built: find
-  roots, walk property and content lists, classify each entry (child, static, value, items, default,
-  spread hole), and resolve field references from the flattened declarations, prop lists, emit lists
-  and per-module element shapes.
-- [ ] 2.2 Fill in fields left out: a literal default as a static entry, any other default as a
-  default hole.
-- [ ] 2.3 Treat a literal under a constrained field as static only when no `check` node was
-  emitted for it, and a constant union case as a literal.
-- [ ] 2.4 Emitter tests for every scenario of the `ir-templates` delta: `RowView` and `page`, a
-  conditional branch, constant and field-bearing union cases, inherited record fields, element
-  shapes, a handler property, literal and environment-reading defaults, mixed content, spread
-  bags, and byte-identical output across two compilations.
+  roots, walk property and content lists, classify each entry, and resolve field references from the
+  flattened declarations, prop lists, emit lists (with the runtime's `on<Emit>` rule) and element
+  shapes in first-use order, including names that binding bags set.
+- [ ] 2.2 Static entries only for literals whose value at the field type is the literal itself
+  (`+`/`*` fields, `{}` at optional fields, update records, floats at integer fields and checked
+  literals are value holes). Constant union cases are literals, including those of linked unions.
+- [ ] 2.3 Spread holes with the target field references their bags can set. Conditional default
+  holes for fields only a spread can set.
+- [ ] 2.4 Defaults: local literal defaults as static entries, other local defaults as default holes
+  naming the default node, linked declarations' defaults as default holes with node `none`.
+- [ ] 2.5 Content: single-valued content bodies as one value hole or static entry, items holes only
+  on many-valued content fields and elements.
+- [ ] 2.6 Append strings only the section names after all other strings.
+- [ ] 2.7 Emitter tests for every scenario of the `ir-templates` delta, and byte-identical output
+  across two compilations.
 
 ## 3. Rust IR runtime
 
-- [ ] 3.1 Read the section through `nx-ir` in `crates/nx-ir-runtime/src/module.rs`, and check field
-  references into linked declarations at link time.
-- [ ] 3.2 Add the test-only template expander (`#[cfg(test)]`, or a `template-check` feature for the
-  corpus harness). It builds constructions from static entries, child template nodes and holes, using
-  the existing evaluator and default path.
-- [ ] 3.3 Corpus test: for every corpus entrypoint and component lifecycle, the expander's value
-  equals ordinary evaluation's, including `$type`, field order, the one-item content rule and `$env`.
-- [ ] 3.4 Extend the corpus damage sweep so it covers the templates section of the swept images.
+- [ ] 3.1 Add the template expander under `#[cfg(test)]`. It builds constructions from static
+  entries, child template nodes and holes with the existing evaluator, binds content by today's
+  rules, resolves defaults (conditional ones only when no spread set the field), and checks field
+  references into linked declarations and the constness of linked union cases.
+- [ ] 3.2 Corpus test: for every corpus entrypoint and component lifecycle, the expander's value
+  equals ordinary evaluation's, including `$type`, field order, the content rules and `$env`.
+- [ ] 3.3 Extend the corpus damage sweep to the templates section of the swept images.
 
 ## 4. TypeScript runtime
 
@@ -47,12 +49,13 @@
 - [ ] 5.1 `nxlang ir explain --stats` in `crates/nx-cli`.
 - [ ] 5.2 Regenerate the corpus images. Confirm every recorded value and operation count is
   unchanged.
-- [ ] 5.3 Measure image growth on large-catalog, settings-screen and the corpus total, record it in
-  the PR, and decide with Bret whether the SDKs keep the section by default.
+- [ ] 5.3 Measure image growth on large-catalog, settings-screen and the corpus total, and record it
+  in the PR.
 - [ ] 5.4 Record `--stats` for settings-screen and large-catalog in the PR, next to the spike's
   census numbers.
-- [ ] 5.5 Document the section in `docs/nx-ir-format.md`: the section-kind row, a *Templates*
-  section with the layout, the split rules, field addressing, defaults and validation, and a worked
+- [ ] 5.5 Document the section in `docs/nx-ir-format.md`: the section table row and the "required
+  kinds" sentence, a *Templates* section with the layout, the split rules, field addressing, static
+  entries, spreads, content, defaults and validation, the `nx-ir-templates` diagnostic, and a worked
   example from `RowView`.
 
 ## 6. Review

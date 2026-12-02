@@ -17,7 +17,8 @@ without evaluating it and re-run only the holes whose reads changed.
   replacing any of it: every construction node (`record`, `element`, `component`, and `unionCase`
   of a case that is not constant) belongs to exactly one template node. A template is a tree of
   construction nodes joined by property values and content items, and it holds:
-  - its static fields, sorted by field index;
+  - its static entries, sorted by field and position, each a literal that is already the field's
+    value;
   - its holes, each an ordinary node of the node table. A value hole fills one field. An items
     hole puts zero or more items into a list field. A default hole computes a field's default. A
     spread hole applies a `$spread` binding bag.
@@ -26,16 +27,21 @@ without evaluating it and re-run only the holes whose reads changed.
   per-module element shape, a tag and the property names the module uses on it. A handler property
   addresses the component's emit list.
 - **Defaults are resolved at compile time where they can be.** A field the construction leaves out
-  whose default is a literal becomes a static field. A default that reads anything becomes a
-  default hole. A template therefore describes the complete record.
+  whose default is a local literal becomes a static entry. Any other default, and every default of a
+  declaration in a linked module, becomes a default hole. A template therefore describes the
+  complete record.
+- **Spreads.** Binding bags are not templates. A spread hole lists the target fields its bags can
+  set, and a default those bags may override is a conditional default hole.
 - **Templates split where structure becomes dynamic.** `if`, `ifIs`, `for`, `forRange`, calls,
   `provide` blocks, slot reads and every other non-construction expression in a content list are
   items holes. A construction node beneath one is the root of its own template.
 - **`nxlang ir explain` prints the templates**, and `--stats` reports per-module counts of
   templates, template nodes, static fields and holes by kind. Phase 3 needs those numbers to judge
   the cost of small templates.
-- **No schema bump, no required feature and no runtime behavior change.** The section is additive,
-  and readers already skip section kinds they don't know. The Rust IR reader validates the section.
+- **No schema bump, no required feature and no runtime behavior change for a well-formed image.** The section is additive,
+  and readers already skip section kinds they don't know. The Rust IR reader validates the section
+  and refuses a malformed one with `nx-ir-templates`, which the TypeScript runtime won't do until
+  phase 4.
   The Rust runtime gains a test-only template expander. It rebuilds every construction from static
   fields and holes and must produce the same value as ordinary evaluation for every conformance
   corpus entrypoint and component lifecycle. The TypeScript runtime is unchanged.
@@ -61,9 +67,9 @@ without evaluating it and re-run only the holes whose reads changed.
   `image.rs` with validation, and the explain text and stats in `explain.rs`.
 - **Compiler** (`crates/nx-codegen/src/ir.rs`): template extraction after the node table is built.
   Field indices come from the flattened declarations it already writes.
-- **Rust IR runtime** (`crates/nx-ir-runtime`): reads the section through `nx-ir`, validates links
-  between template field references and linked declarations, and gets the test-only expander. No
-  evaluation path changes.
+- **Rust IR runtime** (`crates/nx-ir-runtime`): opens images through `nx-ir`, which now validates the
+  section, and gets the test-only expander, which also checks field references into linked modules.
+  No evaluation or linking path changes.
 - **TypeScript IR runtime**: no change. It skips the unknown section. A test confirms that an image
   with the section prepares and evaluates as before.
 - **CLI** (`crates/nx-cli`): `ir explain --stats`.

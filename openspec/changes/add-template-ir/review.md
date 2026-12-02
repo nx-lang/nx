@@ -18,7 +18,7 @@ Medium means read from code and docs but not executed, Low means a judgment call
 
 ## Findings
 
-### 🔴 Open - RF1 A field "left out" with a default cannot be a static entry or default hole when the node has a `$spread` entry
+### 🟡 Fixed - RF1 A field "left out" with a default cannot be a static entry or default hole when the node has a `$spread` entry
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** The spec says "A field left out whose default is a literal SHALL be a static entry"
@@ -39,8 +39,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   spread-supplied values win. Alternatively record per spread hole the set of field indices its
   bags can supply (the compiler knows this from the branches) so a runtime knows which
   defaults are conditional. Add a scenario and an emitter/expander test for it.
+- **Fix:** Design Decision 6 and spec *A spread hole names the fields its bags can set*: spread holes list the target fields their bags can set; such fields get a conditional default hole (never static) and the spread wins. Scenario added.
 
-### 🔴 Open - RF2 Defaults of a declaration in another module cannot be referenced by node index, and baking them breaks link-time semantics
+### 🟡 Fixed - RF2 Defaults of a declaration in another module cannot be referenced by node index, and baking them breaks link-time semantics
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** A static entry is `[field, position?, node]` and a default hole is
@@ -61,8 +62,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   module slot. Either way state that a literal default of a linked declaration is not a static
   entry (or explain why freezing it is acceptable), add validation for it, and add a two-module
   scenario (the `two-module` corpus program is the natural test).
+- **Fix:** Design Decision 8 and spec *A template describes the complete record*: a linked declaration's default is always a default hole with node `none`, resolved in the declaring module at link time; only local literal defaults are frozen. Two-module scenarios added (emitter and expander).
 
-### 🔴 Open - RF3 Static entries hold raw literal nodes, but the value a field holds is the *normalized* literal, which the spec never mentions
+### 🟡 Fixed - RF3 Static entries hold raw literal nodes, but the value a field holds is the *normalized* literal, which the spec never mentions
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** Every written property and default goes through `normalize` against the field type
@@ -82,8 +84,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   static entry's value is the literal normalized to the field type and list the cases a consumer
   must handle (sequence wrapping, omission of empty optional fields, "cleared" on update records).
   Add scenarios for `x:int+` given `3`, an optional field given `{}`, and an update record.
+- **Fix:** Design Decision 5 and spec *A static entry is the field's value*: option (a), a literal is static only when its value at the field type is itself; `+`/`*`, `{}` at optional fields, update records, floats at int fields and checked literals are value holes. Scenarios added.
 
-### 🔴 Open - RF4 "Every construction node is the node of exactly one template node" is not checkable in `NxIrImage::open` for `unionCase` nodes of linked unions
+### 🟡 Fixed - RF4 "Every construction node is the node of exactly one template node" is not checkable in `NxIrImage::open` for `unionCase` nodes of linked unions
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** A `unionCase` node is `[16, ref, str, props, content]` (`docs/nx-ir-format.md:151`).
@@ -98,8 +101,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   field-reference check (and say so in the requirement and in task 3.1). Or make the classification
   self-describing, e.g. list constant-case statics with a distinct marker so the link step only
   has to confirm it.
+- **Fix:** Design Decisions 2 and 5, spec validation: the compiler classifies linked unions from the checked declaration; open-time checks cover local unions only; linked constness and field references are checked by the test-suite expander in phase 1 and move into linking in phase 3 (`nx-ir-templates-link`).
 
-### 🔴 Open - RF5 Binding bags are `element` nodes, so they become templates with a `$bindings` shape, and spread-supplied fields escape field addressing
+### 🟡 Fixed - RF5 Binding bags are `element` nodes, so they become templates with a `$bindings` shape, and spread-supplied fields escape field addressing
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** A conditional property group is emitted as `[$spread, if …]` whose branches are
@@ -122,8 +126,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   used through bags, and bags are excluded from (or reported separately in) the stats. State how
   nested bags work. Add scenarios for a bag on an element, on a record and on a component with a
   conditional handler.
+- **Fix:** Design Decision 6: `$bindings` bags are not construction nodes or templates; spread holes carry target field references; element shapes include bag-set names (scenario added); bag handlers set bit 30; stats count bags separately.
 
-### 🔴 Open - RF6 Content is specified as a list-valued field with one "one item is itself" rule; the real rule depends on the target and the field type
+### 🟡 Fixed - RF6 Content is specified as a list-valued field with one "one item is itself" rule; the real rule depends on the target and the field type
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** Spec: "Content SHALL be the list-valued field the declaration marks as content";
@@ -145,8 +150,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   means versus no body (and that a default static/hole applies only in the latter); say how
   content supplied as a property is represented. Add scenarios for a `+` content field with one
   child, a `string` content field, and an empty body.
+- **Fix:** Design Decision 7 and spec *Content follows the node's content list and today's binding rules*: content is any-occurrence content field; positions are source positions; the three binding rules by target and occurrence, no body vs empty body; content as a property is an ordinary entry. Scenario for a `+` field with one item.
 
-### 🔴 Open - RF7 Text bodies bound to a `string` content field are one `concat` chain, which the classification calls an "items hole" on a single-valued field
+### 🟡 Fixed - RF7 Text bodies bound to a `string` content field are one `concat` chain, which the classification calls an "items hole" on a single-valued field
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `docs/nx-ir-format.md:224-226`; confirmed on main: `<Card title="t">Hello {name}
@@ -162,8 +168,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   (kind `0`, not `1`) or one static entry, and decide whether phase 1 accepts concat chains as
   opaque holes (then say so under Risks, since it affects the census and phase 3 text updates) or
   whether the emitter should keep text runs as separate items. Add the scenario.
+- **Fix:** Design Decision 3 and spec: a single-valued content field's body is one value hole (kind 0); concat chains are opaque in phase 1, noted under Risks. Scenario added.
 
-### 🔴 Open - RF8 Several scenarios are not valid NX, and two describe a different program than they intend
+### 🟡 Fixed - RF8 Several scenarios are not valid NX, and two describe a different program than they intend
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** Compiled against main:
@@ -184,8 +191,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
 - **Recommendation:** Fix the sources (they become task 2.4's emitter tests verbatim). For mixed
   content use e.g. `<p:>Total: <b>{count}</b></p>` plus an `if more { <i/> }` child, or braced
   values `{"Total: "}`.
+- **Fix:** Scenarios rewritten: `{"Total: "}` and `if more { <i>more</i> }`, `<h1>{"NX rows"}</h1>`, `external component <Editor …>` with declared actions and a state-holding parent, braced `{env.space * 2}` on a component construction.
 
-### 🔴 Open - RF9 The layout leaves element-shape lookup, hole order, spread position and "first-use order" undefined, so two conforming emitters can differ
+### 🟡 Fixed - RF9 The layout leaves element-shape lookup, hole order, spread position and "first-use order" undefined, so two conforming emitters can differ
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** (1) An element template node has no shape index; a reader must find the shape by
@@ -205,8 +213,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   lists, with `content` appended when first seen; holes ordered by `(tnode, property-list
   position)` with defaults after, in field order; a spread hole's `position` is its index in the
   node's property list; the second table starts at the next cell after the first table's pool.
+- **Fix:** Design Decision 4 and 9, spec layout: element tnodes carry a shape index; shapes one per tag in first-use order with first use defined by node index then property lists then bags then `content`; hole order defined; spread position is its property-list index; the template table starts after the shape table's pool; `field?` used consistently.
 
-### 🔴 Open - RF10 Validation rules are incomplete for defaults, hole kinds and ownership, so a damaged section can be "read as valid" while meaning something else
+### 🟡 Fixed - RF10 Validation rules are incomplete for defaults, hole kinds and ownership, so a damaged section can be "read as valid" while meaning something else
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:** The listed checks cover only what the node already contains. Missing:
@@ -225,8 +234,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   property list, since two entries can share a name only via spreads).
 - **Recommendation:** Extend the requirement's list and task 1.2/1.4 with these checks, or state
   for each one why it is deliberately left to the expander test.
+- **Fix:** Design Decision 11 and spec validation list extended: defaults present and matching declared nodes, field not both static and hole, unique value/default holes, items/positions only on content, bit 30 only on components, child entry matching, roots increasing and equal to tnode 0, static kinds enumerated; `decl` ownership explicitly left to the expander.
 
-### 🔴 Open - RF11 `decl` does not identify the frame for templates in union-case defaults, handler bodies and other non-body positions, and the list of root parents is not exhaustive
+### 🟡 Fixed - RF11 `decl` does not identify the frame for templates in union-case defaults, handler bodies and other non-body positions, and the list of root parents is not exhaustive
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:** "`decl` is the declaration whose frame owns the template, so a runtime knows the
@@ -242,8 +252,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   content item of another construction node" and drop the enumeration (keep it as examples). For
   `decl`, either add a case index for union cases and a flag/owner for handler bodies, or weaken
   the claim to "the declaration the template was emitted from".
+- **Fix:** Root defined as a construction node that is not a property value or content item of another (list kept as examples). Template frame is `decl, case?, handler?`.
 
-### 🔴 Open - RF12 Proposal says "no runtime behavior change" but the Rust runtime gains open-time and link-time refusals the TypeScript runtime does not have
+### 🟡 Fixed - RF12 Proposal says "no runtime behavior change" but the Rust runtime gains open-time and link-time refusals the TypeScript runtime does not have
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `proposal.md` ("No … runtime behavior change"; "Rust IR runtime … validates links
@@ -256,8 +267,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
 - **Recommendation:** Say so explicitly (proposal + spec), name the diagnostic codes for the
   open-time and link-time refusals, and either accept the parity gap until phase 4 or make the
   link-time check test-only in phase 1.
+- **Fix:** Proposal, design Decision 2 and spec: no behavior change for well-formed images; Rust refuses a malformed section with `nx-ir-templates`, TS skips it until phase 4 (accepted gap); linked checks test-only in phase 1, `nx-ir-templates-link` in phase 3.
 
-### 🔴 Open - RF13 Template nodes are variable-length and unindexed, which contradicts the "read in place" goal and will cost phase 3
+### 🟡 Fixed - RF13 Template nodes are variable-length and unindexed, which contradicts the "read in place" goal and will cost phase 3
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** A tnode embeds its static list, so tnode `k` of a template (which holes name by
@@ -270,8 +282,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   tnode), or state that a runtime builds an index at prepare time. Cheap to change now, a section
   layout change later ("a section whose layout changes is a schema change",
   `docs/nx-ir-format.md:338-340`).
+- **Fix:** Layout now uses fixed-width 9-cell tnodes with static and hole runs (start, count), so tnode k and its entries are indexed in place.
 
-### 🔴 Open - RF14 Items that phases 2–3 will need are not addressable by the field scheme: `$env`, handler fields vs. props, element field order
+### 🟡 Fixed - RF14 Items that phases 2–3 will need are not addressable by the field scheme: `$env`, handler fields vs. props, element field order
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** `envProvide` stamps `$env` on component descriptors inside its body
@@ -289,8 +302,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   stamp, `$type`, origins), a scenario pinning the handler-versus-prop rule, and either drop "field
   order" from the expander equality for elements or say the expander orders by the node's property
   list.
+- **Fix:** Design Decision 10 lists what templates don't describe (`$type`, origins, `$env` stamp); Decision 4 and the spec pin the runtime's `on<Emit>` rule; the expander compares field order as the node's property list gives it; `env.` attribute elements noted as new templates.
 
-### 🔴 Open - RF15 Inconsistencies between proposal, design, spec and tasks
+### 🟡 Fixed - RF15 Inconsistencies between proposal, design, spec and tasks
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:**
@@ -316,8 +330,12 @@ Medium means read from code and docs but not executed, Low means a judgment call
     5.5 beyond "the section-kind row".
 - **Recommendation:** Align the texts; make the "always emits" requirement conditional on the SDK
   option if that option may exist, or drop the option from the design.
+- **Fix:** Aligned: always emits (SDK opt-out moved to a possible later change); damage sweep is an explicit task; sort key `(field, position)` everywhere; new strings appended after all others, byte-identical claim limited accordingly; expander is `#[cfg(test)]` only; size estimate recomputed and labelled rough; docs task covers the section table and required-kinds sentence.
 
 ## Questions
+
+Answers (author): local literal defaults stay frozen, since declaration and construction compile together; hole read sets are derived at prepare time in phase 3 (non-goal added); bags are not templates; the link-time refusal is test-only in phase 1.
+
 - Should a literal default of a *local* declaration really be frozen into every construction site
   as a static entry, given that phase 2's host schema could carry declaration defaults once per
   type instead (smaller images, and no RF1/RF2 interaction)?
