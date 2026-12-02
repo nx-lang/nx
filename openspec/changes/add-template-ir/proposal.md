@@ -18,7 +18,7 @@ without evaluating it and re-run only the holes whose reads changed.
   of a case that is not constant) belongs to exactly one template node. A template is a tree of
   construction nodes joined by property values and content items, and it holds:
   - its static entries, sorted by field and position, each a literal that is already the field's
-    value;
+    value, a number at a `float32` field once rounded to the nearest `float32`;
   - its holes, each an ordinary node of the node table. A value hole fills one field. An items
     hole puts zero or more items into a list field. A default hole computes a field's default. A
     spread hole applies a `$spread` binding bag.

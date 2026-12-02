@@ -26,7 +26,8 @@ item of another construction node. Each property entry and content item of a tem
 exactly one of these:
 
 - a child template node, when it is a construction node;
-- a static entry, when it is a literal whose value at the field's type is the literal itself;
+- a static entry, when it is a literal whose value at the field's type is the literal itself, or
+  a number at a `float32` field, whose value there is the literal rounded to the nearest `float32`;
 - a value hole, when it is any other node in a single-valued field, or the whole body of a
   single-valued content field;
 - an items hole, when it is any other node in the content list of an element or of a content field
@@ -67,17 +68,30 @@ exactly one of these:
 
 ### Requirement: A static entry is the field's value
 A literal SHALL be a static entry only when its value at the field's declared type is the literal
-itself, so a consumer can use it without normalizing. A literal property value at a `+` or `*`
-field, `{}` at an optional field, any value on an update record, a float at an integer field, a
-literal whose value at the field's type differs from it (a float that is not exactly a `float32` at
-a `float32` field, an integer outside an `int32` field's range, a wide integer), and a literal with a
-`check` node SHALL be value holes. A literal content item at a content position (on an element, a
+itself, or a number at a `float32` field, so a consumer can use it without normalizing. A
+constrained field SHALL count as its base type: a literal bound to it is checked when the program
+compiles and has no `check` node. A consumer SHALL read a `number` static entry at a field whose
+type or item type is `float32`, constrained or not, as the literal rounded to the nearest
+`float32`, ties to even, and any other static entry as the literal. The compiler writes a literal
+at a `float32` site already rounded, so the rounding leaves its output unchanged, and a consumer
+SHALL still apply it. A literal property value at a `+` or `*` field, `{}` at an optional field, any
+value on an update record, a float at an integer field, a literal whose value at the field's type
+differs from it (an integral value that is not exactly a `float32` at a `float32` field, which
+normalization refuses rather than rounds, an integer outside an `int32` field's range, a wide
+integer), and a literal with a `check` node SHALL be value holes. A literal content item at a content position (on an element, a
 content field that admits many items, or a body of more than one item) is exactly one item, so it
 SHALL be a static entry, except `{}`, which yields no item, since placing an item splices an empty
 sequence away: `{}` at a content position SHALL be an items hole. An integer at a float field SHALL
 be static, and a consumer SHALL compare it with evaluation's value by number, since a runtime may
 carry it as a float. A static entry's node SHALL be a `bool`, `string` or `number` literal, an
 empty `array` at position `none`, or a `unionCase` node of a constant case.
+
+#### Scenario: A decimal at a float32 field is static and read rounded
+- **WHEN** `type Swatch = { l:float32 where in 0.0..=1.0 c:float32 }` is written
+  `<Swatch l=0.623 c=0.1 />`
+- **THEN** `l` and `c` SHALL be static entries
+- **AND** a consumer SHALL read `l` as `0.6230000257492065` and `c` as `0.10000000149011612`, the
+  literals rounded to the nearest `float32`, which is what evaluation gives
 
 #### Scenario: A literal that normalization wraps is a hole
 - **WHEN** `type Tags = { many:int+ }` is written `<Tags many=3 />`
@@ -157,6 +171,12 @@ record leaves out, since normalization of an update record applies no default.
 - **WHEN** `type Button = { label:string size:int = 2 }` is constructed as `<Button label={text} />`
 - **THEN** the template node SHALL hold `size` as a static entry holding the literal `2`
 
+#### Scenario: A literal default at a float32 field is static
+- **WHEN** `type Swatch = { l:float32 alpha:float32 where in 0.0..=1.0 = 0.7 }` is constructed as
+  `<Swatch l={x} />`
+- **THEN** the template node SHALL hold `alpha` as a static entry, which a consumer reads as
+  `0.699999988079071`
+
 #### Scenario: A default that reads the environment is a default hole
 - **WHEN** a component prop is declared `gap:float32 = {env.space * 2}` and a construction of the
   component leaves `gap` out
@@ -234,6 +254,9 @@ question about the image, and SHALL refuse a section that fails with the diagnos
   index, and bit 30 appears only on component nodes;
 - that static nodes are of the kinds a static entry allows, an empty `array` only at position
   `none`, and a `unionCase` node of a local union names a constant case;
+- that a `number` static entry at a local declaration's field whose type or item type is `float32`,
+  constrained or not, holds a value normalization takes there: an `int` or `float` constant that is
+  not an integral value inexact as a `float32`;
 - that a tnode's static entries are sorted by field, then position; that its value, items and
   spread holes follow the order of the entries they hold in the node's property and content lists,
   and its default holes follow them in field order; and that no node is held by two of its entries;
@@ -274,6 +297,11 @@ runtime SHALL keep skipping the section.
   position
 - **THEN** the Rust reader SHALL refuse the image with `nx-ir-templates`
 
+#### Scenario: A static number a float32 field refuses is refused
+- **WHEN** an image's static entry at a local `float32` field holds the constant `16777217.0`
+- **THEN** the Rust reader SHALL refuse the image with `nx-ir-templates`
+- **AND** SHALL accept the same entry holding `0.623`, which a consumer rounds
+
 #### Scenario: Entries out of order are refused
 - **WHEN** two static entries of a tnode are swapped, or a default hole is moved before a value hole
 - **THEN** the Rust reader SHALL refuse the image with `nx-ir-templates`
@@ -310,8 +338,9 @@ not part of any API. It SHALL build each construction from its template: child t
 value, items and spread holes evaluated by the existing evaluator in the template's frame, content
 bound by the content rules, and defaults through the existing default path, with a conditional
 default only when no spread set the field. It SHALL use each static entry exactly as stored, as the
-field's final value: the literal's value, not normalized, and at a content position exactly one
-item of the list at the item's place, an integer standing for a float of the same value. It SHALL
+field's final value: the literal's value, not normalized, except that a number at a `float32` field
+is rounded to the nearest `float32` as every consumer reads it, and at a content position exactly
+one item of the list at the item's place, an integer standing for a float of the same value. It SHALL
 also check what a template assumes about a linked declaration, and each template's frame: its
 declaration against the running one, and its union case and handler against the ones the runtime's
 own walk of the module finds. For every conformance corpus entrypoint and component lifecycle, the
@@ -319,8 +348,8 @@ expander's value SHALL equal ordinary evaluation's, including `$type`, field ord
 property list gives it, the content rules and `$env` on component descriptors. The corpus test
 SHALL report how many of the corpus's templates its runs reach, by module, since a template no run
 reaches is compared by none. The test suite SHALL show that the expander fails: a section the
-reader accepts with a static entry that normalization would change, or a wrong hole, SHALL make the
-expander report a disagreement.
+reader accepts with a static entry that normalization would change, a `float32` static the expander
+does not round, or a wrong hole, SHALL make the expander report a disagreement.
 
 #### Scenario: The corpus expands to the same values
 - **WHEN** the Rust runtime's tests run the expander over every corpus program
@@ -334,6 +363,13 @@ expander report a disagreement.
 - **WHEN** the value hole of `<Tags many=3 />`, at an `int+` field, is made a static entry in an
   image the reader accepts
 - **THEN** the expander SHALL report that the template expands to `3` where evaluation gives `[3]`
+
+#### Scenario: A float32 static is read rounded, and found when it is not
+- **WHEN** the static entries of the `templates` corpus program's `swatch` and `ramp` are made to hold
+  the decimals the source wrote, `0.623` among them, in place of their `float32` values, in an image
+  the reader accepts
+- **THEN** the expander SHALL give the recorded values with no disagreement
+- **AND** an expander that does not round them SHALL report a disagreement
 
 #### Scenario: A wrong hole is found
 - **WHEN** a value hole of a construction of a linked declaration names another field, in an image

@@ -153,7 +153,8 @@ never set in a field reference, and `0xFFFFFFFF` stays `none`.
 ### 5. Static entries mean the field's value
 
 A literal is a static entry only when its value at the field's declared type is the literal itself,
-so a consumer can use it without normalizing. Otherwise it is a value hole. That covers:
+or a number at a `float32` field, so a consumer can use it without normalizing. Otherwise it is a
+value hole. That covers:
 
 - a literal at a `+` or `*` field, which normalization wraps in a list;
 - `{}` at an optional field, which normalization omits;
@@ -162,8 +163,23 @@ so a consumer can use it without normalizing. Otherwise it is a value hole. That
 - a float at an integer field;
 - a literal under a constrained field that has a `check` node.
 
-An integer at a float field is static, because widening is unobservable. A constant union case is a
-literal, written as its `unionCase` node. For a union in a linked module, the compiler decides
+A constrained field counts as its base type: a literal bound to one is checked when the program
+compiles (`check_constant_constraint`) and never gets a `check` node, so it is the field's value
+once it has the base type. Only a value that is not a constant gets a `check` node, and that is
+not a literal.
+
+A number at a `float32` field is static, and a consumer reads it rounded to the nearest `float32`,
+ties to even. The rounding is fixed and cheap, and it is what normalization does with a `float`
+there. The compiler already writes a literal at a `float32` site at that width (`0.623` becomes
+`0.6230000257492065`), so the rounding leaves compiled images unchanged; a consumer still applies
+it, so the section does not rest on that. The one exception is an integral value that is not
+exactly a `float32`, such as `16777217.0`, which normalization refuses rather than rounds: it stays
+a hole, and the reader refuses it as a static at a local field.
+
+An integer at a float field is static, because widening is unobservable. At a `float32` field that
+already required it to be exactly a `float32`, and still does: an integer that is not is an
+integral value normalization refuses, so rounding has nothing to add for integers. A constant union
+case is a literal, written as its `unionCase` node. For a union in a linked module, the compiler decides
 constness from the declaration it checked against, and the test suite confirms the decision against
 the linked module.
 
@@ -377,17 +393,28 @@ Where the implementation departs from the decisions above, and why:
    keeps the single entry at position `none`. The type checker rejects every source form of it tried
    so far, so the branch is a defence for hand-built images; a test on a hand-built node exercises
    it.
-3. **Statics that normalization would change are holes.** Besides the cases in Decision 5, a float
-   that is not exactly a `float32` at a `float32` field, an integer outside an `int32` field's range,
-   and a wide integer are value holes, since their value at the field's type is not the literal.
-   Every literal on an element stays static, because element properties are not normalized.
+3. **Statics that normalization would change are holes.** Besides the cases in Decision 5, an
+   integral value that is not exactly a `float32` at a `float32` field, an integer outside an
+   `int32` field's range, and a wide integer are value holes, since normalization refuses them.
+   Every literal on an element stays static, because element properties are not normalized. Before
+   the `float32` rule of Decision 5, a constrained field's literal was a hole too, since its type
+   was not a primitive. That made 2,120 of the corpus's 2,986 holes `number` literals, nearly all
+   at the constrained `float32` channels of `@nx/color`'s `color.nx` (596 holes in each of three
+   copies) and `@nx/design`'s `tokens.nx` (110 holes in each of two). With the rule, the corpus's
+   holes fall from 2,986 to 917 (value holes from 2,734 to 665) and its static entries rise from
+   644 to 2,718, five of them in the `templates` program's new `swatch` and `ramp`; `color.nx` has
+   596 static entries and no hole, and `tokens.nx` 112 static entries and 56 holes.
 4. **The size budget excludes the section.** The corpus size budget (an image without debug section
    at most six times its source) is measured without the templates section; with it, two
    library programs (color-library 7.5x, math-library 6.0x) would exceed it. The `nx-ir-format`
    delta modifies the corpus requirement to say so and records the growth, which has no bound in
-   phase 1: the stripped corpus grows from 446,908 to 599,548 bytes (+34.2%), and
-   `@nx/color/color.nx` from 26,740 to 51,800 (+93.7%). Most of that is one-node templates with no
-   static entry and no default (671 of the corpus's 860), which restate the node table. They are
+   phase 1: the stripped corpus, whose images without the section now total 455,368 bytes with the
+   named-color and `float32` programs added, grows to 583,384 bytes (+28.1%), and
+   `@nx/color/color.nx` from 26,740 to 44,648 (+67.0%). Before the `float32` rule of Decision 5,
+   whose statics take 3 cells where a hole takes 6, the corpus grew from 446,908 to 599,548 (+34.2%)
+   and `color.nx` to 51,800 (+93.7%); the 75 images those additions leave alone now grow from 442,944
+   to 569,120 (+28.5%), where they grew to 593,660 (+34.0%). Most of the section is
+   one-node templates (802 of the corpus's 862), which restate the node table. They are
    still written, because phase 3 needs every construction in exactly one template; phase 6
    (`fold-constructions-into-templates`) removes the duplication.
 5. **Code placement.** Extraction lives in `crates/nx-codegen/src/ir_templates.rs`, called from

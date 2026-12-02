@@ -488,7 +488,7 @@ Each property entry and content item of a template node is exactly one of these:
 | In the source | In the template |
 | --- | --- |
 | A construction node | A child template node at `(field, position)` |
-| A literal whose value at the field's type is itself (see *Static entries*) | A static entry |
+| A literal whose value at the field's type is itself, or a number at a `float32` field (see *Static entries*) | A static entry |
 | Any other node in a single-valued field, or the whole body of a single-valued content field | A *value hole* |
 | Any other content item on an element, on a many-valued content field, or when the body has more than one item | An *items hole*, yielding zero or more items |
 | A `$spread` entry | A *spread hole* |
@@ -562,16 +562,27 @@ other index moves and every other section is the bytes it would be without templ
 #### Static entries
 
 A literal is a static entry only when its value at the field's declared type is the literal itself,
-so a consumer uses it without normalizing it. Otherwise it is a value hole. That makes a hole of:
+or a number at a `float32` field, so a consumer uses it without normalizing it. Otherwise it is a
+value hole. That makes a hole of:
 
 - a literal at a `+` or `*` field, which normalization wraps in a list;
 - `{}` at an optional field, which normalization omits;
 - `{}` at a content position, which yields no item (see *Content*);
 - any value on an update record, where `{}` means cleared;
-- a float at an integer field, and a literal whose value at its field's type would differ: a float
-  that is not exactly a `float32` at a `float32` field, an integer outside the range of an `int32`
-  field, a wide integer;
-- a literal under a constrained field, which has a `check` node.
+- a float at an integer field, and a literal that normalization refuses at its field's type: an
+  integral value that is not exactly a `float32` at a `float32` field, an integer outside the range
+  of an `int32` field, a wide integer;
+- a value under a constrained field that has a `check` node, which is never a literal.
+
+A constrained field counts as its base type. A literal bound to it is checked when the program
+compiles and has no `check` node, so `r: float32 where in 0.0..=1.0` takes a static `0.5`.
+
+A consumer reads a `number` static entry at a field whose type, or item type, is `float32`,
+constrained or not, as the literal rounded to the nearest `float32`, ties to even, which is what
+normalization makes of it; it reads every other static entry as the literal. The compiler writes a
+literal at a `float32` site already at that width, so `<Swatch l=0.623 />` holds the constant
+`0.6230000257492065` and the rounding leaves it as it is, but a consumer rounds regardless. An
+element has no field types, so its literals are read as they are.
 
 An integer at a float field is static, since widening it is unobservable. Every literal on an
 element is static, since an element's properties are not normalized. A constant union case is a
@@ -605,9 +616,9 @@ value hole or a static entry like any other property.
 #### Defaults
 
 A template describes the complete value, so a defaulted field the construction leaves out has an
-entry. A local declaration's literal default at its own type is a static entry holding the
-default's node, frozen at compile time, which is safe because the declaration and the construction
-are compiled together. Any other default of a local declaration is a default hole naming the
+entry. A local declaration's literal default at its own type, a number at a `float32` field
+included, is a static entry holding the default's node, frozen at compile time, which is safe
+because the declaration and the construction are compiled together. Any other default of a local declaration is a default hole naming the
 default's node, run in the declaration's frame after the fields before it are bound. A default of
 a declaration in a linked module is a default hole whose node is `none`. A field left out with no
 default has no entry, and neither has an element's or an update record's left-out field, which
@@ -624,8 +635,9 @@ hole's `tnode` is its run's; that `shape` is present exactly on element tnodes a
 that `case` is a case of `decl` and `handler` an `actionHandler` node; that a field is never both
 static and a hole, value and default holes are unique per field, and items holes and positions
 appear only where *Content* allows them; that bit `30` appears only on component tnodes and bit
-`31` never; that static nodes are of the kinds above; that tnodes are in pre-order, statics sorted
-by `(field, position)` and holes in the order *Layout* gives, with no node held by two entries of
+`31` never; that static nodes are of the kinds above, and a static `number` at a local
+declaration's `float32` field is not an integral value inexact as a `float32`; that tnodes are in
+pre-order, statics sorted by `(field, position)` and holes in the order *Layout* gives, with no node held by two entries of
 a tnode; that a root is not a property value or content item of another construction node and a
 value or items hole's node is not a local construction node; that a spread hole's field list, for
 an element or a local declaration, is exactly the fields its bags set, each once, in the order
@@ -645,8 +657,9 @@ field's occurrence, which fields have a default, and its emits) is checked only 
 runtime's test suite. Its template expander rebuilds every construction of every corpus entrypoint
 and component lifecycle from its template, and requires the value ordinary evaluation produces,
 field order included. It uses each static entry exactly as stored, as the field's final value,
-without normalizing it, and at a content position as exactly one item, so a static that is not the
-field's value shows as a disagreement. It also checks each template's `decl`, `case` and `handler`
+without normalizing it, except that it rounds a number at a `float32` field as every consumer must,
+and at a content position as exactly one item, so a static that is not the field's value shows as a
+disagreement. It also checks each template's `decl`, `case` and `handler`
 against the frame the construction runs in. Tests that seed a wrong static or a wrong hole into a
 section the reader accepts show that the expander reports them.
 
@@ -675,7 +688,8 @@ let page(selected: int, rows?: Row+) = <div class="container">
 ```
 
 `nxlang ir explain` ends with the templates block, one tree per template, each tnode as
-`field[position]=<tag> @node`, static entries as `name=value` and holes as `name={hole k: kind @node}`:
+`field[position]=<tag> @node`, static entries as `name=value`, the literal as the image holds it, and
+holes as `name={hole k: kind @node}`:
 
 ```
 templates

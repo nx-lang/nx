@@ -60,8 +60,25 @@
   entries, spreads, content, defaults and validation, the `nx-ir-templates` diagnostic, and a worked
   example from `RowView`.
 
-## 6. Review
+## 6. Float32 statics and color coverage
 
-- [x] 6.1 Run the independent review loop (`/openspecex-review` in a subagent, then
+- [x] 6.1 Make a number literal at a `float32` field a static entry, a constrained field counting as
+  its base type, in the compiler's extraction and its literal defaults; keep an integral value that
+  is not exactly a `float32` a hole, since normalization refuses it. Emitter tests for a decimal at
+  constrained and plain `float32` fields and a `float32` default.
+- [x] 6.2 Have the reader refuse a static `number` a local `float32` field refuses, with reader
+  tests; round `float32` statics in the template expander, with seeded-fault tests that a static
+  holding the unrounded decimal agrees when rounded and disagrees when not.
+- [x] 6.3 Add `swatch` and `ramp` to the `templates` corpus program, and to `color-library` the
+  `named` and `operations` cases, which read every named color and call most `@nx/color`
+  conversions and adjustments; confirm the TypeScript runtime agrees and the expander reaches
+  `color.nx`'s templates.
+- [x] 6.4 Update the `ir-templates` delta, the design (Decision 5, Implementation Notes 3 and 4),
+  the proposal, `docs/nx-ir-format.md` and the corpus README with the rule, its scenarios and the
+  new counts and sizes; regenerate the corpus.
+
+## 7. Review
+
+- [x] 7.1 Run the independent review loop (`/openspecex-review` in a subagent, then
   `/openspecex-review-fix` and `/openspecex-review-verify`) until the high-confidence findings are
   fixed and verified.

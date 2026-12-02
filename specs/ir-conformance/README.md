@@ -52,9 +52,13 @@ it was before handlers captured overrides. `equalHandlers` and `unequalHandlers`
 of one node made under equal and under different overrides.
 `templates` holds constructions whose templates are easy to get wrong: element and record content
 with `{}` items, which yield no item and so are items holes, one item on a many-valued content
-field, and literals that normalization would change. Its element entrypoints are cases, so
-generated JavaScript does not run them: it keeps a `{}` content item of an element as an item
+field, literals that normalization would change, and numbers at `float32` fields and in a `float32`
+content list, which are static entries a consumer reads rounded to the nearest `float32`. Its
+element entrypoints are cases, so generated JavaScript does not run them: it keeps a `{}` content item of an element as an item
 (`[true, [], 3]` where both IR runtimes give `[true, 3]`), a codegen difference outside the IR.
+`color-library` reads every named color of `@nx/color`, each a construction whose channels are
+`float32` literals, and calls most of the library's conversions and adjustments, so the template
+expander reaches every template of its `color.nx`. Its entrypoints are cases, like its first.
 `environment-cycle` holds a case that fails with `nx-ir-environment-cycle`
 through a function the static check cannot follow; it is kept apart because generated JavaScript
 refuses a call of a function-typed value, and would skip the other program's entrypoints with it.
@@ -194,9 +198,10 @@ JavaScript, whose checks the emitter's own tests cover.
 
 The size budget lives here too: every image emitted without its debug and templates sections is at
 most six times the UTF-8 length of its module's compiler input: source plus canonical typed runtime-function descriptors when present. Math counts its descriptors alongside its source constants; it is not exempt from the size budget. The templates section, which describes the node table's
-constructions, has no bound yet: it grows the stripped corpus by about a third (446,908 to 599,548
-bytes), and a library module of one-node constructions, such as `@nx/color`'s `color.nx`, by nearly
-as much as the rest of its image. The images are marked binary in `.gitattributes`;
+constructions, has no bound yet: it grows the stripped corpus by more than a quarter (455,368 to
+583,384 bytes), and a library module of one-node constructions, such as `@nx/color`'s `color.nx`,
+by two-thirds of the rest of its image (26,740 to 44,648 bytes). The images are marked binary in
+`.gitattributes`;
 read one with `nxlang ir explain`, or read its `.txt` sibling.
 
 To regenerate the expected files after an intended change to the emitter or a program:
