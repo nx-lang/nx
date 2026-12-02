@@ -965,3 +965,130 @@ code, Medium means read from the code, Low means a judgment call.
   passes over 36 programs with no panic (48,292 damaged templates cells refused,
   12,180 read as valid). All 31 findings of this report are now verified or
   resolved.
+
+## Float32 statics review (2026-12-02, on `941f1a00`)
+
+**Scope:** commits `9c29f32d`, `536a8944` and `941f1a00` only (after `57d39f1f`): a number literal
+at a `float32` field is a static entry read rounded, a constrained field counts as its base type,
+the reader's `float32` check, the expander's rounding and its seeded fault, the new conformance
+programs (`templates` gains `swatch()` and `ramp()`, `color-library` gains `named()` and
+`operations()`), and the spec, design and docs text for them.
+
+**How I checked:** read the three diffs; compiled probe programs for every place a literal meets a
+`float32` or constrained type (property, default, single content, content list, union case,
+component) and compared `nxlang ir explain` with `nxlang run`; ran
+`cargo test -p nx-codegen ir_templates` (36 pass), the expander tests (416 corpus runs, 856 roots,
+no disagreement, 470 of 862 templates reached; 14 pass), `cargo test -p nx-api ir_` (259 pass) and
+`node test/corpus.test.mjs` (1,794 ok); summed `ir explain --stats` over the stripped corpus
+(862 templates, 2,718 statics, 917 holes, matching the documented counts); ran `toHsl` and
+`toOklch` over the 14 colors of `named()` on both runtimes.
+
+### 🟡 Fixed - RF32 A literal in a content list with a constrained item type is static without a compile-time check
+
+**Severity:** High
+**Confidence:** High
+
+**Evidence:**
+- `design.md:166-167` and `specs/ir-templates/spec.md:72-73` justify "a constrained field counts
+  as its base type" by saying that a literal bound to one is checked when the program compiles.
+  That holds for a property value, a default and single-valued content. It does not hold for the
+  items of a many-valued content field.
+- Probe, on `941f1a00`:
+
+  ```nx
+  type M = { content xs?: (int where in 1..=8)+ }
+  let root() = <M>{3}{9}</M>
+  ```
+
+  It compiles. `nxlang ir explain` shows static entries `xs[0]=3` and `xs[1]=9`. `nxlang run`
+  fails with `[nx-ir-boundary-constraint] Expected M.xs[1] to be in 1..=8, got 9.` The same
+  happens with `(float32 where >= 0.0)+` and `<M>{0.1}{-1}{2}</M>`: static `xs[1]=-1.0`, and the
+  run fails with `Expected M.xs[1] to be in >= 0.0, got -1.`
+- The property form `<M xs={3 9} />` and single-valued content `<M>{9}</M>` are both refused at
+  compile time, so the gap is the content-list path of the type checker
+  (`check_constant_constraint` has one call site, `crates/nx-types/src/infer.rs:7127`). The
+  representability check does run there: `<M>{16777217}</M>` at `float32+` is refused.
+- The emitter does not look at the field type for a positioned literal:
+  `crates/nx-codegen/src/ir_templates.rs:852-858` makes every positioned literal except `{}` a
+  static. The reader checks no constraint, and the expander cannot see it, because the expansion
+  and the evaluation both normalize and fail in the same way.
+- Result: a phase 3 consumer that uses a static entry as the field's final value builds
+  `xs = [3, 9]` where evaluation fails. That is the property static entries exist to guarantee.
+  The positioned bypass predates these commits, but before them the design did not claim that a
+  constrained literal is proven at compile time. This round's rule rests on that claim.
+
+**Recommendation:**
+- Preferred: check content-list literals against the item constraint in the type checker, as the
+  property form already is. Then the claim in Decision 5 is true and the emitter needs no change.
+- Until that lands, or if it belongs to another change: make a positioned literal at a constrained
+  item type a hole in `ir_templates.rs`, and say so in Decision 5 and the spec.
+- Either way add an emitter test with a constrained content list, and a compile-fail test for an
+  out-of-range content item.
+
+- **Fix:** Took the preferred route. `check_content_binding` (`crates/nx-types/src/infer.rs`) now
+  runs `check_constant_constraint` on each item of a many-valued content list whose item type is
+  constrained, as a braced list at a property is, so `<M>{3}{9}</M>` at `(int where in 1..=8)+` and
+  `<M>{0.1}{-1}{2}</M>` at `(float32 where >= 0.0)+` are `constraint-violation` at `9` and `-1`
+  (new test `each_content_list_literal_is_checked_against_the_item_constraint` in
+  `crates/nx-types/tests/value_constraints.rs`, which also checks that in-range lists stay clean).
+  The `value-constraints` spec already requires this for sequence items, so no spec delta is
+  needed there. Decision 5 now says content-list items are included. The emitter is unchanged; new
+  emitter test `an_in_range_literal_in_a_constrained_content_list_is_static` shows in-range items
+  stay static. Nothing relied on the old behavior: the corpus regenerates unchanged (except the
+  RF33 comment) and every workspace test passes.
+
+### 🟡 Fixed - RF33 The `toHsl` and `toOklch` difference between the runtimes is recorded only as a source comment
+
+**Severity:** Medium
+**Confidence:** High
+
+**Evidence:**
+- `specs/ir-conformance/color-library/main.nx:41` says the two conversions "can differ in the last
+  digit between the Rust and TypeScript runtimes, so they are left out" of `operations()`.
+- I reproduced it. Over the 14 colors of `named()`, 11 fields differ. Examples:
+  `toHsl(cornflowerBlue).h` is 218.54014384752267 in Rust and 218.5401438475227 in TypeScript;
+  `toHsl(tomato).h` is 9.130434405502271 and 9.130434405502285; `toOklch(darkOrange).h` is
+  154.949139974142 and 154.9491399741421.
+- `toHsl` uses only `+ - * /`, `min` and `max`, so the cause is not a math library. The two
+  runtimes evaluate the same expression in a different order or with a different intermediate
+  width. That is a parity defect in the IR runtimes, which the conformance suite exists to find.
+- It predates this change and these commits did not cause it. But the only record is that
+  comment. `specs/future.md` has no entry, and its line 325 states parity between the two IR
+  runtimes as a requirement.
+
+**Recommendation:**
+- Record it where it will be found: an entry in `specs/future.md` (or an issue) with the two
+  functions, one failing input and the expected follow-up, and point the comment at it.
+- Fix it in a separate change. Start with `toHsl`, where an arithmetic-only difference should be
+  quick to locate; a likely cause is the intermediate `float32` rounding of a channel in one
+  runtime only. Then add both functions to `operations()`.
+
+- **Fix:** Added the entry "`@nx/color`'s `toHsl` and `toOklch` differ in the last digit between
+  the IR runtimes" to `specs/future.md`, with the three example values above and a note that it
+  needs its own change, after which both functions go back into `operations()`. The comment above
+  `operations()` in `specs/ir-conformance/color-library/main.nx` now points at that entry. The
+  parity bug itself is not fixed here.
+
+**Questions the coordinator asked:**
+- **Is treating a constrained field as its base type safe?** Yes for property values, defaults
+  and single-valued content: an out-of-range literal there is a compile error (`2.0` is outside
+  the constraint for `b`, and so on), and a literal never carries a `check` node, so no checked
+  value becomes static. No for a content list (RF32).
+- **Is the rounding rule exact and the same everywhere?** Yes. The emitter
+  (`ir_templates.rs`, `is_static_at`), the reader (`crates/nx-ir/src/templates.rs:669-700`), the
+  expander (`at_field_type`), the spec and the docs agree: round to nearest `float32`, ties to
+  even; an integral value is static only when it is exactly a `float32`. The compiler already
+  folds every float literal at a `float32` site, so on a compiled image the consumer's rounding
+  changes nothing, as the design says. Two limits, neither a finding: only hand-built images
+  exercise the rule, and the reader checks local fields only.
+- **Do the seeded faults catch a missing rounding?** Yes. `unrounded()` rewrites the static
+  constants to their shortest decimal; the expander agrees with rounding on and reports a
+  disagreement with `ROUNDS` off. 0.25 would not show it, but 0.623, 0.1 and 0.7 do.
+- **Is leaving out `toHsl` and `toOklch` hiding a real parity bug?** Yes (RF33).
+
+**Summary:**
+- 2 new findings: 1 High (RF32), 1 Medium (RF33). Both open.
+- The rounding rule, the reader check, the expander and the documented counts are correct and
+  consistent. Tests pass.
+- RF32 should be fixed, or the content-list case made a hole, before merge. RF33 needs a record
+  now and a fix in its own change.

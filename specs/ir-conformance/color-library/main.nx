@@ -39,7 +39,8 @@ let named() = {
 }
 
 // The conversions, adjustments and measurements a named color goes through. `toHsl` and `toOklch`
-// can differ in the last digit between the Rust and TypeScript runtimes, so they are left out.
+// are left out: they differ in the last digit between the Rust and TypeScript runtimes, a parity
+// defect recorded in `specs/future.md` ("`@nx/color`'s `toHsl` and `toOklch` differ...").
 let operations() = {
   c.toRgb(c.cornflowerBlue)
   c.toHsv(c.darkOrange)

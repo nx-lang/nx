@@ -76,6 +76,10 @@
 - [x] 6.4 Update the `ir-templates` delta, the design (Decision 5, Implementation Notes 3 and 4),
   the proposal, `docs/nx-ir-format.md` and the corpus README with the rule, its scenarios and the
   new counts and sizes; regenerate the corpus.
+- [x] 6.5 Check each constant item of a many-valued content list against the item type's
+  constraint at compile time, as a braced list at a property is, so a positioned static at a
+  constrained item type is proven (review RF32); record the `toHsl` and `toOklch` parity difference
+  in `specs/future.md` (review RF33).
 
 ## 7. Review
 
