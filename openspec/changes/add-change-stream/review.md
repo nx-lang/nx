@@ -1,0 +1,331 @@
+# Review: add-change-stream
+
+## Scope
+**Reviewed artifacts:** `proposal.md`, `design.md`, `specs/change-stream/spec.md`, `specs/dom-applier/spec.md`, `tasks.md`  
+**Reviewed code:** None. This is a spec-only review, and no implementation exists. The artifacts were checked against:
+- `crates/nx-ir-runtime/src/eval.rs` (`eval_element`, `bind_content`, `eval_handler`), `normalize.rs`, `value.rs` (`to_host`), `tree.rs`
+- `crates/nx-value/src/lib.rs`
+- `specs/ir-conformance/*/expected/results.json`
+- `add-template-ir` (`design.md` and `specs/ir-templates/spec.md` on `origin/claude/add-template-ir`)
+- the spike (`spikes/binary-runtime/core/src/ops.rs`, `web/bench.js`, `rows.nx` on `origin/claude/project-thread-zpy43m`)
+
+`openspec validate add-change-stream --strict` passes.
+
+## Findings
+
+### 🔴 Open - RF1 The batch layout is not specified to the cell, so two encoders cannot be byte-identical
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:**
+  - The header is "magic `NXCS`, version `1`, sequence number and cell count" (`specs/change-stream/spec.md:5-6`). Nothing says whether the magic is one cell or what its byte order is, or whether the cell count includes the header.
+  - The spec says every section is "present and an empty one written as a count of `0`" (`spec.md:6-7`). The design says the op section is "the rest" with no count (`design.md` §1).
+  - A type entry is written as `[type id, kind, name, [field...], [case...]]` (`spec.md:38`). The encoding of the nested lists is never given. It could be count-prefixed, or the offset-table-plus-pool shape of the IR, which design §1 hints at with "Cells match the IR's own encoding".
+  - The string section layout (first id, count, byte length, end offsets, zero-padded blob) is only in `design.md` §1. The spec does not state the padding bytes, whether offsets are cumulative, or what the first id is when the count is `0`.
+  - The type and template sections come before the string section, but their entries name strings that the same batch defines.
+  - The value kinds of a field have no numbers. The design lists "string, int, float, bool, node, list, any" (§3), and the specs also use a "handler-kind" (`spec.md:42`, `dom-applier/spec.md:191`).
+  - `none` is used at `spec.md:108` and never defined.
+  - The `(field, value)` pairs of `CREATE` and of an inline record have no required order.
+  - The float's word order is not stated. The int says "low word first" (`spec.md:58`).
+- **Recommendation:** Add a normative cell-level grammar to the spec, not only to the design:
+  - the header cells in order, with the magic as the constant `0x5343584E`, and a flags or reserved cell;
+  - one list encoding used everywhere;
+  - `none = 0xFFFFFFFF`;
+  - numbered value kinds, including case, record and handler;
+  - an explicit count or length for the op section;
+  - the string section before the type and template sections, or a statement that names resolve after the whole batch is read;
+  - pairs in ascending field order;
+  - both 64-bit payloads low word first;
+  - a batch length that is a multiple of 4 bytes.
+
+### 🔴 Open - RF2 The template entry cannot be encoded as written, and it drops positions that phase 1 keeps
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** `spec.md:105-112` and `design.md` §6 describe a template entry in prose only.
+  - The entry has no template id, no node count, no static count and no hole count.
+  - The root's parent is not said to be `none`, and nothing says the root is always id `base`.
+  - Static fields are `(field, value)` pairs with no position. Phase 1 static entries are `[field, position?, node]`, because a static content item can sit between a child node and a hole, as in `<td>Total: {n}</td>`. Without a position, a static item in a list field cannot be placed.
+  - An items hole's `position` is in template coordinates. The rule for the final index is missing. It has to say that holes are filled in order and each is shifted by the item counts of earlier holes in the same field.
+  - `INSTANCE` has no hole count, so a relay or validator cannot skip it without the template.
+  - The spec says "the template's hole order". Phase 1 does not define a hole order.
+- **Recommendation:** Specify the entry as cells, for example `[template id, node count, hole count, tnode..., hole...]`, with:
+  - a tnode of `[type, parent|none, field|none, position|none, static count, (field, position|none, value)...]`;
+  - a normative hole order, such as by `(tnode, field, position)`;
+  - the placement rule for several static items and holes in one list field;
+  - a hole count on `INSTANCE`.
+
+### 🔴 Open - RF3 Phase 1 templates contain authored-component nodes and spread holes, and the stream does not say how either becomes a stream template
+- **Severity:** High
+- **Confidence:** Medium
+- **Evidence:**
+  - In `add-template-ir`, a `component` construction is a template node, and its content children are tnodes of the same template. This spec makes authored components transparent (`spec.md:144-152`). A stream template therefore cannot mirror an IR template that holds an authored component. The component tnode has to become a hole, and its content subtree has to become separate templates or hole values. No rule says how.
+  - The spec says "Default holes and spread holes ... SHALL be resolved by the producer, so a host sees only value holes and items holes" (`spec.md:109-110`). A spread sets a set of fields that is not known when the template is sent, so it cannot be a fixed value hole.
+  - There is no way to leave a field absent in an `INSTANCE` hole (see RF5).
+  - Determinism requires the "type and template order" to be fixed (`spec.md:155-156`). The numbering of stream templates is not defined: per IR template, per split, per module order, or first use.
+- **Recommendation:** Add a "stream templates from IR templates" requirement that covers:
+  - splitting at authored-component tnodes;
+  - how a spread becomes ops, for example one value hole per field of the bag's declared shape with an "absent" value, or `SET`s after the `INSTANCE`;
+  - a deterministic template id assignment.
+
+  This is the main item that could block phase 3.
+
+### 🔴 Open - RF4 "Authored components are transparent" contradicts the golden and round-trip requirements, and the reference producer cannot do it with its stated inputs
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:**
+  - `spec.md:171-173` requires the mirror's value to equal each corpus function entrypoint's result. Function results contain authored-component descriptors that were never rendered. `specs/ir-conformance/components/main.nx` `root()` returns `<Stack ...><Greeting name="Ada" /></Stack>`, and `expected/results.json` holds `{"$type":"Greeting","name":"Ada"}`. `Greeting` is authored.
+  - `spec.md:149-152` says the stream "SHALL contain a `div` node, not a `Card` node". Both requirements cannot hold for the same stream.
+  - Design §9 says the reference producer substitutes "each component's render" from lifecycle values. That needs `nx-ir-runtime` and `InstanceTree`. The crate depends only on `nx-value` and `nx-ir` (`proposal.md` Impact), and `diff_values(old, new)` takes two values and no program.
+  - Nothing covers a component that renders a sequence or the empty value into a single-valued field.
+- **Recommendation:** Pick one of these.
+  1. Phase 2 goldens encode values as given, with authored descriptors as ordinary records. Transparency becomes a requirement on the phase 3 producer only, and the scenario is reworded.
+  2. The producer takes an already-composed value, and the spec says who composes it and from what.
+
+  Either way, state what the mirror reads back for a transparent component and what happens when a render yields zero or several items.
+
+### 🔴 Open - RF5 List fields, the one-item content rule and absent-versus-empty cannot be read back from the schema
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** The value model is this.
+  - An element with one child binds `content` to the child itself, with several binds a list, and with none has no `content` field at all (`eval.rs:1826-1832`).
+  - A declared content field of `+` or `*` is always a list, and `?` or exactly-one is the item (`bind_content`, `eval.rs:2124-2158`; `normalize.rs:129-134`).
+  - A field left out with no default is absent from the map. A `.Update` record separates a present-empty field (`null`) from an absent one (`value.rs:766-770`).
+  - `NxValue::Null` and `NxValue::Array([])` are not equal.
+
+  The schema carries only `[name, value kind]`. It has no occurrence, no content-field marker and no item kind. So the mirror cannot know whether a one-item list reads back as the item or as a list (`spec.md:164-166`, design §5: "still follows the declaration's occurrence"). The DOM applier cannot find "the content field" of an external component. Tag `0`, empty, cannot say "field absent", so `SET n f empty` is ambiguous between removing the key and setting the empty sequence. It is also unstated whether `SET` is legal on a list field, and whether list ops are legal on a field that currently holds one item.
+- **Recommendation:**
+  - Add per-field occurrence (one, `?`, `+`, `*`) and a content flag to the type entry.
+  - Define the read-back rule per field kind, including the element's absent `content` at zero children.
+  - Add an explicit "absent" value, or an `UNSET` op. It is also needed for `INSTANCE` holes and for the DOM rule "removed when its value is empty".
+  - Say what `Null` reads back as.
+
+### 🔴 Open - RF6 Node versus inline is left to the producer's intent, so golden bytes are not determined
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** "A record SHALL be sent as a node when the producer may later change its fields, and inline otherwise" (`spec.md:61-62`) is not testable. The reference producer sees only `NxValue`s. It cannot tell "a construction a template instantiates" from "data passed through" (design §4). Other things are also unspecified:
+  - whether an element can be an inline record. The DOM applier then has children with no node id;
+  - whether an inline record may contain nodes, and who owns them;
+  - how a diff treats a change inside an inline record. Presumably it re-sends the enclosing field.
+- **Recommendation:** Make the choice a rule over the type kind and the site. For example: element and external-component values are always nodes; record and union-case values are always inline in the reference producer; an inline record never contains a node. Let phase 3 promote records to nodes only under a stated rule.
+
+### 🔴 Open - RF7 Several corpus values have no encoding
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** The round-trip of "every function entrypoint result" (`spec.md:166-167`) needs encodings that do not exist.
+  - **Untyped records** (`type_name: None`, host `object` data). Tag `8` and `CREATE` both require a type id. `SET_NAMED` needs a node, and a node needs a type.
+  - **Function values.** `{"$type":"Function","module","name"}` appears 24 times in the corpus results (`value.rs:720-728`).
+  - **`ActionHandler` records.** Today they carry `action` and a string token such as `h2-1`. The handler tag carries a u32 token and a side, so neither field can be read back equal.
+  - **Constant cases.** In `NxValue` a constant case is a plain `String` that is "distinguishable only against the target schema" (`nx-value/src/lib.rs:42-44`). `diff_values` gets no schema, so it cannot pick tag `5` over tag `4`.
+  - **Union cases with fields** (`$type: "Color.oklch"`). The type entry has `[case...]` names only. Whether a case with fields is its own type, and how it relates to the union's entry, is not stated.
+  - **`NxValue::Int32` and `Float32`** have no tag.
+- **Recommendation:**
+  - Give `diff_values` and the mirror the schema or a typed value. Add a task for it.
+  - Add an untyped or open record form: a type of `none` with `(string, value)` pairs, and a node kind for open records.
+  - Add a function tag, or exclude function values and say so.
+  - Say how case-with-fields types are entered.
+  - Define what a handler reads back as, and how today's `h<gen>-<n>` tokens map to u32.
+  - State that `Int32` and `Float32` are widened.
+
+### 🔴 Open - RF8 Dispatch is not encodable: no op code, no JS encoder, no id space for host-made strings or types
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** `spec.md:137-138` says a dispatch is "a batch with the same header whose op section holds `DISPATCH token value`".
+  - `DISPATCH` has no code in the op table.
+  - The sequence numbering of the reverse direction is undefined.
+  - The action value is an inline record that needs a type id. Types are "sent before first use" by the producer, but an action type is first used by the host. The host therefore has no id for `Saved` unless the producer sent it ahead of time.
+  - A host-made string, such as an input's text, needs a string id. "Strings SHALL be referred to only by u32 ids the producer assigns" (`spec.md:23`).
+  - The package exports only `decodeBatch`, `HostMirror` and `DomApplier` (`dom-applier/spec.md:181`). There is no dispatch encoder. `tasks.md` has no JS encoder task and no Rust dispatch decoder test beyond "dispatch batches" in the goldens.
+- **Recommendation:** Define the dispatch batch fully.
+  - Give it a code and its own sequence counter.
+  - Give it a batch-local string section whose ids never enter the session table.
+  - Require the producer to send a handler's action type in or before the batch that sends the handler.
+  - Put the action type id on the schema's handler field (see RF9).
+  - Export `encodeDispatch` from the JS package, and add Rust and JS golden tests for it.
+
+### 🔴 Open - RF9 The handler model does not match NX: elements have no `on<Emit>` handlers, and `onClick` to `click` is not a defined mapping
+- **Severity:** High
+- **Confidence:** Medium
+- **Evidence:**
+  - In NX a handler is bound only by `on<ActionName>` on a component that emits `ActionName` (`openspec/specs/component-syntax/spec.md:142-166`; `eval_handler` resolves `handler.component` and `handler.emit`).
+  - On anything else, `onClick` is an ordinary prop (`component-syntax/spec.md:169-170`).
+  - Phase 1 sets bit 30 only for `component` nodes. An element shape has no emits.
+
+  So the scenarios "a `button` node's `onClick` field holds `handler 12 0`" (`dom-applier/spec.md:202-204`, `spec.md:140-142`) describe a value NX does not produce for a lowercase element, unless a handler can be forwarded as a property value. I did not confirm whether it can.
+
+  Real handler fields are named for actions: `onTapped`, `onValueChanged`, `onSearchSubmitted`. The rule "`on<Event>` SHALL become an event listener" does not say how the DOM event name is derived (`valuechanged`?). It also does not say what action record the applier builds from a DOM `Event`. The applier "holds no NX logic", and the handler tag drops the `action` name that today's `ActionHandler` record carries.
+- **Recommendation:** Decide and state how DOM events reach NX. Two candidates:
+  - intrinsic elements get a declared emit catalog, such as `Click` or `Input { value }`, with a specified mapping from name to DOM event and from event to action fields;
+  - only external components emit, and the DOM host's factory dispatches.
+
+  Then put the action type id on handler-kind schema fields, and rewrite the scenarios with valid NX, for example `<Button onTapped=<Add /> />`.
+
+### 🔴 Open - RF10 Handler tokens have no lifetime, reuse or stability rules, so a late dispatch can run the wrong handler
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** Nothing says when a token dies, whether a token is reused, or whether an unchanged handler keeps its token across re-renders. Today's tokens are scoped to an instance and a generation (`h{generation}-{n}`, `value.rs:586-588`), so a stale one can be recognized. With u32 tokens and an asynchronous transport, which is the server-component case, a `DISPATCH 12` in flight can arrive after the producer has replaced the handler. If tokens are reused, it runs another handler. Determinism (`spec.md:155-156`) also needs a token assignment rule.
+- **Recommendation:** Specify these:
+  - tokens are unique per session and never reused, or `DISPATCH` carries the last sequence number the host applied and the producer rejects stale tokens;
+  - an equal handler keeps its token, so a re-render emits no `SET`;
+  - the deterministic assignment order;
+  - what the producer answers to an unknown token.
+
+### 🔴 Open - RF11 Ownership and `FREE` are under-defined
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** "A node SHALL be owned by the field it was last placed in" (`spec.md:88-89`) leaves these open:
+  - whether a node may be placed in two fields at once;
+  - whether `FREE` of a node that is still placed is an error, or detaches it;
+  - whether `LIST_REMOVE`, or a `SET` that replaces a list or a node, leaves the old nodes live and unowned. The scenario at `spec.md:99-102` implies it does. If so, what bounds the leaks, and whether a host should refuse a batch that ends with unowned nodes;
+  - whether `ROOT` owns its value and what replacing it does;
+  - whether nodes inside lists and inline records in a field are owned transitively;
+  - whether `FREE` of one node of an `INSTANCE` is allowed;
+  - whether a freed id can be reused later in the same batch.
+- **Recommendation:** State these invariants:
+  - a node has at most one placement;
+  - `FREE` requires a detached node, or defines the detach;
+  - `FREE` cascades through fields, lists and inline records;
+  - a batch SHALL NOT end with a live node that is neither placed nor the root. Otherwise define a pending set;
+  - a freed id is reusable from the next op, or from the next batch. Pick one.
+
+### 🔴 Open - RF12 Id assignment rules are incomplete for `INSTANCE` runs and contradictory for strings
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:**
+  - Node ids are "the lowest free ids in order" (`spec.md:25-26`), but `INSTANCE` needs `n` consecutive ids. The rule for runs is not given: the first fit of a free run of `n`, or always the high-water mark.
+  - It is not stated whether node `0` is valid or reserved. The spike used `0` for the container.
+  - String ids "SHALL be consecutive from the section's first id" (`spec.md:122-123`), and the producer "SHALL reuse freed ids". One `(first id, count)` section cannot fill non-contiguous freed ids. No assignment rule for strings exists at all, yet "string ids" must be byte-deterministic (`spec.md:156`).
+  - The order of effects inside a batch is undefined: new strings, freed ranges, ops. Whether a batch may free id `5` and define a new id `5` is not stated.
+  - "Ids stay below `2^31`" (design §7) is unexplained and is not in the spec.
+- **Recommendation:**
+  - Define run allocation exactly. The lowest first-fit run of `n` free ids is deterministic, but it needs a specified algorithm.
+  - Allow several string runs per batch, or drop string id reuse in favour of append-only ids with range frees plus a compaction or reset.
+  - State that frees take effect after the batch's ops, and that hosts resolve string ids when they apply an op and never hold them.
+
+### 🔴 Open - RF13 There is no op to replace a list item, or to insert or remove a run
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:**
+  - `<a class="lbl">{row.label}</a>` is an items hole in a content list (phase 1). Updating a label is therefore `LIST_REMOVE` plus `LIST_INSERT`. In the DOM that destroys and recreates a text node, where the spike used one `SET_TEXT`.
+  - Clearing 1,000 rows is 1,000 `LIST_REMOVE` ops and 1,000 `FREE` ops, where the spike used `CLEAR`.
+  - Appending 1,000 rows is 1,000 `INSTANCE` ops and 1,000 `LIST_INSERT` ops.
+  - `LIST_INSERT` with a list value is ambiguous: one item that is a list, or a splice.
+  - The semantics of `LIST_MOVE`'s `to` are not stated: an index before the removal or after it. The "two moves" swap scenario depends on the answer.
+  - Task 3.4 benchmarks create, select, swap and update against the spike with this op set.
+- **Recommendation:** Add `LIST_SET node field position value`. Give the list ops a run form, such as `LIST_SPLICE node field position removeCount values...` or count operands. Define `LIST_MOVE` as "remove at `from`, then insert at `to` in the resulting list". Say that `LIST_INSERT` inserts exactly one item.
+
+### 🔴 Open - RF14 Whole-batch validation before any op is not practical for the DOM applier as specified
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Evidence:** `spec.md:8-10` and `spec.md:17-20` require any host to refuse a batch whose third op names an unknown node without having applied the first two. Node liveness depends on earlier ops in the same batch, so validation is a full dry run of the node and string tables. For `DomApplier` that means two passes over every batch, or a rollback of DOM mutations. The performance target is "within about 10% of plain JS". `dom-applier/spec.md:182` says only that `decodeBatch` validates "completely", without saying whether that includes node liveness.
+- **Recommendation:** Split validation into two levels. Structural validation covers the header, sections, op codes, operand shapes and id bounds, and is always done. Semantic validation covers node, type and field liveness, and is required of `HostMirror`. For `DomApplier`, make it optional, behind a strict mode that runs a mirror ahead of the DOM. State what a host does after a semantic failure it finds midway: the session is dead and is rebuilt.
+
+### 🔴 Open - RF15 A session cannot be restarted or extended: no session id or reset, a type is sent only once, and id spaces are per producer
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Evidence:**
+  - Recovery is "a fresh session (`ROOT` of a full build)" (design, Risks). A host that expects sequence `n` must refuse sequence `0`, and nothing marks a reset.
+  - A type is sent "only once per session" (`spec.md:40`). An element type's fields are "the property names the program uses ... across all its modules". A module linked later, or a remote peer's program, that uses a new property on `td` cannot extend the type.
+  - For server components, two producers feed one host. Node, type, template, string and token ids from the two collide. Only the handler has a side bit. The proposal's claim that routing can be added "without changing the format" holds only if a relay rewrites every id. That is possible, because values tag themselves, but the relay then needs the template table to parse `INSTANCE`.
+  - The header has no flags or reserved cell for a later version.
+- **Recommendation:**
+  - Add a session id or a reset flag to the header.
+  - Allow an append-only type extension, by an op or a re-sent entry with more fields.
+  - Either reserve an id-space or stream-id field now, or state that a relay remaps ids, and add the hole count from RF2 to make that cheap.
+  - Reserve a flags cell.
+
+### 🔴 Open - RF16 The merged element schema is underdetermined, and it differs between the two producers
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Evidence:**
+  - "First-use order" across modules (`spec.md:42-43`) depends on a module order that is not named: link order, or the order instances are created.
+  - Phase 1 puts `content` in the element shape "when an element of that tag has content". The stream spec does not say where `content` lands in the merged list, or how a host knows which field it is.
+  - The reference producer works from values, whose properties are a `BTreeMap` in alphabetical order. Task 1.2 builds the schema from linked IR. `diff_values(old, new)` takes no schema.
+  - A type entry carries only a bare name. Two modules may each declare a record of the same name.
+- **Recommendation:** Define the merge order as modules in link order, then each module's shape order. Mark the content field (see RF5). Pass the schema to the reference producer. Define type names as qualified, or state the uniqueness rule.
+
+### 🔴 Open - RF17 Element namespaces cannot be decided when a node is created, so SVG and MathML break
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** Nodes are created detached and bottom-up (`CREATE`, then placed by a later op), and the tag comes from the type alone (`dom-applier/spec.md:190`). `document.createElement("path")` gives an `HTMLUnknownElement`. `a`, `title`, `style` and `script` exist in both HTML and SVG. A `template` element built for a template whose root is `<circle>` parses in the HTML namespace.
+- **Recommendation:** Make the namespace part of the element type, as a schema field or a rule from the producer's static context, so that `svg:a` and `html:a` are different types. Otherwise specify that the applier creates elements only when they are placed. This choice affects the schema, so decide it in this change.
+
+### 🔴 Open - RF18 The DOM setter rules are too thin to implement consistently
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `dom-applier/spec.md:190-195`.
+  - **Booleans.** `disabled={false}` set as the attribute `"false"` still disables. A bool needs "present or removed".
+  - **"Removed when its value is empty".** This is undefined for property fields and listeners. `class=""` in the row scenario must stay an empty attribute, not be removed.
+  - **Non-string values** as attributes are unspecified: int, float, case, list, record.
+  - **`value`, `checked` and `selected` as properties for every tag.** That is wrong for `<li value>` and for a `<select>` whose `value` is set before its options exist. `CREATE` sets fields before children.
+  - **A handler field** that is set again must replace the listener, and set to empty must remove it.
+  - **Node-valued fields** other than content are unspecified, as is `ROOT` for the applier: the mount point, and a root that is a list or a string.
+  - **Position mapping.** A list position maps to a DOM child index only if every item is exactly one DOM node. Bools, empty items, nested lists and inline non-element records break that.
+  - **Attribute names** that are not NX identifiers, such as `aria-label` and `data-*`, have no mapping.
+  - The design says a string-valued `style` is an attribute and strings are text nodes. The spec says "strings and numbers" and does not mention `style`.
+- **Recommendation:** Add a setter table by `(tag, field name, value kind)`:
+  - a bool is presence;
+  - an int or float is `String`;
+  - a case is its name;
+  - other kinds are refused or ignored. Say which.
+
+  Define the removal value (see RF5), handler replacement and removal, `ROOT` mounting, and one DOM node per list item, with a comment placeholder for items that cannot be rendered. Order property sets after children for `select`.
+
+### 🔴 Open - RF19 One `TextDecoder` call per batch has a BOM hazard, and it constrains invalid input
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** The default `new TextDecoder()` strips a leading U+FEFF. The spike does this (`web/bench.js:18,38`). If the first new string of a batch starts with U+FEFF, the decoded text is one code unit short and every UTF-16 end offset is shifted. Without `fatal`, invalid UTF-8 becomes U+FFFD and also changes lengths. A batch that arrives in an unaligned `ArrayBuffer` view cannot be read through a `Uint32Array` without a copy.
+- **Recommendation:** Require `new TextDecoder("utf-8", { ignoreBOM: true, fatal: true })`. Require the decoder to check that the last end offset equals the decoded length. Add a golden whose first string starts with U+FEFF and one with astral characters. Say how unaligned input is handled.
+
+### 🔴 Open - RF20 Number fidelity in JavaScript and in the goldens' recorded values is not defined
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:**
+  - Int and float are different tags, but both read as a JS `number`. A JS mirror cannot tell `Int(2)` from `Float(2.0)`. The Rust mirror's `NxValue` can, and `NxValue` equality does.
+  - The format of the "recorded values" is not specified (`spec.md:169`). JSON cannot hold `9007199254740993` exactly, and it cannot hold NaN or the infinities.
+  - A field that is sometimes a `number` and sometimes a `BigInt` is awkward for hosts.
+  - NaN bit patterns and `-0.0` are not canonicalized, which matters for byte parity in phase 4.
+  - A `.NET` `float` property gets an f64.
+- **Recommendation:**
+  - Define the recorded-value format and the comparison, for example a canonical text form that both mirrors print, with the int or float kind kept.
+  - Require the JS mirror to keep the kind.
+  - Canonicalize NaN to one bit pattern, and say whether `-0.0` is preserved.
+  - Add goldens for i64 minimum and maximum, the safe-range edges, NaN, `-0.0` and a widened `float32`.
+
+### 🔴 Open - RF21 `INSTANCE` gives every template node an id, though only hole-bearing nodes are ever addressed
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** `RowView` has 8 nodes (`tr`, four `td`, two `a`, one `span`) and 3 holes. Each row uses 8 ids, and the applier has to resolve 8 cloned elements per row. The spike gave ids to the clone root and the hole nodes only (`ops.rs`, `CLONE`). At 10,000 rows that is 80,000 host table slots and the walks to fill them.
+- **Recommendation:** Let a template mark which nodes are addressable: the root, the nodes with holes and the nodes with list fields. `INSTANCE` then uses ids for only those. Otherwise, measure in task 3.4 and record the decision.
+
+### 🔴 Open - RF22 The artifacts disagree on what the goldens contain and on several format details
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:**
+  - **Goldens.** The proposal and design §10 say hand-written value pairs "whose diffs cover every op, including moves". `spec.md:167-168` adds "template instantiation". The reference producer is positional and uses no templates, so it never emits `LIST_MOVE` or `INSTANCE`. `tasks.md` 2.1 says "`INSTANCE` with a hand-built template ... and dispatch batches", which means hand-built streams.
+  - **Op section.** "the rest" in the design against "a count of `0`" in the spec.
+  - **Hole position.** `position?` in the design against `position` being `none` in the spec.
+  - **Spec gaps.** The string section layout, the padding and the `2^31` bound are only in the design.
+  - **Value kinds.** The design's list has no handler, case or record kind.
+  - **Crate dependencies** against design §9 (see RF4).
+  - **Field numbering.** The proposal says "Field indices follow `ir-templates`". Element indices are in fact re-mapped per session, and handler fields move from bit 30 to "after the props".
+  - **Keys.** `spec.md:99` relies on "a producer that matches items by key". NX has no keyed `for` yet, and the reference producer is positional.
+  - **Scenario wording.** `spec.md:96-97` says the ops "SHALL be" two `SET`s without an order, though bytes must be deterministic.
+- **Recommendation:** Make the spec the single normative source for the layout. Split the goldens into three kinds: producer-generated (builds and positional diffs), hand-built streams (`INSTANCE`, `LIST_MOVE`, named fields, string frees) and dispatch batches. State the order of ops in the selection scenario.
+
+### 🔴 Open - RF23 `SET_NAMED` overlaps with elements and has no removal or ordering rule
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** "`SET_NAMED` SHALL be used only for `object`-typed values and records whose fields are not declared" (`spec.md:90`). Elements are records whose fields are not declared, yet they get indexed fields. The rule needs to exclude them. A named field cannot be removed, and the order of named fields on read-back is not stated. `NxValue` uses a `BTreeMap`. It is also unclear whether a node can have both indexed and named fields.
+- **Recommendation:** Tie `SET_NAMED` to an explicit open-record node kind (see RF7). Add removal through the absent value from RF5. State that the read-back order is by name.
+
+## Questions
+- Can a handler value reach a lowercase element's property today, for example forwarded through a prop? If not, which components does the DOM host treat as the emitters of DOM events?
+- Is phase 4's byte parity between the Rust and TS runtimes meant to cover the grouping of changes into batches and the order of ops inside a batch? If so, both need a normative order in this spec.
+- Should the phase 2 goldens be produced from rendered component output (lifecycle corpus cases such as `handlers`) as well as from function results? Only the lifecycle cases exercise handlers and transparency.
+- Is a string id ever held by a host across batches, as a lazy mirror would? RF12's free ordering depends on the answer.
+
+## Summary
+- 23 findings: 12 High, 9 Medium, 2 Low.
+- The direction fits the spike and phase 1: value-shaped ops, interned and batched strings, and schema-indexed fields. The spec is not yet a wire format. The section, type and template encodings, `none`, the value kinds, the dispatch batch and the id rules are too loose for a Rust and a JS implementation to agree on bytes.
+- The value-model issues decide whether the goldens can be deterministic and can round-trip the corpus: the one-item content rule and absent fields, node versus inline, untyped, function and handler values, and transparent components against function results.
+- Three items could block phase 3 and should be settled here: deriving stream templates from IR templates that hold authored components and spreads (RF3), handler token lifetime (RF10), and ownership and id reuse (RF11, RF12).
+- For server components, the format needs a reset or session marker, type extension and an id-space story now (RF15). The handler side bit alone does not make the stream routable.
