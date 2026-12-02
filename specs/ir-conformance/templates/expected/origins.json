@@ -1,0 +1,23 @@
+{
+  "main.nx::heading": [
+    {"path": "", "module": "main.nx", "start": 345, "end": 365}
+  ],
+  "main.nx::nothing#label": [
+    {"path": "", "module": "main.nx", "start": 709, "end": 736}
+  ],
+  "main.nx::one": [
+    {"path": "", "module": "main.nx", "start": 864, "end": 886}
+  ],
+  "main.nx::panelSpliced": [
+    {"path": "", "module": "main.nx", "start": 758, "end": 778}
+  ],
+  "main.nx::single#label": [
+    {"path": "", "module": "main.nx", "start": 647, "end": 679}
+  ],
+  "main.nx::spliced#label": [
+    {"path": "", "module": "main.nx", "start": 586, "end": 618}
+  ],
+  "main.nx::tags": [
+    {"path": "", "module": "main.nx", "start": 976, "end": 999}
+  ]
+}

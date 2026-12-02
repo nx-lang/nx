@@ -1234,6 +1234,10 @@ impl<'a> ModuleEmitter<'a> {
             templates: None,
         };
         // Last, so a string only the templates section names comes after every other string.
+        #[cfg(test)]
+        if crate::ir_templates::skipped() {
+            return Ok(artifact);
+        }
         crate::ir_templates::add_templates(&mut artifact, program, module, &module_slots).map_err(
             |message| {
                 CodegenError::single(

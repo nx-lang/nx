@@ -51,7 +51,6 @@ templates
       #3={hole 3: value @21}
   template @24 in root
     <Document> @24
-      regions={hole 0: value @23}
       anchor=<@nx/geometry/geometry.nx:Point> @4
         #0={hole 1: value @2}
         #1={hole 2: value @3}
@@ -63,6 +62,7 @@ templates
         #1={hole 6: value @9}
         #2={hole 7: value @10}
         #3={hole 8: value @11}
+      regions={hole 0: value @23}
   template @33 in unbounded
     <@nx/geometry/geometry.nx:Size> @33
       #0={hole 0: value @31}

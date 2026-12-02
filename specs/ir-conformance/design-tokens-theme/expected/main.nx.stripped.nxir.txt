@@ -64,6 +64,6 @@ templates
       #1={hole 1: value @2}
       #2={hole 2: value @3}
       #3={hole 3: value @4}
-      #4[1]={hole 4: items @16}
       #4[0]=<ui.nx:Button> @6
         #0="Save"
+      #4[1]={hole 4: items @16}

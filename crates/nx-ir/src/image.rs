@@ -338,7 +338,8 @@ pub fn write_nx_ir_image(artifact: &NxIrArtifact) -> Result<Vec<u8>, NxIrImageEr
     if let Some(debug) = &artifact.debug {
         sections.push((section::DEBUG, write_debug(debug)?));
     }
-    // Last, so every other section keeps the offset it has without templates.
+    // Last, so every other section keeps the bytes it has without templates. Each moves by the
+    // one directory entry this section adds.
     if let Some(templates) = &artifact.templates {
         sections.push((
             section::TEMPLATES,
@@ -852,8 +853,7 @@ impl<'a> NxIrImage<'a> {
             templates,
         };
         if let Some(section) = templates {
-            templates::validate(&image, &templates::decode(section)?)
-                .map_err(NxIrImageError::Templates)?;
+            templates::validate(&image, section)?;
         }
         Ok(image)
     }
@@ -912,6 +912,12 @@ impl<'a> NxIrImage<'a> {
     pub fn string(&self, index: u32) -> Option<&'a str> {
         let (start, end) = self.strings.offsets.range(index as usize)?;
         std::str::from_utf8(self.strings.blob.get(start..end)?).ok()
+    }
+
+    /// String `index`'s bytes, without checking their encoding again, which [`Self::open`] did.
+    pub(crate) fn string_bytes(&self, index: u32) -> Option<&'a [u8]> {
+        let (start, end) = self.strings.offsets.range(index as usize)?;
+        self.strings.blob.get(start..end)
     }
 
     fn string_at(&self, index: u32) -> &'a str {
@@ -1845,6 +1851,58 @@ fn visit_references(cursor: &mut Cursor<'_>, ops: &[Op], visit: &mut impl FnMut(
 
 /// Rebuilds a validated entry as the model's nested list. The cursor cannot run out or meet an
 /// unknown kind, because validation walked the same layout; a `None` is a bug in this file.
+/// Every node operand of a node entry of the model, in its layout's order, `none` left out: the
+/// children of the node. The walk follows the layout table, so a node kind added to the format is
+/// walked without a change here.
+pub fn node_operands(entry: &[IrItem]) -> Vec<u32> {
+    let mut found = Vec::new();
+    if let Some(ops) = entry
+        .first()
+        .and_then(IrItem::as_int)
+        .and_then(|kind| Table::Nodes.layout(kind))
+    {
+        walk_items(ops, entry.get(1..).unwrap_or(&[]), &mut found);
+    }
+    found
+}
+
+fn walk_items<'a>(ops: &[Op], mut items: &'a [IrItem], found: &mut Vec<u32>) -> &'a [IrItem] {
+    for op in ops {
+        items = walk_item(*op, items, found);
+    }
+    items
+}
+
+/// Walks the operand at the front of `items` and returns the rest, as [`write_op`] reads them.
+fn walk_item<'a>(op: Op, items: &'a [IrItem], found: &mut Vec<u32>) -> &'a [IrItem] {
+    if let Op::Trailing(shape) = op {
+        return walk_items(shape, items, found);
+    }
+    let Some((first, rest)) = items.split_first() else {
+        return items;
+    };
+    match op {
+        Op::Node | Op::OptNode => {
+            if let Some(node) = first.as_int().and_then(|node| u32::try_from(node).ok()) {
+                found.push(node);
+            }
+        }
+        // A reference is two operands in the model: the slot, then the name.
+        Op::Ref => return rest.get(1..).unwrap_or(&[]),
+        Op::List(shape) | Op::FlaggedList(shape) => {
+            for element in first.as_list().unwrap_or(&[]) {
+                if let [op] = shape {
+                    walk_item(*op, std::slice::from_ref(element), found);
+                } else {
+                    walk_items(shape, element.as_list().unwrap_or(&[]), found);
+                }
+            }
+        }
+        _ => {}
+    }
+    rest
+}
+
 pub(crate) fn decode_entry(table: Table, entry: Cells<'_>) -> IrItem {
     let mut cursor = Cursor::new(entry);
     let kind = cursor.next().expect("validated kind");
@@ -1940,5 +1998,59 @@ fn decode_op(cursor: &mut Cursor<'_>, op: Op, items: &mut Vec<IrItem>) {
             let high = next() as u64;
             items.push(IrItem::Float(f64::from_bits(low | (high << 32))));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Model operands for `ops`, with each node operand a fresh index from `next`.
+    fn synthesize(ops: &[Op], next: &mut i64, nodes: &mut Vec<u32>) -> Vec<IrItem> {
+        let mut items = Vec::new();
+        for op in ops {
+            match op {
+                Op::Node | Op::OptNode => {
+                    nodes.push(*next as u32);
+                    items.push(IrItem::Int(*next));
+                    *next += 1;
+                }
+                Op::Ref => items.extend([IrItem::Int(0), IrItem::Int(0)]),
+                Op::RefPair | Op::OptRef => {
+                    items.push(IrItem::list([IrItem::Int(0), IrItem::Int(0)]))
+                }
+                Op::List(shape) | Op::FlaggedList(shape) => {
+                    let element = synthesize(shape, next, nodes);
+                    items.push(IrItem::list([if shape.len() == 1 {
+                        element.into_iter().next().expect("one operand")
+                    } else {
+                        IrItem::List(element)
+                    }]));
+                }
+                Op::Trailing(shape) => items.extend(synthesize(shape, next, nodes)),
+                Op::F64 => items.push(IrItem::Float(0.0)),
+                _ => items.push(IrItem::Int(0)),
+            }
+        }
+        items
+    }
+
+    /// Every node kind the schema lays out, with a node in every node operand: the walk finds each,
+    /// in order. A kind added to the layouts is walked by this one function, which the template
+    /// extractor uses to find a node's children.
+    #[test]
+    fn every_node_operand_of_every_node_kind_is_walked() {
+        let mut kinds_walked = 0;
+        for kind in 0..256 {
+            let Some(ops) = Table::Nodes.layout(kind) else {
+                continue;
+            };
+            let (mut next, mut nodes) = (10, Vec::new());
+            let mut entry = vec![IrItem::Int(kind)];
+            entry.extend(synthesize(ops, &mut next, &mut nodes));
+            assert_eq!(node_operands(&entry), nodes, "node kind {kind}");
+            kinds_walked += 1;
+        }
+        assert!(kinds_walked > 30, "{kinds_walked} node kinds");
     }
 }

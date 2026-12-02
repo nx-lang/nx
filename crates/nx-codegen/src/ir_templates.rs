@@ -19,7 +19,28 @@ use nx_ir::{
     NxIrTemplateNode, NxIrTemplates, NONE,
 };
 use nx_program::RuntimeModuleId;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+
+#[cfg(test)]
+thread_local! {
+    static SKIP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `build` with extraction skipped, so a test can compare an artifact with the one this
+/// change leaves alone.
+#[cfg(test)]
+pub(crate) fn without_templates<T>(build: impl FnOnce() -> T) -> T {
+    SKIP.with(|skip| skip.set(true));
+    let result = build();
+    SKIP.with(|skip| skip.set(false));
+    result
+}
+
+#[cfg(test)]
+pub(crate) fn skipped() -> bool {
+    SKIP.with(std::cell::Cell::get)
+}
 
 /// Builds the templates section of `artifact`, whose tables are complete, and appends to its
 /// string table any string only the section names.
@@ -29,6 +50,16 @@ pub(crate) fn add_templates(
     module: &CodegenModule,
     module_slots: &[RuntimeModuleId],
 ) -> Result<(), String> {
+    let mut string_by_value = HashMap::with_capacity(artifact.strings.len());
+    for (index, value) in artifact.strings.iter().enumerate() {
+        string_by_value.entry(value.clone()).or_insert(index as u32);
+    }
+    let mut ir_by_name = HashMap::with_capacity(artifact.declarations.len());
+    for (index, entry) in artifact.declarations.iter().enumerate() {
+        ir_by_name
+            .entry(int_at(entry.as_list().unwrap_or(&[]), 1))
+            .or_insert(index);
+    }
     let mut extractor = Extractor {
         artifact,
         program,
@@ -37,6 +68,9 @@ pub(crate) fn add_templates(
         appended: Vec::new(),
         shapes: Vec::new(),
         shape_by_tag: HashMap::new(),
+        string_by_value,
+        ir_by_name,
+        declared: RefCell::new(HashMap::new()),
     };
     let templates = extractor.extract()?;
     let appended = std::mem::take(&mut extractor.appended);
@@ -119,6 +153,12 @@ struct Extractor<'a> {
     appended: Vec<String>,
     shapes: Vec<NxIrElementShape>,
     shape_by_tag: HashMap<String, usize>,
+    /// The string table's indices by value, first occurrence.
+    string_by_value: HashMap<String, u32>,
+    /// The module's own IR declarations by name string.
+    ir_by_name: HashMap<i64, usize>,
+    /// Codegen declarations by module and name, looked up once each.
+    declared: RefCell<HashMap<(RuntimeModuleId, String), Option<&'a CodegenDeclaration>>>,
 }
 
 fn int_at(items: &[IrItem], index: usize) -> i64 {
@@ -129,77 +169,9 @@ fn list_at(items: &[IrItem], index: usize) -> &[IrItem] {
     items.get(index).and_then(IrItem::as_list).unwrap_or(&[])
 }
 
-/// Every node a node names, in its layout's order.
-fn children(entry: &[IrItem]) -> Vec<i64> {
-    use kinds::node::*;
-    let ints = |items: &[IrItem]| items.iter().filter_map(IrItem::as_int).collect::<Vec<_>>();
-    let properties = |items: &[IrItem]| {
-        items
-            .iter()
-            .filter_map(IrItem::as_list)
-            .map(|entry| int_at(entry, 1))
-            .collect::<Vec<_>>()
-    };
-    let overrides = |items: &[IrItem]| {
-        items
-            .iter()
-            .filter_map(IrItem::as_list)
-            .map(|entry| int_at(entry, 2))
-            .collect::<Vec<_>>()
-    };
-    let mut found = match int_at(entry, 0) {
-        BINARY => vec![int_at(entry, 2), int_at(entry, 3)],
-        UNARY => vec![int_at(entry, 2)],
-        TEXT | MEMBER | OPTIONAL_MEMBER | EXISTS | CHECK => vec![int_at(entry, 1)],
-        COALESCE => vec![int_at(entry, 1), int_at(entry, 2)],
-        CALL => {
-            let mut found = vec![int_at(entry, 1)];
-            found.extend(ints(list_at(entry, 2)));
-            found
-        }
-        NAMED_CALL => {
-            let mut found = vec![int_at(entry, 1)];
-            found.extend(properties(list_at(entry, 2)));
-            found
-        }
-        STANDARD_COLOR | STANDARD_MATH | INTRINSIC => ints(list_at(entry, 2)),
-        IF => vec![int_at(entry, 1), int_at(entry, 2), int_at(entry, 3)],
-        IF_IS => {
-            let mut found = vec![int_at(entry, 1)];
-            for arm in list_at(entry, 2).iter().filter_map(IrItem::as_list) {
-                found.extend(ints(list_at(arm, 0)));
-                found.push(int_at(arm, 1));
-            }
-            found.push(int_at(entry, 3));
-            found
-        }
-        ARRAY => ints(list_at(entry, 1)),
-        FOR | FOR_RANGE => vec![int_at(entry, 5), int_at(entry, 6)],
-        RECORD | COMPONENT | ELEMENT => {
-            let mut found = properties(list_at(entry, 3));
-            found.extend(ints(list_at(entry, 4)));
-            found
-        }
-        UNION_CASE => {
-            let mut found = properties(list_at(entry, 4));
-            found.extend(ints(list_at(entry, 5)));
-            found
-        }
-        ACTION_HANDLER => vec![int_at(entry, 8)],
-        ENV_PROVIDE => {
-            let mut found = overrides(list_at(entry, 1));
-            found.push(int_at(entry, 2));
-            found
-        }
-        ENV_UPDATE => {
-            let mut found = overrides(list_at(entry, 1));
-            found.push(int_at(entry, 2));
-            found
-        }
-        _ => Vec::new(),
-    };
-    found.retain(|node| *node >= 0);
-    found
+/// Every node a node names, in its layout's order: the format's own walk of the layouts.
+fn children(entry: &[IrItem]) -> Vec<u32> {
+    nx_ir::node_operands(entry)
 }
 
 /// The literal's value at `ty` is the literal itself, so a consumer can use it unnormalized.
@@ -238,17 +210,13 @@ impl<'a> Extractor<'a> {
 
     /// The index of `value` in the string table, appending it when no section names it.
     fn string_index(&mut self, value: &str) -> u32 {
-        if let Some(index) = self.artifact.strings.iter().position(|s| s == value) {
-            return index as u32;
+        if let Some(index) = self.string_by_value.get(value) {
+            return *index;
         }
-        let index = match self.appended.iter().position(|s| s == value) {
-            Some(index) => index,
-            None => {
-                self.appended.push(value.to_string());
-                self.appended.len() - 1
-            }
-        };
-        (self.artifact.strings.len() + index) as u32
+        let index = (self.artifact.strings.len() + self.appended.len()) as u32;
+        self.appended.push(value.to_string());
+        self.string_by_value.insert(value.to_string(), index);
+        index
     }
 
     fn node(&self, index: u32) -> &'a [IrItem] {
@@ -270,27 +238,41 @@ impl<'a> Extractor<'a> {
 
     /// The codegen declaration a reference names: the module's own for slot `0`.
     fn declaration(&self, slot: i64, name: i64) -> Option<&'a CodegenDeclaration> {
-        let module = if slot == 0 {
-            self.module
+        let id = if slot == 0 {
+            self.module.id
         } else {
-            let id = *self.module_slots.get(usize::try_from(slot).ok()?)?;
-            self.program.module(id)?
+            *self.module_slots.get(usize::try_from(slot).ok()?)?
         };
-        let name = self.string(name);
-        module
-            .declarations
-            .iter()
-            .find(|declaration| declaration.reference.name == name)
+        self.declared_in(id, self.string(name))
+    }
+
+    /// Declaration `name` of module `id`, found once.
+    fn declared_in(&self, id: RuntimeModuleId, name: &str) -> Option<&'a CodegenDeclaration> {
+        let key = (id, name.to_string());
+        if let Some(found) = self.declared.borrow().get(&key) {
+            return *found;
+        }
+        let module = if id == self.module.id {
+            Some(self.module)
+        } else {
+            self.program.module(id)
+        };
+        let found = module.and_then(|module| {
+            module
+                .declarations
+                .iter()
+                .find(|declaration| declaration.reference.name == name)
+        });
+        self.declared.borrow_mut().insert(key, found);
+        found
     }
 
     /// The IR declaration entry of the module's own declaration named by string `name`.
     fn ir_declaration(&self, name: i64) -> Option<&'a [IrItem]> {
-        let name = self.string(name).to_string();
         self.artifact
             .declarations
-            .iter()
-            .filter_map(IrItem::as_list)
-            .find(|entry| self.string(int_at(entry, 1)) == name)
+            .get(*self.ir_by_name.get(&name)?)
+            .and_then(IrItem::as_list)
     }
 
     /// Whether a `unionCase` node names a constant case, decided from the declaration the
@@ -346,14 +328,7 @@ impl<'a> Extractor<'a> {
             CodegenTypeRef::Primitive { name } => Item::Primitive(name.clone()),
             CodegenTypeRef::Nominal { reference, .. } => {
                 let union = self
-                    .program
-                    .module(reference.module_id)
-                    .and_then(|module| {
-                        module
-                            .declarations
-                            .iter()
-                            .find(|declaration| declaration.reference.name == reference.name)
-                    })
+                    .declared_in(reference.module_id, &reference.name)
                     .is_some_and(|declaration| {
                         matches!(declaration.kind, CodegenDeclarationKind::Union { .. })
                     });
@@ -509,44 +484,19 @@ impl<'a> Extractor<'a> {
     /// The property names the bags a `$spread` value can apply set, nested spreads included, in
     /// branch order.
     fn bag_names(&self, index: u32, names: &mut Vec<String>) {
-        let node = self.node(index);
-        match int_at(node, 0) {
-            kinds::node::IF => {
-                for at in [2, 3] {
-                    let branch = int_at(node, at);
-                    if branch >= 0 {
-                        self.bag_names(branch as u32, names);
-                    }
-                }
-            }
-            kinds::node::IF_IS => {
-                for arm in list_at(node, 2).iter().filter_map(IrItem::as_list) {
-                    let body = int_at(arm, 1);
-                    if body >= 0 {
-                        self.bag_names(body as u32, names);
-                    }
-                }
-                let otherwise = int_at(node, 3);
-                if otherwise >= 0 {
-                    self.bag_names(otherwise as u32, names);
-                }
-            }
-            kinds::node::ELEMENT if self.is_bag(index) => {
-                let properties = list_at(node, 3);
-                for property in properties.iter().filter_map(IrItem::as_list) {
+        nx_ir::for_each_binding_bag(
+            &self.artifact.nodes,
+            &self.artifact.strings,
+            index,
+            &mut |bag| {
+                for property in list_at(bag, 3).iter().filter_map(IrItem::as_list) {
                     let name = self.string(int_at(property, 0));
                     if name != "$spread" {
                         names.push(name.to_string());
                     }
                 }
-                for property in properties.iter().filter_map(IrItem::as_list) {
-                    if self.string(int_at(property, 0)) == "$spread" {
-                        self.bag_names(int_at(property, 1) as u32, names);
-                    }
-                }
-            }
-            _ => {}
-        }
+            },
+        );
     }
 
     /// One shape per tag, in the order tags are first used, each listing names in the order they
@@ -713,7 +663,7 @@ impl<'a> Extractor<'a> {
                         handler
                     };
                     for child in children(entry) {
-                        stack.push((child as u32, inner));
+                        stack.push((child, inner));
                     }
                 }
             }
@@ -730,8 +680,10 @@ impl<'a> Extractor<'a> {
                 continue;
             }
             for child in children(self.node(index)) {
-                if self.is_construction(child as u32) {
-                    is_child[child as usize] = true;
+                if self.is_construction(child) {
+                    if let Some(is_child) = is_child.get_mut(child as usize) {
+                        *is_child = true;
+                    }
                 }
             }
         }
@@ -887,12 +839,18 @@ impl<'a> Extractor<'a> {
             for (position, item) in content.iter().filter_map(IrItem::as_int).enumerate() {
                 let item = item as u32;
                 let position = if positioned { position as u32 } else { NONE };
+                // A positioned literal is one item, except `{}`, which yields none: placing an
+                // item splices an empty sequence away, so `{}` is an items hole there.
+                let is_static = |literal: Literal| {
+                    if positioned {
+                        !matches!(literal, Literal::EmptyArray)
+                    } else {
+                        static_at(literal, field)
+                    }
+                };
                 if self.is_construction(item) {
                     children.push((item, field, position));
-                } else if self
-                    .literal(item)
-                    .is_some_and(|literal| positioned || static_at(literal, field))
-                {
+                } else if self.literal(item).is_some_and(is_static) {
                     statics.push(NxIrStaticEntry {
                         field,
                         position,

@@ -54,8 +54,8 @@ templates
       #1=shared/model.nx:Theme.dark
   template @13 in local
     <Local> @13
-      id=7
       label="x"
+      id=7
   template @20 in root
     <shared/model.nx:Card> @20
       #0={hole 0: value @19}

@@ -1,0 +1,41 @@
+{
+  "main.nx::heading": {
+    "$type": "h1",
+    "content": "NX rows"
+  },
+  "main.nx::nothing#label": {
+    "$type": "div",
+    "title": "t"
+  },
+  "main.nx::one": {
+    "$type": "Panel",
+    "kids": [
+      2
+    ]
+  },
+  "main.nx::panelSpliced": {
+    "$type": "Panel",
+    "kids": [
+      1
+    ]
+  },
+  "main.nx::single#label": {
+    "$type": "div",
+    "content": "x",
+    "title": "t"
+  },
+  "main.nx::spliced#label": {
+    "$type": "i",
+    "content": [
+      true,
+      3
+    ],
+    "title": "t"
+  },
+  "main.nx::tags": {
+    "$type": "Tags",
+    "many": [
+      3
+    ]
+  }
+}

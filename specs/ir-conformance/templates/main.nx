@@ -1,0 +1,22 @@
+// Constructions whose templates are easy to get wrong: content items that yield no item, one item
+// on a many-valued content field, and literals that normalization would change.
+type Panel = { content kids?: object+ }
+type Tags = { many: int+ note?: string }
+
+let two() = { 2 }
+
+// One element content item is bound as itself.
+let heading() = <h1>{"NX rows"}</h1>
+
+// `{}` yields no item, so it is an items hole and not a static entry. The element entrypoints are
+// cases, which generated JavaScript does not run: it keeps `{}` as an item of an element.
+let spliced(label: string) = <i title={label}>{true}{}{3}</i>
+let single(label: string) = <div title={label}>{"x"}{}</div>
+let nothing(label: string) = <div title={label}>{}</div>
+let panelSpliced() = <Panel>{}{1}</Panel>
+
+// One item on a many-valued content field is bound as a one-item list.
+let one() = <Panel>{two()}</Panel>
+
+// A literal at a `+` field and `{}` at an optional field are value holes.
+let tags() = <Tags many=3 note={} />

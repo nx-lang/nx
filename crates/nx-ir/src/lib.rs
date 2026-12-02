@@ -15,8 +15,8 @@ pub use explain::{
     ExplainError,
 };
 pub use image::{
-    section, write_nx_ir_image, Cells, NxIrImage, NxIrImageBuf, NxIrImageError, NxIrModuleRef,
-    Table, FLAGGED, NONE, NX_IR_MAGIC,
+    node_operands, section, write_nx_ir_image, Cells, NxIrImage, NxIrImageBuf, NxIrImageError,
+    NxIrModuleRef, Table, FLAGGED, NONE, NX_IR_MAGIC,
 };
 pub use model::{
     kinds, IrItem, NxIrArtifact, NxIrDebug, NxIrDebugSpans, NxIrElementShape, NxIrHole,
@@ -30,7 +30,7 @@ pub use model::{
     NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1, NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1,
     NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION,
 };
-pub use templates::NxIrTemplateStats;
+pub use templates::{for_each_binding_bag, NxIrTemplateStats};
 
 /// The README's example, compiled as a doc test.
 #[cfg(doctest)]

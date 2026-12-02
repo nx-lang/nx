@@ -224,10 +224,10 @@ templates
   template @44 in Tens
     <Card> @44
       items={hole 0: value @35}
-      count={hole 1: value @43}
       header=<Button> @42
         label="Header"
         onTapped={hole 2: value @41}
+      count={hole 1: value @43}
   template @48 in SearchBox
     <TextInput> @48
       value={hole 0: value @47}
@@ -250,8 +250,8 @@ templates
         label="More"
         onTapped={hole 2: value @60}
       children[3]=<SearchBox> @66
-        placeholder="Find"
         onSearchSubmitted={hole 3: value @65}
+        placeholder="Find"
       children[4]=<SearchBox> @72
         placeholder="Again"
         onSearchSubmitted={hole 4: value @71}
@@ -260,8 +260,8 @@ templates
       count={hole 0: value @82}
   template @88 in Diffed handler @90
     <Diffed.State> @88
-      note="tapped"
       count={hole 0: value @86}
+      note="tapped"
   template @94 in Diffed handler @95
     <Diffed.State.Update> @94
       note={hole 0: value @93}
@@ -285,5 +285,5 @@ templates
       search={hole 0: value @101}
   template @104 in root
     <SearchBox> @104
-      placeholder="Find"
       onSearchSubmitted={hole 0: value @103}
+      placeholder="Find"

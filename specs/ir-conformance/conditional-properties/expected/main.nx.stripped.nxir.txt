@@ -223,12 +223,11 @@ templates
     <State.failed> @63
   template @74 in root
     <results> @74
-      greeting={hole 0: value @60}
       intrinsic=<button> @26
         before=1
-        after=2
         ...={hole 1: spread @13} sets label
         ...={hole 2: spread @24} sets tone
+        after=2
       record=<User> @37
         ...={hole 3: spread @31} sets name
         ...={hole 4: spread @36} sets note
@@ -237,6 +236,7 @@ templates
         ...={hole 6: spread @45} sets value
       card=<Card> @53
         ...={hole 7: spread @52} sets title
+      greeting={hole 0: value @60}
       nested=<notice> @73
         ...={hole 8: spread @72} sets label
   template @80 in omitted

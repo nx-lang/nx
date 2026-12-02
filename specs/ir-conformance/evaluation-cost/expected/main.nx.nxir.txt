@@ -208,8 +208,8 @@ templates
   template @52 in repeated
     <@nx/prelude.nx:Range> @52
       #0=0
-      #2=false
       #1={hole 0: value @50}
+      #2=false
   template @57 in patterns
     <Shape.box> @57
       side=2
@@ -228,9 +228,9 @@ templates
       index={hole 0: value @89}
   template @92 in content
     <list> @92
-      content[2]={hole 0: items @91}
       content[0]=<item> @83
       content[1]=<item> @84
+      content[2]={hole 0: items @91}
   template @104 in checked
     <Point> @104
       x=1
@@ -262,16 +262,16 @@ templates
       y=2
   template @170 in updated
     <Opt> @170
-      a=1
       c="q"
+      a=1
   template @172 in updated
     <Opt.Update> @172
       b={hole 0: value @171}
   template @176 in updated
     <Opt> @176
-      a=1
       b=5
       c="q"
+      a=1
   template @180 in misaligned
     <pair> @180
       a=1

@@ -134,6 +134,38 @@ fn the_snippet_image_is_laid_out_as_the_document_says() {
     let node = image.entry(Table::Nodes, 13).expect("node 13").to_vec();
     assert_eq!(node, vec![18, 1, 14, 2, 4, 1, 5, 2, 4, 5, 7, 9, 12]);
     assert_eq!(image.string(14), Some("SkiaLayout"));
+
+    // Templates: no shapes, and one template of five tnodes, seven statics and three holes, as
+    // the document's dump gives them.
+    assert_eq!(bytes.len(), 1248);
+    let (templates, templates_len) = sections[6];
+    let cells = Cells::from_bytes(&bytes[templates..templates + templates_len]).to_vec();
+    #[rustfmt::skip]
+    let expected = vec![
+        0, 0,
+        1, 0, 92,
+        1, NONE, NONE, 13,
+        5,
+        13, NONE, NONE, NONE, NONE, 0, 2, 0, 0,
+        5, NONE, 0, 2, 0, 2, 1, 0, 1,
+        7, NONE, 0, 2, 1, 3, 1, 1, 1,
+        9, NONE, 0, 2, 2, 4, 1, 2, 1,
+        12, NONE, 0, 2, 3, 5, 2, 3, 0,
+        7,
+        0, NONE, 1,
+        1, NONE, 2,
+        1, NONE, 4,
+        0, NONE, 6,
+        0, NONE, 8,
+        0, NONE, 10,
+        1, NONE, 11,
+        3,
+        0, 1, 0, NONE, 3, 0,
+        2, 2, 1, NONE, NONE, 0,
+        2, 3, 1, NONE, NONE, 0,
+        0,
+    ];
+    assert_eq!(cells, expected);
 }
 
 #[test]

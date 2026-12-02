@@ -277,6 +277,8 @@ templates
       onTapped={hole 0: value @145}
   template @148 in Page
     <Stack> @148
+      children[0]=<Label> @57
+        text={hole 9: value @56}
       children[1]={hole 0: items @64}
       children[2]={hole 1: items @71}
       children[3]={hole 2: items @79}
@@ -286,7 +288,5 @@ templates
       children[7]={hole 6: items @119}
       children[8]={hole 7: items @128}
       children[9]={hole 8: items @147}
-      children[0]=<Label> @57
-        text={hole 9: value @56}
   template @149 in root
     <Page> @149

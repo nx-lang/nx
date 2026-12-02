@@ -1,13 +1,18 @@
 //! The template expander, for tests only: proof that the templates section loses nothing.
 //!
 //! <para>While a test runs with the expander on, every construction that is the root of a
-//! template is built from its template instead of from its node: static entries, child template
-//! nodes, and value, items and spread holes evaluated by the ordinary evaluator in the same frame;
-//! content bound by the ordinary rules; defaults through the ordinary default path, a conditional
-//! one only when no spread set the field. Each root is also evaluated the ordinary way, with the
-//! expander off, and the two values must be the same, field order included. The expander resolves
-//! every field reference against the declaration the program links, so it also checks references
-//! into linked modules and the constness of linked union cases, which the reader cannot.</para>
+//! template is built from its template instead of from its node: child template nodes, and value,
+//! items and spread holes evaluated by the ordinary evaluator in the same frame; content bound by
+//! the ordinary rules; defaults through the ordinary default path, a conditional one only when no
+//! spread set the field. A static entry is used exactly as it is stored, as the field's final
+//! value: it is evaluated as a literal and is not normalized, and a positioned one is exactly one
+//! item of its content list. So a static that normalization would have changed, wrapped, dropped
+//! or spliced makes the expanded value differ. Each root is also evaluated the ordinary way, with
+//! the expander off, and the two values must be the same, field order included. The expander
+//! resolves every field reference against the declaration the program links, so it also checks
+//! references into linked modules and the constness of linked union cases, which the reader
+//! cannot, and it checks each template's frame: its declaration against the running one, and its
+//! union case and handler against the ones the runtime's own walk of the module finds.</para>
 //!
 //! <para>Every disagreement is recorded rather than raised, and the corpus test fails on any.</para>
 
@@ -15,7 +20,7 @@ use super::*;
 use crate::module::DeclarationKind;
 use nx_ir::kinds::template::{DEFAULT, HANDLER_FIELD, ITEMS, SPREAD, VALUE};
 use nx_ir::{NxIrTemplate, NxIrTemplates, NONE};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 thread_local! {
@@ -25,6 +30,8 @@ thread_local! {
     static MISMATCHES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// How many template roots were expanded, so a test can see that the expander ran.
     static EXPANDED: Cell<usize> = const { Cell::new(0) };
+    /// The templates expanded, by module identity and root, so a test can see which were not.
+    static REACHED: RefCell<HashSet<(String, u32)>> = RefCell::new(HashSet::new());
 }
 
 /// A module's templates, decoded once.
@@ -35,21 +42,84 @@ struct ModuleTemplates {
     identity: String,
     by_root: HashMap<u32, usize>,
     in_tnode: HashMap<u32, usize>,
+    /// Each node's union case and innermost action handler, `NONE` for none, found by walking the
+    /// module's declarations and handler bodies.
+    frames: Vec<(u32, u32)>,
+}
+
+/// For each positioned static entry of a content list, its position and the index of its item.
+type StaticItems = Vec<(u32, usize)>;
+
+/// What a run with the expander on found.
+pub(crate) struct Expanded {
+    pub mismatches: Vec<String>,
+    /// How many roots were expanded, counting each expansion.
+    pub roots: usize,
+    /// The distinct templates expanded, by module identity and root.
+    pub reached: HashSet<(String, u32)>,
 }
 
 pub(crate) fn active() -> bool {
     ACTIVE.with(Cell::get)
 }
 
-/// Runs `run` with the expander on, and returns its result, the disagreements it found and how
-/// many roots it expanded.
-pub(crate) fn expanding<T>(run: impl FnOnce() -> T) -> (T, Vec<String>, usize) {
+/// Runs `run` with the expander on, and returns its result and what the expander found.
+pub(crate) fn expanding<T>(run: impl FnOnce() -> T) -> (T, Expanded) {
     ACTIVE.with(|active| active.set(true));
     EXPANDED.with(|expanded| expanded.set(0));
     let result = run();
     ACTIVE.with(|active| active.set(false));
     let mismatches = MISMATCHES.with(|mismatches| std::mem::take(&mut *mismatches.borrow_mut()));
-    (result, mismatches, EXPANDED.with(Cell::get))
+    let reached = REACHED.with(|reached| std::mem::take(&mut *reached.borrow_mut()));
+    (
+        result,
+        Expanded {
+            mismatches,
+            roots: EXPANDED.with(Cell::get),
+            reached,
+        },
+    )
+}
+
+/// Each node's union case and innermost handler, by the runtime's own decoding of the module.
+fn frames(data: &crate::module::ModuleData) -> Vec<(u32, u32)> {
+    let count = data.node_count();
+    let mut frames = vec![(NONE, NONE); count];
+    let walk = |root: u32, frames: &mut Vec<(u32, u32)>, set: &dyn Fn(&mut (u32, u32))| {
+        let mut stack = vec![root];
+        let mut seen = HashSet::new();
+        while let Some(index) = stack.pop() {
+            if !seen.insert(index) {
+                continue;
+            }
+            let Some(frame) = frames.get_mut(index as usize) else {
+                continue;
+            };
+            set(frame);
+            if let Ok(node) = data.node(index) {
+                node.children(&mut |child| stack.push(child));
+            }
+        }
+    };
+    for declaration in &data.declarations {
+        if let DeclarationKind::Union(union) = &declaration.kind {
+            for (case, entry) in union.cases.iter().enumerate() {
+                for field in entry.fields.iter() {
+                    if let Some(default) = field.default {
+                        walk(default, &mut frames, &|frame| frame.0 = case as u32);
+                    }
+                }
+            }
+        }
+    }
+    // Children come before their parents, so an inner handler has a lower index than the one
+    // around it: walking from the highest index down leaves each node its innermost handler.
+    for index in (0..count as u32).rev() {
+        if let Ok(Node::ActionHandler(handler)) = data.node(index) {
+            walk(handler.body, &mut frames, &|frame| frame.1 = index);
+        }
+    }
+    frames
 }
 
 fn inactive<T>(run: impl FnOnce() -> T) -> T {
@@ -90,6 +160,7 @@ fn module_templates(machine: &Machine<'_>, module: u32) -> Option<Rc<ModuleTempl
             identity: data.identity.to_string(),
             by_root,
             in_tnode,
+            frames: frames(data),
         });
         cache.borrow_mut().insert(key, Rc::clone(&found));
         Some(found)
@@ -137,7 +208,24 @@ pub(crate) fn expand_root(
             templates.identity, template.declaration, cx.declaration
         ));
     }
+    let (case, handler) = templates
+        .frames
+        .get(index as usize)
+        .copied()
+        .unwrap_or((NONE, NONE));
+    if (template.case, template.handler) != (case, handler) {
+        mismatch(format!(
+            "{}: template @{index} names case {:#x} and handler {:#x}, but is written in case \
+             {case:#x} and handler {handler:#x}",
+            templates.identity, template.case, template.handler
+        ));
+    }
     EXPANDED.with(|expanded| expanded.set(expanded.get() + 1));
+    REACHED.with(|reached| {
+        reached
+            .borrow_mut()
+            .insert((templates.identity.clone(), index))
+    });
     let ordinary = inactive(|| machine.eval_node(cx, frame, index));
     let expanded = Expansion {
         machine,
@@ -239,7 +327,9 @@ impl Expansion<'_, '_> {
     }
 
     /// The value of the entry holding node `expected`, or the node's own value when the template
-    /// has no such entry, which has been noted.
+    /// has no such entry, which has been noted; and whether the entry is a hole, whose value a
+    /// content list places as a sequence node places an item, where a static entry or a child is
+    /// exactly one item.
     fn value(
         &self,
         frame: &mut Frame,
@@ -247,20 +337,79 @@ impl Expansion<'_, '_> {
         field: Option<u32>,
         position: u32,
         expected: u32,
-    ) -> Result<Value> {
+    ) -> Result<(Value, bool)> {
         let Some(field) = field else {
             self.note(format!("node {expected}'s field could not be resolved"));
-            return self.machine.eval(self.cx, frame, expected);
+            return Ok((self.machine.eval(self.cx, frame, expected)?, true));
         };
         match self.entry(k, field, position, expected) {
             Some(Entry::Static(node)) => {
                 self.check_static(node);
-                self.machine.eval(self.cx, frame, node)
+                Ok((self.machine.eval(self.cx, frame, node)?, false))
             }
-            Some(Entry::Child(child)) => self.tnode(frame, child),
-            Some(Entry::Hole(node)) => self.machine.eval(self.cx, frame, node),
-            None => self.machine.eval(self.cx, frame, expected),
+            Some(Entry::Child(child)) => Ok((self.tnode(frame, child)?, false)),
+            Some(Entry::Hole(node)) => Ok((self.machine.eval(self.cx, frame, node)?, true)),
+            None => Ok((self.machine.eval(self.cx, frame, expected)?, true)),
         }
+    }
+
+    /// Puts each static entry of template node `k` into `fields`, the normalized fields of its
+    /// record, as the field's final value: the stored literal, not normalized. A positioned static
+    /// replaces the item it is in the content list, at the index `items` recorded for it. An
+    /// integer stands for a float of the same value, as the spec allows a consumer to compare by
+    /// number; any other difference is left in the record for the comparison to report.
+    fn finalize(
+        &self,
+        frame: &mut Frame,
+        k: usize,
+        fields: &mut Fields,
+        declared: &[Field],
+        items: &[(u32, usize)],
+    ) -> Result<()> {
+        let tnode = self.template.nodes[k];
+        for entry in &self.template.statics
+            [tnode.static_start as usize..(tnode.static_start + tnode.static_count) as usize]
+        {
+            let Some(field) = declared.get(entry.field as usize) else {
+                self.note(format!(
+                    "static at {:#x} is outside the fields",
+                    entry.field
+                ));
+                continue;
+            };
+            let stored = self.machine.eval(self.cx, frame, entry.node)?;
+            let slot = fields
+                .iter_mut()
+                .find(|(name, _)| *name == field.name)
+                .map(|(_, value)| value);
+            if entry.position == NONE {
+                match slot {
+                    Some(value) if same_by_number(&stored, value) => {}
+                    Some(value) => *value = stored,
+                    // Normalization dropped the field; the stored value puts it back.
+                    None => fields.push((Arc::clone(&field.name), stored)),
+                }
+                continue;
+            }
+            let at = items
+                .iter()
+                .find(|(position, _)| *position == entry.position)
+                .map(|(_, at)| *at);
+            match (slot, at) {
+                (Some(Value::Seq(list)), Some(at)) if at < list.len() => {
+                    if !same_by_number(&stored, &list[at]) {
+                        let mut list = list.to_vec();
+                        list[at] = stored;
+                        *slot_value(fields, &field.name) = Value::seq(list);
+                    }
+                }
+                _ => self.note(format!(
+                    "static at '{}', position {}, is not one item of the content list",
+                    field.name, entry.position
+                )),
+            }
+        }
+        Ok(())
     }
 
     /// A static `unionCase` must be a constant case, even of a linked union.
@@ -299,7 +448,7 @@ impl Expansion<'_, '_> {
                 Some(name) => {
                     let field = resolve(name);
                     plain.extend(field);
-                    let value = self.value(frame, k, field, NONE, *node)?;
+                    let (value, _) = self.value(frame, k, field, NONE, *node)?;
                     set_field(&mut fields, Arc::clone(name), value);
                 }
                 None => {
@@ -351,7 +500,9 @@ impl Expansion<'_, '_> {
         Ok((fields, plain))
     }
 
-    /// The content items, each entry's value placed as a sequence node places an item.
+    /// The content items: a hole's value placed as a sequence node places an item, a static
+    /// entry's or a child's value as exactly one item. Also returns, for each positioned static,
+    /// its position and the index of its item.
     fn content(
         &self,
         frame: &mut Frame,
@@ -359,15 +510,29 @@ impl Expansion<'_, '_> {
         content: &[u32],
         field: Option<u32>,
         positioned: bool,
-    ) -> Result<Vec<Value>> {
+    ) -> Result<(Vec<Value>, StaticItems)> {
         let node = self.template.nodes[k].node;
         let mut items = Vec::with_capacity(content.len());
+        let mut statics = Vec::new();
         for (position, item) in content.iter().enumerate() {
             let position = if positioned { position as u32 } else { NONE };
-            let value = self.value(frame, k, field, position, *item)?;
-            self.machine.place(self.cx, node, &mut items, value)?;
+            match self.value(frame, k, field, position, *item)? {
+                (value, true) => self.machine.place(self.cx, node, &mut items, value)?,
+                (value, false) => {
+                    if position != NONE
+                        && self
+                            .template
+                            .statics
+                            .iter()
+                            .any(|entry| entry.node == *item)
+                    {
+                        statics.push((position, items.len()));
+                    }
+                    items.push(value);
+                }
+            }
         }
-        Ok(items)
+        Ok((items, statics))
     }
 
     fn tnode(&self, frame: &mut Frame, k: usize) -> Result<Value> {
@@ -389,7 +554,7 @@ impl Expansion<'_, '_> {
                         .map(|position| position as u32)
                 };
                 let (mut fields, _) = self.properties(frame, k, &element.properties, &resolve)?;
-                let mut content =
+                let (mut content, _) =
                     self.content(frame, k, &element.content, resolve("content"), true)?;
                 if content.len() == 1 {
                     if let Some(only) = content.pop() {
@@ -411,7 +576,7 @@ impl Expansion<'_, '_> {
                 let DeclarationKind::Record(record) = &declaration.kind else {
                     return machine.eval_record(cx, frame, index, construct);
                 };
-                let mut input = self.written(
+                let (mut input, items) = self.written(
                     frame,
                     k,
                     &construct.properties,
@@ -425,7 +590,7 @@ impl Expansion<'_, '_> {
                     declaration: declaration_index,
                     depth: cx.depth,
                 };
-                let fields = if record.update_target.is_some() {
+                let mut fields = if record.update_target.is_some() {
                     machine.normalize_patch_fields(
                         declared,
                         &record.fields,
@@ -443,6 +608,7 @@ impl Expansion<'_, '_> {
                         false,
                     )?
                 };
+                self.finalize(frame, k, &mut fields, &record.fields, &items)?;
                 Ok(Value::record_from(
                     Some(Arc::clone(name)),
                     fields,
@@ -464,7 +630,7 @@ impl Expansion<'_, '_> {
                 }
                 let path: Arc<str> =
                     Arc::from(format!("{}.{}", construct.union.name, construct.case));
-                let mut input = self.written(
+                let (mut input, items) = self.written(
                     frame,
                     k,
                     &construct.properties,
@@ -479,7 +645,7 @@ impl Expansion<'_, '_> {
                     declaration: declaration_index,
                     depth: cx.depth,
                 };
-                let fields = machine.normalize_fields(
+                let mut fields = machine.normalize_fields(
                     declared,
                     &case.fields,
                     &input.0,
@@ -487,6 +653,7 @@ impl Expansion<'_, '_> {
                     &Path::Root(&path),
                     false,
                 )?;
+                self.finalize(frame, k, &mut fields, &case.fields, &items)?;
                 Ok(Value::record_from(
                     Some(path),
                     fields,
@@ -508,7 +675,7 @@ impl Expansion<'_, '_> {
                 let positioned = content_field
                     .is_some_and(|field| component.props[field].ty.admits_many())
                     || construct.content.len() > 1;
-                let content = self.content(
+                let (content, items) = self.content(
                     frame,
                     k,
                     &construct.content,
@@ -548,6 +715,7 @@ impl Expansion<'_, '_> {
                     &Path::Root(&path),
                     false,
                 )?;
+                self.finalize(frame, k, &mut fields, &component.props, &items)?;
                 for (name, handler) in handlers {
                     set_field(&mut fields, name, Value::Handler(handler));
                 }
@@ -565,8 +733,9 @@ impl Expansion<'_, '_> {
     }
 
     /// The input of a record or union case: its properties and its content, bound to the content
-    /// field. Returns the fields the properties and the content set as well.
-    #[allow(clippy::too_many_arguments)]
+    /// field. Returns the fields the properties and the content set as well, and where each
+    /// positioned static is in the content list.
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     fn written(
         &self,
         frame: &mut Frame,
@@ -576,13 +745,13 @@ impl Expansion<'_, '_> {
         fields: &[Field],
         emits: &[&str],
         path: &dyn fmt::Display,
-    ) -> Result<(Fields, Vec<u32>)> {
+    ) -> Result<((Fields, Vec<u32>), StaticItems)> {
         let resolve = |name: &str| resolve_field(fields, emits, name);
         let (mut input, mut plain) = self.properties(frame, k, properties, &resolve)?;
         let content_field = fields.iter().position(|field| field.is_content);
         let positioned =
             content_field.is_some_and(|field| fields[field].ty.admits_many()) || content.len() > 1;
-        let items = self.content(
+        let (items, statics) = self.content(
             frame,
             k,
             content,
@@ -593,7 +762,7 @@ impl Expansion<'_, '_> {
         if !content.is_empty() {
             plain.extend(content_field.map(|field| field as u32));
         }
-        Ok((input, plain))
+        Ok(((input, plain), statics))
     }
 
     /// Applies the template node's default entries to `input`: a static one as the field's
@@ -684,6 +853,24 @@ impl Expansion<'_, '_> {
     }
 }
 
+/// Whether a stored static and a normalized value are the same, an integer standing for a float
+/// of the same value.
+fn same_by_number(stored: &Value, normalized: &Value) -> bool {
+    match (stored, normalized) {
+        (Value::Int(stored), Value::Float(normalized)) => *stored as f64 == *normalized,
+        _ => false,
+    }
+}
+
+/// The value of field `name`, which the caller has found.
+fn slot_value<'f>(fields: &'f mut Fields, name: &str) -> &'f mut Value {
+    fields
+        .iter_mut()
+        .find(|(candidate, _)| **candidate == *name)
+        .map(|(_, value)| value)
+        .expect("a field found before")
+}
+
 /// A field reference by the runtime's rules: `on<Emit>` for a declared emit is a handler,
 /// otherwise the field's position.
 fn resolve_field(fields: &[Field], emits: &[&str], name: &str) -> Option<u32> {
@@ -703,11 +890,79 @@ fn resolve_field(fields: &[Field], emits: &[&str], name: &str) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::{ComponentInit, Environment, LinkOptions, PreparedModule, Program};
+    use nx_ir::{write_nx_ir_image, NxIrArtifact, NxIrImage, NxIrStaticEntry};
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
     fn value(json: &serde_json::Value) -> NxValue {
         NxValue::from_json_str(&json.to_string()).expect("a canonical value")
+    }
+
+    fn corpus_root() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../specs/ir-conformance")
+    }
+
+    /// A corpus program's manifest and its images with their debug sections, by identity.
+    fn corpus(name: &str) -> (serde_json::Value, BTreeMap<String, Vec<u8>>) {
+        let dir = corpus_root().join(name);
+        let manifest: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join("program.json")).expect("program.json"),
+        )
+        .expect("program.json");
+        let images = manifest["emit"]
+            .as_array()
+            .expect("emit")
+            .iter()
+            .map(|identity| {
+                let identity = identity.as_str().expect("identity").to_string();
+                let path = dir
+                    .join("expected")
+                    .join(format!("{}.nxir", identity.replace('/', "__")));
+                (identity, std::fs::read(&path).expect("an image"))
+            })
+            .collect();
+        (manifest, images)
+    }
+
+    fn prepare(images: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, PreparedModule> {
+        images
+            .iter()
+            .map(|(identity, bytes)| {
+                let module =
+                    PreparedModule::prepare(bytes.clone()).expect("the reader accepts the image");
+                assert!(module.image().has_templates(), "{identity}: no templates");
+                (identity.clone(), module)
+            })
+            .collect()
+    }
+
+    fn link(modules: &BTreeMap<String, PreparedModule>, entry: &str) -> Program {
+        Program::link(
+            &modules[entry],
+            |identity| modules.get(identity).cloned(),
+            &LinkOptions::default(),
+        )
+        .expect("the program links")
+    }
+
+    /// Runs function `function` of `entry` with the expander on: the value as JSON, and what the
+    /// expander found.
+    fn expand_function(
+        images: &BTreeMap<String, Vec<u8>>,
+        entry: &str,
+        function: &str,
+        arguments: &[NxValue],
+    ) -> (String, Expanded) {
+        let modules = prepare(images);
+        let program = link(&modules, entry);
+        let (result, expanded) = expanding(|| {
+            program.evaluate_function(function, arguments, &RuntimeOptions::default())
+        });
+        let json = result
+            .expect("the function evaluates")
+            .to_json_string()
+            .expect("json");
+        (json, expanded)
     }
 
     /// Every corpus entrypoint and lifecycle, run the ordinary way and with the expander on: the
@@ -724,8 +979,7 @@ mod tests {
     }
 
     fn expand_the_corpus() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../specs/ir-conformance");
-        let mut names: Vec<_> = std::fs::read_dir(&root)
+        let mut names: Vec<_> = std::fs::read_dir(corpus_root())
             .expect("the corpus")
             .filter_map(|entry| entry.ok())
             .filter(|entry| entry.path().is_dir())
@@ -733,50 +987,26 @@ mod tests {
             .collect();
         names.sort();
         let (mut runs, mut roots, mut failures) = (0, 0, Vec::new());
+        let (mut present, mut reached_total) = (0, 0);
+        let mut unreached: BTreeMap<String, usize> = BTreeMap::new();
         for name in names {
-            let dir = root.join(&name);
-            let manifest: serde_json::Value = serde_json::from_str(
-                &std::fs::read_to_string(dir.join("program.json")).expect("program.json"),
-            )
-            .expect("program.json");
-            let modules: BTreeMap<String, PreparedModule> = manifest["emit"]
-                .as_array()
-                .expect("emit")
-                .iter()
-                .map(|identity| {
-                    let identity = identity.as_str().expect("identity").to_string();
-                    let path = dir
-                        .join("expected")
-                        .join(format!("{}.nxir", identity.replace('/', "__")));
-                    let bytes = std::fs::read(&path).expect("an image");
-                    let module = PreparedModule::prepare(bytes).expect("a corpus image prepares");
-                    assert!(
-                        module.image().has_templates(),
-                        "{name}/{identity}: no templates"
-                    );
-                    (identity, module)
-                })
-                .collect();
-            let link = |entry: &str| {
-                Program::link(
-                    &modules[entry],
-                    |identity| modules.get(identity).cloned(),
-                    &LinkOptions::default(),
-                )
-                .expect("a corpus program links")
-            };
+            let (manifest, images) = corpus(&name);
+            let modules = prepare(&images);
+            let mut reached: HashSet<(String, u32)> = HashSet::new();
             let mut compare = |label: String, run: &dyn Fn() -> String| {
                 let ordinary = run();
-                let (expanded, mismatches, count) = expanding(run);
+                let (expanded, found) = expanding(run);
                 runs += 1;
-                roots += count;
+                roots += found.roots;
+                reached.extend(found.reached);
                 if ordinary != expanded {
                     failures.push(format!(
                         "{name} {label}: expanded\n  {expanded}\nordinary\n  {ordinary}"
                     ));
                 }
                 failures.extend(
-                    mismatches
+                    found
+                        .mismatches
                         .into_iter()
                         .map(|m| format!("{name} {label}: {m}")),
                 );
@@ -800,7 +1030,7 @@ mod tests {
                         .flatten()
                         .map(|(name, entry)| (name.clone(), value(entry))),
                 );
-                let program = link(module);
+                let program = link(&modules, module);
                 let options = RuntimeOptions {
                     environment,
                     ..RuntimeOptions::default()
@@ -838,42 +1068,26 @@ mod tests {
                             .collect()
                     })
                     .collect();
-                let program = link(module);
+                let program = link(&modules, module);
                 compare(format!("{module} <{component}>"), &|| {
-                    let options = RuntimeOptions::default();
-                    let mut log = Vec::new();
-                    match program.initialize_component(
-                        &component,
-                        &props,
-                        &ComponentInit::default(),
-                        &options,
-                    ) {
-                        Ok(initialized) => {
-                            log.push(format!(
-                                "{:?} {:?}",
-                                initialized.rendered, initialized.state
-                            ));
-                            let mut instance = initialized.instance;
-                            for batch in &batches {
-                                match program.dispatch_component_actions(&instance, batch, &options)
-                                {
-                                    Ok(dispatched) => {
-                                        log.push(format!(
-                                            "{:?} {:?} {:?}",
-                                            dispatched.rendered,
-                                            dispatched.effects,
-                                            dispatched.state
-                                        ));
-                                        instance = dispatched.instance;
-                                    }
-                                    Err(error) => log.push(format!("{error:?}")),
-                                }
-                            }
-                        }
-                        Err(error) => log.push(format!("{error:?}")),
-                    }
-                    log.join("\n")
+                    run_lifecycle(&program, &component, &props, &batches)
                 });
+            }
+            // Which templates the runs reached: a template no run reaches is compared by none.
+            for (identity, module) in &modules {
+                let image = module.image();
+                for index in 0..image.template_count() {
+                    present += 1;
+                    let root = image
+                        .template(index)
+                        .and_then(|cells| cells.get(3))
+                        .expect("a root");
+                    if reached.contains(&(identity.clone(), root)) {
+                        reached_total += 1;
+                    } else {
+                        *unreached.entry(format!("{name}/{identity}")).or_default() += 1;
+                    }
+                }
             }
         }
         assert!(runs > 0 && roots > 0, "{runs} runs expanded {roots} roots");
@@ -883,6 +1097,337 @@ mod tests {
             failures.len(),
             failures.join("\n")
         );
-        println!("{runs} corpus runs expanded {roots} template roots with no disagreement");
+        println!(
+            "{runs} corpus runs expanded {roots} template roots with no disagreement; they reached \
+             {reached_total} of the corpus's {present} templates"
+        );
+        // Most are the library modules' constructions no entrypoint calls (`@nx/color`, for one).
+        println!("templates no run reaches, by module:");
+        for (module, count) in &unreached {
+            println!("  {module}: {count}");
+        }
+    }
+
+    fn run_lifecycle(
+        program: &Program,
+        component: &str,
+        props: &BTreeMap<String, NxValue>,
+        batches: &[Vec<NxValue>],
+    ) -> String {
+        let options = RuntimeOptions::default();
+        let mut log = Vec::new();
+        match program.initialize_component(component, props, &ComponentInit::default(), &options) {
+            Ok(initialized) => {
+                log.push(format!(
+                    "{:?} {:?}",
+                    initialized.rendered, initialized.state
+                ));
+                let mut instance = initialized.instance;
+                for batch in batches {
+                    match program.dispatch_component_actions(&instance, batch, &options) {
+                        Ok(dispatched) => {
+                            log.push(format!(
+                                "{:?} {:?} {:?}",
+                                dispatched.rendered, dispatched.effects, dispatched.state
+                            ));
+                            instance = dispatched.instance;
+                        }
+                        Err(error) => log.push(format!("{error:?}")),
+                    }
+                }
+            }
+            Err(error) => log.push(format!("{error:?}")),
+        }
+        log.join("\n")
+    }
+
+    // --------------------------------------------------------------------------------------------
+    // The expander's own scenarios
+    // --------------------------------------------------------------------------------------------
+
+    #[test]
+    fn one_element_content_item_is_bound_as_itself() {
+        let (_, images) = corpus("templates");
+        let (json, expanded) = expand_function(&images, "main.nx", "heading", &[]);
+        assert!(expanded.mismatches.is_empty(), "{:?}", expanded.mismatches);
+        assert_eq!(expanded.roots, 1);
+        assert_eq!(json, r#"{"$type":"h1","content":"NX rows"}"#);
+    }
+
+    #[test]
+    fn one_item_on_a_many_valued_content_field_is_a_list() {
+        let (_, images) = corpus("templates");
+        let (json, expanded) = expand_function(&images, "main.nx", "one", &[]);
+        assert!(expanded.mismatches.is_empty(), "{:?}", expanded.mismatches);
+        assert_eq!(expanded.roots, 1);
+        assert_eq!(json, r#"{"$type":"Panel","kids":[2]}"#);
+    }
+
+    #[test]
+    fn empty_content_items_yield_no_item() {
+        let (_, images) = corpus("templates");
+        let label = [NxValue::from_json_str(r#""t""#).expect("a string")];
+        for (function, arguments, expected) in [
+            (
+                "spliced",
+                &label[..],
+                r#"{"$type":"i","content":[true,3],"title":"t"}"#,
+            ),
+            (
+                "single",
+                &label[..],
+                r#"{"$type":"div","content":"x","title":"t"}"#,
+            ),
+            ("nothing", &label[..], r#"{"$type":"div","title":"t"}"#),
+            ("panelSpliced", &[][..], r#"{"$type":"Panel","kids":[1]}"#),
+        ] {
+            let (json, expanded) = expand_function(&images, "main.nx", function, arguments);
+            assert!(
+                expanded.mismatches.is_empty(),
+                "{function}: {:?}",
+                expanded.mismatches
+            );
+            assert_eq!(json, expected, "{function}");
+        }
+    }
+
+    #[test]
+    fn a_two_module_default_comes_from_the_declaring_module() {
+        let (_, images) = corpus("two-module");
+        let artifact = artifact(&images["app/main.nx"]);
+        let template = template_of(&artifact, "root");
+        assert!(
+            artifact.templates.as_ref().expect("templates").templates[template]
+                .holes
+                .iter()
+                .any(|hole| hole.kind == DEFAULT && hole.node == NONE),
+            "root's Card has a linked default hole"
+        );
+        let (json, expanded) = expand_function(&images, "app/main.nx", "root", &[]);
+        assert!(expanded.mismatches.is_empty(), "{:?}", expanded.mismatches);
+        assert!(expanded.roots > 0);
+        assert!(json.contains(r#""Theme":"light""#), "{json}");
+    }
+
+    // --------------------------------------------------------------------------------------------
+    // Seeded faults: sections the reader accepts that do not describe the node table
+    // --------------------------------------------------------------------------------------------
+
+    fn artifact(bytes: &[u8]) -> NxIrArtifact {
+        NxIrImage::open(bytes).expect("an image").to_artifact()
+    }
+
+    /// The index of the template whose holes run in the declaration named `name`.
+    fn template_of(artifact: &NxIrArtifact, name: &str) -> usize {
+        let declaration = artifact
+            .declarations
+            .iter()
+            .position(|declaration| {
+                let name_index = declaration.as_list().and_then(|entry| entry[1].as_int());
+                name_index.map(|index| artifact.strings[index as usize].as_str()) == Some(name)
+            })
+            .expect("the declaration");
+        artifact
+            .templates
+            .as_ref()
+            .expect("templates")
+            .templates
+            .iter()
+            .position(|template| template.declaration as usize == declaration)
+            .expect("its template")
+    }
+
+    /// `images` with `fault` applied to the section of module `identity`. The reader must accept
+    /// the result: the fault is one only the expander can find.
+    fn seeded(
+        images: &BTreeMap<String, Vec<u8>>,
+        identity: &str,
+        fault: impl FnOnce(&mut NxIrArtifact),
+    ) -> BTreeMap<String, Vec<u8>> {
+        let mut images = images.clone();
+        let mut artifact = artifact(&images[identity]);
+        fault(&mut artifact);
+        let bytes = write_nx_ir_image(&artifact).expect("an image");
+        NxIrImage::open(&bytes).expect("the reader accepts the seeded fault");
+        images.insert(identity.to_string(), bytes);
+        images
+    }
+
+    /// Turns hole `hole` of template `template` into a static entry holding the hole's node.
+    fn hole_to_static(artifact: &mut NxIrArtifact, template: usize, hole: usize) {
+        let template = &mut artifact.templates.as_mut().expect("templates").templates[template];
+        let removed = template.holes.remove(hole);
+        let k = removed.tnode as usize;
+        let tnode = template.nodes[k];
+        let run = tnode.static_start as usize..(tnode.static_start + tnode.static_count) as usize;
+        let at = run
+            .clone()
+            .find(|index| {
+                let entry = template.statics[*index];
+                (entry.field, entry.position) > (removed.field, removed.position)
+            })
+            .unwrap_or(run.end);
+        template.statics.insert(
+            at,
+            NxIrStaticEntry {
+                field: removed.field,
+                position: removed.position,
+                node: removed.node,
+            },
+        );
+        template.nodes[k].static_count += 1;
+        template.nodes[k].hole_count -= 1;
+        let (mut statics, mut holes) = (0, 0);
+        for tnode in &mut template.nodes {
+            tnode.static_start = statics;
+            tnode.hole_start = holes;
+            statics += tnode.static_count;
+            holes += tnode.hole_count;
+        }
+    }
+
+    fn assert_disagrees(found: &Expanded, needle: &str) {
+        assert!(
+            found.mismatches.iter().any(|m| m.contains(needle)),
+            "expected a disagreement naming {needle:?}, got {:?}",
+            found.mismatches
+        );
+    }
+
+    #[test]
+    fn a_static_that_normalization_would_wrap_is_found() {
+        let (_, images) = corpus("templates");
+        let images = seeded(&images, "main.nx", |artifact| {
+            let template = template_of(artifact, "tags");
+            // `many=3` at an `int+` field: normalization makes it `[3]`.
+            let hole = artifact.templates.as_ref().unwrap().templates[template]
+                .holes
+                .iter()
+                .position(|hole| hole.field == 0)
+                .unwrap();
+            hole_to_static(artifact, template, hole);
+        });
+        let (_, found) = expand_function(&images, "main.nx", "tags", &[]);
+        assert_disagrees(&found, "expands to");
+    }
+
+    #[test]
+    fn an_empty_static_at_an_optional_field_is_found() {
+        let (_, images) = corpus("templates");
+        let images = seeded(&images, "main.nx", |artifact| {
+            let template = template_of(artifact, "tags");
+            // `note={}` at an optional field: normalization leaves the field out.
+            let hole = artifact.templates.as_ref().unwrap().templates[template]
+                .holes
+                .iter()
+                .position(|hole| hole.field == 1)
+                .unwrap();
+            hole_to_static(artifact, template, hole);
+        });
+        let (_, found) = expand_function(&images, "main.nx", "tags", &[]);
+        assert_disagrees(&found, "expands to");
+    }
+
+    #[test]
+    fn a_positioned_empty_static_is_refused_by_the_reader() {
+        let (_, images) = corpus("templates");
+        let mut artifact = artifact(&images["main.nx"]);
+        let template = template_of(&artifact, "panelSpliced");
+        let hole = artifact.templates.as_ref().unwrap().templates[template]
+            .holes
+            .iter()
+            .position(|hole| hole.kind == ITEMS)
+            .unwrap();
+        hole_to_static(&mut artifact, template, hole);
+        let bytes = write_nx_ir_image(&artifact).expect("an image");
+        let error = NxIrImage::open(&bytes).expect_err("a positioned `{}` static");
+        assert!(error.to_string().contains("empty array"), "{error}");
+    }
+
+    #[test]
+    fn a_wrong_linked_field_reference_is_found() {
+        let (_, images) = corpus("two-module");
+        // `card` writes `Title="hi"` and `Theme={Theme.dark}`, statics at fields 0 and 1 of the
+        // linked `Card`. Swap the two fields: the reader cannot resolve a linked field.
+        let images = seeded(&images, "app/main.nx", |artifact| {
+            let template = template_of(artifact, "card");
+            let template = &mut artifact.templates.as_mut().unwrap().templates[template];
+            for entry in &mut template.statics {
+                entry.field = 1 - entry.field;
+            }
+            template
+                .statics
+                .sort_by_key(|entry| (entry.field, entry.position));
+        });
+        let (_, found) = expand_function(&images, "app/main.nx", "card", &[]);
+        assert_disagrees(&found, "entries at field 0x0");
+    }
+
+    #[test]
+    fn a_wrong_hole_is_found() {
+        let (_, images) = corpus("two-module");
+        // `root`'s `Title={nameOf(user())}` is a value hole at field 0 of the linked `Card`, which
+        // has two props; field 1 has its default hole, so the hole names field 2.
+        let images = seeded(&images, "app/main.nx", |artifact| {
+            let template = template_of(artifact, "root");
+            let template = &mut artifact.templates.as_mut().unwrap().templates[template];
+            let at = template
+                .holes
+                .iter()
+                .position(|hole| hole.kind == VALUE && hole.field == 0)
+                .unwrap();
+            template.holes[at].field = 2;
+        });
+        let (_, found) = expand_function(&images, "app/main.nx", "root", &[]);
+        assert_disagrees(&found, "entries at field 0x0");
+    }
+
+    #[test]
+    fn a_missing_linked_default_hole_is_found() {
+        let (_, images) = corpus("two-module");
+        let images = seeded(&images, "app/main.nx", |artifact| {
+            let template = template_of(artifact, "root");
+            let template = &mut artifact.templates.as_mut().unwrap().templates[template];
+            let at = template
+                .holes
+                .iter()
+                .position(|hole| hole.kind == DEFAULT)
+                .unwrap();
+            let k = template.holes.remove(at).tnode as usize;
+            template.nodes[k].hole_count -= 1;
+            for later in k + 1..template.nodes.len() {
+                template.nodes[later].hole_start -= 1;
+            }
+        });
+        let (_, found) = expand_function(&images, "app/main.nx", "root", &[]);
+        assert_disagrees(&found, "left out with no default entry");
+    }
+
+    #[test]
+    fn a_wrong_handler_is_found() {
+        let (manifest, images) = corpus("two-module");
+        // The `<State.Update />` in `Panel`'s `onTapped` handler names the handler it is in.
+        let images = seeded(&images, "app/main.nx", |artifact| {
+            let template = artifact
+                .templates
+                .as_mut()
+                .unwrap()
+                .templates
+                .iter_mut()
+                .find(|template| template.handler != NONE)
+                .expect("a template in a handler");
+            template.handler = NONE;
+        });
+        let lifecycle = &manifest["lifecycles"][0];
+        let batches: Vec<Vec<NxValue>> = lifecycle["batches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|batch| batch.as_array().unwrap().iter().map(value).collect())
+            .collect();
+        let modules = prepare(&images);
+        let program = link(&modules, "app/main.nx");
+        let (_, found) = expanding(|| run_lifecycle(&program, "Panel", &BTreeMap::new(), &batches));
+        assert_disagrees(&found, "but is written in case");
     }
 }

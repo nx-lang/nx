@@ -19,8 +19,8 @@ templates
       #0="Column"
       #1=8
       #2[0]=<drawnui.nx:SkiaLabel> @5
-        #1=24
         #0={hole 0: value @3}
+        #1=24
       #2[1]=<drawnui.nx:SkiaLabel> @7
         #0="A snippet links by name to a catalog the runtime already holds."
         #1={hole 1: default linked}

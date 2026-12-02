@@ -1,0 +1,11 @@
+{
+  "counts": {
+    "main.nx::heading": 5,
+    "main.nx::nothing#label": 6,
+    "main.nx::one": 9,
+    "main.nx::panelSpliced": 8,
+    "main.nx::single#label": 9,
+    "main.nx::spliced#label": 13,
+    "main.nx::tags": 7
+  }
+}

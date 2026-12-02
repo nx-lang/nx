@@ -40,17 +40,17 @@ function root() @14:1-14:80 =
 templates
   template @13 in Greeting
     <Stack> @13
-      Spacing=4
       Children[0]=<Label> @7
-        FontSize=14
         Text={hole 0: value @6}
+        FontSize=14
       Children[1]=<Label> @12
         Text="!"
         FontSize={hole 1: value @11}
+      Spacing=4
   template @19 in labels
     <Label> @19
-      FontSize=14
       Text={hole 0: value @18}
+      FontSize=14
   template @26 in root
     <Stack> @26
       Spacing=8

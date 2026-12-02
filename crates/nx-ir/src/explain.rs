@@ -265,6 +265,38 @@ impl<'a> Explainer<'a> {
             )
         };
         let mut lines = vec![format!("{parent_field}<{label}> @{}", tnode.node)];
+        // Entries print in source order: properties in property-list order, content items by
+        // position, then the defaults of the fields left out, by field.
+        let (properties, content) = if kind == kinds::node::UNION_CASE {
+            (4, 5)
+        } else {
+            (3, 4)
+        };
+        let written = |items: &[IrItem], at: usize| -> Vec<i64> {
+            match items.get(at) {
+                Some(IrItem::List(list)) => list
+                    .iter()
+                    .map(|item| match item {
+                        IrItem::List(pair) => pair.get(1).and_then(IrItem::as_int).unwrap_or(-1),
+                        other => other.as_int().unwrap_or(-1),
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            }
+        };
+        let property_nodes = written(entry, properties);
+        let content_nodes = written(entry, content);
+        let place = |node: u32, default_field: u32| -> (u8, u32) {
+            let node = i64::from(node);
+            if let Some(at) = property_nodes.iter().position(|n| *n == node) {
+                (0, at as u32)
+            } else if let Some(at) = content_nodes.iter().position(|n| *n == node) {
+                (1, at as u32)
+            } else {
+                (2, default_field)
+            }
+        };
+        let mut entries: Vec<((u8, u32), Lines)> = Vec::new();
         let start = tnode.static_start as usize;
         for entry in template
             .statics
@@ -272,9 +304,12 @@ impl<'a> Explainer<'a> {
             .ok_or_else(|| self.malformed("a static run is out of range"))?
         {
             let value = self.node(i64::from(entry.node))?.join(" ");
-            lines.push(format!(
-                "  {}={value}",
-                self.field_label(templates, tnode, entry.field, entry.position)?
+            entries.push((
+                place(entry.node, entry.field),
+                vec![format!(
+                    "  {}={value}",
+                    self.field_label(templates, tnode, entry.field, entry.position)?
+                )],
             ));
         }
         let start = tnode.hole_start as usize;
@@ -300,9 +335,12 @@ impl<'a> Explainer<'a> {
                     .iter()
                     .map(|field| self.field_label(templates, tnode, *field, NONE))
                     .collect::<Result<Vec<_>, _>>()?;
-                lines.push(format!(
-                    "  ...={{hole {index}: {kind}{at}}} sets {}",
-                    fields.join(", ")
+                entries.push((
+                    (0, hole.position),
+                    vec![format!(
+                        "  ...={{hole {index}: {kind}{at}}} sets {}",
+                        fields.join(", ")
+                    )],
                 ));
                 continue;
             }
@@ -313,16 +351,30 @@ impl<'a> Explainer<'a> {
             } else {
                 ""
             };
-            lines.push(format!(
-                "  {}={{hole {index}: {kind}{at}{conditional}}}",
-                self.field_label(templates, tnode, hole.field, hole.position)?
+            let place = if hole.kind == kinds::template::DEFAULT {
+                (2, hole.field)
+            } else {
+                place(hole.node, hole.field)
+            };
+            entries.push((
+                place,
+                vec![format!(
+                    "  {}={{hole {index}: {kind}{at}{conditional}}}",
+                    self.field_label(templates, tnode, hole.field, hole.position)?
+                )],
             ));
         }
         for child in k + 1..template.nodes.len() {
             if template.nodes[child].parent as usize == k {
-                lines.extend(indent(self.template_node(templates, template, child)?));
+                let node = template.nodes[child].node;
+                entries.push((
+                    place(node, template.nodes[child].field),
+                    indent(self.template_node(templates, template, child)?),
+                ));
             }
         }
+        entries.sort_by_key(|(place, _)| *place);
+        lines.extend(entries.into_iter().flat_map(|(_, entry)| entry));
         Ok(lines)
     }
 

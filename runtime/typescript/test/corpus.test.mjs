@@ -296,8 +296,10 @@ for (const program of loadCorpus()) {
 }
 
 // Templates: every corpus image carries a templates section, kind 7, which this runtime skips. The
-// same image without it must prepare and evaluate exactly as with it: every entrypoint's value and
-// every lifecycle's rendered output and effects are equal, at equal operation counts.
+// same image without it, and with cells of it overwritten, must prepare and evaluate exactly as
+// with it: every entrypoint's value and every lifecycle's rendered output and effects are equal, at
+// equal operation counts. The Rust reader refuses a damaged section; this runtime skips it until it
+// reads templates.
 const TEMPLATES_SECTION = 7;
 
 /** The image's directory as `[kind, offset, length]` entries. */
@@ -330,6 +332,27 @@ function withoutTemplates(image) {
   return rewritten;
 }
 
+/**
+ * The image with cells of its templates section overwritten: its first, middle and last cells and
+ * every fifth one between, with values no well-formed section holds there.
+ */
+function withDamagedTemplates(image) {
+  const damaged = image.slice();
+  const view = new DataView(damaged.buffer);
+  for (const [kind, offset, length] of directoryOf(image)) {
+    if (kind !== TEMPLATES_SECTION) {
+      continue;
+    }
+    const cells = length / 4;
+    for (let cell = 0; cell < cells; cell += 1) {
+      if (cell === 0 || cell === cells - 1 || cell === Math.floor(cells / 2) || cell % 5 === 2) {
+        view.setUint32(offset + cell * 4, cell % 2 === 0 ? 0xffffffff : 0x7ffffffe, true);
+      }
+    }
+  }
+  return damaged;
+}
+
 /** What a run returned and what it cost, as one comparable string, or the failure it raised. */
 function outcome(run) {
   const usage = {};
@@ -343,7 +366,11 @@ function outcome(run) {
 
 let templateComparisons = 0;
 for (const program of loadCorpus()) {
-  const variants = [program.strippedArtifacts, new Map([...program.strippedArtifacts].map(([identity, image]) => [identity, withoutTemplates(image)]))];
+  const variants = [
+    program.strippedArtifacts,
+    new Map([...program.strippedArtifacts].map(([identity, image]) => [identity, withoutTemplates(image)])),
+    new Map([...program.strippedArtifacts].map(([identity, image]) => [identity, withDamagedTemplates(image)])),
+  ];
   for (const [identity, image] of program.strippedArtifacts) {
     if (!directoryOf(image).some(([kind]) => kind === TEMPLATES_SECTION)) {
       failures += 1;
@@ -355,10 +382,13 @@ for (const program of loadCorpus()) {
     return (identity) => linkNxIrProgram(modules.get(identity), { resolve: (other) => modules.get(other) });
   });
   const compare = (label, runOf) => {
-    const [withSection, withoutSection] = linkedVariants.map((link) => outcome((options) => runOf(link, options)));
+    const [withSection, withoutSection, damagedSection] = linkedVariants.map((link) => outcome((options) => runOf(link, options)));
     if (withSection !== withoutSection) {
       failures += 1;
       console.log(`not ok - ${label}: with the templates section ${withSection}, without it ${withoutSection}`);
+    } else if (withSection !== damagedSection) {
+      failures += 1;
+      console.log(`not ok - ${label}: with the templates section ${withSection}, with it damaged ${damagedSection}`);
     } else {
       templateComparisons += 1;
     }
@@ -383,7 +413,7 @@ for (const program of loadCorpus()) {
     });
   }
 }
-console.log(`ok - ${templateComparisons} corpus runs evaluate the same with and without the templates section`);
+console.log(`ok - ${templateComparisons} corpus runs evaluate the same with the templates section, without it and with it damaged`);
 
 // A budget below an evaluation's count stops it at the node the corpus records: the same
 // declaration and, from the image with its debug section, the same span. Equal counts alone do not

@@ -335,14 +335,6 @@ union Motion.Property property of Motion
 templates
   template @51 in env.color
     <SemanticColors> @51
-      surfaceMuted={hole 0: value @14}
-      border={hole 1: value @23}
-      focus={hole 2: value @25}
-      accent={hole 3: value @27}
-      danger={hole 4: value @34}
-      warning={hole 5: value @41}
-      onWarning={hole 6: value @43}
-      success={hole 7: value @45}
       background=<@nx/color/color.nx:Color.srgb> @7
         #0={hole 8: value @3}
         #1={hole 9: value @4}
@@ -353,20 +345,28 @@ templates
         #1={hole 13: value @9}
         #2={hole 14: value @10}
         #3={hole 15: value @11}
+      surfaceMuted={hole 0: value @14}
       text=<TextColors> @21
         normal={hole 16: value @16}
         muted={hole 17: value @18}
         disabled={hole 18: value @20}
+      border={hole 1: value @23}
+      focus={hole 2: value @25}
+      accent={hole 3: value @27}
       onAccent=<@nx/color/color.nx:Color.srgb> @32
         #0={hole 19: value @28}
         #1={hole 20: value @29}
         #2={hole 21: value @30}
         #3={hole 22: value @31}
+      danger={hole 4: value @34}
       onDanger=<@nx/color/color.nx:Color.srgb> @39
         #0={hole 23: value @35}
         #1={hole 24: value @36}
         #2={hole 25: value @37}
         #3={hole 26: value @38}
+      warning={hole 5: value @41}
+      onWarning={hole 6: value @43}
+      success={hole 7: value @45}
       onSuccess=<@nx/color/color.nx:Color.srgb> @50
         #0={hole 27: value @46}
         #1={hole 28: value @47}
@@ -377,6 +377,10 @@ templates
       background={hole 0: value @54}
       surface={hole 1: value @56}
       surfaceMuted={hole 2: value @58}
+      text=<TextColors> @65
+        normal={hole 13: value @60}
+        muted={hole 14: value @62}
+        disabled={hole 15: value @64}
       border={hole 3: value @67}
       focus={hole 4: value @69}
       accent={hole 5: value @71}
@@ -387,10 +391,6 @@ templates
       onWarning={hole 10: value @81}
       success={hole 11: value @83}
       onSuccess={hole 12: value @85}
-      text=<TextColors> @65
-        normal={hole 13: value @60}
-        muted={hole 14: value @62}
-        disabled={hole 15: value @64}
   template @97 in env.space
     <SpaceScale> @97
       none={hole 0: value @88}
@@ -474,65 +474,65 @@ templates
       sm=<@nx/design/types.nx:Shadow> @212
         #1={hole 0: value @205}
         #2={hole 1: value @206}
-        #0={hole 2: default linked}
-        #3={hole 3: default linked}
         #4=<@nx/color/color.nx:Color.srgb> @211
           #0={hole 4: value @207}
           #1={hole 5: value @208}
           #2={hole 6: value @209}
           #3={hole 7: value @210}
+        #0={hole 2: default linked}
+        #3={hole 3: default linked}
       md=<@nx/design/types.nx:Shadow> @221
         #1={hole 8: value @213}
         #2={hole 9: value @214}
         #3={hole 10: value @215}
-        #0={hole 11: default linked}
         #4=<@nx/color/color.nx:Color.srgb> @220
           #0={hole 12: value @216}
           #1={hole 13: value @217}
           #2={hole 14: value @218}
           #3={hole 15: value @219}
+        #0={hole 11: default linked}
       lg=<@nx/design/types.nx:Shadow> @230
         #1={hole 16: value @222}
         #2={hole 17: value @223}
         #3={hole 18: value @224}
-        #0={hole 19: default linked}
         #4=<@nx/color/color.nx:Color.srgb> @229
           #0={hole 20: value @225}
           #1={hole 21: value @226}
           #2={hole 22: value @227}
           #3={hole 23: value @228}
+        #0={hole 19: default linked}
   template @259 in env.shadow
     <ShadowScale> @259
       sm=<@nx/design/types.nx:Shadow> @240
         #1={hole 0: value @233}
         #2={hole 1: value @234}
-        #0={hole 2: default linked}
-        #3={hole 3: default linked}
         #4=<@nx/color/color.nx:Color.srgb> @239
           #0={hole 4: value @235}
           #1={hole 5: value @236}
           #2={hole 6: value @237}
           #3={hole 7: value @238}
+        #0={hole 2: default linked}
+        #3={hole 3: default linked}
       md=<@nx/design/types.nx:Shadow> @249
         #1={hole 8: value @241}
         #2={hole 9: value @242}
         #3={hole 10: value @243}
-        #0={hole 11: default linked}
         #4=<@nx/color/color.nx:Color.srgb> @248
           #0={hole 12: value @244}
           #1={hole 13: value @245}
           #2={hole 14: value @246}
           #3={hole 15: value @247}
+        #0={hole 11: default linked}
       lg=<@nx/design/types.nx:Shadow> @258
         #1={hole 16: value @250}
         #2={hole 17: value @251}
         #3={hole 18: value @252}
-        #0={hole 19: default linked}
         #4=<@nx/color/color.nx:Color.srgb> @257
           #0={hole 20: value @253}
           #1={hole 21: value @254}
           #2={hole 22: value @255}
           #3={hole 23: value @256}
+        #0={hole 19: default linked}
   template @281 in env.motion
     <Motion> @281
       duration=<Durations> @264

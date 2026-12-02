@@ -479,17 +479,16 @@ templates
   template @16 in emailQuestion
     <library/questions.nx:Email> @16
       #0="email"
-      #2="We only write about this survey."
       #1={hole 0: value @11}
+      #2="We only write about this survey."
       #6={hole 1: value @15}
       #3={hole 2: default linked}
   template @36 in roleQuestion
     <library/questions.nx:SingleChoice> @36
       #0="role"
       #1="Which describes your work best?"
-      #5=true
       #6=library/questions.nx:ChoiceLayout.chips
-      #3={hole 0: default linked}
+      #5=true
       #7[0]=<library/questions.nx:Choice> @24
         #0="engineer"
         #1="Engineering"
@@ -505,6 +504,7 @@ templates
       #7[3]=<library/questions.nx:Choice> @35
         #0="other"
         #1="Something else"
+      #3={hole 0: default linked}
   template @66 in languagesQuestion
     <library/questions.nx:MultiChoice> @66
       #0="languages"
@@ -512,8 +512,6 @@ templates
       #5=1
       #6=4
       #8=library/questions.nx:ChoiceLayout.grid
-      #3={hole 0: default linked}
-      #7={hole 1: default linked}
       #9[0]=<library/questions.nx:Choice> @44
         #0="rust"
         #1="Rust"
@@ -538,13 +536,13 @@ templates
       #9[7]=<library/questions.nx:Choice> @65
         #0="other"
         #1="Another"
+      #3={hole 0: default linked}
+      #7={hole 1: default linked}
   template @79 in designToolQuestion
     <library/questions.nx:SingleChoice> @79
       #0="designTool"
       #1="Where do your designs live?"
       #3=false
-      #5={hole 0: default linked}
-      #6={hole 1: default linked}
       #7[0]=<library/questions.nx:Choice> @72
         #0="canvas"
         #1="A shared canvas"
@@ -554,6 +552,8 @@ templates
       #7[2]=<library/questions.nx:Choice> @78
         #0="paper"
         #1="On paper, mostly"
+      #5={hole 0: default linked}
+      #6={hole 1: default linked}
   template @84 in reportsQuestion
     <library/questions.nx:Integer> @84
       #0="reports"
@@ -574,7 +574,6 @@ templates
       #0="department"
       #1="Which department is that team in?"
       #5=true
-      #3={hole 0: default linked}
       #6[0]=<library/questions.nx:Choice> @96
         #0="platform"
         #1="Platform"
@@ -593,6 +592,7 @@ templates
       #6[5]=<library/questions.nx:Choice> @111
         #0="research"
         #1="Research"
+      #3={hole 0: default linked}
   template @116 in ciQuestion
     <library/questions.nx:YesNo> @116
       #0="usesCi"
@@ -605,8 +605,6 @@ templates
       #0="ciProvider"
       #1="Where do those builds run?"
       #5=true
-      #3={hole 0: default linked}
-      #6={hole 1: default linked}
       #7[0]=<library/questions.nx:Choice> @122
         #0="hosted"
         #1="A hosted service"
@@ -616,6 +614,8 @@ templates
       #7[2]=<library/questions.nx:Choice> @128
         #0="both"
         #1="Both"
+      #3={hole 0: default linked}
+      #6={hole 1: default linked}
   template @137 in buildMinutesQuestion
     <library/questions.nx:Slider> @137
       #0="buildMinutes"
@@ -636,11 +636,11 @@ templates
   template @154 in troubleQuestion
     <library/questions.nx:LongText> @154
       #0="trouble"
+      #1={hole 0: value @149}
       #5="The slowest or most fragile part of your day"
       #6=10
       #7=2000
       #8=6
-      #1={hole 0: value @149}
       #3={hole 1: default linked}
   template @159 in npsQuestion
     <library/questions.nx:Nps> @159
@@ -654,7 +654,6 @@ templates
       #0="priorities"
       #1="Put these in the order you would fix them."
       #5=3
-      #3={hole 0: default linked}
       #6[0]=<library/questions.nx:Choice> @165
         #0="speed"
         #1="Build speed"
@@ -670,6 +669,7 @@ templates
       #6[4]=<library/questions.nx:Choice> @177
         #0="onboarding"
         #1="Onboarding"
+      #3={hole 0: default linked}
   template @191 in frequencyQuestion
     <library/questions.nx:Matrix> @191
       #0="frequency"
@@ -738,9 +738,9 @@ templates
       #0="config"
       #1="Attach your build configuration, if you can share it."
       #3=false
+      #5={hole 0: value @248}
       #6=3
       #7=5
-      #5={hole 0: value @248}
   template @257 in budgetQuestion
     <library/questions.nx:Currency> @257
       #0="budget"
@@ -760,7 +760,6 @@ templates
       #0="theme"
       #1="Which editor theme is closest to yours?"
       #5=3
-      #3={hole 0: default linked}
       #6[0]=<library/questions.nx:Choice> @268
         #0="dark"
         #1="Dark"
@@ -773,6 +772,7 @@ templates
         #0="contrast"
         #1="High contrast"
         #3="https://example.com/themes/contrast.png"
+      #3={hole 0: default linked}
   template @283 in confidenceQuestion
     <library/questions.nx:Scale> @283
       #0="confidence"
@@ -805,8 +805,8 @@ templates
     <library/questions.nx:Statement> @313
       #0="review"
       #1="Ready to send?"
-      #6="Send"
       #5={hole 0: value @311}
+      #6="Send"
       #3={hole 1: default linked}
   template @365 in definition
     <library/layout.nx:FlowDefinition> @365
@@ -1188,6 +1188,9 @@ templates
     <library/layout.nx:Screen> @1041
       #0="Developer tooling survey"
       #1={hole 0: value @395}
+      #2[0]=<library/layout.nx:Progress> @398
+        #0={hole 36: value @396}
+        #1={hole 37: value @397}
       #2[1]={hole 1: items @417}
       #2[2]={hole 2: items @435}
       #2[3]={hole 3: items @454}
@@ -1223,9 +1226,6 @@ templates
       #2[33]={hole 33: items @994}
       #2[34]={hole 34: items @1018}
       #2[35]={hole 35: items @1030}
-      #2[0]=<library/layout.nx:Progress> @398
-        #0={hole 36: value @396}
-        #1={hole 37: value @397}
       #2[36]=<library/layout.nx:Button> @1040
         #0="Start over"
         on#0={hole 38: value @1039}

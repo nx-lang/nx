@@ -62,5 +62,5 @@ templates
       end={hole 0: value @14}
   template @33 in plan
     <Schedule> @33
-      label="week"
       slots={hole 0: value @31}
+      label="week"

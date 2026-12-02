@@ -5,8 +5,8 @@ use crate::ir::NxIrEmitOptions;
 use crate::{build_codegen_program, build_nx_ir_artifacts};
 use nx_ir::kinds::template::{CONDITIONAL, DEFAULT, HANDLER_FIELD, ITEMS, SPREAD, VALUE};
 use nx_ir::{
-    explain_nx_ir, explain_nx_ir_stats, write_nx_ir_image, IrItem, NxIrArtifact, NxIrImage,
-    NxIrImageError, NxIrTemplates, NONE,
+    explain_nx_ir, explain_nx_ir_stats, write_nx_ir_image, IrItem, NxIrArtifact, NxIrHole,
+    NxIrImage, NxIrImageError, NxIrTemplates, NONE,
 };
 use nx_program::{
     build_program_artifact_from_source, build_workspace_program_artifact, NxWorkspace,
@@ -509,6 +509,22 @@ let root(n: int) = <Panel>{n}</Panel>
 }
 
 #[test]
+fn other_sections_keep_their_indices() {
+    for source in [ROW_VIEW, READER, MORE_RULES] {
+        let with = entry(source);
+        let without = crate::ir_templates::without_templates(|| entry(source));
+        assert!(without.templates.is_none());
+        // Every table but the string table is the one compiling without templates gives, and the
+        // string table only grows at its end.
+        let mut tables = with.clone();
+        tables.templates = None;
+        tables.strings.truncate(without.strings.len());
+        assert_eq!(tables, without);
+        assert!(with.strings.len() >= without.strings.len());
+    }
+}
+
+#[test]
 fn compilation_is_deterministic_and_appends_template_strings_last() {
     let first = entry(ROW_VIEW);
     let second = entry(ROW_VIEW);
@@ -529,13 +545,39 @@ fn compilation_is_deterministic_and_appends_template_strings_last() {
 
 #[test]
 fn stats_count_templates_nodes_statics_and_holes() {
-    let stats = explain_nx_ir_stats(&entry(ROW_VIEW)).expect("stats");
-    assert!(stats.contains("templates 2"), "{stats}");
-    assert!(stats.contains("template nodes "), "{stats}");
-    assert!(stats.contains("static entries "), "{stats}");
-    assert!(stats.contains("holes "), "{stats}");
-    assert!(stats.contains("binding bags 0"), "{stats}");
+    // The statistics `docs/nx-ir-format.md` gives for its worked example.
+    assert_eq!(
+        explain_nx_ir_stats(&entry(ROW_VIEW)).expect("stats"),
+        "module main.nx\n\
+         templates 2\n\
+         template nodes 13 (mean 6.50 per template, max 8)\n\
+         static entries 9\n\
+         holes 4 (value 1, items 3, default 0 with 0 conditional, spread 0)\n\
+         binding bags 0\n"
+    );
 }
+
+#[test]
+fn stats_reproduce_the_large_catalog_census() {
+    let image = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../specs/ir-conformance/large-catalog/expected/input.nx.nxir"),
+    )
+    .expect("the large-catalog image");
+    assert_eq!(
+        nx_ir::explain_nx_ir_image_stats(&image).expect("stats"),
+        LARGE_CATALOG_STATS
+    );
+}
+
+/// `nxlang ir explain --stats` of the large-catalog screen, as the PR records it.
+const LARGE_CATALOG_STATS: &str = "module input.nx
+templates 13
+template nodes 80 (mean 6.15 per template, max 56)
+static entries 243
+holes 102 (value 24, items 3, default 75 with 0 conditional, spread 0)
+binding bags 0
+";
 
 // ------------------------------------------------------------------------------------------------
 // The reader's checks
@@ -676,7 +718,7 @@ fn entry_rules_are_checked() {
     assert_refused(&artifact, "conditional", |t| {
         t.templates[last].holes[default].extra = 0;
     });
-    assert_refused(&artifact, "conditional", |t| {
+    assert_refused(&artifact, "not the fields its bags set", |t| {
         t.templates[last].spread_fields[0].clear();
     });
     // A spread hole's list out of range, and at another position.
@@ -746,5 +788,364 @@ fn entry_rules_are_checked() {
     // A hole naming another template node.
     assert_refused(&artifact, "names another template node", |t| {
         t.templates[last].holes[default].tnode = 0;
+    });
+}
+
+// ------------------------------------------------------------------------------------------------
+// The order rules, the frame of a spread, and the rules the reader enforces in depth
+// ------------------------------------------------------------------------------------------------
+
+/// The runs of every tnode of `template`, recomputed from their counts.
+fn retile(template: &mut nx_ir::NxIrTemplate) {
+    let (mut statics, mut holes) = (0, 0);
+    for tnode in &mut template.nodes {
+        tnode.static_start = statics;
+        tnode.hole_start = holes;
+        statics += tnode.static_count;
+        holes += tnode.hole_count;
+    }
+}
+
+/// The template of `artifact` whose root is the construction written in declaration `name`.
+fn template_in(artifact: &NxIrArtifact, name: &str) -> usize {
+    let declaration = artifact
+        .declarations
+        .iter()
+        .position(|declaration| {
+            let entry = declaration.as_list().unwrap();
+            artifact.strings[entry[1].as_int().unwrap() as usize] == name
+        })
+        .unwrap();
+    templates(artifact)
+        .templates
+        .iter()
+        .position(|template| template.declaration as usize == declaration)
+        .unwrap()
+}
+
+const ORDER: &str = r#"
+let two(): int = { 2 }
+type Card = { title: string body: string size: int = {two()} tone: string = "plain" }
+let root(a: string, b: string) = <Card title={a} body={b} />
+let tags(a: string, b: string) = <p class="x" title="y">{a}{b}</p>
+let spread(on: boolean) = <td if on { class="a" title="b" } />
+let nested(text: string) = <div><span><i>{text}</i></span><b /></div>
+"#;
+
+#[test]
+fn the_reader_refuses_entries_out_of_order() {
+    let artifact = entry(ORDER);
+    // Two static entries swapped, so they are not sorted by field and position.
+    let tags = template_in(&artifact, "tags");
+    assert_refused(&artifact, "is not after the one before it by field", |t| {
+        t.templates[tags].statics.swap(0, 1);
+    });
+    // Two items holes swapped, against the order of the content items they hold.
+    assert_refused(&artifact, "out of the order of the entries", |t| {
+        t.templates[tags].holes.swap(0, 1);
+    });
+    // A default hole moved before the value holes.
+    let root = template_in(&artifact, "root");
+    assert_refused(&artifact, "out of the order of the entries", |t| {
+        let template = &mut t.templates[root];
+        let default = template
+            .holes
+            .iter()
+            .position(|hole| hole.kind == DEFAULT)
+            .unwrap();
+        let hole = template.holes.remove(default);
+        template.holes.insert(0, hole);
+    });
+}
+
+#[test]
+fn the_reader_refuses_a_spread_list_its_bags_do_not_set() {
+    let artifact = entry(ORDER);
+    let spread = template_in(&artifact, "spread");
+    // A field repeated in the list, and a field dropped from it.
+    assert_refused(&artifact, "not the fields its bags set", |t| {
+        let list = &mut t.templates[spread].spread_fields[0];
+        list.push(list[0]);
+    });
+    assert_refused(&artifact, "not the fields its bags set", |t| {
+        t.templates[spread].spread_fields[0].pop();
+    });
+}
+
+#[test]
+fn the_reader_refuses_a_child_cut_out_into_a_template_of_its_own() {
+    let artifact = entry(ORDER);
+    let nested = template_in(&artifact, "nested");
+    // The `b` child of the `div` becomes the root of a template, and the `div` holds it in an
+    // items hole. The `b` template comes first, by root, so its root is what the reader refuses.
+    assert_refused(
+        &artifact,
+        "is a property value or content item of another construction",
+        |t| {
+            let template = &mut t.templates[nested];
+            let child = template.nodes.len() - 1;
+            let b = template.nodes.remove(child);
+            template.holes.push(NxIrHole {
+                kind: ITEMS,
+                tnode: 0,
+                field: b.field,
+                position: b.position,
+                node: b.node,
+                extra: 0,
+            });
+            template.nodes[0].hole_count += 1;
+            retile(template);
+            let mut own = template.clone();
+            own.root = b.node;
+            own.nodes = vec![nx_ir::NxIrTemplateNode {
+                parent: NONE,
+                field: NONE,
+                position: NONE,
+                ..b
+            }];
+            own.statics.clear();
+            own.holes.clear();
+            own.spread_fields.clear();
+            retile(&mut own);
+            t.templates.push(own);
+            t.templates.sort_by_key(|template| template.root);
+        },
+    );
+    // The same with the hole left out: the `b` template's root is a content item of the `div`.
+    assert_refused(
+        &artifact,
+        "is a property value or content item of another construction",
+        |t| {
+            let template = &mut t.templates[nested];
+            let child = template.nodes.len() - 1;
+            let b = template.nodes.remove(child);
+            let mut own = template.clone();
+            own.root = b.node;
+            own.nodes = vec![nx_ir::NxIrTemplateNode {
+                parent: NONE,
+                field: NONE,
+                position: NONE,
+                ..b
+            }];
+            own.statics.clear();
+            own.holes.clear();
+            own.spread_fields.clear();
+            retile(&mut own);
+            t.templates.push(own);
+            t.templates.sort_by_key(|template| template.root);
+        },
+    );
+}
+
+#[test]
+fn the_reader_refuses_template_nodes_out_of_pre_order() {
+    let artifact = entry(ORDER);
+    let nested = template_in(&artifact, "nested");
+    // `div` (0), `span` (1), `i` (2) under `span`, `b` (3): move `b` before `i`, so `i` follows a
+    // node that is not its parent's subtree.
+    assert_refused(&artifact, "is not in pre-order", |t| {
+        let template = &mut t.templates[nested];
+        template.nodes.swap(2, 3);
+        for hole in &mut template.holes {
+            if hole.tnode == 2 {
+                hole.tnode = 3;
+            }
+        }
+        retile(template);
+    });
+}
+
+const MORE_RULES: &str = r#"
+type State = | idle | loaded { count: int }
+type Holder = { state: State mode: State = {State.idle} }
+action Saved = { }
+external component <Editor emits { Saved } />
+component <Page /> = {
+  state { open: boolean = true note: string = "" }
+  <Editor onSaved=<State.Update open={false} /> />
+}
+let holder(n: int) = <Holder state=<State.loaded count={n} /> />
+let cells(text: string) = <row><td class="a">{text}</td><td title="b" /></row>
+let label(text: string) = <Holder state={State.idle} />
+"#;
+
+#[test]
+fn the_reader_refuses_each_remaining_entry_rule() {
+    let artifact = entry(MORE_RULES);
+    let holder = template_in(&artifact, "holder");
+    let cells = template_in(&artifact, "cells");
+    // A static `unionCase` of a local case that is not constant: `mode`'s default names the
+    // `State.loaded` construction.
+    assert_refused(&artifact, "union case that is not constant", |t| {
+        let template = &mut t.templates[holder];
+        let loaded = template.nodes[1].node;
+        template.statics[0].node = loaded;
+    });
+    // A field both static and a hole: `mode`'s default static moved onto `state`.
+    assert_refused(&artifact, "has a default entry and another entry", |t| {
+        let template = &mut t.templates[holder];
+        let state = template.nodes[1].field;
+        template.statics[0].field = state;
+    });
+    // A value hole turned into an items hole on a property.
+    assert_refused(&artifact, "is not held by one value entry", |t| {
+        let template = &mut t.templates[holder];
+        let hole = template.holes.iter().position(|h| h.kind == VALUE).unwrap();
+        template.holes[hole].kind = ITEMS;
+    });
+    // A tnode on a node that is not a construction: `label`'s root moved to its `State.idle`.
+    let label = template_in(&artifact, "label");
+    assert_refused(&artifact, "not a construction", |t| {
+        let template = &mut t.templates[label];
+        let idle = template.statics[0].node;
+        template.root = idle;
+        template.nodes[0].node = idle;
+    });
+    // A default entry on an element: the first `td` leaves the shape's `title` out.
+    assert_refused(&artifact, "an element has a default entry", |t| {
+        let template = &mut t.templates[cells];
+        let td = 1;
+        let shape = t.shapes[template.nodes[td].shape as usize].clone();
+        let title = shape
+            .names
+            .iter()
+            .position(|name| {
+                artifact.strings.get(*name as usize).map(String::as_str) == Some("title")
+            })
+            .unwrap() as u32;
+        let at = (template.nodes[td].hole_start + template.nodes[td].hole_count) as usize;
+        template.holes.insert(
+            at,
+            NxIrHole {
+                kind: DEFAULT,
+                tnode: td as u32,
+                field: title,
+                position: NONE,
+                node: NONE,
+                extra: 0,
+            },
+        );
+        template.nodes[td].hole_count += 1;
+        retile(template);
+    });
+    // A default entry on an update record (Implementation Note 1): `note` is left out.
+    let handler = templates(&artifact)
+        .templates
+        .iter()
+        .position(|template| template.handler != NONE)
+        .expect("the update record's template, in the handler body");
+    assert_refused(&artifact, "an update record has a default entry", |t| {
+        let template = &mut t.templates[handler];
+        let update = 0;
+        let at = (template.nodes[update].hole_start + template.nodes[update].hole_count) as usize;
+        template.holes.insert(
+            at,
+            NxIrHole {
+                kind: DEFAULT,
+                tnode: update as u32,
+                field: 1,
+                position: NONE,
+                node: NONE,
+                extra: 0,
+            },
+        );
+        template.nodes[update].hole_count += 1;
+        retile(template);
+    });
+    // A child tnode whose node its parent does not hold: the second `td` hung under the first.
+    assert_refused(&artifact, "is not held by one content entry", |t| {
+        let template = &mut t.templates[cells];
+        let second = template.nodes.len() - 1;
+        template.nodes[second].parent = 1;
+    });
+}
+
+#[test]
+fn a_linked_union_case_is_accepted_as_a_static_entry_or_a_template_node() {
+    let artifact = workspace_entry(
+        &[
+            (
+                "app.nx",
+                "import \"./ui.nx\"\nlet root() = <Card theme={Theme.dark} />\n",
+            ),
+            (
+                "ui.nx",
+                "export type Theme = light | dark\nexport type Card = { theme: Theme }\n",
+            ),
+        ],
+        "app.nx",
+    );
+    let template = &templates(&artifact).templates[0];
+    assert_eq!(
+        template.statics.len(),
+        1,
+        "the linked constant case is static"
+    );
+    open_damaged(&artifact, |_| {}).expect("as a static entry");
+    open_damaged(&artifact, |t| {
+        let template = &mut t.templates[0];
+        let entry = template.statics.remove(0);
+        template.nodes[0].static_count -= 1;
+        template.nodes.push(nx_ir::NxIrTemplateNode {
+            node: entry.node,
+            shape: NONE,
+            parent: 0,
+            field: entry.field,
+            position: NONE,
+            static_start: 0,
+            static_count: 0,
+            hole_start: 0,
+            hole_count: 0,
+        });
+        retile(template);
+    })
+    .expect("as a template node");
+}
+
+/// `<One>{a}{b}</One>` on a single-valued content field: the type checker refuses it and
+/// evaluation would reject it, so no program reaches it. The reader's rule for it is exercised on a
+/// hand-built node, a second content item added to a one-item body: the `true` that `flag`
+/// returns, since a node names only nodes before it.
+#[test]
+fn several_items_on_a_single_valued_content_field_are_positioned() {
+    let mut artifact = entry(
+        "let flag(): boolean = { true }\ntype One = { content body: object }\n\
+         let root(x: int) = <One>{x}</One>\n",
+    );
+    let root = templates(&artifact).templates[0].root as usize;
+    let literal = artifact
+        .nodes
+        .iter()
+        .position(|node| {
+            node.as_list().and_then(|node| node[0].as_int()) == Some(nx_ir::kinds::node::BOOL)
+        })
+        .expect("flag's literal") as i64;
+    let IrItem::List(node) = &mut artifact.nodes[root] else {
+        panic!("a record node");
+    };
+    let IrItem::List(content) = &mut node[4] else {
+        panic!("a content list");
+    };
+    content.push(IrItem::Int(literal));
+    let positioned = |t: &mut NxIrTemplates| {
+        let template = &mut t.templates[0];
+        let field = template.holes[0].field;
+        template.holes[0].kind = ITEMS;
+        template.holes[0].position = 0;
+        template.statics.push(nx_ir::NxIrStaticEntry {
+            field,
+            position: 1,
+            node: literal as u32,
+        });
+        template.nodes[0].static_count = 1;
+        retile(template);
+    };
+    open_damaged(&artifact, positioned).expect("two items, positioned");
+    // The same two items with the first left at position `none`, as a one-item body would be.
+    assert_refused(&artifact, "wrong position", |t| {
+        positioned(t);
+        let template = &mut t.templates[0];
+        template.holes[0].kind = VALUE;
+        template.holes[0].position = NONE;
     });
 }
