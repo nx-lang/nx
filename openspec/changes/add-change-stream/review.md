@@ -532,3 +532,229 @@ Answers (author): handlers can't reach intrinsic elements, so external component
 - **New:** none.
 - **Totals:** 32 findings, all verified. Nothing is open.
 - `openspec validate add-change-stream --strict` passes.
+
+## Implementation review (2026-12-02)
+
+**Reviewed artifacts:** proposal.md, design.md (decision 13 included), tasks.md,
+`specs/change-stream/spec.md`, `specs/dom-applier/spec.md`, and the `ir-templates` delta of
+`add-template-ir` (#90) for the element-shape rule.  
+**Reviewed code:** `git diff eacd9212..HEAD`: `crates/nx-change-stream` (`wire.rs`, `mirror.rs`,
+`producer.rs`, `schema.rs`, `templates.rs`, `dispatch.rs`, tests), `packages/change-stream`
+(`wire.ts`, `mirror.ts`, `dom.ts`, `dispatch.ts`, `encode.ts`, tests), `specs/change-stream/`,
+`docs/nx-change-stream.md` and both READMEs.  
+**Checks run:** `cargo test -p nx-change-stream` (43 tests pass) and `pnpm test` in
+`packages/change-stream` (20 tests pass). The findings marked "reproduced" were confirmed with
+throwaway probes outside the repo, against the crate and the built package.
+
+Each finding gives a severity and a confidence that the finding is real.
+
+### 🟡 Fixed - RF33 The Rust decoder panics on a string end offset past the blob
+- **Severity:** High
+- **Confidence:** High (reproduced)
+- **Evidence:** `crates/nx-change-stream/src/wire.rs:865-873`. `read_strings` checks only that the
+  last end offset equals the blob's UTF-16 length and that offsets do not decrease. An earlier
+  offset larger than the blob, such as the ends `[100, 2]` for the blob `ab`, reaches
+  `&units[start..end]` and panics with a slice index out of range. `decode_batch` and
+  `HostMirror::apply` take untrusted bytes and must refuse, not abort. The JavaScript decoder
+  refuses the same batch ("string end offsets decrease", `wire.ts:369`), so the two also disagree.
+- **Recommendation:** Refuse an end offset greater than `units.len()` before slicing. Add the case
+  to `structural_errors_are_refused` and to the JavaScript decoder tests.
+- **Fix:** `read_strings` (`wire.rs`) refuses an end offset past the blob's UTF-16 length before it slices, and `readStrings` (`wire.ts`) gives the same refusal. `structural_errors_are_refused` covers `[100, 2]` for both `decode_batch` and `HostMirror::apply`, and the refused golden `string-end-past-blob` runs it through both mirrors.
+
+### 🟡 Fixed - RF34 The JavaScript mirror and applier throw `RangeError` on large batches the Rust mirror accepts
+- **Severity:** Medium
+- **Confidence:** High (reproduced)
+- **Evidence:** Spreading an array into call arguments overflows the stack at roughly 125,000
+  elements. `packages/change-stream/src/mirror.ts:135` (`strings.push(...)`) fails on a batch with
+  200,000 new strings, and `mirror.ts:517` (`items.splice(..., ...inserted)`) fails on a
+  `LIST_SPLICE` of 150,000 items. Both pass at 100,000, and the Rust mirror has no such limit. The
+  same pattern is in `dom.ts:273`, `521`, `525`, `560`, `598`, `645` and `794`. The error is a
+  `RangeError`, not a `StreamError`, and in `DomApplier` it marks the session broken. A valid
+  stream is therefore refused by one mirror and accepted by the other.
+- **Recommendation:** Replace the argument spreads with loops (or chunked calls) for strings,
+  splices and children. Add a test with a batch above the limit.
+- **Fix:** Every argument spread on an unbounded array is gone. `mirror.ts` pushes new strings in a loop and splices by `slice`/`concat`; `dom.ts` does the same for strings, template plans and `LIST_SPLICE`, and appends content, roots and template statics as one `DocumentFragment` (`replaceItems`, `fragmentOf`) instead of spreading into `replaceChildren` or `append`. Tests: `mirror.test.ts` applies 210,000 new strings in one `LIST_SPLICE` and then removes 209,998 items; `dom.test.ts` applies 210,000 strings and a 210,000-item splice to `DomApplier`. The DOM test puts the items in a field that is not content, because jsdom inserts children in quadratic time (20,000 children take 11 s), so a 200,000-child DOM test cannot run under jsdom. The content and root paths have no spread left to overflow.
+
+### 🟡 Fixed - RF35 A factory context from before a reset still dispatches, with the new epoch
+- **Severity:** Medium
+- **Confidence:** High (reproduced)
+- **Evidence:** `packages/change-stream/src/dom.ts:252-265`. `clear()` calls `dispose` on each view
+  but does not mark the nodes freed. `dispatchFrom` (`dom.ts:954-955`) guards only on
+  `node.freed` and `broken`, so a `context.dispatch` kept by a disposed view (a queued click, a
+  timer) reads the old node's type id against the new session's types and sends a dispatch with
+  the old token and the current epoch. The probe got `true` and a batch `epoch 1, sequence 0,
+  token 0` from a context created in epoch 0. The producer cannot see it as stale by epoch, and
+  tokens restart at `0` after a reset, so it can run the wrong handler. The call also consumes a
+  dispatch sequence number.
+- **Recommendation:** Set `freed = true` on every node in `clear()` (or stamp each node with its
+  epoch and compare in `dispatchFrom`). Also clear `pendingSelects` in `clear()` and when a batch
+  fails, since `dom.ts:294` is skipped on an error. Add a DOM test for a dispatch after reset.
+- **Fix:** `clear()` marks every node of the old session freed, including factory-rendered nodes without an id, which `DomApplier` now tracks in a `views` set so it can dispose them too. A kept `context.dispatch` therefore returns `false` and uses no sequence number. `clear()` and a failed batch also drop `pendingSelects` and `dirty`. New DOM test: a context from epoch 0 sends nothing after a reset, and the new view's context dispatches in epoch 1 with sequence 0. The `dom-applier` delta and the README say so.
+
+### 🟡 Fixed - RF36 The reference producer gives a returning handler its old token
+- **Severity:** Medium
+- **Confidence:** Medium (reproduced; the spec reading is mine)
+- **Evidence:** `crates/nx-change-stream/src/producer.rs:1039-1046`. `tokens` maps a handler source
+  to its token for the whole session and is never pruned. A value sequence `h1`, `h2`, `h1` holds
+  tokens `{0}`, `{1}`, then `{0}` again. The spec says a token "SHALL be unique within a session
+  and SHALL NOT be reused", and that a dispatch naming a token "the producer no longer holds" is
+  stale. A host that dispatches token `0` late, after it was dropped and came back, runs the
+  handler instead of being reported stale.
+- **Recommendation:** In `finish`, remove from `tokens` every source that is no longer held, so a
+  source that returns gets a fresh token. A handler that stays in the value keeps its token, as
+  the spec requires. Add a scenario test.
+- **Fix:** As decided: tokens are never reused, and "an equal handler keeps its token" holds only while the handler stays in the value. `finish` (`producer.rs`) now prunes `tokens` to the handlers still held, so a handler that leaves and returns gets a new token and a late dispatch for the old one stays stale. The spec's id requirement says this, with the scenario "A handler that returns gets a new token", and design decision 2 and 13.16 give the reason. Test: `a_handler_that_returns_gets_a_new_token` (`h1`, `h2`, `h1` gives token `2`; token `0` is stale).
+
+### 🟡 Fixed - RF37 Clarifications that change bytes or acceptance are only in design.md
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `design.md` decision 13 settles points the normative spec still leaves open, and
+  `spec.md` was not changed after `eacd9212`. A second implementer working from the spec would
+  write different bytes or accept different batches for: 1 (`$type` as an open-record string
+  entry), 2 (list ops on `empty` and absent fields, and an emptied list becoming `empty`), 3 (the
+  link-order walk), 6 (extended types re-sent first, in id order, which also fixes the string ids
+  of their new field names), 8 (an inline-record tnode at a list position as an items hole), 9 and
+  10 (which first batches and node ids a mirror refuses), 11 (handler fields have occurrence `?`),
+  12 (a union's value kind) and 13 (a constant case in an untyped field stays a string). The 15
+  decisions themselves are sound, and I found the Rust and JavaScript code consistent with each,
+  apart from the findings here.
+- **Recommendation:** Fold these ten into the `change-stream` delta as requirement text, each with
+  a scenario where it changes bytes (2, 6, 11, 12). Keep 4, 5, 7, 14 and 15 in the design.
+- **Fix:** Every byte- or acceptance-changing point of decision 13 is now requirement text in the deltas: 1 (`$type` open records), 2 (list ops on `empty` and absent fields, emptied lists, absent content diffed as `empty`), 3 (link order), 6 (extended types first, in id order, before new types), 8 (an inline record at a list position is an items hole), 9 (which first batches a host accepts), 10 (the extra semantic refusals), 11 (handler fields are `?`), 12 (a union field's value kind) and 13 (an untyped field keeps a case-spelled string). Scenarios cover 2, 6, 9, 11, 12 and 1. The new rules from RF36, RF39, RF41, RF43 and RF44 are in the deltas too. Decision 13 keeps the rationale and says which items are normative.
+
+### 🟡 Fixed - RF38 The element-shape rule differs from the `add-template-ir` implementation
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Evidence:** `crates/nx-change-stream/src/schema.rs:658-720` and
+  `/home/user/wt-template-ir/crates/nx-codegen/src/ir_templates.rs:511-547`. Both follow the
+  spec's order of node properties, then bags, then `content`. They differ inside a bag: #90 lists
+  a bag's own property names first and then its nested spreads, while `bag_names` here recurses
+  into a nested spread at its place in the property list. A bag `{ ...inner a="1" }` gives
+  `inner`'s names before `a` here and after it in #90. `bag_names` here also walks `ARRAY` nodes
+  (`schema.rs:707`), which #90 does not. Field indices of the affected elements, and so the
+  bytes, will change when the `TODO(add-template-ir)` switch happens. The `ir-templates` spec text
+  does not decide between the two.
+- **Recommendation:** Match #90 now: own names first, nested spreads after, and no `ARRAY` walk.
+  Add a test with a nested spread ahead of a plain property. Ask #90 to state the bag order in its
+  spec.
+- **Fix:** `bag_names` (`schema.rs`) now lists a bag's own property names first and its nested spreads after, and no longer walks `ARRAY` nodes, matching `ir_templates.rs` in #90. New test `a_bags_own_names_come_before_its_nested_spreads` (`<td if c { if c { b="x" } a="x" } />` gives `a`, then `b`). The producer goldens did not change: no corpus program spreads a nested bag. #90 matches its `ir-templates` spec as I read it: the rule's "then the property lists of the binding bags spread into it" read recursively gives a bag's own names before its nested bags'. The spec does not say whether a spread can hold a list of bags. #90 does not walk one, and neither do we now. If the language allows it, #90's spec and code should both cover it.
+
+### 🟡 Fixed - RF39 A batch that removes a non-addressable template node can never be valid
+- **Severity:** Medium
+- **Confidence:** Medium (reproduced; whether it is a spec gap or intended is a question)
+- **Evidence:** `crates/nx-change-stream/src/mirror.rs:1115-1128` and
+  `packages/change-stream/src/mirror.ts:672`. A template's root is addressable without holes, so a
+  producer can `SET` or `LIST_SPLICE` a root field that holds a child tnode with no id. The
+  removed node is detached, has no id to `FREE` or place again, and both mirrors refuse the batch:
+  "the batch ends with node 4294967296 live but not placed". `DomApplier` accepts the same batch
+  and keeps the node in its map for the rest of the session (`dom.ts` `tnodeRef`). Neither spec
+  nor design says what happens to such a node.
+- **Recommendation:** Decide and write it in the spec. The simplest rule is that a detached node
+  without an id is released when its batch ends, with everything it holds. Implement it in both
+  mirrors and in `DomApplier`, and add a hand-built golden.
+- **Fix:** As decided: a template node without an id is never detached. `detach` in both mirrors refuses an op that would detach a node whose key is above `2^32`, and `DomApplier` refuses the same ops (`SET`, `LIST_SPLICE`, `LIST_SET`) before it changes anything, marking the session broken. The rule, the producer's duty to change only hole-produced items, and the scenario "A template node without an id cannot be detached" are in the `change-stream` delta, with a line in the `dom-applier` delta. Golden: `refused/detach-template-node` (a `RowView` row, then a `LIST_SPLICE` removing the `tr`'s second `td`), which both mirrors refuse. A JavaScript test also runs it through `DomApplier`.
+
+### 🟡 Fixed - RF40 Shared goldens cover no refused batch, and the JavaScript mirror has few refusal tests
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `specs/change-stream/` holds only streams that apply. The Rust scenarios cover
+  refusals (`tests/scenarios.rs:486-895`), but `packages/change-stream/test/mirror.test.ts` has
+  five tests, of which three refuse anything. Nothing checks that both mirrors refuse the same
+  batches, which is how RF33, RF34 and the missing id-space check in RF44 went unseen. The spec's
+  "atomic refusal" and "out-of-order batch" scenarios are tested in Rust only in part on the
+  JavaScript side.
+- **Recommendation:** Add a `refused/` golden kind: batches with the applied prefix and the reason
+  class, which both mirrors must refuse while staying unchanged. Seed it with one case per
+  refusal the mirrors implement.
+- **Fix:** New golden kind `specs/change-stream/refused/`: 40 cases, each a prefix of applied batches, the refused batch from byte `refusedAt`, and its `kind`: 22 structural (string section errors, including RF33's offset and RF44's id-space check, header, op code, value tag, `absent`, empty lists, `empty` or list items, NaN, handler side, record field order, and static errors) and 18 semantic (sequence, first batch, epoch, reset epoch, the atomic-refusal scenario, a leaked node, a node placed twice, freeing a placed node, an id reused in its freeing batch, a node in an inline record, field range, a changed type, an undefined type or string, a string used after its free, strings that skip ahead, RF39's detach, and an `INSTANCE` hole count). `refused_goldens` (Rust) and "both mirrors refuse every refused golden" (JavaScript) check that the decoder refuses the structural ones, the semantic ones decode, the mirror refuses each, and it stays unchanged (value, epoch, next sequence). The spec lists the kind and a scenario, and the goldens README documents the form.
+
+### 🟡 Fixed - RF41 Lists inside lists and `null` items are refused by the producer, and the rule is not in the spec
+- **Severity:** Low
+- **Confidence:** High (reproduced)
+- **Evidence:** `crates/nx-change-stream/src/producer.rs:351-360` fails `diff_values` with "a list
+  holds an empty value or a list" for `[[1], 2]` and `[null, 2]`, which a host-supplied `object`
+  value can hold. The decoders refuse such items too (`wire.rs:1002`, `wire.ts` `Place.Item`), but
+  not inside a template static or a dispatch value (`wire.rs:938-941`), and `encode_dispatch` can
+  write them. The spec only says a list holds at least one item, and decision 13 does not list
+  this.
+- **Recommendation:** State in the spec that a list item is never `empty` or a list, apply it in
+  statics and dispatch values as well, and say what a producer does with such a host value.
+- **Fix:** The `change-stream` delta now says a list item is never `empty` or a list anywhere: ops, statics and dispatch values. A producer given such a host value fails without writing a batch, as `diff_values` already did, and that is now specified. Both decoders refuse such an item inside any list, statics and dispatch values included. `encode_dispatch` now returns `Result` and, like `encodeDispatch`, refuses such a value. Tests: `a_list_item_is_never_empty_or_a_list` (producer and Rust encoder), a JavaScript encoder test, and the refused goldens `list-item-empty`, `list-item-list` and `static-list-item-list`.
+
+### 🟡 Fixed - RF42 The JavaScript tagged read-back drops a field named `__proto__`
+- **Severity:** Low
+- **Confidence:** High (reproduced)
+- **Evidence:** `packages/change-stream/src/mirror.ts:867-886` assigns into a plain object, so a
+  record with a field `__proto__` reads back as `{"record":"R","fields":{}}`, where the Rust
+  mirror keeps the field. `dom.ts:906` and `943` build factory fields the same way.
+- **Recommendation:** Build these objects with `Object.create(null)` or `Object.defineProperty`,
+  and add an open-record golden with the name.
+- **Fix:** `mirror.ts` builds tagged records and open records with `setOwn` (`Object.defineProperty`, as `JSON.parse` does), and `dom.ts` builds factory fields the same way, so a `__proto__` field stays a field. New hand golden `open-record-proto-name` (an open-record node and an inline open record with the name), which both mirrors read back alike.
+
+### 🟡 Fixed - RF43 `receive_dispatch` does not check the action value and is not atomic
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** `crates/nx-change-stream/src/producer.rs:1163-1180`. The sequence number is taken
+  before the values are converted, so a batch whose second dispatch fails in `dispatch_value`
+  returns an error after consuming the number and dropping the first event. The value's type is
+  never compared with the handler's action type, although the spec calls it "an action value of
+  the field's action type". An open record's `$type` entry is not read back as a type name, unlike
+  `HostMirror::read_open`.
+- **Recommendation:** Convert every dispatch first, check each record's type against the held
+  handler's action, and only then advance the sequence and return the events.
+- **Fix:** `receive_dispatch` checks the epoch and sequence, then converts each held dispatch and checks that its value is a record of the held handler's action type (`held_actions`). Only then does it advance the dispatch sequence, so an error consumes no number and drops no event. `dispatch_value` reads an open record's `$type` string entry back as the type name, as `HostMirror::read_open` does. The spec states the rule with a scenario. Test: `a_dispatch_batch_is_taken_whole_or_not_at_all`.
+
+### 🟡 Fixed - RF44 Small parity and robustness gaps in the encoders and decoders
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:**
+  - `wire.rs:833` refuses string ids that run past the id space; `wire.ts` `readStrings` has no
+    such check.
+  - `producer.rs:935-952`: when a type is reached again through its own action types, `meet_type`
+    assigns an id and never pushes the entry. Today's schema cannot form that cycle, so the branch
+    is dead, but it would write a stream the mirror refuses. `producer.rs:975` indexes
+    `type_ids` and would panic for an extended type with an unsent action type.
+  - `templates.rs` `inline_value` indexes `ty.fields[...]` without a range check.
+  - `dom.ts:395`: a field set to a value the setter table ignores (a list, a record) keeps the
+    attribute of its previous value.
+- **Recommendation:** Add the id-space check in JavaScript. Replace the cycle branch with an
+  explicit error, and return errors where the code indexes. Decide whether an ignored value should
+  remove the attribute, and say so in the `dom-applier` spec.
+- **Fix:** All four points are fixed. `readStrings` refuses string ids past the id space, and the golden `string-ids-past-id-space` checks it. `meet_type`'s cycle branch is now an explicit error, and `type_entry` returns an error instead of indexing `type_ids` for an unsent union or action type; the encoding path (`finish`, `wire_op`, `wire_value`) returns `Result`. `inline_value` (`templates.rs`) range-checks field indices. Decided: a value the setter table does not map (a list, record, node, handler or function) removes the attribute; `dom.ts` does so, the `dom-applier` delta has the rule and a scenario, and a DOM test covers it.
+
+### 🟡 Fixed - RF45 Docs and API: the first batch, and the link order of unreached modules
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `packages/change-stream/README.md:31` says "The first batch of a session is a
+  reset batch", but the reference producer's first batch has no reset flag (every golden starts
+  with flags `0`, epoch `0`, sequence `0`), and both mirrors and the applier accept it. Decision
+  13.3 says images the entry does not reach are appended in the order given, but `link_order`
+  (`schema.rs:178`) returns only reached modules and the append is done by the test harness
+  (`tests/goldens.rs:136-141`). The rest of `docs/nx-change-stream.md` checks out: I decoded
+  `diffs/rows-select.nxcs` and the worked example's cells, string ids, node ids and type list
+  match.
+- **Recommendation:** Correct the README sentence. Move the append into `link_order` or a
+  `Schema::from_program` helper so every caller gets the same order.
+- **Fix:** The README sentence now says a session starts with a plain batch in epoch `0` at sequence `0`, or with a reset batch in any epoch. The spec header requirement says the same, with scenarios, and the docs page has the rule. `link_order` itself appends the images the entry does not reach, in the order given, and `tests/goldens.rs` no longer does. Design 13.3 and the crate README say so.
+
+### Questions (implementation review)
+- RF36: is a handler that leaves the value and returns "the same handler" for token purposes? If
+  yes, the spec's "SHALL NOT be reused" needs that exception written down.
+- RF39: should ops on a field that holds id-less template nodes be illegal instead?
+- **Answers (2026-12-02):** RF36: no. A handler that leaves and returns gets a new token, and an
+  equal handler keeps its token only while it stays in the value. RF39: yes. An op that would detach
+  a template node without an id is illegal, and every host refuses it.
+
+### Summary (implementation review)
+- 13 new findings, RF33 to RF45: 1 high, 7 medium, 5 low. All are open.
+- **Fix pass (2026-12-02):** all 13 are 🟡 Fixed and none is left open. See each finding's Fix
+  note.
+- The core is in good shape. Id assignment, first-use order, value encodings and op order follow
+  the spec, the builds are deterministic, both mirrors read every golden back to the same values,
+  and the docs' worked example matches the committed bytes. `diff_values` held up under reading:
+  ids are kept across same-type nodes, detached subtrees are freed once, and frees are ascending.
+- The weak side is refusal and scale: one decoder panic (RF33), a JavaScript size limit (RF34),
+  and no shared goldens for refused batches (RF40). RF35 and RF36 are dispatch and epoch defects.
+  RF37 and RF38 are about keeping the normative spec and #90 in step with the code.
+- Not reviewed in depth: the rows benchmark scripts and their numbers, and browser behaviour
+  beyond jsdom.

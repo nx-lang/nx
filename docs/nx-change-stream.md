@@ -32,6 +32,10 @@ starts with a seven-cell header:
 | 5 | sequence number, counted separately per direction, from `0` |
 | 6 | the batch's cell count, header included |
 
+A session's first batch has sequence `0`: either a plain batch in epoch `0`, which is what the
+reference producer writes, or a reset batch in any epoch. After that, each reset raises the epoch by
+one.
+
 `0xFFFFFFFF` (`none`) marks an absent optional cell and is never an id or a count. Lists are a count
 followed by their elements, and 64-bit payloads are two cells with the low word first.
 
@@ -66,7 +70,7 @@ A value is a tag cell followed by its payload:
 | 5 | string | string id |
 | 6 | case | type id, case index |
 | 7 | node | node id |
-| 8 | list | count, then values (at least one) |
+| 8 | list | count, then values (at least one, none of them `empty` or a list) |
 | 9 | record | type id, count, then (field, value) pairs in field order |
 | 10 | open record | count, then (string id, value) pairs in UTF-8 name order |
 | 11 | handler | token, side, action type id |
@@ -91,6 +95,11 @@ Ownership is single. Each node is placed in exactly one field, list item or the 
 `LIST_SPLICE`, `LIST_SET` and a new `ROOT` detach the nodes they replace. `FREE` releases a detached
 node and every node it holds. When a batch ends, every live node must be placed and reachable from
 the root.
+
+The list ops work on a field that holds a list, `empty` or nothing, and a list left with no items
+becomes `empty`. A template node without an id can never be detached, because nothing could free it
+or place it again: ops change only the items that holes produced, and a host refuses an op that would
+detach such a node.
 
 ## A worked example: the rows page
 
@@ -176,7 +185,9 @@ process or across a socket.
 - **Strings, types and templates.** These are numbered from `0` in order of first use as the
   encoder writes the ops: depth-first and left to right, with a type after the types it names and
   its strings in entry order. They are never reused within a session.
-- **Handler tokens.** Each is unique within a session.
+- **Handler tokens.** Each is unique within a session and never reused. A handler keeps its token
+  while it stays in the value; if it leaves and comes back, it gets a new token, so a late dispatch
+  for the old one is stale.
 
 Together these rules make streams deterministic: the same program and the same inputs write the
 same bytes. That is what lets the goldens be compared byte for byte, and lets a reset replay a
@@ -201,7 +212,9 @@ through external components. The host registers a factory for each external-comp
 factory renders the element and reports events by sending a dispatch batch,
 `DISPATCH token value`, where the token is the handler field's and the value is a record of the
 field's action type. Dispatch batches carry their own strings, local to the batch. A token that is
-no longer live is ignored and reported. The package README shows a factory.
+no longer live is ignored and reported. The producer takes a dispatch batch whole: if any held
+token's value is not a record of its action type, it refuses the batch and its sequence number is not
+used up. The package README shows a factory.
 
 ## Tagged JSON and the goldens
 
@@ -211,6 +224,10 @@ Expected values are written in a tagged JSON form, so both mirrors compare exact
   and `-0.0` exact;
 - records name their type, and elements their tag and namespace;
 - handlers are numbered by order of first appearance.
+
+The `refused/` goldens hold batches that every host must refuse, each after a prefix it applies,
+with the refusal's kind: structural (the decoder refuses it) or semantic (it decodes, and the mirror
+refuses it). Both mirrors run them and must stay unchanged.
 
 `NX_UPDATE_CORPUS=1 cargo test -p nx-change-stream --test goldens` regenerates the goldens. Run it
 on its own: the test that checks the committed goldens reads the same files.

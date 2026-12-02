@@ -62,10 +62,12 @@ match the IR's own encoding.
 | Node | the lowest free id; a run for `INSTANCE` takes the lowest-starting run of free ids | from the batch after its `FREE` |
 | Type, template | from `0`, in order of first use | never within a session |
 | String | from `0`, in order of first use | never; frees release memory only |
-| Handler token | from `0`, in order of first appearance | never; an equal handler keeps its token |
+| Handler token | from `0`, in order of first appearance | never; a handler keeps its token while it stays in the value |
 
 Append-only string and token ids remove the reuse ambiguities and make a stale dispatch detectable:
-a token that is gone is never another handler's. A session that nears `2^32` strings or tokens
+a token that is gone is never another handler's, and never the same handler's again either. A
+handler that leaves the value and comes back gets a new token, so a dispatch that was in flight for
+its old token is still reported stale. A session that nears `2^32` strings or tokens
 resets.
 
 ### 3. Schema
@@ -195,7 +197,9 @@ their namespace. External components render through host factories.
 ### 13. Clarifications found while implementing
 
 The spec left these points open or could not be followed literally. Each is settled the simplest way
-that keeps streams deterministic, and both mirrors and the goldens follow it.
+that keeps streams deterministic, and both mirrors and the goldens follow it. Every point that
+changes bytes or what a host accepts (1, 2, 3, 6, 8 to 13, and 16 to 20) is now normative text in
+the `change-stream` and `dom-applier` deltas; this list keeps the reasons.
 
 1. **`$type` on open records.** A host value whose `$type` names no schema type and no element tag
    (prelude `Range`, host-only types, `nx.int`) becomes an open record that keeps `$type` as a
@@ -205,7 +209,8 @@ that keeps streams deterministic, and both mirrors and the goldens follow it.
    list value holds at least one item. The producer diffs an element's absent content as `empty`, so
    clearing a table is one splice, as the spec's scenario requires.
 3. **Link order.** This is a depth-first pre-order walk from the entry module over the module
-   tables. Images the entry does not reach are appended in the order given.
+   tables. Images the entry does not reach are appended in the order given. `link_order` does both,
+   so every caller of `Schema::from_modules` gets the same order.
 4. **Node or inline is decided on the value.** A record that holds a node at any depth is a node,
    even when its declared type also admits inline values.
 5. **The tagged JSON form** is defined in `specs/change-stream/README.md`.
@@ -215,8 +220,9 @@ that keeps streams deterministic, and both mirrors and the goldens follow it.
    frees, and a hand-built golden covers them.
 8. **Items holes.** An inline-record tnode with holes at a list position becomes an items hole,
    because a value hole has no position.
-9. **The first batch.** A fresh mirror accepts a reset batch with any epoch. Later resets must
-   raise the epoch by one.
+9. **The first batch.** A fresh host accepts a plain batch in epoch `0` with sequence `0`, which is
+   what the reference producer writes, or a reset batch in any epoch, which is how a host joins a
+   session already under way. Later resets must raise the epoch by one.
 10. **Extra refusals.** The mirrors refuse a node id freed earlier in the same batch, and a node
     inside an inline record.
 11. **Handler fields** have occurrence `?`.
@@ -230,6 +236,28 @@ that keeps streams deterministic, and both mirrors and the goldens follow it.
 15. **The JavaScript package also exports `encodeBatch`.** Its tests and the rows benchmark build
     streams with it. A decoded batch encodes back to its bytes, and the tests check this for every
     golden.
+16. **A returning handler gets a new token.** The producer forgets a handler's token when the
+    handler leaves the value. Keeping it would make the old token live again, and a late dispatch
+    for it would run instead of being stale.
+17. **Template nodes without an id are never detached.** Nothing could free one or place it again,
+    and releasing it at the end of the batch would need a rule every host implements alike. The
+    producer only changes the items holes produced, so the simplest rule is that an op detaching
+    such a node is refused, by both mirrors and by `DomApplier`. A refused golden covers it.
+18. **A list item is never `empty` or a list**, in statics and dispatch values as in ops. A list
+    holds at least one item, so a nested empty list or a nested list has no single encoding; the
+    producer fails on such a host value rather than guessing a flattening.
+19. **A dispatch batch is taken whole.** The producer converts and type-checks every held
+    dispatch before it advances the dispatch sequence, so a bad value consumes no sequence number
+    and drops no event.
+20. **Unmapped values remove an attribute.** A list, record or node in an attribute field removes
+    the attribute instead of leaving the previous value showing.
+21. **Element shapes match `add-template-ir`.** Inside a binding bag, the bag's own property names
+    come first and its nested spreads' names after, and a spread is not walked through a list. This
+    is how #90's shape builder reads the `ir-templates` rule, so field indices will not move when
+    the shapes are read from the IR.
+22. **Refused goldens.** `specs/change-stream/refused/` holds batches every host must refuse, with
+    the refusal's kind: structural (`decodeBatch` refuses) or semantic (it decodes and the mirror
+    refuses). Both mirrors run them and must stay unchanged.
 
 ## Risks / Trade-offs
 

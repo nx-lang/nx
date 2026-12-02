@@ -15,7 +15,9 @@ cells, and its length SHALL be a multiple of four bytes. Its header SHALL be sev
 Sequence numbers SHALL be counted separately per direction. They SHALL start at `0`, and each batch
 SHALL increase the number by one. A batch with the reset flag SHALL have sequence `0`, and the host
 SHALL drop every table and node of the session before applying it. A reset SHALL increase the epoch
-by one. A dispatch batch SHALL carry the epoch of the producer batches its tokens came from.
+by one. A host that has applied no batch SHALL accept as its first batch either a batch without the
+reset flag in epoch `0` with sequence `0`, or a reset batch in any epoch; every later reset SHALL
+raise the host's epoch by exactly one, and the host SHALL refuse any other first batch or reset. A dispatch batch SHALL carry the epoch of the producer batches its tokens came from.
 `0xFFFFFFFF`, written `none`,
 SHALL be reserved for an absent optional cell and SHALL never be an id or a count. A list SHALL be
 written as a count followed by its elements, everywhere in the format. In this spec, `[x...]` is such
@@ -27,6 +29,14 @@ cells, low word first.
   sequence `0`
 - **THEN** it SHALL drop all types, templates, strings and nodes, and apply the batch to an empty
   session
+
+#### Scenario: A session starts without a reset
+- **WHEN** a fresh host receives a batch with flags `0`, epoch `0` and sequence `0`
+- **THEN** it SHALL apply the batch as the session's first
+
+#### Scenario: A first batch with a later sequence is refused
+- **WHEN** a fresh host receives a batch without the reset flag and with sequence `1`
+- **THEN** it SHALL refuse the batch
 
 #### Scenario: An out-of-order batch is refused
 - **WHEN** a host that has applied batches `0` and `1` receives batch `3` without the reset flag
@@ -63,7 +73,9 @@ left to right, including the values of `INSTANCE` holes. A type SHALL get its id
 entry names (a union case's union, a handler field's action type). A type's or template's strings
 SHALL be met when its entry is first needed, in entry order: module, name, field names, then case
 names for a type, and static strings in entry order for a template. A handler token SHALL be unique
-within a session and SHALL NOT be reused.
+within a session and SHALL NOT be reused. A handler SHALL keep its token only while it stays in the
+value: a handler that leaves the value and later returns SHALL get a new token, so a dispatch that
+names its old token is stale.
 
 #### Scenario: A batch applies the same over a socket
 - **WHEN** a batch is copied byte for byte to another process and applied to a host that has
@@ -98,7 +110,11 @@ id:
   `7` record, `8` handler or `9` function;
 - the occurrence is `0` one, `1` `?`, `2` `+` or `3` `*`;
 - flags bit 0 marks the content field;
-- a handler field names its action's type id.
+- a handler field names its action's type id, and its occurrence SHALL be `?`.
+
+A field declared with a union type SHALL have value kind case when every case of the union is a
+constant case, record when none is, and any when the cases are mixed. A field with no declared type
+(`object`, say) SHALL have value kind any.
 
 Record, union-case and component fields SHALL be in flattened declaration order. An external or
 authored component's fields SHALL be its props in order, then its emits as handler fields. When the
@@ -109,14 +125,34 @@ SHALL have kind any and occurrence one, except `content`, which has occurrence `
 update-record type, a field set to `empty` SHALL read back as present and empty, not as absent.
 An element type SHALL be one per `(namespace, tag)`. Its fields SHALL be the property names the program uses on the
 tag: modules in link order, each module's element shape in its order (`ir-templates`), with
-`content` as the content field. A type SHALL be sent before or in the batch of its first use. A type
-MAY be sent again with the same id and with fields appended to its list, which extends it. Any other
-change to a sent type SHALL be refused.
+`content` as the content field. Link order SHALL be a depth-first pre-order walk from the entry
+module: a module, then each module its module table names, in table order, each module once. Modules
+of the program that the walk does not reach SHALL follow, in the order the program lists them. A
+type SHALL be sent before or in the batch of its first use. A type MAY be sent again with the same id
+and with fields appended to its list, which extends it. Any other change to a sent type SHALL be
+refused. A batch SHALL send its extended types first in its types section, in ascending id order,
+before the types it sends for the first time; an extended type's new field names are strings met in
+that order.
 
 #### Scenario: One element type for a tag used in two modules
 - **WHEN** module `a`, linked first, writes `<td class="x" />`, and module `b` writes
   `<td colspan={2} class="y" />`
 - **THEN** the session SHALL have one HTML `td` type whose fields are `class`, then `colspan`
+
+#### Scenario: An extended type is sent before new types
+- **WHEN** a batch adds `colspan` to the sent `td` type (id `0`) and also uses `tr` for the first time
+- **THEN** its types section SHALL hold `td`'s entry with id `0` and both fields, then `tr`'s entry
+  with id `1`
+- **AND** the string `colspan` SHALL get its id before `tr`'s strings
+
+#### Scenario: A handler field is optional
+- **WHEN** `external component <Button emits { Tapped } />` is sent
+- **THEN** its `onTapped` field SHALL have value kind handler, occurrence `?` and `Tapped`'s type id
+
+#### Scenario: A union field's value kind follows its cases
+- **WHEN** a record has fields typed `type ThemeMode = light | dark` and
+  `type LoadState = | idle | failed { message: string }`
+- **THEN** the `ThemeMode` field SHALL have value kind case and the `LoadState` field value kind any
 
 #### Scenario: A constant case's name comes from the schema
 - **WHEN** a field typed `ThemeMode` holds `dark`, case index `1`
@@ -145,7 +181,10 @@ A value SHALL be a tag cell and its payload:
 | 11 | handler | token, side, action type id |
 | 12 | function | module string id, name string id |
 
-The empty sequence SHALL always be tag `1`, and a list value SHALL hold at least one item. A field
+The empty sequence SHALL always be tag `1`, and a list value SHALL hold at least one item. A list
+item SHALL NOT be `empty` or a list, anywhere a list appears: in ops, template statics and dispatch
+values. A decoder SHALL refuse such an item, and a producer given a value with a list that holds an
+empty value or a list SHALL fail without writing a batch. A field
 that is absent SHALL be left out of `CREATE` and of record values. `absent` SHALL appear only as the
 value of `SET`, `SET_NAMED` or a value hole. Open-record names SHALL be ordered by their
 UTF-8 bytes. `int32` and `float32` values SHALL be sent widened, a `float32` already rounded. `-0.0` SHALL be
@@ -154,9 +193,23 @@ holds such a value at any depth, SHALL be a node. Every other record SHALL be in
 record SHALL NOT contain a node. A handler's side SHALL be `0` for the producer that sent it and `1`
 for a remote peer, and no producer in this change SHALL write `1`.
 
+A host-supplied value whose type name names no schema type and no element tag (a prelude `Range`, a
+host-only type) SHALL be an open record that holds the name as a string entry named `$type`, and a
+mirror SHALL read that entry back as the value's type name. A value in a field with no declared type
+carries no type hint, so a string there SHALL be a string even when it spells a constant case.
+
 #### Scenario: A data record is inline
 - **WHEN** a field holds a `RowData` record with an `id` and a `label`
 - **THEN** the value SHALL be an inline record
+
+#### Scenario: A host type the schema does not know keeps its name
+- **WHEN** a host-supplied value is `{ "$type": "Range", "start": 1 }` and the schema has no `Range`
+- **THEN** the value SHALL be an open record with the entries `$type` = `"Range"` and `start` = `1`
+- **AND** the mirror SHALL read it back as a `Range` record
+
+#### Scenario: A list in a list is refused
+- **WHEN** a host-supplied value is `[[1], 2]` or `[null, 2]`
+- **THEN** the reference producer SHALL fail and write no batch
 
 #### Scenario: An untyped record is an open record
 - **WHEN** a host-supplied value has fields but no type
@@ -183,7 +236,17 @@ a node. `CREATE`'s pairs SHALL be in ascending field order. `LIST_MOVE` SHALL re
 the root SHALL be its one placement. `SET`, `LIST_SPLICE`, `LIST_SET` and a new `ROOT` SHALL detach
 the nodes they replace. `FREE` SHALL be legal only on a detached node and SHALL release it and every
 node in its fields, at any depth. When a batch ends, every live node SHALL be placed or be the root.
-A detached node MAY be placed again in the same batch.
+A detached node MAY be placed again in the same batch. A node id freed in a batch SHALL NOT be
+created again in the same batch.
+
+`LIST_SPLICE`, `LIST_SET` and `LIST_MOVE` SHALL apply to a field that holds a list, `empty` or
+nothing, where `empty` and nothing are a list of no items. A list op that leaves a field with no items
+SHALL leave it `empty`. A producer SHALL diff an element's absent `content` as `empty`.
+
+A template node without an id (a tnode that is not addressable) SHALL never be detached: no op can
+free it or place it again. A producer SHALL only splice, set or move the items that holes produced,
+and a template's static items and child tnodes SHALL stay in place for the instance's lifetime. A
+host SHALL refuse an op that would detach such a node.
 
 #### Scenario: Selecting a row is two ops in a fixed order
 - **WHEN** the rows page moves the selection from row `m` to row `n`, and `class` is the `tr`'s
@@ -194,6 +257,16 @@ A detached node MAY be placed again in the same batch.
 #### Scenario: Clearing a table is one splice and frees
 - **WHEN** the rows page clears 1,000 rows
 - **THEN** the batch SHALL remove them with one `LIST_SPLICE` and free each row's root
+
+#### Scenario: Clearing a list leaves empty
+- **WHEN** a batch's `LIST_SPLICE` removes every item of a `tbody`'s `content`
+- **THEN** the field SHALL hold `empty`, and a later `LIST_SPLICE` at position `0` SHALL insert into
+  it
+
+#### Scenario: A template node without an id cannot be detached
+- **WHEN** a `RowView` row is instantiated and a batch's `LIST_SPLICE` removes the `tr`'s second
+  `td`, a tnode without an id
+- **THEN** a host SHALL refuse the batch
 
 #### Scenario: A batch that leaks a node is refused
 - **WHEN** a batch's `SET` replaces a node-valued field and the batch neither frees nor places the
@@ -242,7 +315,8 @@ A producer that instantiates IR templates (`ir-templates`) SHALL derive stream t
   SHALL be sent inline;
 - an inline-record tnode inside an element or component template SHALL NOT be a stream tnode. A
   record with no holes at any depth SHALL become a static value of its parent's field, and any other
-  SHALL become one value hole in its parent's field, whose value is the whole record;
+  SHALL become one hole in its parent's field, whose value is the whole record: a value hole in a
+  single-valued field, and an items hole at the record's position in a list field;
 - template ids SHALL be assigned in order of first instantiation.
 
 Such a producer SHALL place an authored component's rendered output where its descriptor is, and
@@ -274,7 +348,21 @@ current epoch. Dispatch sequence numbers SHALL restart at `0` after the host app
 dispatch whose epoch is older than the producer's SHALL be ignored and reported as stale. The producer SHALL send a handler's action type in or before the batch that
 sends the handler. The producer SHALL keep a handler's token while the handler stays equal, so a
 re-render that makes an equal handler writes no op. A dispatch naming a token the producer no longer
-holds SHALL be ignored and reported to the producer's host API as stale.
+holds SHALL be ignored and reported to the producer's host API as stale. A held token's value SHALL be
+a record of the handler's action type. The producer SHALL take a dispatch batch whole or not at all:
+when any held dispatch's value is not such a record or cannot be read, it SHALL refuse the batch,
+report no event and leave its dispatch sequence where it was.
+
+#### Scenario: A handler that returns gets a new token
+- **WHEN** a value's handler goes from `h1` (token `0`) to `h2` (token `1`) and back to `h1`
+- **THEN** the producer SHALL send `h1` with token `2`
+- **AND** a dispatch naming token `0` SHALL be reported as stale
+
+#### Scenario: A dispatch with a wrong action value is refused whole
+- **WHEN** a dispatch batch's first dispatch is valid and its second names a held token with a value
+  of another type
+- **THEN** the producer SHALL refuse the batch, report neither dispatch, and expect the same dispatch
+  sequence number next
 
 #### Scenario: A stale token does nothing
 - **WHEN** a host dispatches token `12` after the producer replaced that handler with token `13`
@@ -284,7 +372,9 @@ holds SHALL be ignored and reported to the producer's host API as stale.
 Every host SHALL validate a batch structurally before applying it: the header, the section layout,
 op codes, operand shapes and id bounds. A host that validates semantics, as the mirror always does,
 SHALL also check node, type, field and template liveness, ownership and the end-of-batch rule
-before applying any op, so a refused batch leaves it unchanged. A host that finds a semantic error
+before applying any op, so a refused batch leaves it unchanged. Its semantic checks SHALL include a
+node id created in the batch that freed it, a node inside an inline record, and an op that detaches a
+template node without an id. A host that finds a semantic error
 while applying SHALL treat the session as broken and request a reset.
 
 #### Scenario: A malformed batch leaves the mirror unchanged
@@ -312,13 +402,15 @@ sequence. A list field SHALL read back by its occurrence: one item binds as itse
 or `?`, and as a list on `+` or `*`. An element's `content` SHALL read back as evaluation binds it:
 one item as itself, several as a list, and none as an absent field. Handler tokens SHALL be compared by order of first appearance.
 
-`specs/change-stream/` SHALL hold three kinds of golden:
+`specs/change-stream/` SHALL hold four kinds of golden:
 
 - producer goldens: a build stream for every corpus function entrypoint result, and positional
   diffs of value pairs;
 - hand-built streams covering `INSTANCE`, `LIST_MOVE`, open records, string frees, type extension
   and reset;
-- dispatch batches.
+- dispatch batches;
+- refused batches: a prefix of batches that apply, then one batch that every host refuses, with its
+  kind: structural, which the decoder refuses, or semantic, which decodes and the mirror refuses.
 
 Each golden SHALL store the batch bytes and the expected values in a tagged JSON form, with ints as
 decimal strings and floats as 16-hex-digit bits. The Rust and JavaScript mirrors SHALL both read
@@ -331,3 +423,8 @@ every golden back to its expected values.
 #### Scenario: Both mirrors agree on the goldens
 - **WHEN** the Rust and JavaScript mirrors apply the same golden stream
 - **THEN** both SHALL read back the recorded values, with ints and floats kept distinct
+
+#### Scenario: Both mirrors refuse the same batches
+- **WHEN** the Rust and JavaScript mirrors apply a refused golden
+- **THEN** both SHALL apply its prefix, refuse its last batch with the recorded kind, and stay
+  unchanged

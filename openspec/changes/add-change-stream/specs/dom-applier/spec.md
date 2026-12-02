@@ -27,16 +27,32 @@ field:
 - a case sets the attribute to the case name;
 - a string sets the attribute, the empty string included;
 - `absent` or `empty` removes the attribute;
+- any other value (a list, a record, a node, a handler or a function) removes the attribute, so the
+  attribute never shows a value the field no longer holds;
 - `value`, `checked` and `selected` are properties on `input`, `select`, `textarea` and `option`,
   and attributes elsewhere. A `select`'s `value` SHALL be set after its children in the same batch;
 - a field of any other value kind is ignored.
 
 Field names SHALL be used as attribute names verbatim. Applying an op SHALL NOT compare field names.
 
+The applier SHALL refuse an op that would detach a template node without an id, as every host does
+(`change-stream`). Like any semantic error it finds while applying, the refusal SHALL mark the
+session broken until a reset, and SHALL drop the batch's pending `select` values and factory
+updates. The applier SHALL take batches of any size: no string, item or child count SHALL be limited
+by how many arguments a JavaScript call takes.
+
 #### Scenario: A row selection sets one attribute
 - **WHEN** a batch holds `SET n 0 "danger"`, where field `0` of `tr` is `class`
 - **THEN** the applier SHALL set the `class` attribute of node `n`'s element to `danger`
 - **AND** SHALL touch no other element
+
+#### Scenario: A list value removes an attribute
+- **WHEN** a `span`'s `title` field, set to `"old"`, is set to a list of two ints
+- **THEN** the applier SHALL remove the `title` attribute
+
+#### Scenario: A large batch applies
+- **WHEN** a batch holds 210,000 new strings and a `LIST_SPLICE` of 210,000 items
+- **THEN** the applier SHALL apply it without error
 
 #### Scenario: False removes a boolean attribute
 - **WHEN** a batch sets a `button`'s `disabled` field to `false`
@@ -58,13 +74,20 @@ through a factory the host registers for that type, which receives the node's fi
 function. The factory's DOM events reach NX only through that function, as `DISPATCH` with the
 token of the handler field and an action value of the field's action type. A type with no factory
 SHALL render as a comment placeholder naming the type. Setting a handler field again SHALL give the
-factory the new token, and `absent` SHALL remove it.
+factory the new token, and `absent` SHALL remove it. Once its node is freed, or the session resets,
+a factory's dispatch function SHALL send nothing and report that it did not, so an event from an old
+view never reaches the new session with a token or type id that now means something else.
 
 #### Scenario: An external button dispatches its handler
 - **WHEN** `action Tapped = { }`, `external component <Button label:string emits { Tapped } />`, a
   page renders `<Button label="Add" onTapped=<State.Update count={count + 1} /> />`, and the host's
   `Button` factory reports a click
 - **THEN** the applier SHALL send a dispatch with the `onTapped` field's token and a `Tapped` value
+
+#### Scenario: A context from before a reset sends nothing
+- **WHEN** a factory keeps its dispatch function, the session resets, and the old view's button is
+  clicked
+- **THEN** the dispatch function SHALL return `false` and the applier SHALL send no dispatch batch
 
 #### Scenario: An external component without a factory is a placeholder
 - **WHEN** a batch creates a node of an external component type with no registered factory
