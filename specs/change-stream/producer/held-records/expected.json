@@ -1,0 +1,15 @@
+{
+  "main.nx::picked": {
+    "source": "held-records/main.nx::picked",
+    "values": [
+      {
+        "fields": {
+          "name": {
+            "string": "picked"
+          }
+        },
+        "record": "Item"
+      }
+    ]
+  }
+}

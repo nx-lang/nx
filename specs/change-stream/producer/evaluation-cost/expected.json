@@ -1,0 +1,295 @@
+{
+  "main.nx::bound": {
+    "source": "evaluation-cost/main.nx::bound",
+    "values": [
+      {
+        "int": "3"
+      }
+    ]
+  },
+  "main.nx::checked": {
+    "source": "evaluation-cost/main.nx::checked",
+    "values": [
+      {
+        "int": "3"
+      }
+    ]
+  },
+  "main.nx::compared": {
+    "source": "evaluation-cost/main.nx::compared",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::comparedHandlers": {
+    "source": "evaluation-cost/main.nx::comparedHandlers",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::comparedLists": {
+    "source": "evaluation-cost/main.nx::comparedLists",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::comparedText": {
+    "source": "evaluation-cost/main.nx::comparedText",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::concat": {
+    "source": "evaluation-cost/main.nx::concat",
+    "values": [
+      {
+        "string": "éééééééééééééééééééééééééééééééééééééééé𝄞éééééééééééééééééééééééééééééééééééééééé𝄞"
+      }
+    ]
+  },
+  "main.nx::content": {
+    "source": "evaluation-cost/main.nx::content",
+    "values": [
+      {
+        "element": "list",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "item",
+                "fields": {},
+                "ns": 0
+              },
+              {
+                "element": "item",
+                "fields": {},
+                "ns": 0
+              },
+              {
+                "element": "item",
+                "fields": {
+                  "index": {
+                    "int": "0"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "item",
+                "fields": {
+                  "index": {
+                    "int": "1"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "item",
+                "fields": {
+                  "index": {
+                    "int": "2"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::defaults": {
+    "source": "evaluation-cost/main.nx::defaults",
+    "values": [
+      {
+        "string": "Hello, world"
+      }
+    ]
+  },
+  "main.nx::directCall": {
+    "source": "evaluation-cost/main.nx::directCall",
+    "values": [
+      {
+        "int": "1"
+      }
+    ]
+  },
+  "main.nx::forItems": {
+    "source": "evaluation-cost/main.nx::forItems",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "2"
+          },
+          {
+            "int": "3"
+          },
+          {
+            "int": "4"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::forRange": {
+    "source": "evaluation-cost/main.nx::forRange",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          },
+          {
+            "int": "4"
+          },
+          {
+            "int": "9"
+          },
+          {
+            "int": "16"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::misaligned": {
+    "source": "evaluation-cost/main.nx::misaligned",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::notedHandlers": {
+    "source": "evaluation-cost/main.nx::notedHandlers",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::orderedHandlers": {
+    "source": "evaluation-cost/main.nx::orderedHandlers",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::patched": {
+    "source": "evaluation-cost/main.nx::patched",
+    "values": [
+      {
+        "fields": {
+          "b": {
+            "int": "5"
+          }
+        },
+        "record": "Opt.Update"
+      }
+    ]
+  },
+  "main.nx::patterns": {
+    "source": "evaluation-cost/main.nx::patterns",
+    "values": [
+      {
+        "int": "4"
+      }
+    ]
+  },
+  "main.nx::spliced": {
+    "source": "evaluation-cost/main.nx::spliced",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "1"
+          },
+          {
+            "int": "2"
+          },
+          {
+            "int": "3"
+          },
+          {
+            "int": "1"
+          },
+          {
+            "int": "2"
+          },
+          {
+            "int": "3"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::updated": {
+    "source": "evaluation-cost/main.nx::updated",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::valueCall": {
+    "source": "evaluation-cost/main.nx::valueCall",
+    "values": [
+      {
+        "int": "6"
+      }
+    ]
+  },
+  "main.nx::valueReference": {
+    "source": "evaluation-cost/main.nx::valueReference",
+    "values": [
+      {
+        "int": "84"
+      }
+    ]
+  },
+  "main.nx::written": {
+    "source": "evaluation-cost/main.nx::written",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "x": {
+                "int": "1"
+              },
+              "y": {
+                "int": "2"
+              }
+            },
+            "record": "Point"
+          },
+          {
+            "fields": {
+              "x": {
+                "int": "1"
+              },
+              "y": {
+                "int": "2"
+              }
+            },
+            "record": "Point"
+          }
+        ]
+      }
+    ]
+  }
+}

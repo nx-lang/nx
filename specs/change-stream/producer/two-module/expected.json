@@ -1,0 +1,84 @@
+{
+  "app/main.nx::card": {
+    "source": "two-module/app/main.nx::card",
+    "values": [
+      {
+        "fields": {
+          "Theme": {
+            "case": "dark",
+            "union": "Theme"
+          },
+          "Title": {
+            "string": "hi"
+          }
+        },
+        "record": "Card"
+      }
+    ]
+  },
+  "app/main.nx::local": {
+    "source": "two-module/app/main.nx::local",
+    "values": [
+      {
+        "fields": {
+          "id": {
+            "int": "7"
+          },
+          "label": {
+            "string": "x"
+          }
+        },
+        "record": "Local"
+      }
+    ]
+  },
+  "app/main.nx::root": {
+    "source": "two-module/app/main.nx::root",
+    "values": [
+      {
+        "fields": {
+          "Theme": {
+            "case": "light",
+            "union": "Theme"
+          },
+          "Title": {
+            "string": "Ada"
+          }
+        },
+        "record": "Card"
+      }
+    ]
+  },
+  "app/main.nx::total": {
+    "source": "two-module/app/main.nx::total",
+    "values": [
+      {
+        "int": "43"
+      }
+    ]
+  },
+  "app/main.nx::user": {
+    "source": "two-module/app/main.nx::user",
+    "values": [
+      {
+        "fields": {
+          "id": {
+            "int": "1"
+          },
+          "name": {
+            "string": "Ada"
+          }
+        },
+        "record": "User"
+      }
+    ]
+  },
+  "shared/model.nx::answer": {
+    "source": "two-module/shared/model.nx::answer",
+    "values": [
+      {
+        "int": "42"
+      }
+    ]
+  }
+}

@@ -1,0 +1,498 @@
+{
+  "main.nx::accent": {
+    "source": "design-tokens-theme/main.nx::accent",
+    "values": [
+      {
+        "fields": {
+          "alpha": {
+            "float": "3ff0000000000000"
+          },
+          "c": {
+            "float": "3fc3b645a0000000"
+          },
+          "h": {
+            "float": "4062c23540000000"
+          },
+          "l": {
+            "float": "3fe0dd2f20000000"
+          }
+        },
+        "record": "Color.oklch"
+      }
+    ]
+  },
+  "main.nx::accent#rootDark": {
+    "source": "design-tokens-theme/main.nx::accent#rootDark",
+    "values": [
+      {
+        "fields": {
+          "alpha": {
+            "float": "3ff0000000000000"
+          },
+          "c": {
+            "float": "3fcc083120000000"
+          },
+          "h": {
+            "float": "4062b28720000000"
+          },
+          "l": {
+            "float": "3fe722d0e0000000"
+          }
+        },
+        "record": "Color.oklch"
+      }
+    ]
+  },
+  "main.nx::background": {
+    "source": "design-tokens-theme/main.nx::background",
+    "values": [
+      {
+        "fields": {
+          "alpha": {
+            "float": "3ff0000000000000"
+          },
+          "b": {
+            "float": "3ff0000000000000"
+          },
+          "g": {
+            "float": "3ff0000000000000"
+          },
+          "r": {
+            "float": "3ff0000000000000"
+          }
+        },
+        "record": "Color.srgb"
+      }
+    ]
+  },
+  "main.nx::background#rootDark": {
+    "source": "design-tokens-theme/main.nx::background#rootDark",
+    "values": [
+      {
+        "fields": {
+          "alpha": {
+            "float": "3ff0000000000000"
+          },
+          "c": {
+            "float": "3f747ae140000000"
+          },
+          "h": {
+            "float": "4071dd2b00000000"
+          },
+          "l": {
+            "float": "3fc20c49c0000000"
+          }
+        },
+        "record": "Color.oklch"
+      }
+    ]
+  },
+  "main.nx::buttonFill": {
+    "source": "design-tokens-theme/main.nx::buttonFill",
+    "values": [
+      {
+        "fields": {
+          "alpha": {
+            "float": "3ff0000000000000"
+          },
+          "c": {
+            "float": "3fc3b645a0000000"
+          },
+          "h": {
+            "float": "4062c23540000000"
+          },
+          "l": {
+            "float": "3fe0dd2f20000000"
+          }
+        },
+        "record": "Color.oklch"
+      }
+    ]
+  },
+  "main.nx::buttonFill#rootDark": {
+    "source": "design-tokens-theme/main.nx::buttonFill#rootDark",
+    "values": [
+      {
+        "fields": {
+          "alpha": {
+            "float": "3ff0000000000000"
+          },
+          "c": {
+            "float": "3fcc083120000000"
+          },
+          "h": {
+            "float": "4062b28720000000"
+          },
+          "l": {
+            "float": "3fe722d0e0000000"
+          }
+        },
+        "record": "Color.oklch"
+      }
+    ]
+  },
+  "main.nx::buttonRadius": {
+    "source": "design-tokens-theme/main.nx::buttonRadius",
+    "values": [
+      {
+        "float": "40c3878000000000"
+      }
+    ]
+  },
+  "main.nx::buttonText": {
+    "source": "design-tokens-theme/main.nx::buttonText",
+    "values": [
+      {
+        "fields": {
+          "alpha": {
+            "float": "3ff0000000000000"
+          },
+          "b": {
+            "float": "3ff0000000000000"
+          },
+          "g": {
+            "float": "3ff0000000000000"
+          },
+          "r": {
+            "float": "3ff0000000000000"
+          }
+        },
+        "record": "Color.srgb"
+      }
+    ]
+  },
+  "main.nx::buttonText#rootDark": {
+    "source": "design-tokens-theme/main.nx::buttonText#rootDark",
+    "values": [
+      {
+        "fields": {
+          "alpha": {
+            "float": "3ff0000000000000"
+          },
+          "c": {
+            "float": "3f747ae140000000"
+          },
+          "h": {
+            "float": "4071dd2b00000000"
+          },
+          "l": {
+            "float": "3fc20c49c0000000"
+          }
+        },
+        "record": "Color.oklch"
+      }
+    ]
+  },
+  "main.nx::coreRadius": {
+    "source": "design-tokens-theme/main.nx::coreRadius",
+    "values": [
+      {
+        "float": "4000000000000000"
+      }
+    ]
+  },
+  "main.nx::darkAccent": {
+    "source": "design-tokens-theme/main.nx::darkAccent",
+    "values": [
+      {
+        "fields": {
+          "alpha": {
+            "float": "3ff0000000000000"
+          },
+          "c": {
+            "float": "3fcc083120000000"
+          },
+          "h": {
+            "float": "4062b28720000000"
+          },
+          "l": {
+            "float": "3fe722d0e0000000"
+          }
+        },
+        "record": "Color.oklch"
+      }
+    ]
+  },
+  "main.nx::focus": {
+    "source": "design-tokens-theme/main.nx::focus",
+    "values": [
+      {
+        "fields": {
+          "alpha": {
+            "float": "3ff0000000000000"
+          },
+          "c": {
+            "float": "3fc8d4fe00000000"
+          },
+          "h": {
+            "float": "4062a6d920000000"
+          },
+          "l": {
+            "float": "3fe4106240000000"
+          }
+        },
+        "record": "Color.oklch"
+      }
+    ]
+  },
+  "main.nx::focus#rootDark": {
+    "source": "design-tokens-theme/main.nx::focus#rootDark",
+    "values": [
+      {
+        "fields": {
+          "alpha": {
+            "float": "3ff0000000000000"
+          },
+          "c": {
+            "float": "3fcac08320000000"
+          },
+          "h": {
+            "float": "4062f6c080000000"
+          },
+          "l": {
+            "float": "3fe9581060000000"
+          }
+        },
+        "record": "Color.oklch"
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "design-tokens-theme/main.nx::root",
+    "values": [
+      {
+        "fields": {
+          "Children": {
+            "list": [
+              {
+                "fields": {
+                  "text": {
+                    "string": "Save"
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "Children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "$env": {
+                            "list": [
+                              {
+                                "open": {
+                                  "path": {
+                                    "empty": true
+                                  },
+                                  "to": {
+                                    "string": "dark"
+                                  },
+                                  "value": {
+                                    "string": "@nx/design/tokens.nx::colorMode"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "text": {
+                            "string": "Save"
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "fill": {
+                    "fields": {
+                      "alpha": {
+                        "float": "3ff0000000000000"
+                      },
+                      "c": {
+                        "float": "3f747ae140000000"
+                      },
+                      "h": {
+                        "float": "4071dd2b00000000"
+                      },
+                      "l": {
+                        "float": "3fc20c49c0000000"
+                      }
+                    },
+                    "record": "Color.oklch"
+                  },
+                  "paddingX": {
+                    "float": "0000000000000000"
+                  },
+                  "paddingY": {
+                    "float": "0000000000000000"
+                  },
+                  "radius": {
+                    "float": "0000000000000000"
+                  }
+                },
+                "record": "Box"
+              }
+            ]
+          },
+          "fill": {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          "paddingX": {
+            "float": "0000000000000000"
+          },
+          "paddingY": {
+            "float": "0000000000000000"
+          },
+          "radius": {
+            "float": "0000000000000000"
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::text": {
+    "source": "design-tokens-theme/main.nx::text",
+    "values": [
+      {
+        "fields": {
+          "disabled": {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "c": {
+                "float": "3f8eb851e0000000"
+              },
+              "h": {
+                "float": "4071e11260000000"
+              },
+              "l": {
+                "float": "3fe68f5c20000000"
+              }
+            },
+            "record": "Color.oklch"
+          },
+          "muted": {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "c": {
+                "float": "3f916872c0000000"
+              },
+              "h": {
+                "float": "4071dc9380000000"
+              },
+              "l": {
+                "float": "3fdc49ba60000000"
+              }
+            },
+            "record": "Color.oklch"
+          },
+          "normal": {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "c": {
+                "float": "3f789374c0000000"
+              },
+              "h": {
+                "float": "4071de2900000000"
+              },
+              "l": {
+                "float": "3fcae147a0000000"
+              }
+            },
+            "record": "Color.oklch"
+          }
+        },
+        "record": "TextColors"
+      }
+    ]
+  },
+  "main.nx::text#rootDark": {
+    "source": "design-tokens-theme/main.nx::text#rootDark",
+    "values": [
+      {
+        "fields": {
+          "disabled": {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "c": {
+                "float": "3f916872c0000000"
+              },
+              "h": {
+                "float": "4071dc9380000000"
+              },
+              "l": {
+                "float": "3fdc49ba60000000"
+              }
+            },
+            "record": "Color.oklch"
+          },
+          "muted": {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "c": {
+                "float": "3f789374c0000000"
+              },
+              "h": {
+                "float": "4071e49380000000"
+              },
+              "l": {
+                "float": "3febdf3b60000000"
+              }
+            },
+            "record": "Color.oklch"
+          },
+          "normal": {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "c": {
+                "float": "0000000000000000"
+              },
+              "h": {
+                "float": "0000000000000000"
+              },
+              "l": {
+                "float": "3fef851ec0000000"
+              }
+            },
+            "record": "Color.oklch"
+          }
+        },
+        "record": "TextColors"
+      }
+    ]
+  },
+  "main.nx::themedRadius": {
+    "source": "design-tokens-theme/main.nx::themedRadius",
+    "values": [
+      {
+        "float": "4020000000000000"
+      }
+    ]
+  }
+}

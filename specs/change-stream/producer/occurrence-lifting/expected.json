@@ -1,0 +1,324 @@
+{
+  "main.nx::absentName": {
+    "source": "occurrence-lifting/main.nx::absentName",
+    "values": [
+      {
+        "string": "same"
+      }
+    ]
+  },
+  "main.nx::absentRead": {
+    "source": "occurrence-lifting/main.nx::absentRead",
+    "values": [
+      {
+        "empty": true
+      }
+    ]
+  },
+  "main.nx::aliasContent": {
+    "source": "occurrence-lifting/main.nx::aliasContent",
+    "values": [
+      {
+        "fields": {
+          "items": {
+            "list": [
+              {
+                "fields": {
+                  "n": {
+                    "int": "1"
+                  }
+                },
+                "record": "Item"
+              }
+            ]
+          }
+        },
+        "record": "Shelf"
+      }
+    ]
+  },
+  "main.nx::aliasItem": {
+    "source": "occurrence-lifting/main.nx::aliasItem",
+    "values": [
+      {
+        "fields": {
+          "values": {
+            "list": [
+              {
+                "int": "3"
+              }
+            ]
+          }
+        },
+        "record": "Scores"
+      }
+    ]
+  },
+  "main.nx::argument": {
+    "source": "occurrence-lifting/main.nx::argument",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "5"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::clearedNick": {
+    "source": "occurrence-lifting/main.nx::clearedNick",
+    "values": [
+      {
+        "string": "same"
+      }
+    ]
+  },
+  "main.nx::clearedRead": {
+    "source": "occurrence-lifting/main.nx::clearedRead",
+    "values": [
+      {
+        "empty": true
+      }
+    ]
+  },
+  "main.nx::declaredFallback": {
+    "source": "occurrence-lifting/main.nx::declaredFallback",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "5"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::declaredMany": {
+    "source": "occurrence-lifting/main.nx::declaredMany",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "5"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::declaredOne": {
+    "source": "occurrence-lifting/main.nx::declaredOne",
+    "values": [
+      {
+        "int": "1"
+      }
+    ]
+  },
+  "main.nx::declaredValue": {
+    "source": "occurrence-lifting/main.nx::declaredValue",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "5"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::differentNicks": {
+    "source": "occurrence-lifting/main.nx::differentNicks",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::emptyNicks": {
+    "source": "occurrence-lifting/main.nx::emptyNicks",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::fallbackArgument": {
+    "source": "occurrence-lifting/main.nx::fallbackArgument",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "3"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::fallbackItem": {
+    "source": "occurrence-lifting/main.nx::fallbackItem",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "5"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::fallbackLifted": {
+    "source": "occurrence-lifting/main.nx::fallbackLifted",
+    "values": [
+      {
+        "fields": {
+          "values": {
+            "list": [
+              {
+                "int": "5"
+              }
+            ]
+          }
+        },
+        "record": "Scores"
+      }
+    ]
+  },
+  "main.nx::fallbackLoop": {
+    "source": "occurrence-lifting/main.nx::fallbackLoop",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "6"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::noInts": {
+    "source": "occurrence-lifting/main.nx::noInts",
+    "values": [
+      {
+        "empty": true
+      }
+    ]
+  },
+  "main.nx::noString": {
+    "source": "occurrence-lifting/main.nx::noString",
+    "values": [
+      {
+        "empty": true
+      }
+    ]
+  },
+  "main.nx::noneInferred": {
+    "source": "occurrence-lifting/main.nx::noneInferred",
+    "values": [
+      {
+        "empty": true
+      }
+    ]
+  },
+  "main.nx::optionalAliasItem": {
+    "source": "occurrence-lifting/main.nx::optionalAliasItem",
+    "values": [
+      {
+        "fields": {
+          "values": {
+            "list": [
+              {
+                "int": "3"
+              }
+            ]
+          }
+        },
+        "record": "Maybe"
+      }
+    ]
+  },
+  "main.nx::otherPeople": {
+    "source": "occurrence-lifting/main.nx::otherPeople",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::presentLifted": {
+    "source": "occurrence-lifting/main.nx::presentLifted",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "1"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::presentWidened": {
+    "source": "occurrence-lifting/main.nx::presentWidened",
+    "values": [
+      {
+        "int": "1"
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "occurrence-lifting/main.nx::root",
+    "values": [
+      {
+        "fields": {
+          "values": {
+            "list": [
+              {
+                "int": "3"
+              }
+            ]
+          }
+        },
+        "record": "Scores"
+      }
+    ]
+  },
+  "main.nx::rowWith": {
+    "source": "occurrence-lifting/main.nx::rowWith",
+    "values": [
+      {
+        "string": "x-y"
+      }
+    ]
+  },
+  "main.nx::rowWithout": {
+    "source": "occurrence-lifting/main.nx::rowWithout",
+    "values": [
+      {
+        "string": "x-none"
+      }
+    ]
+  },
+  "main.nx::samePeople": {
+    "source": "occurrence-lifting/main.nx::samePeople",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::updatedName": {
+    "source": "occurrence-lifting/main.nx::updatedName",
+    "values": [
+      {
+        "string": "Bo"
+      }
+    ]
+  },
+  "main.nx::updatedNick": {
+    "source": "occurrence-lifting/main.nx::updatedNick",
+    "values": [
+      {
+        "string": "b"
+      }
+    ]
+  }
+}

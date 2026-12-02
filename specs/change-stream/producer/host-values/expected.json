@@ -1,0 +1,124 @@
+{
+  "main.nx::bound#list": {
+    "source": "host-values/main.nx::bound#list",
+    "values": [
+      {
+        "int": "1"
+      }
+    ]
+  },
+  "main.nx::greeting#long": {
+    "source": "host-values/main.nx::greeting#long",
+    "values": [
+      {
+        "string": "Hello, xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    ]
+  },
+  "main.nx::held#longName": {
+    "source": "host-values/main.nx::held#longName",
+    "values": [
+      {
+        "open": {
+          "aFieldNameOfSeventyUtf16CodeUnitsWhichIsLongEnoughToCostOneOperation00": {
+            "int": "1"
+          }
+        }
+      }
+    ]
+  },
+  "main.nx::held#record": {
+    "source": "host-values/main.nx::held#record",
+    "values": [
+      {
+        "open": {
+          "$type": {
+            "string": "Point"
+          },
+          "tags": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              }
+            ]
+          },
+          "x": {
+            "int": "1"
+          }
+        }
+      }
+    ]
+  },
+  "main.nx::held#text": {
+    "source": "host-values/main.nx::held#text",
+    "values": [
+      {
+        "string": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      }
+    ]
+  },
+  "main.nx::held#wideInteger": {
+    "source": "host-values/main.nx::held#wideInteger",
+    "values": [
+      {
+        "open": {
+          "$type": {
+            "string": "nx.int"
+          },
+          "value": {
+            "string": "9007199254740993"
+          }
+        }
+      }
+    ]
+  },
+  "main.nx::listed#one": {
+    "source": "host-values/main.nx::listed#one",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "7"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::listed#three": {
+    "source": "host-values/main.nx::listed#three",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "1"
+          },
+          {
+            "int": "2"
+          },
+          {
+            "int": "3"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::same#firstItem": {
+    "source": "host-values/main.nx::same#firstItem",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::same#unlikeNames": {
+    "source": "host-values/main.nx::same#unlikeNames",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  }
+}

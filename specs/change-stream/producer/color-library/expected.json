@@ -1,0 +1,79 @@
+{
+  "main.nx::root#mix": {
+    "source": "color-library/main.nx::root#mix",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "#800080ff"
+          },
+          {
+            "string": "#ffbbbbff"
+          },
+          {
+            "float": "4035000000000000"
+          },
+          {
+            "string": "rgb(31.481481716036797 102.00000151991844 204.00000303983688 / 0.5)"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "h": {
+                "float": "0000000000000000"
+              },
+              "l": {
+                "float": "3fe0000000000000"
+              },
+              "s": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "HslChannels"
+          },
+          {
+            "fields": {
+              "value": {
+                "fields": {
+                  "alpha": {
+                    "float": "3ff0000000000000"
+                  },
+                  "b": {
+                    "float": "3ff0000000000000"
+                  },
+                  "g": {
+                    "float": "3ff0000000000000"
+                  },
+                  "r": {
+                    "float": "0000000000000000"
+                  }
+                },
+                "record": "Color.srgb"
+              }
+            },
+            "record": "ParseResult.parsed"
+          },
+          {
+            "fields": {
+              "message": {
+                "string": "invalid standalone color: var(--accent)"
+              }
+            },
+            "record": "ParseResult.invalid"
+          },
+          {
+            "string": "rgb(255 11.365214847028255 11.712472513318062 / 1)"
+          },
+          {
+            "bool": false
+          },
+          {
+            "string": "color(display-p3 1 0.45074331760406494 0.3693942427635193 / 1)"
+          }
+        ]
+      }
+    ]
+  }
+}

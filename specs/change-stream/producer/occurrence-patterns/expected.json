@@ -1,0 +1,60 @@
+{
+  "main.nx::described": {
+    "source": "occurrence-patterns/main.nx::described",
+    "values": [
+      {
+        "string": "Ada"
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "occurrence-patterns/main.nx::root",
+    "values": [
+      {
+        "string": "Ada"
+      }
+    ]
+  },
+  "main.nx::undescribed": {
+    "source": "occurrence-patterns/main.nx::undescribed",
+    "values": [
+      {
+        "string": "anonymous"
+      }
+    ]
+  },
+  "main.nx::withAuthor": {
+    "source": "occurrence-patterns/main.nx::withAuthor",
+    "values": [
+      {
+        "fields": {
+          "author": {
+            "fields": {
+              "name": {
+                "string": "Ada"
+              }
+            },
+            "record": "Person"
+          },
+          "title": {
+            "string": "A"
+          }
+        },
+        "record": "Book"
+      }
+    ]
+  },
+  "main.nx::withoutAuthor": {
+    "source": "occurrence-patterns/main.nx::withoutAuthor",
+    "values": [
+      {
+        "fields": {
+          "title": {
+            "string": "B"
+          }
+        },
+        "record": "Book"
+      }
+    ]
+  }
+}

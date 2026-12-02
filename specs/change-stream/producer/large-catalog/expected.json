@@ -1,0 +1,2327 @@
+{
+  "input.nx::root": {
+    "source": "large-catalog/input.nx::root",
+    "values": [
+      {
+        "fields": {
+          "BackgroundColor": {
+            "string": "#0B1220"
+          },
+          "Children": {
+            "list": [
+              {
+                "fields": {
+                  "AlignsBaselines": {
+                    "bool": true
+                  },
+                  "Children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "IsEnabled": {
+                            "bool": true
+                          },
+                          "Name": {
+                            "string": "pulse"
+                          },
+                          "OverlayColor": {
+                            "string": "#2563EB"
+                          },
+                          "Size": {
+                            "float": "403c000000000000"
+                          }
+                        },
+                        "record": "Icon"
+                      },
+                      {
+                        "fields": {
+                          "FontSize": {
+                            "float": "4038000000000000"
+                          },
+                          "IsEnabled": {
+                            "bool": true
+                          },
+                          "IsHeading": {
+                            "bool": true
+                          },
+                          "Text": {
+                            "string": "Service overview"
+                          },
+                          "TextColor": {
+                            "string": "#F8FAFC"
+                          },
+                          "Weight": {
+                            "case": "Bold",
+                            "union": "FontWeight"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "HorizontalFill": {
+                            "float": "3ff0000000000000"
+                          },
+                          "IsEnabled": {
+                            "bool": true
+                          },
+                          "Kind": {
+                            "case": "Rectangle",
+                            "union": "ShapeKind"
+                          },
+                          "Opacity": {
+                            "float": "0000000000000000"
+                          }
+                        },
+                        "record": "Shape"
+                      },
+                      {
+                        "fields": {
+                          "IsEnabled": {
+                            "bool": true
+                          },
+                          "Keyboard": {
+                            "case": "Text",
+                            "union": "KeyboardKind"
+                          },
+                          "MaxLength": {
+                            "int": "64"
+                          },
+                          "Placeholder": {
+                            "string": "Filter services"
+                          },
+                          "Return": {
+                            "case": "Find",
+                            "union": "ReturnKey"
+                          },
+                          "Width": {
+                            "float": "406b800000000000"
+                          }
+                        },
+                        "record": "Search"
+                      },
+                      {
+                        "fields": {
+                          "Corners": {
+                            "fields": {
+                              "BottomLeft": {
+                                "float": "4020000000000000"
+                              },
+                              "BottomRight": {
+                                "float": "4020000000000000"
+                              },
+                              "TopLeft": {
+                                "float": "4020000000000000"
+                              },
+                              "TopRight": {
+                                "float": "4020000000000000"
+                              }
+                            },
+                            "record": "Corners"
+                          },
+                          "IsEnabled": {
+                            "bool": true
+                          },
+                          "IsPrimary": {
+                            "bool": true
+                          },
+                          "Text": {
+                            "string": "Refresh"
+                          },
+                          "Touch": {
+                            "case": "Ripple",
+                            "union": "TouchEffect"
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "Height": {
+                            "float": "4040000000000000"
+                          },
+                          "Initials": {
+                            "string": "NX"
+                          },
+                          "IsEnabled": {
+                            "bool": true
+                          },
+                          "Ring": {
+                            "fields": {
+                              "Color": {
+                                "string": "#2563EB"
+                              },
+                              "Dash": {
+                                "string": ""
+                              },
+                              "Width": {
+                                "float": "4000000000000000"
+                              }
+                            },
+                            "record": "Edge"
+                          },
+                          "Width": {
+                            "float": "4040000000000000"
+                          }
+                        },
+                        "record": "Avatar"
+                      }
+                    ]
+                  },
+                  "IsEnabled": {
+                    "bool": true
+                  },
+                  "Spacing": {
+                    "float": "4028000000000000"
+                  },
+                  "VerticalAlign": {
+                    "case": "Center",
+                    "union": "Align"
+                  }
+                },
+                "record": "Row"
+              },
+              {
+                "fields": {
+                  "Bars": {
+                    "case": "Auto",
+                    "union": "BarVisibility"
+                  },
+                  "Bounces": {
+                    "bool": false
+                  },
+                  "Children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "Children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "Children": {
+                                    "list": [
+                                      {
+                                        "fields": {
+                                          "Border": {
+                                            "fields": {
+                                              "Color": {
+                                                "string": "#1E293B"
+                                              },
+                                              "Dash": {
+                                                "string": ""
+                                              },
+                                              "Width": {
+                                                "float": "3ff0000000000000"
+                                              }
+                                            },
+                                            "record": "Edge"
+                                          },
+                                          "Children": {
+                                            "list": [
+                                              {
+                                                "fields": {
+                                                  "Children": {
+                                                    "list": [
+                                                      {
+                                                        "fields": {
+                                                          "Children": {
+                                                            "list": [
+                                                              {
+                                                                "fields": {
+                                                                  "Case": {
+                                                                    "case": "Upper",
+                                                                    "union": "TextCase"
+                                                                  },
+                                                                  "FontSize": {
+                                                                    "float": "402a000000000000"
+                                                                  },
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "LetterSpacing": {
+                                                                    "float": "3fe3333333333333"
+                                                                  },
+                                                                  "Text": {
+                                                                    "string": "Latency"
+                                                                  },
+                                                                  "TextColor": {
+                                                                    "string": "#94A3B8"
+                                                                  }
+                                                                },
+                                                                "record": "Label"
+                                                              },
+                                                              {
+                                                                "fields": {
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "Name": {
+                                                                    "string": "check"
+                                                                  },
+                                                                  "OverlayColor": {
+                                                                    "string": "#22C55E"
+                                                                  },
+                                                                  "Size": {
+                                                                    "float": "402c000000000000"
+                                                                  }
+                                                                },
+                                                                "record": "Icon"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Spacing": {
+                                                            "float": "4020000000000000"
+                                                          }
+                                                        },
+                                                        "record": "Row"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "AlignsBaselines": {
+                                                            "bool": true
+                                                          },
+                                                          "Children": {
+                                                            "list": [
+                                                              {
+                                                                "fields": {
+                                                                  "FontSize": {
+                                                                    "float": "4041000000000000"
+                                                                  },
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "Text": {
+                                                                    "string": "42.5"
+                                                                  },
+                                                                  "TextColor": {
+                                                                    "string": "#FFFFFF"
+                                                                  },
+                                                                  "Weight": {
+                                                                    "case": "SemiBold",
+                                                                    "union": "FontWeight"
+                                                                  }
+                                                                },
+                                                                "record": "Label"
+                                                              },
+                                                              {
+                                                                "fields": {
+                                                                  "FontSize": {
+                                                                    "float": "402c000000000000"
+                                                                  },
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "Text": {
+                                                                    "string": "ms"
+                                                                  },
+                                                                  "TextColor": {
+                                                                    "string": "#94A3B8"
+                                                                  }
+                                                                },
+                                                                "record": "Label"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Spacing": {
+                                                            "float": "4010000000000000"
+                                                          }
+                                                        },
+                                                        "record": "Row"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "ActiveColor": {
+                                                            "string": "#2563EB"
+                                                          },
+                                                          "Indicator": {
+                                                            "case": "Bar",
+                                                            "union": "IndicatorKind"
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Maximum": {
+                                                            "float": "3ff0000000000000"
+                                                          },
+                                                          "Minimum": {
+                                                            "float": "0000000000000000"
+                                                          },
+                                                          "TrackColor": {
+                                                            "string": "#1E293B"
+                                                          },
+                                                          "TrackHeight": {
+                                                            "float": "4018000000000000"
+                                                          },
+                                                          "Value": {
+                                                            "float": "3fdae147ae147ae1"
+                                                          }
+                                                        },
+                                                        "record": "Progress"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "FontSize": {
+                                                            "float": "4026000000000000"
+                                                          },
+                                                          "HorizontalTextAlign": {
+                                                            "case": "End",
+                                                            "union": "TextAlign"
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Text": {
+                                                            "string": "#0"
+                                                          },
+                                                          "TextColor": {
+                                                            "string": "#475569"
+                                                          }
+                                                        },
+                                                        "record": "Label"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "Padding": {
+                                                    "fields": {
+                                                      "Bottom": {
+                                                        "float": "402c000000000000"
+                                                      },
+                                                      "Left": {
+                                                        "float": "4030000000000000"
+                                                      },
+                                                      "Right": {
+                                                        "float": "4030000000000000"
+                                                      },
+                                                      "Top": {
+                                                        "float": "402c000000000000"
+                                                      }
+                                                    },
+                                                    "record": "Insets"
+                                                  },
+                                                  "Spacing": {
+                                                    "float": "4018000000000000"
+                                                  }
+                                                },
+                                                "record": "Column"
+                                              }
+                                            ]
+                                          },
+                                          "Corners": {
+                                            "fields": {
+                                              "BottomLeft": {
+                                                "float": "402c000000000000"
+                                              },
+                                              "BottomRight": {
+                                                "float": "402c000000000000"
+                                              },
+                                              "TopLeft": {
+                                                "float": "402c000000000000"
+                                              },
+                                              "TopRight": {
+                                                "float": "402c000000000000"
+                                              }
+                                            },
+                                            "record": "Corners"
+                                          },
+                                          "FillColor": {
+                                            "string": "#111A2E"
+                                          },
+                                          "HasShadow": {
+                                            "bool": true
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Kind": {
+                                            "case": "Rectangle",
+                                            "union": "ShapeKind"
+                                          },
+                                          "Shadow": {
+                                            "fields": {
+                                              "Blur": {
+                                                "float": "4028000000000000"
+                                              },
+                                              "Color": {
+                                                "string": "#00000066"
+                                              },
+                                              "X": {
+                                                "float": "0000000000000000"
+                                              },
+                                              "Y": {
+                                                "float": "4010000000000000"
+                                              }
+                                            },
+                                            "record": "Shadow"
+                                          }
+                                        },
+                                        "record": "Frame"
+                                      },
+                                      {
+                                        "fields": {
+                                          "Border": {
+                                            "fields": {
+                                              "Color": {
+                                                "string": "#1E293B"
+                                              },
+                                              "Dash": {
+                                                "string": ""
+                                              },
+                                              "Width": {
+                                                "float": "3ff0000000000000"
+                                              }
+                                            },
+                                            "record": "Edge"
+                                          },
+                                          "Children": {
+                                            "list": [
+                                              {
+                                                "fields": {
+                                                  "Children": {
+                                                    "list": [
+                                                      {
+                                                        "fields": {
+                                                          "Children": {
+                                                            "list": [
+                                                              {
+                                                                "fields": {
+                                                                  "Case": {
+                                                                    "case": "Upper",
+                                                                    "union": "TextCase"
+                                                                  },
+                                                                  "FontSize": {
+                                                                    "float": "402a000000000000"
+                                                                  },
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "LetterSpacing": {
+                                                                    "float": "3fe3333333333333"
+                                                                  },
+                                                                  "Text": {
+                                                                    "string": "Errors"
+                                                                  },
+                                                                  "TextColor": {
+                                                                    "string": "#94A3B8"
+                                                                  }
+                                                                },
+                                                                "record": "Label"
+                                                              },
+                                                              {
+                                                                "fields": {
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "Name": {
+                                                                    "string": "check"
+                                                                  },
+                                                                  "OverlayColor": {
+                                                                    "string": "#22C55E"
+                                                                  },
+                                                                  "Size": {
+                                                                    "float": "402c000000000000"
+                                                                  }
+                                                                },
+                                                                "record": "Icon"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Spacing": {
+                                                            "float": "4020000000000000"
+                                                          }
+                                                        },
+                                                        "record": "Row"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "AlignsBaselines": {
+                                                            "bool": true
+                                                          },
+                                                          "Children": {
+                                                            "list": [
+                                                              {
+                                                                "fields": {
+                                                                  "FontSize": {
+                                                                    "float": "4041000000000000"
+                                                                  },
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "Text": {
+                                                                    "string": "0.8"
+                                                                  },
+                                                                  "TextColor": {
+                                                                    "string": "#FFFFFF"
+                                                                  },
+                                                                  "Weight": {
+                                                                    "case": "SemiBold",
+                                                                    "union": "FontWeight"
+                                                                  }
+                                                                },
+                                                                "record": "Label"
+                                                              },
+                                                              {
+                                                                "fields": {
+                                                                  "FontSize": {
+                                                                    "float": "402c000000000000"
+                                                                  },
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "Text": {
+                                                                    "string": "%"
+                                                                  },
+                                                                  "TextColor": {
+                                                                    "string": "#94A3B8"
+                                                                  }
+                                                                },
+                                                                "record": "Label"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Spacing": {
+                                                            "float": "4010000000000000"
+                                                          }
+                                                        },
+                                                        "record": "Row"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "ActiveColor": {
+                                                            "string": "#2563EB"
+                                                          },
+                                                          "Indicator": {
+                                                            "case": "Bar",
+                                                            "union": "IndicatorKind"
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Maximum": {
+                                                            "float": "3ff0000000000000"
+                                                          },
+                                                          "Minimum": {
+                                                            "float": "0000000000000000"
+                                                          },
+                                                          "TrackColor": {
+                                                            "string": "#1E293B"
+                                                          },
+                                                          "TrackHeight": {
+                                                            "float": "4018000000000000"
+                                                          },
+                                                          "Value": {
+                                                            "float": "3fb47ae147ae147b"
+                                                          }
+                                                        },
+                                                        "record": "Progress"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "FontSize": {
+                                                            "float": "4026000000000000"
+                                                          },
+                                                          "HorizontalTextAlign": {
+                                                            "case": "End",
+                                                            "union": "TextAlign"
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Text": {
+                                                            "string": "#1"
+                                                          },
+                                                          "TextColor": {
+                                                            "string": "#475569"
+                                                          }
+                                                        },
+                                                        "record": "Label"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "Padding": {
+                                                    "fields": {
+                                                      "Bottom": {
+                                                        "float": "402c000000000000"
+                                                      },
+                                                      "Left": {
+                                                        "float": "4030000000000000"
+                                                      },
+                                                      "Right": {
+                                                        "float": "4030000000000000"
+                                                      },
+                                                      "Top": {
+                                                        "float": "402c000000000000"
+                                                      }
+                                                    },
+                                                    "record": "Insets"
+                                                  },
+                                                  "Spacing": {
+                                                    "float": "4018000000000000"
+                                                  }
+                                                },
+                                                "record": "Column"
+                                              }
+                                            ]
+                                          },
+                                          "Corners": {
+                                            "fields": {
+                                              "BottomLeft": {
+                                                "float": "402c000000000000"
+                                              },
+                                              "BottomRight": {
+                                                "float": "402c000000000000"
+                                              },
+                                              "TopLeft": {
+                                                "float": "402c000000000000"
+                                              },
+                                              "TopRight": {
+                                                "float": "402c000000000000"
+                                              }
+                                            },
+                                            "record": "Corners"
+                                          },
+                                          "FillColor": {
+                                            "string": "#111A2E"
+                                          },
+                                          "HasShadow": {
+                                            "bool": true
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Kind": {
+                                            "case": "Rectangle",
+                                            "union": "ShapeKind"
+                                          },
+                                          "Shadow": {
+                                            "fields": {
+                                              "Blur": {
+                                                "float": "4028000000000000"
+                                              },
+                                              "Color": {
+                                                "string": "#00000066"
+                                              },
+                                              "X": {
+                                                "float": "0000000000000000"
+                                              },
+                                              "Y": {
+                                                "float": "4010000000000000"
+                                              }
+                                            },
+                                            "record": "Shadow"
+                                          }
+                                        },
+                                        "record": "Frame"
+                                      },
+                                      {
+                                        "fields": {
+                                          "Border": {
+                                            "fields": {
+                                              "Color": {
+                                                "string": "#B91C1C"
+                                              },
+                                              "Dash": {
+                                                "string": ""
+                                              },
+                                              "Width": {
+                                                "float": "3ff0000000000000"
+                                              }
+                                            },
+                                            "record": "Edge"
+                                          },
+                                          "Children": {
+                                            "list": [
+                                              {
+                                                "fields": {
+                                                  "Children": {
+                                                    "list": [
+                                                      {
+                                                        "fields": {
+                                                          "Children": {
+                                                            "list": [
+                                                              {
+                                                                "fields": {
+                                                                  "Case": {
+                                                                    "case": "Upper",
+                                                                    "union": "TextCase"
+                                                                  },
+                                                                  "FontSize": {
+                                                                    "float": "402a000000000000"
+                                                                  },
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "LetterSpacing": {
+                                                                    "float": "3fe3333333333333"
+                                                                  },
+                                                                  "Text": {
+                                                                    "string": "Saturation"
+                                                                  },
+                                                                  "TextColor": {
+                                                                    "string": "#94A3B8"
+                                                                  }
+                                                                },
+                                                                "record": "Label"
+                                                              },
+                                                              {
+                                                                "fields": {
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "Name": {
+                                                                    "string": "alert"
+                                                                  },
+                                                                  "OverlayColor": {
+                                                                    "string": "#EF4444"
+                                                                  },
+                                                                  "Size": {
+                                                                    "float": "402c000000000000"
+                                                                  }
+                                                                },
+                                                                "record": "Icon"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Spacing": {
+                                                            "float": "4020000000000000"
+                                                          }
+                                                        },
+                                                        "record": "Row"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "AlignsBaselines": {
+                                                            "bool": true
+                                                          },
+                                                          "Children": {
+                                                            "list": [
+                                                              {
+                                                                "fields": {
+                                                                  "FontSize": {
+                                                                    "float": "4041000000000000"
+                                                                  },
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "Text": {
+                                                                    "string": "91"
+                                                                  },
+                                                                  "TextColor": {
+                                                                    "string": "#FFFFFF"
+                                                                  },
+                                                                  "Weight": {
+                                                                    "case": "SemiBold",
+                                                                    "union": "FontWeight"
+                                                                  }
+                                                                },
+                                                                "record": "Label"
+                                                              },
+                                                              {
+                                                                "fields": {
+                                                                  "FontSize": {
+                                                                    "float": "402c000000000000"
+                                                                  },
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "Text": {
+                                                                    "string": "%"
+                                                                  },
+                                                                  "TextColor": {
+                                                                    "string": "#94A3B8"
+                                                                  }
+                                                                },
+                                                                "record": "Label"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Spacing": {
+                                                            "float": "4010000000000000"
+                                                          }
+                                                        },
+                                                        "record": "Row"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "ActiveColor": {
+                                                            "string": "#2563EB"
+                                                          },
+                                                          "Indicator": {
+                                                            "case": "Bar",
+                                                            "union": "IndicatorKind"
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Maximum": {
+                                                            "float": "3ff0000000000000"
+                                                          },
+                                                          "Minimum": {
+                                                            "float": "0000000000000000"
+                                                          },
+                                                          "TrackColor": {
+                                                            "string": "#1E293B"
+                                                          },
+                                                          "TrackHeight": {
+                                                            "float": "4018000000000000"
+                                                          },
+                                                          "Value": {
+                                                            "float": "3fed1eb851eb851f"
+                                                          }
+                                                        },
+                                                        "record": "Progress"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "FontSize": {
+                                                            "float": "4026000000000000"
+                                                          },
+                                                          "HorizontalTextAlign": {
+                                                            "case": "End",
+                                                            "union": "TextAlign"
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Text": {
+                                                            "string": "#2"
+                                                          },
+                                                          "TextColor": {
+                                                            "string": "#475569"
+                                                          }
+                                                        },
+                                                        "record": "Label"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "Padding": {
+                                                    "fields": {
+                                                      "Bottom": {
+                                                        "float": "402c000000000000"
+                                                      },
+                                                      "Left": {
+                                                        "float": "4030000000000000"
+                                                      },
+                                                      "Right": {
+                                                        "float": "4030000000000000"
+                                                      },
+                                                      "Top": {
+                                                        "float": "402c000000000000"
+                                                      }
+                                                    },
+                                                    "record": "Insets"
+                                                  },
+                                                  "Spacing": {
+                                                    "float": "4018000000000000"
+                                                  }
+                                                },
+                                                "record": "Column"
+                                              }
+                                            ]
+                                          },
+                                          "Corners": {
+                                            "fields": {
+                                              "BottomLeft": {
+                                                "float": "402c000000000000"
+                                              },
+                                              "BottomRight": {
+                                                "float": "402c000000000000"
+                                              },
+                                              "TopLeft": {
+                                                "float": "402c000000000000"
+                                              },
+                                              "TopRight": {
+                                                "float": "402c000000000000"
+                                              }
+                                            },
+                                            "record": "Corners"
+                                          },
+                                          "FillColor": {
+                                            "string": "#111A2E"
+                                          },
+                                          "HasShadow": {
+                                            "bool": true
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Kind": {
+                                            "case": "Rectangle",
+                                            "union": "ShapeKind"
+                                          },
+                                          "Shadow": {
+                                            "fields": {
+                                              "Blur": {
+                                                "float": "4028000000000000"
+                                              },
+                                              "Color": {
+                                                "string": "#00000066"
+                                              },
+                                              "X": {
+                                                "float": "0000000000000000"
+                                              },
+                                              "Y": {
+                                                "float": "4010000000000000"
+                                              }
+                                            },
+                                            "record": "Shadow"
+                                          }
+                                        },
+                                        "record": "Frame"
+                                      },
+                                      {
+                                        "fields": {
+                                          "Border": {
+                                            "fields": {
+                                              "Color": {
+                                                "string": "#1E293B"
+                                              },
+                                              "Dash": {
+                                                "string": ""
+                                              },
+                                              "Width": {
+                                                "float": "3ff0000000000000"
+                                              }
+                                            },
+                                            "record": "Edge"
+                                          },
+                                          "Children": {
+                                            "list": [
+                                              {
+                                                "fields": {
+                                                  "Children": {
+                                                    "list": [
+                                                      {
+                                                        "fields": {
+                                                          "Children": {
+                                                            "list": [
+                                                              {
+                                                                "fields": {
+                                                                  "Case": {
+                                                                    "case": "Upper",
+                                                                    "union": "TextCase"
+                                                                  },
+                                                                  "FontSize": {
+                                                                    "float": "402a000000000000"
+                                                                  },
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "LetterSpacing": {
+                                                                    "float": "3fe3333333333333"
+                                                                  },
+                                                                  "Text": {
+                                                                    "string": "Throughput"
+                                                                  },
+                                                                  "TextColor": {
+                                                                    "string": "#94A3B8"
+                                                                  }
+                                                                },
+                                                                "record": "Label"
+                                                              },
+                                                              {
+                                                                "fields": {
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "Name": {
+                                                                    "string": "check"
+                                                                  },
+                                                                  "OverlayColor": {
+                                                                    "string": "#22C55E"
+                                                                  },
+                                                                  "Size": {
+                                                                    "float": "402c000000000000"
+                                                                  }
+                                                                },
+                                                                "record": "Icon"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Spacing": {
+                                                            "float": "4020000000000000"
+                                                          }
+                                                        },
+                                                        "record": "Row"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "AlignsBaselines": {
+                                                            "bool": true
+                                                          },
+                                                          "Children": {
+                                                            "list": [
+                                                              {
+                                                                "fields": {
+                                                                  "FontSize": {
+                                                                    "float": "4041000000000000"
+                                                                  },
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "Text": {
+                                                                    "string": "1280"
+                                                                  },
+                                                                  "TextColor": {
+                                                                    "string": "#FFFFFF"
+                                                                  },
+                                                                  "Weight": {
+                                                                    "case": "SemiBold",
+                                                                    "union": "FontWeight"
+                                                                  }
+                                                                },
+                                                                "record": "Label"
+                                                              },
+                                                              {
+                                                                "fields": {
+                                                                  "FontSize": {
+                                                                    "float": "402c000000000000"
+                                                                  },
+                                                                  "IsEnabled": {
+                                                                    "bool": true
+                                                                  },
+                                                                  "Text": {
+                                                                    "string": "rps"
+                                                                  },
+                                                                  "TextColor": {
+                                                                    "string": "#94A3B8"
+                                                                  }
+                                                                },
+                                                                "record": "Label"
+                                                              }
+                                                            ]
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Spacing": {
+                                                            "float": "4010000000000000"
+                                                          }
+                                                        },
+                                                        "record": "Row"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "ActiveColor": {
+                                                            "string": "#2563EB"
+                                                          },
+                                                          "Indicator": {
+                                                            "case": "Bar",
+                                                            "union": "IndicatorKind"
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Maximum": {
+                                                            "float": "3ff0000000000000"
+                                                          },
+                                                          "Minimum": {
+                                                            "float": "0000000000000000"
+                                                          },
+                                                          "TrackColor": {
+                                                            "string": "#1E293B"
+                                                          },
+                                                          "TrackHeight": {
+                                                            "float": "4018000000000000"
+                                                          },
+                                                          "Value": {
+                                                            "float": "3fe47ae147ae147b"
+                                                          }
+                                                        },
+                                                        "record": "Progress"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "FontSize": {
+                                                            "float": "4026000000000000"
+                                                          },
+                                                          "HorizontalTextAlign": {
+                                                            "case": "End",
+                                                            "union": "TextAlign"
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Text": {
+                                                            "string": "#3"
+                                                          },
+                                                          "TextColor": {
+                                                            "string": "#475569"
+                                                          }
+                                                        },
+                                                        "record": "Label"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "Padding": {
+                                                    "fields": {
+                                                      "Bottom": {
+                                                        "float": "402c000000000000"
+                                                      },
+                                                      "Left": {
+                                                        "float": "4030000000000000"
+                                                      },
+                                                      "Right": {
+                                                        "float": "4030000000000000"
+                                                      },
+                                                      "Top": {
+                                                        "float": "402c000000000000"
+                                                      }
+                                                    },
+                                                    "record": "Insets"
+                                                  },
+                                                  "Spacing": {
+                                                    "float": "4018000000000000"
+                                                  }
+                                                },
+                                                "record": "Column"
+                                              }
+                                            ]
+                                          },
+                                          "Corners": {
+                                            "fields": {
+                                              "BottomLeft": {
+                                                "float": "402c000000000000"
+                                              },
+                                              "BottomRight": {
+                                                "float": "402c000000000000"
+                                              },
+                                              "TopLeft": {
+                                                "float": "402c000000000000"
+                                              },
+                                              "TopRight": {
+                                                "float": "402c000000000000"
+                                              }
+                                            },
+                                            "record": "Corners"
+                                          },
+                                          "FillColor": {
+                                            "string": "#111A2E"
+                                          },
+                                          "HasShadow": {
+                                            "bool": true
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Kind": {
+                                            "case": "Rectangle",
+                                            "union": "ShapeKind"
+                                          },
+                                          "Shadow": {
+                                            "fields": {
+                                              "Blur": {
+                                                "float": "4028000000000000"
+                                              },
+                                              "Color": {
+                                                "string": "#00000066"
+                                              },
+                                              "X": {
+                                                "float": "0000000000000000"
+                                              },
+                                              "Y": {
+                                                "float": "4010000000000000"
+                                              }
+                                            },
+                                            "record": "Shadow"
+                                          }
+                                        },
+                                        "record": "Frame"
+                                      }
+                                    ]
+                                  },
+                                  "ColumnSpacing": {
+                                    "float": "4030000000000000"
+                                  },
+                                  "Columns": {
+                                    "string": "*,*"
+                                  },
+                                  "IsEnabled": {
+                                    "bool": true
+                                  },
+                                  "MaxColumns": {
+                                    "int": "2"
+                                  },
+                                  "RowSpacing": {
+                                    "float": "4030000000000000"
+                                  },
+                                  "Spacing": {
+                                    "float": "0000000000000000"
+                                  }
+                                },
+                                "record": "Grid"
+                              },
+                              {
+                                "fields": {
+                                  "Children": {
+                                    "list": [
+                                      {
+                                        "fields": {
+                                          "Children": {
+                                            "list": [
+                                              {
+                                                "fields": {
+                                                  "Height": {
+                                                    "float": "4048000000000000"
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "IsPlaying": {
+                                                    "bool": true
+                                                  },
+                                                  "Repeat": {
+                                                    "int": "3"
+                                                  },
+                                                  "Source": {
+                                                    "string": "deploy.json"
+                                                  },
+                                                  "Speed": {
+                                                    "float": "3ff8000000000000"
+                                                  },
+                                                  "Width": {
+                                                    "float": "4048000000000000"
+                                                  }
+                                                },
+                                                "record": "Animation"
+                                              },
+                                              {
+                                                "fields": {
+                                                  "Children": {
+                                                    "list": [
+                                                      {
+                                                        "fields": {
+                                                          "FontSize": {
+                                                            "float": "4030000000000000"
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Text": {
+                                                            "string": "Deploy in progress"
+                                                          },
+                                                          "TextColor": {
+                                                            "string": "#FFFFFF"
+                                                          },
+                                                          "Weight": {
+                                                            "case": "Medium",
+                                                            "union": "FontWeight"
+                                                          }
+                                                        },
+                                                        "record": "Label"
+                                                      },
+                                                      {
+                                                        "fields": {
+                                                          "AllowsLinks": {
+                                                            "bool": false
+                                                          },
+                                                          "FontSize": {
+                                                            "float": "402c000000000000"
+                                                          },
+                                                          "IsEnabled": {
+                                                            "bool": true
+                                                          },
+                                                          "Markup": {
+                                                            "string": "Rolling out <b>v0.6.0</b> to three regions."
+                                                          },
+                                                          "TextColor": {
+                                                            "string": "#DBEAFE"
+                                                          }
+                                                        },
+                                                        "record": "RichText"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "HorizontalFill": {
+                                                    "float": "3ff0000000000000"
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "Spacing": {
+                                                    "float": "4000000000000000"
+                                                  }
+                                                },
+                                                "record": "Column"
+                                              },
+                                              {
+                                                "fields": {
+                                                  "Color": {
+                                                    "string": "#FFFFFF"
+                                                  },
+                                                  "Indicator": {
+                                                    "case": "Ring",
+                                                    "union": "IndicatorKind"
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "Size": {
+                                                    "float": "4034000000000000"
+                                                  }
+                                                },
+                                                "record": "Spinner"
+                                              },
+                                              {
+                                                "fields": {
+                                                  "FontSize": {
+                                                    "float": "402c000000000000"
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "IsUnderlined": {
+                                                    "bool": true
+                                                  },
+                                                  "OpensExternally": {
+                                                    "bool": true
+                                                  },
+                                                  "Text": {
+                                                    "string": "Details"
+                                                  },
+                                                  "Url": {
+                                                    "string": "https://example.com/deploys/42"
+                                                  }
+                                                },
+                                                "record": "Link"
+                                              }
+                                            ]
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Padding": {
+                                            "fields": {
+                                              "Bottom": {
+                                                "float": "4030000000000000"
+                                              },
+                                              "Left": {
+                                                "float": "4034000000000000"
+                                              },
+                                              "Right": {
+                                                "float": "4034000000000000"
+                                              },
+                                              "Top": {
+                                                "float": "4030000000000000"
+                                              }
+                                            },
+                                            "record": "Insets"
+                                          },
+                                          "Spacing": {
+                                            "float": "4030000000000000"
+                                          },
+                                          "VerticalAlign": {
+                                            "case": "Center",
+                                            "union": "Align"
+                                          }
+                                        },
+                                        "record": "Row"
+                                      }
+                                    ]
+                                  },
+                                  "Corners": {
+                                    "fields": {
+                                      "BottomLeft": {
+                                        "float": "402c000000000000"
+                                      },
+                                      "BottomRight": {
+                                        "float": "402c000000000000"
+                                      },
+                                      "TopLeft": {
+                                        "float": "402c000000000000"
+                                      },
+                                      "TopRight": {
+                                        "float": "402c000000000000"
+                                      }
+                                    },
+                                    "record": "Corners"
+                                  },
+                                  "Fill": {
+                                    "fields": {
+                                      "Angle": {
+                                        "float": "4060e00000000000"
+                                      },
+                                      "Colors": {
+                                        "list": [
+                                          {
+                                            "string": "#1D4ED8"
+                                          },
+                                          {
+                                            "string": "#7C3AED"
+                                          }
+                                        ]
+                                      },
+                                      "Kind": {
+                                        "case": "Linear",
+                                        "union": "GradientKind"
+                                      },
+                                      "Stops": {
+                                        "list": [
+                                          {
+                                            "float": "0000000000000000"
+                                          },
+                                          {
+                                            "float": "3ff0000000000000"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "record": "Gradient"
+                                  },
+                                  "IsEnabled": {
+                                    "bool": true
+                                  },
+                                  "Kind": {
+                                    "case": "Rectangle",
+                                    "union": "ShapeKind"
+                                  }
+                                },
+                                "record": "Frame"
+                              },
+                              {
+                                "fields": {
+                                  "Case": {
+                                    "case": "Upper",
+                                    "union": "TextCase"
+                                  },
+                                  "FontSize": {
+                                    "float": "402a000000000000"
+                                  },
+                                  "IsEnabled": {
+                                    "bool": true
+                                  },
+                                  "Text": {
+                                    "string": "Regions"
+                                  },
+                                  "TextColor": {
+                                    "string": "#94A3B8"
+                                  }
+                                },
+                                "record": "Label"
+                              },
+                              {
+                                "fields": {
+                                  "Children": {
+                                    "list": [
+                                      {
+                                        "fields": {
+                                          "BackgroundColor": {
+                                            "string": "#111A2E"
+                                          },
+                                          "IconName": {
+                                            "string": "globe"
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Text": {
+                                            "string": "eu-west"
+                                          },
+                                          "Touch": {
+                                            "case": "Highlight",
+                                            "union": "TouchEffect"
+                                          }
+                                        },
+                                        "record": "Button"
+                                      },
+                                      {
+                                        "fields": {
+                                          "BackgroundColor": {
+                                            "string": "#111A2E"
+                                          },
+                                          "IconName": {
+                                            "string": "globe"
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Text": {
+                                            "string": "us-east"
+                                          },
+                                          "Touch": {
+                                            "case": "Highlight",
+                                            "union": "TouchEffect"
+                                          }
+                                        },
+                                        "record": "Button"
+                                      },
+                                      {
+                                        "fields": {
+                                          "BackgroundColor": {
+                                            "string": "#111A2E"
+                                          },
+                                          "IconName": {
+                                            "string": "globe"
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Text": {
+                                            "string": "ap-south"
+                                          },
+                                          "Touch": {
+                                            "case": "Highlight",
+                                            "union": "TouchEffect"
+                                          }
+                                        },
+                                        "record": "Button"
+                                      }
+                                    ]
+                                  },
+                                  "IsEnabled": {
+                                    "bool": true
+                                  },
+                                  "LineSpacing": {
+                                    "float": "4020000000000000"
+                                  },
+                                  "Spacing": {
+                                    "float": "4020000000000000"
+                                  }
+                                },
+                                "record": "Wrap"
+                              },
+                              {
+                                "fields": {
+                                  "Cap": {
+                                    "case": "Round",
+                                    "union": "StrokeCap"
+                                  },
+                                  "Data": {
+                                    "string": "M0 40 L40 12 L80 28 L120 4"
+                                  },
+                                  "IsEnabled": {
+                                    "bool": true
+                                  },
+                                  "Join": {
+                                    "case": "Round",
+                                    "union": "StrokeJoin"
+                                  },
+                                  "Kind": {
+                                    "case": "Outline",
+                                    "union": "ShapeKind"
+                                  },
+                                  "Points": {
+                                    "list": [
+                                      {
+                                        "fields": {
+                                          "X": {
+                                            "float": "0000000000000000"
+                                          },
+                                          "Y": {
+                                            "float": "4044000000000000"
+                                          }
+                                        },
+                                        "record": "Point"
+                                      },
+                                      {
+                                        "fields": {
+                                          "X": {
+                                            "float": "4044000000000000"
+                                          },
+                                          "Y": {
+                                            "float": "4028000000000000"
+                                          }
+                                        },
+                                        "record": "Point"
+                                      },
+                                      {
+                                        "fields": {
+                                          "X": {
+                                            "float": "4054000000000000"
+                                          },
+                                          "Y": {
+                                            "float": "403c000000000000"
+                                          }
+                                        },
+                                        "record": "Point"
+                                      },
+                                      {
+                                        "fields": {
+                                          "X": {
+                                            "float": "405e000000000000"
+                                          },
+                                          "Y": {
+                                            "float": "4010000000000000"
+                                          }
+                                        },
+                                        "record": "Point"
+                                      }
+                                    ]
+                                  },
+                                  "StrokeColor": {
+                                    "string": "#2563EB"
+                                  },
+                                  "StrokeWidth": {
+                                    "float": "4000000000000000"
+                                  },
+                                  "ViewportHeight": {
+                                    "float": "4046000000000000"
+                                  },
+                                  "ViewportWidth": {
+                                    "float": "405e000000000000"
+                                  }
+                                },
+                                "record": "Curve"
+                              },
+                              {
+                                "fields": {
+                                  "DashPattern": {
+                                    "string": "4 4"
+                                  },
+                                  "IsEnabled": {
+                                    "bool": true
+                                  },
+                                  "StrokeColor": {
+                                    "string": "#1E293B"
+                                  },
+                                  "StrokeWidth": {
+                                    "float": "3ff0000000000000"
+                                  },
+                                  "X1": {
+                                    "float": "0000000000000000"
+                                  },
+                                  "X2": {
+                                    "float": "4074000000000000"
+                                  },
+                                  "Y1": {
+                                    "float": "0000000000000000"
+                                  },
+                                  "Y2": {
+                                    "float": "0000000000000000"
+                                  }
+                                },
+                                "record": "Line"
+                              },
+                              {
+                                "fields": {
+                                  "Children": {
+                                    "list": [
+                                      {
+                                        "fields": {
+                                          "Children": {
+                                            "list": [
+                                              {
+                                                "fields": {
+                                                  "FontSize": {
+                                                    "float": "402e000000000000"
+                                                  },
+                                                  "HorizontalFill": {
+                                                    "float": "3ff0000000000000"
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "Text": {
+                                                    "string": "Alerts"
+                                                  },
+                                                  "TextColor": {
+                                                    "string": "#E2E8F0"
+                                                  }
+                                                },
+                                                "record": "Label"
+                                              },
+                                              {
+                                                "fields": {
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "IsOn": {
+                                                    "bool": true
+                                                  },
+                                                  "OnColor": {
+                                                    "string": "#2563EB"
+                                                  }
+                                                },
+                                                "record": "Switch"
+                                              }
+                                            ]
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Spacing": {
+                                            "float": "4028000000000000"
+                                          },
+                                          "VerticalAlign": {
+                                            "case": "Center",
+                                            "union": "Align"
+                                          }
+                                        },
+                                        "record": "Row"
+                                      },
+                                      {
+                                        "fields": {
+                                          "Children": {
+                                            "list": [
+                                              {
+                                                "fields": {
+                                                  "FontSize": {
+                                                    "float": "402e000000000000"
+                                                  },
+                                                  "HorizontalFill": {
+                                                    "float": "3ff0000000000000"
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "Text": {
+                                                    "string": "Weekly digest"
+                                                  },
+                                                  "TextColor": {
+                                                    "string": "#E2E8F0"
+                                                  }
+                                                },
+                                                "record": "Label"
+                                              },
+                                              {
+                                                "fields": {
+                                                  "BoxSize": {
+                                                    "float": "4032000000000000"
+                                                  },
+                                                  "CheckColor": {
+                                                    "string": "#2563EB"
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "IsOn": {
+                                                    "bool": false
+                                                  }
+                                                },
+                                                "record": "Checkbox"
+                                              }
+                                            ]
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Spacing": {
+                                            "float": "4028000000000000"
+                                          },
+                                          "VerticalAlign": {
+                                            "case": "Center",
+                                            "union": "Align"
+                                          }
+                                        },
+                                        "record": "Row"
+                                      },
+                                      {
+                                        "fields": {
+                                          "Children": {
+                                            "list": [
+                                              {
+                                                "fields": {
+                                                  "FontSize": {
+                                                    "float": "402e000000000000"
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "Text": {
+                                                    "string": "Sampling"
+                                                  },
+                                                  "TextColor": {
+                                                    "string": "#E2E8F0"
+                                                  }
+                                                },
+                                                "record": "Label"
+                                              },
+                                              {
+                                                "fields": {
+                                                  "ActiveColor": {
+                                                    "string": "#2563EB"
+                                                  },
+                                                  "HorizontalFill": {
+                                                    "float": "3ff0000000000000"
+                                                  },
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "Kind": {
+                                                    "case": "Single",
+                                                    "union": "SliderKind"
+                                                  },
+                                                  "Maximum": {
+                                                    "float": "3ff0000000000000"
+                                                  },
+                                                  "Minimum": {
+                                                    "float": "0000000000000000"
+                                                  },
+                                                  "Step": {
+                                                    "float": "3fa999999999999a"
+                                                  },
+                                                  "Value": {
+                                                    "float": "3fd0000000000000"
+                                                  }
+                                                },
+                                                "record": "Slider"
+                                              },
+                                              {
+                                                "fields": {
+                                                  "IsEnabled": {
+                                                    "bool": true
+                                                  },
+                                                  "Maximum": {
+                                                    "float": "4024000000000000"
+                                                  },
+                                                  "Minimum": {
+                                                    "float": "3ff0000000000000"
+                                                  },
+                                                  "Step": {
+                                                    "float": "3ff0000000000000"
+                                                  },
+                                                  "Value": {
+                                                    "float": "4014000000000000"
+                                                  }
+                                                },
+                                                "record": "Stepper"
+                                              }
+                                            ]
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Spacing": {
+                                            "float": "4028000000000000"
+                                          },
+                                          "VerticalAlign": {
+                                            "case": "Center",
+                                            "union": "Align"
+                                          }
+                                        },
+                                        "record": "Row"
+                                      },
+                                      {
+                                        "fields": {
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Keyboard": {
+                                            "case": "Url",
+                                            "union": "KeyboardKind"
+                                          },
+                                          "Placeholder": {
+                                            "string": "Webhook URL"
+                                          },
+                                          "Return": {
+                                            "case": "Done",
+                                            "union": "ReturnKey"
+                                          },
+                                          "ShowsClearButton": {
+                                            "bool": true
+                                          }
+                                        },
+                                        "record": "Entry"
+                                      },
+                                      {
+                                        "fields": {
+                                          "AutoGrows": {
+                                            "bool": true
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "IsSpellChecked": {
+                                            "bool": true
+                                          },
+                                          "MinLinesShown": {
+                                            "int": "3"
+                                          },
+                                          "Placeholder": {
+                                            "string": "Notes for the on-call"
+                                          }
+                                        },
+                                        "record": "Editor"
+                                      }
+                                    ]
+                                  },
+                                  "IsEnabled": {
+                                    "bool": true
+                                  },
+                                  "Spacing": {
+                                    "float": "4024000000000000"
+                                  }
+                                },
+                                "record": "Stack"
+                              },
+                              {
+                                "fields": {
+                                  "Children": {
+                                    "list": [
+                                      {
+                                        "fields": {
+                                          "AltText": {
+                                            "string": "Europe"
+                                          },
+                                          "Fit": {
+                                            "case": "Cover",
+                                            "union": "ImageFit"
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Quality": {
+                                            "case": "High",
+                                            "union": "ImageQuality"
+                                          },
+                                          "Source": {
+                                            "string": "eu.png"
+                                          }
+                                        },
+                                        "record": "Image"
+                                      },
+                                      {
+                                        "fields": {
+                                          "AltText": {
+                                            "string": "Americas"
+                                          },
+                                          "Fit": {
+                                            "case": "Cover",
+                                            "union": "ImageFit"
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Quality": {
+                                            "case": "High",
+                                            "union": "ImageQuality"
+                                          },
+                                          "Source": {
+                                            "string": "us.png"
+                                          }
+                                        },
+                                        "record": "Image"
+                                      },
+                                      {
+                                        "fields": {
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "Markup": {
+                                            "string": "<svg viewBox='0 0 8 8'><circle r='4' cx='4' cy='4' /></svg>"
+                                          },
+                                          "UsesIntrinsicSize": {
+                                            "bool": true
+                                          }
+                                        },
+                                        "record": "Svg"
+                                      }
+                                    ]
+                                  },
+                                  "IsEnabled": {
+                                    "bool": true
+                                  },
+                                  "IsLooping": {
+                                    "bool": true
+                                  },
+                                  "PeekAmount": {
+                                    "float": "4038000000000000"
+                                  },
+                                  "SelectedIndex": {
+                                    "int": "0"
+                                  },
+                                  "Snap": {
+                                    "case": "Center",
+                                    "union": "SnapMode"
+                                  }
+                                },
+                                "record": "Carousel"
+                              },
+                              {
+                                "fields": {
+                                  "Children": {
+                                    "list": [
+                                      {
+                                        "fields": {
+                                          "FontSize": {
+                                            "float": "402a000000000000"
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "MaxLines": {
+                                            "int": "1"
+                                          },
+                                          "Text": {
+                                            "string": "12:04 deploy started"
+                                          },
+                                          "TextColor": {
+                                            "string": "#94A3B8"
+                                          },
+                                          "Trim": {
+                                            "case": "Ellipsis",
+                                            "union": "TextTrim"
+                                          }
+                                        },
+                                        "record": "Label"
+                                      },
+                                      {
+                                        "fields": {
+                                          "FontSize": {
+                                            "float": "402a000000000000"
+                                          },
+                                          "IsEnabled": {
+                                            "bool": true
+                                          },
+                                          "MaxLines": {
+                                            "int": "1"
+                                          },
+                                          "Text": {
+                                            "string": "12:01 alert resolved"
+                                          },
+                                          "TextColor": {
+                                            "string": "#94A3B8"
+                                          },
+                                          "Trim": {
+                                            "case": "Ellipsis",
+                                            "union": "TextTrim"
+                                          }
+                                        },
+                                        "record": "Label"
+                                      }
+                                    ]
+                                  },
+                                  "HeaderText": {
+                                    "string": "Recent events"
+                                  },
+                                  "IsEnabled": {
+                                    "bool": true
+                                  },
+                                  "ItemSpacing": {
+                                    "float": "4010000000000000"
+                                  },
+                                  "Mode": {
+                                    "case": "Vertical",
+                                    "union": "ScrollMode"
+                                  }
+                                },
+                                "record": "List"
+                              }
+                            ]
+                          },
+                          "IsEnabled": {
+                            "bool": true
+                          },
+                          "Spacing": {
+                            "float": "4034000000000000"
+                          }
+                        },
+                        "record": "Column"
+                      }
+                    ]
+                  },
+                  "IsEnabled": {
+                    "bool": true
+                  },
+                  "Mode": {
+                    "case": "Vertical",
+                    "union": "ScrollMode"
+                  },
+                  "VerticalFill": {
+                    "float": "3ff0000000000000"
+                  }
+                },
+                "record": "Scroll"
+              },
+              {
+                "fields": {
+                  "Children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "FontSize": {
+                            "float": "4032000000000000"
+                          },
+                          "IsEnabled": {
+                            "bool": true
+                          },
+                          "Text": {
+                            "string": "Filters"
+                          },
+                          "Weight": {
+                            "case": "Bold",
+                            "union": "FontWeight"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "DimAmount": {
+                    "float": "3fd999999999999a"
+                  },
+                  "Edge": {
+                    "case": "Right",
+                    "union": "DrawerEdge"
+                  },
+                  "IsEnabled": {
+                    "bool": true
+                  },
+                  "IsModal": {
+                    "bool": true
+                  },
+                  "IsOpen": {
+                    "bool": false
+                  },
+                  "Transition": {
+                    "case": "Slide",
+                    "union": "TransitionKind"
+                  }
+                },
+                "record": "Drawer"
+              },
+              {
+                "fields": {
+                  "Anchor": {
+                    "fields": {
+                      "X": {
+                        "float": "4028000000000000"
+                      },
+                      "Y": {
+                        "float": "4048000000000000"
+                      }
+                    },
+                    "record": "Point"
+                  },
+                  "ArrowSize": {
+                    "float": "4020000000000000"
+                  },
+                  "Children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "FontSize": {
+                            "float": "402c000000000000"
+                          },
+                          "IsEnabled": {
+                            "bool": true
+                          },
+                          "Text": {
+                            "string": "Copied"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "IsEnabled": {
+                    "bool": true
+                  },
+                  "IsOpen": {
+                    "bool": false
+                  }
+                },
+                "record": "Popup"
+              },
+              {
+                "fields": {
+                  "Children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "FontSize": {
+                            "float": "402c000000000000"
+                          },
+                          "IsEnabled": {
+                            "bool": true
+                          },
+                          "Text": {
+                            "string": "Share this view"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  },
+                  "Detents": {
+                    "list": [
+                      {
+                        "float": "3fd0000000000000"
+                      },
+                      {
+                        "float": "3fe3333333333333"
+                      },
+                      {
+                        "float": "3ff0000000000000"
+                      }
+                    ]
+                  },
+                  "IsEnabled": {
+                    "bool": true
+                  },
+                  "IsOpen": {
+                    "bool": false
+                  },
+                  "ShowsGrabber": {
+                    "bool": true
+                  }
+                },
+                "record": "Sheet"
+              }
+            ]
+          },
+          "IsEnabled": {
+            "bool": true
+          },
+          "Kind": {
+            "case": "Vertical",
+            "union": "LayoutKind"
+          },
+          "Padding": {
+            "fields": {
+              "Bottom": {
+                "float": "4030000000000000"
+              },
+              "Left": {
+                "float": "4038000000000000"
+              },
+              "Right": {
+                "float": "4038000000000000"
+              },
+              "Top": {
+                "float": "4030000000000000"
+              }
+            },
+            "record": "Insets"
+          },
+          "Spacing": {
+            "float": "4030000000000000"
+          }
+        },
+        "record": "Layout"
+      }
+    ]
+  }
+}

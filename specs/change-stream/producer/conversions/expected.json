@@ -1,0 +1,321 @@
+{
+  "main.nx::enabled": {
+    "source": "conversions/main.nx::enabled",
+    "values": [
+      {
+        "string": "enabled: true"
+      }
+    ]
+  },
+  "main.nx::float32Compared": {
+    "source": "conversions/main.nx::float32Compared",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::float32Product": {
+    "source": "conversions/main.nx::float32Product",
+    "values": [
+      {
+        "string": "6.8999996 px"
+      }
+    ]
+  },
+  "main.nx::float32StepsOf": {
+    "source": "conversions/main.nx::float32StepsOf",
+    "values": [
+      {
+        "float": "3fe7777760000000"
+      }
+    ]
+  },
+  "main.nx::float32Tenth": {
+    "source": "conversions/main.nx::float32Tenth",
+    "values": [
+      {
+        "string": "0.1"
+      }
+    ]
+  },
+  "main.nx::float32Widened": {
+    "source": "conversions/main.nx::float32Widened",
+    "values": [
+      {
+        "float": "401b999980000000"
+      }
+    ]
+  },
+  "main.nx::fractionalFloat": {
+    "source": "conversions/main.nx::fractionalFloat",
+    "values": [
+      {
+        "string": "0.1"
+      }
+    ]
+  },
+  "main.nx::fullName": {
+    "source": "conversions/main.nx::fullName",
+    "values": [
+      {
+        "fields": {
+          "text": {
+            "string": "Ada Lovelace"
+          }
+        },
+        "record": "Label"
+      }
+    ]
+  },
+  "main.nx::integerDivisionOf": {
+    "source": "conversions/main.nx::integerDivisionOf",
+    "values": [
+      {
+        "int": "3"
+      }
+    ]
+  },
+  "main.nx::integralFloat": {
+    "source": "conversions/main.nx::integralFloat",
+    "values": [
+      {
+        "string": "1"
+      }
+    ]
+  },
+  "main.nx::joinedArmDivision": {
+    "source": "conversions/main.nx::joinedArmDivision",
+    "values": [
+      {
+        "int": "3"
+      }
+    ]
+  },
+  "main.nx::joinedFloat32Product": {
+    "source": "conversions/main.nx::joinedFloat32Product",
+    "values": [
+      {
+        "float": "401b999980000000"
+      }
+    ]
+  },
+  "main.nx::joinedIf": {
+    "source": "conversions/main.nx::joinedIf",
+    "values": [
+      {
+        "float": "3ff8000000000000"
+      }
+    ]
+  },
+  "main.nx::joinedIntegerDivision": {
+    "source": "conversions/main.nx::joinedIntegerDivision",
+    "values": [
+      {
+        "int": "3"
+      }
+    ]
+  },
+  "main.nx::joinedList": {
+    "source": "conversions/main.nx::joinedList",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "3"
+          },
+          {
+            "float": "3ff8000000000000"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::joinedListDivision": {
+    "source": "conversions/main.nx::joinedListDivision",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "3"
+          },
+          {
+            "float": "3fe0000000000000"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::joinedMatch": {
+    "source": "conversions/main.nx::joinedMatch",
+    "values": [
+      {
+        "float": "3ff8000000000000"
+      }
+    ]
+  },
+  "main.nx::label": {
+    "source": "conversions/main.nx::label",
+    "values": [
+      {
+        "fields": {
+          "text": {
+            "string": "Total: 3 of 0.1"
+          }
+        },
+        "record": "Label"
+      }
+    ]
+  },
+  "main.nx::largeFloat": {
+    "source": "conversions/main.nx::largeFloat",
+    "values": [
+      {
+        "string": "1e+21"
+      }
+    ]
+  },
+  "main.nx::leftAssociative": {
+    "source": "conversions/main.nx::leftAssociative",
+    "values": [
+      {
+        "string": "3 items"
+      }
+    ]
+  },
+  "main.nx::markdownNote": {
+    "source": "conversions/main.nx::markdownNote",
+    "values": [
+      {
+        "fields": {
+          "text": {
+            "string": "# Tasks\n\nYou have 3 open.\n\n- one"
+          }
+        },
+        "record": "Label"
+      }
+    ]
+  },
+  "main.nx::mixedDivision": {
+    "source": "conversions/main.nx::mixedDivision",
+    "values": [
+      {
+        "float": "3ff8000000000000"
+      }
+    ]
+  },
+  "main.nx::mixedEqual": {
+    "source": "conversions/main.nx::mixedEqual",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::mixedLess": {
+    "source": "conversions/main.nx::mixedLess",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::mixedSumOf": {
+    "source": "conversions/main.nx::mixedSumOf",
+    "values": [
+      {
+        "float": "4004000000000000"
+      }
+    ]
+  },
+  "main.nx::negativeInt": {
+    "source": "conversions/main.nx::negativeInt",
+    "values": [
+      {
+        "string": "-42"
+      }
+    ]
+  },
+  "main.nx::negativeZero": {
+    "source": "conversions/main.nx::negativeZero",
+    "values": [
+      {
+        "string": "0"
+      }
+    ]
+  },
+  "main.nx::onTheLeft": {
+    "source": "conversions/main.nx::onTheLeft",
+    "values": [
+      {
+        "string": "1.5 px"
+      }
+    ]
+  },
+  "main.nx::reorder": {
+    "source": "conversions/main.nx::reorder",
+    "values": [
+      {
+        "string": "Reorder Rust"
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "conversions/main.nx::root",
+    "values": [
+      {
+        "string": "Total: 3"
+      }
+    ]
+  },
+  "main.nx::smallFloat": {
+    "source": "conversions/main.nx::smallFloat",
+    "values": [
+      {
+        "string": "1e-7"
+      }
+    ]
+  },
+  "main.nx::stringFirst": {
+    "source": "conversions/main.nx::stringFirst",
+    "values": [
+      {
+        "string": "n=12"
+      }
+    ]
+  },
+  "main.nx::total": {
+    "source": "conversions/main.nx::total",
+    "values": [
+      {
+        "string": "Total: 3"
+      }
+    ]
+  },
+  "main.nx::widened": {
+    "source": "conversions/main.nx::widened",
+    "values": [
+      {
+        "fields": {
+          "opacity": {
+            "float": "4008000000000000"
+          },
+          "ratios": {
+            "list": [
+              {
+                "float": "4008000000000000"
+              },
+              {
+                "float": "4004000000000000"
+              }
+            ]
+          },
+          "width": {
+            "float": "4008000000000000"
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  }
+}

@@ -1,0 +1,356 @@
+{
+  "main.nx::bundle": {
+    "source": "environment/main.nx::bundle",
+    "values": [
+      {
+        "open": {
+          "$entries": {
+            "list": [
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "int": "12"
+                  },
+                  "value": {
+                    "string": "design.nx::radius"
+                  }
+                }
+              },
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "fields": {
+                      "surface": {
+                        "string": "gray"
+                      }
+                    },
+                    "record": "Colors.Update"
+                  },
+                  "value": {
+                    "string": "design.nx::color"
+                  }
+                }
+              }
+            ]
+          },
+          "$type": {
+            "string": "env.Update"
+          }
+        }
+      }
+    ]
+  },
+  "main.nx::cascade": {
+    "source": "environment/main.nx::cascade",
+    "values": [
+      {
+        "string": "navy"
+      }
+    ]
+  },
+  "main.nx::colors": {
+    "source": "environment/main.nx::colors",
+    "values": [
+      {
+        "fields": {
+          "accent": {
+            "string": "blue"
+          },
+          "surface": {
+            "string": "gray"
+          }
+        },
+        "record": "Colors"
+      }
+    ]
+  },
+  "main.nx::colors#rootDark": {
+    "source": "environment/main.nx::colors#rootDark",
+    "values": [
+      {
+        "fields": {
+          "accent": {
+            "string": "navy"
+          },
+          "surface": {
+            "string": "gray"
+          }
+        },
+        "record": "Colors"
+      }
+    ]
+  },
+  "main.nx::hosted": {
+    "source": "environment/main.nx::hosted",
+    "values": [
+      {
+        "fields": {
+          "Children": {
+            "list": [
+              {
+                "fields": {
+                  "$env": {
+                    "list": [
+                      {
+                        "open": {
+                          "path": {
+                            "empty": true
+                          },
+                          "to": {
+                            "string": "dark"
+                          },
+                          "value": {
+                            "string": "design.nx::colorMode"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "record": "Badge"
+              }
+            ]
+          }
+        },
+        "record": "Stack"
+      }
+    ]
+  },
+  "main.nx::inContent": {
+    "source": "environment/main.nx::inContent",
+    "values": [
+      {
+        "fields": {
+          "Children": {
+            "list": [
+              {
+                "fields": {},
+                "record": "Badge"
+              },
+              {
+                "element": "span",
+                "fields": {
+                  "mode": {
+                    "string": "dark"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "record": "Stack"
+      }
+    ]
+  },
+  "main.nx::markup": {
+    "source": "environment/main.nx::markup",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "fields": {
+                  "$env": {
+                    "list": [
+                      {
+                        "open": {
+                          "path": {
+                            "empty": true
+                          },
+                          "to": {
+                            "string": "dark"
+                          },
+                          "value": {
+                            "string": "design.nx::colorMode"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "record": "Badge"
+              },
+              {
+                "element": "span",
+                "fields": {
+                  "mode": {
+                    "string": "dark"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::mode": {
+    "source": "environment/main.nx::mode",
+    "values": [
+      {
+        "string": "light"
+      }
+    ]
+  },
+  "main.nx::mode#rootDark": {
+    "source": "environment/main.nx::mode#rootDark",
+    "values": [
+      {
+        "string": "dark"
+      }
+    ]
+  },
+  "main.nx::nestedPath": {
+    "source": "environment/main.nx::nestedPath",
+    "values": [
+      {
+        "fields": {
+          "height": {
+            "int": "5"
+          },
+          "width": {
+            "int": "12"
+          }
+        },
+        "record": "Size"
+      }
+    ]
+  },
+  "main.nx::prose": {
+    "source": "environment/main.nx::prose",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "string": "provide feedback, provided it is kind"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::provideExpr": {
+    "source": "environment/main.nx::provideExpr",
+    "values": [
+      {
+        "string": "fr-FR"
+      }
+    ]
+  },
+  "main.nx::provideExpr#rootLocale": {
+    "source": "environment/main.nx::provideExpr#rootLocale",
+    "values": [
+      {
+        "string": "fr-FR"
+      }
+    ]
+  },
+  "main.nx::readBundle": {
+    "source": "environment/main.nx::readBundle",
+    "values": [
+      {
+        "int": "12"
+      }
+    ]
+  },
+  "main.nx::readDefault": {
+    "source": "environment/main.nx::readDefault",
+    "values": [
+      {
+        "int": "3"
+      }
+    ]
+  },
+  "main.nx::readPath": {
+    "source": "environment/main.nx::readPath",
+    "values": [
+      {
+        "fields": {
+          "height": {
+            "int": "20"
+          },
+          "width": {
+            "int": "12"
+          }
+        },
+        "record": "Size"
+      }
+    ]
+  },
+  "main.nx::readProvided": {
+    "source": "environment/main.nx::readProvided",
+    "values": [
+      {
+        "int": "8"
+      }
+    ]
+  },
+  "main.nx::readProvided#rootSpace": {
+    "source": "environment/main.nx::readProvided#rootSpace",
+    "values": [
+      {
+        "int": "2"
+      }
+    ]
+  },
+  "main.nx::readsOutside": {
+    "source": "environment/main.nx::readsOutside",
+    "values": [
+      {
+        "int": "16"
+      }
+    ]
+  },
+  "main.nx::stacked": {
+    "source": "environment/main.nx::stacked",
+    "values": [
+      {
+        "fields": {
+          "$env": {
+            "list": [
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "string": "dark"
+                  },
+                  "value": {
+                    "string": "design.nx::colorMode"
+                  }
+                }
+              },
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "string": "light"
+                  },
+                  "value": {
+                    "string": "design.nx::colorMode"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "record": "Badge"
+      }
+    ]
+  }
+}

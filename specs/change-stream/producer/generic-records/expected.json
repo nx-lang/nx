@@ -1,0 +1,123 @@
+{
+  "main.nx::first": {
+    "source": "generic-records/main.nx::first",
+    "values": [
+      {
+        "int": "1"
+      }
+    ]
+  },
+  "main.nx::ints": {
+    "source": "generic-records/main.nx::ints",
+    "values": [
+      {
+        "fields": {
+          "end": {
+            "int": "5"
+          },
+          "start": {
+            "int": "1"
+          }
+        },
+        "record": "Range"
+      }
+    ]
+  },
+  "main.nx::moved": {
+    "source": "generic-records/main.nx::moved",
+    "values": [
+      {
+        "fields": {
+          "end": {
+            "int": "9"
+          },
+          "start": {
+            "int": "1"
+          }
+        },
+        "record": "Range"
+      }
+    ]
+  },
+  "main.nx::names": {
+    "source": "generic-records/main.nx::names",
+    "values": [
+      {
+        "fields": {
+          "key": {
+            "string": "a"
+          },
+          "value": {
+            "int": "1"
+          }
+        },
+        "record": "Pair"
+      }
+    ]
+  },
+  "main.nx::patch": {
+    "source": "generic-records/main.nx::patch",
+    "values": [
+      {
+        "fields": {
+          "end": {
+            "int": "9"
+          }
+        },
+        "record": "Range.Update"
+      }
+    ]
+  },
+  "main.nx::plan": {
+    "source": "generic-records/main.nx::plan",
+    "values": [
+      {
+        "fields": {
+          "label": {
+            "string": "week"
+          },
+          "slots": {
+            "list": [
+              {
+                "fields": {
+                  "end": {
+                    "int": "5"
+                  },
+                  "start": {
+                    "int": "1"
+                  }
+                },
+                "record": "Range"
+              }
+            ]
+          }
+        },
+        "record": "Schedule"
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "generic-records/main.nx::root",
+    "values": [
+      {
+        "fields": {
+          "end": {
+            "int": "5"
+          },
+          "start": {
+            "int": "1"
+          }
+        },
+        "record": "Range"
+      }
+    ]
+  },
+  "main.nx::span": {
+    "source": "generic-records/main.nx::span",
+    "values": [
+      {
+        "int": "8"
+      }
+    ]
+  }
+}

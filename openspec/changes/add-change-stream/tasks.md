@@ -1,29 +1,35 @@
 ## 1. Rust crate `nx-change-stream`
 
-- [ ] 1.1 Create `crates/nx-change-stream`: the batch model (header, strings, types, templates, ops,
+> Note: `add-template-ir` (#90) is not merged yet. Element shapes (1.2) are computed from the linked
+> IR's node table by the `ir-templates` rule, and 1.5 derives stream templates from an IR-template
+> model of the crate's own (`templates::IrTemplate`), tested on hand-built templates. Both switch to
+> the `nx-ir` templates section once #90 merges into the feature branch, marked
+> `TODO(add-template-ir)` in `schema.rs` and `templates.rs`.
+
+- [x] 1.1 Create `crates/nx-change-stream`: the batch model (header, strings, types, templates, ops,
   frees, dispatch) with an encoder and a decoder that validates structure.
-- [ ] 1.2 Schema building from linked IR modules: types by kind with module and namespace, fields
+- [x] 1.2 Schema building from linked IR modules: types by kind with module and namespace, fields
   with value kind, occurrence, content flag and action type, element types merged in link order,
   and type extension.
-- [ ] 1.3 `HostMirror`: semantic validation (liveness, single ownership, end-of-batch rule), atomic
+- [x] 1.3 `HostMirror`: semantic validation (liveness, single ownership, end-of-batch rule), atomic
   refusal, reset, and tagged read-back with the occurrence and element content rules.
-- [ ] 1.4 Reference producer `diff_values(schema, old, new)`: positional diff into `CREATE`, `SET`,
+- [x] 1.4 Reference producer `diff_values(schema, old, new)`: positional diff into `CREATE`, `SET`,
   `SET_NAMED`, `LIST_SPLICE`, `LIST_SET` and `FREE`, with the node and inline rule, deterministic
   ids, tokens, strings and pre-order op order.
-- [ ] 1.5 The stream-template derivation from IR templates (authored components as holes, spreads as
+- [x] 1.5 The stream-template derivation from IR templates (authored components as holes, spreads as
   per-field holes, defaults as holes, one template per namespace context), tested on hand-built
   templates. It is used by phase 3.
-- [ ] 1.6 Dispatch batches: encoding, decoding, batch-local strings and stale-token reporting.
-- [ ] 1.7 Tests for every scenario of the `change-stream` delta.
+- [x] 1.6 Dispatch batches: encoding, decoding, batch-local strings and stale-token reporting.
+- [x] 1.7 Tests for every scenario of the `change-stream` delta.
 
 ## 2. Golden streams
 
-- [ ] 2.1 `specs/change-stream/` with three kinds: producer goldens (every corpus function result
+- [x] 2.1 `specs/change-stream/` with three kinds: producer goldens (every corpus function result
   build, and positional diffs), hand-built streams (`INSTANCE`, `LIST_MOVE`, open records, string
   frees, type extension, reset, U+FEFF and astral strings, i64 edges, NaN, `-0.0`, widened
   `float32`), and dispatch batches. Store bytes plus tagged-JSON expected values, with a regeneration
   flag like the IR corpus's.
-- [ ] 2.2 A Rust test that applies every golden to the mirror and checks determinism by re-encoding.
+- [x] 2.2 A Rust test that applies every golden to the mirror and checks determinism by re-encoding.
 
 ## 3. JavaScript package `@nx-lang/change-stream`
 

@@ -1,0 +1,10 @@
+{
+  "main.nx::root": {
+    "source": "conditional-function-values/main.nx::root",
+    "values": [
+      {
+        "string": "Ada"
+      }
+    ]
+  }
+}
