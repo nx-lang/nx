@@ -412,7 +412,7 @@
 - **Fix (round 2):** `position` is `none` for the root and for a child in a single-valued field; `parent` and `field` are `none` only for the root.
 - **Verification (round 2):** Verified. `position` is `none` for the root and for a child in a single-valued field, and `parent` and `field` are `none` only for the root.
 
-### 🟡 Fixed - RF27 The derivation of stream templates leaves out four cases
+### ✅ Verified - RF27 The derivation of stream templates leaves out four cases
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:** `spec.md:201-215`.
@@ -428,8 +428,9 @@
 - **Fix (round 2):** Derivation now covers: a field with several sources gets one value hole computed in evaluation order; constructions in authored-component props are not stream structure; an authored component at an IR template root has no stream template and its body templates are instantiated in its place; all-inline-record templates have no stream template and are sent inline. Design §6 updated.
 - **Verification (round 2):** Reopened, for one of the four cases. Three are fixed: a field with several sources gets one value hole, constructions in an authored component's props are not stream structure, and an IR template rooted at an authored component has no stream template. The record case is only half covered. The new rule handles "an IR template whose tnodes are all inline records". It says nothing about an inline-record tnode inside a template that also has elements or external components, such as `<Chart options=<Options color={c} /> />`. `Options` is an inline record ("Every other record SHALL be inline"), so it cannot be a tnode with an id, yet it holds a hole. State that such a tnode is folded into its parent: the parent's field becomes a static record value when the subtree has no hole, and one value hole carrying the whole record when it has one.
 - **Fix (round 3):** An inline-record tnode inside an element or component template is not a stream tnode: with no holes at any depth it becomes a static value of its parent's field, otherwise one value hole whose value is the whole record (`<Chart options=<Options color={c} /> />` gives one value hole for `options`).
+- **Verification (round 3):** Verified. An inline-record tnode inside an element or component template is not a stream tnode. With no holes at any depth it becomes a static value of its parent's field, and otherwise one value hole whose value is the whole record. Together with the round-2 rules, all four cases are covered.
 
-### 🟡 Fixed - RF28 Two shapes in the corpus results still do not round-trip: `$env` on descriptors and `null` on update records
+### ✅ Verified - RF28 Two shapes in the corpus results still do not round-trip: `$env` on descriptors and `null` on update records
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:**
@@ -439,6 +440,7 @@
 - **Fix (round 2):** Authored-component types get a trailing `$env` field (record, `?`, open record) when the program uses environment values. Update-record types carry flags bit 0, and `empty` on them reads back as present-empty (Null).
 - **Verification (round 2):** Reopened, for `$env`. The update-record flag fixes the `Null` case. The `$env` field is specified as "kind record and occurrence `?`, holding its stamped overrides as an open record". The real value is a sequence of records: `specs/ir-conformance/environment-formulas/expected/results.json:4-15` has `"$env": [ { "formula": …, "path": [], "value": … } ]`, and the runtime builds it with `Value::seq(carried)` (`crates/nx-ir-runtime/src/environment.rs:1739`). With occurrence `?`, the read-back rule binds one item as itself, so a one-entry `$env` reads back as a record and not as a one-item list, and the round-trip of `main.nx::card` fails. Give the field occurrence `*` (or `+`), with each item an open record.
 - **Fix (round 3):** `$env` is now kind record, occurrence `*`: stamped override entries as open records in stamp order, so a one-entry `$env` reads back as a one-item list.
+- **Verification (round 3):** Verified. `$env` now has occurrence `*` and holds its entries as open records in stamp order, so a one-entry `$env` reads back as a one-item list. That matches `Value::seq(carried)` and the `environment-formulas` result.
 
 ### ✅ Verified - RF29 The reference producer's op order cannot be "pre-order" as written, and the selection scenario uses a different order
 - **Severity:** Medium
@@ -451,7 +453,7 @@
 - **Fix (round 2):** The reference producer creates children before parents, then writes SET/SET_NAMED/LIST_SPLICE/LIST_SET in document order of the new value, then FREEs in ascending id. The selection scenario now says document order. Design §11 updated.
 - **Verification (round 2):** Verified. New nodes are created children first, then `SET`, `SET_NAMED`, `LIST_SPLICE` and `LIST_SET` follow in document order of the new value, then the `FREE`s in ascending id order. The selection scenario now says document order. The place of `ROOT` in that order is not stated; it has to follow the root's `CREATE`, and the goldens will pin it.
 
-### 🟡 Fixed - RF30 The dispatch batch has no stated section layout, and a dispatch that crosses a reset can hit the wrong handler
+### ✅ Verified - RF30 The dispatch batch has no stated section layout, and a dispatch that crosses a reset can hit the wrong handler
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:**
@@ -465,6 +467,7 @@
 - **Fix (round 2):** The header gains a 7th cell, `epoch` (resets so far); a reset increments it. A dispatch batch is the header, a producer-layout string section with first id 0 and batch-local ids, then a DISPATCH op list; it carries the host's epoch, and a dispatch with an older epoch is ignored and reported stale. Design §1 updated.
 - **Verification (round 2):** Reopened, for the string section of a dispatch with no strings. The epoch fixes the reset problem. The dispatch layout is now header, strings, then a `DISPATCH` list. The string section is "in the producer layout whose first id is `0`", and the producer layout says "When the count is `0`, the first id SHALL be `none`". A dispatch with no strings, which is the common case (`Tapped { }`), can therefore start with `0, 0` or with `none, 0`. `encodeDispatch` has to match the Rust encoder byte for byte. Pick one. Two smaller points are still unstated: whether the dispatch direction's sequence restarts at `0` after a reset, and that a dispatch value holds no nodes or handlers.
 - **Fix (round 3):** Dispatch strings: ids local, starting at 0; with no strings the section is first id `none` and count 0, exactly as in a producer batch. Dispatch values hold no nodes, handlers or functions. Dispatch sequence numbers restart at 0 after the host applies a reset.
+- **Verification (round 3):** Verified. With no strings, the dispatch string section is first id `none` and count `0`, as in a producer batch, and local ids otherwise start at `0`. A dispatch value holds no nodes, handlers or functions, and dispatch sequence numbers restart at `0` after the host applies a reset.
 
 ### ✅ Verified - RF31 Small gaps remain in the DOM applier
 - **Severity:** Low
@@ -479,7 +482,7 @@
 
 ## New Findings Discovered During 2026-12-02 05:59 Verification
 
-### 🟡 Fixed - RF32 The proposal still says six header cells, and `absent` is allowed in `LIST_SET` with no meaning
+### ✅ Verified - RF32 The proposal still says six header cells, and `absent` is allowed in `LIST_SET` with no meaning
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:**
@@ -487,6 +490,7 @@
   - The Values requirement says `absent` "SHALL appear only as the value of `SET`, `SET_NAMED`, `LIST_SET` or a value hole". The tag table says `absent` is "only as a field's value, where it removes the field". A list item cannot be absent, and removing an item is a `LIST_SPLICE`, so `LIST_SET` with `absent` has no defined effect and the two mirrors could treat it differently.
 - **Recommendation:** Change the proposal to seven cells and mention the epoch. Remove `LIST_SET` from the places `absent` may appear, and have a host refuse it there.
 - **Fix (round 3):** Proposal now says a seven-cell header with an epoch. `absent` removed from `LIST_SET`; it appears only in `SET`, `SET_NAMED` and value holes. Also from the notes: a union's case list holds every case in declaration order (other kinds empty), and the reference producer writes `ROOT` (when the root changed) after creates and before field/list changes.
+- **Verification (round 3):** Verified. `proposal.md:18` says a seven-cell header with an epoch, and `absent` may appear only in `SET`, `SET_NAMED` and a value hole. The two notes from round 2 were also taken up: a union's case list holds every case in declaration order, and the reference producer writes `ROOT` after the creates and before field and list changes.
 
 ## Questions
 
@@ -520,4 +524,11 @@ Answers (author): handlers can't reach intrinsic elements, so external component
   - RF30 (Medium): the first id of an empty dispatch string section is `0` by one sentence and `none` by another.
 - **New:** 1: RF32 (Low).
 - **Totals:** 32 findings. 28 verified, 4 open (3 Medium, 1 Low). No High finding is open.
+- `openspec validate add-change-stream --strict` passes.
+
+## Verification Summary, Round 3 (2026-12-02 06:00)
+- **Verified this round:** 4 of 4: RF27, RF28, RF30 and RF32.
+- **Reopened:** none.
+- **New:** none.
+- **Totals:** 32 findings, all verified. Nothing is open.
 - `openspec validate add-change-stream --strict` passes.
