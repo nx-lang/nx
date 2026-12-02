@@ -24,3 +24,7 @@ census = []
 
 [dev-dependencies]
 serde_json = { workspace = true }
+
+[[example]]
+name = "census"
+required-features = ["census"]
