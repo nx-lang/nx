@@ -46,3 +46,24 @@ record Panel.State @15:1-18:2
 
 record Panel.State.Update update of Panel.State @15:1-18:2
   taps: int
+
+templates
+  template @11 in card
+    <shared/model.nx:Card> @11
+      #0="hi"
+      #1=shared/model.nx:Theme.dark
+  template @13 in local
+    <Local> @13
+      label="x"
+      id=7
+  template @20 in root
+    <shared/model.nx:Card> @20
+      #0={hole 0: value @19}
+      #1={hole 1: default linked}
+  template @26 in Panel handler @27
+    <Panel.State.Update> @26
+      taps={hole 0: value @25}
+  template @28 in Panel
+    <Tap> @28
+      count={hole 0: value @22}
+      onTapped={hole 1: value @27}

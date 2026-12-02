@@ -331,3 +331,227 @@ union Easings.Property property of Easings @253:1-257:2
 union Motion.Property property of Motion @260:1-263:2
   case duration constant
   case easing constant
+
+templates
+  template @51 in env.color
+    <SemanticColors> @51
+      background=<@nx/color/color.nx:Color.srgb> @7
+        #0=1.0
+        #1=1.0
+        #2=1.0
+        #3=1.0
+      surface=<@nx/color/color.nx:Color.srgb> @12
+        #0=1.0
+        #1=1.0
+        #2=1.0
+        #3=1.0
+      surfaceMuted={hole 0: value @14}
+      text=<TextColors> @21
+        normal={hole 8: value @16}
+        muted={hole 9: value @18}
+        disabled={hole 10: value @20}
+      border={hole 1: value @23}
+      focus={hole 2: value @25}
+      accent={hole 3: value @27}
+      onAccent=<@nx/color/color.nx:Color.srgb> @32
+        #0=1.0
+        #1=1.0
+        #2=1.0
+        #3=1.0
+      danger={hole 4: value @34}
+      onDanger=<@nx/color/color.nx:Color.srgb> @39
+        #0=1.0
+        #1=1.0
+        #2=1.0
+        #3=1.0
+      warning={hole 5: value @41}
+      onWarning={hole 6: value @43}
+      success={hole 7: value @45}
+      onSuccess=<@nx/color/color.nx:Color.srgb> @50
+        #0=1.0
+        #1=1.0
+        #2=1.0
+        #3=1.0
+  template @86 in env.color
+    <SemanticColors> @86
+      background={hole 0: value @54}
+      surface={hole 1: value @56}
+      surfaceMuted={hole 2: value @58}
+      text=<TextColors> @65
+        normal={hole 13: value @60}
+        muted={hole 14: value @62}
+        disabled={hole 15: value @64}
+      border={hole 3: value @67}
+      focus={hole 4: value @69}
+      accent={hole 5: value @71}
+      onAccent={hole 6: value @73}
+      danger={hole 7: value @75}
+      onDanger={hole 8: value @77}
+      warning={hole 9: value @79}
+      onWarning={hole 10: value @81}
+      success={hole 11: value @83}
+      onSuccess={hole 12: value @85}
+  template @97 in env.space
+    <SpaceScale> @97
+      none=0.0
+      xxs=2.0
+      xs=4.0
+      sm=8.0
+      md=12.0
+      lg=16.0
+      xl=24.0
+      xxl=32.0
+      xxxl=48.0
+  template @104 in env.radius
+    <RadiusScale> @104
+      none=0.0
+      sm=2.0
+      md=4.0
+      lg=8.0
+      xl=12.0
+      full=9999.0
+  template @107 in env.borderWidth
+    <BorderWidthScale> @107
+      thin=1.0
+      thick=2.0
+  template @124 in env.font
+    <Fonts> @124
+      family=<FontFamilies> @110
+        sans="sans-serif"
+        mono="monospace"
+      size=<FontSizeScale> @118
+        xs=12.0
+        sm=14.0
+        md=16.0
+        lg=18.0
+        xl=20.0
+        xxl=24.0
+        xxxl=30.0
+      weight=<FontWeights> @123
+        regular=400
+        medium=500
+        semibold=600
+        bold=700
+  template @202 in env.text
+    <TextStyles> @202
+      caption=<@nx/design/types.nx:TextStyle> @135
+        #0={hole 0: value @127}
+        #1={hole 1: value @130}
+        #2={hole 2: value @133}
+        #3=1.4
+      body=<@nx/design/types.nx:TextStyle> @146
+        #0={hole 3: value @138}
+        #1={hole 4: value @141}
+        #2={hole 5: value @144}
+        #3=1.5
+      label=<@nx/design/types.nx:TextStyle> @157
+        #0={hole 6: value @149}
+        #1={hole 7: value @152}
+        #2={hole 8: value @155}
+        #3=1.4
+      title=<@nx/design/types.nx:TextStyle> @168
+        #0={hole 9: value @160}
+        #1={hole 10: value @163}
+        #2={hole 11: value @166}
+        #3=1.4
+      heading=<@nx/design/types.nx:TextStyle> @179
+        #0={hole 12: value @171}
+        #1={hole 13: value @174}
+        #2={hole 14: value @177}
+        #3=1.3
+      display=<@nx/design/types.nx:TextStyle> @190
+        #0={hole 15: value @182}
+        #1={hole 16: value @185}
+        #2={hole 17: value @188}
+        #3=1.2
+      code=<@nx/design/types.nx:TextStyle> @201
+        #0={hole 18: value @193}
+        #1={hole 19: value @196}
+        #2={hole 20: value @199}
+        #3=1.5
+  template @231 in env.shadow
+    <ShadowScale> @231
+      sm=<@nx/design/types.nx:Shadow> @212
+        #1=1.0
+        #2=2.0
+        #4=<@nx/color/color.nx:Color.srgb> @211
+          #0=0.0
+          #1=0.0
+          #2=0.0
+          #3=0.05098039284348488
+        #0={hole 0: default linked}
+        #3={hole 1: default linked}
+      md=<@nx/design/types.nx:Shadow> @221
+        #1=4.0
+        #2=6.0
+        #3=-1.0
+        #4=<@nx/color/color.nx:Color.srgb> @220
+          #0=0.0
+          #1=0.0
+          #2=0.0
+          #3=0.10196078568696976
+        #0={hole 2: default linked}
+      lg=<@nx/design/types.nx:Shadow> @230
+        #1=10.0
+        #2=15.0
+        #3=-3.0
+        #4=<@nx/color/color.nx:Color.srgb> @229
+          #0=0.0
+          #1=0.0
+          #2=0.0
+          #3=0.10196078568696976
+        #0={hole 3: default linked}
+  template @259 in env.shadow
+    <ShadowScale> @259
+      sm=<@nx/design/types.nx:Shadow> @240
+        #1=1.0
+        #2=2.0
+        #4=<@nx/color/color.nx:Color.srgb> @239
+          #0=0.0
+          #1=0.0
+          #2=0.0
+          #3=0.3019607961177826
+        #0={hole 0: default linked}
+        #3={hole 1: default linked}
+      md=<@nx/design/types.nx:Shadow> @249
+        #1=4.0
+        #2=6.0
+        #3=-1.0
+        #4=<@nx/color/color.nx:Color.srgb> @248
+          #0=0.0
+          #1=0.0
+          #2=0.0
+          #3=0.4000000059604645
+        #0={hole 2: default linked}
+      lg=<@nx/design/types.nx:Shadow> @258
+        #1=10.0
+        #2=15.0
+        #3=-3.0
+        #4=<@nx/color/color.nx:Color.srgb> @257
+          #0=0.0
+          #1=0.0
+          #2=0.0
+          #3=0.501960813999176
+        #0={hole 3: default linked}
+  template @281 in env.motion
+    <Motion> @281
+      duration=<Durations> @264
+        fast=100.0
+        normal=200.0
+        slow=300.0
+      easing=<Easings> @280
+        standard=<@nx/design/types.nx:Easing> @269
+          #0=0.2
+          #1=0.0
+          #2=0.0
+          #3=1.0
+        enter=<@nx/design/types.nx:Easing> @274
+          #0=0.05
+          #1=0.7
+          #2=0.1
+          #3=1.0
+        exit=<@nx/design/types.nx:Easing> @279
+          #0=0.3
+          #1=0.0
+          #2=0.8
+          #3=0.15

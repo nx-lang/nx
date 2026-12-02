@@ -467,3 +467,765 @@ record Flow.State.Update update of Flow.State
   teamSize: int
   rating: int
   answers: library/answers.nx:Answer*
+
+templates
+  template @5 in nameQuestion
+    <library/questions.nx:ShortText> @5
+      #0="name"
+      #1="What should we call you?"
+      #5="First name"
+      #6=40
+      #3={hole 0: default linked}
+  template @16 in emailQuestion
+    <library/questions.nx:Email> @16
+      #0="email"
+      #1={hole 0: value @11}
+      #2="We only write about this survey."
+      #6={hole 1: value @15}
+      #3={hole 2: default linked}
+  template @36 in roleQuestion
+    <library/questions.nx:SingleChoice> @36
+      #0="role"
+      #1="Which describes your work best?"
+      #6=library/questions.nx:ChoiceLayout.chips
+      #5=true
+      #7[0]=<library/questions.nx:Choice> @24
+        #0="engineer"
+        #1="Engineering"
+        #2="You write or review code most days."
+      #7[1]=<library/questions.nx:Choice> @28
+        #0="designer"
+        #1="Design"
+        #2="You shape how the product looks and behaves."
+      #7[2]=<library/questions.nx:Choice> @32
+        #0="manager"
+        #1="Management"
+        #2="You lead people who do one of the above."
+      #7[3]=<library/questions.nx:Choice> @35
+        #0="other"
+        #1="Something else"
+      #3={hole 0: default linked}
+  template @66 in languagesQuestion
+    <library/questions.nx:MultiChoice> @66
+      #0="languages"
+      #1="Which languages do you work in?"
+      #5=1
+      #6=4
+      #8=library/questions.nx:ChoiceLayout.grid
+      #9[0]=<library/questions.nx:Choice> @44
+        #0="rust"
+        #1="Rust"
+      #9[1]=<library/questions.nx:Choice> @47
+        #0="typescript"
+        #1="TypeScript"
+      #9[2]=<library/questions.nx:Choice> @50
+        #0="csharp"
+        #1="C#"
+      #9[3]=<library/questions.nx:Choice> @53
+        #0="python"
+        #1="Python"
+      #9[4]=<library/questions.nx:Choice> @56
+        #0="go"
+        #1="Go"
+      #9[5]=<library/questions.nx:Choice> @59
+        #0="kotlin"
+        #1="Kotlin"
+      #9[6]=<library/questions.nx:Choice> @62
+        #0="swift"
+        #1="Swift"
+      #9[7]=<library/questions.nx:Choice> @65
+        #0="other"
+        #1="Another"
+      #3={hole 0: default linked}
+      #7={hole 1: default linked}
+  template @79 in designToolQuestion
+    <library/questions.nx:SingleChoice> @79
+      #0="designTool"
+      #1="Where do your designs live?"
+      #3=false
+      #7[0]=<library/questions.nx:Choice> @72
+        #0="canvas"
+        #1="A shared canvas"
+      #7[1]=<library/questions.nx:Choice> @75
+        #0="code"
+        #1="In code"
+      #7[2]=<library/questions.nx:Choice> @78
+        #0="paper"
+        #1="On paper, mostly"
+      #5={hole 0: default linked}
+      #6={hole 1: default linked}
+  template @84 in reportsQuestion
+    <library/questions.nx:Integer> @84
+      #0="reports"
+      #1="How many people report to you?"
+      #5=0
+      #6=500
+      #3={hole 0: default linked}
+  template @90 in teamSizeQuestion
+    <library/questions.nx:Integer> @90
+      #0="teamSize"
+      #1="How many people are on your team?"
+      #2="Count yourself."
+      #5=1
+      #6=10000
+      #3={hole 0: default linked}
+  template @112 in departmentQuestion
+    <library/questions.nx:Dropdown> @112
+      #0="department"
+      #1="Which department is that team in?"
+      #5=true
+      #6[0]=<library/questions.nx:Choice> @96
+        #0="platform"
+        #1="Platform"
+      #6[1]=<library/questions.nx:Choice> @99
+        #0="product"
+        #1="Product"
+      #6[2]=<library/questions.nx:Choice> @102
+        #0="data"
+        #1="Data"
+      #6[3]=<library/questions.nx:Choice> @105
+        #0="security"
+        #1="Security"
+      #6[4]=<library/questions.nx:Choice> @108
+        #0="support"
+        #1="Support"
+      #6[5]=<library/questions.nx:Choice> @111
+        #0="research"
+        #1="Research"
+      #3={hole 0: default linked}
+  template @116 in ciQuestion
+    <library/questions.nx:YesNo> @116
+      #0="usesCi"
+      #1="Does your team build every change automatically?"
+      #6="Not yet"
+      #3={hole 0: default linked}
+      #5={hole 1: default linked}
+  template @129 in ciProviderQuestion
+    <library/questions.nx:SingleChoice> @129
+      #0="ciProvider"
+      #1="Where do those builds run?"
+      #5=true
+      #7[0]=<library/questions.nx:Choice> @122
+        #0="hosted"
+        #1="A hosted service"
+      #7[1]=<library/questions.nx:Choice> @125
+        #0="own"
+        #1="Our own machines"
+      #7[2]=<library/questions.nx:Choice> @128
+        #0="both"
+        #1="Both"
+      #3={hole 0: default linked}
+      #6={hole 1: default linked}
+  template @137 in buildMinutesQuestion
+    <library/questions.nx:Slider> @137
+      #0="buildMinutes"
+      #1="How long does a build take, in minutes?"
+      #5=1.0
+      #6=120.0
+      #7=1.0
+      #8="A minute"
+      #9="Two hours"
+      #3={hole 0: default linked}
+  template @142 in ratingQuestion
+    <library/questions.nx:Rating> @142
+      #0="rating"
+      #1="How do you rate your tools today?"
+      #5=5
+      #6=library/questions.nx:RatingIcon.star
+      #3={hole 0: default linked}
+  template @154 in troubleQuestion
+    <library/questions.nx:LongText> @154
+      #0="trouble"
+      #1={hole 0: value @149}
+      #5="The slowest or most fragile part of your day"
+      #6=10
+      #7=2000
+      #8=6
+      #3={hole 1: default linked}
+  template @159 in npsQuestion
+    <library/questions.nx:Nps> @159
+      #0="nps"
+      #1="How likely are you to recommend your setup to a new teammate?"
+      #5="Not at all"
+      #6="Certainly"
+      #3={hole 0: default linked}
+  template @178 in prioritiesQuestion
+    <library/questions.nx:Ranking> @178
+      #0="priorities"
+      #1="Put these in the order you would fix them."
+      #5=3
+      #6[0]=<library/questions.nx:Choice> @165
+        #0="speed"
+        #1="Build speed"
+      #6[1]=<library/questions.nx:Choice> @168
+        #0="flakiness"
+        #1="Flaky tests"
+      #6[2]=<library/questions.nx:Choice> @171
+        #0="review"
+        #1="Review turnaround"
+      #6[3]=<library/questions.nx:Choice> @174
+        #0="docs"
+        #1="Documentation"
+      #6[4]=<library/questions.nx:Choice> @177
+        #0="onboarding"
+        #1="Onboarding"
+      #3={hole 0: default linked}
+  template @191 in frequencyQuestion
+    <library/questions.nx:Matrix> @191
+      #0="frequency"
+      #1="How often do you use each of these?"
+      #5={hole 0: value @185}
+      #6={hole 1: value @190}
+      #3={hole 2: default linked}
+      #7={hole 3: default linked}
+  template @196 in startDateQuestion
+    <library/questions.nx:Date> @196
+      #0="startDate"
+      #1="When did you join the team?"
+      #5=library/questions.nx:DateFormat.iso
+      #7="2026-12-31"
+      #3={hole 0: default linked}
+  template @201 in trialQuestion
+    <library/questions.nx:DateRange> @201
+      #0="trial"
+      #1="Which two weeks could you try a new setup?"
+      #5=library/questions.nx:DateFormat.dayFirst
+      #6=14
+      #3={hole 0: default linked}
+  template @205 in callTimeQuestion
+    <library/questions.nx:Time> @205
+      #0="callTime"
+      #1="What time suits a short call?"
+      #5=30
+      #3={hole 0: default linked}
+      #6={hole 1: default linked}
+  template @213 in countryQuestion
+    <library/questions.nx:Country> @213
+      #0="country"
+      #1="Where are you based?"
+      #5={hole 0: value @212}
+      #3={hole 1: default linked}
+  template @218 in parcelQuestion
+    <library/questions.nx:YesNo> @218
+      #0="wantsParcel"
+      #1="May we post you a thank-you parcel?"
+      #5="Yes, please"
+      #6="No, thanks"
+      #3={hole 0: default linked}
+  template @230 in addressQuestion
+    <library/questions.nx:Address> @230
+      #0="address"
+      #1={hole 0: value @224}
+      #5={hole 1: value @229}
+      #3={hole 2: default linked}
+      #6={hole 3: default linked}
+  template @235 in phoneQuestion
+    <library/questions.nx:Phone> @235
+      #0="phone"
+      #1="A number for the courier or the call?"
+      #3=false
+      #5="FR"
+      #6={hole 0: default linked}
+  template @240 in repositoryQuestion
+    <library/questions.nx:Url> @240
+      #0="repository"
+      #1="Link a repository we may look at."
+      #3=false
+      #5="https://example.com/team/project"
+      #6={hole 0: default linked}
+  template @251 in configQuestion
+    <library/questions.nx:FileUpload> @251
+      #0="config"
+      #1="Attach your build configuration, if you can share it."
+      #3=false
+      #5={hole 0: value @248}
+      #6=3
+      #7=5
+  template @257 in budgetQuestion
+    <library/questions.nx:Currency> @257
+      #0="budget"
+      #1="What does your team spend on tools each month?"
+      #5="EUR"
+      #6=0.0
+      #7=100000.0
+      #3={hole 0: default linked}
+  template @261 in coverageQuestion
+    <library/questions.nx:Percent> @261
+      #0="coverage"
+      #1="How much of your code do tests cover?"
+      #5=1
+      #3={hole 0: default linked}
+  template @277 in themeQuestion
+    <library/questions.nx:PictureChoice> @277
+      #0="theme"
+      #1="Which editor theme is closest to yours?"
+      #5=3
+      #6[0]=<library/questions.nx:Choice> @268
+        #0="dark"
+        #1="Dark"
+        #3="https://example.com/themes/dark.png"
+      #6[1]=<library/questions.nx:Choice> @272
+        #0="light"
+        #1="Light"
+        #3="https://example.com/themes/light.png"
+      #6[2]=<library/questions.nx:Choice> @276
+        #0="contrast"
+        #1="High contrast"
+        #3="https://example.com/themes/contrast.png"
+      #3={hole 0: default linked}
+  template @283 in confidenceQuestion
+    <library/questions.nx:Scale> @283
+      #0="confidence"
+      #1="I can change any part of our code without fear."
+      #5=7
+      #6="Strongly disagree"
+      #7="Strongly agree"
+      #3={hole 0: default linked}
+  template @288 in commentsQuestion
+    <library/questions.nx:LongText> @288
+      #0="comments"
+      #1="Anything else we should know?"
+      #3=false
+      #7=4000
+      #8={hole 0: default linked}
+  template @293 in consentQuestion
+    <library/questions.nx:Consent> @293
+      #0="consent"
+      #1="One last thing."
+      #5="You may store my answers for twelve months."
+      #6="https://example.com/privacy"
+      #3={hole 0: default linked}
+  template @297 in signatureQuestion
+    <library/questions.nx:Signature> @297
+      #0="signature"
+      #1="Sign to confirm."
+      #5="#1D4ED8"
+      #3={hole 0: default linked}
+  template @313 in reviewQuestion
+    <library/questions.nx:Statement> @313
+      #0="review"
+      #1="Ready to send?"
+      #5={hole 0: value @311}
+      #6="Send"
+      #3={hole 1: default linked}
+  template @365 in definition
+    <library/layout.nx:FlowDefinition> @365
+      #0="tooling-survey"
+      #1="Developer tooling survey"
+      #2="Thirty questions about how your team builds software."
+      #3=3
+      #4[0]={hole 0: items @318}
+      #4[1]={hole 1: items @321}
+      #4[2]={hole 2: items @322}
+      #4[3]={hole 3: items @323}
+      #4[4]={hole 4: items @324}
+      #4[5]={hole 5: items @325}
+      #4[6]={hole 6: items @326}
+      #4[7]={hole 7: items @327}
+      #4[8]={hole 8: items @328}
+      #4[9]={hole 9: items @329}
+      #4[10]={hole 10: items @330}
+      #4[11]={hole 11: items @331}
+      #4[12]={hole 12: items @334}
+      #4[13]={hole 13: items @335}
+      #4[14]={hole 14: items @336}
+      #4[15]={hole 15: items @337}
+      #4[16]={hole 16: items @338}
+      #4[17]={hole 17: items @339}
+      #4[18]={hole 18: items @340}
+      #4[19]={hole 19: items @341}
+      #4[20]={hole 20: items @342}
+      #4[21]={hole 21: items @345}
+      #4[22]={hole 22: items @346}
+      #4[23]={hole 23: items @347}
+      #4[24]={hole 24: items @348}
+      #4[25]={hole 25: items @349}
+      #4[26]={hole 26: items @350}
+      #4[27]={hole 27: items @351}
+      #4[28]={hole 28: items @352}
+      #4[29]={hole 29: items @353}
+      #4[30]={hole 30: items @354}
+      #4[31]={hole 31: items @355}
+      #4[32]={hole 32: items @360}
+      #4[33]=<library/questions.nx:Hidden> @364
+        #0="source"
+        #1="Source"
+        #5="conformance"
+        #3={hole 33: default linked}
+  template @414 in Flow handler @415
+    <Flow.State.Update> @414
+      step={hole 0: value @403}
+      answered={hole 1: value @406}
+      name={hole 2: value @409}
+      answers={hole 3: value @413}
+  template @416 in Flow
+    <library/layout.nx:Step> @416
+      #0={hole 0: value @402}
+      on#0={hole 1: value @415}
+  template @432 in Flow handler @433
+    <Flow.State.Update> @432
+      step={hole 0: value @424}
+      answered={hole 1: value @427}
+      answers={hole 2: value @431}
+  template @434 in Flow
+    <library/layout.nx:Step> @434
+      #0={hole 0: value @423}
+      on#0={hole 1: value @433}
+  template @451 in Flow handler @452
+    <Flow.State.Update> @451
+      step={hole 0: value @440}
+      answered={hole 1: value @443}
+      role={hole 2: value @446}
+      answers={hole 3: value @450}
+  template @453 in Flow
+    <library/layout.nx:Step> @453
+      #0={hole 0: value @439}
+      on#4={hole 1: value @452}
+  template @471 in Flow handler @472
+    <Flow.State.Update> @471
+      step={hole 0: value @463}
+      answered={hole 1: value @466}
+      answers={hole 2: value @470}
+  template @473 in Flow
+    <library/layout.nx:Step> @473
+      #0={hole 0: value @462}
+      on#5={hole 1: value @472}
+  template @491 in Flow handler @492
+    <Flow.State.Update> @491
+      step={hole 0: value @483}
+      answered={hole 1: value @486}
+      answers={hole 2: value @490}
+  template @493 in Flow
+    <library/layout.nx:Step> @493
+      #0={hole 0: value @482}
+      on#4={hole 1: value @492}
+  template @515 in Flow handler @516
+    <Flow.State.Update> @515
+      step={hole 0: value @507}
+      answered={hole 1: value @510}
+      answers={hole 2: value @514}
+  template @517 in Flow
+    <library/layout.nx:Step> @517
+      #0={hole 0: value @506}
+      on#2={hole 1: value @516}
+  template @541 in Flow handler @542
+    <Flow.State.Update> @541
+      step={hole 0: value @530}
+      answered={hole 1: value @533}
+      teamSize={hole 2: value @536}
+      answers={hole 3: value @540}
+  template @543 in Flow
+    <library/layout.nx:Step> @543
+      #0={hole 0: value @522}
+      on#2={hole 1: value @542}
+  template @557 in Flow handler @558
+    <Flow.State.Update> @557
+      step={hole 0: value @549}
+      answered={hole 1: value @552}
+      answers={hole 2: value @556}
+  template @559 in Flow
+    <library/layout.nx:Step> @559
+      #0={hole 0: value @548}
+      on#4={hole 1: value @558}
+  template @578 in Flow handler @579
+    <Flow.State.Update> @578
+      step={hole 0: value @570}
+      answered={hole 1: value @573}
+      answers={hole 2: value @577}
+  template @580 in Flow
+    <library/layout.nx:Step> @580
+      #0={hole 0: value @564}
+      on#3={hole 1: value @579}
+  template @594 in Flow handler @595
+    <Flow.State.Update> @594
+      step={hole 0: value @586}
+      answered={hole 1: value @589}
+      answers={hole 2: value @593}
+  template @596 in Flow
+    <library/layout.nx:Step> @596
+      #0={hole 0: value @585}
+      on#4={hole 1: value @595}
+  template @610 in Flow handler @611
+    <Flow.State.Update> @610
+      step={hole 0: value @602}
+      answered={hole 1: value @605}
+      answers={hole 2: value @609}
+  template @612 in Flow
+    <library/layout.nx:Step> @612
+      #0={hole 0: value @601}
+      on#1={hole 1: value @611}
+  template @636 in Flow handler @637
+    <Flow.State.Update> @636
+      step={hole 0: value @625}
+      answered={hole 1: value @628}
+      rating={hole 2: value @631}
+      answers={hole 3: value @635}
+  template @638 in Flow
+    <library/layout.nx:Step> @638
+      #0={hole 0: value @617}
+      on#2={hole 1: value @637}
+  template @654 in Flow handler @655
+    <Flow.State.Update> @654
+      step={hole 0: value @646}
+      answered={hole 1: value @649}
+      answers={hole 2: value @653}
+  template @656 in Flow
+    <library/layout.nx:Step> @656
+      #0={hole 0: value @645}
+      on#0={hole 1: value @655}
+  template @670 in Flow handler @671
+    <Flow.State.Update> @670
+      step={hole 0: value @662}
+      answered={hole 1: value @665}
+      answers={hole 2: value @669}
+  template @672 in Flow
+    <library/layout.nx:Step> @672
+      #0={hole 0: value @661}
+      on#2={hole 1: value @671}
+  template @686 in Flow handler @687
+    <Flow.State.Update> @686
+      step={hole 0: value @678}
+      answered={hole 1: value @681}
+      answers={hole 2: value @685}
+  template @688 in Flow
+    <library/layout.nx:Step> @688
+      #0={hole 0: value @677}
+      on#5={hole 1: value @687}
+  template @702 in Flow handler @703
+    <Flow.State.Update> @702
+      step={hole 0: value @694}
+      answered={hole 1: value @697}
+      answers={hole 2: value @701}
+  template @704 in Flow
+    <library/layout.nx:Step> @704
+      #0={hole 0: value @693}
+      on#6={hole 1: value @703}
+  template @718 in Flow handler @719
+    <Flow.State.Update> @718
+      step={hole 0: value @710}
+      answered={hole 1: value @713}
+      answers={hole 2: value @717}
+  template @720 in Flow
+    <library/layout.nx:Step> @720
+      #0={hole 0: value @709}
+      on#0={hole 1: value @719}
+  template @734 in Flow handler @735
+    <Flow.State.Update> @734
+      step={hole 0: value @726}
+      answered={hole 1: value @729}
+      answers={hole 2: value @733}
+  template @736 in Flow
+    <library/layout.nx:Step> @736
+      #0={hole 0: value @725}
+      on#6={hole 1: value @735}
+  template @750 in Flow handler @751
+    <Flow.State.Update> @750
+      step={hole 0: value @742}
+      answered={hole 1: value @745}
+      answers={hole 2: value @749}
+  template @752 in Flow
+    <library/layout.nx:Step> @752
+      #0={hole 0: value @741}
+      on#0={hole 1: value @751}
+  template @766 in Flow handler @767
+    <Flow.State.Update> @766
+      step={hole 0: value @758}
+      answered={hole 1: value @761}
+      answers={hole 2: value @765}
+  template @768 in Flow
+    <library/layout.nx:Step> @768
+      #0={hole 0: value @757}
+      on#4={hole 1: value @767}
+  template @787 in Flow handler @788
+    <Flow.State.Update> @787
+      step={hole 0: value @779}
+      answered={hole 1: value @782}
+      answers={hole 2: value @786}
+  template @789 in Flow
+    <library/layout.nx:Step> @789
+      #0={hole 0: value @773}
+      on#3={hole 1: value @788}
+  template @805 in Flow handler @806
+    <Flow.State.Update> @805
+      step={hole 0: value @797}
+      answered={hole 1: value @800}
+      answers={hole 2: value @804}
+  template @807 in Flow
+    <library/layout.nx:Step> @807
+      #0={hole 0: value @796}
+      on#6={hole 1: value @806}
+  template @821 in Flow handler @822
+    <Flow.State.Update> @821
+      step={hole 0: value @813}
+      answered={hole 1: value @816}
+      answers={hole 2: value @820}
+  template @823 in Flow
+    <library/layout.nx:Step> @823
+      #0={hole 0: value @812}
+      on#0={hole 1: value @822}
+  template @837 in Flow handler @838
+    <Flow.State.Update> @837
+      step={hole 0: value @829}
+      answered={hole 1: value @832}
+      answers={hole 2: value @836}
+  template @839 in Flow
+    <library/layout.nx:Step> @839
+      #0={hole 0: value @828}
+      on#0={hole 1: value @838}
+  template @853 in Flow handler @854
+    <Flow.State.Update> @853
+      step={hole 0: value @845}
+      answered={hole 1: value @848}
+      answers={hole 2: value @852}
+  template @855 in Flow
+    <library/layout.nx:Step> @855
+      #0={hole 0: value @844}
+      on#6={hole 1: value @854}
+  template @869 in Flow handler @870
+    <Flow.State.Update> @869
+      step={hole 0: value @861}
+      answered={hole 1: value @864}
+      answers={hole 2: value @868}
+  template @871 in Flow
+    <library/layout.nx:Step> @871
+      #0={hole 0: value @860}
+      on#1={hole 1: value @870}
+  template @885 in Flow handler @886
+    <Flow.State.Update> @885
+      step={hole 0: value @877}
+      answered={hole 1: value @880}
+      answers={hole 2: value @884}
+  template @887 in Flow
+    <library/layout.nx:Step> @887
+      #0={hole 0: value @876}
+      on#1={hole 1: value @886}
+  template @901 in Flow handler @902
+    <Flow.State.Update> @901
+      step={hole 0: value @893}
+      answered={hole 1: value @896}
+      answers={hole 2: value @900}
+  template @903 in Flow
+    <library/layout.nx:Step> @903
+      #0={hole 0: value @892}
+      on#4={hole 1: value @902}
+  template @917 in Flow handler @918
+    <Flow.State.Update> @917
+      step={hole 0: value @909}
+      answered={hole 1: value @912}
+      answers={hole 2: value @916}
+  template @919 in Flow
+    <library/layout.nx:Step> @919
+      #0={hole 0: value @908}
+      on#2={hole 1: value @918}
+  template @933 in Flow handler @934
+    <Flow.State.Update> @933
+      step={hole 0: value @925}
+      answered={hole 1: value @928}
+      answers={hole 2: value @932}
+  template @935 in Flow
+    <library/layout.nx:Step> @935
+      #0={hole 0: value @924}
+      on#0={hole 1: value @934}
+  template @949 in Flow handler @950
+    <Flow.State.Update> @949
+      step={hole 0: value @941}
+      answered={hole 1: value @944}
+      answers={hole 2: value @948}
+  template @951 in Flow
+    <library/layout.nx:Step> @951
+      #0={hole 0: value @940}
+      on#3={hole 1: value @950}
+  template @965 in Flow handler @966
+    <Flow.State.Update> @965
+      step={hole 0: value @957}
+      answered={hole 1: value @960}
+      answers={hole 2: value @964}
+  template @967 in Flow
+    <library/layout.nx:Step> @967
+      #0={hole 0: value @956}
+      on#6={hole 1: value @966}
+  template @985 in Flow handler @992
+    <Flow.State.Update> @985
+      step={hole 0: value @977}
+      answered={hole 1: value @980}
+      answers={hole 2: value @984}
+  template @990 in Flow handler @992
+    <Completed> @990
+      respondent={hole 0: value @986}
+      answered={hole 1: value @989}
+  template @993 in Flow
+    <library/layout.nx:Step> @993
+      #0={hole 0: value @976}
+      on#6={hole 1: value @992}
+  template @1017 in Flow
+    <library/layout.nx:Summary> @1017
+      #0="Your answers"
+      #1[0]=<library/layout.nx:SummaryRow> @1001
+        #0="Name"
+        #1={hole 0: value @1000}
+      #1[1]=<library/layout.nx:SummaryRow> @1004
+        #0="Role"
+        #1={hole 1: value @1003}
+      #1[2]=<library/layout.nx:SummaryRow> @1010
+        #0="Team"
+        #1={hole 2: value @1009}
+      #1[3]=<library/layout.nx:SummaryRow> @1016
+        #0="Rating"
+        #1={hole 3: value @1015}
+  template @1029 in Flow
+    <library/layout.nx:Notice> @1029
+      #0="Sent"
+      #1={hole 0: value @1028}
+  template @1038 in Flow handler @1039
+    <Flow.State.Update> @1038
+      step={hole 0: value @1032}
+      answered={hole 1: value @1033}
+      role={hole 2: value @1034}
+      teamSize={hole 3: value @1035}
+      rating={hole 4: value @1036}
+      answers={hole 5: value @1037}
+  template @1041 in Flow
+    <library/layout.nx:Screen> @1041
+      #0="Developer tooling survey"
+      #1={hole 0: value @395}
+      #2[0]=<library/layout.nx:Progress> @398
+        #0={hole 36: value @396}
+        #1={hole 37: value @397}
+      #2[1]={hole 1: items @417}
+      #2[2]={hole 2: items @435}
+      #2[3]={hole 3: items @454}
+      #2[4]={hole 4: items @474}
+      #2[5]={hole 5: items @494}
+      #2[6]={hole 6: items @518}
+      #2[7]={hole 7: items @544}
+      #2[8]={hole 8: items @560}
+      #2[9]={hole 9: items @581}
+      #2[10]={hole 10: items @597}
+      #2[11]={hole 11: items @613}
+      #2[12]={hole 12: items @639}
+      #2[13]={hole 13: items @657}
+      #2[14]={hole 14: items @673}
+      #2[15]={hole 15: items @689}
+      #2[16]={hole 16: items @705}
+      #2[17]={hole 17: items @721}
+      #2[18]={hole 18: items @737}
+      #2[19]={hole 19: items @753}
+      #2[20]={hole 20: items @769}
+      #2[21]={hole 21: items @790}
+      #2[22]={hole 22: items @808}
+      #2[23]={hole 23: items @824}
+      #2[24]={hole 24: items @840}
+      #2[25]={hole 25: items @856}
+      #2[26]={hole 26: items @872}
+      #2[27]={hole 27: items @888}
+      #2[28]={hole 28: items @904}
+      #2[29]={hole 29: items @920}
+      #2[30]={hole 30: items @936}
+      #2[31]={hole 31: items @952}
+      #2[32]={hole 32: items @968}
+      #2[33]={hole 33: items @994}
+      #2[34]={hole 34: items @1018}
+      #2[35]={hole 35: items @1030}
+      #2[36]=<library/layout.nx:Button> @1040
+        #0="Start over"
+        on#0={hole 38: value @1039}

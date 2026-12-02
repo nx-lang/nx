@@ -42,3 +42,56 @@ value supportAgent =
 
 function root(): @nx/agent/agent.nx:Agent =
   supportAgent
+
+templates
+  template @4 in findPlans
+    <Plan> @4
+      name="Team"
+      seats={hole 0: value @2}
+      monthlyPrice=20
+  template @7 in refundPolicy
+    <@nx/agent/agent.nx:Document> @7
+      #0="Refund policy"
+      #1="Refunds are available within 30 days of purchase."
+  template @10 in shop
+    <@nx/agent/agent.nx:HttpConnection> @10
+      #0="shop"
+      #2="https://api.example.com"
+  template @14 in lookupOrder
+    <@nx/agent/agent.nx:HttpArguments> @14
+      #0=<@nx/agent/agent.nx:HttpParam> @13
+        #0="orderId"
+        #1={hole 0: value @12}
+  template @18 in openTicket
+    <@nx/agent/agent.nx:HttpArguments> @18
+      #2=<NewTicket> @17
+        subject={hole 0: value @15}
+        priority=2
+  template @20 in supportTools
+    <@nx/agent/agent.nx:WebSearchTool> @20
+      #2={hole 0: value @19}
+  template @22 in supportTools
+    <@nx/agent/agent.nx:FunctionTool> @22
+      #2={hole 0: value @21}
+  template @27 in supportTools
+    <@nx/agent/agent.nx:HttpTool> @27
+      #2={hole 0: value @23}
+      #3=@nx/agent/agent.nx:HttpMethod.get
+      #4="/orders/{orderId}"
+      #5={hole 1: value @26}
+  template @33 in supportTools
+    <@nx/agent/agent.nx:HttpTool> @33
+      #2={hole 0: value @28}
+      #3=@nx/agent/agent.nx:HttpMethod.post
+      #4="/tickets"
+      #5={hole 1: value @31}
+      #6=1
+  template @46 in supportAgent
+    <@nx/agent/agent.nx:Agent> @46
+      #0="support"
+      #2="balanced"
+      #3={hole 0: value @37}
+      #4={hole 1: value @38}
+      #5=<@nx/agent/agent.nx:AgentLimits> @40
+        #0=6
+      #6={hole 2: value @45}

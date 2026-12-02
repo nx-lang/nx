@@ -16,6 +16,9 @@ use crate::value::{
     Record, Tokens, Value,
 };
 pub(crate) use meter::Meter;
+
+#[cfg(test)]
+pub(crate) mod expander;
 use nx_value::NxValue;
 use std::cell::{Cell, RefCell};
 use std::fmt;
@@ -728,6 +731,12 @@ impl<'p> Machine<'p> {
     }
 
     fn eval_node(&self, cx: Cx, frame: &mut Frame, index: u32) -> Result<Value> {
+        #[cfg(test)]
+        if expander::active() {
+            if let Some(result) = expander::expand_root(self, cx, frame, index) {
+                return result;
+            }
+        }
         match self.node(cx, index)? {
             Node::Bool(value) => Ok(Value::Bool(*value)),
             Node::String(text) => Ok(Value::Str(Arc::clone(text))),

@@ -78,3 +78,35 @@ function typed() @37:1-37:42 =
 
 function root() @38:1-38:56 =
   <Tool fn=pass(greet) build=makeArgs />
+
+templates
+  template @10 in makeArgs
+    <Args> @10
+      q={hole 0: value @9}
+  template @12 in otherArgs
+    <Args> @12
+      q={hole 0: value @11}
+  template @15 in wrap
+    <Tool> @15
+      fn={hole 0: value @14}
+      build={hole 1: default @0}
+  template @24 in defaulted
+    <Tool> @24
+      fn={hole 0: value @23}
+      build={hole 1: default @0}
+  template @28 in full
+    <Tool> @28
+      fn={hole 0: value @25}
+      fallback={hole 1: value @26}
+      build={hole 2: value @27}
+  template @39 in kit
+    <Kit> @39
+      all={hole 0: value @38}
+  template @44 in kitExtra
+    <Kit> @44
+      all={hole 0: value @40}
+      extra={hole 1: value @43}
+  template @61 in root
+    <Tool> @61
+      fn={hole 0: value @59}
+      build={hole 1: value @60}

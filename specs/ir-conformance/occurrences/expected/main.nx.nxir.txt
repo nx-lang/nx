@@ -98,3 +98,41 @@ function root() @33:1-33:30 =
 record Person.Update update of Person @5:1-5:50
   name: string
   nick: string?
+
+templates
+  template @1 in ada
+    <Person> @1
+      name="Ada"
+  template @8 in withAuthor
+    <Book> @8
+      title="A"
+      author={hole 0: value @4}
+      tags={hole 1: value @7}
+  template @10 in withoutAuthor
+    <Book> @10
+      title="B"
+  template @14 in writtenEmpty
+    <Book> @14
+      title="C"
+      author={hole 0: value @12}
+      tags={hole 1: value @13}
+  template @72 in lone
+    <Box> @72
+      items[0]=<Item> @71
+        n=1
+  template @77 in several
+    <Box> @77
+      items[0]=<Item> @74
+        n=1
+      items[1]=<Item> @76
+        n=2
+  template @79 in cleared
+    <Person.Update> @79
+      nick={hole 0: value @78}
+  template @81 in renamed
+    <Person.Update> @81
+      name={hole 0: value @80}
+  template @84 in clearedNick
+    <Person> @84
+      name="Ada"
+      nick="A"

@@ -106,3 +106,35 @@ function prose() =
 provide design.nx:env.space = 8
 provide env.size.width = 12
 provide theme
+
+templates
+  template @2 in env.size
+    <Size> @2
+      width=10
+      height=20
+  template @8 in theme
+    <design.nx:Colors.Update> @8
+      #1={hole 0: value @7}
+  template @11 in Badge
+    <span> @11
+      text={hole 0: value @10}
+  template @37 in markup
+    <div> @37
+      content[0]=<Badge> @34
+      content[1]=<span> @36
+        mode={hole 0: value @35}
+  template @41 in stacked
+    <Badge> @41
+  template @47 in hosted
+    <Stack> @47
+      Children[0]=<Badge> @46
+  template @52 in inContent
+    <span> @52
+      mode={hole 0: value @51}
+  template @54 in inContent
+    <Stack> @54
+      Children[0]=<Badge> @49
+      Children[1]={hole 0: items @53}
+  template @56 in prose
+    <p> @56
+      content[0]="provide feedback, provided it is kind"

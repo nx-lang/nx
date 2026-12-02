@@ -161,7 +161,8 @@
         "math-library",
         "occurrence-lifting",
         "question-flow",
-        "ranges"
+        "ranges",
+        "templates"
       ],
       "int": [
         "agent-library",
@@ -195,6 +196,7 @@
         "ranges",
         "records",
         "snippet",
+        "templates",
         "trailing-element",
         "two-module",
         "with-expressions"
@@ -273,6 +275,7 @@
         "ranges",
         "records",
         "snippet",
+        "templates",
         "trailing-element",
         "two-module",
         "with-expressions"
@@ -312,6 +315,7 @@
         "occurrences",
         "question-flow",
         "records",
+        "templates",
         "two-module",
         "with-expressions"
       ],
@@ -521,6 +525,7 @@
         "occurrences",
         "question-flow",
         "records",
+        "templates",
         "with-expressions"
       ],
       "binary": [
@@ -568,6 +573,7 @@
         "question-flow",
         "ranges",
         "snippet",
+        "templates",
         "trailing-element",
         "with-expressions"
       ],
@@ -600,6 +606,7 @@
         "question-flow",
         "ranges",
         "records",
+        "templates",
         "two-module",
         "with-expressions"
       ],
@@ -648,7 +655,8 @@
         "environment-values-at-read",
         "evaluation-cost",
         "expressions",
-        "handlers"
+        "handlers",
+        "templates"
       ],
       "envProvide": [
         "design-tokens",
@@ -808,6 +816,7 @@
         "ranges",
         "records",
         "snippet",
+        "templates",
         "trailing-element",
         "two-module",
         "with-expressions"
@@ -842,6 +851,7 @@
         "question-flow",
         "ranges",
         "records",
+        "templates",
         "two-module",
         "with-expressions"
       ],
@@ -881,6 +891,7 @@
         "ranges",
         "records",
         "snippet",
+        "templates",
         "two-module",
         "with-expressions"
       ],
@@ -920,6 +931,7 @@
         "question-flow",
         "ranges",
         "records",
+        "templates",
         "two-module",
         "with-expressions"
       ],
@@ -965,6 +977,7 @@
         "question-flow",
         "records",
         "snippet",
+        "templates",
         "trailing-element",
         "two-module",
         "with-expressions"
@@ -1012,7 +1025,8 @@
         "constraints",
         "design-tokens",
         "design-tokens-theme",
-        "geometry-library"
+        "geometry-library",
+        "templates"
       ],
       "function": [
         "argument-diagnostics",
@@ -1097,6 +1111,7 @@
         "ranges",
         "records",
         "snippet",
+        "templates",
         "trailing-element",
         "two-module",
         "with-expressions"
@@ -1131,6 +1146,7 @@
         "question-flow",
         "records",
         "snippet",
+        "templates",
         "trailing-element",
         "with-expressions"
       ]
@@ -1182,6 +1198,7 @@
     "ranges",
     "records",
     "snippet",
+    "templates",
     "trailing-element",
     "two-module",
     "with-expressions"

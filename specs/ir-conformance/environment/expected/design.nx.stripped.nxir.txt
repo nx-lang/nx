@@ -32,3 +32,13 @@ environment color: Colors =
 record Colors.Update update of Colors
   accent: string
   surface: string
+
+templates
+  template @8 in env.color
+    <Colors> @8
+      accent="blue"
+      surface="white"
+  template @12 in env.color
+    <Colors> @12
+      accent="navy"
+      surface="black"

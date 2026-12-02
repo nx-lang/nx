@@ -395,6 +395,36 @@ pub mod kinds {
         pub const EXTERNAL: i64 = 2;
     }
 
+    /// The templates section: hole kinds, the handler bit of a field reference and the flag of a
+    /// conditional default hole.
+    pub mod template {
+        /// A hole that fills one field.
+        pub const VALUE: u32 = 0;
+        /// A hole that puts zero or more items into a content list.
+        pub const ITEMS: u32 = 1;
+        /// A hole that computes the default of a field the construction leaves out.
+        pub const DEFAULT: u32 = 2;
+        /// A hole that applies a `$spread` binding bag.
+        pub const SPREAD: u32 = 3;
+
+        /// Bit 30 of a field reference on a component node: the reference indexes the
+        /// declaration's emit list, so the property is a handler.
+        pub const HANDLER_FIELD: u32 = 1 << 30;
+        /// Bit 31 of a field reference, which is never set; `0xFFFFFFFF` stays `none`.
+        pub const RESERVED_FIELD_BIT: u32 = 1 << 31;
+
+        /// Bit 0 of a default hole's `extra` cell: the default applies only when no spread on the
+        /// node set the field.
+        pub const CONDITIONAL: u32 = 1;
+
+        pub const NAMES: &[(i64, &str)] = &[
+            (VALUE as i64, "value"),
+            (ITEMS as i64, "items"),
+            (DEFAULT as i64, "default"),
+            (SPREAD as i64, "spread"),
+        ];
+    }
+
     /// The name a kind table gives a number, or `None` for a number it does not assign.
     pub fn name(table: &[(i64, &'static str)], kind: i64) -> Option<&'static str> {
         table
@@ -459,6 +489,9 @@ pub struct NxIrArtifact {
     pub nodes: Vec<IrItem>,
     pub declarations: Vec<IrItem>,
     pub debug: Option<NxIrDebug>,
+    /// The templates section, which describes the constructions of the node table. The compiler
+    /// always writes it; an image without it still opens.
+    pub templates: Option<NxIrTemplates>,
 }
 
 /// One entry of the module table.
@@ -484,6 +517,92 @@ pub struct NxIrDebug {
 pub struct NxIrDebugSpans {
     pub declarations: Vec<[i64; 2]>,
     pub nodes: Vec<[i64; 2]>,
+}
+
+/// The templates section (`ir-templates`): one element shape per tag the module uses, and one
+/// template per tree of constructions.
+///
+/// <para>A template describes the node table and copies nothing out of it: template nodes, static
+/// entries and holes all name nodes by index. Every optional cell is `NONE` (`0xFFFFFFFF`) when
+/// absent, as it is in the image. `docs/nx-ir-format.md` documents the layout and the rules the
+/// reader checks.</para>
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NxIrTemplates {
+    /// One shape per tag, in the order the tags are first used.
+    pub shapes: Vec<NxIrElementShape>,
+    /// Sorted by root node index.
+    pub templates: Vec<NxIrTemplate>,
+}
+
+/// An element shape: a tag and the property names the module uses on it, in first-use order. An
+/// element template node addresses a property by its index in `names`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NxIrElementShape {
+    /// String index of the tag.
+    pub tag: u32,
+    /// String indices of the property names.
+    pub names: Vec<u32>,
+}
+
+/// One template: a tree of construction nodes and the frame its holes run in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NxIrTemplate {
+    /// The declaration whose frame the holes run in.
+    pub declaration: u32,
+    /// The union case whose fields' defaults hold the template, or `NONE`.
+    pub case: u32,
+    /// The `actionHandler` node whose body holds the template, or `NONE`.
+    pub handler: u32,
+    /// Template node `0`'s node.
+    pub root: u32,
+    /// In pre-order.
+    pub nodes: Vec<NxIrTemplateNode>,
+    pub statics: Vec<NxIrStaticEntry>,
+    pub holes: Vec<NxIrHole>,
+    /// Each spread hole's field references, indexed by the hole's `extra` cell.
+    pub spread_fields: Vec<Vec<u32>>,
+}
+
+/// One construction node of a template: nine cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NxIrTemplateNode {
+    pub node: u32,
+    /// The element shape, present exactly on an element.
+    pub shape: u32,
+    /// The parent template node, `NONE` for the root.
+    pub parent: u32,
+    /// The parent's field holding this node, `NONE` for the root.
+    pub field: u32,
+    /// The content position, present only for a child in an element's content or a content
+    /// list.
+    pub position: u32,
+    pub static_start: u32,
+    pub static_count: u32,
+    pub hole_start: u32,
+    pub hole_count: u32,
+}
+
+/// A literal that is already the field's value: three cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NxIrStaticEntry {
+    pub field: u32,
+    pub position: u32,
+    pub node: u32,
+}
+
+/// A hole: six cells. `kind` is one of [`kinds::template`]'s hole kinds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NxIrHole {
+    pub kind: u32,
+    pub tnode: u32,
+    /// `NONE` for a spread hole.
+    pub field: u32,
+    /// A content position; a spread hole's property-list index.
+    pub position: u32,
+    /// `NONE` for the default of a linked declaration.
+    pub node: u32,
+    /// A default hole's flags, or a spread hole's index into the template's spread field lists.
+    pub extra: u32,
 }
 
 /// What to emit from a program.

@@ -79,11 +79,19 @@ let root() = <Book title="A" tags={"x"} />`;
       const prepared = prepareNxIrProgram(debug);
       expect(prepared.entry.module.artifact.source).toBe("let root() = { 42 }");
       expect(prepareNxIrProgram(stripped).entry.module.artifact.hasDebug).toBe(false);
-      // Past the header and directory, the debug image is the stripped image's sections followed
-      // by the debug section.
-      const strippedBody = stripped.subarray(16 + 6 * 12);
-      const debugBody = debug.subarray(16 + 7 * 12, 16 + 7 * 12 + strippedBody.byteLength);
-      expect(Buffer.compare(Buffer.from(debugBody), Buffer.from(strippedBody))).toBe(0);
+      // Past the header and directory, the debug image is the stripped image's sections 0 to 5,
+      // then the debug section, then the same templates section.
+      const templatesAt = new DataView(stripped.buffer, stripped.byteOffset).getUint32(
+        16 + 6 * 12 + 4,
+        true
+      );
+      const strippedBody = stripped.subarray(16 + 7 * 12, templatesAt);
+      const templates = stripped.subarray(templatesAt);
+      const debugBody = debug.subarray(16 + 8 * 12);
+      const head = debugBody.subarray(0, strippedBody.byteLength);
+      const tail = debugBody.subarray(debugBody.byteLength - templates.byteLength);
+      expect(Buffer.compare(Buffer.from(head), Buffer.from(strippedBody))).toBe(0);
+      expect(Buffer.compare(Buffer.from(tail), Buffer.from(templates))).toBe(0);
     } finally {
       artifact.dispose();
     }

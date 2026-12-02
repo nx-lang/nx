@@ -154,3 +154,13 @@ function deepFresh(): int =
   dive(95)
 
 provide sized(env.scale)
+
+templates
+  template @7 in env.color
+    <Colors> @7
+      accent="blue"
+      surface="white"
+  template @11 in env.color
+    <Colors> @11
+      accent="navy"
+      surface="black"

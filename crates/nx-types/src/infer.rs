@@ -6976,6 +6976,19 @@ impl<'a> InferenceContext<'a> {
         let actual = self.normalized_sequence_type(content, span);
 
         if expected.admits_many() {
+            // Each constant item is checked against the item type's constraint at compile time,
+            // as a braced list is at a property, so one inside it needs no runtime check.
+            if let Some((base, interval)) = expected.constraint() {
+                let mut violated = false;
+                for item in content {
+                    violated |= self.check_constant_constraint(
+                        *item, base, &interval, expected, span, "content",
+                    ) == Some(false);
+                }
+                if violated {
+                    return false;
+                }
+            }
             match self.convert_literals_in(content, expected.item(), span, &context) {
                 Some(true) => return true,
                 // The diagnostic is already reported.

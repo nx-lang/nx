@@ -31,3 +31,13 @@ function undescribed() @10:1-10:50 =
 
 function root() @11:1-11:29 =
   described()
+
+templates
+  template @3 in withAuthor
+    <Book> @3
+      title="A"
+      author=<Person> @2
+        name="Ada"
+  template @5 in withoutAuthor
+    <Book> @5
+      title="B"

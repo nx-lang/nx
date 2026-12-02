@@ -34,6 +34,7 @@ pub fn explain_nx_ir(image: Buffer) -> Result<String> {
         let code = match error {
             nx_ir::ExplainError::SchemaVersion { .. } => "nx-ir-schema-version",
             nx_ir::ExplainError::Malformed(_) => "nx-ir-malformed",
+            nx_ir::ExplainError::Templates(_) => "nx-ir-templates",
         };
         input_error_message(code, error.to_string())
     })
