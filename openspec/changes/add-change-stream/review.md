@@ -330,7 +330,7 @@
 - **Fix:** Tagged read-back keeping int/float, tagged JSON goldens (ints as decimal strings, floats as hex bits), canonical NaN, `-0.0` preserved, edge-case goldens.
 - **Verification:** Verified. Read-back and goldens use a tagged form with ints as decimal strings and floats as hex bits, NaN is canonical and `-0.0` is preserved (`spec.md:119`, `129`, `269`, `282-284`).
 
-### 🟡 Fixed - RF21 `INSTANCE` gives every template node an id, though only hole-bearing nodes are ever addressed
+### ✅ Verified - RF21 `INSTANCE` gives every template node an id, though only hole-bearing nodes are ever addressed
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** `RowView` has 8 nodes (`tr`, four `td`, two `a`, one `span`) and 3 holes. Each row uses 8 ids, and the applier has to resolve 8 cloned elements per row. The spike gave ids to the clone root and the hole nodes only (`ops.rs`, `CLONE`). At 10,000 rows that is 80,000 host table slots and the walks to fill them.
@@ -338,6 +338,7 @@
 - **Fix:** Addressable tnodes only get ids (root, hole holders, list-field nodes); scenario updated to 3 ids per row.
 - **Verification:** Reopened. The rule and its scenario disagree. `spec.md:187` makes a tnode addressable when it "has a list field". Every `td` and `a` in `RowView` has one, because the `td` and `a` element types have a `content` field. By the rule, a row takes 7 ids: every node except the `span`. The scenario at `spec.md:198-199` and design §6 say 3. Two producers would number nodes differently. The "nodes with list fields" wording came from my own recommendation and was wrong: a list with no hole never changes after `INSTANCE`. Make a tnode addressable only when it is the root or holds a hole.
 - **Fix (round 2):** Addressable is now exactly the root or a tnode holding a hole (`spec.md` Templates requirement); design §6 says the same, so a `RowView` row takes 3 ids.
+- **Verification (round 2):** Verified. A tnode is addressable "exactly when it is the root or holds a hole" (Templates requirement), and design §6 agrees, so a `RowView` row takes 3 ids as the scenario says.
 
 ### ✅ Verified - RF22 The artifacts disagree on what the goldens contain and on several format details
 - **Severity:** Medium
@@ -366,7 +367,7 @@
 
 ## New Findings Discovered During 2026-12-02 05:54 Verification
 
-### 🟡 Fixed - RF24 "Order of first use" and the contents of a type entry are not pinned, so type and string ids can differ between encoders
+### ✅ Verified - RF24 "Order of first use" and the contents of a type entry are not pinned, so type and string ids can differ between encoders
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** Type, template and string ids are "assigned from `0` in order of first use" (`spec.md:55-56`). The traversal that defines "first" is not stated.
@@ -384,8 +385,9 @@
   - State that a bracketed tuple is a fixed run of cells with no count, and that an optional member is always one cell, `none` when absent.
   - Fix the entry contents: the case type's name, the module identity string, emits on authored components, and element fields as kind `0` with a stated occurrence.
 - **Fix (round 2):** Tuples vs lists are defined (`[x...]` is a count-prefixed list, comma runs are fixed tuples). The type entry is `type id, kind, flags, module?, name, ns, union?, case?`, fields list, case list; flags bit 0 marks update records. Module is the IR module-table identity, a union case is named `Union.case`, authored-component fields are props then emits (plus `$env`), element fields are kind any / occurrence one except `content` (`*`). First-use order is the encoder's walk of ops in order, values depth-first left to right (including INSTANCE hole values); a type's referenced types get ids first; a type's strings are met in entry order, a template's statics in entry order.
+- **Verification (round 2):** Verified. Lists and fixed tuples are told apart, the type entry and field cells are listed, and the entry contents are fixed: `Union.case` names, the IR module-table identity, emits on authored components, and element fields as kind any with occurrence one (`content` is `*`). First use is the encoder's walk of the ops in order, with named types first and a type's strings in entry order. One small point is left to the implementer: the spec does not say that a union's case list holds every case in declaration order, though the case index implies it.
 
-### 🟡 Fixed - RF25 Several values have two valid encodings, and two orders are not defined
+### ✅ Verified - RF25 Several values have two valid encodings, and two orders are not defined
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:**
@@ -400,13 +402,15 @@
   - statics are sorted by `(field, position)`;
   - names are ordered by code point, for open records and for `CREATE` with type `none`.
 - **Fix (round 2):** Empty sequence is always tag 1 and a list has at least one item; absent fields are omitted from CREATE and record values, and `absent` appears only in SET, SET_NAMED, LIST_SET and value holes; statics are sorted by (field, position) with `none` first; open-record names are ordered by UTF-8 bytes.
+- **Verification (round 2):** Verified. The empty sequence is always tag `1` and a list holds at least one item, absent fields are left out of `CREATE` and record values, statics are sorted by field and then position with `none` first, and open-record names are ordered by UTF-8 bytes. Allowing `absent` in `LIST_SET` is a new slip, in RF32.
 
-### 🟡 Fixed - RF26 A child tnode in a single-valued field has position `none`, which the spec forbids
+### ✅ Verified - RF26 A child tnode in a single-valued field has position `none`, which the spec forbids
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `spec.md:184-185` says `parent`, `field` and `position` "SHALL be `none` only for the root". In `add-template-ir`, a single-valued field's entry has position `none` (design §7 on `origin/claude/add-template-ir`). A child such as `header=<div />`, or the body of a single-valued content field, therefore has a parent and a field but no position. A decoder that follows the spec would refuse a correct template.
 - **Recommendation:** Say that `parent` and `field` are `none` only for the root, and that `position` is `none` for the root and for a child in a single-valued field.
 - **Fix (round 2):** `position` is `none` for the root and for a child in a single-valued field; `parent` and `field` are `none` only for the root.
+- **Verification (round 2):** Verified. `position` is `none` for the root and for a child in a single-valued field, and `parent` and `field` are `none` only for the root.
 
 ### 🟡 Fixed - RF27 The derivation of stream templates leaves out four cases
 - **Severity:** Medium
@@ -422,6 +426,8 @@
   - a record tnode inside a stream template is folded into its parent's static or hole value;
   - each `(tnode, field)` has at most one static or value hole, and the producer resolves precedence between spreads, plain properties and defaults.
 - **Fix (round 2):** Derivation now covers: a field with several sources gets one value hole computed in evaluation order; constructions in authored-component props are not stream structure; an authored component at an IR template root has no stream template and its body templates are instantiated in its place; all-inline-record templates have no stream template and are sent inline. Design §6 updated.
+- **Verification (round 2):** Reopened, for one of the four cases. Three are fixed: a field with several sources gets one value hole, constructions in an authored component's props are not stream structure, and an IR template rooted at an authored component has no stream template. The record case is only half covered. The new rule handles "an IR template whose tnodes are all inline records". It says nothing about an inline-record tnode inside a template that also has elements or external components, such as `<Chart options=<Options color={c} /> />`. `Options` is an inline record ("Every other record SHALL be inline"), so it cannot be a tnode with an id, yet it holds a hole. State that such a tnode is folded into its parent: the parent's field becomes a static record value when the subtree has no hole, and one value hole carrying the whole record when it has one.
+- **Fix (round 3):** An inline-record tnode inside an element or component template is not a stream tnode: with no holes at any depth it becomes a static value of its parent's field, otherwise one value hole whose value is the whole record (`<Chart options=<Options color={c} /> />` gives one value hole for `options`).
 
 ### 🟡 Fixed - RF28 Two shapes in the corpus results still do not round-trip: `$env` on descriptors and `null` on update records
 - **Severity:** Medium
@@ -431,8 +437,10 @@
   - A `.Update` record writes a present empty field as `NxValue::Null` (`crates/nx-ir-runtime/src/value.rs:766-770`). The stream sends `empty`, which reads back as the empty sequence (`spec.md:269-270`), and that is not equal to `Null`.
 - **Recommendation:** Give `$env` an encoding, for example a reserved trailing field on authored-component types, or exclude it from the comparison and say so. State that the tagged read-back form has one spelling for the empty value and that `Null` in a recorded result is normalized to it.
 - **Fix (round 2):** Authored-component types get a trailing `$env` field (record, `?`, open record) when the program uses environment values. Update-record types carry flags bit 0, and `empty` on them reads back as present-empty (Null).
+- **Verification (round 2):** Reopened, for `$env`. The update-record flag fixes the `Null` case. The `$env` field is specified as "kind record and occurrence `?`, holding its stamped overrides as an open record". The real value is a sequence of records: `specs/ir-conformance/environment-formulas/expected/results.json:4-15` has `"$env": [ { "formula": …, "path": [], "value": … } ]`, and the runtime builds it with `Value::seq(carried)` (`crates/nx-ir-runtime/src/environment.rs:1739`). With occurrence `?`, the read-back rule binds one item as itself, so a one-entry `$env` reads back as a record and not as a one-item list, and the round-trip of `main.nx::card` fails. Give the field occurrence `*` (or `+`), with each item an open record.
+- **Fix (round 3):** `$env` is now kind record, occurrence `*`: stamped override entries as open records in stamp order, so a one-entry `$env` reads back as a one-item list.
 
-### 🟡 Fixed - RF29 The reference producer's op order cannot be "pre-order" as written, and the selection scenario uses a different order
+### ✅ Verified - RF29 The reference producer's op order cannot be "pre-order" as written, and the selection scenario uses a different order
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:**
@@ -441,6 +449,7 @@
   - Where a `FREE` goes relative to the op that detached the node is not stated.
 - **Recommendation:** State the order exactly. For example: node ids are assigned in pre-order, `CREATE` ops are written children first, changes to existing nodes follow in pre-order with fields ascending, and each `FREE` directly follows the op that detached its node. Reword the scenario to use that rule.
 - **Fix (round 2):** The reference producer creates children before parents, then writes SET/SET_NAMED/LIST_SPLICE/LIST_SET in document order of the new value, then FREEs in ascending id. The selection scenario now says document order. Design §11 updated.
+- **Verification (round 2):** Verified. New nodes are created children first, then `SET`, `SET_NAMED`, `LIST_SPLICE` and `LIST_SET` follow in document order of the new value, then the `FREE`s in ascending id order. The selection scenario now says document order. The place of `ROOT` in that order is not stated; it has to follow the root's `CREATE`, and the goldens will pin it.
 
 ### 🟡 Fixed - RF30 The dispatch batch has no stated section layout, and a dispatch that crosses a reset can hit the wrong handler
 - **Severity:** Medium
@@ -454,8 +463,10 @@
   - State that all its string ids are local and that its values hold no nodes or handlers.
   - Add a session epoch that the producer raises on each reset and that a dispatch echoes, for example in the reserved flags or as a `DISPATCH` operand. The producer ignores a dispatch from an earlier epoch. Also say that a reset restarts the dispatch sequence.
 - **Fix (round 2):** The header gains a 7th cell, `epoch` (resets so far); a reset increments it. A dispatch batch is the header, a producer-layout string section with first id 0 and batch-local ids, then a DISPATCH op list; it carries the host's epoch, and a dispatch with an older epoch is ignored and reported stale. Design §1 updated.
+- **Verification (round 2):** Reopened, for the string section of a dispatch with no strings. The epoch fixes the reset problem. The dispatch layout is now header, strings, then a `DISPATCH` list. The string section is "in the producer layout whose first id is `0`", and the producer layout says "When the count is `0`, the first id SHALL be `none`". A dispatch with no strings, which is the common case (`Tapped { }`), can therefore start with `0, 0` or with `none, 0`. `encodeDispatch` has to match the Rust encoder byte for byte. Pick one. Two smaller points are still unstated: whether the dispatch direction's sequence restarts at `0` after a reset, and that a dispatch value holds no nodes or handlers.
+- **Fix (round 3):** Dispatch strings: ids local, starting at 0; with no strings the section is first id `none` and count 0, exactly as in a producer batch. Dispatch values hold no nodes, handlers or functions. Dispatch sequence numbers restart at 0 after the host applies a reset.
 
-### 🟡 Fixed - RF31 Small gaps remain in the DOM applier
+### ✅ Verified - RF31 Small gaps remain in the DOM applier
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:**
@@ -464,6 +475,18 @@
   - Mounting is defined for "the root" (`dom-applier/spec.md:18`). A root that is a list, a string or `empty` is not covered.
 - **Recommendation:** Name the number-to-text rule, ideally the one NX's own text conversion uses, and require `BigInt` for ints outside the safe range. State that an external tnode is a placeholder in the cloned structure and that its factory runs per instance. Define mounting for a root that is not a single element.
 - **Fix (round 2):** Number text is specified (BigInt toString for ints, Number toString for floats) for attributes and text nodes; root mounting covers a root list (container children), root string/number (text node) and anything else (placeholder); external-component tnodes in templates are comment placeholders replaced by factory output at instantiation.
+- **Verification (round 2):** Verified. Number text is `BigInt.prototype.toString` for ints and `Number.prototype.toString` for floats, in attributes and text nodes. Mounting covers a root list, string, number and anything else. An external-component tnode is a comment placeholder that the factory's output replaces at instantiation.
+
+## New Findings Discovered During 2026-12-02 05:59 Verification
+
+### 🟡 Fixed - RF32 The proposal still says six header cells, and `absent` is allowed in `LIST_SET` with no meaning
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:**
+  - `proposal.md:18` says "a six-cell header with a reset flag and a direction". The spec and design §1 now have seven cells, with the epoch.
+  - The Values requirement says `absent` "SHALL appear only as the value of `SET`, `SET_NAMED`, `LIST_SET` or a value hole". The tag table says `absent` is "only as a field's value, where it removes the field". A list item cannot be absent, and removing an item is a `LIST_SPLICE`, so `LIST_SET` with `absent` has no defined effect and the two mirrors could treat it differently.
+- **Recommendation:** Change the proposal to seven cells and mention the epoch. Remove `LIST_SET` from the places `absent` may appear, and have a host refuse it there.
+- **Fix (round 3):** Proposal now says a seven-cell header with an epoch. `absent` removed from `LIST_SET`; it appears only in `SET`, `SET_NAMED` and value holes. Also from the notes: a union's case list holds every case in declaration order (other kinds empty), and the reference producer writes `ROOT` (when the root changed) after creates and before field/list changes.
 
 ## Questions
 
@@ -488,3 +511,13 @@ Answers (author): handlers can't reach intrinsic elements, so external component
 - `openspec validate add-change-stream --strict` passes.
 - The rewrite settles the structure of the format. What remains is narrower. RF24 and RF25 are the places where a Rust and a JS encoder could still produce different bytes. RF26 and RF27 are the mismatches with the revised `add-template-ir`. The scenarios' NX is valid.
 - On the author's answers: all four are accepted. The answer on string ids holds because ids are now append-only. The answer on phase 4 byte parity means phase 3 must specify batch grouping and op order for the runtime, and RF29 covers the reference producer's order here.
+
+## Verification Summary, Round 2 (2026-12-02 05:59)
+- **Verified this round:** 6 of 9: RF21, RF24, RF25, RF26, RF29 and RF31.
+- **Reopened:** 3: RF27, RF28 and RF30. Each is down to one narrow point.
+  - RF27 (Medium): an inline-record tnode with a hole inside an element template has no rule.
+  - RF28 (Medium): `$env` is a sequence of records, but its field is specified as one optional record, so a one-entry `$env` does not round-trip.
+  - RF30 (Medium): the first id of an empty dispatch string section is `0` by one sentence and `none` by another.
+- **New:** 1: RF32 (Low).
+- **Totals:** 32 findings. 28 verified, 4 open (3 Medium, 1 Low). No High finding is open.
+- `openspec validate add-change-stream --strict` passes.

@@ -76,7 +76,8 @@ within a session and SHALL NOT be reused.
 
 ### Requirement: The schema is sent before use and may be extended
 A type entry SHALL be the cells `type id, kind, flags, module?, name, ns, union?, case?`, then a list
-of fields and a list of case-name string ids. Flags bit 0 SHALL mark an update record. `module` and
+of fields and a list of case-name string ids. A union's case list SHALL hold every case in
+declaration order, and every other kind's list SHALL be empty. Flags bit 0 SHALL mark an update record. `module` and
 `name` SHALL be string ids. Its kind SHALL be one of:
 
 - `0` record;
@@ -102,7 +103,8 @@ id:
 Record, union-case and component fields SHALL be in flattened declaration order. An external or
 authored component's fields SHALL be its props in order, then its emits as handler fields. When the
 program uses environment values, an authored component's type SHALL have a last field `$env`, of
-kind record and occurrence `?`, holding its stamped overrides as an open record. Element fields
+kind record and occurrence `*`, holding its stamped override entries as open records in stamp
+order, so one entry reads back as a one-item list. Element fields
 SHALL have kind any and occurrence one, except `content`, which has occurrence `*`. On an
 update-record type, a field set to `empty` SHALL read back as present and empty, not as absent.
 An element type SHALL be one per `(namespace, tag)`. Its fields SHALL be the property names the program uses on the
@@ -145,7 +147,7 @@ A value SHALL be a tag cell and its payload:
 
 The empty sequence SHALL always be tag `1`, and a list value SHALL hold at least one item. A field
 that is absent SHALL be left out of `CREATE` and of record values. `absent` SHALL appear only as the
-value of `SET`, `SET_NAMED`, `LIST_SET` or a value hole. Open-record names SHALL be ordered by their
+value of `SET`, `SET_NAMED` or a value hole. Open-record names SHALL be ordered by their
 UTF-8 bytes. `int32` and `float32` values SHALL be sent widened, a `float32` already rounded. `-0.0` SHALL be
 preserved. A value of an element, external-component or authored-component type, or a record that
 holds such a value at any depth, SHALL be a node. Every other record SHALL be inline. An inline
@@ -238,6 +240,9 @@ A producer that instantiates IR templates (`ir-templates`) SHALL derive stream t
   the producer SHALL instantiate the component's body templates in its place;
 - an IR template whose tnodes are all inline records SHALL have no stream template, and its value
   SHALL be sent inline;
+- an inline-record tnode inside an element or component template SHALL NOT be a stream tnode. A
+  record with no holes at any depth SHALL become a static value of its parent's field, and any other
+  SHALL become one value hole in its parent's field, whose value is the whole record;
 - template ids SHALL be assigned in order of first instantiation.
 
 Such a producer SHALL place an authored component's rendered output where its descriptor is, and
@@ -261,10 +266,12 @@ op is applied, and a host SHALL NOT need a string id after the batch that frees 
 
 ### Requirement: Hosts send actions back in dispatch batches
 A dispatch batch SHALL be the header with direction `1` and its own sequence numbers, then two
-sections: a string section in the producer layout whose first id is `0` and whose ids are local to
-the batch and never enter the session's table, then a list of `DISPATCH` ops (code `16`: token,
-value). Its epoch SHALL be the host's current epoch. A dispatch whose epoch is older than the
-producer's SHALL be ignored and reported as stale. The producer SHALL send a handler's action type in or before the batch that
+sections: a string section in the producer layout, then a list of `DISPATCH` ops (code `16`: token,
+value). Its string ids SHALL be local to the batch, starting at `0`, and never enter the session's
+table; with no strings, the section is the count `0` preceded by first id `none`, as in a producer
+batch. A dispatch value SHALL hold no nodes, handlers or functions. Its epoch SHALL be the host's
+current epoch. Dispatch sequence numbers SHALL restart at `0` after the host applies a reset. A
+dispatch whose epoch is older than the producer's SHALL be ignored and reported as stale. The producer SHALL send a handler's action type in or before the batch that
 sends the handler. The producer SHALL keep a handler's token while the handler stays equal, so a
 re-render that makes an equal handler writes no op. A dispatch naming a token the producer no longer
 holds SHALL be ignored and reported to the producer's host API as stale.
@@ -288,7 +295,7 @@ while applying SHALL treat the session as broken and request a reset.
 Given the same program, schema, inputs and changes, a producer SHALL write byte-identical batches,
 including ids, type and template order, string ids, tokens and op order. The reference producer
 SHALL create each new node after its children, so `CREATE` values name only nodes that exist. It
-SHALL then write `SET`, `SET_NAMED`, `LIST_SPLICE` and `LIST_SET` in document order of the new value
+SHALL then write a `ROOT` when the root value changed, then `SET`, `SET_NAMED`, `LIST_SPLICE` and `LIST_SET` in document order of the new value
 (pre-order, each node's fields ascending), and last the `FREE`s in ascending node id order.
 
 #### Scenario: Two runs write the same bytes

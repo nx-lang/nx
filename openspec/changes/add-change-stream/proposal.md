@@ -15,7 +15,7 @@ whose field indices and templates the stream uses.
 ## What Changes
 
 - **A versioned binary stream of batches** in little-endian u32 cells, specified to the cell:
-  - a six-cell header with a reset flag and a direction;
+  - a seven-cell header with a reset flag, a direction and an epoch;
   - sections in a fixed order: strings, types, templates, ops, frees;
   - one list encoding, `none` reserved, and deterministic, transport-safe ids with stated lifetimes.
 - **A schema sent before use and extendable.** Types carry their kind (record, union, union case,
