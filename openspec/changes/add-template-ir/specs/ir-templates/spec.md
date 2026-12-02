@@ -186,7 +186,8 @@ template table SHALL start at the cell after the shape table's pool. A shape SHA
 case when the frame is a case's, and the `actionHandler` node when the template is in a handler
 body. `root` SHALL be tnode `0`'s node. A tnode SHALL be the 9 cells `node, shape?, parent?, field?,
 position?, staticStart, staticCount, holeStart, holeCount`, in pre-order, with `shape` present only
-for an element and `parent`, `field` and `position` `none` only for the root. A static entry SHALL
+for an element, `parent` and `field` `none` only for the root, and `position` present only for a
+child in an element's content or a many-valued content field. A static entry SHALL
 be the 3 cells `field, position?, node`, sorted by field then position within its tnode. A hole SHALL
 be the 6 cells `kind, tnode, field?, position?, node?, extra`, where kind `0` is a value hole, `1`
 an items hole, `2` a default hole and `3` a spread hole. Within a tnode, value, items and spread
@@ -225,8 +226,9 @@ question about the image, and SHALL refuse a section that fails with the diagnos
   no gaps, and each hole's `tnode` cell names the tnode whose run holds it;
 - that `shape` is present exactly on element tnodes and names the shape of the node's tag, `case`
   names a case of `decl` when present, and `handler` names an `actionHandler` node when present;
-- that a spread hole's field-list index is in range, and a conditional default hole's field is in
-  the field list of a spread hole on the same tnode;
+- that a spread hole's field-list index is in range, a conditional default hole's field is in the
+  field list of a spread hole on the same tnode, and a default entry for a field in such a list is a
+  conditional default hole;
 - that a default hole's node is `none` only for a linked declaration;
 - that for a local declaration every defaulted field the node leaves out has exactly one default
   entry, and its node is that field's declared default;

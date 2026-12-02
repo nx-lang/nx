@@ -89,7 +89,7 @@ Medium means read from code and docs but not executed, Low means a judgment call
 - **Fix:** Design Decision 5 and spec *A static entry is the field's value*: option (a), a literal is static only when its value at the field type is itself; `+`/`*`, `{}` at optional fields, update records, floats at int fields and checked literals are value holes. Scenarios added.
 - **Verification:** Option (a) is specified in its own requirement, with the cases listed and scenarios that compile on main (`<Tags many=3 />`, `note={}` on an update record). One note, not a blocker: the Rust runtime turns an integer at a `float64`/`float32` field into a float carrier (`normalize.rs:646-667`); `values_equal` treats the two as equal, so 'static' holds for values but the expander should not compare carriers.
 
-### 🟡 Fixed - RF4 "Every construction node is the node of exactly one template node" is not checkable in `NxIrImage::open` for `unionCase` nodes of linked unions
+### ✅ Verified - RF4 "Every construction node is the node of exactly one template node" is not checkable in `NxIrImage::open` for `unionCase` nodes of linked unions
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** A `unionCase` node is `[16, ref, str, props, content]` (`docs/nx-ir-format.md:151`).
@@ -107,6 +107,7 @@ Medium means read from code and docs but not executed, Low means a judgment call
 - **Fix:** Design Decisions 2 and 5, spec validation: the compiler classifies linked unions from the checked declaration; open-time checks cover local unions only; linked constness and field references are checked by the test-suite expander in phase 1 and move into linking in phase 3 (`nx-ir-templates-link`).
 - **Verification:** Not complete. The approach is right (compiler classifies, linked constness confirmed by the test suite), but the open-time rules as written refuse or mis-handle valid compiler output. (1) The validation requirement says a static `unionCase` node must name 'a constant case of a local union' (design §11: 'a `unionCase` of a local constant case'), so a static entry for a *linked* constant case is refused; the `two-module` corpus has exactly this (`<Card Title="hi" Theme={Theme.dark} />` with `Theme` in `shared/model.nx`). (2) The spec says 'every construction node is the node of exactly one tnode' with no qualification, which the reader still cannot decide for a `unionCase` naming a linked union; design §11 instead says 'every construction node of a local declaration', which would also drop the coverage check for `record` and `component` nodes of linked declarations, where it is decidable. Needed: state that for a `unionCase` naming a linked union the reader accepts either a tnode or a static entry (exactly one of them) and checks constness only for local unions, keep coverage unconditional for `record`, `component` and non-bag `element` nodes, and make design §11 and the spec say the same thing.
 - **Fix (round 2):** Spec and design now agree: every construction node is covered (linked records and components too); a `unionCase` of a linked union is accepted as a tnode or a static entry at open, and constness is checked only for local unions (linked ones in the test suite).
+- **Verification (round 2):** Spec and design §11 now agree: coverage is unconditional for `record`, `component` and non-bag `element` nodes, a `unionCase` of a linked union is accepted as a tnode or a static entry at open, and constness is checked only for local unions, so the `two-module` case (`Theme={Theme.dark}`) opens.
 
 ### ✅ Verified - RF5 Binding bags are `element` nodes, so they become templates with a `$bindings` shape, and spread-supplied fields escape field addressing
 - **Severity:** High
@@ -350,7 +351,7 @@ Medium means read from code and docs but not executed, Low means a judgment call
 
 ## New Findings Discovered During 2026-12-02 05:54 Verification
 
-### 🟡 Fixed - RF16 The new "Two spreads keep written order" scenario is not valid NX
+### ✅ Verified - RF16 The new "Two spreads keep written order" scenario is not valid NX
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `<td if a { class="x" } colspan=2 if b { class="y" } />` is rejected on main:
@@ -360,8 +361,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   `<td if a { class="x" } colspan=2 if b { title="y" } />` (compiles on main), and keep the
   expected positions `0` and `2`.
 - **Fix (round 2):** Second conditional now sets `title="y"`.
+- **Verification (round 2):** The scenario now uses `title="y"` in the second conditional; that source compiles on main.
 
-### 🟡 Fixed - RF17 Content positions and literal content items are ambiguous for record, union-case and component content fields
+### ✅ Verified - RF17 Content positions and literal content items are ambiguous for record, union-case and component content fields
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:** (1) The content requirement says a template node's content "SHALL be entries at
@@ -383,8 +385,9 @@ Medium means read from code and docs but not executed, Low means a judgment call
   for a literal item on a many-valued record content field and one for a construction as a
   single-valued body.
 - **Fix (round 2):** Positions are dense only on element content and many-valued content fields; a single-valued body is one entry at position `none` (static, child tnode or value hole, `<One><i /></One>` noted); a literal content item of a many-valued content field is static, and the `+`/`*` rule applies to property values.
+- **Verification (round 2):** Positions are dense only on element content and many-valued content fields, a single-valued body is one entry at position `none` (static, child tnode or value hole), and the static rule is stated separately for property values and content items; spec and design §7 agree. One sentence in the layout requirement was not updated to match; see RF19.
 
-### 🟡 Fixed - RF18 The fixed-width layout adds redundant cells and new fields that the validation list does not cover
+### ✅ Verified - RF18 The fixed-width layout adds redundant cells and new fields that the validation list does not cover
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:** The revised layout introduced cells whose consistency nothing checks, so the
@@ -410,6 +413,27 @@ Medium means read from code and docs but not executed, Low means a judgment call
   truth. Reword the positions rule to "an items hole and a content position appear only on the
   content field; a spread hole's position is its property-list index".
 - **Fix (round 2):** Validation now covers run bounds, overlaps, gaps and hole/tnode agreement; `shape` presence and tag match; `case`/`handler` targets; spread field-list index and conditional flags; `none` default nodes only for linked declarations; positions rule corrected for spread holes.
+- **Verification (round 2):** The validation list and design §11 now cover runs (bounds, overlaps, gaps, hole/tnode agreement), `shape`, `case`/`handler`, the spread field-list index, the conditional flag's field, `none` default nodes, and the corrected positions rule. The converse conditional check is still missing; see RF19.
+
+## New Findings Discovered During 2026-12-02 05:55 Verification
+
+### 🟡 Fixed - RF19 Two leftovers from round 2: a layout sentence contradicts position `none` on children, and a non-conditional default under a spread is not refused
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** (1) The layout requirement still says a tnode's "`parent`, `field` and `position`
+  [are] `none` only for the root" (`specs/ir-templates/spec.md:188-189`). A child tnode that is a
+  single-valued property value (`header=<Wide />`), or the body of a single-valued content field
+  (the round 2 text: "one entry at position `none`: a static entry, a child template node or a
+  value hole"), has a parent and a field but position `none`. (2) Validation requires a
+  conditional default hole's field to be in a spread's field list on the same tnode, but not the
+  converse: a static default entry, or a default hole without the conditional flag, for a field
+  that a spread hole on the same tnode lists. That is the RF1 failure (a default that a bag may
+  override, recorded as unconditional), and it is checkable from the section alone.
+- **Recommendation:** Reword to "`parent` and `field` SHALL be `none` only for the root;
+  `position` SHALL be present only for a child in element content or a many-valued content
+  field". Add to the validation list and design §11: "a default entry for a field in the field
+  list of a spread hole on the same tnode SHALL be a conditional default hole".
+- **Fix (round 3):** Layout sentence now says `parent`/`field` are `none` only for the root and `position` is present only for children in element content or many-valued content; validation (spec and design §11) requires any default entry for a field in a spread's list on the same tnode to be a conditional default hole.
 
 ## Questions
 
@@ -440,3 +464,7 @@ Answers (author): local literal defaults stay frozen, since declaration and cons
   items) and RF18 (validation for the new fixed-width layout). None changes the overall design;
   RF4, RF17 and RF18 are wording and rule changes in the spec and design §7/§11, and RF16 is a
   one-line scenario fix. `openspec validate add-template-ir --strict` passes.
+- **Verification pass, round 2:** RF4, RF16, RF17 and RF18 verified, and the two notes on RF3
+  (compare by number) and RF15 (proposal and task 2.3 wording) are addressed. RF1–RF18 are all
+  verified. One new Low finding, RF19: two one-sentence fixes in the layout and validation
+  requirements. `openspec validate add-template-ir --strict` passes.

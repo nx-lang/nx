@@ -262,7 +262,8 @@ The Rust reader checks, when it opens an image:
 - **Runs and frame:** static and hole runs lie inside the lists, without overlaps or gaps, and a
   hole's `tnode` matches its run. `shape` is present exactly on element tnodes and matches the tag.
   `case` and `handler` name a case of `decl` and an `actionHandler` node. A spread's field-list index
-  is in range, a conditional default's field is in a spread's list on the same tnode, and a `none`
+  is in range, a conditional default's field is in a spread's list on the same tnode (and a default
+  for a field in that list is always conditional), and a `none`
   default node appears only for a linked declaration.
 - **Defaults:** for a local declaration, every defaulted field the node leaves out has exactly one
   default entry, and its node is that field's declared default.
