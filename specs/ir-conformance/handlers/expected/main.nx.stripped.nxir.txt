@@ -187,3 +187,103 @@ record Diffed.State.Update update of Diffed.State
 union Counter.State.Property property of Counter.State
   case count constant
   case last constant
+
+templates
+  template @1 in Stack
+    <column> @1
+      content[0]={hole 0: items @0}
+  template @12 in Counter handler @13
+    <Counter.State.Update> @12
+      count={hole 0: value @10}
+      last={hole 1: value @11}
+  template @17 in Counter handler @20
+    <Counter.State.Update> @17
+      count={hole 0: value @16}
+  template @18 in Counter handler @20
+    <Reset> @18
+  template @22 in Counter
+    <Stack> @22
+      children[0]=<Label> @6
+        text={hole 0: value @5}
+      children[1]=<Button> @14
+        label="Add"
+        onTapped={hole 1: value @13}
+      children[2]=<Button> @21
+        label="Reset"
+        onTapped={hole 2: value @20}
+  template @32 in Tens handler @33
+    <Tens.State.Update> @32
+      count={hole 0: value @31}
+  template @34 in Tens
+    <Button> @34
+      label="Ten"
+      onTapped={hole 0: value @33}
+  template @40 in Tens handler @41
+    <Tens.State.Update> @40
+      count={hole 0: value @39}
+  template @44 in Tens
+    <Card> @44
+      items={hole 0: value @35}
+      count={hole 1: value @43}
+      header=<Button> @42
+        label="Header"
+        onTapped={hole 2: value @41}
+  template @48 in SearchBox
+    <TextInput> @48
+      value={hole 0: value @47}
+  template @59 in Page handler @60
+    <Page.State.Update> @59
+      count={hole 0: value @58}
+  template @64 in Page handler @65
+    <DoSearch> @64
+      search={hole 0: value @63}
+  template @70 in Page handler @71
+    <Page.State.Update> @70
+      query={hole 0: value @69}
+  template @73 in Page
+    <Stack> @73
+      children[0]=<Label> @52
+        text={hole 0: value @51}
+      children[1]=<TextInput> @54
+        value={hole 1: value @53}
+      children[2]=<Button> @61
+        label="More"
+        onTapped={hole 2: value @60}
+      children[3]=<SearchBox> @66
+        placeholder="Find"
+        onSearchSubmitted={hole 3: value @65}
+      children[4]=<SearchBox> @72
+        placeholder="Again"
+        onSearchSubmitted={hole 4: value @71}
+  template @83 in Diffed handler @90
+    <Diffed.State> @83
+      count={hole 0: value @82}
+  template @88 in Diffed handler @90
+    <Diffed.State> @88
+      note="tapped"
+      count={hole 0: value @86}
+  template @94 in Diffed handler @95
+    <Diffed.State.Update> @94
+      note={hole 0: value @93}
+  template @97 in Diffed
+    <Stack> @97
+      children[0]=<Label> @76
+        text={hole 0: value @75}
+      children[1]=<TextInput> @80
+        value={hole 1: value @79}
+      children[2]=<Button> @91
+        label="Diff"
+        onTapped={hole 2: value @90}
+      children[3]=<Button> @96
+        label="Clear"
+        onTapped={hole 3: value @95}
+  template @99 in clearNote
+    <Diffed.State.Update> @99
+      note={hole 0: value @98}
+  template @102 in root handler @103
+    <DoSearch> @102
+      search={hole 0: value @101}
+  template @104 in root
+    <SearchBox> @104
+      placeholder="Find"
+      onSearchSubmitted={hole 0: value @103}

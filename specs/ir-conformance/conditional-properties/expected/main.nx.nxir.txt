@@ -214,3 +214,64 @@ function sequenceComponent() @62:1-62:86 =
 record User.Update update of User @1:1-1:55
   name: string
   note: string?
+
+templates
+  template @4 in state
+    <State.failed> @4
+      message="offline"
+  template @63 in root
+    <State.failed> @63
+  template @74 in root
+    <results> @74
+      greeting={hole 0: value @60}
+      intrinsic=<button> @26
+        before=1
+        after=2
+        ...={hole 1: spread @13} sets label
+        ...={hole 2: spread @24} sets tone
+      record=<User> @37
+        ...={hole 3: spread @31} sets name
+        ...={hole 4: spread @36} sets note
+        name={hole 5: default @0 conditional}
+      union=<Result.ok> @46
+        ...={hole 6: spread @45} sets value
+      card=<Card> @53
+        ...={hole 7: spread @52} sets title
+      nested=<notice> @73
+        ...={hole 8: spread @72} sets label
+  template @80 in omitted
+    <User> @80
+      ...={hole 0: spread @79} sets name
+      name={hole 1: default @0 conditional}
+  template @87 in content
+    <box> @87
+      ...={hole 0: spread @85} sets tone
+      content[0]=<child> @86
+  template @95 in numeric
+    <box> @95
+      ...={hole 0: spread @94} sets value
+  template @101 in patch
+    <User.Update> @101
+      ...={hole 0: spread @100} sets note
+  template @125 in orderIntrinsic
+    <box> @125
+      z={hole 0: value @115}
+      ...={hole 1: spread @124} sets a
+  template @137 in orderRecord
+    <OrderData> @137
+      z={hole 0: value @127}
+      ...={hole 1: spread @136} sets a
+      a={hole 2: default @102 conditional}
+  template @149 in orderUnion
+    <OrderChoice.item> @149
+      z={hole 0: value @139}
+      ...={hole 1: spread @148} sets a
+      a={hole 2: default @103 conditional}
+  template @161 in orderComponent
+    <OrderCard> @161
+      z={hole 0: value @151}
+      ...={hole 1: spread @160} sets a
+      a={hole 2: default @104 conditional}
+  template @183 in sequenceComponent
+    <SequenceCard> @183
+      ...={hole 0: spread @182} sets values

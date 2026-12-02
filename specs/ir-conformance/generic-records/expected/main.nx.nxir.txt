@@ -47,3 +47,20 @@ function root() @15:1-15:24 =
 record Range.Update update of Range @2:1-2:45
   start: object
   end: object
+
+templates
+  template @2 in ints
+    <Range> @2
+      start=1
+      end=5
+  template @5 in names
+    <Pair> @5
+      key="a"
+      value=1
+  template @15 in patch
+    <Range.Update> @15
+      end={hole 0: value @14}
+  template @33 in plan
+    <Schedule> @33
+      label="week"
+      slots={hole 0: value @31}

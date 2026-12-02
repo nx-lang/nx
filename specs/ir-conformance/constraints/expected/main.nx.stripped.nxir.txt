@@ -155,3 +155,15 @@ record Meter.State
 
 record Meter.State.Update update of Meter.State
   count: int where in 0..=3
+
+templates
+  template @34 in stroke
+    <Stroke> @34
+      width={hole 0: value @33}
+      inset={hole 1: default @4}
+  template @79 in Meter handler @80
+    <Meter.State.Update> @79
+      count={hole 0: value @78}
+  template @81 in Meter
+    <Button> @81
+      onTapped={hole 0: value @80}

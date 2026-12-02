@@ -28,3 +28,20 @@ function passedAlong() @9:1-9:37 =
 
 function root() @10:1-10:27 =
   squares()
+
+templates
+  template @3 in squares
+    <@nx/prelude.nx:Range> @3
+      #0=0
+      #1=4
+      #2=false
+  template @13 in pages
+    <@nx/prelude.nx:Range> @13
+      #0=1
+      #1=3
+      #2=true
+  template @19 in none
+    <@nx/prelude.nx:Range> @19
+      #0=5
+      #1=2
+      #2=false

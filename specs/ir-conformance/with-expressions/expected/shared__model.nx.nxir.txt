@@ -27,3 +27,14 @@ record User.Update update of User @6:1-6:84
   address: Address
   nickname: string?
   tag: shared/tags.nx:Tag
+
+templates
+  template @7 in ada
+    <User> @7
+      name="Ada"
+      age=36
+      address=<Address> @4
+        city="London"
+        zip="N1"
+      tag=<shared/tags.nx:Tag> @6
+        #0="admin"

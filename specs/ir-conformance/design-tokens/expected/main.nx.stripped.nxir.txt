@@ -74,3 +74,17 @@ function grays(): @nx/color/color.nx:Color* =
 function paletteSurvivesCss() =
   for color in paletteColors() yield
     (@nx/color/operations.nx:parse(@nx/color/operations.nx:toCss(color)) eq color)
+
+templates
+  template @12 in check
+    <ContrastCheck> @12
+      pair={hole 0: value @0}
+      ratio={hole 1: value @7}
+      target={hole 2: value @8}
+      meets={hole 3: value @11}
+  template @340 in componentFollowsCore
+    <@nx/color/color.nx:Color.srgb> @340
+      #0={hole 0: value @336}
+      #1={hole 1: value @337}
+      #2={hole 2: value @338}
+      #3={hole 3: value @339}

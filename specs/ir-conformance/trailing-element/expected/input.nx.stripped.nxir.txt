@@ -8,3 +8,18 @@ function root() =
     <drawnui.nx:SkiaLabel Text="The compiler wraps it in an implicit root function." FontSize=12 />
     <drawnui.nx:SkiaButton Text="Play" />
   </drawnui.nx:SkiaLayout>
+
+templates
+  template @9 in root
+    <drawnui.nx:SkiaLayout> @9
+      #0="Column"
+      #1=4
+      #2[0]=<drawnui.nx:SkiaLabel> @3
+        #0="A document that is one trailing element declares no root of its own."
+        #1={hole 0: default linked}
+      #2[1]=<drawnui.nx:SkiaLabel> @6
+        #0="The compiler wraps it in an implicit root function."
+        #1=12
+      #2[2]=<drawnui.nx:SkiaButton> @8
+        #0="Play"
+        #1={hole 1: default linked}

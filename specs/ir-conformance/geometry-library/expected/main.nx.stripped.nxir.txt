@@ -35,3 +35,59 @@ function nan(x: float64): @nx/geometry/geometry.nx:Point =
 
 function overflow(x: float64): @nx/geometry/geometry.nx:Rect =
   <@nx/geometry/geometry.nx:Rect x=0.0 y=0.0 width=(check width: (x mul x) as float64 where in 0.0..=179769313486231570814527423731704356798070567525844996598917476803157260780028538760589558632766878171540458953514382464234321326889464182768467546703537516986049910576551282076245490090389328944075868508455133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368.0) height=0.0 />
+
+templates
+  template @17 in root
+    <@nx/geometry/geometry.nx:Rect> @17
+      #0={hole 0: value @13}
+      #1={hole 1: value @14}
+      #2={hole 2: value @15}
+      #3={hole 3: value @16}
+  template @22 in root
+    <@nx/geometry/geometry.nx:Rect> @22
+      #0={hole 0: value @18}
+      #1={hole 1: value @19}
+      #2={hole 2: value @20}
+      #3={hole 3: value @21}
+  template @24 in root
+    <Document> @24
+      regions={hole 0: value @23}
+      anchor=<@nx/geometry/geometry.nx:Point> @4
+        #0={hole 1: value @2}
+        #1={hole 2: value @3}
+      available=<@nx/geometry/geometry.nx:Size> @7
+        #0={hole 3: value @5}
+        #1={hole 4: value @6}
+      bounds=<@nx/geometry/geometry.nx:Rect> @12
+        #0={hole 5: value @8}
+        #1={hole 6: value @9}
+        #2={hole 7: value @10}
+        #3={hole 8: value @11}
+  template @33 in unbounded
+    <@nx/geometry/geometry.nx:Size> @33
+      #0={hole 0: value @31}
+      #1={hole 1: value @32}
+  template @38 in point
+    <@nx/geometry/geometry.nx:Point> @38
+      #0={hole 0: value @36}
+      #1={hole 1: value @37}
+  template @44 in rect
+    <@nx/geometry/geometry.nx:Rect> @44
+      #0={hole 0: value @39}
+      #1={hole 1: value @40}
+      #2={hole 2: value @42}
+      #3={hole 3: value @43}
+  template @48 in size
+    <@nx/geometry/geometry.nx:Size> @48
+      #0={hole 0: value @46}
+      #1={hole 1: value @47}
+  template @58 in nan
+    <@nx/geometry/geometry.nx:Point> @58
+      #0={hole 0: value @56}
+      #1={hole 1: value @57}
+  template @66 in overflow
+    <@nx/geometry/geometry.nx:Rect> @66
+      #0={hole 0: value @59}
+      #1={hole 1: value @60}
+      #2={hole 2: value @64}
+      #3={hole 3: value @65}

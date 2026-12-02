@@ -106,3 +106,10 @@ function card() @36:1-36:50 =
   }
 
 provide theme
+
+templates
+  template @14 in Card
+    <span> @14
+      gap={hole 0: value @13}
+  template @73 in card
+    <Card> @73

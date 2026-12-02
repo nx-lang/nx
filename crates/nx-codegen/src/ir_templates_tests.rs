@@ -1,0 +1,757 @@
+//! Template extraction tests, one per scenario of the `ir-templates` delta, over the explained
+//! templates block; and the reader's checks of the section, each refusal with its diagnostic.
+
+use crate::ir::NxIrEmitOptions;
+use crate::{build_codegen_program, build_nx_ir_artifacts};
+use nx_ir::kinds::template::{CONDITIONAL, DEFAULT, HANDLER_FIELD, ITEMS, SPREAD, VALUE};
+use nx_ir::{
+    explain_nx_ir, explain_nx_ir_stats, write_nx_ir_image, IrItem, NxIrArtifact, NxIrImage,
+    NxIrImageError, NxIrTemplates, NONE,
+};
+use nx_program::{
+    build_program_artifact_from_source, build_workspace_program_artifact, NxWorkspace,
+    NxWorkspaceModule, ProgramArtifact, ProgramBuildContext,
+};
+
+fn artifacts(artifact: &ProgramArtifact, modules: Option<Vec<String>>) -> Vec<NxIrArtifact> {
+    let program = build_codegen_program(artifact).expect("codegen program");
+    build_nx_ir_artifacts(
+        &program,
+        &NxIrEmitOptions {
+            modules,
+            ..NxIrEmitOptions::default()
+        },
+    )
+    .expect("nx ir")
+}
+
+fn entry(source: &str) -> NxIrArtifact {
+    let artifact =
+        build_program_artifact_from_source(source, "main.nx", &ProgramBuildContext::empty())
+            .expect("program artifact should build");
+    artifacts(&artifact, None).remove(0)
+}
+
+fn workspace_entry(files: &[(&str, &str)], entry: &str) -> NxIrArtifact {
+    let modules = files
+        .iter()
+        .map(|(identity, source)| {
+            NxWorkspaceModule::from_source(*identity, *source).expect("workspace module")
+        })
+        .collect::<Vec<_>>();
+    let workspace = NxWorkspace::new(modules).expect("workspace");
+    let artifact =
+        build_workspace_program_artifact(&workspace, entry, &ProgramBuildContext::empty())
+            .unwrap_or_else(|diagnostics| panic!("workspace artifact: {diagnostics:?}"));
+    artifacts(&artifact, None).remove(0)
+}
+
+fn templates(artifact: &NxIrArtifact) -> &NxIrTemplates {
+    artifact.templates.as_ref().expect("a templates section")
+}
+
+/// The explained templates block, with its lines' indentation kept.
+fn block(artifact: &NxIrArtifact) -> String {
+    let text = explain_nx_ir(artifact).expect("explain");
+    // The image opens, so the reader accepts what the emitter wrote.
+    let bytes = write_nx_ir_image(artifact).expect("image");
+    NxIrImage::open(&bytes).unwrap_or_else(|error| panic!("{error}\n{text}"));
+    text.split_once("\ntemplates\n")
+        .map(|(_, block)| block.to_string())
+        .unwrap_or_default()
+}
+
+fn assert_line(text: &str, line: &str) {
+    assert!(
+        text.lines().any(|candidate| candidate.trim() == line),
+        "expected the line {line:?} in:\n{text}"
+    );
+}
+
+fn assert_no_line(text: &str, line: &str) {
+    assert!(
+        !text.lines().any(|candidate| candidate.trim() == line),
+        "expected no line {line:?} in:\n{text}"
+    );
+}
+
+/// The lines of the template whose root line is `root`.
+fn template_lines<'a>(text: &'a str, root: &str) -> Vec<&'a str> {
+    let mut lines = Vec::new();
+    let mut inside = false;
+    for line in text.lines() {
+        if line.starts_with("  template ") {
+            inside = false;
+        }
+        if line.trim().starts_with(root) && line.starts_with("    <") {
+            inside = true;
+        }
+        if inside {
+            lines.push(line.trim());
+        }
+    }
+    lines
+}
+
+/// The `kind @node` of the hole a line shows, with its node index replaced by `n`.
+fn hole_kinds(text: &str, label: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter_map(|line| line.strip_prefix(&format!("{label}={{hole ")))
+        .map(|rest| {
+            let rest = rest.split_once(": ").map(|(_, rest)| rest).unwrap_or(rest);
+            rest.trim_end_matches('}')
+                .split(' ')
+                .map(|word| if word.starts_with('@') { "@n" } else { word })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect()
+}
+
+const ROW_VIEW: &str = r#"
+type Row = { id: int label: string }
+
+let RowView(row: Row, selected: boolean) = <tr class={if selected { "danger" } else { "" }}>
+  <td class="col-md-1">{row.id}</td>
+  <td class="col-md-4"><a>{row.label}</a></td>
+  <td class="col-md-1"><a><span class="remove" /></a></td>
+  <td class="col-md-6" />
+</tr>
+
+let page(selected: int, rows?: Row+) = <div class="container">
+  <div class="jumbotron"><h1>{"NX rows"}</h1></div>
+  <table class="table">
+    <tbody>
+      {for row in rows { RowView(row, row.id == selected) }}
+    </tbody>
+  </table>
+</div>
+"#;
+
+#[test]
+fn every_construction_belongs_to_one_template_node_and_bags_to_none() {
+    let artifact = entry(
+        r#"
+let root(flag: boolean) = <a x=1 if flag { y=<b /> } else { y=<c /> }><d /><e><f /></e></a>
+"#,
+    );
+    let constructions = artifact
+        .nodes
+        .iter()
+        .filter_map(IrItem::as_list)
+        .filter(|node| {
+            node.first().and_then(IrItem::as_int) == Some(nx_ir::kinds::node::ELEMENT)
+                && artifact.strings[node[2].as_int().unwrap() as usize] != "$bindings"
+        })
+        .count();
+    let tnodes: usize = templates(&artifact)
+        .templates
+        .iter()
+        .map(|template| template.nodes.len())
+        .sum();
+    assert_eq!(constructions, 6);
+    assert_eq!(tnodes, 6);
+    // `<b />` and `<c />` are values in bags, not children, so each is a root of its own.
+    assert_eq!(templates(&artifact).templates.len(), 3);
+}
+
+#[test]
+fn literal_properties_are_static_and_content_reads_are_items_holes() {
+    let text = block(&entry(ROW_VIEW));
+    let row = template_lines(&text, "<tr>");
+    assert!(row
+        .iter()
+        .any(|line| line.starts_with("class={hole 0: value @")));
+    assert!(row
+        .iter()
+        .any(|line| *line == "content[0]=<td> @0" || line.starts_with("content[0]=<td>")));
+    assert_line(&text, "class=\"col-md-1\"");
+    assert!(hole_kinds(&text, "content[0]").contains(&"items @n".to_string()));
+}
+
+#[test]
+fn a_for_and_a_call_split_the_template() {
+    let artifact = entry(ROW_VIEW);
+    let text = block(&artifact);
+    let page = template_lines(&text, "<div>");
+    // The divs down to the tbody are one template, and the `for` is an items hole in the tbody.
+    assert!(
+        page.iter()
+            .any(|line| line.starts_with("content[0]=<tbody>")),
+        "{page:?}"
+    );
+    assert!(page
+        .iter()
+        .any(|line| line.starts_with("content[0]={hole ") && line.contains(": items @")));
+    // The tr at the top of RowView's body is a root of its own, and no template node is a call.
+    assert!(text.lines().any(|line| line.starts_with("    <tr> @")));
+    for template in &templates(&artifact).templates {
+        for tnode in &template.nodes {
+            let kind = artifact.nodes[tnode.node as usize].as_list().unwrap()[0]
+                .as_int()
+                .unwrap();
+            assert_ne!(kind, nx_ir::kinds::node::CALL);
+        }
+    }
+}
+
+#[test]
+fn a_conditional_branch_holds_its_own_template() {
+    let artifact = entry(
+        r#"
+type Frame = { header: object }
+let root(wide: boolean) = <Frame header={if wide { <Wide /> } else { <Narrow /> }} />
+"#,
+    );
+    let text = block(&artifact);
+    assert_eq!(hole_kinds(&text, "header"), vec!["value @n".to_string()]);
+    assert!(text.lines().any(|line| line.starts_with("    <Wide> @")));
+    assert!(text.lines().any(|line| line.starts_with("    <Narrow> @")));
+}
+
+#[test]
+fn a_constant_case_is_static_and_a_case_with_fields_is_a_child() {
+    let text = block(&entry(
+        r#"
+type ThemeMode = light | dark
+type LoadState =
+  | idle
+  | loaded { count: int }
+type Panel = { mode: ThemeMode state: LoadState }
+let root(n: int) = <Panel mode={ThemeMode.light} state=<LoadState.loaded count={n} /> />
+"#,
+    ));
+    assert_line(&text, "mode=ThemeMode.light");
+    assert!(text
+        .lines()
+        .any(|line| line.trim().starts_with("state=<LoadState.loaded> @")));
+    assert_eq!(hole_kinds(&text, "count"), vec!["value @n".to_string()]);
+}
+
+#[test]
+fn text_bound_to_a_string_content_field_is_one_value_hole() {
+    let artifact = entry(
+        r#"
+type Card = { title: string content body: string }
+let root(name: string, n: int) = <Card title="t">Hello {name} and {n}</Card>
+"#,
+    );
+    let text = block(&artifact);
+    assert_eq!(hole_kinds(&text, "body"), vec!["value @n".to_string()]);
+    let template = &templates(&artifact).templates[0];
+    let hole = template
+        .holes
+        .iter()
+        .find(|hole| hole.kind == VALUE)
+        .unwrap();
+    let node = artifact.nodes[hole.node as usize].as_list().unwrap();
+    assert_eq!(node[0].as_int(), Some(nx_ir::kinds::node::BINARY));
+    assert_eq!(node[1].as_int(), Some(nx_ir::kinds::binary::CONCAT));
+}
+
+#[test]
+fn a_literal_normalization_wraps_is_a_hole() {
+    let text = block(&entry(
+        r#"
+type Tags = { many: int+ }
+let root() = <Tags many=3 />
+"#,
+    ));
+    assert_eq!(hole_kinds(&text, "many"), vec!["value @n".to_string()]);
+}
+
+#[test]
+fn update_record_fields_are_holes() {
+    let text = block(&entry(
+        r#"
+type Note = { open: boolean note?: string }
+let root() = <Note.Update open={false} note={} />
+"#,
+    ));
+    assert_eq!(hole_kinds(&text, "open"), vec!["value @n".to_string()]);
+    assert_eq!(hole_kinds(&text, "note"), vec!["value @n".to_string()]);
+}
+
+#[test]
+fn a_record_field_is_addressed_by_its_flattened_position() {
+    let artifact = entry(
+        r#"
+abstract type Base = { id: int }
+type Item extends Base = { label: string }
+let root(name: string) = <Item id={1} label={name} />
+"#,
+    );
+    let template = &templates(&artifact).templates[0];
+    let mut fields: Vec<u32> = template
+        .statics
+        .iter()
+        .map(|entry| entry.field)
+        .chain(template.holes.iter().map(|hole| hole.field))
+        .collect();
+    fields.sort();
+    assert_eq!(fields, vec![0, 1]);
+    let text = block(&artifact);
+    assert_line(&text, "id=1");
+    assert_eq!(hole_kinds(&text, "label"), vec!["value @n".to_string()]);
+    assert_eq!(template.statics[0].field, 0);
+}
+
+#[test]
+fn element_properties_share_one_shape_per_tag() {
+    let artifact = entry(
+        r#"
+let a() = <td class="a" />
+let b(n: int) = <td class="b" colspan={n} />
+"#,
+    );
+    let section = templates(&artifact);
+    assert_eq!(section.shapes.len(), 1);
+    let names: Vec<&str> = section.shapes[0]
+        .names
+        .iter()
+        .map(|name| artifact.strings[*name as usize].as_str())
+        .collect();
+    assert_eq!(names, vec!["class", "colspan"]);
+    for template in &section.templates {
+        assert!(template
+            .statics
+            .iter()
+            .any(|entry| entry.field == 0 && entry.position == NONE));
+    }
+}
+
+#[test]
+fn a_property_set_only_through_a_bag_is_in_the_shape() {
+    let artifact = entry(r#"let root(selected: boolean) = <td if selected { class="danger" } />"#);
+    let section = templates(&artifact);
+    let names: Vec<&str> = section.shapes[0]
+        .names
+        .iter()
+        .map(|name| artifact.strings[*name as usize].as_str())
+        .collect();
+    assert_eq!(names, vec!["class"]);
+}
+
+#[test]
+fn a_handler_property_addresses_the_emit_list() {
+    let artifact = entry(
+        r#"
+action Saved = { }
+action Cancelled = { }
+external component <Editor emits { Saved Cancelled } />
+component <Dialog /> = {
+  state { open: boolean = true }
+  <Editor onCancelled=<State.Update open={false} /> />
+}
+"#,
+    );
+    let editor = templates(&artifact)
+        .templates
+        .iter()
+        .find(|template| {
+            artifact.strings[artifact.nodes[template.root as usize].as_list().unwrap()[2]
+                .as_int()
+                .unwrap() as usize]
+                == "Editor"
+        })
+        .expect("the Editor template");
+    assert_eq!(editor.holes.len(), 1);
+    assert_eq!(editor.holes[0].kind, VALUE);
+    assert_eq!(editor.holes[0].field, HANDLER_FIELD | 1);
+    assert_eq!(editor.holes[0].field, 0x4000_0001);
+    // The State.Update in the handler's body is a template whose frame names the handler.
+    let update = templates(&artifact)
+        .templates
+        .iter()
+        .find(|template| template.handler != NONE)
+        .expect("a template in the handler body");
+    assert_eq!(
+        artifact.nodes[update.handler as usize].as_list().unwrap()[0].as_int(),
+        Some(nx_ir::kinds::node::ACTION_HANDLER)
+    );
+    assert!(block(&artifact)
+        .lines()
+        .any(|line| line.trim().starts_with("onCancelled={hole 0: value @")));
+}
+
+#[test]
+fn a_spread_wins_over_a_default() {
+    let artifact = entry(
+        r#"
+type Item = { label: string size: int = 2 }
+let root(more: boolean) = <Item label="a" if more { size=5 } />
+"#,
+    );
+    let template = &templates(&artifact).templates[0];
+    let spread = template
+        .holes
+        .iter()
+        .find(|hole| hole.kind == SPREAD)
+        .unwrap();
+    assert_eq!(template.spread_fields[spread.extra as usize], vec![1]);
+    let default = template
+        .holes
+        .iter()
+        .find(|hole| hole.kind == DEFAULT)
+        .unwrap();
+    assert_eq!(default.field, 1);
+    assert_eq!(default.extra & CONDITIONAL, CONDITIONAL);
+    assert!(template.statics.iter().all(|entry| entry.field != 1));
+    let text = block(&artifact);
+    assert_eq!(
+        hole_kinds(&text, "size"),
+        vec!["default @n conditional".to_string()]
+    );
+}
+
+#[test]
+fn two_spreads_keep_written_order() {
+    let artifact = entry(
+        r#"let root(a: boolean, b: boolean) = <td if a { class="x" } colspan=2 if b { title="y" } />"#,
+    );
+    let template = &templates(&artifact).templates[0];
+    let positions: Vec<u32> = template
+        .holes
+        .iter()
+        .filter(|hole| hole.kind == SPREAD)
+        .map(|hole| hole.position)
+        .collect();
+    assert_eq!(positions, vec![0, 2]);
+}
+
+#[test]
+fn a_literal_default_becomes_a_static_entry() {
+    let artifact = entry(
+        r#"
+type Button = { label: string size: int = 2 }
+let root(text: string) = <Button label={text} />
+"#,
+    );
+    let text = block(&artifact);
+    assert_line(&text, "size=2");
+}
+
+#[test]
+fn a_default_that_reads_the_environment_is_a_default_hole() {
+    let artifact = entry(
+        r#"
+environment space: float32 = 4.0
+external component <Gap gap: float32 = {env.space * 2} />
+let root() = <Gap />
+"#,
+    );
+    let text = block(&artifact);
+    assert_eq!(hole_kinds(&text, "gap"), vec!["default @n".to_string()]);
+    let template = &templates(&artifact).templates[0];
+    let hole = template
+        .holes
+        .iter()
+        .find(|hole| hole.kind == DEFAULT)
+        .unwrap();
+    let component = artifact
+        .declarations
+        .iter()
+        .filter_map(IrItem::as_list)
+        .find(|declaration| artifact.strings[declaration[1].as_int().unwrap() as usize] == "Gap")
+        .unwrap();
+    let props = component[2].as_list().unwrap();
+    assert_eq!(
+        props[0].as_list().unwrap()[2].as_int(),
+        Some(i64::from(hole.node))
+    );
+}
+
+#[test]
+fn a_linked_declarations_default_is_resolved_at_link_time() {
+    let artifact = workspace_entry(
+        &[
+            (
+                "app.nx",
+                "import \"./ui.nx\"\nlet root(text: string) = <Button label={text} />\n",
+            ),
+            (
+                "ui.nx",
+                "export type Button = { label: string size: int = 2 }\n",
+            ),
+        ],
+        "app.nx",
+    );
+    let template = &templates(&artifact).templates[0];
+    let hole = template
+        .holes
+        .iter()
+        .find(|hole| hole.kind == DEFAULT)
+        .unwrap();
+    assert_eq!(hole.node, NONE);
+    assert_eq!(
+        hole_kinds(&block(&artifact), "#1"),
+        vec!["default linked".to_string()]
+    );
+}
+
+#[test]
+fn content_mixes_static_items_child_nodes_and_holes_in_order() {
+    let artifact = entry(
+        r#"let root(count: int, more: boolean) = <p>{"Total: "}<b>{count}</b>{if more { <i>more</i> }}</p>"#,
+    );
+    let template = &templates(&artifact).templates[templates(&artifact).templates.len() - 1];
+    assert_eq!(template.statics[0].position, 0);
+    assert_eq!(template.nodes[1].position, 1);
+    let items = template.holes.iter().find(|hole| hole.tnode == 0).unwrap();
+    assert_eq!((items.kind, items.position), (ITEMS, 2));
+}
+
+#[test]
+fn one_item_on_a_many_valued_content_field_is_positioned() {
+    let artifact = entry(
+        r#"
+type Panel = { content kids?: object+ }
+let root(n: int) = <Panel>{n}</Panel>
+"#,
+    );
+    let template = &templates(&artifact).templates[0];
+    assert_eq!(template.holes[0].kind, ITEMS);
+    assert_eq!(template.holes[0].position, 0);
+}
+
+#[test]
+fn compilation_is_deterministic_and_appends_template_strings_last() {
+    let first = entry(ROW_VIEW);
+    let second = entry(ROW_VIEW);
+    assert_eq!(
+        write_nx_ir_image(&first).unwrap(),
+        write_nx_ir_image(&second).unwrap()
+    );
+    // `content` is named only by the shapes, so it is the last string, and dropping it with the
+    // section leaves the image the other sections describe.
+    assert_eq!(first.strings.last().map(String::as_str), Some("content"));
+    let mut without = first.clone();
+    without.templates = None;
+    without.strings.pop();
+    let bytes = write_nx_ir_image(&without).expect("image");
+    let image = NxIrImage::open(&bytes).expect("the image without its templates opens");
+    assert!(!image.has_templates());
+}
+
+#[test]
+fn stats_count_templates_nodes_statics_and_holes() {
+    let stats = explain_nx_ir_stats(&entry(ROW_VIEW)).expect("stats");
+    assert!(stats.contains("templates 2"), "{stats}");
+    assert!(stats.contains("template nodes "), "{stats}");
+    assert!(stats.contains("static entries "), "{stats}");
+    assert!(stats.contains("holes "), "{stats}");
+    assert!(stats.contains("binding bags 0"), "{stats}");
+}
+
+// ------------------------------------------------------------------------------------------------
+// The reader's checks
+// ------------------------------------------------------------------------------------------------
+
+/// The image of `artifact` after `damage`, opened.
+fn open_damaged(
+    artifact: &NxIrArtifact,
+    damage: impl FnOnce(&mut NxIrTemplates),
+) -> Result<(), NxIrImageError> {
+    let mut artifact = artifact.clone();
+    damage(artifact.templates.as_mut().expect("templates"));
+    let bytes = write_nx_ir_image(&artifact).expect("image");
+    NxIrImage::open(&bytes).map(|_| ())
+}
+
+fn assert_refused(artifact: &NxIrArtifact, needle: &str, damage: impl FnOnce(&mut NxIrTemplates)) {
+    match open_damaged(artifact, damage) {
+        Err(NxIrImageError::Templates(message)) => {
+            assert!(
+                message.contains(needle),
+                "expected {needle:?} in {message:?}"
+            )
+        }
+        other => panic!("expected nx-ir-templates naming {needle:?}, got {other:?}"),
+    }
+}
+
+const READER: &str = r#"
+type Item = { label: string size: int = 2 tone: string = "plain" }
+let other() = <Item label="b" />
+let root(text: string, more: boolean) = <box title="t">
+  <Item label={text} if more { size=5 } />
+  <span class="x">{text}</span>
+</box>
+"#;
+
+#[test]
+fn a_valid_section_opens_and_reads_back() {
+    let artifact = entry(READER);
+    let bytes = write_nx_ir_image(&artifact).expect("image");
+    let image = NxIrImage::open(&bytes).expect("a valid section");
+    assert!(image.has_templates());
+    assert_eq!(image.templates().as_ref(), artifact.templates.as_ref());
+    assert_eq!(image.to_artifact(), artifact);
+    let section = templates(&artifact);
+    for (index, template) in section.templates.iter().enumerate() {
+        assert_eq!(image.template_for_root(template.root), Some(index));
+        assert_eq!(
+            image.template(index).and_then(|cells| cells.get(3)),
+            Some(template.root)
+        );
+    }
+    assert_eq!(image.template_for_root(u32::MAX - 1), None);
+}
+
+#[test]
+fn an_image_without_the_section_still_opens() {
+    let mut artifact = entry(READER);
+    artifact.templates = None;
+    let bytes = write_nx_ir_image(&artifact).expect("image");
+    let image = NxIrImage::open(&bytes).expect("an image without templates");
+    assert!(!image.has_templates());
+    assert_eq!(image.template_count(), 0);
+    assert_eq!(image.template_for_root(0), None);
+}
+
+#[test]
+fn each_malformed_section_is_refused_with_nx_ir_templates() {
+    let artifact = entry(READER);
+    // A construction left out of the section, named.
+    let first = templates(&artifact).templates[0]
+        .nodes
+        .iter()
+        .map(|n| n.node)
+        .min()
+        .unwrap();
+    assert_refused(
+        &artifact,
+        &format!("node {first} is a construction that no template node describes"),
+        |t| {
+            t.templates.remove(0);
+        },
+    );
+    assert_refused(&artifact, "not after the template before it", |t| {
+        t.templates.swap(0, 1);
+    });
+    assert_refused(&artifact, "root is not template node 0's node", |t| {
+        t.templates[0].root += 1;
+    });
+    assert_refused(&artifact, "declaration", |t| {
+        t.templates[0].declaration = 99;
+    });
+    assert_refused(&artifact, "is not an actionHandler node", |t| {
+        t.templates[0].handler = t.templates[0].root;
+    });
+    assert_refused(&artifact, "is not a case", |t| {
+        t.templates[0].case = 0;
+    });
+    let last = templates(&artifact).templates.len() - 1;
+    assert_refused(&artifact, "runs do not follow", |t| {
+        t.templates[last].nodes[0].static_start = 1;
+    });
+    assert_refused(&artifact, "does not follow a parent before it", |t| {
+        t.templates[last].nodes[1].parent = 1;
+    });
+}
+
+#[test]
+fn entry_rules_are_checked() {
+    let artifact = entry(READER);
+    let last = templates(&artifact).templates.len() - 1;
+    let box_template = &templates(&artifact).templates[last];
+    let item = box_template
+        .nodes
+        .iter()
+        .position(|tnode| tnode.shape == NONE)
+        .expect("the Item node");
+    let item_tnode = box_template.nodes[item];
+    let spread = (item_tnode.hole_start..item_tnode.hole_start + item_tnode.hole_count)
+        .find(|index| box_template.holes[*index as usize].kind == SPREAD)
+        .unwrap() as usize;
+    let default = (item_tnode.hole_start..item_tnode.hole_start + item_tnode.hole_count)
+        .find(|index| box_template.holes[*index as usize].kind == DEFAULT)
+        .unwrap() as usize;
+    // A static entry whose node is not a literal.
+    assert_refused(&artifact, "is not a literal", |t| {
+        let template = &mut t.templates[last];
+        let hole = template
+            .holes
+            .iter()
+            .find(|h| h.kind == VALUE)
+            .unwrap()
+            .node;
+        template.statics[0].node = hole;
+    });
+    // A conditional default whose field no spread can set, and a default that should be.
+    assert_refused(&artifact, "conditional", |t| {
+        t.templates[last].holes[default].extra = 0;
+    });
+    assert_refused(&artifact, "conditional", |t| {
+        t.templates[last].spread_fields[0].clear();
+    });
+    // A spread hole's list out of range, and at another position.
+    assert_refused(&artifact, "field list is out of range", |t| {
+        t.templates[last].holes[spread].extra = 9;
+    });
+    assert_refused(&artifact, "is not one spread hole", |t| {
+        t.templates[last].holes[spread].position = 7;
+    });
+    // A field reference with bit 31, and the handler bit on a record.
+    assert_refused(&artifact, "bit 31", |t| {
+        t.templates[last].holes[default].field |= 1 << 31;
+    });
+    assert_refused(&artifact, "handler bit", |t| {
+        t.templates[last].holes[default].field |= HANDLER_FIELD;
+    });
+    // A field outside the declaration, and a property addressed as the wrong field.
+    assert_refused(&artifact, "outside the field list", |t| {
+        t.templates[last].holes[default].field = 9;
+    });
+    // A default hole whose node is not the declared default, and one with node none locally.
+    assert_refused(&artifact, "not its declared default", |t| {
+        t.templates[last].holes[default].node = t.templates[last].root;
+    });
+    assert_refused(&artifact, "not its declared default", |t| {
+        t.templates[last].holes[default].node = NONE;
+    });
+    // A left-out defaulted field with no default entry.
+    assert_refused(&artifact, "default entries", |t| {
+        let template = &mut t.templates[last];
+        let tnode = template.nodes[item];
+        let statics =
+            tnode.static_start as usize..(tnode.static_start + tnode.static_count) as usize;
+        let tone = statics
+            .clone()
+            .find(|index| template.statics[*index].field == 2)
+            .unwrap();
+        template.statics.remove(tone);
+        template.nodes[item].static_count -= 1;
+        for later in item + 1..template.nodes.len() {
+            template.nodes[later].static_start -= 1;
+        }
+    });
+    // An element without its shape, and with another tag's.
+    assert_refused(&artifact, "no shape", |t| {
+        t.templates[last].nodes[0].shape = NONE;
+    });
+    assert_refused(&artifact, "shape is not the shape", |t| {
+        let other = t.templates[last]
+            .nodes
+            .iter()
+            .rposition(|n| n.shape != NONE)
+            .unwrap();
+        t.templates[last].nodes[0].shape = t.templates[last].nodes[other].shape;
+    });
+    // A content item at the wrong position, and an items hole where a value hole belongs.
+    assert_refused(&artifact, "wrong position", |t| {
+        let template = &mut t.templates[last];
+        let child = template.nodes.iter().position(|n| n.position == 1).unwrap();
+        template.nodes[child].position = 5;
+    });
+    assert_refused(&artifact, "hole where the other kind belongs", |t| {
+        let template = &mut t.templates[last];
+        let items = template.holes.iter().position(|h| h.kind == ITEMS).unwrap();
+        template.holes[items].kind = VALUE;
+    });
+    // A hole naming another template node.
+    assert_refused(&artifact, "names another template node", |t| {
+        t.templates[last].holes[default].tnode = 0;
+    });
+}

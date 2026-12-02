@@ -1216,7 +1216,9 @@ impl<'a> ModuleEmitter<'a> {
                 .to_string(),
         });
 
-        Ok(NxIrArtifact {
+        let (program, module, module_slots) =
+            (self.program, self.module, self.module_slots.clone());
+        let mut artifact = NxIrArtifact {
             schema_version: NX_IR_SCHEMA_VERSION,
             runtime_abi: NX_IR_RUNTIME_ABI.to_string(),
             required_features,
@@ -1229,7 +1231,21 @@ impl<'a> ModuleEmitter<'a> {
             nodes: self.nodes,
             declarations: self.declarations,
             debug,
-        })
+            templates: None,
+        };
+        // Last, so a string only the templates section names comes after every other string.
+        crate::ir_templates::add_templates(&mut artifact, program, module, &module_slots).map_err(
+            |message| {
+                CodegenError::single(
+                    Diagnostic::error("nx-ir-templates")
+                        .with_message(format!(
+                            "failed to describe the module's constructions as templates: {message}"
+                        ))
+                        .build(),
+                )
+            },
+        )?;
+        Ok(artifact)
     }
 
     fn string(&mut self, value: &str) -> i64 {

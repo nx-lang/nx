@@ -46,3 +46,12 @@ record Counter.State
 
 record Counter.State.Update update of Counter.State
   count: int
+
+templates
+  template @18 in Counter handler @19
+    <Counter.State.Update> @18
+      count={hole 0: value @17}
+  template @20 in Counter
+    <Button> @20
+      label={hole 0: value @14}
+      onTapped={hole 1: value @19}
