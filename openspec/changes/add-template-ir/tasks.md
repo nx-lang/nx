@@ -3,22 +3,23 @@
 - [x] 1.1 Add `NxIrTemplates` (element shapes, templates with frame, fixed-width template nodes,
   static entries, holes, spread field lists) to `crates/nx-ir/src/model.rs` as an optional field of
   `NxIrArtifact`, and section kind `7` to the section constants.
-- [x] 1.2 Write and read the section in `crates/nx-ir/src/image.rs`, with the shape table followed
-  by the template table, and every open-time check of the `ir-templates` delta, refusing with
-  `nx-ir-templates`.
+- [x] 1.2 Write and read the section (`crates/nx-ir/src/templates.rs`, called from `image.rs`), with
+  the shape table followed by the template table, and every open-time check of the `ir-templates`
+  delta, in place over the image's cells, refusing with `nx-ir-templates`.
 - [x] 1.3 Print the templates block and `--stats` in `crates/nx-ir/src/explain.rs`.
 - [x] 1.4 Reader tests: a valid section, each validation failure with its diagnostic, and an image
   without the section still opening.
 
 ## 2. Compiler
 
-- [x] 2.1 Extract templates in `crates/nx-codegen/src/ir.rs` after the node table is built: find
-  roots, walk property and content lists, classify each entry, and resolve field references from the
-  flattened declarations, prop lists, emit lists (with the runtime's `on<Emit>` rule) and element
-  shapes in first-use order, including names that binding bags set.
+- [x] 2.1 Extract templates (`crates/nx-codegen/src/ir_templates.rs`, called from `ir.rs`) after the
+  node table is built: find roots, walk property and content lists, classify each entry, and resolve
+  field references from the flattened declarations, prop lists, emit lists (with the runtime's
+  `on<Emit>` rule) and element shapes in first-use order, including names that binding bags set.
 - [x] 2.2 Static entries only for literals whose value at the field type is the literal itself
-  (`+`/`*` fields, `{}` at optional fields, update records, floats at integer fields and checked
-  literals are value holes). Constant union cases are literals, including those of linked unions.
+  (`+`/`*` fields, `{}` at optional fields and content positions, update records, floats at integer
+  fields and checked literals are value holes). Constant union cases are literals, including those
+  of linked unions.
 - [x] 2.3 Spread holes with the target field references their bags can set. Conditional default
   holes for defaulted fields a spread can set.
 - [x] 2.4 Defaults: local literal defaults as static entries, other local defaults as default holes
@@ -32,9 +33,10 @@
 ## 3. Rust IR runtime
 
 - [x] 3.1 Add the template expander under `#[cfg(test)]`. It builds constructions from static
-  entries, child template nodes and holes with the existing evaluator, binds content by today's
-  rules, resolves defaults (conditional ones only when no spread set the field), and checks field
-  references into linked declarations and the constness of linked union cases.
+  entries used as stored, child template nodes and holes with the existing evaluator, binds content
+  by today's rules, resolves defaults (conditional ones only when no spread set the field), and
+  checks field references into linked declarations, the constness of linked union cases and each
+  template's frame. Seeded-fault tests show it reports a wrong static or a wrong hole.
 - [x] 3.2 Corpus test: for every corpus entrypoint and component lifecycle, the expander's value
   equals ordinary evaluation's, including `$type`, field order, the content rules and `$env`.
 - [x] 3.3 Extend the corpus damage sweep to the templates section of the swept images.

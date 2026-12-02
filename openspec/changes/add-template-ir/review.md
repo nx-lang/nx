@@ -471,3 +471,422 @@ Answers (author): local literal defaults stay frozen, since declaration and cons
   requirements. `openspec validate add-template-ir --strict` passes.
 - **Verification pass, round 3:** RF19 verified. All 19 findings are verified and none is open.
   `openspec validate add-template-ir --strict` passes.
+
+## Implementation review (2026-12-02)
+
+**Reviewed artifacts:** `proposal.md`, `design.md` (Decisions 1–13 and *Implementation Notes* 1–8),
+`specs/ir-templates/spec.md`, `specs/nx-ir-format/spec.md`, `tasks.md`, the PR #90 description.  
+**Reviewed code:** `git diff 26373784..HEAD` at `8ffae460`, the fix commits `abe6936a` (clippy, the
+`ExplainError::Templates` arms in the node and wasm bindings) and `8ffae460` (the wasm debug-image
+test) included; neither raises a finding: `crates/nx-codegen/src/ir_templates.rs`,
+`ir_templates_tests.rs`, `ir.rs`; `crates/nx-ir/src/templates.rs`, `image.rs`, `explain.rs`,
+`model.rs`; `crates/nx-ir-runtime/src/eval/expander.rs`, `eval.rs`, `module.rs`, `tests/damage.rs`;
+`crates/nx-cli/src/main.rs`; `crates/nx-api/tests/codegen/ir_corpus_tests.rs`, `ir_image_tests.rs`;
+`runtime/typescript/test/corpus.test.mjs`; `docs/nx-ir-format.md`; `specs/ir-conformance/README.md`
+and the regenerated corpus.  
+**How checked:** Read against the spec and against `eval.rs` / `normalize.rs`. Ran
+`cargo test -p nx-codegen ir_templates` (25 pass), the expander corpus test (405 runs, 680 roots, no
+disagreement), `node test/corpus.test.mjs` (passes, 405 with/without comparisons). Compiled every
+`.nx` file in the repo that compiles (149) to NX IR and explained each image: no extraction failure
+and no refusal. Compiled about twenty edge-case programs with the built `nxlang` and compared
+`ir explain` with `nxlang run`. Opened hand-mutated sections and timed `NxIrImage::open` from a
+scratch crate outside the repo. Ran the Rust damage sweep in release: it passes, with 46,788
+damaged templates cells refused and 11,932 read as valid over 35 programs, and no panic. Outputs
+are quoted in the findings.
+
+Each finding has a **Confidence** line as in the spec review: High means reproduced by running the
+code, Medium means read from the code, Low means a judgment call.
+
+### 🟡 Fixed - RF20 A `{}` content item is a static entry, but it contributes no item
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `ir_templates.rs:892-900` makes every literal in a positioned content list a static
+  entry (`positioned || static_at(...)`), and `literal()` (`:338`) counts an empty `array` as a
+  literal. Evaluation splices an empty sequence away (`eval.rs:1107-1119`, `place`). Compiled and
+  run:
+  - `<i>{true}{}{3}</i>` explains as `content[0]=true`, `content[1]={}`, `content[2]=3`, and
+    evaluates to `"content": [true, 3]`.
+  - `<div>{"x"}{}</div>` has statics at positions `0` and `1` and evaluates to `"content": "x"`
+    (one item, bound as itself, not a list).
+  - `<div>{}</div>` has one static and evaluates to a `div` with no `content` at all.
+  - `type Panel = { content kids?: object+ }`, `<Panel>{}{1}</Panel>`: `kids[0]={}`, `kids[1]=1`,
+    value `"kids": [1]`.
+
+  The spec says "A literal content item of a many-valued content field is one item, so it SHALL be
+  a static entry", and lists the empty `array` among static nodes. For `{}` that sentence is false,
+  so the spec carries the same error. A consumer that takes a positioned static as one item gets a
+  different list length, and on an element a different shape (list against single item against
+  absent). The expander does not see it because it passes every content entry, statics included,
+  through `place` (`expander.rs:367-368`), which is Implementation Note 6.
+- **Recommendation:** Classify an empty `array` in a positioned content list as an items hole (it
+  yields zero items), in `ir_templates.rs:892`. Say so in the spec's *static entry* requirement and
+  Decision 7, and refuse a positioned static whose node is an empty `array` in
+  `templates.rs` (`validate_static_node` needs the position). Add an emitter test for
+  `<i>{true}{}{3}</i>`. In the expander, place only items-hole values and push a positioned static
+  or child as exactly one item, so this class of error fails the corpus test.
+- **Fix:** `ir_templates.rs` makes `{}` at a content position an items hole (it yields no item);
+  every other positioned literal stays a static entry. The reader refuses an empty `array` static
+  at a position (`validate_static_node` takes the position). The spec's *static entry*
+  requirement, Decision 5 and 7 and the document's *Static entries*, *Layout* and *Content* say
+  so, with a scenario for `<i>{true}{}{3}</i>`. The new corpus program `templates` holds `{}` in
+  element and record content (`spliced`, `single`, `nothing`, `panelSpliced`), and with the old
+  classification forced back on and the reader rule off, the expander reported all four (RF21).
+  Its element entrypoints are cases, since generated JavaScript keeps `{}` as an element item
+  (`[true,[],3]`), a codegen difference outside this change, noted in the corpus README.
+
+### 🟡 Fixed - RF21 The expander cannot detect a static entry that is not the field's value
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** The requirement the phase rests on is "a static entry is the field's value, so a
+  consumer can use it without normalizing". The expander never uses a static that way:
+  - a written static is evaluated as a node (`expander.rs:256-259`) and the whole input then goes
+    through `normalize_fields` / `normalize_patch_fields` (`:428-445`, `:482-489`, `:543-550`), as
+    ordinary evaluation does;
+  - a default static is pushed into the input (`:639-640`) and normalized the same way;
+  - a positioned static goes through `place` (`:368`).
+
+  So if the extractor made `many=3` at an `int+` field static, or `{}` at an optional field, or any
+  value on an update record, the expander would wrap, omit or patch it exactly as evaluation does
+  and report no disagreement. RF20 is a live instance: a wrong static that 405 runs do not catch.
+  The expander is also driven by the node, not the template: it walks the node's own property and
+  content lists and looks each entry up (`:287-352`, `:355-371`), accepts a value hole where an items
+  hole belongs and the reverse (`:218`), never reads the conditional flag (the comment at `:671`
+  leaves it to normalization), and derives `positioned` itself (`:508-510`, `:583-584`). Those are
+  covered by the reader's checks, so the gap that matters is static eligibility, which the reader
+  cannot check because it does not know field types of linked declarations and does not check
+  them for local ones.
+- **Recommendation:** After building a template node, compare each static with the field in the
+  result without normalizing it: the raw literal value must equal the output field (numbers by
+  value for an integer at a float field, as the spec allows), a static on an optional field must
+  not be empty, and a positioned static must be exactly one item of the list at its index. Do the
+  same for default statics. Then add a test that seeds wrong sections and requires a disagreement
+  (see RF25). Reword the claim in the module comment and `docs/nx-ir-format.md:631-634` until then:
+  today the test proves that entries are complete and correctly addressed, not that statics are
+  final values.
+- **Fix:** The expander now uses each static exactly as stored. After the node is built through
+  the usual path, `finalize` overwrites each static's field with the literal's raw value (keeping
+  the normalized value only when it is the same number, an integer at a float field), puts back a
+  field normalization dropped, and at a content position replaces the item, so a static
+  normalization would wrap, omit or patch shows as a disagreement. `content` places only items-hole
+  values; statics and children are pushed as exactly one item. Seeded faults in RF25 show both.
+  Module comment, spec requirement, design §12 and Note 6, and the document's *Validation* updated.
+
+### 🟡 Fixed - RF22 Opening an image is 7 to 22 times slower, including an image with no templates
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `NxIrImage::open` now calls `templates::validate` (`image.rs:855`), and
+  `Context::new` (`templates.rs:336-365`) decodes every string, type, node and declaration entry
+  into heap `IrItem` lists before any check, whether or not the section holds a template. Timed in
+  release, 2,000 opens each, the corpus image against the same image rewritten without the section:
+
+  | Image | Without | With | Ratio |
+  | --- | ---: | ---: | ---: |
+  | question-flow `main.nx` (105 templates) | 32.0 µs | 354.0 µs | 11.1x |
+  | large-catalog `input.nx` (13 templates) | 13.3 µs | 296.2 µs | 22.3x |
+  | color-library `color.nx` (149 templates) | 32.4 µs | 432.8 µs | 13.4x |
+  | large-catalog `catalog.nx` (0 templates) | 64.5 µs | 457.0 µs | 7.1x |
+
+  This is paid by every `PreparedModule::prepare` in production, in a change whose proposal says
+  "no runtime behavior change" and whose purpose is speed. It also sits badly with the existing
+  `nx-ir-format` scenario "A name is decoded only when it is named": the reader now reads every
+  string and builds `by_name` on open. Validation is also quadratic in a template's size:
+  `children` scans all later tnodes per tnode (`templates.rs:687-689`) and `entries_of` scans the
+  node's statics, holes and children per property and content item (`:793-812`), so one element
+  with n children costs n² on an image a stranger supplies.
+- **Recommendation:** Validate over the borrowed cell tables instead of `decode_entry`: the checks
+  need a node's kind, its reference, its property and content lists and a declaration's field list,
+  all readable in place. Return early when the template table is empty and no node is a
+  construction, or at least skip the type and declaration decode. Build the child list and the
+  node-to-entry map once per template. Add a prepare-time figure to the PR next to the size table.
+- **Fix:** `templates::validate` now reads the section and the tables it checks in place over the
+  image's cells: no `decode_entry`, no string decode (names compared as bytes through
+  `string_bytes`), the declaration-name map and declarations built lazily, one sorted
+  node-to-entry vector per tnode in place of the quadratic scans, reusable buffers across
+  templates. Release, 2,000 opens, without the section / before / after: question-flow `main.nx`
+  22.4 / 248.0 / 60.2 µs (2.5x), large-catalog `input.nx` 9.8 / 136.6 / 28.4 µs (3.0x),
+  color-library `color.nx` 19.3 / 238.3 / 78.5 µs (4.0x), large-catalog `catalog.nx` (no
+  templates) 43.1 / 320.8 / 46.5 µs (1.1x). What remains is proportional to the section. Recorded
+  as Implementation Note 9 and in the spec (linear, no string decoded).
+
+### 🟡 Fixed - RF23 The format document's worked example and the corpus README describe images that no longer exist
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:**
+  - `docs/nx-ir-format.md:1645-1654` says the snippet's stripped image "is 848 bytes" with header
+    `350 6` ("848 bytes, 6 sections") and a six-entry directory with strings at `0x58`. The
+    committed `specs/ir-conformance/snippet/expected/input.nx.stripped.nxir` is 1,248 bytes; its
+    header is `4e0 7` and its directory has a seventh entry `7, 0x35c, 0x184`, with strings at
+    `0x64`. Every offset in the dump (`0058`, `0170`, `01a8`, `01b0`, `01d8`, `0318` and the lines
+    under them) is 12 bytes low, and the dump stops before the templates section. The test
+    `the_snippet_image_is_laid_out_as_the_document_says` was updated to seven sections; the
+    document it names was not. The explained text at `:1737-1751` also lacks the templates block
+    that `input.nx.stripped.nxir.txt` now ends with.
+  - `image.rs:341` ("Last, so every other section keeps the offset it has without templates") and
+    the PR text ("written last so every other section keeps its offsets and bytes") are wrong about
+    offsets: the directory grows by one entry, so every section moves 12 bytes. Only the bytes are
+    kept. `docs/nx-ir-format.md:559` says it correctly.
+  - `specs/ir-conformance/README.md:69` still gives the sweep limit as 16,384 bytes
+    (`damage.rs:28` is now 20,480), and `:190` still states the size budget as "without its debug
+    section" (see RF24).
+  - `docs/nx-ir-format.md:701` says "A shape lists property names before `content`". That holds for
+    the example only: order is first use, and `<td>x</td>` followed by `<td class="a" />` gives the
+    shape `content, class` (compiled and checked).
+- **Recommendation:** Regenerate the worked example's dump and explained text from the committed
+  image and add the templates section's cells to it, since it is the one place a reader sees the
+  layout as bytes. Fix the comment and the PR sentence, update the README's two figures, and reword
+  the shape sentence to "in this module `class` is used before any content".
+- **Fix:** The worked example is regenerated from the committed
+  `snippet/expected/input.nx.stripped.nxir`: 1,248 bytes, 7 sections, every section's cells
+  (the node table also had property order from before, now in written order), and the templates
+  section's 97 cells annotated, with the explained text copied from the `.txt`.
+  `the_snippet_image_is_laid_out_as_the_document_says` now pins the length and the templates
+  cells. The `image.rs` comment says bytes, not offsets; the README gives 20,480 and the new
+  budget; the shape sentence now says names are in first-use order, "in this module `class` is
+  used before any content". PR text corrected.
+
+### 🟡 Fixed - RF24 The size budget requirement is unchanged in the spec while the test and the images no longer meet it
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `openspec/specs/nx-ir-format/spec.md:664-665` requires "the artifact emitted without
+  a debug section SHALL be at most six times the UTF-8 length of the program's own module source",
+  with the scenario at `:691-693`. `ir_corpus_tests.rs:1236-1241` now measures an artifact with
+  `templates: None`, an artifact the compiler never emits, and Implementation Note 4 says
+  color-library would be 7.5x and math-library 6.0x with the section. The delta
+  `specs/nx-ir-format/spec.md` modifies only the flat-tables requirement, so after archiving the
+  main spec will state a budget the shipped images break. `docs/nx-ir-format.md:1933` was changed
+  to "without its debug and templates sections"; the spec and the README were not. The numbers
+  behind it: `@nx/color/color.nx` grows 26,740 to 51,800 bytes (+94%) for 149 one-node templates
+  with 596 value holes and no static entry, so the section there restates the node table and says
+  nothing a runtime could not read from it. The design estimated "about a third" overall; the
+  corpus total matches that (+34.1%), but UI-free library modules pay the most.
+- **Recommendation:** The departure is reasonable for this phase, but it has to be a spec change:
+  add a MODIFIED *corpus* requirement to the `nx-ir-format` delta that excludes the templates
+  section from the budget and either sets a separate bound for the section or records the measured
+  growth. Update the README. Consider, as a follow-up, not writing a template for a one-node
+  construction with no static entry and no default (the reader would have to accept that), which
+  would remove most of the growth in `color.nx`.
+- **Fix:** The `nx-ir-format` delta now MODIFIES *A conformance corpus defines NX IR behavior*:
+  the budget is measured with the templates section left out, the section's size has no bound in
+  this phase and its growth is recorded, with a scenario for `color.nx` (26,740 to 51,800 bytes).
+  One-node templates with no static and no default are still written (phase 3 needs every
+  construction in one template; phase 6 removes the duplication): 671 of the corpus's 860. Stripped
+  corpus 446,908 to 599,548 bytes (+34.2%); large-catalog `input.nx` +64.7%, question-flow
+  `main.nx` +62.0%. Note 4 and the README updated.
+
+### 🟡 Fixed - RF25 The expander has no test that it fails, no coverage figure, and no test of its linked-module checks
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `expander.rs` has one test, the corpus run, which asserts `runs > 0 && roots > 0`
+  (`:879`) and no disagreement. Nothing shows that a wrong section produces a disagreement. That
+  matters most for the checks only the expander makes: field references into linked declarations
+  (`:300-302` with `entry`), the spread list against what a bag sets (`:324-334`), linked default
+  holes (`:656-670`) and constness of a linked case (`:267-283`, `:461-464`). The spec assigns
+  those to "the test suite in this change", and the reader accepts anything there. Also:
+  - 680 roots were expanded, but the test does not say how many of the corpus's templates that is.
+    A template in a branch no entrypoint takes is never compared, and nobody would know.
+  - `template.case` and `template.handler` are never read. Only `declaration` is compared with the
+    running frame (`:134-139`). Design §11 says the expander covers ownership.
+  - The three expander scenarios (one element content item bound as itself, a two-module default
+    from the declaring module, one item on a many-valued content field bound as a list) have no
+    assertion of their own. They hold only if some corpus program happens to exercise them.
+- **Recommendation:** Add seeded-fault tests: take a corpus module's decoded section, change one
+  thing (a linked field index, a static's node, a missing default hole, a spread list without a
+  field a bag sets, a linked constant case as a tnode), rebuild the image and require a
+  disagreement. Count distinct templates expanded against templates present, print it, and fail or
+  list the ones never reached. Check `handler` against the innermost enclosing `actionHandler` and
+  `case` against the case whose defaults are running, or drop the claim from design §11. Give the
+  three scenarios direct tests on small two-module programs.
+- **Fix:** Seeded-fault tests in `expander.rs`, each on a section the reader accepts: a static that
+  normalization would wrap (`many=3` at `int+`), `{}` static at an optional field, swapped linked
+  field references, a hole moved to another linked field, a missing linked default hole, a wrong
+  handler; a positioned `{}` static is shown refused by the reader. Each requires a disagreement.
+  The expander checks `case` and `handler` against the frame the runtime's own module walk
+  finds. The corpus test prints templates reached by module (319 of 860 over 412 runs and 687
+  roots, most unreached ones in `color.nx`). The three scenarios have direct tests (one element
+  item bound as itself, one item on a `+` content field as a list, a two-module default from the
+  declaring module) plus `{}` items yielding nothing.
+
+### 🟡 Fixed - RF26 The reader accepts sections that break the layout rules a consumer will index by
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** Opened corpus images with one change to the decoded section (conditional-properties
+  `main.nx`, large-catalog `input.nx`); each of these was accepted:
+  - two static entries of a tnode swapped, so they are no longer sorted by `(field, position)`;
+  - two value/items holes of a tnode swapped, and a default hole moved before a value hole, against
+    "value, items and spread holes SHALL follow the order of their entries … and default holes SHALL
+    follow in field order";
+  - a field repeated in a spread hole's field list. The list is checked for range only
+    (`templates.rs:755-761`), never against the names the spread's bags set, although the bags are
+    local nodes;
+  - a child tnode cut out into a template of its own, with a hole naming the construction node in
+    its parent. Coverage counts the node once, so "a child template node, when it is a
+    construction node" and "its root SHALL be a construction node that is not a property value or
+    content item of another construction node" are not enforced. Pre-order is not checked either,
+    only parent-before-child (`:615`).
+
+  None of these is in the validation requirement's list, so the code matches the spec. But a
+  phase 3 runtime that binary-searches statics by field, or stops at the first default hole, will
+  misread a section the reader called valid, which is what RF10 and RF18 set out to prevent.
+- **Recommendation:** Check static order, hole order, that a value or items hole's node is not a
+  local construction, and that a spread list equals the resolved names of its bags when the target
+  is an element or a local declaration. Add the four rules to the validation requirement. Each is a
+  few lines in `validate_tnode`.
+- **Fix:** The reader now refuses statics out of `(field, position)` order, holes out of entry
+  order or default holes before others or out of field order, a node held by two entries, tnodes
+  out of pre-order, a root that is an item of another construction, a value or items hole on a
+  local construction node, and a spread list that is not exactly the deduplicated names its bags
+  set (element or local target). Added to the validation requirement (with a scenario), design §11
+  and the document. Tests: `the_reader_refuses_entries_out_of_order`,
+  `..._a_spread_list_its_bags_do_not_set`, `..._a_child_cut_out_into_a_template_of_its_own`,
+  `..._template_nodes_out_of_pre_order`.
+
+### 🟡 Fixed - RF27 Reader and scenario tests are missing for rules the tasks say are covered
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** Task 1.4 says "each validation failure with its diagnostic". `ir_templates_tests.rs`
+  (`:607-760`) has no case for: a node described by two tnodes; a tnode on a node that is not a
+  construction; a field set twice or both static and hole; a value hole turned into an items hole
+  on a property; a static `unionCase` of a local case that is not constant; a default entry on an
+  element or an update record; a tnode whose child holds no entry; a section with trailing cells or
+  a short entry; a linked `unionCase` accepted both as a tnode and as a static. The damage sweep
+  reaches some of these by chance and asserts only "refused or valid". For scenarios:
+  - "Other sections keep their indices" is argued by construction
+    (`compilation_is_deterministic_and_appends_template_strings_last` checks that `content` is the
+    last string), with no comparison of the other sections' bytes.
+  - "Statistics reproduce the static census" names large-catalog; the test
+    (`stats_count_templates_nodes_statics_and_holes`) checks `contains("holes ")` on `RowView`. The
+    numbers in the document's example are pinned by no test.
+  - "The TypeScript runtime skips the section" is tested for a well-formed section only. The
+    requirement that a malformed section is skipped until phase 4 has no TypeScript test; the
+    existing sweep asserts "refused or valid", not "same value".
+  - Implementation Note 1 (no default entry on an update record) has a reader rule
+    (`templates.rs:1001-1005`) and no test.
+- **Recommendation:** Add the missing `assert_refused` cases; they are one closure each. Compare
+  the non-template sections of an artifact with the same artifact built with extraction skipped.
+  Assert the exact `--stats` text for `RowView` (the document's block) and for the large-catalog
+  image. In `corpus.test.mjs`, overwrite a few cells inside the templates section and require the
+  same outcome as the intact image.
+- **Fix:** `the_reader_refuses_each_remaining_entry_rule` covers a non-constant local union static,
+  a field both static and hole, an items hole on a property, a tnode on a non-construction, a
+  default on an element and on an update record, and a child its parent does not hold; a node
+  described twice is refused through the cut-out test. `a_linked_union_case_is_accepted_...`
+  covers the linked case both ways; `templates.rs` unit tests cover trailing cells and short or
+  long entries. `other_sections_keep_their_indices` compares every other section with an artifact
+  built with extraction skipped. The stats tests assert the exact text for `RowView` and
+  large-catalog. `corpus.test.mjs` adds a damaged-templates variant that must evaluate as the
+  intact image.
+
+### 🟡 Fixed - RF28 The multi-item branch for a single-valued content field is unreachable from the compiler and untested
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** Implementation Note 2 changed the spec, the extractor (`ir_templates.rs:886`), the
+  reader (`templates.rs:895-909`), the expander and the document for `<One>{a}{b}</One>`, "which
+  evaluation rejects at run time". The type checker rejects it first. Tried `{x}{y}`,
+  `{f()}{f()}`, `<a/><b/>`, text with an element, two `object?` calls on a `?` field, two function
+  references, and `{if c {1}}{if d {2}}`: each fails with "Content for 'One' binds to 'body'
+  expects object, found object+" (or `object*`). A `string` content field folds its items into one
+  `concat`. No test in the diff builds such a node. Medium confidence because a form I did not try
+  may get through.
+- **Recommendation:** If a source form reaches it, add that program as an emitter test and to the
+  corpus. If none does, keep the branch as a defence for hand-built images, say so in the note, and
+  cover it with a reader test on a hand-built node so the rule is exercised at least once.
+- **Fix:** No source form found reaches it either, so the branch stays as a defence for
+  hand-built images; Note 2 says so, and
+  `several_items_on_a_single_valued_content_field_are_positioned` exercises it on a hand-built
+  node.
+
+### 🟡 Fixed - RF29 What a template assumes about a linked declaration is wider than the link check planned for it
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** For a construction of a linked declaration the extractor reads the declaration it
+  compiled against (`ir_templates.rs:272-284`, `:460-464`) and bakes in more than field indices and
+  case constness: whether each literal is static at the field's *type* (`:802-808`), which field is
+  the content field and whether it admits many (`:877-881`, which decides positions and hole
+  kinds), which left-out fields *have* a default (`:913-947`), and the emit list (`:610-617`). The
+  snippet image shows it: `#0="Column"`, `#1=8`, `#2[0]=<SkiaLabel>` against `drawnui.nx`.
+  `LinkOptions::allow_version_mismatch` (`program.rs:24-27`) lets a program link a module that
+  differs from the one it was compiled against. Design §2 and §11 list only "field references into
+  it, and whether its union case is constant" for phase 3's `nx-ir-templates-link`. Nothing is wrong
+  in phase 1, where nothing consumes the section, but the list is what phase 3 will implement.
+- **Recommendation:** Extend the design's list of link-time checks to field type (for static
+  eligibility), the content mark and occurrence, default presence, and emits, or decide that a
+  template of a linked declaration is trusted only when the linked module's fingerprint is the
+  recorded one. Record the decision in Decision 2.
+- **Fix:** Decision 2 now lists every link-time assumption (field references, case constness,
+  static eligibility at the field's type, content field and occurrence, default presence, emits)
+  and says phase 3 must check them all or trust a linked declaration's template only at the
+  recorded fingerprint, since `allow_version_mismatch` exists. §11 and the spec point to it.
+
+### 🔴 Open - RF30 Node walking and target resolution are written four times, and the extractor looks names up linearly
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** The children of each node kind are listed by operand position in
+  `ir_templates.rs:133-203`, again in the runtime's `Node::children` (`module.rs:561`) and again in
+  `image.rs`'s `visit_references`. A node kind added to the format and missed in the extractor's
+  copy makes `frames()` miss its subtree, and a valid program then fails to compile with
+  "construction node N is written in no declaration" (`:744-745`). Bag walking exists as
+  `bag_names` (`ir_templates.rs:511`) and `count_bags` (`templates.rs:1111`); "what does this node
+  construct" as `Extractor::target`, `Context::target`, the explainer's `local_field_name` and the
+  expander's `resolve_field`. In the extractor, `string_index` (`:240-252`), `declaration` (`:272`)
+  and `ir_declaration` (`:287`, which allocates a `String` per call) scan the whole string or
+  declaration list per lookup, and `is_construction` runs them several times per node.
+- **Recommendation:** Put one child visitor and one bag visitor in `nx-ir` (over cells or `IrItem`)
+  and use them from the extractor, the stats and the reader. Build name-to-index maps once in
+  `Extractor`. Add a test that every node kind with a node operand is walked by the extractor, so a
+  new kind fails a test and not a user's build.
+- **Fix:** `nx_ir::node_operands` walks a node's operands from the format's own layouts and replaces
+  the extractor's hand list; `every_node_operand_of_every_node_kind_is_walked` covers every kind.
+  `nx_ir::for_each_binding_bag` serves both the extractor's `bag_names` and the stats. The
+  extractor builds string and declaration name maps once.
+- **Status:** Partly open. The four "what does this node construct" copies (extractor, reader,
+  explainer, expander) and the runtime's `Node::children` remain: they work over different
+  representations (codegen model, image cells, decoded items, the runtime's prepared module), and
+  sharing them is a refactor of its own, best done in phase 3 when the runtime reads templates.
+
+### 🟡 Fixed - RF31 Explain prints a template node's entries out of source order
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `explain.rs:267-325` prints a tnode's statics, then its holes, then its children.
+  For `<div><td>x</td><td class="a" />text {x} more</div>` the block reads `content[2]="text "`,
+  `content[4]="more\n"`, `content[3]={hole 0: items @6}`, `content[0]=<td>`, `content[1]=<td>`.
+  The committed `.nxir.txt` files are meant for review ("so a review reads text"), and a content
+  list in the order 2, 4, 3, 0, 1 is hard to read against the source.
+- **Recommendation:** Merge the three lists and print properties in property-list order, then
+  content by position, then defaults. The corpus texts regenerate.
+- **Fix:** `explain.rs` merges a tnode's statics, holes and children and prints properties in
+  property-list order (spreads at their index), then content by position, then defaults by field.
+  The corpus texts are regenerated.
+
+**Departures (design *Implementation Notes*):**
+
+| Note | Verdict |
+| --- | --- |
+| 1. Update records get no default entries | Sound. Matches `normalize_patch_fields`; spec and reader agree. Needs a reader test (RF27). |
+| 2. Several content items on a single-valued field are positioned | Harmless, but unreachable from source as far as I could find, and untested (RF28). |
+| 3. Literals normalization would change are holes | Sound and conservative. The compiler already folds numeric literals to the field's type (`a=3` at `float64` is the constant `3.0`), so these cases are mostly unreachable too. |
+| 4. Size budget measured without the section | Acceptable, but it is an unrecorded change to an existing requirement (RF24). |
+| 5. Code placement | Sound. `tasks.md` still names `ir.rs` and `image.rs`. |
+| 6. Expander splices `{}` and compares each root | Comparing each root is good. Splicing every entry hides RF20 and is part of RF21. |
+| 7. Explain prints the block only with templates; `--stats` replaces the explanation | Sound. |
+| 8. Sweep limit 16 KiB to 20 KiB | Sound; the README was not updated (RF23). |
+
+**Questions:**
+- Should a one-node template with no static and no default be written at all (RF24)? It is most of
+  the growth in library modules.
+- Is 0.3–0.45 ms per `prepare` acceptable until phase 3, or is RF22 to be fixed in this change?
+
+**Summary:**
+- 12 findings: 1 High, 5 Medium, 6 Low. None open from the spec review.
+- Extraction is in good shape. Classification, field references, spreads, conditional defaults,
+  frames and content positions matched evaluation in every program I compiled, with one exception:
+  an empty `{}` content item is a static that contributes nothing (RF20). The section encoding and
+  the reader's structural checks are careful, and I found no panic path.
+- The weak part is the proof. The expander shows that every entry is present and addressed
+  correctly, and that is worth having. It does not show that a static entry is a final value,
+  because it normalizes and splices statics like any other input (RF21), and it has no test that it
+  can fail (RF25). RF20 passing 405 runs is the evidence.
+- Opening an image got an order of magnitude slower (RF22), which should be fixed or accepted
+  explicitly before merge.
+- The worked example in the format document is stale (RF23) and the size budget change is not in
+  the spec (RF24).
+- Recommended before merge: RF20, RF21, RF22, RF23, RF24, RF25. RF26–RF31 can follow.

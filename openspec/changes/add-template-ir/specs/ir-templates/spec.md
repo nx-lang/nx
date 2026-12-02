@@ -30,7 +30,7 @@ exactly one of these:
 - a value hole, when it is any other node in a single-valued field, or the whole body of a
   single-valued content field;
 - an items hole, when it is any other node in the content list of an element or of a content field
-  that admits many items. The hole yields zero or more items;
+  that admits many items, or `{}` there, which yields no item. The hole yields zero or more items;
 - a spread hole, when it is a `$spread` entry.
 
 #### Scenario: Literal properties are static
@@ -71,11 +71,13 @@ itself, so a consumer can use it without normalizing. A literal property value a
 field, `{}` at an optional field, any value on an update record, a float at an integer field, a
 literal whose value at the field's type differs from it (a float that is not exactly a `float32` at
 a `float32` field, an integer outside an `int32` field's range, a wide integer), and a literal with a
-`check` node SHALL be value holes. A literal content item of a many-valued content field is one
-item, so it SHALL be a static entry. An integer at a float field SHALL be static, and a consumer
-SHALL compare it with evaluation's value by number, since a runtime may carry it as a float. A static entry's
-node SHALL be a `bool`, `string` or `number` literal, an empty `array`, or a `unionCase` node of a
-constant case.
+`check` node SHALL be value holes. A literal content item at a content position (on an element, a
+content field that admits many items, or a body of more than one item) is exactly one item, so it
+SHALL be a static entry, except `{}`, which yields no item, since placing an item splices an empty
+sequence away: `{}` at a content position SHALL be an items hole. An integer at a float field SHALL
+be static, and a consumer SHALL compare it with evaluation's value by number, since a runtime may
+carry it as a float. A static entry's node SHALL be a `bool`, `string` or `number` literal, an
+empty `array` at position `none`, or a `unionCase` node of a constant case.
 
 #### Scenario: A literal that normalization wraps is a hole
 - **WHEN** `type Tags = { many:int+ }` is written `<Tags many=3 />`
@@ -84,6 +86,12 @@ constant case.
 #### Scenario: Update record fields are holes
 - **WHEN** a handler writes `<State.Update open={false} note={} />`
 - **THEN** `open` and `note` SHALL both be value holes
+
+#### Scenario: A `{}` content item is an items hole
+- **WHEN** an element is written `<i>{true}{}{3}</i>`
+- **THEN** `content[0]` and `content[2]` SHALL be static entries and `content[1]` an items hole
+- **AND** evaluation, which binds `content` to `[true, 3]`, SHALL be what a consumer gets by placing
+  each static entry as one item and the hole's value as the items it yields
 
 ### Requirement: Template fields are addressed by index
 A field reference SHALL be one cell. For a `record` or `unionCase` node, it SHALL be the index into
@@ -222,10 +230,17 @@ question about the image, and SHALL refuse a section that fails with the diagnos
   `unionCase` node of a linked union SHALL be accepted either as a tnode or as a static entry;
 - that a field is never both static and a hole, value and default holes are unique per field, items
   holes appear only on a many-valued content field, an element's content or a body of more than one
-  item, a static or child position appears only there, a spread hole's position is a property-list index, and bit 30
-  appears only on component nodes;
-- that static nodes are of the kinds a static entry allows, and a `unionCase` node of a local union
-  names a constant case;
+  item, a static or child position appears only there, a spread hole's position is a property-list
+  index, and bit 30 appears only on component nodes;
+- that static nodes are of the kinds a static entry allows, an empty `array` only at position
+  `none`, and a `unionCase` node of a local union names a constant case;
+- that a tnode's static entries are sorted by field, then position; that its value, items and
+  spread holes follow the order of the entries they hold in the node's property and content lists,
+  and its default holes follow them in field order; and that no node is held by two of its entries;
+- that template nodes are in pre-order, a template's root is not a property value or content item
+  of another construction node, and a value or items hole's node is not a local construction node;
+- that a spread hole's field list, when the target is an element or a local declaration, is the
+  fields its bags set, each once, in the order the bags first set them;
 - that each tnode's static and hole runs lie inside the template's lists, do not overlap and leave
   no gaps, and each hole's `tnode` cell names the tnode whose run holds it;
 - that `shape` is present exactly on element tnodes and names the shape of the node's tag, `case`
@@ -239,13 +254,29 @@ question about the image, and SHALL refuse a section that fails with the diagnos
 - that element references are inside their shape and local declaration references are inside the
   declaration's lists.
 
-Field references into linked declarations, and the constness of a linked union's case, SHALL be
-checked by the test suite in this change, not when a runtime links. The TypeScript runtime SHALL
-keep skipping the section.
+The reader SHALL read the section and the tables it checks in place, decoding no table into a model
+and no string, and SHALL take time linear in the cells it reads, or `n log n` where it matches a
+tnode's entries to the node's, so that an image a stranger supplies cannot make opening it
+quadratic.
+
+What a template assumes about a declaration in a linked module SHALL be checked by the test suite in
+this change, not when a runtime links: the field references into it, the constness of its union
+cases, whether a literal is the field's value at the field's type, which field is its content field
+and whether that field admits many items, which fields have a default, and its emits. The TypeScript
+runtime SHALL keep skipping the section.
 
 #### Scenario: A construction left out of the section is refused
 - **WHEN** an image's templates section omits one construction node of the node table
 - **THEN** the Rust reader SHALL refuse the image with `nx-ir-templates`, naming the node
+
+#### Scenario: A `{}` static at a content position is refused
+- **WHEN** an image's template holds a static entry whose node is an empty `array` at a content
+  position
+- **THEN** the Rust reader SHALL refuse the image with `nx-ir-templates`
+
+#### Scenario: Entries out of order are refused
+- **WHEN** two static entries of a tnode are swapped, or a default hole is moved before a value hole
+- **THEN** the Rust reader SHALL refuse the image with `nx-ir-templates`
 
 #### Scenario: A damaged section is refused, never misread
 - **WHEN** the corpus damage sweep overwrites any cell of a swept image's templates section
@@ -275,14 +306,21 @@ SHALL NOT be counted as templates.
 
 ### Requirement: Templates rebuild the values ordinary evaluation produces
 The Rust IR runtime's test suite SHALL include a template expander under `#[cfg(test)]`, which is
-not part of any API. It SHALL build each construction from its template: static entries, child
-template nodes, value, items and spread holes evaluated by the existing evaluator in the template's
-frame, content bound by the content rules, and defaults through the existing default path, with a
-conditional default only when no spread set the field. It SHALL also check field references into
-linked declarations and the constness of linked union cases. For every conformance corpus
-entrypoint and component lifecycle, the expander's value SHALL equal ordinary evaluation's,
-including `$type`, field order as the node's property list gives it, the content rules and `$env`
-on component descriptors.
+not part of any API. It SHALL build each construction from its template: child template nodes,
+value, items and spread holes evaluated by the existing evaluator in the template's frame, content
+bound by the content rules, and defaults through the existing default path, with a conditional
+default only when no spread set the field. It SHALL use each static entry exactly as stored, as the
+field's final value: the literal's value, not normalized, and at a content position exactly one
+item of the list at the item's place, an integer standing for a float of the same value. It SHALL
+also check what a template assumes about a linked declaration, and each template's frame: its
+declaration against the running one, and its union case and handler against the ones the runtime's
+own walk of the module finds. For every conformance corpus entrypoint and component lifecycle, the
+expander's value SHALL equal ordinary evaluation's, including `$type`, field order as the node's
+property list gives it, the content rules and `$env` on component descriptors. The corpus test
+SHALL report how many of the corpus's templates its runs reach, by module, since a template no run
+reaches is compared by none. The test suite SHALL show that the expander fails: a section the
+reader accepts with a static entry that normalization would change, or a wrong hole, SHALL make the
+expander report a disagreement.
 
 #### Scenario: The corpus expands to the same values
 - **WHEN** the Rust runtime's tests run the expander over every corpus program
@@ -291,6 +329,16 @@ on component descriptors.
 #### Scenario: One element content item is bound as itself
 - **WHEN** the expander builds `<h1>{"NX rows"}</h1>`
 - **THEN** the `h1`'s `content` field SHALL be the string itself, not a one-item list
+
+#### Scenario: A static entry normalization would change is found
+- **WHEN** the value hole of `<Tags many=3 />`, at an `int+` field, is made a static entry in an
+  image the reader accepts
+- **THEN** the expander SHALL report that the template expands to `3` where evaluation gives `[3]`
+
+#### Scenario: A wrong hole is found
+- **WHEN** a value hole of a construction of a linked declaration names another field, in an image
+  the reader accepts
+- **THEN** the expander SHALL report a disagreement naming the field
 
 #### Scenario: A two-module default comes from the declaring module
 - **WHEN** the expander builds the `two-module` corpus program's constructions of the linked module's

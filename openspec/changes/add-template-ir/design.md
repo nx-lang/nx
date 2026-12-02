@@ -81,9 +81,21 @@ The Rust reader validates the section when it opens an image and refuses a malfo
 `nx-ir-templates`. The TypeScript runtime skips the section, so it would still evaluate an image
 whose templates section is damaged. That gap is accepted until phase 4: the compiler never writes
 such a section, so it only affects hand-built or corrupted images. Checks that need a linked module
-(field references into it, and whether its union case is constant) run only in the test suite in
-phase 1, so linking behaves exactly as it does today. Phase 3 moves them into linking, with the
-diagnostic `nx-ir-templates-link`.
+run only in the test suite in phase 1, so linking behaves exactly as it does today. Phase 3 moves
+them into linking, with the diagnostic `nx-ir-templates-link`. They cover everything a template of
+a linked declaration bakes in from the declaration the compiler checked against:
+
+- the field references into it;
+- whether its union case is constant;
+- whether each static literal is the field's value at the field's type;
+- which field is its content field, and whether that field admits many items (this decides
+  positions and hole kinds);
+- which fields left out have a default, so which default holes exist;
+- its emits.
+
+`LinkOptions::allow_version_mismatch` lets a program link a module other than the one it was
+compiled against, so phase 3 must make each of these checks, or trust a template of a linked
+declaration only when the linked module's fingerprint is the recorded one.
 
 The other sections stay byte-identical except the string table. A string that only the templates
 section names, such as `content` or a shape's tag, is appended after every string the other
@@ -145,6 +157,7 @@ so a consumer can use it without normalizing. Otherwise it is a value hole. That
 
 - a literal at a `+` or `*` field, which normalization wraps in a list;
 - `{}` at an optional field, which normalization omits;
+- `{}` at a content position, which yields no item (Decision 7);
 - any value on an update record, where `{}` means cleared;
 - a float at an integer field;
 - a literal under a constrained field that has a `check` node.
@@ -187,9 +200,12 @@ become the field's value is today's rule (`bind_content`), which a consumer appl
    nothing binds the empty value.
 
 A single-valued content field's body is one entry at position `none`: a value hole, a static entry
-or a child tnode (`<One><i /></One>`). A literal content item of a many-valued content field is one
-item, so it is static, unlike a literal property value at a `+` field, which normalization wraps.
-Content supplied as an ordinary property is a value hole or static entry like any other property.
+or a child tnode (`<One><i /></One>`). A literal content item at a content position is one item, so
+it is static, unlike a literal property value at a `+` field, which normalization wraps. The
+exception is `{}`: placing an item splices an empty sequence away, so `<i>{true}{}{3}</i>` binds
+`[true, 3]`. A `{}` content item is therefore an items hole that yields no item, and an empty
+`array` static is allowed only at position `none`. Content supplied as an ordinary property is a
+value hole or static entry like any other property.
 
 ### 8. Defaults
 
@@ -258,8 +274,16 @@ The Rust reader checks, when it opens an image:
   field. Items holes appear only on many-valued content and element content, and static and child
   positions only there. A spread hole's position is a property-list index. Bit 30 appears only on
   component nodes.
-- **Statics:** static nodes are `bool`, `string`, `number`, an empty `array`, or a `unionCase`; for a
-  local union it must be a constant case.
+- **Statics:** static nodes are `bool`, `string`, `number`, an empty `array` (at position `none`
+  only), or a `unionCase`; for a local union it must be a constant case.
+- **Order:** a tnode's statics are sorted by `(field, position)`; its value, items and spread holes
+  follow the order of the entries they hold in the node's lists, and its default holes follow them
+  in field order. No node is held by two entries of one tnode.
+- **Shape of the tree:** tnodes are in pre-order; a root is not a property value or content item of
+  another construction node; a value or items hole's node is not a local construction node, so a
+  construction is never cut out of its parent's template.
+- **Spread lists:** when the target is an element or a local declaration, a spread hole's field
+  list is exactly the fields its bags set, each once, in the order the bags first set them.
 - **Runs and frame:** static and hole runs lie inside the lists, without overlaps or gaps, and a
   hole's `tnode` matches its run. `shape` is present exactly on element tnodes and matches the tag.
   `case` and `handler` name a case of `decl` and an `actionHandler` node. A spread's field-list index
@@ -271,26 +295,41 @@ The Rust reader checks, when it opens an image:
 - **Field references:** element references are inside their shape, and local declaration
   references are inside the declaration's lists.
 
-A section that fails is refused with `nx-ir-templates`. Two kinds of check run only in the test
-suite in phase 1: field references into linked declarations, and constness of a linked union's
-case. `decl` ownership is not checked, because nodes carry no owner, and the expander test covers
-it. The corpus damage sweep is extended to the templates section of the swept images.
+A section that fails is refused with `nx-ir-templates`. The checks that need a linked module
+(Decision 2) run only in the test suite in phase 1. `decl`, `case` and `handler` ownership is not
+checked, because nodes carry no owner: the expander compares each template's frame with the one the
+runtime's own walk of the module finds. The corpus damage sweep is extended to the templates
+section of the swept images.
+
+The reader checks the section in place, over the image's cell tables: it decodes no table into a
+model and no string, compares names as bytes, and is linear in the cells it reads, apart from
+sorting each tnode's entries to match them with the node's (Implementation Note 9).
 
 ### 12. The expander: proof that nothing is lost
 
 `nx-ir-runtime` gets a template expander under `#[cfg(test)]`, which is not part of any API. It
 builds each construction from its template:
 
-- static entries;
+- static entries, used exactly as stored, as the field's final value: not normalized, and at a
+  content position pushed as exactly one item;
 - child tnodes;
 - value, items and spread holes, evaluated by the existing evaluator in the template's frame;
 - content bound by the rules of Decision 7;
 - defaults through the existing default path, conditional ones only when no spread set the field.
 
-It also runs the linked-module checks. For every corpus entrypoint and component lifecycle, the
-expander's value must equal ordinary evaluation's, including `$type`, the content rules and `$env`
-on descriptors. Field order follows the node's property list, as ordinary evaluation does.
-Operation counts are not compared.
+It also runs the linked-module checks, and checks each template's `decl`, `case` and `handler`
+against the frame it runs in. For every corpus entrypoint and component lifecycle, the expander's
+value must equal ordinary evaluation's, including `$type`, the content rules and `$env` on
+descriptors. Field order follows the node's property list, as ordinary evaluation does. Operation
+counts are not compared.
+
+Since statics are not normalized, a static entry that is not the field's final value makes the
+expansion differ from evaluation. Seeded-fault tests prove the expander fails: each takes a corpus
+or test image, changes one thing the reader accepts (a static normalization would wrap, a `{}`
+static at an optional field, swapped linked field references, a hole naming another field, a
+missing linked default hole, a wrong handler), and requires a disagreement. The corpus test prints
+how many of the corpus's templates its runs reach, by module, since a template no run reaches is
+compared by none.
 
 ### 13. Explain and stats
 
@@ -335,25 +374,47 @@ Where the implementation departs from the decisions above, and why:
 2. **A single-valued content field with several content items** (`<One>{a}{b}</One>`, which
    evaluation rejects at run time as too many items) uses positioned entries and items holes, like a
    many-valued field, because no single `none`-position entry can describe it. A one-item body
-   keeps the single entry at position `none`.
+   keeps the single entry at position `none`. The type checker rejects every source form of it tried
+   so far, so the branch is a defence for hand-built images; a test on a hand-built node exercises
+   it.
 3. **Statics that normalization would change are holes.** Besides the cases in Decision 5, a float
    that is not exactly a `float32` at a `float32` field, an integer outside an `int32` field's range,
    and a wide integer are value holes, since their value at the field's type is not the literal.
    Every literal on an element stays static, because element properties are not normalized.
 4. **The size budget excludes the section.** The corpus size budget (an image without debug section
    at most six times its source) is measured without the templates section; with it, two
-   library programs (color-library 7.5x, math-library 6.0x) would exceed it. The section's growth is
-   measured separately (task 5.3).
+   library programs (color-library 7.5x, math-library 6.0x) would exceed it. The `nx-ir-format`
+   delta modifies the corpus requirement to say so and records the growth, which has no bound in
+   phase 1: the stripped corpus grows from 446,908 to 599,548 bytes (+34.2%), and
+   `@nx/color/color.nx` from 26,740 to 51,800 (+93.7%). Most of that is one-node templates with no
+   static entry and no default (671 of the corpus's 860), which restate the node table. They are
+   still written, because phase 3 needs every construction in exactly one template; phase 6
+   (`fold-constructions-into-templates`) removes the duplication.
 5. **Code placement.** Extraction lives in `crates/nx-codegen/src/ir_templates.rs`, called from
    `ir.rs` after the artifact is built, and the section's reader and validation in
    `crates/nx-ir/src/templates.rs`, called from `image.rs`, rather than inline in `ir.rs` and
    `image.rs`.
-6. **The expander splices `{}` items** of an items hole as content placement does (`place`), and
-   compares each expanded root with ordinary evaluation of the same node, as well as the final
-   values, so a disagreement names the template that produced it.
+6. **The expander places only items holes' values** (`place`, which splices `{}` away); a static
+   entry or child at a content position is exactly one item. It compares each expanded root with
+   ordinary evaluation of the same node, as well as the final values, so a disagreement names the
+   template that produced it.
 7. **Explain** prints the *templates* block only when the module has templates, so the explanation
    of a module without constructions (the prelude) is unchanged. `--stats` prints the statistics in
    place of the explanation, for the image's own module, and also counts conditional defaults.
 8. **The damage sweep's size limit** rises from 16 KiB to 20 KiB so that the same programs stay
    swept now that their images carry the section; the sweep asserts that each swept image has one
    and that some damaged templates cells are refused and some read as valid.
+9. **The reader validates in place.** Decoding every table into `IrItem` lists made opening an
+   image 7 to 14 times slower in these runs, even with no templates. The reader now reads the
+   section and the tables it checks as cells, matches a tnode's entries to the node's through one
+   sorted vector, reuses its buffers across templates and compares names as bytes. In release, 2,000 opens each, an image
+   without the section against the same image with it:
+
+   | Image | Without | Before | After |
+   | --- | ---: | ---: | ---: |
+   | question-flow `main.nx` (105 templates) | 22.4 µs | 248.0 µs (11.1x) | 60.2 µs (2.5x) |
+   | large-catalog `input.nx` (13 templates) | 9.8 µs | 136.6 µs (14.0x) | 28.4 µs (3.0x) |
+   | color-library `color.nx` (149 templates) | 19.3 µs | 238.3 µs (12.3x) | 78.5 µs (4.0x) |
+   | large-catalog `catalog.nx` (0 templates) | 43.1 µs | 320.8 µs (7.4x) | 46.5 µs (1.1x) |
+
+   What remains is proportional to the section, which is as large as the node table it describes.
