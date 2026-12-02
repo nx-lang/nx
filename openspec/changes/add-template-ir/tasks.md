@@ -20,7 +20,7 @@
   (`+`/`*` fields, `{}` at optional fields, update records, floats at integer fields and checked
   literals are value holes). Constant union cases are literals, including those of linked unions.
 - [ ] 2.3 Spread holes with the target field references their bags can set. Conditional default
-  holes for fields only a spread can set.
+  holes for defaulted fields a spread can set.
 - [ ] 2.4 Defaults: local literal defaults as static entries, other local defaults as default holes
   naming the default node, linked declarations' defaults as default holes with node `none`.
 - [ ] 2.5 Content: single-valued content bodies as one value hole or static entry, items holes only

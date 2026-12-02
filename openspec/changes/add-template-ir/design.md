@@ -175,7 +175,8 @@ spreads on one node against each other and against plain properties, in written 
 ### 7. Content
 
 Content is the field the declaration marks as content, of any occurrence, or `content` on an
-element. Positions are source positions in the node's content list, dense from `0`. They are not
+element. On an element or a many-valued content field, positions are source positions in the
+node's content list, dense from `0`. They are not
 value indices, because an items hole yields any number of items, `{}` included. How the items
 become the field's value is today's rule (`bind_content`), which a consumer applies in this order:
 
@@ -185,7 +186,9 @@ become the field's value is today's rule (`bind_content`), which a consumer appl
    item. A field of exactly one or `?` binds a single item as itself. A written body that produced
    nothing binds the empty value.
 
-A single-valued content field's body is one value hole or one static entry at position `none`.
+A single-valued content field's body is one entry at position `none`: a value hole, a static entry
+or a child tnode (`<One><i /></One>`). A literal content item of a many-valued content field is one
+item, so it is static, unlike a literal property value at a `+` field, which normalization wraps.
 Content supplied as an ordinary property is a value hole or static entry like any other property.
 
 ### 8. Defaults
@@ -246,14 +249,21 @@ The Rust reader checks, when it opens an image:
   by root, and `root` equal to tnode `0`'s node.
 - **Tree:** each parent precedes its child, and a child's `(field, position)` matches the parent
   node's property or content entry that holds it.
-- **Coverage:** every construction node of a local declaration is the node of exactly one tnode, and
-  each tnode accounts for each property entry (matched by its index in the property list) and
-  content item exactly once.
+- **Coverage:** every construction node is the node of exactly one tnode, and each tnode accounts for
+  each property entry (matched by its index in the property list) and content item exactly once. A
+  `unionCase` of a linked union is accepted as a tnode or a static entry, since constness is known
+  only from the linked declaration.
 - **Entries:** a field is never both static and a hole. Value and default holes are unique per
-  field. Items holes and positions appear only on the content field, and bit 30 appears only on
+  field. Items holes appear only on many-valued content and element content, and static and child
+  positions only there. A spread hole's position is a property-list index. Bit 30 appears only on
   component nodes.
-- **Statics:** static nodes are `bool`, `string`, `number`, an empty `array`, or a `unionCase` of a
-  local constant case.
+- **Statics:** static nodes are `bool`, `string`, `number`, an empty `array`, or a `unionCase`; for a
+  local union it must be a constant case.
+- **Runs and frame:** static and hole runs lie inside the lists, without overlaps or gaps, and a
+  hole's `tnode` matches its run. `shape` is present exactly on element tnodes and matches the tag.
+  `case` and `handler` name a case of `decl` and an `actionHandler` node. A spread's field-list index
+  is in range, a conditional default's field is in a spread's list on the same tnode, and a `none`
+  default node appears only for a linked declaration.
 - **Defaults:** for a local declaration, every defaulted field the node leaves out has exactly one
   default entry, and its node is that field's declared default.
 - **Field references:** element references are inside their shape, and local declaration

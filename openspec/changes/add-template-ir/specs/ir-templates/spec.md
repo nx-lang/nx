@@ -67,9 +67,11 @@ exactly one of these:
 
 ### Requirement: A static entry is the field's value
 A literal SHALL be a static entry only when its value at the field's declared type is the literal
-itself, so a consumer can use it without normalizing. A literal at a `+` or `*` field, `{}` at an
-optional field, any value on an update record, a float at an integer field, and a literal with a
-`check` node SHALL be value holes. An integer at a float field SHALL be static. A static entry's
+itself, so a consumer can use it without normalizing. A literal property value at a `+` or `*`
+field, `{}` at an optional field, any value on an update record, a float at an integer field, and a literal with a
+`check` node SHALL be value holes. A literal content item of a many-valued content field is one
+item, so it SHALL be a static entry. An integer at a float field SHALL be static, and a consumer
+SHALL compare it with evaluation's value by number, since a runtime may carry it as a float. A static entry's
 node SHALL be a `bool`, `string` or `number` literal, an empty `array`, or a `unionCase` node of a
 constant case.
 
@@ -128,7 +130,7 @@ SHALL have no entry beyond the spread hole's field list.
 - **AND** `size` SHALL be a conditional default hole, not a static entry
 
 #### Scenario: Two spreads keep written order
-- **WHEN** an element is written `<td if a { class="x" } colspan=2 if b { class="y" } />`
+- **WHEN** an element is written `<td if a { class="x" } colspan=2 if b { title="y" } />`
 - **THEN** the two spread holes SHALL have positions `0` and `2`
 
 ### Requirement: A template describes the complete record
@@ -156,8 +158,9 @@ A field left out with no default SHALL be absent from the template.
 
 ### Requirement: Content follows the node's content list and today's binding rules
 Content SHALL be the field the declaration marks as content, of any occurrence, or `content` on an
-element. The content of a template node SHALL be entries at source positions dense from `0` in the
-node's content list. A consumer SHALL bind content as evaluation does: with no content items the
+element. On an element or a content field that admits many items, the content SHALL be entries at
+source positions dense from `0` in the node's content list. A single-valued content field's body
+SHALL be one entry at position `none`: a static entry, a child template node or a value hole. A consumer SHALL bind content as evaluation does: with no content items the
 field is left to its default; on an element one item binds as itself, several as a list and none
 leaves the field absent; on a record, union case or component, a field that admits many items binds
 a list even for one item, a field of exactly one or `?` binds one item as itself, and a written body
@@ -210,11 +213,21 @@ question about the image, and SHALL refuse a section that fails with the diagnos
 - that each parent precedes its child, and a child's `(field, position)` matches the parent node's
   entry that holds it;
 - that every construction node is the node of exactly one tnode, and each tnode accounts for each
-  property entry, matched by its index in the property list, and each content item exactly once;
+  property entry, matched by its index in the property list, and each content item exactly once. A
+  `unionCase` node of a linked union SHALL be accepted either as a tnode or as a static entry;
 - that a field is never both static and a hole, value and default holes are unique per field, items
-  holes and positions appear only on the content field, and bit 30 appears only on component nodes;
-- that static nodes are of the kinds a static entry allows, with a `unionCase` node naming a
-  constant case of a local union;
+  holes appear only on a many-valued content field or an element's content, a static or child
+  position appears only there, a spread hole's position is a property-list index, and bit 30
+  appears only on component nodes;
+- that static nodes are of the kinds a static entry allows, and a `unionCase` node of a local union
+  names a constant case;
+- that each tnode's static and hole runs lie inside the template's lists, do not overlap and leave
+  no gaps, and each hole's `tnode` cell names the tnode whose run holds it;
+- that `shape` is present exactly on element tnodes and names the shape of the node's tag, `case`
+  names a case of `decl` when present, and `handler` names an `actionHandler` node when present;
+- that a spread hole's field-list index is in range, and a conditional default hole's field is in
+  the field list of a spread hole on the same tnode;
+- that a default hole's node is `none` only for a linked declaration;
 - that for a local declaration every defaulted field the node leaves out has exactly one default
   entry, and its node is that field's declared default;
 - that element references are inside their shape and local declaration references are inside the

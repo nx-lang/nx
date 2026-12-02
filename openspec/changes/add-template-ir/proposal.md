@@ -33,8 +33,8 @@ without evaluating it and re-run only the holes whose reads changed.
 - **Spreads.** Binding bags are not templates. A spread hole lists the target fields its bags can
   set, and a default those bags may override is a conditional default hole.
 - **Templates split where structure becomes dynamic.** `if`, `ifIs`, `for`, `forRange`, calls,
-  `provide` blocks, slot reads and every other non-construction expression in a content list are
-  items holes. A construction node beneath one is the root of its own template.
+  `provide` blocks, slot reads and every other non-construction expression in an element's content or
+  a many-valued content field are items holes. In a single-valued field they are value holes. A construction node beneath one is the root of its own template.
 - **`nxlang ir explain` prints the templates**, and `--stats` reports per-module counts of
   templates, template nodes, static fields and holes by kind. Phase 3 needs those numbers to judge
   the cost of small templates.
