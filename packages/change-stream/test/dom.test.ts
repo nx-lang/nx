@@ -533,6 +533,41 @@ test("a context kept from before a reset sends nothing", () => {
   assert.equal(decoded.header.sequence, 0);
 });
 
+test("a dispatch that fails to encode uses no sequence number", () => {
+  const { document, container } = dom();
+  const s = new Session();
+  const sent: Uint8Array[] = [];
+  let context: ExternalContext | undefined;
+  const applier = new DomApplier(container, {
+    send: (bytes) => sent.push(bytes),
+    components: {
+      Field: (c: ExternalContext) => {
+        context = c;
+        return { node: document.createElement("input") };
+      }
+    }
+  });
+  const changed = s.type(0, TypeKind.record, "Changed", [{ name: "value" }]);
+  const field = s.type(1, TypeKind.externalComponent, "Field", [
+    { name: "onChanged", kind: ValueKind.handler, action: 0 }
+  ]);
+  applier.apply(
+    s.batch({
+      reset: true,
+      types: [changed, field],
+      ops: [
+        { op: "create", node: 0, type: 1, fields: [[0, { tag: "handler", token: 0, side: 0, action: 0 }]] },
+        { op: "root", value: node(0) }
+      ]
+    })
+  );
+  // A list item that is itself a list cannot be encoded.
+  assert.throws(() => context!.dispatch("onChanged", { value: [[]] }));
+  assert.equal(sent.length, 0);
+  assert.equal(context!.dispatch("onChanged", { value: "ok" }), true);
+  assert.equal(decodeDispatch(sent[0]!).header.sequence, 0);
+});
+
 test("a value the setter table does not map removes the attribute", () => {
   const { container } = dom();
   const s = new Session();

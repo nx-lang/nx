@@ -1030,13 +1030,14 @@ export class DomApplier {
       }
       fields.push([index, dispatchValue(arg)]);
     }
-    this.send(
-      encodeDispatch({
-        epoch: this.epoch,
-        sequence: this.dispatchSequence++,
-        dispatches: [{ token: handler.token, value: { kind: "record", type: handler.action, fields } }]
-      })
-    );
+    // Encode first, so a value that fails to encode uses no sequence number.
+    const batch = encodeDispatch({
+      epoch: this.epoch,
+      sequence: this.dispatchSequence,
+      dispatches: [{ token: handler.token, value: { kind: "record", type: handler.action, fields } }]
+    });
+    this.dispatchSequence++;
+    this.send(batch);
     return true;
   }
 }
