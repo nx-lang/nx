@@ -68,7 +68,9 @@ exactly one of these:
 ### Requirement: A static entry is the field's value
 A literal SHALL be a static entry only when its value at the field's declared type is the literal
 itself, so a consumer can use it without normalizing. A literal property value at a `+` or `*`
-field, `{}` at an optional field, any value on an update record, a float at an integer field, and a literal with a
+field, `{}` at an optional field, any value on an update record, a float at an integer field, a
+literal whose value at the field's type differs from it (a float that is not exactly a `float32` at
+a `float32` field, an integer outside an `int32` field's range, a wide integer), and a literal with a
 `check` node SHALL be value holes. A literal content item of a many-valued content field is one
 item, so it SHALL be a static entry. An integer at a float field SHALL be static, and a consumer
 SHALL compare it with evaluation's value by number, since a runtime may carry it as a float. A static entry's
@@ -140,7 +142,8 @@ its own type SHALL be a static entry holding the default's node. Any other defau
 declaration SHALL be a default hole naming the default's node, which runs in the declaration's frame
 after the fields before it are bound. A default of a declaration in a linked module SHALL be a
 default hole whose node is `none`, which a runtime resolves in the declaring module when it links.
-A field left out with no default SHALL be absent from the template.
+A field left out with no default SHALL be absent from the template, and so SHALL a field an update
+record leaves out, since normalization of an update record applies no default.
 
 #### Scenario: A literal default becomes a static entry
 - **WHEN** `type Button = { label:string size:int = 2 }` is constructed as `<Button label={text} />`
@@ -158,8 +161,9 @@ A field left out with no default SHALL be absent from the template.
 
 ### Requirement: Content follows the node's content list and today's binding rules
 Content SHALL be the field the declaration marks as content, of any occurrence, or `content` on an
-element. On an element or a content field that admits many items, the content SHALL be entries at
-source positions dense from `0` in the node's content list. A single-valued content field's body
+element. On an element, a content field that admits many items, or a body of more than one item, the
+content SHALL be entries at source positions dense from `0` in the node's content list, with items
+holes for its other nodes. A single-valued content field's one-item body
 SHALL be one entry at position `none`: a static entry, a child template node or a value hole. A consumer SHALL bind content as evaluation does: with no content items the
 field is left to its default; on an element one item binds as itself, several as a list and none
 leaves the field absent; on a record, union case or component, a field that admits many items binds
@@ -217,8 +221,8 @@ question about the image, and SHALL refuse a section that fails with the diagnos
   property entry, matched by its index in the property list, and each content item exactly once. A
   `unionCase` node of a linked union SHALL be accepted either as a tnode or as a static entry;
 - that a field is never both static and a hole, value and default holes are unique per field, items
-  holes appear only on a many-valued content field or an element's content, a static or child
-  position appears only there, a spread hole's position is a property-list index, and bit 30
+  holes appear only on a many-valued content field, an element's content or a body of more than one
+  item, a static or child position appears only there, a spread hole's position is a property-list index, and bit 30
   appears only on component nodes;
 - that static nodes are of the kinds a static entry allows, and a `unionCase` node of a local union
   names a constant case;

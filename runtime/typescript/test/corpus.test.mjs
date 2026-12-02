@@ -295,6 +295,96 @@ for (const program of loadCorpus()) {
   }
 }
 
+// Templates: every corpus image carries a templates section, kind 7, which this runtime skips. The
+// same image without it must prepare and evaluate exactly as with it: every entrypoint's value and
+// every lifecycle's rendered output and effects are equal, at equal operation counts.
+const TEMPLATES_SECTION = 7;
+
+/** The image's directory as `[kind, offset, length]` entries. */
+function directoryOf(image) {
+  const view = new DataView(image.buffer, image.byteOffset, image.byteLength);
+  return Array.from({ length: view.getUint32(12, true) }, (_, entry) => {
+    const at = 16 + entry * 12;
+    return [view.getUint32(at, true), view.getUint32(at + 4, true), view.getUint32(at + 8, true)];
+  });
+}
+
+/** The image rewritten without its templates section: header, directory and the other sections. */
+function withoutTemplates(image) {
+  const kept = directoryOf(image).filter(([kind]) => kind !== TEMPLATES_SECTION);
+  const directoryEnd = 16 + kept.length * 12;
+  const total = directoryEnd + kept.reduce((sum, [, , length]) => sum + length, 0);
+  const rewritten = new Uint8Array(total);
+  rewritten.set(image.subarray(0, 8));
+  const view = new DataView(rewritten.buffer);
+  view.setUint32(8, total, true);
+  view.setUint32(12, kept.length, true);
+  let offset = directoryEnd;
+  kept.forEach(([kind, from, length], entry) => {
+    view.setUint32(16 + entry * 12, kind, true);
+    view.setUint32(20 + entry * 12, offset, true);
+    view.setUint32(24 + entry * 12, length, true);
+    rewritten.set(image.subarray(from, from + length), offset);
+    offset += length;
+  });
+  return rewritten;
+}
+
+/** What a run returned and what it cost, as one comparable string, or the failure it raised. */
+function outcome(run) {
+  const usage = {};
+  try {
+    const value = run({ maxOperations: 2 ** 40, maxInputSize: 2 ** 40, usage });
+    return stableJson({ value, operations: usage.operations });
+  } catch (error) {
+    return `failed: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+let templateComparisons = 0;
+for (const program of loadCorpus()) {
+  const variants = [program.strippedArtifacts, new Map([...program.strippedArtifacts].map(([identity, image]) => [identity, withoutTemplates(image)]))];
+  for (const [identity, image] of program.strippedArtifacts) {
+    if (!directoryOf(image).some(([kind]) => kind === TEMPLATES_SECTION)) {
+      failures += 1;
+      console.log(`not ok - ${program.name}/${identity} has no templates section`);
+    }
+  }
+  const linkedVariants = variants.map((sources) => {
+    const modules = new Map([...sources].map(([identity, image]) => [identity, prepareNxIrModule(image)]));
+    return (identity) => linkNxIrProgram(modules.get(identity), { resolve: (other) => modules.get(other) });
+  });
+  const compare = (label, runOf) => {
+    const [withSection, withoutSection] = linkedVariants.map((link) => outcome((options) => runOf(link, options)));
+    if (withSection !== withoutSection) {
+      failures += 1;
+      console.log(`not ok - ${label}: with the templates section ${withSection}, without it ${withoutSection}`);
+    } else {
+      templateComparisons += 1;
+    }
+  };
+  for (const entrypoint of program.manifest.entrypoints) {
+    compare(`${program.name} ${entrypointKey(program, entrypoint)}`, (link, options) =>
+      evaluateFunction(link(entrypoint.module), entrypoint.function, entrypoint.arguments ?? [], withEnvironment(entrypoint, options)),
+    );
+  }
+  for (const lifecycle of program.manifest.lifecycles ?? []) {
+    compare(`${program.name} ${lifecycle.module}::${lifecycle.component} lifecycle`, (link, options) => {
+      const linked = link(lifecycle.module);
+      const initialized = initializeComponent(linked, lifecycle.component, lifecycle.props ?? {}, options);
+      const initialOperations = options.usage.operations;
+      let instance = initialized.instance;
+      const batches = lifecycle.batches.map((batch) => {
+        const dispatched = dispatchComponentActions(linked, instance, batch, options);
+        instance = dispatched.instance;
+        return { rendered: dispatched.rendered, effects: dispatched.effects, operations: options.usage.operations };
+      });
+      return { initial: initialized.rendered, initialOperations, batches };
+    });
+  }
+}
+console.log(`ok - ${templateComparisons} corpus runs evaluate the same with and without the templates section`);
+
 // A budget below an evaluation's count stops it at the node the corpus records: the same
 // declaration and, from the image with its debug section, the same span. Equal counts alone do not
 // show that two runtimes charge in the same order; these do.

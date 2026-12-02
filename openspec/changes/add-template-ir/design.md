@@ -205,7 +205,8 @@ complete record:
   The runtime finds the default in the declaring module at link time, so the default a program gets
   is the one that module declares when linked, as today.
 
-A field left out with no default is absent from the template.
+A field left out with no default is absent from the template, and so is any field an update record
+leaves out, since an update record's normalization applies no default.
 
 ### 9. Layout
 
@@ -322,3 +323,37 @@ existing readers skip it. Rolling back means not writing the section.
 ## Open Questions
 
 None blocking.
+
+## Implementation Notes
+
+Where the implementation departs from the decisions above, and why:
+
+1. **Update records get no default entries.** Normalizing an update record applies no default
+   (`{}` means cleared, and a field left out stays left out), so a template of an update record has
+   no default holes or default statics, and validation expects none. Decision 8 and the
+   *complete record* requirement say so.
+2. **A single-valued content field with several content items** (`<One>{a}{b}</One>`, which
+   evaluation rejects at run time as too many items) uses positioned entries and items holes, like a
+   many-valued field, because no single `none`-position entry can describe it. A one-item body
+   keeps the single entry at position `none`.
+3. **Statics that normalization would change are holes.** Besides the cases in Decision 5, a float
+   that is not exactly a `float32` at a `float32` field, an integer outside an `int32` field's range,
+   and a wide integer are value holes, since their value at the field's type is not the literal.
+   Every literal on an element stays static, because element properties are not normalized.
+4. **The size budget excludes the section.** The corpus size budget (an image without debug section
+   at most six times its source) is measured without the templates section; with it, two
+   library programs (color-library 7.5x, math-library 6.0x) would exceed it. The section's growth is
+   measured separately (task 5.3).
+5. **Code placement.** Extraction lives in `crates/nx-codegen/src/ir_templates.rs`, called from
+   `ir.rs` after the artifact is built, and the section's reader and validation in
+   `crates/nx-ir/src/templates.rs`, called from `image.rs`, rather than inline in `ir.rs` and
+   `image.rs`.
+6. **The expander splices `{}` items** of an items hole as content placement does (`place`), and
+   compares each expanded root with ordinary evaluation of the same node, as well as the final
+   values, so a disagreement names the template that produced it.
+7. **Explain** prints the *templates* block only when the module has templates, so the explanation
+   of a module without constructions (the prelude) is unchanged. `--stats` prints the statistics in
+   place of the explanation, for the image's own module, and also counts conditional defaults.
+8. **The damage sweep's size limit** rises from 16 KiB to 20 KiB so that the same programs stay
+   swept now that their images carry the section; the sweep asserts that each swept image has one
+   and that some damaged templates cells are refused and some read as valid.
