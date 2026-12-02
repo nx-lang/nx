@@ -12,3 +12,58 @@ let root() = {
   c.inGamut(c.oklch(0.7, 0.3, 145), c.Gamut.displayP3)
   c.toCss(c.lighten(c.displayP3(1, 0, 0), 0.1))
 }
+
+// Every named color, so each of `color.nx`'s named-color constructions, whose channels are
+// `float32` literals, is evaluated.
+let named() = {
+  c.aliceBlue c.antiqueWhite c.aqua c.aquamarine c.azure c.beige c.bisque c.black c.blanchedAlmond
+  c.blue c.blueViolet c.brown c.burlyWood c.cadetBlue c.chartreuse c.chocolate c.coral
+  c.cornflowerBlue c.cornsilk c.crimson c.cyan c.darkBlue c.darkCyan c.darkGoldenrod c.darkGray
+  c.darkGreen c.darkGrey c.darkKhaki c.darkMagenta c.darkOliveGreen c.darkOrange c.darkOrchid
+  c.darkRed c.darkSalmon c.darkSeaGreen c.darkSlateBlue c.darkSlateGray c.darkSlateGrey
+  c.darkTurquoise c.darkViolet c.deepPink c.deepSkyBlue c.dimGray c.dimGrey c.dodgerBlue
+  c.fireBrick c.floralWhite c.forestGreen c.fuchsia c.gainsboro c.ghostWhite c.gold c.goldenrod
+  c.gray c.green c.greenYellow c.grey c.honeydew c.hotPink c.indianRed c.indigo c.ivory c.khaki
+  c.lavender c.lavenderBlush c.lawnGreen c.lemonChiffon c.lightBlue c.lightCoral c.lightCyan
+  c.lightGoldenrodYellow c.lightGray c.lightGreen c.lightGrey c.lightPink c.lightSalmon
+  c.lightSeaGreen c.lightSkyBlue c.lightSlateGray c.lightSlateGrey c.lightSteelBlue c.lightYellow
+  c.lime c.limeGreen c.linen c.magenta c.maroon c.mediumAquamarine c.mediumBlue c.mediumOrchid
+  c.mediumPurple c.mediumSeaGreen c.mediumSlateBlue c.mediumSpringGreen c.mediumTurquoise
+  c.mediumVioletRed c.midnightBlue c.mintCream c.mistyRose c.moccasin c.navajoWhite c.navy
+  c.oldLace c.olive c.oliveDrab c.orange c.orangeRed c.orchid c.paleGoldenrod c.paleGreen
+  c.paleTurquoise c.paleVioletRed c.papayaWhip c.peachPuff c.peru c.pink c.plum c.powderBlue
+  c.purple c.rebeccaPurple c.red c.rosyBrown c.royalBlue c.saddleBrown c.salmon c.sandyBrown
+  c.seaGreen c.seaShell c.sienna c.silver c.skyBlue c.slateBlue c.slateGray c.slateGrey c.snow
+  c.springGreen c.steelBlue c.tan c.teal c.thistle c.tomato c.turquoise c.violet c.wheat c.white
+  c.whiteSmoke c.yellow c.yellowGreen c.transparent
+}
+
+// The conversions, adjustments and measurements a named color goes through. `toHsl` and `toOklch`
+// can differ in the last digit between the Rust and TypeScript runtimes, so they are left out.
+let operations() = {
+  c.toRgb(c.cornflowerBlue)
+  c.toHsv(c.darkOrange)
+  c.toHwb(c.seaGreen)
+  c.toLinearRgb(c.gold)
+  c.toOklab(c.crimson)
+  c.toHex(c.withAlpha(c.navy, 0.25))
+  c.toHex(c.fadeIn(c.transparent, 0.5))
+  c.toHex(c.fadeOut(c.white, 0.5))
+  c.toCss(c.darken(c.skyBlue, 0.2))
+  c.toCss(c.saturate(c.slateGray, 0.1))
+  c.toCss(c.desaturate(c.hotPink, 0.1))
+  c.toCss(c.rotateHue(c.tomato, 120))
+  c.toCss(c.complement(c.orchid))
+  c.toCss(c.grayscale(c.olive))
+  c.toHex(c.invert(c.black))
+  c.relativeLuminance(c.white)
+  c.toHex(c.bestTextColor(c.midnightBlue))
+  c.toHex(c.validate(c.parse("#336699")))
+  c.toHex(c.rgb(51, 102, 153))
+  c.toHex(c.rgba(51, 102, 153, 0.5))
+  c.toCss(c.linearRgb(0.2, 0.4, 0.6))
+  c.toHex(c.hsv(210, 0.5, 0.6))
+  c.toHex(c.hwb(210, 0.2, 0.4))
+  c.toCss(c.oklab(0.6, 0.1, -0.1))
+  c.toHex(c.mix(c.red, c.blue))
+}
