@@ -238,8 +238,17 @@ impl Context<'_> {
         };
         let ty = self.schema.get(key).clone();
         let mut properties: BTreeMap<String, Vec<(Option<u32>, NxValue)>> = BTreeMap::new();
+        let field_name = |field: Option<u32>| -> Result<String, TemplateError> {
+            match field.and_then(|f| ty.fields.get(f as usize)) {
+                Some(def) => Ok(def.name.clone()),
+                None => fail(format!(
+                    "tnode {t}: field {field:?} of {} is out of range",
+                    ty.name
+                )),
+            }
+        };
         for entry in &self.ir.tnodes[t].statics {
-            let name = ty.fields[entry.field as usize].name.clone();
+            let name = field_name(Some(entry.field))?;
             properties
                 .entry(name)
                 .or_default()
@@ -247,7 +256,7 @@ impl Context<'_> {
         }
         for child in self.children[t].clone() {
             let tnode = &self.ir.tnodes[child];
-            let name = ty.fields[tnode.field.unwrap() as usize].name.clone();
+            let name = field_name(tnode.field)?;
             let position = tnode.position;
             let value = self.inline_value(child)?;
             properties.entry(name).or_default().push((position, value));

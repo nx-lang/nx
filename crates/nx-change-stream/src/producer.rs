@@ -217,6 +217,8 @@ pub struct ReferenceProducer {
     tokens: HashMap<String, u32>,
     next_token: u32,
     held: HashMap<u32, String>,
+    /// The action type of each held handler, which a dispatch's value must have.
+    held_actions: HashMap<u32, TypeKey>,
     // Node ids.
     live: HashSet<u32>,
     free_heap: BinaryHeap<Reverse<u32>>,
@@ -252,6 +254,7 @@ impl ReferenceProducer {
             tokens: HashMap::new(),
             next_token: 0,
             held: HashMap::new(),
+            held_actions: HashMap::new(),
             live: HashSet::new(),
             free_heap: BinaryHeap::new(),
             next_fresh: 0,
@@ -305,7 +308,7 @@ impl ReferenceProducer {
         }
         self.current = Some(new);
         self.current_source = Some(value.clone());
-        Ok(self.finish(pending))
+        self.finish(pending)
     }
 
     /// Starts the session over: a reset batch with a new epoch that builds the current value.
@@ -851,7 +854,7 @@ impl ReferenceProducer {
 
     // ------------------------------------------------------------------------------- encoding
 
-    fn finish(&mut self, pending: Pending) -> Vec<u8> {
+    fn finish(&mut self, pending: Pending) -> Result<Vec<u8>> {
         let mut ops = pending.creates;
         ops.extend(pending.root);
         ops.extend(pending.changes);
@@ -869,7 +872,7 @@ impl ReferenceProducer {
         for id in 0..self.types_by_id.len() {
             let key = self.types_by_id[id];
             if self.schema.get(key).fields.len() > self.sent_fields[id] {
-                let entry = self.type_entry(key, id as u32, &mut encoder);
+                let entry = self.type_entry(key, id as u32, &mut encoder)?;
                 self.sent_fields[id] = self.schema.get(key).fields.len();
                 encoder.types.push(entry);
             }
@@ -877,7 +880,7 @@ impl ReferenceProducer {
         let wire_ops: Vec<Op> = ops
             .iter()
             .map(|op| self.wire_op(op, &mut encoder))
-            .collect();
+            .collect::<Result<_>>()?;
         let header = Header {
             reset: self.reset_next,
             direction: Direction::Producer,
@@ -905,16 +908,22 @@ impl ReferenceProducer {
             self.free_heap.push(Reverse(id));
         }
         self.held.clear();
-        let mut sources = Vec::new();
+        self.held_actions.clear();
+        let mut handlers = Vec::new();
         if let Some(current) = &self.current {
-            collect_handlers(current, &mut sources);
+            collect_handlers(current, &mut handlers);
         }
-        for source in sources {
+        for (source, action) in handlers {
             if let Some(token) = self.tokens.get(&source) {
                 self.held.insert(*token, source);
+                self.held_actions.insert(*token, action);
             }
         }
-        batch.encode()
+        // A handler that left the value drops its token. If it comes back it gets a new one, so a
+        // late dispatch for the old token stays stale: tokens are never reused.
+        let held = &self.held;
+        self.tokens.retain(|_, token| held.contains_key(token));
+        Ok(batch.encode())
     }
 
     fn meet_string(&mut self, s: &str, encoder: &mut Encoder) -> u32 {
@@ -928,33 +937,41 @@ impl ReferenceProducer {
         id
     }
 
-    fn meet_type(&mut self, key: TypeKey, encoder: &mut Encoder) -> u32 {
+    fn meet_type(&mut self, key: TypeKey, encoder: &mut Encoder) -> Result<u32> {
         if let Some(id) = self.type_ids.get(&key) {
-            return *id;
+            return Ok(*id);
         }
         if !encoder.in_progress.insert(key) {
-            // A type its own entry names, through an action: it gets its id here.
-            return self.assign_type_id(key);
+            // A type gets its id after the types its entry names, so such a cycle has no order.
+            return err(format!(
+                "type {} names itself through its union or an action type",
+                self.schema.get(key).name
+            ));
         }
         let ty = self.schema.get(key).clone();
         if let Some(union) = ty.union {
-            self.meet_type(union, encoder);
+            self.meet_type(union, encoder)?;
         }
         for field in &ty.fields {
             if let Some(action) = field.action {
-                self.meet_type(action, encoder);
+                self.meet_type(action, encoder)?;
             }
         }
-        if let Some(id) = self.type_ids.get(&key) {
-            // Reached through its own dependencies.
-            encoder.in_progress.remove(&key);
-            return *id;
-        }
         let id = self.assign_type_id(key);
-        let entry = self.type_entry(key, id, encoder);
+        let entry = self.type_entry(key, id, encoder)?;
         encoder.types.push(entry);
         encoder.in_progress.remove(&key);
-        id
+        Ok(id)
+    }
+
+    /// The wire id of a type an entry names, which must have been sent before it.
+    fn sent_type(&self, key: TypeKey) -> Result<u32> {
+        self.type_ids.get(&key).copied().ok_or_else(|| {
+            StreamError::new(format!(
+                "type {} is named before it was sent",
+                self.schema.get(key).name
+            ))
+        })
     }
 
     fn assign_type_id(&mut self, key: TypeKey) -> u32 {
@@ -965,14 +982,14 @@ impl ReferenceProducer {
         id
     }
 
-    fn type_entry(&mut self, key: TypeKey, id: u32, encoder: &mut Encoder) -> TypeEntry {
+    fn type_entry(&mut self, key: TypeKey, id: u32, encoder: &mut Encoder) -> Result<TypeEntry> {
         let ty = self.schema.get(key).clone();
         let module = ty.module.as_ref().map(|m| self.meet_string(m, encoder));
         let name = self.meet_string(&ty.name, encoder);
         let mut fields = Vec::with_capacity(ty.fields.len());
         for field in &ty.fields {
             let name = self.meet_string(&field.name, encoder);
-            let action_type = field.action.map(|a| self.type_ids[&a]);
+            let action_type = field.action.map(|a| self.sent_type(a)).transpose()?;
             fields.push(FieldEntry {
                 name,
                 value_kind: field.value_kind,
@@ -986,22 +1003,22 @@ impl ReferenceProducer {
             .iter()
             .map(|c| self.meet_string(c, encoder))
             .collect();
-        TypeEntry {
+        Ok(TypeEntry {
             id,
             kind: ty.kind,
             flags: if ty.update { TYPE_FLAG_UPDATE } else { 0 },
             module,
             name,
             ns: ty.ns,
-            union: ty.union.map(|u| self.type_ids[&u]),
+            union: ty.union.map(|u| self.sent_type(u)).transpose()?,
             case: ty.case,
             fields,
             cases,
-        }
+        })
     }
 
-    fn wire_value(&mut self, value: &Sv, encoder: &mut Encoder) -> Value {
-        match value {
+    fn wire_value(&mut self, value: &Sv, encoder: &mut Encoder) -> Result<Value> {
+        Ok(match value {
             Sv::Absent => Value::Absent,
             Sv::Empty => Value::Empty,
             Sv::Bool(v) => Value::Bool(*v),
@@ -1009,32 +1026,19 @@ impl ReferenceProducer {
             Sv::Float(v) => Value::Float(*v),
             Sv::Str(s) => Value::Str(self.meet_string(s, encoder)),
             Sv::Case(ty, index) => Value::Case {
-                ty: self.meet_type(*ty, encoder),
+                ty: self.meet_type(*ty, encoder)?,
                 index: *index,
             },
             Sv::Node(id) => Value::Node(*id),
-            Sv::List(items) => {
-                Value::List(items.iter().map(|v| self.wire_value(v, encoder)).collect())
-            }
+            Sv::List(items) => Value::List(self.wire_values(items, encoder)?),
             Sv::Record(ty, fields) => {
-                let ty = self.meet_type(*ty, encoder);
+                let ty = self.meet_type(*ty, encoder)?;
                 Value::Record {
                     ty,
-                    fields: fields
-                        .iter()
-                        .map(|(i, v)| (*i, self.wire_value(v, encoder)))
-                        .collect(),
+                    fields: self.wire_fields(fields, encoder)?,
                 }
             }
-            Sv::Open(entries) => Value::Open(
-                entries
-                    .iter()
-                    .map(|(n, v)| {
-                        let name = self.meet_string(n, encoder);
-                        (name, self.wire_value(v, encoder))
-                    })
-                    .collect(),
-            ),
+            Sv::Open(entries) => Value::Open(self.wire_named(entries, encoder)?),
             Sv::Handler { source, action } => {
                 let token = match self.tokens.get(source) {
                     Some(token) => *token,
@@ -1048,39 +1052,59 @@ impl ReferenceProducer {
                 Value::Handler {
                     token,
                     side: 0,
-                    action: self.meet_type(*action, encoder),
+                    action: self.meet_type(*action, encoder)?,
                 }
             }
             Sv::Function { module, name } => Value::Function {
                 module: self.meet_string(module, encoder),
                 name: self.meet_string(name, encoder),
             },
-        }
+        })
     }
 
-    fn wire_op(&mut self, op: &SOp, encoder: &mut Encoder) -> Op {
-        match op {
-            SOp::Root(value) => Op::Root(self.wire_value(value, encoder)),
+    fn wire_values(&mut self, values: &[Sv], encoder: &mut Encoder) -> Result<Vec<Value>> {
+        values.iter().map(|v| self.wire_value(v, encoder)).collect()
+    }
+
+    fn wire_fields(
+        &mut self,
+        fields: &[(u32, Sv)],
+        encoder: &mut Encoder,
+    ) -> Result<Vec<(u32, Value)>> {
+        fields
+            .iter()
+            .map(|(i, v)| Ok((*i, self.wire_value(v, encoder)?)))
+            .collect()
+    }
+
+    fn wire_named(
+        &mut self,
+        entries: &[(String, Sv)],
+        encoder: &mut Encoder,
+    ) -> Result<Vec<(u32, Value)>> {
+        entries
+            .iter()
+            .map(|(n, v)| {
+                let name = self.meet_string(n, encoder);
+                Ok((name, self.wire_value(v, encoder)?))
+            })
+            .collect()
+    }
+
+    fn wire_op(&mut self, op: &SOp, encoder: &mut Encoder) -> Result<Op> {
+        Ok(match op {
+            SOp::Root(value) => Op::Root(self.wire_value(value, encoder)?),
             SOp::Create {
                 node,
                 ty,
                 fields,
                 named,
             } => {
-                let ty = ty.map(|t| self.meet_type(t, encoder));
+                let ty = ty.map(|t| self.meet_type(t, encoder)).transpose()?;
                 let fields = if ty.is_some() {
-                    fields
-                        .iter()
-                        .map(|(i, v)| (*i, self.wire_value(v, encoder)))
-                        .collect()
+                    self.wire_fields(fields, encoder)?
                 } else {
-                    named
-                        .iter()
-                        .map(|(n, v)| {
-                            let name = self.meet_string(n, encoder);
-                            (name, self.wire_value(v, encoder))
-                        })
-                        .collect()
+                    self.wire_named(named, encoder)?
                 };
                 Op::Create {
                     node: *node,
@@ -1091,14 +1115,14 @@ impl ReferenceProducer {
             SOp::Set { node, field, value } => Op::Set {
                 node: *node,
                 field: *field,
-                value: self.wire_value(value, encoder),
+                value: self.wire_value(value, encoder)?,
             },
             SOp::SetNamed { node, name, value } => {
                 let name = self.meet_string(name, encoder);
                 Op::SetNamed {
                     node: *node,
                     name,
-                    value: self.wire_value(value, encoder),
+                    value: self.wire_value(value, encoder)?,
                 }
             }
             SOp::Splice {
@@ -1112,7 +1136,7 @@ impl ReferenceProducer {
                 field: *field,
                 position: *position,
                 remove: *remove,
-                values: values.iter().map(|v| self.wire_value(v, encoder)).collect(),
+                values: self.wire_values(values, encoder)?,
             },
             SOp::ListSet {
                 node,
@@ -1123,16 +1147,20 @@ impl ReferenceProducer {
                 node: *node,
                 field: *field,
                 position: *position,
-                value: self.wire_value(value, encoder),
+                value: self.wire_value(value, encoder)?,
             },
             SOp::Free(node) => Op::Free(*node),
-        }
+        })
     }
 
     // ------------------------------------------------------------------------------- dispatch
 
     /// Takes a dispatch batch from the host. A dispatch from an earlier epoch, or naming a token
     /// the producer no longer holds, is ignored and reported as stale.
+    ///
+    /// <para>The batch is taken whole or not at all: every held dispatch's value is converted and
+    /// checked against its handler's action type before the dispatch sequence advances, so an
+    /// error consumes no sequence number and drops no event.</para>
     pub fn receive_dispatch(&mut self, bytes: &[u8]) -> Result<DispatchOutcome> {
         let batch = decode_dispatch(bytes)?;
         let mut outcome = DispatchOutcome::default();
@@ -1160,8 +1188,7 @@ impl ReferenceProducer {
                 self.dispatch_sequence, batch.header.sequence
             ));
         }
-        self.dispatch_sequence += 1;
-        for dispatch in &batch.dispatches {
+        for (index, dispatch) in batch.dispatches.iter().enumerate() {
             let Some(handler) = self.held.get(&dispatch.token).cloned() else {
                 outcome.stale.push(StaleDispatch {
                     token: dispatch.token,
@@ -1169,13 +1196,28 @@ impl ReferenceProducer {
                 });
                 continue;
             };
-            let value = self.dispatch_value(&dispatch.value, &batch.strings.strings)?;
+            let action = self.held_actions[&dispatch.token];
+            let sent_type = match &dispatch.value {
+                Value::Record { ty, .. } => self.types_by_id.get(*ty as usize).copied(),
+                _ => None,
+            };
+            if sent_type != Some(action) {
+                return err(format!(
+                    "dispatch {index}: token {} takes a {} record",
+                    dispatch.token,
+                    self.schema.get(action).name
+                ));
+            }
+            let value = self
+                .dispatch_value(&dispatch.value, &batch.strings.strings)
+                .map_err(|e| StreamError::new(format!("dispatch {index}: {e}")))?;
             outcome.events.push(DispatchEvent {
                 token: dispatch.token,
                 handler,
                 value,
             });
         }
+        self.dispatch_sequence += 1;
         Ok(outcome)
     }
 
@@ -1225,12 +1267,19 @@ impl ReferenceProducer {
                 }
             }
             Value::Open(entries) => {
+                // As in the mirror, a `$type` string entry is the value's type name.
+                let mut type_name = None;
                 let mut properties = BTreeMap::new();
                 for (name, value) in entries {
-                    properties.insert(string(*name), self.dispatch_value(value, strings)?);
+                    let name = string(*name);
+                    if let (TYPE_ENTRY, Value::Str(id)) = (name.as_str(), value) {
+                        type_name = Some(string(*id));
+                        continue;
+                    }
+                    properties.insert(name, self.dispatch_value(value, strings)?);
                 }
                 NxValue::Record {
-                    type_name: None,
+                    type_name,
                     properties,
                 }
             }
@@ -1248,9 +1297,9 @@ struct Encoder {
     in_progress: HashSet<TypeKey>,
 }
 
-fn collect_handlers(value: &Tv, out: &mut Vec<String>) {
+fn collect_handlers(value: &Tv, out: &mut Vec<(String, TypeKey)>) {
     match value {
-        Tv::Handler { source, .. } => out.push(source.clone()),
+        Tv::Handler { source, action } => out.push((source.clone(), *action)),
         Tv::Node(node) => match &node.fields {
             Fields::Typed(f) => f.iter().for_each(|(_, v)| collect_handlers(v, out)),
             Fields::Open(f) => f.iter().for_each(|(_, v)| collect_handlers(v, out)),

@@ -2,7 +2,10 @@
 
 use serde_json::{json, Value as Json};
 
-use crate::wire::{float_bits, Direction, Dispatch, DispatchBatch, Header, StringSection, Value};
+use crate::wire::{
+    float_bits, Direction, Dispatch, DispatchBatch, Header, Result, StreamError, StringSection,
+    Value,
+};
 
 /// An action value as a host builds it: strings inline, types by the session's wire ids. It can
 /// hold no nodes, handlers or functions.
@@ -41,8 +44,8 @@ impl Strings {
     }
 }
 
-fn wire(value: &HostValue, strings: &mut Strings) -> Value {
-    match value {
+fn wire(value: &HostValue, strings: &mut Strings) -> Result<Value> {
+    Ok(match value {
         HostValue::Empty => Value::Empty,
         HostValue::Bool(v) => Value::Bool(*v),
         HostValue::Int(v) => Value::Int(*v),
@@ -53,7 +56,16 @@ fn wire(value: &HostValue, strings: &mut Strings) -> Value {
             index: *index,
         },
         HostValue::List(items) if items.is_empty() => Value::Empty,
-        HostValue::List(items) => Value::List(items.iter().map(|v| wire(v, strings)).collect()),
+        HostValue::List(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                if matches!(item, HostValue::Empty | HostValue::List(_)) {
+                    return Err(StreamError::new("a list item is never empty or a list"));
+                }
+                out.push(wire(item, strings)?);
+            }
+            Value::List(out)
+        }
         HostValue::Record { ty, fields } => {
             let mut fields: Vec<&(u32, HostValue)> = fields.iter().collect();
             fields.sort_by_key(|(field, _)| *field);
@@ -61,8 +73,8 @@ fn wire(value: &HostValue, strings: &mut Strings) -> Value {
                 ty: *ty,
                 fields: fields
                     .into_iter()
-                    .map(|(f, v)| (*f, wire(v, strings)))
-                    .collect(),
+                    .map(|(f, v)| Ok((*f, wire(v, strings)?)))
+                    .collect::<Result<_>>()?,
             }
         }
         HostValue::Open(entries) => {
@@ -73,25 +85,32 @@ fn wire(value: &HostValue, strings: &mut Strings) -> Value {
                     .into_iter()
                     .map(|(name, v)| {
                         let name = strings.id(name);
-                        (name, wire(v, strings))
+                        Ok((name, wire(v, strings)?))
                     })
-                    .collect(),
+                    .collect::<Result<_>>()?,
             )
         }
-    }
+    })
 }
 
 /// Encodes a dispatch batch. String ids are local to the batch, from `0` in order of first use.
-pub fn encode_dispatch(epoch: u32, sequence: u32, dispatches: &[(u32, HostValue)]) -> Vec<u8> {
+/// It refuses a value with a list item that is empty or a list, which no decoder accepts.
+pub fn encode_dispatch(
+    epoch: u32,
+    sequence: u32,
+    dispatches: &[(u32, HostValue)],
+) -> Result<Vec<u8>> {
     let mut strings = Strings { list: Vec::new() };
     let dispatches = dispatches
         .iter()
-        .map(|(token, value)| Dispatch {
-            token: *token,
-            value: wire(value, &mut strings),
+        .map(|(token, value)| {
+            Ok(Dispatch {
+                token: *token,
+                value: wire(value, &mut strings)?,
+            })
         })
-        .collect();
-    DispatchBatch {
+        .collect::<Result<_>>()?;
+    Ok(DispatchBatch {
         header: Header {
             reset: false,
             direction: Direction::Dispatch,
@@ -108,7 +127,7 @@ pub fn encode_dispatch(epoch: u32, sequence: u32, dispatches: &[(u32, HostValue)
         },
         dispatches,
     }
-    .encode()
+    .encode())
 }
 
 /// A host value in the goldens' JSON form.

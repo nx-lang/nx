@@ -28,8 +28,9 @@ socket.binaryType = "arraybuffer";
 socket.onmessage = (event) => applier.apply(new Uint8Array(event.data));
 ```
 
-The first batch of a session is a reset batch. Each later batch must carry the session's epoch and
-the next sequence number. The applier checks every batch's structure, but it does not dry-run
+The first batch of a session has sequence `0`: a plain batch in epoch `0`, as the reference
+producer writes it, or a reset batch, which a fresh applier takes in any epoch. Each later batch
+must carry the session's epoch and the next sequence number. The applier checks every batch's structure, but it does not dry-run
 batches the way `HostMirror` does: when an op fails while applying, the session is broken
 (`applier.brokenReason` says why) and only the next reset batch mends it.
 
@@ -37,7 +38,8 @@ How values become DOM:
 
 - An element type becomes `document.createElementNS` in its namespace (HTML, SVG or MathML).
 - Field names are attribute names. A bool sets the attribute when `true` and removes it when
-  `false`; ints, floats and cases are written as text; `absent` and `empty` remove the attribute.
+  `false`; ints, floats and cases are written as text; `absent`, `empty` and any other value (a
+  list, a record, a node) remove the attribute.
 - `value`, `checked` and `selected` are properties on `input`, `select`, `textarea` and `option`. A
   `select`'s `value` is set at the end of the batch, after its options exist.
 - The content field's items are children, one DOM node per item: elements as themselves, strings
@@ -87,6 +89,8 @@ const applier = new DomApplier(container, {
   nothing, when the field holds no handler.
 - `update` is called once at the end of each batch that changed the node's fields, and `dispose`
   when the node is freed or the session resets. A factory may return a bare `Node` instead.
+- Once its node is freed or the session resets, a context's `dispatch` returns `false` and sends
+  nothing, so a queued click or a timer from an old view never reaches the new session.
 - A type with no factory renders as a comment naming the type.
 
 For example, a text input that reports its value:
@@ -122,4 +126,5 @@ pnpm --filter @nx-lang/change-stream bench   # the rows benchmark
 ```
 
 The tests apply every golden stream in `specs/change-stream/` to `HostMirror` and `DomApplier`,
-re-encode every batch, and encode every dispatch golden.
+re-encode every batch, encode every dispatch golden, and check that `decodeBatch` and `HostMirror`
+refuse every batch in `refused/`.

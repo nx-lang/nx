@@ -172,9 +172,10 @@ fn string(module: &NxIrArtifact, index: i64) -> Result<&str, SchemaError> {
 }
 
 /// The order a program's modules link in: the entry, then each module the first time a module
-/// table names it, depth first in table order.
+/// table names it, depth first in table order, then the images the entry does not reach (a
+/// module only another entrypoint names) in the order given.
 ///
-/// `modules` holds every image of the program; the result indexes it.
+/// `modules` holds every image of the program; the result indexes it and names each image once.
 pub fn link_order(modules: &[NxIrArtifact], entry: &str) -> Vec<usize> {
     fn visit(modules: &[NxIrArtifact], identity: &str, order: &mut Vec<usize>) {
         let Some(index) = modules.iter().position(|module| {
@@ -195,6 +196,11 @@ pub fn link_order(modules: &[NxIrArtifact], entry: &str) -> Vec<usize> {
     }
     let mut order = Vec::new();
     visit(modules, entry, &mut order);
+    for index in 0..modules.len() {
+        if !order.contains(&index) {
+            order.push(index);
+        }
+    }
     order
 }
 
@@ -653,8 +659,9 @@ pub fn element_shapes(module: &NxIrArtifact) -> Result<Vec<Shape>, SchemaError> 
     Ok(shapes)
 }
 
-/// The property names of the binding bags a spread's node can yield, in node order: an `if`'s
-/// branches, an `ifIs`'s arms and else, a list's items, and a bag's own spreads.
+/// The property names of the binding bags a spread's node can yield, in branch order: an `if`'s
+/// branches, an `ifIs`'s arms and else, and a bag's own property names followed by its nested
+/// spreads' names. This matches the `add-template-ir` shape builder.
 fn bag_names(
     module: &NxIrArtifact,
     node: i64,
@@ -674,14 +681,19 @@ fn bag_names(
             if string(module, int(entry.get(2), "a tag")?)? != BINDINGS_TAG {
                 return Ok(());
             }
+            // A bag's own names come first, then its nested spreads', as for an element.
+            let mut spreads = Vec::new();
             for property in list(entry.get(3), "bag properties")? {
                 let property = list(Some(property), "a property")?;
                 let name = string(module, int(property.first(), "a property name")?)?;
                 if name == SPREAD {
-                    bag_names(module, int(property.get(1), "a spread")?, names, depth + 1)?;
+                    spreads.push(int(property.get(1), "a spread")?);
                 } else {
                     names.push(name.to_string());
                 }
+            }
+            for spread in spreads {
+                bag_names(module, spread, names, depth + 1)?;
             }
         }
         kinds::node::IF => {
@@ -702,11 +714,6 @@ fn bag_names(
             }
             if let Some(otherwise) = entry.get(3).and_then(IrItem::as_int) {
                 bag_names(module, otherwise, names, depth + 1)?;
-            }
-        }
-        kinds::node::ARRAY => {
-            for item in list(entry.get(1), "array items")? {
-                bag_names(module, int(Some(item), "an array item")?, names, depth + 1)?;
             }
         }
         _ => {}

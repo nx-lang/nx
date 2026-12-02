@@ -1044,6 +1044,25 @@
       }
     ]
   },
+  "open-record-proto-name": {
+    "source": "An open-record node and an inline open record with an entry named __proto__.",
+    "values": [
+      {
+        "open": {
+          "__proto__": {
+            "string": "node"
+          },
+          "data": {
+            "open": {
+              "__proto__": {
+                "int": "1"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
   "open-records": {
     "source": "An open-record node made by CREATE with type none, an inline open record with names in UTF-8 order and a $type entry, and SET_NAMED.",
     "values": [

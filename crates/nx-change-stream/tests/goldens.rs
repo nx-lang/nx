@@ -133,13 +133,7 @@ fn load_program(dir: &Path) -> Option<Program> {
     }
     let entry = program["entry"].as_str()?.to_string();
     let order = nx_change_stream::link_order(&artifacts, &entry);
-    let mut linked: Vec<&NxIrArtifact> = order.iter().map(|i| &artifacts[*i]).collect();
-    // Images the entry does not reach (a module only another entrypoint names) link after it.
-    for (index, artifact) in artifacts.iter().enumerate() {
-        if !order.contains(&index) {
-            linked.push(artifact);
-        }
-    }
+    let linked: Vec<&NxIrArtifact> = order.iter().map(|i| &artifacts[*i]).collect();
     let schema = Schema::from_modules(&linked).unwrap();
     let mut keys = Vec::new();
     for entrypoint in program["entrypoints"].as_array().into_iter().flatten() {
@@ -337,7 +331,7 @@ fn dispatch_goldens() {
     let mut failures = Vec::new();
     let mut goldens = Vec::new();
     for case in support::dispatch_cases() {
-        let bytes = dispatch::encode_dispatch(case.epoch, case.sequence, &case.dispatches);
+        let bytes = dispatch::encode_dispatch(case.epoch, case.sequence, &case.dispatches).unwrap();
         decode_dispatch(&bytes).unwrap();
         goldens.push(Golden {
             name: case.name.to_string(),
@@ -354,6 +348,64 @@ fn dispatch_goldens() {
         });
     }
     check_dir("dispatch", goldens, &mut failures);
+    report(failures);
+}
+
+// ------------------------------------------------------------------------- refused batches
+
+/// Every refused golden: the mirror applies its prefix, then refuses the last batch and stays
+/// unchanged. A structural refusal is `decode_batch`'s; a semantic one decodes and the mirror
+/// refuses it. The JavaScript tests run the same files through `decodeBatch` and `HostMirror`.
+#[test]
+fn refused_goldens() {
+    let mut failures = Vec::new();
+    let mut goldens = Vec::new();
+    for case in support::refused_cases() {
+        let mut bytes = Vec::new();
+        for batch in &case.prefix {
+            bytes.extend(batch.encode());
+        }
+        let refused_at = bytes.len();
+        let (mut mirror, values) = mirror_values(&bytes);
+        let before = (mirror.read_tagged(), mirror.epoch(), mirror.next_sequence());
+        let decoded = decode_batch(&case.refused);
+        match case.kind {
+            support::STRUCTURAL => assert!(
+                decoded.is_err(),
+                "{}: decode_batch accepts a structurally refused batch",
+                case.name
+            ),
+            _ => {
+                if let Err(e) = decoded {
+                    panic!("{}: a semantic case does not decode: {e}", case.name);
+                }
+            }
+        }
+        let error = mirror.apply(&case.refused);
+        assert!(
+            error.is_err(),
+            "{}: the mirror accepts the batch",
+            case.name
+        );
+        assert_eq!(
+            (mirror.read_tagged(), mirror.epoch(), mirror.next_sequence()),
+            before,
+            "{}: a refused batch changed the mirror",
+            case.name
+        );
+        bytes.extend(&case.refused);
+        goldens.push(Golden {
+            name: case.name.to_string(),
+            entry: json!({
+                "source": case.description,
+                "kind": case.kind,
+                "refusedAt": refused_at,
+                "values": values,
+            }),
+            bytes,
+        });
+    }
+    check_dir("refused", goldens, &mut failures);
     report(failures);
 }
 

@@ -867,6 +867,12 @@ fn read_strings(reader: &mut Reader<'_>) -> Result<StringSection> {
         if end < start {
             return err("string end offsets decrease");
         }
+        if end > units.len() {
+            return err(format!(
+                "a string end offset is {end}, past the blob's {} UTF-16 units",
+                units.len()
+            ));
+        }
         let string = String::from_utf16(&units[start..end])
             .map_err(|_| StreamError::new("a string end offset splits a surrogate pair"))?;
         strings.push(string);
@@ -941,7 +947,15 @@ fn read_value(reader: &mut Reader<'_>, place: Place, depth: usize) -> Result<Val
             };
             let mut items = Vec::with_capacity(count);
             for _ in 0..count {
-                items.push(read_value(reader, item_place, depth + 1)?);
+                let item = read_value(reader, item_place, depth + 1)?;
+                // Everywhere, statics and dispatch values included, a list item is never empty
+                // or a list.
+                if matches!(item, Value::Empty | Value::List(_)) {
+                    return err(format!(
+                        "a list item in the list at cell {at} is empty or a list"
+                    ));
+                }
+                items.push(item);
             }
             Value::List(items)
         }

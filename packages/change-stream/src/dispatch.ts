@@ -3,7 +3,7 @@
  * which writes the same bytes as the Rust crate's.
  */
 
-import { FLAG_RESET, MAGIC, NONE, OpCode, VERSION } from "./wire.js";
+import { FLAG_RESET, MAGIC, NONE, OpCode, StreamError, VERSION } from "./wire.js";
 
 /**
  * An action value as a host builds it: strings inline, types by the session's wire ids. It holds no
@@ -170,6 +170,9 @@ function writeValue(out: CellWriter, value: DispatchValue, strings: LocalStrings
       out.push(8);
       out.push(value.items.length);
       for (const item of value.items) {
+        if (item.kind === "empty" || item.kind === "list") {
+          throw new StreamError("a list item is never empty or a list");
+        }
         writeValue(out, item, strings);
       }
       return;

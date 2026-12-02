@@ -730,20 +730,28 @@ impl State {
         Ok(())
     }
 
-    fn detach(&mut self, value: &MValue) {
+    /// Detaches the nodes a value places. A template node without an id can never be detached:
+    /// nothing could free it or place it again.
+    fn detach(&mut self, value: &MValue) -> Result<()> {
         match value {
             MValue::Node(key) => {
+                if *key >= ANONYMOUS_BASE {
+                    return err(format!(
+                        "the op detaches node {key}, a template node without an id"
+                    ));
+                }
                 if let Some(node) = self.nodes.get_mut(key) {
                     node.placed = false;
                 }
             }
             MValue::List(items) => {
                 for item in items {
-                    self.detach(item);
+                    self.detach(item)?;
                 }
             }
             _ => {}
         }
+        Ok(())
     }
 
     fn new_id(&self, id: u32) -> Result<NodeKey> {
@@ -800,7 +808,7 @@ impl State {
             Op::Root(value) => {
                 let value = self.resolve(value, true)?;
                 if let Some(old) = self.root.take() {
-                    self.detach(&old);
+                    self.detach(&old)?;
                 }
                 self.place(&value)?;
                 self.root = Some(value);
@@ -862,7 +870,7 @@ impl State {
                     other => Some(self.resolve(other, true)?),
                 };
                 if let Some(old) = self.nodes.get_mut(&key).unwrap().fields.remove(field) {
-                    self.detach(&old);
+                    self.detach(&old)?;
                 }
                 if let Some(value) = value {
                     self.place(&value)?;
@@ -890,7 +898,7 @@ impl State {
                     other => Some(self.resolve(other, true)?),
                 };
                 if let Some(old) = self.nodes.get_mut(&key).unwrap().named.remove(&name) {
-                    self.detach(&old);
+                    self.detach(&old)?;
                 }
                 if let Some(value) = value {
                     self.place(&value)?;
@@ -923,7 +931,7 @@ impl State {
                     .splice(position..position + remove, inserted.clone())
                     .collect();
                 for value in &removed {
-                    self.detach(value);
+                    self.detach(value)?;
                 }
                 for value in &inserted {
                     self.place(value)?;
@@ -944,7 +952,7 @@ impl State {
                 }
                 let value = self.resolve(value, true)?;
                 let old = std::mem::replace(&mut items[position], value.clone());
-                self.detach(&old);
+                self.detach(&old)?;
                 self.place(&value)?;
                 self.store_list(key, *field, items, true);
             }

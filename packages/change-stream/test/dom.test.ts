@@ -505,3 +505,79 @@ test("a semantic error breaks the session until a reset", () => {
   assert.equal(applier.brokenReason, null);
   assert.equal((container.firstChild as Element).childNodes.length, 2);
 });
+
+test("a context kept from before a reset sends nothing", () => {
+  const { document, container } = dom();
+  const sent: Uint8Array[] = [];
+  const contexts: ExternalContext[] = [];
+  let disposed = 0;
+  const applier = new DomApplier(container, {
+    send: (bytes) => sent.push(bytes),
+    components: {
+      Button: (context: ExternalContext) => {
+        contexts.push(context);
+        return { node: document.createElement("button"), dispose: () => disposed++ };
+      }
+    }
+  });
+  applier.apply(buttonPage(new Session(), 0));
+  applier.apply(buttonPage(new Session(1), 0));
+  assert.equal(disposed, 1);
+  // The old view's context (a queued click, a timer) must not dispatch into epoch 1, where
+  // token 0 and type 0 belong to the new session.
+  assert.equal(contexts[0]!.dispatch("onTapped"), false);
+  assert.equal(sent.length, 0);
+  assert.equal(contexts[1]!.dispatch("onTapped"), true);
+  const decoded = decodeDispatch(sent[0]!);
+  assert.equal(decoded.header.epoch, 1);
+  assert.equal(decoded.header.sequence, 0);
+});
+
+test("a value the setter table does not map removes the attribute", () => {
+  const { container } = dom();
+  const s = new Session();
+  const applier = new DomApplier(container);
+  const span = s.element(0, "span", [{ name: "title", kind: ValueKind.any }]);
+  applier.apply(
+    s.batch({
+      reset: true,
+      types: [span],
+      ops: [
+        { op: "create", node: 0, type: 0, fields: [[0, s.string("old")]] },
+        { op: "root", value: node(0) }
+      ]
+    })
+  );
+  assert.equal((applier.domOf(0) as Element).getAttribute("title"), "old");
+  applier.apply(s.batch({ ops: [{ op: "set", node: 0, field: 0, value: list(int(1n), int(2n)) }] }));
+  assert.equal((applier.domOf(0) as Element).hasAttribute("title"), false);
+});
+
+test("a batch with more strings and items than a call takes arguments", () => {
+  // jsdom inserts children in quadratic time, so the items go to a field that is not content: the
+  // string table and the splice are the paths a spread used to overflow. Content and roots append
+  // one fragment, with no spread, at any size.
+  const { container } = dom();
+  const s = new Session();
+  const applier = new DomApplier(container);
+  const n = 210_000;
+  const div = s.element(0, "div", [{ name: "data-items", kind: ValueKind.any, occurrence: 3 }]);
+  const strings = Array.from({ length: n }, (_, i) => s.string(`s${i}`));
+  applier.apply(
+    s.batch({
+      reset: true,
+      types: [div],
+      ops: [
+        { op: "create", node: 0, type: 0, fields: [] },
+        { op: "listSplice", node: 0, field: 0, position: 0, remove: 0, values: strings },
+        { op: "root", value: node(0) }
+      ]
+    })
+  );
+  assert.equal(applier.brokenReason, null);
+  applier.apply(
+    s.batch({ ops: [{ op: "listSplice", node: 0, field: 0, position: 1, remove: n - 2, values: strings }] })
+  );
+  assert.equal(applier.brokenReason, null);
+  assert.equal(container.innerHTML, "<div></div>");
+});

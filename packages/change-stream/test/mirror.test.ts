@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HostMirror } from "../src/mirror.js";
 import { StreamError, decodeBatch } from "../src/wire.js";
+import { encodeDispatch } from "../src/dispatch.js";
 import { Session, float, int, list, node } from "./support.js";
 
 function page(s: Session) {
@@ -74,4 +75,41 @@ test("a decoder refuses invalid UTF-8 and a bad magic", () => {
   const badMagic = bytes.slice();
   badMagic[0] = 0;
   assert.throws(() => decodeBatch(badMagic), StreamError);
+});
+
+test("the mirror and decoder take more strings and items than a call takes arguments", () => {
+  const n = 210_000;
+  const s = new Session();
+  const mirror = new HostMirror();
+  const p = s.element(0, "p", [{ name: "content", content: true }]);
+  const strings = Array.from({ length: n }, (_, i) => s.string(`s${i}`));
+  mirror.apply(
+    s.batch({
+      reset: true,
+      types: [p],
+      ops: [
+        { op: "create", node: 0, type: 0, fields: [] },
+        { op: "listSplice", node: 0, field: 0, position: 0, remove: 0, values: strings },
+        { op: "root", value: node(0) }
+      ]
+    })
+  );
+  const content = (mirror.readTagged() as { fields: { content: { list: unknown[] } } }).fields.content.list;
+  assert.equal(content.length, n);
+  assert.deepStrictEqual(content[n - 1], { string: `s${n - 1}` });
+  mirror.apply(
+    s.batch({ ops: [{ op: "listSplice", node: 0, field: 0, position: 1, remove: n - 2, values: [int(7n)] }] })
+  );
+  assert.deepStrictEqual(mirror.readTagged(), {
+    element: "p",
+    ns: 0,
+    fields: { content: { list: [{ string: "s0" }, { int: "7" }, { string: `s${n - 1}` }] } }
+  });
+});
+
+test("a list item is never empty or a list, in dispatch values too", () => {
+  const nested = { kind: "list", items: [{ kind: "list", items: [{ kind: "int", value: 1n }] }] } as const;
+  assert.throws(() => encodeDispatch({ epoch: 0, sequence: 0, dispatches: [{ token: 0, value: nested }] }), StreamError);
+  const empty = { kind: "list", items: [{ kind: "empty" }] } as const;
+  assert.throws(() => encodeDispatch({ epoch: 0, sequence: 0, dispatches: [{ token: 0, value: empty }] }), StreamError);
 });

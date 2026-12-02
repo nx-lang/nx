@@ -377,6 +377,9 @@ function readStrings(reader: Reader): StringSection {
   if (firstId === NONE) {
     throw new StreamError("a string section with strings has first id none");
   }
+  if (firstId + count > NONE) {
+    throw new StreamError("the string ids run past the id space");
+  }
   const byteLength = reader.id("the string blob length");
   const endsAt = reader.pos;
   if (count > reader.remaining()) {
@@ -411,6 +414,9 @@ function readStrings(reader: Reader): StringSection {
     const end = cells[endsAt + i]!;
     if (end < start) {
       throw new StreamError("string end offsets decrease");
+    }
+    if (end > text.length) {
+      throw new StreamError(`a string end offset is ${end}, past the blob's ${text.length} UTF-16 units`);
     }
     if (
       end > 0 &&
@@ -490,7 +496,12 @@ function readValue(reader: Reader, place: Place, depth: number): Value {
       const itemPlace = place === Place.Static || place === Place.Dispatch ? place : Place.Item;
       const items = new Array<Value>(count);
       for (let i = 0; i < count; i++) {
-        items[i] = readValue(reader, itemPlace, depth + 1);
+        const item = readValue(reader, itemPlace, depth + 1);
+        // Everywhere, statics and dispatch values included, a list item is never empty or a list.
+        if (item.tag === "empty" || item.tag === "list") {
+          throw new StreamError(`a list item in the list at cell ${at} is empty or a list`);
+        }
+        items[i] = item;
       }
       value = { tag: "list", items };
       break;

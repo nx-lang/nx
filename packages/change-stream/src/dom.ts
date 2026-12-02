@@ -9,7 +9,7 @@
  */
 
 import { encodeDispatch, type DispatchValue } from "./dispatch.js";
-import type { MValue } from "./mirror.js";
+import { setOwn, type MValue } from "./mirror.js";
 import {
   FIELD_FLAG_CONTENT,
   HoleKind,
@@ -186,6 +186,8 @@ export class DomApplier {
   private nextAnonymous = ANONYMOUS_BASE;
   private pendingSelects: [Element, MValue | null][] = [];
   private dirty = new Set<DNode>();
+  /** Every node rendered by a factory, so a reset can dispose it even when it has no id. */
+  private views = new Set<DNode>();
 
   constructor(
     private readonly container: Element,
@@ -225,6 +227,8 @@ export class DomApplier {
       this.applyContents(batch);
     } catch (error) {
       this.broken = (error as Error).message;
+      this.pendingSelects = [];
+      this.dirty.clear();
       throw error;
     }
   }
@@ -250,9 +254,17 @@ export class DomApplier {
   }
 
   private clear(): void {
+    // Every node of the old session is freed, so a context a factory kept cannot dispatch into the
+    // new one, where its token and type id would mean something else.
     for (const node of this.nodes.values()) {
+      node.freed = true;
+    }
+    for (const node of this.views) {
+      node.freed = true;
       node.view?.dispose?.();
     }
+    this.views.clear();
+    this.pendingSelects = [];
     this.container.replaceChildren();
     this.broken = null;
     this.dispatchSequence = 0;
@@ -270,7 +282,10 @@ export class DomApplier {
     this.nextSequence = batch.header.sequence + 1;
     if (batch.strings.strings.length > 0) {
       this.strings.length = batch.strings.firstId;
-      this.strings.push(...batch.strings.strings);
+      // A loop, not a spread: a batch can hold more strings than a call takes arguments.
+      for (const string of batch.strings.strings) {
+        this.strings.push(string);
+      }
     }
     for (const entry of batch.types) {
       this.defineType(entry);
@@ -393,6 +408,9 @@ export class DomApplier {
           el.setAttribute(name, value.v);
           return;
         default:
+          // A value the table does not map (a list, a record, a node) removes the attribute, so the
+          // attribute never shows a value the field no longer holds.
+          el.removeAttribute(name);
           return;
       }
     };
@@ -456,6 +474,41 @@ export class DomApplier {
     return contentItems(value).map((v) => this.itemDom(v));
   }
 
+  /**
+   * Replaces a parent's children with a value's item nodes. It appends one fragment instead of
+   * spreading the nodes into `replaceChildren`, which takes only so many arguments.
+   */
+  private replaceItems(parent: Element, value: MValue | null | undefined): void {
+    parent.textContent = "";
+    parent.appendChild(this.fragmentOf(contentItems(value)));
+  }
+
+  private fragmentOf(items: readonly MValue[]): DocumentFragment {
+    const fragment = this.doc.createDocumentFragment();
+    for (const item of items) {
+      fragment.appendChild(this.itemDom(item));
+    }
+    return fragment;
+  }
+
+  /**
+   * Refuses an op that would detach a template node without an id: nothing could free it or place
+   * it again, so the producer never writes such an op.
+   */
+  private keepAnonymous(value: MValue | null | undefined): void {
+    if (value === null || value === undefined) {
+      return;
+    }
+    if (value.k === "node" && value.key >= ANONYMOUS_BASE) {
+      throw new StreamError(`the op detaches node ${value.key}, a template node without an id`);
+    }
+    if (value.k === "list") {
+      for (const item of value.items) {
+        this.keepAnonymous(item);
+      }
+    }
+  }
+
   /** A node's DOM before its fields are set: an element, a factory's node or a placeholder. */
   private nodeDom(type: number | null): Node {
     if (type === null) {
@@ -488,6 +541,7 @@ export class DomApplier {
     const placeholder = node.dom;
     node.view = view;
     node.dom = view.node;
+    this.views.add(node);
     if (placeholder.parentNode !== null) {
       placeholder.parentNode.replaceChild(view.node, placeholder);
     }
@@ -517,12 +571,12 @@ export class DomApplier {
       }
       const items: MValue[] = [];
       for (const e of plan.entries) {
-        if (e.e === "static") {
-          items.push(...contentItems(e.value));
-        } else if (e.e === "tnode") {
+        if (e.e === "tnode") {
           items.push(this.tnodeRef(instance, e.index));
         } else {
-          items.push(...contentItems(resolved[e.index]));
+          for (const item of contentItems(e.e === "static" ? e.value : resolved[e.index])) {
+            items.push(item);
+          }
         }
       }
       fields.set(plan.field, listOf(items));
@@ -557,7 +611,7 @@ export class DomApplier {
     if (type.kind === TypeKind.element) {
       const setter = type.setters[field];
       if (setter === "content") {
-        (node.dom as Element).replaceChildren(...this.itemDoms(value));
+        this.replaceItems(node.dom as Element, value);
       } else if (setter !== null && setter !== undefined) {
         setter(node.dom as Element, value);
       }
@@ -595,7 +649,7 @@ export class DomApplier {
     switch (op.op) {
       case "root": {
         const value = this.resolve(op.value);
-        this.container.replaceChildren(...this.itemDoms(value));
+        this.replaceItems(this.container, value);
         return;
       }
       case "create": {
@@ -626,9 +680,13 @@ export class DomApplier {
       case "instance":
         this.instance(op.base, op.template, op.values);
         return;
-      case "set":
-        this.setField(this.liveNode(op.node), op.field, op.value.tag === "absent" ? null : this.resolve(op.value));
+      case "set": {
+        const node = this.liveNode(op.node);
+        const value = op.value.tag === "absent" ? null : this.resolve(op.value);
+        this.keepAnonymous(this.fields(node).get(op.field));
+        this.setField(node, op.field, value);
         return;
+      }
       case "setNamed": {
         const node = this.liveNode(op.node);
         const name = this.string(op.name);
@@ -642,7 +700,11 @@ export class DomApplier {
       case "listSplice": {
         const [node, items, content] = this.listField(op.node, op.field);
         const inserted = op.values.map((v) => this.resolve(v));
-        items.splice(op.position, op.remove, ...inserted);
+        for (let i = op.position; i < op.position + op.remove; i++) {
+          this.keepAnonymous(items[i]);
+        }
+        // Slices, not a spread into splice: an op can insert more items than a call takes arguments.
+        const next = items.slice(0, op.position).concat(inserted, items.slice(op.position + op.remove));
         if (content !== null) {
           if (op.position === 0 && op.remove === content.childNodes.length) {
             content.textContent = "";
@@ -654,19 +716,16 @@ export class DomApplier {
           if (inserted.length === 1) {
             content.insertBefore(this.itemDom(inserted[0]!), content.childNodes[op.position] ?? null);
           } else if (inserted.length > 1) {
-            const fragment = this.doc.createDocumentFragment();
-            for (const value of inserted) {
-              fragment.appendChild(this.itemDom(value));
-            }
-            content.insertBefore(fragment, content.childNodes[op.position] ?? null);
+            content.insertBefore(this.fragmentOf(inserted), content.childNodes[op.position] ?? null);
           }
         }
-        this.storeList(node, op.field, items);
+        this.storeList(node, op.field, next);
         return;
       }
       case "listSet": {
         const [node, items, content] = this.listField(op.node, op.field);
         const value = this.resolve(op.value);
+        this.keepAnonymous(items[op.position]);
         items[op.position] = value;
         if (content !== null) {
           content.replaceChild(this.itemDom(value), content.childNodes[op.position]!);
@@ -707,6 +766,7 @@ export class DomApplier {
     this.nodes.delete(key);
     node.freed = true;
     if (node.view !== undefined) {
+      this.views.delete(node);
       this.dirty.delete(node);
       node.view.dispose?.();
     }
@@ -791,7 +851,7 @@ export class DomApplier {
         if (setter === "content") {
           for (const e of plan.entries) {
             if (e.e === "static") {
-              el.append(...this.itemDoms(e.value));
+              el.appendChild(this.fragmentOf(contentItems(e.value)));
             } else if (e.e === "tnode") {
               el.append(doms[e.index]!);
             }
@@ -903,13 +963,13 @@ export class DomApplier {
     const out: Record<string, HostField> = {};
     if (node.type === null) {
       for (const [name, value] of this.namedOf(node)) {
-        out[name] = this.hostField(value);
+        setOwn(out, name, this.hostField(value));
       }
       return out;
     }
     const type = this.types[node.type]!;
     for (const [field, value] of this.fields(node)) {
-      out[type.fields[field]!.name] = this.hostField(value);
+      setOwn(out, type.fields[field]!.name, this.hostField(value));
     }
     return out;
   }
@@ -933,14 +993,14 @@ export class DomApplier {
         const type = this.types[value.type]!;
         const out: Record<string, HostField> = { $type: type.name };
         for (const [field, v] of value.fields) {
-          out[type.fields[field]!.name] = this.hostField(v);
+          setOwn(out, type.fields[field]!.name, this.hostField(v));
         }
         return out;
       }
       case "open": {
         const out: Record<string, HostField> = {};
         for (const [name, v] of value.entries) {
-          out[name] = this.hostField(v);
+          setOwn(out, name, this.hostField(v));
         }
         return out;
       }

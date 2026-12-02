@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use nx_change_stream::wire::{
     hole_kind, namespace, occurrence, type_kind, value_kind, Batch, Direction, FieldEntry, Header,
     Hole, Op, StaticEntry, StringSection, TemplateEntry, Tnode, TypeEntry, Value,
-    FIELD_FLAG_CONTENT, TYPE_FLAG_UPDATE,
+    FIELD_FLAG_CONTENT, NONE, TYPE_FLAG_UPDATE,
 };
 use nx_change_stream::{HostValue, Schema};
 use nx_value::NxValue;
@@ -1056,10 +1056,37 @@ fn namespaces() -> HandCase {
     }
 }
 
+fn open_record_proto_name() -> HandCase {
+    let mut s = Strings::default();
+    // `__proto__` is an ordinary name: a JavaScript host must not treat it as the prototype.
+    let inline = Value::Open(vec![(s.id("__proto__"), Value::Int(1))]);
+    let b0 = batch(
+        header(0, 0, false),
+        vec![],
+        vec![],
+        vec![
+            Op::Create {
+                node: 0,
+                ty: None,
+                fields: vec![(s.id("__proto__"), s.str("node")), (s.id("data"), inline)],
+            },
+            Op::Root(Value::Node(0)),
+        ],
+        vec![],
+        &mut s,
+    );
+    HandCase {
+        name: "open-record-proto-name",
+        description: "An open-record node and an inline open record with an entry named __proto__.",
+        batches: vec![b0],
+    }
+}
+
 pub fn hand_cases() -> Vec<HandCase> {
     vec![
         instance_rows(),
         open_records(),
+        open_record_proto_name(),
         string_frees(),
         type_extension(),
         reset(),
@@ -1135,4 +1162,772 @@ pub fn dispatch_cases() -> Vec<DispatchCase> {
             )],
         },
     ]
+}
+
+// ------------------------------------------------------------------------------- refused
+
+/// What kind of refusal a refused golden expects: `decode_batch` refuses a structural one, and
+/// the mirror refuses a semantic one that decodes.
+pub const STRUCTURAL: &str = "structural";
+pub const SEMANTIC: &str = "semantic";
+
+/// A batch both mirrors must refuse, after a prefix of batches they apply.
+pub struct RefusedCase {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub kind: &'static str,
+    pub prefix: Vec<Batch>,
+    pub refused: Vec<u8>,
+}
+
+fn set_cell(bytes: &mut [u8], cell: usize, value: u32) {
+    bytes[cell * 4..cell * 4 + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+/// A one-span page: type `0` span with `[class]`, node `0` as the root.
+fn span_page(s: &mut Strings) -> Batch {
+    let span = element(s, 0, namespace::HTML, "span", &["class"]);
+    let class = s.str("a");
+    batch(
+        header(0, 0, false),
+        vec![span],
+        vec![],
+        vec![
+            Op::Create {
+                node: 0,
+                ty: Some(0),
+                fields: vec![(0, class)],
+            },
+            Op::Root(Value::Node(0)),
+        ],
+        vec![],
+        s,
+    )
+}
+
+/// A div holding a span: types `0` span `[class]` and `1` div `[content]`, nodes `0` span and
+/// `1` div, the root.
+fn div_page(s: &mut Strings) -> Batch {
+    let span = element(s, 0, namespace::HTML, "span", &["class"]);
+    let div = element(s, 1, namespace::HTML, "div", &["content"]);
+    batch(
+        header(0, 0, false),
+        vec![span, div],
+        vec![],
+        vec![
+            Op::Create {
+                node: 0,
+                ty: Some(0),
+                fields: vec![],
+            },
+            Op::Create {
+                node: 1,
+                ty: Some(1),
+                fields: vec![(0, Value::List(vec![Value::Node(0)]))],
+            },
+            Op::Root(Value::Node(1)),
+        ],
+        vec![],
+        s,
+    )
+}
+
+fn ops_batch(s: &mut Strings, epoch: u32, sequence: u32, ops: Vec<Op>) -> Vec<u8> {
+    batch(
+        header(epoch, sequence, false),
+        vec![],
+        vec![],
+        ops,
+        vec![],
+        s,
+    )
+    .encode()
+}
+
+fn structural(name: &'static str, description: &'static str, refused: Vec<u8>) -> RefusedCase {
+    RefusedCase {
+        name,
+        description,
+        kind: STRUCTURAL,
+        prefix: vec![],
+        refused,
+    }
+}
+
+fn root_batch(value: Value, s: &mut Strings) -> Vec<u8> {
+    batch(
+        header(0, 0, false),
+        vec![],
+        vec![],
+        vec![Op::Root(value)],
+        vec![],
+        s,
+    )
+    .encode()
+}
+
+fn structural_cases() -> Vec<RefusedCase> {
+    let mut out = Vec::new();
+    let mut s = Strings::default();
+    let two = Value::List(vec![s.str("a"), s.str("b")]);
+    let good = root_batch(two, &mut s);
+    // Cells: the header (0-6), first id (7), count (8), blob length (9), end offsets (10, 11).
+    let mut bytes = good.clone();
+    set_cell(&mut bytes, 10, 100);
+    out.push(structural(
+        "string-end-past-blob",
+        "A string end offset past the blob's UTF-16 length, before a last offset that matches.",
+        bytes,
+    ));
+    let mut bytes = good.clone();
+    set_cell(&mut bytes, 7, NONE - 1);
+    out.push(structural(
+        "string-ids-past-id-space",
+        "Two new strings from first id 0xFFFFFFFE, which run past the id space.",
+        bytes,
+    ));
+    let mut bytes = good.clone();
+    set_cell(&mut bytes, 10, 2);
+    set_cell(&mut bytes, 11, 1);
+    out.push(structural(
+        "string-ends-decrease",
+        "String end offsets that decrease.",
+        bytes,
+    ));
+    let mut bytes = good.clone();
+    // The blob "ab" is the low two bytes of cell 12.
+    bytes[48] = 0xFF;
+    out.push(structural(
+        "string-blob-invalid-utf8",
+        "A string blob that is not valid UTF-8.",
+        bytes,
+    ));
+    let mut bytes = good.clone();
+    set_cell(&mut bytes, 0, 0);
+    out.push(structural(
+        "bad-magic",
+        "A header whose magic is not NXCS.",
+        bytes,
+    ));
+    let mut bytes = good.clone();
+    set_cell(&mut bytes, 1, 2);
+    out.push(structural("bad-version", "A header with version 2.", bytes));
+    let mut bytes = good.clone();
+    set_cell(&mut bytes, 2, 2);
+    out.push(structural(
+        "reserved-flag",
+        "A reserved flag bit set.",
+        bytes,
+    ));
+    let mut bytes = good.clone();
+    set_cell(&mut bytes, 3, 2);
+    out.push(structural(
+        "bad-direction",
+        "A direction that is neither 0 nor 1.",
+        bytes,
+    ));
+    let mut bytes = good.clone();
+    set_cell(&mut bytes, 6, (good.len() / 4) as u32 + 1);
+    out.push(structural(
+        "cell-count-mismatch",
+        "A header whose cell count is not the batch's.",
+        bytes,
+    ));
+    let mut bytes = good.clone();
+    bytes.truncate(bytes.len() - 4);
+    set_cell(&mut bytes, 6, (good.len() / 4) as u32 - 1);
+    out.push(structural(
+        "truncated",
+        "A batch cut short inside its free section, its header's cell count matching.",
+        bytes,
+    ));
+    let mut s = Strings::default();
+    let mut reset = batch(
+        header(0, 1, true),
+        vec![],
+        vec![],
+        vec![Op::Root(Value::Int(1))],
+        vec![],
+        &mut s,
+    )
+    .encode();
+    set_cell(&mut reset, 5, 1);
+    out.push(structural(
+        "reset-with-sequence",
+        "A reset batch whose sequence is not 0.",
+        reset,
+    ));
+    let mut s = Strings::default();
+    let mut bytes = root_batch(Value::Int(1), &mut s);
+    // The ops follow the header (7), the empty string section (2), types (1) and templates (1).
+    assert_eq!(u32::from_le_bytes(bytes[44..48].try_into().unwrap()), 1);
+    set_cell(&mut bytes, 12, 99);
+    out.push(structural(
+        "unknown-op-code",
+        "An op code that does not exist.",
+        bytes,
+    ));
+    let mut s = Strings::default();
+    let mut bytes = root_batch(Value::Int(1), &mut s);
+    set_cell(&mut bytes, 13, 99);
+    out.push(structural(
+        "unknown-value-tag",
+        "A value tag that does not exist.",
+        bytes,
+    ));
+    out.push(structural(
+        "absent-root",
+        "absent as the value of ROOT, where only a field's value may be absent.",
+        root_batch(Value::Absent, &mut Strings::default()),
+    ));
+    out.push(structural(
+        "empty-list",
+        "A list with no items, where the empty value is tag 1.",
+        root_batch(Value::List(vec![]), &mut Strings::default()),
+    ));
+    out.push(structural(
+        "list-item-empty",
+        "A list whose item is empty.",
+        root_batch(
+            Value::List(vec![Value::Int(1), Value::Empty]),
+            &mut Strings::default(),
+        ),
+    ));
+    out.push(structural(
+        "list-item-list",
+        "A list whose item is a list.",
+        root_batch(
+            Value::List(vec![Value::List(vec![Value::Int(1)])]),
+            &mut Strings::default(),
+        ),
+    ));
+    out.push(structural(
+        "nan-not-canonical",
+        "A NaN whose bits are not 0x7FF8000000000000.",
+        {
+            let mut bytes = root_batch(Value::Float(0), &mut Strings::default());
+            // ROOT (12), the float tag (13), the low word (14) and the high word (15).
+            set_cell(&mut bytes, 14, 1);
+            set_cell(&mut bytes, 15, 0x7FF0_0000);
+            bytes
+        },
+    ));
+    out.push(structural(
+        "handler-side",
+        "A handler whose side is neither 0 nor 1.",
+        {
+            let mut bytes = root_batch(
+                Value::Handler {
+                    token: 0,
+                    side: 1,
+                    action: 0,
+                },
+                &mut Strings::default(),
+            );
+            // ROOT (12), the handler tag (13), token (14), side (15).
+            set_cell(&mut bytes, 15, 2);
+            bytes
+        },
+    ));
+    out.push(structural(
+        "record-fields-not-ascending",
+        "A record value whose fields are not in ascending order.",
+        root_batch(
+            Value::Record {
+                ty: 0,
+                fields: vec![(1, Value::Int(1)), (0, Value::Int(2))],
+            },
+            &mut Strings::default(),
+        ),
+    ));
+    let mut s = Strings::default();
+    let span = element(&mut s, 0, namespace::HTML, "span", &["class"]);
+    let template = TemplateEntry {
+        id: 0,
+        tnodes: vec![tnode(
+            0,
+            true,
+            None,
+            None,
+            None,
+            vec![stat(
+                0,
+                None,
+                Value::List(vec![Value::List(vec![Value::Int(1)])]),
+            )],
+        )],
+        holes: vec![],
+    };
+    out.push(structural(
+        "static-list-item-list",
+        "A template static whose list holds a list: the list item rule holds in statics too.",
+        batch(
+            header(0, 0, false),
+            vec![span],
+            vec![template],
+            vec![],
+            vec![],
+            &mut s,
+        )
+        .encode(),
+    ));
+    let mut s = Strings::default();
+    let span = element(&mut s, 0, namespace::HTML, "span", &["class"]);
+    let template = TemplateEntry {
+        id: 0,
+        tnodes: vec![tnode(
+            0,
+            true,
+            None,
+            None,
+            None,
+            vec![stat(0, None, Value::Node(0))],
+        )],
+        holes: vec![],
+    };
+    out.push(structural(
+        "static-node",
+        "A template static that holds a node.",
+        batch(
+            header(0, 0, false),
+            vec![span],
+            vec![template],
+            vec![],
+            vec![],
+            &mut s,
+        )
+        .encode(),
+    ));
+    out
+}
+
+fn semantic(
+    name: &'static str,
+    description: &'static str,
+    prefix: Vec<Batch>,
+    refused: Vec<u8>,
+) -> RefusedCase {
+    RefusedCase {
+        name,
+        description,
+        kind: SEMANTIC,
+        prefix,
+        refused,
+    }
+}
+
+fn semantic_cases() -> Vec<RefusedCase> {
+    let mut out = Vec::new();
+
+    let mut s = Strings::default();
+    let b0 = span_page(&mut s);
+    let b1 = batch(header(0, 1, false), vec![], vec![], vec![], vec![], &mut s);
+    let b3 = ops_batch(&mut s, 0, 3, vec![]);
+    out.push(semantic(
+        "out-of-order",
+        "Batch 3 after batches 0 and 1.",
+        vec![b0, b1],
+        b3,
+    ));
+
+    let mut s = Strings::default();
+    out.push(semantic(
+        "first-batch-sequence",
+        "A fresh host's first batch with sequence 1.",
+        vec![],
+        root_batch_with(&mut s, header(0, 1, false)),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = span_page(&mut s);
+    out.push(semantic(
+        "wrong-epoch",
+        "A batch in epoch 1 that is not a reset, after epoch 0's batch 0.",
+        vec![b0],
+        ops_batch(&mut s, 1, 1, vec![]),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = span_page(&mut s);
+    out.push(semantic(
+        "reset-skips-epoch",
+        "A reset in epoch 2 after epoch 0: a later reset raises the epoch by one.",
+        vec![b0],
+        root_batch_with(&mut Strings::default(), header(2, 0, true)),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = span_page(&mut s);
+    let x = s.str("x");
+    let y = s.str("y");
+    out.push(semantic(
+        "atomic-refusal",
+        "A batch whose third op names a node that is not live: its first two ops are not applied.",
+        vec![b0],
+        batch(
+            header(0, 1, false),
+            vec![],
+            vec![],
+            vec![
+                Op::Set {
+                    node: 0,
+                    field: 0,
+                    value: x,
+                },
+                Op::Set {
+                    node: 0,
+                    field: 0,
+                    value: y,
+                },
+                Op::Set {
+                    node: 5,
+                    field: 0,
+                    value: Value::Int(1),
+                },
+            ],
+            vec![],
+            &mut s,
+        )
+        .encode(),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = div_page(&mut s);
+    out.push(semantic(
+        "leaked-node",
+        "A SET that replaces a node-valued field, with the old node neither freed nor placed.",
+        vec![b0],
+        ops_batch(
+            &mut s,
+            0,
+            1,
+            vec![Op::Set {
+                node: 1,
+                field: 0,
+                value: Value::Empty,
+            }],
+        ),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = div_page(&mut s);
+    out.push(semantic(
+        "placed-twice",
+        "A node placed in a second list position while it is still placed.",
+        vec![b0],
+        ops_batch(
+            &mut s,
+            0,
+            1,
+            vec![Op::ListSplice {
+                node: 1,
+                field: 0,
+                position: 1,
+                remove: 0,
+                values: vec![Value::Node(0)],
+            }],
+        ),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = div_page(&mut s);
+    out.push(semantic(
+        "free-placed",
+        "FREE of a node that is still placed.",
+        vec![b0],
+        ops_batch(&mut s, 0, 1, vec![Op::Free(0)]),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = div_page(&mut s);
+    out.push(semantic(
+        "id-freed-in-batch",
+        "A node id reused in the batch that frees it: freed ids are free from the next batch.",
+        vec![b0],
+        ops_batch(
+            &mut s,
+            0,
+            1,
+            vec![
+                Op::ListSplice {
+                    node: 1,
+                    field: 0,
+                    position: 0,
+                    remove: 1,
+                    values: vec![],
+                },
+                Op::Free(0),
+                Op::Create {
+                    node: 0,
+                    ty: Some(0),
+                    fields: vec![],
+                },
+                Op::ListSplice {
+                    node: 1,
+                    field: 0,
+                    position: 0,
+                    remove: 0,
+                    values: vec![Value::Node(0)],
+                },
+            ],
+        ),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = div_page(&mut s);
+    let child = field(&mut s, "child", value_kind::ANY, occurrence::ONE);
+    let record = declared(&mut s, 2, type_kind::RECORD, "Box", vec![child]);
+    out.push(semantic(
+        "node-in-inline-record",
+        "An inline record that holds a node.",
+        vec![b0],
+        batch(
+            header(0, 1, false),
+            vec![record],
+            vec![],
+            vec![
+                Op::Create {
+                    node: 2,
+                    ty: Some(0),
+                    fields: vec![],
+                },
+                Op::ListSet {
+                    node: 1,
+                    field: 0,
+                    position: 0,
+                    value: Value::Record {
+                        ty: 2,
+                        fields: vec![(0, Value::Node(2))],
+                    },
+                },
+                Op::Free(0),
+            ],
+            vec![],
+            &mut s,
+        )
+        .encode(),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = span_page(&mut s);
+    out.push(semantic(
+        "field-out-of-range",
+        "A SET of a field the node's type does not have.",
+        vec![b0],
+        ops_batch(
+            &mut s,
+            0,
+            1,
+            vec![Op::Set {
+                node: 0,
+                field: 1,
+                value: Value::Int(1),
+            }],
+        ),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = span_page(&mut s);
+    let changed = element(&mut s, 0, namespace::HTML, "span", &["title"]);
+    out.push(semantic(
+        "type-changed",
+        "A type sent again with a field renamed instead of fields appended.",
+        vec![b0],
+        batch(
+            header(0, 1, false),
+            vec![changed],
+            vec![],
+            vec![],
+            vec![],
+            &mut s,
+        )
+        .encode(),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = span_page(&mut s);
+    out.push(semantic(
+        "type-not-defined",
+        "A CREATE whose type was never sent.",
+        vec![b0],
+        ops_batch(
+            &mut s,
+            0,
+            1,
+            vec![
+                Op::Create {
+                    node: 1,
+                    ty: Some(7),
+                    fields: vec![],
+                },
+                Op::Free(1),
+            ],
+        ),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = span_page(&mut s);
+    out.push(semantic(
+        "string-not-defined",
+        "A SET to a string id the session never defined.",
+        vec![b0],
+        ops_batch(
+            &mut s,
+            0,
+            1,
+            vec![Op::Set {
+                node: 0,
+                field: 0,
+                value: Value::Str(40),
+            }],
+        ),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = span_page(&mut s);
+    let b1 = batch(
+        header(0, 1, false),
+        vec![],
+        vec![],
+        vec![],
+        vec![(2, 1)],
+        &mut s,
+    );
+    out.push(semantic(
+        "string-used-after-free",
+        "A string used in the batch after the batch that freed it.",
+        vec![b0, b1],
+        ops_batch(
+            &mut s,
+            0,
+            2,
+            vec![Op::Set {
+                node: 0,
+                field: 0,
+                value: Value::Str(2),
+            }],
+        ),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = span_page(&mut s);
+    let mut gap = Strings::default();
+    let late = gap.str("late");
+    let mut bytes = batch(
+        header(0, 1, false),
+        vec![],
+        vec![],
+        vec![Op::Set {
+            node: 0,
+            field: 0,
+            value: late,
+        }],
+        vec![],
+        &mut gap,
+    );
+    bytes.strings.first_id = 9;
+    out.push(semantic(
+        "strings-skip-ahead",
+        "New strings whose first id is not the next string id.",
+        vec![b0],
+        {
+            let mut b = bytes;
+            if let Op::Set { value, .. } = &mut b.ops[0] {
+                *value = Value::Str(9);
+            }
+            b.encode()
+        },
+    ));
+
+    // A RowView row at ids 0-2, then a splice that removes the second td, which has no id.
+    let mut s = Strings::default();
+    let types = vec![
+        element(&mut s, 0, namespace::HTML, "tr", &["class", "content"]),
+        element(&mut s, 1, namespace::HTML, "td", &["class", "content"]),
+        element(&mut s, 2, namespace::HTML, "a", &["class", "content"]),
+        element(&mut s, 3, namespace::HTML, "span", &["class"]),
+    ];
+    let template = row_view_template(&mut s);
+    let label = s.str("label");
+    let b0 = batch(
+        header(0, 0, false),
+        types,
+        vec![template],
+        vec![
+            Op::Instance {
+                base: 0,
+                template: 0,
+                values: vec![Value::Absent, Value::Int(1), label],
+            },
+            Op::Root(Value::Node(0)),
+        ],
+        vec![],
+        &mut s,
+    );
+    out.push(semantic(
+        "detach-template-node",
+        "A LIST_SPLICE that removes a template node without an id, which nothing could free or place again.",
+        vec![b0],
+        ops_batch(
+            &mut s,
+            0,
+            1,
+            vec![Op::ListSplice {
+                node: 0,
+                field: 1,
+                position: 1,
+                remove: 1,
+                values: vec![],
+            }],
+        ),
+    ));
+
+    let mut s = Strings::default();
+    let types = vec![
+        element(&mut s, 0, namespace::HTML, "tr", &["class", "content"]),
+        element(&mut s, 1, namespace::HTML, "td", &["class", "content"]),
+        element(&mut s, 2, namespace::HTML, "a", &["class", "content"]),
+        element(&mut s, 3, namespace::HTML, "span", &["class"]),
+    ];
+    let template = row_view_template(&mut s);
+    out.push(semantic(
+        "instance-hole-count",
+        "An INSTANCE with two values for a template of three holes.",
+        vec![],
+        batch(
+            header(0, 0, false),
+            types,
+            vec![template],
+            vec![
+                Op::Instance {
+                    base: 0,
+                    template: 0,
+                    values: vec![Value::Absent, Value::Int(1)],
+                },
+                Op::Root(Value::Node(0)),
+            ],
+            vec![],
+            &mut s,
+        )
+        .encode(),
+    ));
+    out
+}
+
+fn root_batch_with(s: &mut Strings, header: Header) -> Vec<u8> {
+    batch(
+        header,
+        vec![],
+        vec![],
+        vec![Op::Root(Value::Int(1))],
+        vec![],
+        s,
+    )
+    .encode()
+}
+
+pub fn refused_cases() -> Vec<RefusedCase> {
+    let mut cases = structural_cases();
+    cases.extend(semantic_cases());
+    cases
 }

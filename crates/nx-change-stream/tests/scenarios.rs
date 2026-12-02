@@ -318,6 +318,29 @@ fn a_property_set_only_through_a_bag_is_in_the_shape() {
     );
 }
 
+#[test]
+fn a_bags_own_names_come_before_its_nested_spreads() {
+    // <td if c { if c { b="x" } a="x" } />: the outer bag's `a` comes before the inner bag's `b`,
+    // as in the `add-template-ir` shape builder, although the nested spread is written first.
+    let module = artifact(
+        "m.nx",
+        &["x", "$bindings", "a", "b", "td", "$spread"],
+        vec![
+            l(vec![i(2), i(0)]),
+            element_node(0, 1, &[(3, 0)]),
+            l(vec![i(1), i(1)]),
+            l(vec![i(10), i(2), i(1), i(-1)]),
+            element_node(0, 1, &[(5, 3), (2, 0)]),
+            l(vec![i(10), i(2), i(4), i(-1)]),
+            element_node(1, 4, &[(5, 5)]),
+        ],
+    );
+    assert_eq!(
+        element_shapes(&module).unwrap(),
+        vec![("td".to_string(), vec!["a".to_string(), "b".to_string()])]
+    );
+}
+
 fn theme_schema() -> (Schema, usize) {
     let mut schema = Schema::new();
     let mut theme = SchemaType::record("app.nx", "ThemeMode", vec![]);
@@ -748,7 +771,7 @@ fn a_stale_token_does_nothing() {
         fields: vec![],
     };
     let outcome = producer
-        .receive_dispatch(&encode_dispatch(0, 0, &[(0, action.clone()), (1, action)]))
+        .receive_dispatch(&encode_dispatch(0, 0, &[(0, action.clone()), (1, action)]).unwrap())
         .unwrap();
     assert_eq!(outcome.stale.len(), 1);
     assert_eq!(outcome.stale[0].token, 0);
@@ -758,6 +781,77 @@ fn a_stale_token_does_nothing() {
         outcome.events[0].value,
         value(json!({ "$type": "Button.Tapped" }))
     );
+}
+
+#[test]
+fn a_handler_that_returns_gets_a_new_token() {
+    let (schema, tapped) = button_schema();
+    let mut producer = ReferenceProducer::new(schema);
+    producer.update(&button("h1-1")).unwrap();
+    producer.update(&button("h2-1")).unwrap();
+    let bytes = producer.update(&button("h1-1")).unwrap();
+    // h1 left the value and came back: it gets token 2, never its old token 0.
+    let Op::Set {
+        value: Value::Handler { token, .. },
+        ..
+    } = &ops(&bytes)[0]
+    else {
+        panic!("{:?}", ops(&bytes))
+    };
+    assert_eq!(*token, 2);
+    let action = HostValue::Record {
+        ty: producer.type_id(tapped).unwrap(),
+        fields: vec![],
+    };
+    // A late dispatch for the dropped token 0 stays stale.
+    let outcome = producer
+        .receive_dispatch(&encode_dispatch(0, 0, &[(0, action.clone()), (2, action)]).unwrap())
+        .unwrap();
+    assert_eq!(outcome.stale.len(), 1);
+    assert_eq!(outcome.stale[0].token, 0);
+    assert_eq!(outcome.events[0].token, 2);
+}
+
+#[test]
+fn a_dispatch_batch_is_taken_whole_or_not_at_all() {
+    let (schema, tapped) = button_schema();
+    let mut producer = ReferenceProducer::new(schema);
+    producer.update(&button("h1-1")).unwrap();
+    let button_type = producer.type_id(tapped).unwrap() + 1;
+    let action = HostValue::Record {
+        ty: producer.type_id(tapped).unwrap(),
+        fields: vec![],
+    };
+    // The second dispatch's value is a Button record, not the handler's Button.Tapped action.
+    let wrong = HostValue::Record {
+        ty: button_type,
+        fields: vec![],
+    };
+    let error = producer
+        .receive_dispatch(&encode_dispatch(0, 0, &[(0, action.clone()), (0, wrong)]).unwrap())
+        .unwrap_err();
+    assert!(error.0.contains("dispatch 1"), "{error}");
+    // The failed batch consumed no sequence number, so batch 0 is still the next one.
+    let outcome = producer
+        .receive_dispatch(&encode_dispatch(0, 0, &[(0, action)]).unwrap())
+        .unwrap();
+    assert_eq!(outcome.events.len(), 1);
+    // A scalar is not an action value either.
+    assert!(producer
+        .receive_dispatch(&encode_dispatch(0, 1, &[(0, HostValue::Int(1))]).unwrap())
+        .is_err());
+}
+
+#[test]
+fn a_list_item_is_never_empty_or_a_list() {
+    let mut producer = ReferenceProducer::new(Schema::new());
+    for bad in [json!([[1], 2]), json!([null, 2])] {
+        assert!(producer.update(&value(bad)).is_err());
+    }
+    let nested = HostValue::List(vec![HostValue::List(vec![HostValue::Int(1)])]);
+    assert!(encode_dispatch(0, 0, &[(0, nested)]).is_err());
+    let empty_item = HostValue::List(vec![HostValue::Empty]);
+    assert!(encode_dispatch(0, 0, &[(0, empty_item)]).is_err());
 }
 
 #[test]
@@ -771,13 +865,13 @@ fn a_dispatch_from_before_a_reset_is_stale() {
         fields: vec![],
     };
     let outcome = producer
-        .receive_dispatch(&encode_dispatch(0, 0, &[(0, action.clone())]))
+        .receive_dispatch(&encode_dispatch(0, 0, &[(0, action.clone())]).unwrap())
         .unwrap();
     assert!(outcome.events.is_empty());
     assert!(outcome.stale[0].reason.contains("epoch 0"));
     // In the new epoch, dispatch sequences start at 0 again.
     let outcome = producer
-        .receive_dispatch(&encode_dispatch(1, 0, &[(0, action)]))
+        .receive_dispatch(&encode_dispatch(1, 0, &[(0, action)]).unwrap())
         .unwrap();
     assert_eq!(outcome.events.len(), 1);
 }
@@ -869,6 +963,25 @@ fn structural_errors_are_refused() {
     let mut bad = good.clone();
     bad[8] = 2; // a reserved flag bit
     assert!(decode_batch(&bad).is_err());
+    // A string end offset past the blob, before a last offset that matches, is refused, not a
+    // panic.
+    let mut s = Strings::default();
+    let two = Value::List(vec![s.str("a"), s.str("b")]);
+    let mut strings = batch(
+        header(0, 0, false),
+        vec![],
+        vec![],
+        vec![Op::Root(two)],
+        vec![],
+        &mut s,
+    )
+    .encode();
+    strings[40..44].copy_from_slice(&100u32.to_le_bytes());
+    assert!(decode_batch(&strings)
+        .unwrap_err()
+        .0
+        .contains("past the blob"));
+    assert!(HostMirror::new().apply(&strings).is_err());
     let mut bad = good.clone();
     bad[4 * 12] = 99; // an unknown op code
     assert!(

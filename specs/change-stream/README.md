@@ -10,8 +10,9 @@ golden's batches end to end, each a header whose cell count says where it ends. 
 | --- | --- |
 | `producer/<program>/` | A build stream for every function entrypoint result of the conformance corpus program (`specs/ir-conformance/<program>`), written by the reference producer from the program's schema. |
 | `diffs/` | Positional diffs of value sequences: the rows page from the binary-runtime spike (create, select, update, swap, append, clear, id reuse), root kinds, an open-record node, SVG namespaces, type extension and a corpus program's component tree. Each entry records its `inputs`. |
-| `hand/` | Hand-built streams for what a positional diff never writes: `INSTANCE` with the `RowView` template, `LIST_MOVE`, open records, string frees, type extension, reset, U+FEFF and astral strings, i64 edges, NaN, `-0.0`, a widened `float32`, every schema kind and namespaces. |
+| `hand/` | Hand-built streams for what a positional diff never writes: `INSTANCE` with the `RowView` template, `LIST_MOVE`, open records (one with an entry named `__proto__`), string frees, type extension, reset, U+FEFF and astral strings, i64 edges, NaN, `-0.0`, a widened `float32`, every schema kind and namespaces. |
 | `dispatch/` | Dispatch batches, with the epoch, sequence and dispatches each encodes. |
+| `refused/` | Batches every host must refuse, one per refusal the mirrors implement: string section, header, op, value and static errors, and sequence, epoch, liveness, ownership, schema and template errors. |
 
 In `producer/`, `diffs/` and `hand/`, an entry's `values` is the tagged value the mirror reads back
 after each batch. In the tagged form, ints are decimal strings and floats the 16 hex digits of
@@ -32,6 +33,11 @@ of first appearance:
 | function | `{"function": {"module": "main.nx", "name": "f"}}` |
 
 Fields read back by their occurrence and the element content rule, so an absent field is left out.
+A refused entry's `kind` is `structural` (the decoder refuses the batch) or `semantic` (the batch
+decodes and the mirror refuses it). Its file holds a prefix of batches that apply, whose read-backs
+are its `values`, then the refused batch from byte `refusedAt`. Both mirrors must refuse that batch
+and stay unchanged.
+
 A dispatch entry's `dispatches` hold each token and action value in the host-value form:
 `{"record": 3, "fields": [[0, {"string": "a"}]]}`, `{"open": [["key", {...}]]}`,
 `{"case": [type, index]}`, and the scalar, list and empty forms above.

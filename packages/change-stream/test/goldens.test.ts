@@ -6,7 +6,7 @@ import { encodeDispatch, type DispatchValue } from "../src/dispatch.js";
 import { DomApplier } from "../src/dom.js";
 import { encodeBatch } from "../src/encode.js";
 import { HostMirror } from "../src/mirror.js";
-import { decodeBatch, decodeDispatch, floatFromHex, splitBatches } from "../src/wire.js";
+import { StreamError, decodeBatch, decodeDispatch, floatFromHex, splitBatches } from "../src/wire.js";
 import { goldenFile, goldensDir, readJson } from "./support.js";
 
 interface Golden {
@@ -123,4 +123,43 @@ test("dispatch batches match the goldens byte for byte", () => {
     assert.equal(decoded.header.direction, 1);
     assert.equal(decoded.dispatches.length, golden.dispatches.length);
   }
+});
+
+test("both mirrors refuse every refused golden and stay unchanged", () => {
+  const dir = new URL("refused/", goldensDir);
+  const expected = readJson(new URL("expected.json", dir));
+  const entries = Object.entries(expected) as [string, { kind: string; refusedAt: number; values: unknown[] }][];
+  assert.ok(entries.length >= 30, `only ${entries.length} refused goldens`);
+  for (const [name, entry] of entries) {
+    const bytes = read({ dir, name });
+    const refused = bytes.slice(entry.refusedAt);
+    const mirror = new HostMirror();
+    const values = splitBatches(bytes.subarray(0, entry.refusedAt)).map((batch) => {
+      mirror.apply(batch);
+      return mirror.readTagged();
+    });
+    assert.deepStrictEqual(values, entry.values, name);
+    const before = [mirror.readTagged(), mirror.epoch, mirror.nextSequence];
+    if (entry.kind === "structural") {
+      assert.throws(() => decodeBatch(refused), StreamError, `${name}: decodeBatch accepts it`);
+    } else {
+      assert.equal(entry.kind, "semantic", name);
+      decodeBatch(refused);
+    }
+    assert.throws(() => mirror.apply(refused), StreamError, `${name}: the mirror accepts it`);
+    assert.deepStrictEqual([mirror.readTagged(), mirror.epoch, mirror.nextSequence], before, name);
+  }
+});
+
+test("the DOM applier refuses detaching a template node without an id", () => {
+  const { document } = new JSDOM("<!doctype html><body></body>").window;
+  const dir = new URL("refused/", goldensDir);
+  const entry = readJson(new URL("expected.json", dir))["detach-template-node"] as { refusedAt: number };
+  const bytes = read({ dir, name: "detach-template-node" });
+  const applier = new DomApplier(document.createElement("div"));
+  for (const batch of splitBatches(bytes.subarray(0, entry.refusedAt))) {
+    applier.apply(batch);
+  }
+  assert.throws(() => applier.apply(bytes.slice(entry.refusedAt)), /template node without an id/);
+  assert.match(applier.brokenReason!, /template node without an id/);
 });

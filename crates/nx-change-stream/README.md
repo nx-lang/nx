@@ -8,11 +8,14 @@ value by node and field; the host answers with dispatch batches.
 The crate holds:
 
 - `wire`: the batch model, its encoder and its structural decoder;
-- `schema`: types and element shapes built from linked IR modules;
+- `schema`: types and element shapes built from linked IR modules, and `link_order`, the order
+  they link in (unreached modules last);
 - `mirror`: `HostMirror`, a host that validates every batch semantically, refuses a bad batch
   without changing, and reads its value back as an `NxValue` or in the goldens' tagged JSON;
 - `producer`: `ReferenceProducer` and `diff_values`, a positional diff of two values;
-- `dispatch`: `encode_dispatch`, the host side of dispatch batches;
+  `receive_dispatch` takes a dispatch batch whole or refuses it;
+- `dispatch`: `encode_dispatch`, the host side of dispatch batches, which refuses a value with a
+  list item that is `empty` or a list;
 - `templates`: the derivation of stream templates from IR templates, for phase 3.
 
 ```rust,no_run

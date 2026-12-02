@@ -132,7 +132,10 @@ class State {
       if (batch.strings.firstId !== this.strings.length) {
         throw new StreamError(`new strings start at id ${batch.strings.firstId}, expected ${this.strings.length}`);
       }
-      this.strings.push(...batch.strings.strings);
+      // A loop, not a spread: a batch can hold more strings than a call takes arguments.
+      for (const string of batch.strings.strings) {
+        this.strings.push(string);
+      }
     }
     for (const entry of batch.types) {
       this.defineType(entry);
@@ -361,8 +364,15 @@ class State {
     }
   }
 
+  /**
+   * Detaches the nodes a value places. A template node without an id can never be detached:
+   * nothing could free it or place it again.
+   */
   detach(value: MValue): void {
     if (value.k === "node") {
+      if (value.key >= ANONYMOUS_BASE) {
+        throw new StreamError(`the op detaches node ${value.key}, a template node without an id`);
+      }
       const node = this.nodes.get(value.key);
       if (node !== undefined) {
         node.placed = false;
@@ -514,14 +524,16 @@ class State {
           throw new StreamError(`LIST_SPLICE at ${op.position} removing ${op.remove} of ${items.length} items`);
         }
         const inserted = op.values.map((v) => this.resolve(v, true));
-        const removed = items.splice(op.position, op.remove, ...inserted);
+        // Slices, not a spread into splice: an op can insert more items than a call takes arguments.
+        const removed = items.slice(op.position, op.position + op.remove);
+        const result = items.slice(0, op.position).concat(inserted, items.slice(op.position + op.remove));
         for (const value of removed) {
           this.detach(value);
         }
         for (const value of inserted) {
           this.place(value);
         }
-        this.storeList(node, op.field, items, existing !== null);
+        this.storeList(node, op.field, result, existing !== null);
         return;
       }
       case "listSet": {
@@ -700,6 +712,14 @@ class State {
   }
 }
 
+/**
+ * Sets an own enumerable property, as `JSON.parse` does. A plain assignment to `__proto__` would
+ * set the prototype and drop the field.
+ */
+export function setOwn(target: Record<string, unknown>, name: string, value: unknown): void {
+  Object.defineProperty(target, name, { value, enumerable: true, writable: true, configurable: true });
+}
+
 function collectNodes(value: MValue, out: number[]): void {
   if (value.k === "node") {
     out.push(value.key);
@@ -864,13 +884,13 @@ export class HostMirror {
         case "omit":
           continue;
         case "null":
-          out[def.name] = { null: true };
+          setOwn(out, def.name, { null: true });
           break;
         case "list":
-          out[def.name] = { list: shape.items.map((v) => this.tagged(v, tokens)) };
+          setOwn(out, def.name, { list: shape.items.map((v) => this.tagged(v, tokens)) });
           break;
         case "value":
-          out[def.name] = this.tagged(shape.value, tokens);
+          setOwn(out, def.name, this.tagged(shape.value, tokens));
           break;
       }
     }
@@ -883,7 +903,7 @@ export class HostMirror {
     const sorted = [...entries].sort((a, b) => compareCodePoints(a[0], b[0]));
     const out: Record<string, unknown> = {};
     for (const [name, value] of sorted) {
-      out[name] = this.tagged(value, tokens);
+      setOwn(out, name, this.tagged(value, tokens));
     }
     return { open: out };
   }
