@@ -497,7 +497,7 @@ are quoted in the findings.
 Each finding has a **Confidence** line as in the spec review: High means reproduced by running the
 code, Medium means read from the code, Low means a judgment call.
 
-### 🟡 Fixed - RF20 A `{}` content item is a static entry, but it contributes no item
+### ✅ Verified - RF20 A `{}` content item is a static entry, but it contributes no item
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `ir_templates.rs:892-900` makes every literal in a positioned content list a static
@@ -533,8 +533,15 @@ code, Medium means read from the code, Low means a judgment call.
   classification forced back on and the reader rule off, the expander reported all four (RF21).
   Its element entrypoints are cases, since generated JavaScript keeps `{}` as an element item
   (`[true,[],3]`), a codegen difference outside this change, noted in the corpus README.
+- **Verification:** Re-ran the probe on `fe3d7cce`. `<i>{true}{}{3}</i>` now explains as
+  `content[0]=true`, `content[1]={hole: items}`, `content[2]=3` and evaluates to `[true, 3]`;
+  `<div>{"x"}{}</div>`, `<div>{}</div>`, `<Panel>{}{1}</Panel>` and `<Panel>{}</Panel>` likewise
+  hold an items hole for `{}`. The reader refuses a positioned empty-array static
+  (`validate_static_node`, and `a_positioned_empty_static_is_refused_by_the_reader`). Spec,
+  Decisions 5 and 7 and the document agree. The JavaScript codegen difference the fix note mentions
+  predates this change and is outside it.
 
-### 🟡 Fixed - RF21 The expander cannot detect a static entry that is not the field's value
+### ✅ Verified - RF21 The expander cannot detect a static entry that is not the field's value
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** The requirement the phase rests on is "a static entry is the field's value, so a
@@ -570,8 +577,14 @@ code, Medium means read from the code, Low means a judgment call.
   normalization would wrap, omit or patch shows as a disagreement. `content` places only items-hole
   values; statics and children are pushed as exactly one item. Seeded faults in RF25 show both.
   Module comment, spec requirement, design §12 and Note 6, and the document's *Validation* updated.
+- **Verification:** `finalize` (`expander.rs:361-413`) writes each static's raw value over the
+  normalized field, puts back a field normalization dropped, and replaces a positioned static's
+  item; `content` (`:506-536`) places only hole values.
+  `a_static_that_normalization_would_wrap_is_found` and
+  `an_empty_static_at_an_optional_field_is_found` seed exactly the two faults named here and both
+  report a disagreement. The corpus run still passes (412 runs, 687 roots).
 
-### 🟡 Fixed - RF22 Opening an image is 7 to 22 times slower, including an image with no templates
+### ✅ Verified - RF22 Opening an image is 7 to 22 times slower, including an image with no templates
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `NxIrImage::open` now calls `templates::validate` (`image.rs:855`), and
@@ -607,8 +620,15 @@ code, Medium means read from the code, Low means a judgment call.
   color-library `color.nx` 19.3 / 238.3 / 78.5 µs (4.0x), large-catalog `catalog.nx` (no
   templates) 43.1 / 320.8 / 46.5 µs (1.1x). What remains is proportional to the section. Recorded
   as Implementation Note 9 and in the spec (linear, no string decoded).
+- **Verification:** Re-timed from the scratch crate, release, 2,000 opens, without / with the
+  section: question-flow `main.nx` 35.1 / 91.0 µs (2.6x), large-catalog `input.nx` 14.0 / 31.5 µs
+  (2.3x), color-library `color.nx` 19.3 / 76.3 µs (4.0x), large-catalog `catalog.nx` 45.7 / 48.8 µs
+  (1.1x). The image with no templates no longer pays, and what remains scales with the section
+  (about 0.4 µs per template in `color.nx`). The reader reads cells in place, compares names as
+  bytes, and matches entries through one sorted vector per tnode and a counting sort for children,
+  so the quadratic scans are gone. I read the new `validate_tnode` for index panics and found none.
 
-### 🟡 Fixed - RF23 The format document's worked example and the corpus README describe images that no longer exist
+### ✅ Verified - RF23 The format document's worked example and the corpus README describe images that no longer exist
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:**
@@ -643,8 +663,13 @@ code, Medium means read from the code, Low means a judgment call.
   cells. The `image.rs` comment says bytes, not offsets; the README gives 20,480 and the new
   budget; the shape sentence now says names are in first-use order, "in this module `class` is
   used before any content". PR text corrected.
+- **Verification:** The worked example now gives 1,248 bytes, `4e0 7`, strings at `0x64` and the
+  templates entry `7, 35c, 184`, which are the committed image's cells (`od` on the file), and its
+  explained text ends with the templates block of `input.nx.stripped.nxir.txt`. `image.rs:341` says
+  bytes. The README gives 20,480 and the budget without debug and templates sections. The shape
+  sentence (`docs/nx-ir-format.md:719`) is scoped to the module.
 
-### 🟡 Fixed - RF24 The size budget requirement is unchanged in the spec while the test and the images no longer meet it
+### ✅ Verified - RF24 The size budget requirement is unchanged in the spec while the test and the images no longer meet it
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `openspec/specs/nx-ir-format/spec.md:664-665` requires "the artifact emitted without
@@ -672,8 +697,13 @@ code, Medium means read from the code, Low means a judgment call.
   construction in one template; phase 6 removes the duplication): 671 of the corpus's 860. Stripped
   corpus 446,908 to 599,548 bytes (+34.2%); large-catalog `input.nx` +64.7%, question-flow
   `main.nx` +62.0%. Note 4 and the README updated.
+- **Verification:** The `nx-ir-format` delta MODIFIES *A conformance corpus defines NX IR behavior*:
+  the budget is measured without the templates section, with the scenario "The templates section is
+  outside the budget" citing `color.nx`. Test, document, README and Note 4 agree. One-node templates
+  are still written, by the coordinator's decision (every construction belongs to a template; phase
+  6 removes the duplication); accepted.
 
-### 🟡 Fixed - RF25 The expander has no test that it fails, no coverage figure, and no test of its linked-module checks
+### ✅ Verified - RF25 The expander has no test that it fails, no coverage figure, and no test of its linked-module checks
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `expander.rs` has one test, the corpus run, which asserts `runs > 0 && roots > 0`
@@ -705,8 +735,15 @@ code, Medium means read from the code, Low means a judgment call.
   roots, most unreached ones in `color.nx`). The three scenarios have direct tests (one element
   item bound as itself, one item on a `+` content field as a list, a two-module default from the
   declaring module) plus `{}` items yielding nothing.
+- **Verification:** Seeded-fault tests exist and pass for a wrapped static, an empty static at an
+  optional field, a swapped linked field reference, a hole on the wrong linked field, a missing
+  linked default hole and a wrong handler; the three scenarios and `{}` items have direct tests. The
+  corpus test now prints coverage: 319 of 860 templates reached, with the unreached ones listed by
+  module (447 of the 541 are the three copies of `color.nx`). That figure is modest, but it is now
+  visible, which is what was asked. Constness of a linked case has no seeded fault of its own; the
+  reader test `a_linked_union_case_is_accepted_...` and the expander's check cover the two halves.
 
-### 🟡 Fixed - RF26 The reader accepts sections that break the layout rules a consumer will index by
+### ✅ Verified - RF26 The reader accepts sections that break the layout rules a consumer will index by
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** Opened corpus images with one change to the decoded section (conditional-properties
@@ -739,8 +776,15 @@ code, Medium means read from the code, Low means a judgment call.
   and the document. Tests: `the_reader_refuses_entries_out_of_order`,
   `..._a_spread_list_its_bags_do_not_set`, `..._a_child_cut_out_into_a_template_of_its_own`,
   `..._template_nodes_out_of_pre_order`.
+- **Verification:** Re-ran the mutated-image probe on both images. Swapped statics: refused ("static
+  entry 1 is not after the one before it by field and position"). Swapped holes and a default hole
+  before a value hole: refused ("out of the order of the entries the holes hold"). Repeated spread
+  field: refused ("field list is not the fields its bags set"). Child cut out under a hole: refused
+  ("the root … is a property value or content item of another construction"). Pre-order is checked
+  with a stack. A program with nested spreads and two spreads on one element still opens, and all
+  150 compilable `.nx` files in the repo still compile and explain.
 
-### 🟡 Fixed - RF27 Reader and scenario tests are missing for rules the tasks say are covered
+### ✅ Verified - RF27 Reader and scenario tests are missing for rules the tasks say are covered
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** Task 1.4 says "each validation failure with its diagnostic". `ir_templates_tests.rs`
@@ -775,8 +819,12 @@ code, Medium means read from the code, Low means a judgment call.
   built with extraction skipped. The stats tests assert the exact text for `RowView` and
   large-catalog. `corpus.test.mjs` adds a damaged-templates variant that must evaluate as the
   intact image.
+- **Verification:** The named tests exist and pass (`cargo test -p nx-codegen ir_templates`: 34;
+  `cargo test -p nx-ir`: the layout unit tests). `other_sections_keep_their_indices` compares
+  against an artifact built with extraction skipped. `corpus.test.mjs` now compares three variants,
+  with the section, without it and with it damaged, over 412 runs, and passes.
 
-### 🟡 Fixed - RF28 The multi-item branch for a single-valued content field is unreachable from the compiler and untested
+### ✅ Verified - RF28 The multi-item branch for a single-valued content field is unreachable from the compiler and untested
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** Implementation Note 2 changed the spec, the extractor (`ir_templates.rs:886`), the
@@ -794,8 +842,10 @@ code, Medium means read from the code, Low means a judgment call.
   hand-built images; Note 2 says so, and
   `several_items_on_a_single_valued_content_field_are_positioned` exercises it on a hand-built
   node.
+- **Verification:** Note 2 now says the branch is a defence for hand-built images, and
+  `several_items_on_a_single_valued_content_field_are_positioned` exercises it.
 
-### 🟡 Fixed - RF29 What a template assumes about a linked declaration is wider than the link check planned for it
+### ✅ Verified - RF29 What a template assumes about a linked declaration is wider than the link check planned for it
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** For a construction of a linked declaration the extractor reads the declaration it
@@ -816,8 +866,12 @@ code, Medium means read from the code, Low means a judgment call.
   static eligibility at the field's type, content field and occurrence, default presence, emits)
   and says phase 3 must check them all or trust a linked declaration's template only at the
   recorded fingerprint, since `allow_version_mismatch` exists. §11 and the spec point to it.
+- **Verification:** Decision 2 lists the assumptions (field references, constness, static
+  eligibility at the field's type, content field and occurrence, default presence, emits), names
+  `allow_version_mismatch`, and requires phase 3 to check them all or trust a linked template only
+  at the recorded fingerprint.
 
-### 🔴 Open - RF30 Node walking and target resolution are written four times, and the extractor looks names up linearly
+### ✅ Resolved - RF30 Node walking and target resolution are written four times, and the extractor looks names up linearly
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** The children of each node kind are listed by operand position in
@@ -842,8 +896,16 @@ code, Medium means read from the code, Low means a judgment call.
   explainer, expander) and the runtime's `Node::children` remain: they work over different
   representations (codegen model, image cells, decoded items, the runtime's prepared module), and
   sharing them is a refactor of its own, best done in phase 3 when the runtime reads templates.
+- **Verification:** The part that could break a user's build is fixed: the extractor's child walk is
+  `nx_ir::node_operands`, driven by the format's layouts, with
+  `every_node_operand_of_every_node_kind_is_walked`; bag walking is shared; the extractor's lookups
+  are maps. Deferring the remaining "what a node constructs" copies to phase 3 is acceptable. They
+  sit over four different representations, and they check one another: a disagreement between the
+  extractor and the reader is a refusal, and between either and the runtime an expander
+  disagreement. Phase 3 rewrites the runtime's side anyway. Carry it as a phase 3 task so it is not
+  lost.
 
-### 🟡 Fixed - RF31 Explain prints a template node's entries out of source order
+### ✅ Verified - RF31 Explain prints a template node's entries out of source order
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `explain.rs:267-325` prints a tnode's statics, then its holes, then its children.
@@ -856,6 +918,9 @@ code, Medium means read from the code, Low means a judgment call.
 - **Fix:** `explain.rs` merges a tnode's statics, holes and children and prints properties in
   property-list order (spreads at their index), then content by position, then defaults by field.
   The corpus texts are regenerated.
+- **Verification:** The probe now prints `content[0]=<td>`, `content[1]=<td>`, `content[2]="text "`,
+  `content[3]={hole}`, `content[4]="more\n"`, and spreads print at their property index between
+  plain properties.
 
 **Departures (design *Implementation Notes*):**
 
@@ -890,3 +955,13 @@ code, Medium means read from the code, Low means a judgment call.
 - The worked example in the format document is stale (RF23) and the size budget change is not in
   the spec (RF24).
 - Recommended before merge: RF20, RF21, RF22, RF23, RF24, RF25. RF26–RF31 can follow.
+- **Verification pass (2026-12-02, on `fe3d7cce`):** RF20–RF29 and RF31 verified, RF30 resolved by
+  deferral of its remaining part to phase 3. None reopened and no new finding. Re-ran: the RF20
+  `{}` probe, the RF22 open timings (now 1.1x to 4.0x, from 7x to 22x), the RF26 mutated images
+  (all refused), the edge-case programs, the whole-repo compile-and-explain sweep (150 files),
+  `cargo test -p nx-codegen ir_templates` (34 pass), `cargo test -p nx-ir`, the expander tests
+  (corpus run plus seeded faults), `cargo test -p nx-api ir_` (259 pass), and
+  `node test/corpus.test.mjs`. The Rust damage sweep in release
+  passes over 36 programs with no panic (48,292 damaged templates cells refused,
+  12,180 read as valid). All 31 findings of this report are now verified or
+  resolved.

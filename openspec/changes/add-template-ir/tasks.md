@@ -62,6 +62,6 @@
 
 ## 6. Review
 
-- [ ] 6.1 Run the independent review loop (`/openspecex-review` in a subagent, then
+- [x] 6.1 Run the independent review loop (`/openspecex-review` in a subagent, then
   `/openspecex-review-fix` and `/openspecex-review-verify`) until the high-confidence findings are
   fixed and verified.
