@@ -983,7 +983,7 @@ no disagreement, 470 of 862 templates reached; 14 pass), `cargo test -p nx-api i
 (862 templates, 2,718 statics, 917 holes, matching the documented counts); ran `toHsl` and
 `toOklch` over the 14 colors of `named()` on both runtimes.
 
-### 🟡 Fixed - RF32 A literal in a content list with a constrained item type is static without a compile-time check
+### ✅ Verified - RF32 A literal in a content list with a constrained item type is static without a compile-time check
 
 **Severity:** High
 **Confidence:** High
@@ -1036,8 +1036,22 @@ no disagreement, 470 of 862 templates reached; 14 pass), `cargo test -p nx-api i
   emitter test `an_in_range_literal_in_a_constrained_content_list_is_static` shows in-range items
   stay static. Nothing relied on the old behavior: the corpus regenerates unchanged (except the
   RF33 comment) and every workspace test passes.
+- **Verification:** On `495ac5a4`, with `nxlang` rebuilt. Both original probes are now compile
+  errors: `` `9` is outside the constraint for `content`: `int where in 1..=8` `` and
+  `` `-1.0` is outside the constraint for `content`: `float32 where >= 0.0` ``. So are the
+  variants: a braced list inside the content (`{3 9}{2}`, `{2}{3 9}`), a literal next to a call
+  (`{3}{n()}{9}`), a literal after `{}`, a parenthesized literal, a constant expression
+  (`{4 + 5}`), an alias item type (`Lvl+`), an int literal at a constrained `float32` list, a
+  nested record inside another content list, a component's content parameter and a union case
+  (`<U.mc>{3}{9}</U.mc>`). In-range lists compile and stay static (`xs[0]=3`, `xs[1]=4`,
+  `xs[2]=8`). A non-constant item (`{ys()}`, `{if true { 9 } else { 2 }}`) is an items hole and
+  fails at run time with `nx-ir-boundary-constraint`, which is correct. Content has no spread
+  syntax (`{...ys()}` is a syntax error), so that case does not apply. Decision 5 in `design.md`
+  now names content-list items. `cargo test -p nx-types` (50 pass in `value_constraints`),
+  `cargo test -p nx-codegen ir_templates` (37 pass), the expander tests (14 pass),
+  `cargo test -p nx-api ir_` (259 pass) and `node test/corpus.test.mjs` (1,794 ok) pass.
 
-### 🟡 Fixed - RF33 The `toHsl` and `toOklch` difference between the runtimes is recorded only as a source comment
+### ✅ Verified - RF33 The `toHsl` and `toOklch` difference between the runtimes is recorded only as a source comment
 
 **Severity:** Medium
 **Confidence:** High
@@ -1068,6 +1082,11 @@ no disagreement, 470 of 862 templates reached; 14 pass), `cargo test -p nx-api i
   needs its own change, after which both functions go back into `operations()`. The comment above
   `operations()` in `specs/ir-conformance/color-library/main.nx` now points at that entry. The
   parity bug itself is not fixed here.
+- **Verification:** `specs/future.md` has the entry, with what was observed, why it matters and
+  what would settle it, and the three example values match my measurements. The comment in
+  `color-library/main.nx` names the entry. The regenerated images differ only by that comment's
+  source text. Recording it was what this finding asked for; the parity defect stays open in
+  `specs/future.md`.
 
 **Questions the coordinator asked:**
 - **Is treating a constrained field as its base type safe?** Yes for property values, defaults
@@ -1092,3 +1111,5 @@ no disagreement, 470 of 862 templates reached; 14 pass), `cargo test -p nx-api i
   consistent. Tests pass.
 - RF32 should be fixed, or the content-list case made a hole, before merge. RF33 needs a record
   now and a fix in its own change.
+- **Verification pass (2026-12-02, on `495ac5a4`):** RF32 and RF33 verified. None reopened and no
+  new finding. All 33 findings of this report are now verified or resolved.
