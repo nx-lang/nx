@@ -774,7 +774,7 @@ Each finding gives a severity and a confidence that the finding is real.
 
 ## New Findings Discovered During 2026-12-02 Implementation Verification
 
-### 🟡 Fixed - RF46 A dispatch that fails to encode uses up a dispatch sequence number
+### ✅ Verified - RF46 A dispatch that fails to encode uses up a dispatch sequence number
 - **Severity:** Medium
 - **Confidence:** High (reproduced)
 - **Evidence:** `packages/change-stream/src/dom.ts:1036`. `dispatchFrom` evaluates
@@ -788,6 +788,7 @@ Each finding gives a severity and a confidence that the finding is real.
   `encodeDispatch` returns (or after `send`). Add a DOM test: a dispatch that throws, then a valid
   one, which must carry the sequence the failed one would have had.
 - **Fix:** `dispatchFrom` (`dom.ts`) now encodes the batch first and increments `dispatchSequence` only after `encodeDispatch` returns. New DOM test "a dispatch that fails to encode uses no sequence number": a failed `[[]]` dispatch sends nothing, and the next valid dispatch goes out with sequence 0.
+- **Verification:** Confirmed. `dispatchFrom` (`dom.ts:1033-1040`) encodes first and increments `dispatchSequence` only after `encodeDispatch` returns. My probe (a `[[]]` dispatch that throws, an unknown field that throws, then a valid dispatch) now sends the valid one with sequence `0`. The new DOM test covers the same case.
 
 ## Verification Summary, Implementation Review (2026-12-02)
 
@@ -797,4 +798,13 @@ Each finding gives a severity and a confidence that the finding is real.
 - **Totals:** 46 findings, 45 verified and 1 open.
 - `cargo test -p nx-change-stream` passes (48 tests) and `pnpm test` in `packages/change-stream`
   passes (27 tests), both at `124a2e8b`.
+
+## Verification Summary, Implementation Review Round 2 (2026-12-02)
+
+- **Verified this round:** 1 of 1: RF46.
+- **Reopened:** none.
+- **New:** none.
+- **Totals:** 46 findings, all verified. Nothing is open.
+- `pnpm test` in `packages/change-stream` passes (28 tests) at `0feb0efb`. The fix touches only
+  `dom.ts` and its test, so the Rust tests were not re-run this round.
 
