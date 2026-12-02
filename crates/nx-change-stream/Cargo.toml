@@ -1,0 +1,19 @@
+[package]
+name = "nx-change-stream"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "The NX change stream: a binary format for changes to an NX value, with its encoder, decoder, host mirror and reference producer."
+keywords = ["nx", "change-stream", "binary", "format"]
+categories = ["encoding"]
+readme = "README.md"
+publish = false
+
+[dependencies]
+nx-ir.workspace = true
+nx-value.workspace = true
+serde_json.workspace = true
