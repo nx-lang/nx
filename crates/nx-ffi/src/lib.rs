@@ -867,6 +867,7 @@ pub unsafe extern "C" fn nx_ir_explain(
             let code = match error {
                 nx_ir::ExplainError::SchemaVersion { .. } => "nx-ir-schema-version",
                 nx_ir::ExplainError::Malformed(_) => "nx-ir-malformed",
+                nx_ir::ExplainError::Templates(_) => "nx-ir-templates",
             };
             let diagnostics = vec![NxDiagnostic {
                 severity: NxSeverity::Error,

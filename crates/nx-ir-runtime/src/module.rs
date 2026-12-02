@@ -1361,6 +1361,10 @@ impl PreparedModule {
                     ),
                 ),
                 NxIrImageError::Malformed(message) => malformed(message),
+                NxIrImageError::Templates(message) => Diagnostic::new(
+                    "nx-ir-templates",
+                    format!("NX IR image's templates section is malformed: {message}."),
+                ),
             }],
         })?;
         let image = buffer.image();
