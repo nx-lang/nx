@@ -68,13 +68,6 @@ fn assert_line(text: &str, line: &str) {
     );
 }
 
-fn assert_no_line(text: &str, line: &str) {
-    assert!(
-        !text.lines().any(|candidate| candidate.trim() == line),
-        "expected no line {line:?} in:\n{text}"
-    );
-}
-
 /// The lines of the template whose root line is `root`.
 fn template_lines<'a>(text: &'a str, root: &str) -> Vec<&'a str> {
     let mut lines = Vec::new();

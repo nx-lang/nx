@@ -1098,8 +1098,11 @@ struct Layout {
     /// Declaration spans, node spans and source.
     debug: Option<(Range<usize>, Range<usize>, Range<usize>)>,
     /// The shape table and the template table, as `tables` holds a cell table.
-    templates: Option<[(usize, Range<usize>, Range<usize>); 2]>,
+    templates: Option<[TableRanges; 2]>,
 }
+
+/// A cell table's entry count, offsets range and pool range.
+type TableRanges = (usize, Range<usize>, Range<usize>);
 
 /// The range `part` occupies in `bytes`. `part` is a subslice of `bytes`, or empty.
 fn range_in(bytes: &[u8], part: &[u8]) -> Range<usize> {

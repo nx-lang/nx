@@ -717,6 +717,7 @@ fn explain_ir(argument: Result<&[u8], OperationError>) -> Operation {
                 match error {
                     nx_ir::ExplainError::SchemaVersion { .. } => "nx-ir-schema-version",
                     nx_ir::ExplainError::Malformed(_) => "nx-ir-malformed",
+                    nx_ir::ExplainError::Templates(_) => "nx-ir-templates",
                 }
                 .to_string(),
             ),

@@ -214,7 +214,9 @@ pub(crate) fn decode(section: TemplatesSection<'_>) -> Result<NxIrTemplates, NxI
         let root = cursor.next()?;
         let tnodes = cursor.list(TNODE_CELLS)?.to_vec();
         let nodes = tnodes
-            .chunks_exact(TNODE_CELLS)
+            .as_chunks::<TNODE_CELLS>()
+            .0
+            .iter()
             .map(|c| NxIrTemplateNode {
                 node: c[0],
                 shape: c[1],
@@ -230,7 +232,9 @@ pub(crate) fn decode(section: TemplatesSection<'_>) -> Result<NxIrTemplates, NxI
         let statics = cursor
             .list(STATIC_CELLS)?
             .to_vec()
-            .chunks_exact(STATIC_CELLS)
+            .as_chunks::<STATIC_CELLS>()
+            .0
+            .iter()
             .map(|c| NxIrStaticEntry {
                 field: c[0],
                 position: c[1],
@@ -240,7 +244,9 @@ pub(crate) fn decode(section: TemplatesSection<'_>) -> Result<NxIrTemplates, NxI
         let holes = cursor
             .list(HOLE_CELLS)?
             .to_vec()
-            .chunks_exact(HOLE_CELLS)
+            .as_chunks::<HOLE_CELLS>()
+            .0
+            .iter()
             .map(|c| NxIrHole {
                 kind: c[0],
                 tnode: c[1],
