@@ -417,7 +417,7 @@ Medium means read from code and docs but not executed, Low means a judgment call
 
 ## New Findings Discovered During 2026-12-02 05:55 Verification
 
-### 🟡 Fixed - RF19 Two leftovers from round 2: a layout sentence contradicts position `none` on children, and a non-conditional default under a spread is not refused
+### ✅ Verified - RF19 Two leftovers from round 2: a layout sentence contradicts position `none` on children, and a non-conditional default under a spread is not refused
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (1) The layout requirement still says a tnode's "`parent`, `field` and `position`
@@ -434,6 +434,7 @@ Medium means read from code and docs but not executed, Low means a judgment call
   field". Add to the validation list and design §11: "a default entry for a field in the field
   list of a spread hole on the same tnode SHALL be a conditional default hole".
 - **Fix (round 3):** Layout sentence now says `parent`/`field` are `none` only for the root and `position` is present only for children in element content or many-valued content; validation (spec and design §11) requires any default entry for a field in a spread's list on the same tnode to be a conditional default hole.
+- **Verification (round 3):** Both parts are in place. The layout requirement now says `parent` and `field` are `none` only for the root and `position` is present only for a child in element content or a many-valued content field, which agrees with the content requirement and design §7. The validation requirement and design §11 now also refuse a default entry that is not a conditional default hole for a field a spread on the same tnode lists.
 
 ## Questions
 
@@ -468,3 +469,5 @@ Answers (author): local literal defaults stay frozen, since declaration and cons
   (compare by number) and RF15 (proposal and task 2.3 wording) are addressed. RF1–RF18 are all
   verified. One new Low finding, RF19: two one-sentence fixes in the layout and validation
   requirements. `openspec validate add-template-ir --strict` passes.
+- **Verification pass, round 3:** RF19 verified. All 19 findings are verified and none is open.
+  `openspec validate add-template-ir --strict` passes.
