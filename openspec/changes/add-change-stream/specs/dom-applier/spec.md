@@ -15,12 +15,15 @@ the Rust mirror. `encodeDispatch` SHALL write dispatch batches byte-identical to
 - **THEN** its bytes SHALL equal the golden's
 
 ### Requirement: The DOM applier maps types and fields through precomputed setters
-`DomApplier` SHALL mount the root into a container element the host gives it. For each element type
+`DomApplier` SHALL mount the root into a container element the host gives it. A root list SHALL
+become the container's children, one DOM node per item. A root string or number SHALL become a text
+node, and any other root that is not a node SHALL become a comment placeholder. For each element type
 it SHALL compute, once when the type arrives, the element's namespace and tag and one setter per
 field:
 
 - a bool sets the attribute when `true` and removes it when `false`;
-- an int or float sets the attribute to its decimal text;
+- an int sets the attribute to its decimal text, as `BigInt.prototype.toString` writes it, and a
+  float to the text `Number.prototype.toString` writes;
 - a case sets the attribute to the case name;
 - a string sets the attribute, the empty string included;
 - `absent` or `empty` removes the attribute;
@@ -41,8 +44,8 @@ Field names SHALL be used as attribute names verbatim. Applying an op SHALL NOT 
 
 ### Requirement: Each content item is one DOM node
 The content field's items SHALL become children, one DOM node per item, so a list position is a
-child index. An element node SHALL be its element, a string, int or float a text node, and any other
-item a comment placeholder.
+child index. An element node SHALL be its element, a string, int or float a text node with the
+number text of the setter table, and any other item a comment placeholder.
 
 #### Scenario: A label update replaces one text node
 - **WHEN** a batch holds `LIST_SET a content 0 "new label"` for an `a` element whose one child is a
@@ -69,8 +72,9 @@ factory the new token, and `absent` SHALL remove it.
 
 ### Requirement: The DOM applier clones templates
 When a template arrives, `DomApplier` SHALL build its static structure once in the template's
-namespace. On `INSTANCE` it SHALL clone it, fill the holes and record the elements of the
-addressable tnodes.
+namespace. An external-component tnode SHALL be a comment placeholder in that structure, replaced
+by the factory's output (or kept, when no factory is registered) when the template is instantiated.
+On `INSTANCE` it SHALL clone it, fill the holes and record the elements of the addressable tnodes.
 
 #### Scenario: A thousand rows clone one template
 - **WHEN** a batch instantiates the `RowView` template 1,000 times

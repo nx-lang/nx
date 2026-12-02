@@ -42,13 +42,14 @@ The spec is the normative wire format. This document explains the choices.
 ### 1. Batches of u32 cells, stateful per session
 
 A session is one producer talking to one host. The host keeps types, templates, strings and live
-nodes, all filled incrementally. The header has six cells: magic, version, flags, direction,
-sequence and cell count. Every list in the format is a count followed by its elements. Sections come
+nodes, all filled incrementally. The header has seven cells: magic, version, flags, direction,
+epoch, sequence and cell count. Every list in the format is a count followed by its elements. Sections come
 in the order strings, types, templates, ops and frees, so every name a type or template uses is
 already defined, and frees happen after the ops that stop using the strings.
 
-The reset flag starts the session over at sequence `0`, which is how a host recovers from a lost
-batch or a broken session. Direction `1` is a dispatch batch with its own sequence numbers.
+The reset flag starts the session over at sequence `0` and a new epoch, which is how a host recovers
+from a lost batch or a broken session. A dispatch carries the epoch it was made in, so a dispatch
+that crosses a reset is reported stale instead of hitting a token of the new session. Direction `1` is a dispatch batch with its own sequence numbers.
 
 Alternatives: JSON patches cost 2–3 ms more per 1,000 rows in the spike, repeat names and need a
 parse. FlatBuffers or Cap'n Proto bring a schema compiler and still need a delta model on top. Cells
@@ -109,14 +110,19 @@ root, so leaks show up at once in the mirror.
 ### 6. Templates
 
 A stream template has fixed-shape entries: a pre-order tnode list and holes sorted by
-`(tnode, field, position)`. Only addressable tnodes get ids: the root, nodes holding holes, and
-nodes with list fields. A `RowView` row then uses 3 ids instead of 8. `INSTANCE` carries its hole
+`(tnode, field, position)`. Only addressable tnodes get ids: the root and nodes holding holes. A
+child's static structure needs no id, because a later change to it arrives through a hole. A
+`RowView` row then uses 3 ids instead of 8. `INSTANCE` carries its hole
 count, so a validator or relay can skip it without the template.
 
 Stream templates are derived from IR templates. Authored components become holes, because hosts see
 rendered output. Spreads become one value hole per field they can set, with `absent` where no bag
-set it. Defaults become value holes. Each namespace context gets its own template. Template ids
-follow first instantiation, so the derivation is deterministic.
+set it. Defaults become value holes, and a field with several sources gets one hole computed in
+evaluation order. Each namespace context gets its own template. An authored component at a
+template's root has no stream template; its body templates are instantiated in its place.
+Constructions in an authored component's props are not stream structure, since only its rendered
+output reaches the host. Template ids follow first instantiation, so the derivation is
+deterministic.
 
 ### 7. Strings
 
@@ -156,8 +162,9 @@ reads them back unchanged, which is what lets every corpus function result round
 
 `crates/nx-change-stream` holds the encoder and decoder, the mirror, and `diff_values`. That
 function is a positional reference producer which takes the linked program's schema, so it can
-tell a constant case from a string and knows field order and occurrence. Its op order is the
-output's pre-order with fields ascending.
+tell a constant case from a string and knows field order and occurrence. It creates
+children before parents, then writes field and list changes in document order, then frees in
+ascending id order.
 
 The goldens come in three kinds:
 

@@ -2,20 +2,24 @@
 
 ### Requirement: A change stream is a sequence of batches of u32 cells with a fixed header
 A change stream SHALL be a sequence of batches within a session. A batch SHALL be little-endian u32
-cells, and its length SHALL be a multiple of four bytes. Its header SHALL be six cells in this order:
+cells, and its length SHALL be a multiple of four bytes. Its header SHALL be seven cells in this order:
 
 1. the magic `0x5343584E` (the bytes `NXCS`);
 2. the version, `1`;
 3. flags: bit 0 is reset, and the other bits are reserved and SHALL be `0`;
 4. the direction: `0` from producer to host, `1` a dispatch from host to producer;
-5. the sequence number;
-6. the cell count of the whole batch, header included.
+5. the epoch: the number of resets in the session so far, counted by the producer;
+6. the sequence number;
+7. the cell count of the whole batch, header included.
 
 Sequence numbers SHALL be counted separately per direction. They SHALL start at `0`, and each batch
 SHALL increase the number by one. A batch with the reset flag SHALL have sequence `0`, and the host
-SHALL drop every table and node of the session before applying it. `0xFFFFFFFF`, written `none`,
+SHALL drop every table and node of the session before applying it. A reset SHALL increase the epoch
+by one. A dispatch batch SHALL carry the epoch of the producer batches its tokens came from.
+`0xFFFFFFFF`, written `none`,
 SHALL be reserved for an absent optional cell and SHALL never be an id or a count. A list SHALL be
-written as a count followed by its elements, everywhere in the format. A 64-bit payload SHALL be two
+written as a count followed by its elements, everywhere in the format. In this spec, `[x...]` is such
+a list, and a comma-separated run of cells is a fixed tuple with no count. A 64-bit payload SHALL be two
 cells, low word first.
 
 #### Scenario: A reset starts the session over
@@ -53,7 +57,12 @@ SHALL NOT contain a pointer, a memory offset or anything else that has meaning o
 producer's process. Node `0` SHALL be a valid id. A single node SHALL take the lowest free id. A
 run of `n` nodes SHALL take the lowest-starting run of `n` consecutive free ids. Ids freed in a
 batch SHALL become free from the next batch. Type, template and string ids SHALL be assigned from
-`0` in order of first use and SHALL NOT be reused within a session. A handler token SHALL be unique
+`0` and SHALL NOT be reused within a session. Their order of first use SHALL be the order in which
+the encoder meets them while it writes the batch's ops in order, walking each value depth-first and
+left to right, including the values of `INSTANCE` holes. A type SHALL get its id after the types its
+entry names (a union case's union, a handler field's action type). A type's or template's strings
+SHALL be met when its entry is first needed, in entry order: module, name, field names, then case
+names for a type, and static strings in entry order for a template. A handler token SHALL be unique
 within a session and SHALL NOT be reused.
 
 #### Scenario: A batch applies the same over a socket
@@ -66,8 +75,9 @@ within a session and SHALL NOT be reused.
 - **THEN** the new node SHALL have id `4`
 
 ### Requirement: The schema is sent before use and may be extended
-A type entry SHALL be `[type id, kind, module str?, name str, ns, [field...], [case str...], union?, case?]`.
-Its kind SHALL be one of:
+A type entry SHALL be the cells `type id, kind, flags, module?, name, ns, union?, case?`, then a list
+of fields and a list of case-name string ids. Flags bit 0 SHALL mark an update record. `module` and
+`name` SHALL be string ids. Its kind SHALL be one of:
 
 - `0` record;
 - `1` union;
@@ -76,9 +86,12 @@ Its kind SHALL be one of:
 - `4` authored component;
 - `5` element.
 
-`module` SHALL be the declaring module's identity, and `none` for an element. `ns` SHALL be the
+`module` SHALL be the declaring module's identity as the IR module table spells it, and `none` for
+an element. A union case's name SHALL be `Union.case`. `union` and `case` SHALL be present only on
+a union-case type, and `none` otherwise. `ns` SHALL be the
 element namespace, `0` HTML, `1` SVG or `2` MathML, and `0` for anything that is not an element. A
-field SHALL be `[name str, value kind, occurrence, flags, action type?]`:
+field SHALL be the cells `name, value kind, occurrence, flags, action type?`, with `name` a string
+id:
 
 - the value kind is one of `0` any, `1` bool, `2` int, `3` float, `4` string, `5` case, `6` node,
   `7` record, `8` handler or `9` function;
@@ -86,9 +99,13 @@ field SHALL be `[name str, value kind, occurrence, flags, action type?]`:
 - flags bit 0 marks the content field;
 - a handler field names its action's type id.
 
-Record, union-case and component fields SHALL be in flattened declaration order. An external
-component's fields SHALL be its props in order, then its emits as handler fields. An element type
-SHALL be one per `(namespace, tag)`. Its fields SHALL be the property names the program uses on the
+Record, union-case and component fields SHALL be in flattened declaration order. An external or
+authored component's fields SHALL be its props in order, then its emits as handler fields. When the
+program uses environment values, an authored component's type SHALL have a last field `$env`, of
+kind record and occurrence `?`, holding its stamped overrides as an open record. Element fields
+SHALL have kind any and occurrence one, except `content`, which has occurrence `*`. On an
+update-record type, a field set to `empty` SHALL read back as present and empty, not as absent.
+An element type SHALL be one per `(namespace, tag)`. Its fields SHALL be the property names the program uses on the
 tag: modules in link order, each module's element shape in its order (`ir-templates`), with
 `content` as the content field. A type SHALL be sent before or in the batch of its first use. A type
 MAY be sent again with the same id and with fields appended to its list, which extends it. Any other
@@ -126,7 +143,10 @@ A value SHALL be a tag cell and its payload:
 | 11 | handler | token, side, action type id |
 | 12 | function | module string id, name string id |
 
-`int32` and `float32` values SHALL be sent widened, a `float32` already rounded. `-0.0` SHALL be
+The empty sequence SHALL always be tag `1`, and a list value SHALL hold at least one item. A field
+that is absent SHALL be left out of `CREATE` and of record values. `absent` SHALL appear only as the
+value of `SET`, `SET_NAMED`, `LIST_SET` or a value hole. Open-record names SHALL be ordered by their
+UTF-8 bytes. `int32` and `float32` values SHALL be sent widened, a `float32` already rounded. `-0.0` SHALL be
 preserved. A value of an element, external-component or authored-component type, or a record that
 holds such a value at any depth, SHALL be a node. Every other record SHALL be inline. An inline
 record SHALL NOT contain a node. A handler's side SHALL be `0` for the producer that sent it and `1`
@@ -166,8 +186,8 @@ A detached node MAY be placed again in the same batch.
 #### Scenario: Selecting a row is two ops in a fixed order
 - **WHEN** the rows page moves the selection from row `m` to row `n`, and `class` is the `tr`'s
   field `0`
-- **THEN** the batch's ops SHALL be `SET m 0 ""` followed by `SET n 0 "danger"`, ordered by node
-  id
+- **THEN** the batch's ops SHALL be `SET m 0 ""` followed by `SET n 0 "danger"`, in document
+  order
 
 #### Scenario: Clearing a table is one splice and frees
 - **WHEN** the rows page clears 1,000 rows
@@ -179,12 +199,14 @@ A detached node MAY be placed again in the same batch.
 - **THEN** a host validating semantics SHALL refuse the batch
 
 ### Requirement: Templates let a host build static structure once
-A template entry SHALL be `[template id, [tnode...], [hole...]]`. A tnode SHALL be
-`type, addressable, parent?, field?, position?, [(field, position?, value)...]`. Tnodes SHALL be in
-pre-order with the root first, and `parent`, `field` and `position` SHALL be `none` only for the
-root. A hole SHALL be `tnode, field, position?, kind`, where kind `0` is a value hole and `1` an
-items hole, and `position` is `none` for a value hole. Holes SHALL be sorted by tnode, field and
-position. A tnode SHALL be addressable when it is the root, holds a hole, or has a list field.
+A template entry SHALL be the template id, a list of tnodes and a list of holes. A tnode SHALL be
+the cells `type, addressable, parent?, field?, position?`, then a list of statics, each the cells
+`field, position?, value`. Statics SHALL be sorted by field, then position, with `none` first.
+Tnodes SHALL be in pre-order with the root first. `parent` and `field` SHALL be `none` only for the
+root, and `position` SHALL be `none` for the root and for a child in a single-valued field. A hole
+SHALL be the cells `tnode, field, position?, kind`, where kind `0` is a value hole and `1` an items
+hole, and `position` is `none` for a value hole. Holes SHALL be sorted by tnode, field and position.
+A tnode SHALL be addressable exactly when it is the root or holds a hole.
 `INSTANCE` SHALL give ids only to addressable tnodes, in pre-order from `base` as one run. Its
 values SHALL be the hole values in hole order, and its count SHALL equal the template's hole count.
 A list field's items SHALL be its static items, child tnodes and items holes' values, in position
@@ -208,6 +230,14 @@ A producer that instantiates IR templates (`ir-templates`) SHALL derive stream t
   when no bag set the field;
 - a default hole SHALL become a value hole;
 - each distinct element namespace context of an IR template SHALL be its own stream template;
+- a field with several sources (a spread and an explicit property, say) SHALL get one value hole,
+  whose value the producer computes in evaluation order;
+- constructions inside an authored component's props SHALL NOT be part of any stream template.
+  Their values reach the stream through that component's rendered output;
+- an IR template whose root is an authored component SHALL have no stream template of its own, and
+  the producer SHALL instantiate the component's body templates in its place;
+- an IR template whose tnodes are all inline records SHALL have no stream template, and its value
+  SHALL be sent inline;
 - template ids SHALL be assigned in order of first instantiation.
 
 Such a producer SHALL place an authored component's rendered output where its descriptor is, and
@@ -230,9 +260,11 @@ op is applied, and a host SHALL NOT need a string id after the batch that frees 
 - **THEN** the host SHALL keep the U+FEFF in that string and every later offset SHALL be correct
 
 ### Requirement: Hosts send actions back in dispatch batches
-A dispatch batch SHALL have direction `1`, its own sequence numbers, a string section whose ids are
-local to the batch and never enter the session's table, and an op section of `DISPATCH` ops (code
-`16`: token, value). The producer SHALL send a handler's action type in or before the batch that
+A dispatch batch SHALL be the header with direction `1` and its own sequence numbers, then two
+sections: a string section in the producer layout whose first id is `0` and whose ids are local to
+the batch and never enter the session's table, then a list of `DISPATCH` ops (code `16`: token,
+value). Its epoch SHALL be the host's current epoch. A dispatch whose epoch is older than the
+producer's SHALL be ignored and reported as stale. The producer SHALL send a handler's action type in or before the batch that
 sends the handler. The producer SHALL keep a handler's token while the handler stays equal, so a
 re-render that makes an equal handler writes no op. A dispatch naming a token the producer no longer
 holds SHALL be ignored and reported to the producer's host API as stale.
@@ -255,7 +287,9 @@ while applying SHALL treat the session as broken and request a reset.
 ### Requirement: Streams are deterministic
 Given the same program, schema, inputs and changes, a producer SHALL write byte-identical batches,
 including ids, type and template order, string ids, tokens and op order. The reference producer
-SHALL write ops in pre-order of the output value, with each node's fields in ascending field order.
+SHALL create each new node after its children, so `CREATE` values name only nodes that exist. It
+SHALL then write `SET`, `SET_NAMED`, `LIST_SPLICE` and `LIST_SET` in document order of the new value
+(pre-order, each node's fields ascending), and last the `FREE`s in ascending node id order.
 
 #### Scenario: Two runs write the same bytes
 - **WHEN** the reference producer builds the stream for one corpus entrypoint twice
