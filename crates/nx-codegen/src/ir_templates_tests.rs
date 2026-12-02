@@ -465,6 +465,24 @@ fn a_float32_decimal_is_a_static_entry_rounded_when_read() {
 }
 
 #[test]
+fn an_in_range_literal_in_a_constrained_content_list_is_static() {
+    // The type checker proves each item against the item type's constraint, so each is static;
+    // an item outside it does not compile (`nx-types`' value-constraint tests).
+    let text = block(&entry(
+        r#"
+type M = { content xs?: (int where in 1..=8)+ }
+type F = { content ys?: (float32 where >= 0.0)+ }
+let ints() = <M>{3}{8}</M>
+let floats() = <F>{0.1}{2}</F>
+"#,
+    ));
+    assert_line(&text, "xs[0]=3");
+    assert_line(&text, "xs[1]=8");
+    assert_line(&text, "ys[0]=0.10000000149011612");
+    assert_line(&text, "ys[1]=2.0");
+}
+
+#[test]
 fn a_default_that_reads_the_environment_is_a_default_hole() {
     let artifact = entry(
         r#"

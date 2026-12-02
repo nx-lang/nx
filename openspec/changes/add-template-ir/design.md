@@ -165,7 +165,10 @@ value hole. That covers:
 
 A constrained field counts as its base type: a literal bound to one is checked when the program
 compiles (`check_constant_constraint`) and never gets a `check` node, so it is the field's value
-once it has the base type. Only a value that is not a constant gets a `check` node, and that is
+once it has the base type. That includes each item of a many-valued content list: the
+`value-constraints` spec already requires the check for sequence items, and the type checker now
+makes it there too, where it used to leave `<M>{3}{9}</M>` at `(int where in 1..=8)+` to fail at
+run time (review RF32). Only a value that is not a constant gets a `check` node, and that is
 not a literal.
 
 A number at a `float32` field is static, and a consumer reads it rounded to the nearest `float32`,
