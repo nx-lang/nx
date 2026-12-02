@@ -32,6 +32,9 @@ thread_local! {
     static EXPANDED: Cell<usize> = const { Cell::new(0) };
     /// The templates expanded, by module identity and root, so a test can see which were not.
     static REACHED: RefCell<HashSet<(String, u32)>> = RefCell::new(HashSet::new());
+    /// Whether a static entry at a `float32` field is rounded to the nearest `float32`, as a
+    /// consumer must read it. A seeded-fault test turns it off.
+    static ROUNDS: Cell<bool> = const { Cell::new(true) };
 }
 
 /// A module's templates, decoded once.
@@ -354,10 +357,12 @@ impl Expansion<'_, '_> {
     }
 
     /// Puts each static entry of template node `k` into `fields`, the normalized fields of its
-    /// record, as the field's final value: the stored literal, not normalized. A positioned static
-    /// replaces the item it is in the content list, at the index `items` recorded for it. An
-    /// integer stands for a float of the same value, as the spec allows a consumer to compare by
-    /// number; any other difference is left in the record for the comparison to report.
+    /// record, as the field's final value: the stored literal, not normalized, except that a number
+    /// at a `float32` field is rounded to the nearest `float32`, as a consumer reads it. A
+    /// positioned static replaces the item it is in the content list, at the index `items`
+    /// recorded for it. An integer stands for a float of the same value, as the spec allows a
+    /// consumer to compare by number; any other difference is left in the record for the
+    /// comparison to report.
     fn finalize(
         &self,
         frame: &mut Frame,
@@ -377,7 +382,7 @@ impl Expansion<'_, '_> {
                 ));
                 continue;
             };
-            let stored = self.machine.eval(self.cx, frame, entry.node)?;
+            let stored = at_field_type(self.machine.eval(self.cx, frame, entry.node)?, &field.ty);
             let slot = fields
                 .iter_mut()
                 .find(|(name, _)| *name == field.name)
@@ -853,6 +858,33 @@ impl Expansion<'_, '_> {
     }
 }
 
+/// A static entry's value read at its field's type: a number at a `float32` field, constrained or
+/// not, or at a field whose items are `float32`, rounded to the nearest `float32`, ties to even.
+/// Anything else is the literal itself.
+fn at_field_type(stored: Value, ty: &crate::module::Type) -> Value {
+    use crate::module::{Primitive, Type};
+    let item = match ty {
+        Type::Seq { item, .. } => item.as_ref(),
+        other => other,
+    };
+    let float32 = matches!(
+        item,
+        Type::Primitive(Primitive::Float32)
+            | Type::Constrained {
+                base: Primitive::Float32,
+                ..
+            }
+    );
+    if !float32 || !ROUNDS.with(Cell::get) {
+        return stored;
+    }
+    match stored {
+        Value::Float(value) => Value::Float(f64::from(value as f32)),
+        Value::Int(value) => Value::Float(f64::from(value as f32)),
+        other => other,
+    }
+}
+
 /// Whether a stored static and a normalized value are the same, an integer standing for a float
 /// of the same value.
 fn same_by_number(stored: &Value, normalized: &Value) -> bool {
@@ -890,7 +922,7 @@ fn resolve_field(fields: &[Field], emits: &[&str], name: &str) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::{ComponentInit, Environment, LinkOptions, PreparedModule, Program};
-    use nx_ir::{write_nx_ir_image, NxIrArtifact, NxIrImage, NxIrStaticEntry};
+    use nx_ir::{write_nx_ir_image, IrItem, NxIrArtifact, NxIrImage, NxIrStaticEntry};
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
@@ -1309,6 +1341,65 @@ mod tests {
         });
         let (_, found) = expand_function(&images, "main.nx", "tags", &[]);
         assert_disagrees(&found, "expands to");
+    }
+
+    /// The `templates` program with each static number of `function`'s template replaced by a new
+    /// `float` constant of the decimal written in the source, which is not a `float32`: a section
+    /// the reader accepts, since a consumer rounds a number at a `float32` field when it reads it.
+    fn unrounded(function: &str) -> BTreeMap<String, Vec<u8>> {
+        let (_, images) = corpus("templates");
+        seeded(&images, "main.nx", |artifact| {
+            let template = template_of(artifact, function);
+            let nodes: Vec<u32> = artifact.templates.as_ref().unwrap().templates[template]
+                .statics
+                .iter()
+                .map(|entry| entry.node)
+                .collect();
+            for node in nodes {
+                let constant = artifact.nodes[node as usize].as_list().unwrap()[1]
+                    .as_int()
+                    .unwrap() as usize;
+                let IrItem::Float(rounded) = artifact.constants[constant].as_list().unwrap()[1]
+                else {
+                    panic!("a float constant");
+                };
+                // The shortest decimal that rounds to the stored `float32`, as the source wrote it.
+                let written: f64 = (rounded as f32).to_string().parse().unwrap();
+                artifact.constants.push(IrItem::List(vec![
+                    IrItem::Int(nx_ir::kinds::constant::FLOAT),
+                    IrItem::Float(written),
+                ]));
+                let index = (artifact.constants.len() - 1) as i64;
+                artifact.nodes[node as usize] = IrItem::ints([nx_ir::kinds::node::NUMBER, index]);
+            }
+        })
+    }
+
+    #[test]
+    fn a_float32_static_is_read_rounded() {
+        for function in ["swatch", "ramp"] {
+            let images = unrounded(function);
+            let (_, expected) = corpus("templates");
+            let (recorded, _) = expand_function(&expected, "main.nx", function, &[]);
+            let (json, found) = expand_function(&images, "main.nx", function, &[]);
+            assert!(
+                found.mismatches.is_empty(),
+                "{function}: {:?}",
+                found.mismatches
+            );
+            assert_eq!(json, recorded, "{function}");
+        }
+    }
+
+    #[test]
+    fn a_float32_static_the_expander_does_not_round_is_found() {
+        for function in ["swatch", "ramp"] {
+            let images = unrounded(function);
+            ROUNDS.with(|rounds| rounds.set(false));
+            let (_, found) = expand_function(&images, "main.nx", function, &[]);
+            ROUNDS.with(|rounds| rounds.set(true));
+            assert_disagrees(&found, "expands to");
+        }
     }
 
     #[test]

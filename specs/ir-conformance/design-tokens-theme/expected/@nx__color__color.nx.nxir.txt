@@ -617,895 +617,895 @@ union OklchChannels.Property property of OklchChannels @100:1-105:2
 templates
   template @8 in aliceBlue
     <Color.srgb> @8
-      r={hole 0: value @4}
-      g={hole 1: value @5}
-      b={hole 2: value @6}
-      alpha={hole 3: value @7}
+      r=0.9411764740943909
+      g=0.9725490212440491
+      b=1.0
+      alpha=1.0
   template @13 in antiqueWhite
     <Color.srgb> @13
-      r={hole 0: value @9}
-      g={hole 1: value @10}
-      b={hole 2: value @11}
-      alpha={hole 3: value @12}
+      r=0.9803921580314636
+      g=0.9215686321258545
+      b=0.843137264251709
+      alpha=1.0
   template @18 in aqua
     <Color.srgb> @18
-      r={hole 0: value @14}
-      g={hole 1: value @15}
-      b={hole 2: value @16}
-      alpha={hole 3: value @17}
+      r=0.0
+      g=1.0
+      b=1.0
+      alpha=1.0
   template @23 in aquamarine
     <Color.srgb> @23
-      r={hole 0: value @19}
-      g={hole 1: value @20}
-      b={hole 2: value @21}
-      alpha={hole 3: value @22}
+      r=0.49803921580314636
+      g=1.0
+      b=0.8313725590705872
+      alpha=1.0
   template @28 in azure
     <Color.srgb> @28
-      r={hole 0: value @24}
-      g={hole 1: value @25}
-      b={hole 2: value @26}
-      alpha={hole 3: value @27}
+      r=0.9411764740943909
+      g=1.0
+      b=1.0
+      alpha=1.0
   template @33 in beige
     <Color.srgb> @33
-      r={hole 0: value @29}
-      g={hole 1: value @30}
-      b={hole 2: value @31}
-      alpha={hole 3: value @32}
+      r=0.9607843160629272
+      g=0.9607843160629272
+      b=0.8627451062202454
+      alpha=1.0
   template @38 in bisque
     <Color.srgb> @38
-      r={hole 0: value @34}
-      g={hole 1: value @35}
-      b={hole 2: value @36}
-      alpha={hole 3: value @37}
+      r=1.0
+      g=0.8941176533699036
+      b=0.7686274647712708
+      alpha=1.0
   template @43 in black
     <Color.srgb> @43
-      r={hole 0: value @39}
-      g={hole 1: value @40}
-      b={hole 2: value @41}
-      alpha={hole 3: value @42}
+      r=0.0
+      g=0.0
+      b=0.0
+      alpha=1.0
   template @48 in blanchedAlmond
     <Color.srgb> @48
-      r={hole 0: value @44}
-      g={hole 1: value @45}
-      b={hole 2: value @46}
-      alpha={hole 3: value @47}
+      r=1.0
+      g=0.9215686321258545
+      b=0.8039215803146362
+      alpha=1.0
   template @53 in blue
     <Color.srgb> @53
-      r={hole 0: value @49}
-      g={hole 1: value @50}
-      b={hole 2: value @51}
-      alpha={hole 3: value @52}
+      r=0.0
+      g=0.0
+      b=1.0
+      alpha=1.0
   template @58 in blueViolet
     <Color.srgb> @58
-      r={hole 0: value @54}
-      g={hole 1: value @55}
-      b={hole 2: value @56}
-      alpha={hole 3: value @57}
+      r=0.5411764979362488
+      g=0.16862745583057404
+      b=0.886274516582489
+      alpha=1.0
   template @63 in brown
     <Color.srgb> @63
-      r={hole 0: value @59}
-      g={hole 1: value @60}
-      b={hole 2: value @61}
-      alpha={hole 3: value @62}
+      r=0.6470588445663452
+      g=0.16470588743686676
+      b=0.16470588743686676
+      alpha=1.0
   template @68 in burlyWood
     <Color.srgb> @68
-      r={hole 0: value @64}
-      g={hole 1: value @65}
-      b={hole 2: value @66}
-      alpha={hole 3: value @67}
+      r=0.8705882430076599
+      g=0.7215686440467834
+      b=0.529411792755127
+      alpha=1.0
   template @73 in cadetBlue
     <Color.srgb> @73
-      r={hole 0: value @69}
-      g={hole 1: value @70}
-      b={hole 2: value @71}
-      alpha={hole 3: value @72}
+      r=0.37254902720451355
+      g=0.6196078658103943
+      b=0.6274510025978088
+      alpha=1.0
   template @78 in chartreuse
     <Color.srgb> @78
-      r={hole 0: value @74}
-      g={hole 1: value @75}
-      b={hole 2: value @76}
-      alpha={hole 3: value @77}
+      r=0.49803921580314636
+      g=1.0
+      b=0.0
+      alpha=1.0
   template @83 in chocolate
     <Color.srgb> @83
-      r={hole 0: value @79}
-      g={hole 1: value @80}
-      b={hole 2: value @81}
-      alpha={hole 3: value @82}
+      r=0.8235294222831726
+      g=0.4117647111415863
+      b=0.11764705926179886
+      alpha=1.0
   template @88 in coral
     <Color.srgb> @88
-      r={hole 0: value @84}
-      g={hole 1: value @85}
-      b={hole 2: value @86}
-      alpha={hole 3: value @87}
+      r=1.0
+      g=0.49803921580314636
+      b=0.3137255012989044
+      alpha=1.0
   template @93 in cornflowerBlue
     <Color.srgb> @93
-      r={hole 0: value @89}
-      g={hole 1: value @90}
-      b={hole 2: value @91}
-      alpha={hole 3: value @92}
+      r=0.3921568691730499
+      g=0.5843137502670288
+      b=0.929411768913269
+      alpha=1.0
   template @98 in cornsilk
     <Color.srgb> @98
-      r={hole 0: value @94}
-      g={hole 1: value @95}
-      b={hole 2: value @96}
-      alpha={hole 3: value @97}
+      r=1.0
+      g=0.9725490212440491
+      b=0.8627451062202454
+      alpha=1.0
   template @103 in crimson
     <Color.srgb> @103
-      r={hole 0: value @99}
-      g={hole 1: value @100}
-      b={hole 2: value @101}
-      alpha={hole 3: value @102}
+      r=0.8627451062202454
+      g=0.0784313753247261
+      b=0.23529411852359772
+      alpha=1.0
   template @108 in cyan
     <Color.srgb> @108
-      r={hole 0: value @104}
-      g={hole 1: value @105}
-      b={hole 2: value @106}
-      alpha={hole 3: value @107}
+      r=0.0
+      g=1.0
+      b=1.0
+      alpha=1.0
   template @113 in darkBlue
     <Color.srgb> @113
-      r={hole 0: value @109}
-      g={hole 1: value @110}
-      b={hole 2: value @111}
-      alpha={hole 3: value @112}
+      r=0.0
+      g=0.0
+      b=0.545098066329956
+      alpha=1.0
   template @118 in darkCyan
     <Color.srgb> @118
-      r={hole 0: value @114}
-      g={hole 1: value @115}
-      b={hole 2: value @116}
-      alpha={hole 3: value @117}
+      r=0.0
+      g=0.545098066329956
+      b=0.545098066329956
+      alpha=1.0
   template @123 in darkGoldenrod
     <Color.srgb> @123
-      r={hole 0: value @119}
-      g={hole 1: value @120}
-      b={hole 2: value @121}
-      alpha={hole 3: value @122}
+      r=0.7215686440467834
+      g=0.5254902243614197
+      b=0.04313725605607033
+      alpha=1.0
   template @128 in darkGray
     <Color.srgb> @128
-      r={hole 0: value @124}
-      g={hole 1: value @125}
-      b={hole 2: value @126}
-      alpha={hole 3: value @127}
+      r=0.6627451181411743
+      g=0.6627451181411743
+      b=0.6627451181411743
+      alpha=1.0
   template @133 in darkGreen
     <Color.srgb> @133
-      r={hole 0: value @129}
-      g={hole 1: value @130}
-      b={hole 2: value @131}
-      alpha={hole 3: value @132}
+      r=0.0
+      g=0.3921568691730499
+      b=0.0
+      alpha=1.0
   template @138 in darkGrey
     <Color.srgb> @138
-      r={hole 0: value @134}
-      g={hole 1: value @135}
-      b={hole 2: value @136}
-      alpha={hole 3: value @137}
+      r=0.6627451181411743
+      g=0.6627451181411743
+      b=0.6627451181411743
+      alpha=1.0
   template @143 in darkKhaki
     <Color.srgb> @143
-      r={hole 0: value @139}
-      g={hole 1: value @140}
-      b={hole 2: value @141}
-      alpha={hole 3: value @142}
+      r=0.7411764860153198
+      g=0.7176470756530762
+      b=0.41960784792900085
+      alpha=1.0
   template @148 in darkMagenta
     <Color.srgb> @148
-      r={hole 0: value @144}
-      g={hole 1: value @145}
-      b={hole 2: value @146}
-      alpha={hole 3: value @147}
+      r=0.545098066329956
+      g=0.0
+      b=0.545098066329956
+      alpha=1.0
   template @153 in darkOliveGreen
     <Color.srgb> @153
-      r={hole 0: value @149}
-      g={hole 1: value @150}
-      b={hole 2: value @151}
-      alpha={hole 3: value @152}
+      r=0.3333333432674408
+      g=0.41960784792900085
+      b=0.18431372940540314
+      alpha=1.0
   template @158 in darkOrange
     <Color.srgb> @158
-      r={hole 0: value @154}
-      g={hole 1: value @155}
-      b={hole 2: value @156}
-      alpha={hole 3: value @157}
+      r=1.0
+      g=0.5490196347236633
+      b=0.0
+      alpha=1.0
   template @163 in darkOrchid
     <Color.srgb> @163
-      r={hole 0: value @159}
-      g={hole 1: value @160}
-      b={hole 2: value @161}
-      alpha={hole 3: value @162}
+      r=0.6000000238418579
+      g=0.19607843458652496
+      b=0.800000011920929
+      alpha=1.0
   template @168 in darkRed
     <Color.srgb> @168
-      r={hole 0: value @164}
-      g={hole 1: value @165}
-      b={hole 2: value @166}
-      alpha={hole 3: value @167}
+      r=0.545098066329956
+      g=0.0
+      b=0.0
+      alpha=1.0
   template @173 in darkSalmon
     <Color.srgb> @173
-      r={hole 0: value @169}
-      g={hole 1: value @170}
-      b={hole 2: value @171}
-      alpha={hole 3: value @172}
+      r=0.9137254953384399
+      g=0.5882353186607361
+      b=0.47843137383461
+      alpha=1.0
   template @178 in darkSeaGreen
     <Color.srgb> @178
-      r={hole 0: value @174}
-      g={hole 1: value @175}
-      b={hole 2: value @176}
-      alpha={hole 3: value @177}
+      r=0.5607843399047852
+      g=0.7372549176216125
+      b=0.5607843399047852
+      alpha=1.0
   template @183 in darkSlateBlue
     <Color.srgb> @183
-      r={hole 0: value @179}
-      g={hole 1: value @180}
-      b={hole 2: value @181}
-      alpha={hole 3: value @182}
+      r=0.2823529541492462
+      g=0.239215686917305
+      b=0.545098066329956
+      alpha=1.0
   template @188 in darkSlateGray
     <Color.srgb> @188
-      r={hole 0: value @184}
-      g={hole 1: value @185}
-      b={hole 2: value @186}
-      alpha={hole 3: value @187}
+      r=0.18431372940540314
+      g=0.30980393290519714
+      b=0.30980393290519714
+      alpha=1.0
   template @193 in darkSlateGrey
     <Color.srgb> @193
-      r={hole 0: value @189}
-      g={hole 1: value @190}
-      b={hole 2: value @191}
-      alpha={hole 3: value @192}
+      r=0.18431372940540314
+      g=0.30980393290519714
+      b=0.30980393290519714
+      alpha=1.0
   template @198 in darkTurquoise
     <Color.srgb> @198
-      r={hole 0: value @194}
-      g={hole 1: value @195}
-      b={hole 2: value @196}
-      alpha={hole 3: value @197}
+      r=0.0
+      g=0.8078431487083435
+      b=0.8196078538894653
+      alpha=1.0
   template @203 in darkViolet
     <Color.srgb> @203
-      r={hole 0: value @199}
-      g={hole 1: value @200}
-      b={hole 2: value @201}
-      alpha={hole 3: value @202}
+      r=0.5803921818733215
+      g=0.0
+      b=0.8274509906768799
+      alpha=1.0
   template @208 in deepPink
     <Color.srgb> @208
-      r={hole 0: value @204}
-      g={hole 1: value @205}
-      b={hole 2: value @206}
-      alpha={hole 3: value @207}
+      r=1.0
+      g=0.0784313753247261
+      b=0.5764706134796143
+      alpha=1.0
   template @213 in deepSkyBlue
     <Color.srgb> @213
-      r={hole 0: value @209}
-      g={hole 1: value @210}
-      b={hole 2: value @211}
-      alpha={hole 3: value @212}
+      r=0.0
+      g=0.7490196228027344
+      b=1.0
+      alpha=1.0
   template @218 in dimGray
     <Color.srgb> @218
-      r={hole 0: value @214}
-      g={hole 1: value @215}
-      b={hole 2: value @216}
-      alpha={hole 3: value @217}
+      r=0.4117647111415863
+      g=0.4117647111415863
+      b=0.4117647111415863
+      alpha=1.0
   template @223 in dimGrey
     <Color.srgb> @223
-      r={hole 0: value @219}
-      g={hole 1: value @220}
-      b={hole 2: value @221}
-      alpha={hole 3: value @222}
+      r=0.4117647111415863
+      g=0.4117647111415863
+      b=0.4117647111415863
+      alpha=1.0
   template @228 in dodgerBlue
     <Color.srgb> @228
-      r={hole 0: value @224}
-      g={hole 1: value @225}
-      b={hole 2: value @226}
-      alpha={hole 3: value @227}
+      r=0.11764705926179886
+      g=0.5647059082984924
+      b=1.0
+      alpha=1.0
   template @233 in fireBrick
     <Color.srgb> @233
-      r={hole 0: value @229}
-      g={hole 1: value @230}
-      b={hole 2: value @231}
-      alpha={hole 3: value @232}
+      r=0.6980392336845398
+      g=0.13333334028720856
+      b=0.13333334028720856
+      alpha=1.0
   template @238 in floralWhite
     <Color.srgb> @238
-      r={hole 0: value @234}
-      g={hole 1: value @235}
-      b={hole 2: value @236}
-      alpha={hole 3: value @237}
+      r=1.0
+      g=0.9803921580314636
+      b=0.9411764740943909
+      alpha=1.0
   template @243 in forestGreen
     <Color.srgb> @243
-      r={hole 0: value @239}
-      g={hole 1: value @240}
-      b={hole 2: value @241}
-      alpha={hole 3: value @242}
+      r=0.13333334028720856
+      g=0.545098066329956
+      b=0.13333334028720856
+      alpha=1.0
   template @248 in fuchsia
     <Color.srgb> @248
-      r={hole 0: value @244}
-      g={hole 1: value @245}
-      b={hole 2: value @246}
-      alpha={hole 3: value @247}
+      r=1.0
+      g=0.0
+      b=1.0
+      alpha=1.0
   template @253 in gainsboro
     <Color.srgb> @253
-      r={hole 0: value @249}
-      g={hole 1: value @250}
-      b={hole 2: value @251}
-      alpha={hole 3: value @252}
+      r=0.8627451062202454
+      g=0.8627451062202454
+      b=0.8627451062202454
+      alpha=1.0
   template @258 in ghostWhite
     <Color.srgb> @258
-      r={hole 0: value @254}
-      g={hole 1: value @255}
-      b={hole 2: value @256}
-      alpha={hole 3: value @257}
+      r=0.9725490212440491
+      g=0.9725490212440491
+      b=1.0
+      alpha=1.0
   template @263 in gold
     <Color.srgb> @263
-      r={hole 0: value @259}
-      g={hole 1: value @260}
-      b={hole 2: value @261}
-      alpha={hole 3: value @262}
+      r=1.0
+      g=0.843137264251709
+      b=0.0
+      alpha=1.0
   template @268 in goldenrod
     <Color.srgb> @268
-      r={hole 0: value @264}
-      g={hole 1: value @265}
-      b={hole 2: value @266}
-      alpha={hole 3: value @267}
+      r=0.8549019694328308
+      g=0.6470588445663452
+      b=0.125490203499794
+      alpha=1.0
   template @273 in gray
     <Color.srgb> @273
-      r={hole 0: value @269}
-      g={hole 1: value @270}
-      b={hole 2: value @271}
-      alpha={hole 3: value @272}
+      r=0.501960813999176
+      g=0.501960813999176
+      b=0.501960813999176
+      alpha=1.0
   template @278 in green
     <Color.srgb> @278
-      r={hole 0: value @274}
-      g={hole 1: value @275}
-      b={hole 2: value @276}
-      alpha={hole 3: value @277}
+      r=0.0
+      g=0.501960813999176
+      b=0.0
+      alpha=1.0
   template @283 in greenYellow
     <Color.srgb> @283
-      r={hole 0: value @279}
-      g={hole 1: value @280}
-      b={hole 2: value @281}
-      alpha={hole 3: value @282}
+      r=0.6784313917160034
+      g=1.0
+      b=0.18431372940540314
+      alpha=1.0
   template @288 in grey
     <Color.srgb> @288
-      r={hole 0: value @284}
-      g={hole 1: value @285}
-      b={hole 2: value @286}
-      alpha={hole 3: value @287}
+      r=0.501960813999176
+      g=0.501960813999176
+      b=0.501960813999176
+      alpha=1.0
   template @293 in honeydew
     <Color.srgb> @293
-      r={hole 0: value @289}
-      g={hole 1: value @290}
-      b={hole 2: value @291}
-      alpha={hole 3: value @292}
+      r=0.9411764740943909
+      g=1.0
+      b=0.9411764740943909
+      alpha=1.0
   template @298 in hotPink
     <Color.srgb> @298
-      r={hole 0: value @294}
-      g={hole 1: value @295}
-      b={hole 2: value @296}
-      alpha={hole 3: value @297}
+      r=1.0
+      g=0.4117647111415863
+      b=0.7058823704719543
+      alpha=1.0
   template @303 in indianRed
     <Color.srgb> @303
-      r={hole 0: value @299}
-      g={hole 1: value @300}
-      b={hole 2: value @301}
-      alpha={hole 3: value @302}
+      r=0.8039215803146362
+      g=0.3607843220233917
+      b=0.3607843220233917
+      alpha=1.0
   template @308 in indigo
     <Color.srgb> @308
-      r={hole 0: value @304}
-      g={hole 1: value @305}
-      b={hole 2: value @306}
-      alpha={hole 3: value @307}
+      r=0.29411765933036804
+      g=0.0
+      b=0.5098039507865906
+      alpha=1.0
   template @313 in ivory
     <Color.srgb> @313
-      r={hole 0: value @309}
-      g={hole 1: value @310}
-      b={hole 2: value @311}
-      alpha={hole 3: value @312}
+      r=1.0
+      g=1.0
+      b=0.9411764740943909
+      alpha=1.0
   template @318 in khaki
     <Color.srgb> @318
-      r={hole 0: value @314}
-      g={hole 1: value @315}
-      b={hole 2: value @316}
-      alpha={hole 3: value @317}
+      r=0.9411764740943909
+      g=0.9019607901573181
+      b=0.5490196347236633
+      alpha=1.0
   template @323 in lavender
     <Color.srgb> @323
-      r={hole 0: value @319}
-      g={hole 1: value @320}
-      b={hole 2: value @321}
-      alpha={hole 3: value @322}
+      r=0.9019607901573181
+      g=0.9019607901573181
+      b=0.9803921580314636
+      alpha=1.0
   template @328 in lavenderBlush
     <Color.srgb> @328
-      r={hole 0: value @324}
-      g={hole 1: value @325}
-      b={hole 2: value @326}
-      alpha={hole 3: value @327}
+      r=1.0
+      g=0.9411764740943909
+      b=0.9607843160629272
+      alpha=1.0
   template @333 in lawnGreen
     <Color.srgb> @333
-      r={hole 0: value @329}
-      g={hole 1: value @330}
-      b={hole 2: value @331}
-      alpha={hole 3: value @332}
+      r=0.48627451062202454
+      g=0.9882352948188782
+      b=0.0
+      alpha=1.0
   template @338 in lemonChiffon
     <Color.srgb> @338
-      r={hole 0: value @334}
-      g={hole 1: value @335}
-      b={hole 2: value @336}
-      alpha={hole 3: value @337}
+      r=1.0
+      g=0.9803921580314636
+      b=0.8039215803146362
+      alpha=1.0
   template @343 in lightBlue
     <Color.srgb> @343
-      r={hole 0: value @339}
-      g={hole 1: value @340}
-      b={hole 2: value @341}
-      alpha={hole 3: value @342}
+      r=0.6784313917160034
+      g=0.8470588326454163
+      b=0.9019607901573181
+      alpha=1.0
   template @348 in lightCoral
     <Color.srgb> @348
-      r={hole 0: value @344}
-      g={hole 1: value @345}
-      b={hole 2: value @346}
-      alpha={hole 3: value @347}
+      r=0.9411764740943909
+      g=0.501960813999176
+      b=0.501960813999176
+      alpha=1.0
   template @353 in lightCyan
     <Color.srgb> @353
-      r={hole 0: value @349}
-      g={hole 1: value @350}
-      b={hole 2: value @351}
-      alpha={hole 3: value @352}
+      r=0.8784313797950745
+      g=1.0
+      b=1.0
+      alpha=1.0
   template @358 in lightGoldenrodYellow
     <Color.srgb> @358
-      r={hole 0: value @354}
-      g={hole 1: value @355}
-      b={hole 2: value @356}
-      alpha={hole 3: value @357}
+      r=0.9803921580314636
+      g=0.9803921580314636
+      b=0.8235294222831726
+      alpha=1.0
   template @363 in lightGray
     <Color.srgb> @363
-      r={hole 0: value @359}
-      g={hole 1: value @360}
-      b={hole 2: value @361}
-      alpha={hole 3: value @362}
+      r=0.8274509906768799
+      g=0.8274509906768799
+      b=0.8274509906768799
+      alpha=1.0
   template @368 in lightGreen
     <Color.srgb> @368
-      r={hole 0: value @364}
-      g={hole 1: value @365}
-      b={hole 2: value @366}
-      alpha={hole 3: value @367}
+      r=0.5647059082984924
+      g=0.9333333373069763
+      b=0.5647059082984924
+      alpha=1.0
   template @373 in lightGrey
     <Color.srgb> @373
-      r={hole 0: value @369}
-      g={hole 1: value @370}
-      b={hole 2: value @371}
-      alpha={hole 3: value @372}
+      r=0.8274509906768799
+      g=0.8274509906768799
+      b=0.8274509906768799
+      alpha=1.0
   template @378 in lightPink
     <Color.srgb> @378
-      r={hole 0: value @374}
-      g={hole 1: value @375}
-      b={hole 2: value @376}
-      alpha={hole 3: value @377}
+      r=1.0
+      g=0.7137255072593689
+      b=0.7568627595901489
+      alpha=1.0
   template @383 in lightSalmon
     <Color.srgb> @383
-      r={hole 0: value @379}
-      g={hole 1: value @380}
-      b={hole 2: value @381}
-      alpha={hole 3: value @382}
+      r=1.0
+      g=0.6274510025978088
+      b=0.47843137383461
+      alpha=1.0
   template @388 in lightSeaGreen
     <Color.srgb> @388
-      r={hole 0: value @384}
-      g={hole 1: value @385}
-      b={hole 2: value @386}
-      alpha={hole 3: value @387}
+      r=0.125490203499794
+      g=0.6980392336845398
+      b=0.6666666865348816
+      alpha=1.0
   template @393 in lightSkyBlue
     <Color.srgb> @393
-      r={hole 0: value @389}
-      g={hole 1: value @390}
-      b={hole 2: value @391}
-      alpha={hole 3: value @392}
+      r=0.529411792755127
+      g=0.8078431487083435
+      b=0.9803921580314636
+      alpha=1.0
   template @398 in lightSlateGray
     <Color.srgb> @398
-      r={hole 0: value @394}
-      g={hole 1: value @395}
-      b={hole 2: value @396}
-      alpha={hole 3: value @397}
+      r=0.46666666865348816
+      g=0.5333333611488342
+      b=0.6000000238418579
+      alpha=1.0
   template @403 in lightSlateGrey
     <Color.srgb> @403
-      r={hole 0: value @399}
-      g={hole 1: value @400}
-      b={hole 2: value @401}
-      alpha={hole 3: value @402}
+      r=0.46666666865348816
+      g=0.5333333611488342
+      b=0.6000000238418579
+      alpha=1.0
   template @408 in lightSteelBlue
     <Color.srgb> @408
-      r={hole 0: value @404}
-      g={hole 1: value @405}
-      b={hole 2: value @406}
-      alpha={hole 3: value @407}
+      r=0.6901960968971252
+      g=0.7686274647712708
+      b=0.8705882430076599
+      alpha=1.0
   template @413 in lightYellow
     <Color.srgb> @413
-      r={hole 0: value @409}
-      g={hole 1: value @410}
-      b={hole 2: value @411}
-      alpha={hole 3: value @412}
+      r=1.0
+      g=1.0
+      b=0.8784313797950745
+      alpha=1.0
   template @418 in lime
     <Color.srgb> @418
-      r={hole 0: value @414}
-      g={hole 1: value @415}
-      b={hole 2: value @416}
-      alpha={hole 3: value @417}
+      r=0.0
+      g=1.0
+      b=0.0
+      alpha=1.0
   template @423 in limeGreen
     <Color.srgb> @423
-      r={hole 0: value @419}
-      g={hole 1: value @420}
-      b={hole 2: value @421}
-      alpha={hole 3: value @422}
+      r=0.19607843458652496
+      g=0.8039215803146362
+      b=0.19607843458652496
+      alpha=1.0
   template @428 in linen
     <Color.srgb> @428
-      r={hole 0: value @424}
-      g={hole 1: value @425}
-      b={hole 2: value @426}
-      alpha={hole 3: value @427}
+      r=0.9803921580314636
+      g=0.9411764740943909
+      b=0.9019607901573181
+      alpha=1.0
   template @433 in magenta
     <Color.srgb> @433
-      r={hole 0: value @429}
-      g={hole 1: value @430}
-      b={hole 2: value @431}
-      alpha={hole 3: value @432}
+      r=1.0
+      g=0.0
+      b=1.0
+      alpha=1.0
   template @438 in maroon
     <Color.srgb> @438
-      r={hole 0: value @434}
-      g={hole 1: value @435}
-      b={hole 2: value @436}
-      alpha={hole 3: value @437}
+      r=0.501960813999176
+      g=0.0
+      b=0.0
+      alpha=1.0
   template @443 in mediumAquamarine
     <Color.srgb> @443
-      r={hole 0: value @439}
-      g={hole 1: value @440}
-      b={hole 2: value @441}
-      alpha={hole 3: value @442}
+      r=0.4000000059604645
+      g=0.8039215803146362
+      b=0.6666666865348816
+      alpha=1.0
   template @448 in mediumBlue
     <Color.srgb> @448
-      r={hole 0: value @444}
-      g={hole 1: value @445}
-      b={hole 2: value @446}
-      alpha={hole 3: value @447}
+      r=0.0
+      g=0.0
+      b=0.8039215803146362
+      alpha=1.0
   template @453 in mediumOrchid
     <Color.srgb> @453
-      r={hole 0: value @449}
-      g={hole 1: value @450}
-      b={hole 2: value @451}
-      alpha={hole 3: value @452}
+      r=0.729411780834198
+      g=0.3333333432674408
+      b=0.8274509906768799
+      alpha=1.0
   template @458 in mediumPurple
     <Color.srgb> @458
-      r={hole 0: value @454}
-      g={hole 1: value @455}
-      b={hole 2: value @456}
-      alpha={hole 3: value @457}
+      r=0.5764706134796143
+      g=0.43921568989753723
+      b=0.8588235378265381
+      alpha=1.0
   template @463 in mediumSeaGreen
     <Color.srgb> @463
-      r={hole 0: value @459}
-      g={hole 1: value @460}
-      b={hole 2: value @461}
-      alpha={hole 3: value @462}
+      r=0.23529411852359772
+      g=0.7019608020782471
+      b=0.4431372582912445
+      alpha=1.0
   template @468 in mediumSlateBlue
     <Color.srgb> @468
-      r={hole 0: value @464}
-      g={hole 1: value @465}
-      b={hole 2: value @466}
-      alpha={hole 3: value @467}
+      r=0.48235294222831726
+      g=0.40784314274787903
+      b=0.9333333373069763
+      alpha=1.0
   template @473 in mediumSpringGreen
     <Color.srgb> @473
-      r={hole 0: value @469}
-      g={hole 1: value @470}
-      b={hole 2: value @471}
-      alpha={hole 3: value @472}
+      r=0.0
+      g=0.9803921580314636
+      b=0.6039215922355652
+      alpha=1.0
   template @478 in mediumTurquoise
     <Color.srgb> @478
-      r={hole 0: value @474}
-      g={hole 1: value @475}
-      b={hole 2: value @476}
-      alpha={hole 3: value @477}
+      r=0.2823529541492462
+      g=0.8196078538894653
+      b=0.800000011920929
+      alpha=1.0
   template @483 in mediumVioletRed
     <Color.srgb> @483
-      r={hole 0: value @479}
-      g={hole 1: value @480}
-      b={hole 2: value @481}
-      alpha={hole 3: value @482}
+      r=0.7803921699523926
+      g=0.08235294371843338
+      b=0.5215686559677124
+      alpha=1.0
   template @488 in midnightBlue
     <Color.srgb> @488
-      r={hole 0: value @484}
-      g={hole 1: value @485}
-      b={hole 2: value @486}
-      alpha={hole 3: value @487}
+      r=0.09803921729326248
+      g=0.09803921729326248
+      b=0.43921568989753723
+      alpha=1.0
   template @493 in mintCream
     <Color.srgb> @493
-      r={hole 0: value @489}
-      g={hole 1: value @490}
-      b={hole 2: value @491}
-      alpha={hole 3: value @492}
+      r=0.9607843160629272
+      g=1.0
+      b=0.9803921580314636
+      alpha=1.0
   template @498 in mistyRose
     <Color.srgb> @498
-      r={hole 0: value @494}
-      g={hole 1: value @495}
-      b={hole 2: value @496}
-      alpha={hole 3: value @497}
+      r=1.0
+      g=0.8941176533699036
+      b=0.8823529481887817
+      alpha=1.0
   template @503 in moccasin
     <Color.srgb> @503
-      r={hole 0: value @499}
-      g={hole 1: value @500}
-      b={hole 2: value @501}
-      alpha={hole 3: value @502}
+      r=1.0
+      g=0.8941176533699036
+      b=0.7098039388656616
+      alpha=1.0
   template @508 in navajoWhite
     <Color.srgb> @508
-      r={hole 0: value @504}
-      g={hole 1: value @505}
-      b={hole 2: value @506}
-      alpha={hole 3: value @507}
+      r=1.0
+      g=0.8705882430076599
+      b=0.6784313917160034
+      alpha=1.0
   template @513 in navy
     <Color.srgb> @513
-      r={hole 0: value @509}
-      g={hole 1: value @510}
-      b={hole 2: value @511}
-      alpha={hole 3: value @512}
+      r=0.0
+      g=0.0
+      b=0.501960813999176
+      alpha=1.0
   template @518 in oldLace
     <Color.srgb> @518
-      r={hole 0: value @514}
-      g={hole 1: value @515}
-      b={hole 2: value @516}
-      alpha={hole 3: value @517}
+      r=0.9921568632125854
+      g=0.9607843160629272
+      b=0.9019607901573181
+      alpha=1.0
   template @523 in olive
     <Color.srgb> @523
-      r={hole 0: value @519}
-      g={hole 1: value @520}
-      b={hole 2: value @521}
-      alpha={hole 3: value @522}
+      r=0.501960813999176
+      g=0.501960813999176
+      b=0.0
+      alpha=1.0
   template @528 in oliveDrab
     <Color.srgb> @528
-      r={hole 0: value @524}
-      g={hole 1: value @525}
-      b={hole 2: value @526}
-      alpha={hole 3: value @527}
+      r=0.41960784792900085
+      g=0.5568627715110779
+      b=0.13725490868091583
+      alpha=1.0
   template @533 in orange
     <Color.srgb> @533
-      r={hole 0: value @529}
-      g={hole 1: value @530}
-      b={hole 2: value @531}
-      alpha={hole 3: value @532}
+      r=1.0
+      g=0.6470588445663452
+      b=0.0
+      alpha=1.0
   template @538 in orangeRed
     <Color.srgb> @538
-      r={hole 0: value @534}
-      g={hole 1: value @535}
-      b={hole 2: value @536}
-      alpha={hole 3: value @537}
+      r=1.0
+      g=0.2705882489681244
+      b=0.0
+      alpha=1.0
   template @543 in orchid
     <Color.srgb> @543
-      r={hole 0: value @539}
-      g={hole 1: value @540}
-      b={hole 2: value @541}
-      alpha={hole 3: value @542}
+      r=0.8549019694328308
+      g=0.43921568989753723
+      b=0.8392156958580017
+      alpha=1.0
   template @548 in paleGoldenrod
     <Color.srgb> @548
-      r={hole 0: value @544}
-      g={hole 1: value @545}
-      b={hole 2: value @546}
-      alpha={hole 3: value @547}
+      r=0.9333333373069763
+      g=0.9098039269447327
+      b=0.6666666865348816
+      alpha=1.0
   template @553 in paleGreen
     <Color.srgb> @553
-      r={hole 0: value @549}
-      g={hole 1: value @550}
-      b={hole 2: value @551}
-      alpha={hole 3: value @552}
+      r=0.5960784554481506
+      g=0.9843137264251709
+      b=0.5960784554481506
+      alpha=1.0
   template @558 in paleTurquoise
     <Color.srgb> @558
-      r={hole 0: value @554}
-      g={hole 1: value @555}
-      b={hole 2: value @556}
-      alpha={hole 3: value @557}
+      r=0.686274528503418
+      g=0.9333333373069763
+      b=0.9333333373069763
+      alpha=1.0
   template @563 in paleVioletRed
     <Color.srgb> @563
-      r={hole 0: value @559}
-      g={hole 1: value @560}
-      b={hole 2: value @561}
-      alpha={hole 3: value @562}
+      r=0.8588235378265381
+      g=0.43921568989753723
+      b=0.5764706134796143
+      alpha=1.0
   template @568 in papayaWhip
     <Color.srgb> @568
-      r={hole 0: value @564}
-      g={hole 1: value @565}
-      b={hole 2: value @566}
-      alpha={hole 3: value @567}
+      r=1.0
+      g=0.9372549057006836
+      b=0.8352941274642944
+      alpha=1.0
   template @573 in peachPuff
     <Color.srgb> @573
-      r={hole 0: value @569}
-      g={hole 1: value @570}
-      b={hole 2: value @571}
-      alpha={hole 3: value @572}
+      r=1.0
+      g=0.8549019694328308
+      b=0.7254902124404907
+      alpha=1.0
   template @578 in peru
     <Color.srgb> @578
-      r={hole 0: value @574}
-      g={hole 1: value @575}
-      b={hole 2: value @576}
-      alpha={hole 3: value @577}
+      r=0.8039215803146362
+      g=0.5215686559677124
+      b=0.24705882370471954
+      alpha=1.0
   template @583 in pink
     <Color.srgb> @583
-      r={hole 0: value @579}
-      g={hole 1: value @580}
-      b={hole 2: value @581}
-      alpha={hole 3: value @582}
+      r=1.0
+      g=0.7529411911964417
+      b=0.7960784435272217
+      alpha=1.0
   template @588 in plum
     <Color.srgb> @588
-      r={hole 0: value @584}
-      g={hole 1: value @585}
-      b={hole 2: value @586}
-      alpha={hole 3: value @587}
+      r=0.8666666746139526
+      g=0.6274510025978088
+      b=0.8666666746139526
+      alpha=1.0
   template @593 in powderBlue
     <Color.srgb> @593
-      r={hole 0: value @589}
-      g={hole 1: value @590}
-      b={hole 2: value @591}
-      alpha={hole 3: value @592}
+      r=0.6901960968971252
+      g=0.8784313797950745
+      b=0.9019607901573181
+      alpha=1.0
   template @598 in purple
     <Color.srgb> @598
-      r={hole 0: value @594}
-      g={hole 1: value @595}
-      b={hole 2: value @596}
-      alpha={hole 3: value @597}
+      r=0.501960813999176
+      g=0.0
+      b=0.501960813999176
+      alpha=1.0
   template @603 in rebeccaPurple
     <Color.srgb> @603
-      r={hole 0: value @599}
-      g={hole 1: value @600}
-      b={hole 2: value @601}
-      alpha={hole 3: value @602}
+      r=0.4000000059604645
+      g=0.20000000298023224
+      b=0.6000000238418579
+      alpha=1.0
   template @608 in red
     <Color.srgb> @608
-      r={hole 0: value @604}
-      g={hole 1: value @605}
-      b={hole 2: value @606}
-      alpha={hole 3: value @607}
+      r=1.0
+      g=0.0
+      b=0.0
+      alpha=1.0
   template @613 in rosyBrown
     <Color.srgb> @613
-      r={hole 0: value @609}
-      g={hole 1: value @610}
-      b={hole 2: value @611}
-      alpha={hole 3: value @612}
+      r=0.7372549176216125
+      g=0.5607843399047852
+      b=0.5607843399047852
+      alpha=1.0
   template @618 in royalBlue
     <Color.srgb> @618
-      r={hole 0: value @614}
-      g={hole 1: value @615}
-      b={hole 2: value @616}
-      alpha={hole 3: value @617}
+      r=0.2549019753932953
+      g=0.4117647111415863
+      b=0.8823529481887817
+      alpha=1.0
   template @623 in saddleBrown
     <Color.srgb> @623
-      r={hole 0: value @619}
-      g={hole 1: value @620}
-      b={hole 2: value @621}
-      alpha={hole 3: value @622}
+      r=0.545098066329956
+      g=0.2705882489681244
+      b=0.07450980693101883
+      alpha=1.0
   template @628 in salmon
     <Color.srgb> @628
-      r={hole 0: value @624}
-      g={hole 1: value @625}
-      b={hole 2: value @626}
-      alpha={hole 3: value @627}
+      r=0.9803921580314636
+      g=0.501960813999176
+      b=0.4470588266849518
+      alpha=1.0
   template @633 in sandyBrown
     <Color.srgb> @633
-      r={hole 0: value @629}
-      g={hole 1: value @630}
-      b={hole 2: value @631}
-      alpha={hole 3: value @632}
+      r=0.95686274766922
+      g=0.6431372761726379
+      b=0.3764705955982208
+      alpha=1.0
   template @638 in seaGreen
     <Color.srgb> @638
-      r={hole 0: value @634}
-      g={hole 1: value @635}
-      b={hole 2: value @636}
-      alpha={hole 3: value @637}
+      r=0.18039216101169586
+      g=0.545098066329956
+      b=0.34117648005485535
+      alpha=1.0
   template @643 in seaShell
     <Color.srgb> @643
-      r={hole 0: value @639}
-      g={hole 1: value @640}
-      b={hole 2: value @641}
-      alpha={hole 3: value @642}
+      r=1.0
+      g=0.9607843160629272
+      b=0.9333333373069763
+      alpha=1.0
   template @648 in sienna
     <Color.srgb> @648
-      r={hole 0: value @644}
-      g={hole 1: value @645}
-      b={hole 2: value @646}
-      alpha={hole 3: value @647}
+      r=0.6274510025978088
+      g=0.32156863808631897
+      b=0.1764705926179886
+      alpha=1.0
   template @653 in silver
     <Color.srgb> @653
-      r={hole 0: value @649}
-      g={hole 1: value @650}
-      b={hole 2: value @651}
-      alpha={hole 3: value @652}
+      r=0.7529411911964417
+      g=0.7529411911964417
+      b=0.7529411911964417
+      alpha=1.0
   template @658 in skyBlue
     <Color.srgb> @658
-      r={hole 0: value @654}
-      g={hole 1: value @655}
-      b={hole 2: value @656}
-      alpha={hole 3: value @657}
+      r=0.529411792755127
+      g=0.8078431487083435
+      b=0.9215686321258545
+      alpha=1.0
   template @663 in slateBlue
     <Color.srgb> @663
-      r={hole 0: value @659}
-      g={hole 1: value @660}
-      b={hole 2: value @661}
-      alpha={hole 3: value @662}
+      r=0.4156862795352936
+      g=0.3529411852359772
+      b=0.8039215803146362
+      alpha=1.0
   template @668 in slateGray
     <Color.srgb> @668
-      r={hole 0: value @664}
-      g={hole 1: value @665}
-      b={hole 2: value @666}
-      alpha={hole 3: value @667}
+      r=0.43921568989753723
+      g=0.501960813999176
+      b=0.5647059082984924
+      alpha=1.0
   template @673 in slateGrey
     <Color.srgb> @673
-      r={hole 0: value @669}
-      g={hole 1: value @670}
-      b={hole 2: value @671}
-      alpha={hole 3: value @672}
+      r=0.43921568989753723
+      g=0.501960813999176
+      b=0.5647059082984924
+      alpha=1.0
   template @678 in snow
     <Color.srgb> @678
-      r={hole 0: value @674}
-      g={hole 1: value @675}
-      b={hole 2: value @676}
-      alpha={hole 3: value @677}
+      r=1.0
+      g=0.9803921580314636
+      b=0.9803921580314636
+      alpha=1.0
   template @683 in springGreen
     <Color.srgb> @683
-      r={hole 0: value @679}
-      g={hole 1: value @680}
-      b={hole 2: value @681}
-      alpha={hole 3: value @682}
+      r=0.0
+      g=1.0
+      b=0.49803921580314636
+      alpha=1.0
   template @688 in steelBlue
     <Color.srgb> @688
-      r={hole 0: value @684}
-      g={hole 1: value @685}
-      b={hole 2: value @686}
-      alpha={hole 3: value @687}
+      r=0.27450981736183167
+      g=0.5098039507865906
+      b=0.7058823704719543
+      alpha=1.0
   template @693 in tan
     <Color.srgb> @693
-      r={hole 0: value @689}
-      g={hole 1: value @690}
-      b={hole 2: value @691}
-      alpha={hole 3: value @692}
+      r=0.8235294222831726
+      g=0.7058823704719543
+      b=0.5490196347236633
+      alpha=1.0
   template @698 in teal
     <Color.srgb> @698
-      r={hole 0: value @694}
-      g={hole 1: value @695}
-      b={hole 2: value @696}
-      alpha={hole 3: value @697}
+      r=0.0
+      g=0.501960813999176
+      b=0.501960813999176
+      alpha=1.0
   template @703 in thistle
     <Color.srgb> @703
-      r={hole 0: value @699}
-      g={hole 1: value @700}
-      b={hole 2: value @701}
-      alpha={hole 3: value @702}
+      r=0.8470588326454163
+      g=0.7490196228027344
+      b=0.8470588326454163
+      alpha=1.0
   template @708 in tomato
     <Color.srgb> @708
-      r={hole 0: value @704}
-      g={hole 1: value @705}
-      b={hole 2: value @706}
-      alpha={hole 3: value @707}
+      r=1.0
+      g=0.38823530077934265
+      b=0.27843138575553894
+      alpha=1.0
   template @713 in turquoise
     <Color.srgb> @713
-      r={hole 0: value @709}
-      g={hole 1: value @710}
-      b={hole 2: value @711}
-      alpha={hole 3: value @712}
+      r=0.250980406999588
+      g=0.8784313797950745
+      b=0.8156862854957581
+      alpha=1.0
   template @718 in violet
     <Color.srgb> @718
-      r={hole 0: value @714}
-      g={hole 1: value @715}
-      b={hole 2: value @716}
-      alpha={hole 3: value @717}
+      r=0.9333333373069763
+      g=0.5098039507865906
+      b=0.9333333373069763
+      alpha=1.0
   template @723 in wheat
     <Color.srgb> @723
-      r={hole 0: value @719}
-      g={hole 1: value @720}
-      b={hole 2: value @721}
-      alpha={hole 3: value @722}
+      r=0.9607843160629272
+      g=0.8705882430076599
+      b=0.7019608020782471
+      alpha=1.0
   template @728 in white
     <Color.srgb> @728
-      r={hole 0: value @724}
-      g={hole 1: value @725}
-      b={hole 2: value @726}
-      alpha={hole 3: value @727}
+      r=1.0
+      g=1.0
+      b=1.0
+      alpha=1.0
   template @733 in whiteSmoke
     <Color.srgb> @733
-      r={hole 0: value @729}
-      g={hole 1: value @730}
-      b={hole 2: value @731}
-      alpha={hole 3: value @732}
+      r=0.9607843160629272
+      g=0.9607843160629272
+      b=0.9607843160629272
+      alpha=1.0
   template @738 in yellow
     <Color.srgb> @738
-      r={hole 0: value @734}
-      g={hole 1: value @735}
-      b={hole 2: value @736}
-      alpha={hole 3: value @737}
+      r=1.0
+      g=1.0
+      b=0.0
+      alpha=1.0
   template @743 in yellowGreen
     <Color.srgb> @743
-      r={hole 0: value @739}
-      g={hole 1: value @740}
-      b={hole 2: value @741}
-      alpha={hole 3: value @742}
+      r=0.6039215922355652
+      g=0.8039215803146362
+      b=0.19607843458652496
+      alpha=1.0
   template @748 in transparent
     <Color.srgb> @748
-      r={hole 0: value @744}
-      g={hole 1: value @745}
-      b={hole 2: value @746}
-      alpha={hole 3: value @747}
+      r=0.0
+      g=0.0
+      b=0.0
+      alpha=0.0

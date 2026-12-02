@@ -174,7 +174,12 @@ fn children(entry: &[IrItem]) -> Vec<u32> {
     nx_ir::node_operands(entry)
 }
 
-/// The literal's value at `ty` is the literal itself, so a consumer can use it unnormalized.
+/// The literal's value at `ty` is the literal itself, or at a `float32` the literal rounded to the
+/// nearest `float32`, so a consumer can use it without normalizing it.
+///
+/// <para>A constrained field is its base here: a literal bound to it was checked when the program
+/// compiled and has no `check` node. A `float32` field takes any number literal except an integral
+/// value that is not exactly a `float32`, which normalization refuses rather than rounds.</para>
 fn is_static_at(literal: Literal, ty: &Ty) -> bool {
     if ty.many {
         return false;
@@ -193,7 +198,8 @@ fn is_static_at(literal: Literal, ty: &Ty) -> bool {
         Literal::BigInt => false,
         Literal::Float(value) => {
             primitive(&["float64", "object"])
-                || (primitive(&["float32"]) && f64::from(value as f32) == value)
+                || (primitive(&["float32"])
+                    && (value.fract() != 0.0 || f64::from(value as f32) == value))
         }
         Literal::Case => matches!(ty.item, Item::Union) || primitive(&["string", "object"]),
     }
@@ -326,6 +332,8 @@ impl<'a> Extractor<'a> {
     fn ty(&self, ty: &CodegenTypeRef) -> Ty {
         let item = |ty: &CodegenTypeRef| match ty {
             CodegenTypeRef::Primitive { name } => Item::Primitive(name.clone()),
+            // A literal bound to a constrained site is checked when the program compiles.
+            CodegenTypeRef::Constrained { base, .. } => Item::Primitive(base.clone()),
             CodegenTypeRef::Nominal { reference, .. } => {
                 let union = self
                     .declared_in(reference.module_id, &reference.name)

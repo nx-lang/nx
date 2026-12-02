@@ -84,7 +84,7 @@ templates
       meets={hole 3: value @11}
   template @340 in componentFollowsCore
     <@nx/color/color.nx:Color.srgb> @340
-      #0={hole 0: value @336}
-      #1={hole 1: value @337}
-      #2={hole 2: value @338}
-      #3={hole 3: value @339}
+      #0=0.08235294371843338
+      #1=0.501960813999176
+      #2=0.239215686917305
+      #3=1.0

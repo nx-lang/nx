@@ -1,5 +1,6 @@
-module main.nx fingerprint 16701312197515703732
-entrypoints functions [two heading spliced single nothing panelSpliced one tags] components []
+module main.nx fingerprint 9587424579102396325
+requires constraints-v1
+entrypoints functions [two heading spliced single nothing panelSpliced one tags swatch ramp] components []
 
 record Panel
   content kids: object*
@@ -48,6 +49,23 @@ function one() =
 function tags() =
   <Tags many=3 note={} />
 
+record Swatch
+  l: float32 where in 0.0..=1.0 required
+  c: float32 required
+  alpha: float32 where in 0.0..=1.0 = 0.699999988079071
+
+record Ramp
+  content stops: float32+ required
+
+function swatch() =
+  <Swatch l=0.6230000257492065 c=0.10000000149011612 />
+
+function ramp() =
+  <Ramp>
+    0.25
+    0.6230000257492065
+  </Ramp>
+
 templates
   template @2 in heading
     <h1> @2
@@ -78,3 +96,12 @@ templates
     <Tags> @23
       many={hole 0: value @21}
       note={hole 1: value @22}
+  template @27 in swatch
+    <Swatch> @27
+      l=0.6230000257492065
+      c=0.10000000149011612
+      alpha=0.699999988079071
+  template @30 in ramp
+    <Ramp> @30
+      stops[0]=0.25
+      stops[1]=0.6230000257492065

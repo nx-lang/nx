@@ -332,6 +332,8 @@ impl FieldCells<'_> {
 struct Declared<'a> {
     fields: usize,
     by_name: HashMap<&'a [u8], u32>,
+    /// Each field's type, an index into the type table.
+    types: Vec<u32>,
     /// Each field's declared default node, `NONE` for none.
     defaults: Vec<u32>,
     /// The fields with a declared default, in field order.
@@ -621,6 +623,7 @@ impl<'i, 'a> Context<'i, 'a> {
         constant: bool,
     ) -> Declared<'a> {
         let mut by_name = HashMap::with_capacity(fields.len());
+        let mut types = Vec::with_capacity(fields.len());
         let mut defaults = Vec::with_capacity(fields.len());
         let mut defaulted = Vec::new();
         let mut content = None;
@@ -628,6 +631,7 @@ impl<'i, 'a> Context<'i, 'a> {
             by_name
                 .entry(self.string(fields.cell(field, 0)))
                 .or_insert(field as u32);
+            types.push(fields.cell(field, 1));
             let default = fields.cell(field, 2);
             defaults.push(default);
             if default != NONE {
@@ -650,6 +654,7 @@ impl<'i, 'a> Context<'i, 'a> {
         Declared {
             fields: fields.len(),
             by_name,
+            types,
             defaults,
             defaulted,
             content,
@@ -657,6 +662,45 @@ impl<'i, 'a> Context<'i, 'a> {
             update,
             constant,
         }
+    }
+
+    /// Whether the type at `index` is `float32`, constrained or not, or a sequence of it: the
+    /// field types whose static numbers a consumer reads rounded to the nearest `float32`.
+    fn is_float32(&self, index: u32) -> bool {
+        let mut index = index;
+        // A sequence's item, then a constraint's base, then the primitive.
+        for _ in 0..3 {
+            let Some(entry) = self.image.entry(Table::Types, index) else {
+                return false;
+            };
+            match entry.get(0).map(i64::from) {
+                Some(kinds::ty::SEQ) | Some(kinds::ty::CONSTRAINED) => {
+                    index = entry.get(1).unwrap_or(NONE);
+                }
+                Some(kinds::ty::PRIMITIVE) => {
+                    return self.string(entry.get(1).unwrap_or(NONE)) == b"float32";
+                }
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    /// Whether `number` node `index` holds a value normalization at a `float32` field accepts: an
+    /// `int` or `float` constant that is not an integral value inexact as a `float32`.
+    fn is_float32_value(&self, index: u32) -> bool {
+        let constant = self.node(index).get(1).unwrap_or(NONE);
+        let Some(entry) = self.image.entry(Table::Constants, constant) else {
+            return false;
+        };
+        let bits =
+            u64::from(entry.get(1).unwrap_or(0)) | (u64::from(entry.get(2).unwrap_or(0)) << 32);
+        let wide = match entry.get(0).map(i64::from) {
+            Some(kinds::constant::INT) => bits as i64 as f64,
+            Some(kinds::constant::FLOAT) => f64::from_bits(bits),
+            _ => return false,
+        };
+        wide.fract() != 0.0 || f64::from(wide as f32) == wide
     }
 
     /// Whether the type at `index` admits many values: a `+` or `*` sequence.
@@ -1126,6 +1170,24 @@ fn validate_tnode<'a>(
         }
         validate_static_node(context, entry.node, entry.position != NONE)
             .map_err(|message| format!("static entry {index}: {message}"))?;
+        // A consumer reads a number at a `float32` field rounded to the nearest `float32`; one
+        // that normalization refuses instead is no field's value.
+        if let Target::Local(declared) = &target {
+            let float32 = entry.field & HANDLER_FIELD == 0
+                && declared
+                    .types
+                    .get(entry.field as usize)
+                    .is_some_and(|ty| context.is_float32(*ty));
+            if float32
+                && context.kind(entry.node) == kinds::node::NUMBER
+                && !context.is_float32_value(entry.node)
+            {
+                return Err(format!(
+                    "static entry {index}: node {} is not a value a float32 field takes",
+                    entry.node
+                ));
+            }
+        }
         if previous.is_some_and(|previous| previous >= (entry.field, entry.position)) {
             return Err(format!(
                 "static entry {index} is not after the one before it by field and position"

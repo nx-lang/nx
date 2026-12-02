@@ -425,6 +425,45 @@ let root(text: string) = <Button label={text} />
     assert_line(&text, "size=2");
 }
 
+const SWATCH: &str = r#"
+type Swatch = {
+  l: float32 where in 0.0..=1.0
+  c: float32
+  h: float32 where >= 0.0 && < 360.0
+  alpha: float32 where in 0.0..=1.0 = 0.7
+  steps: int32 where in 1..=10 = 4
+  wide: float64 = 0.1
+}
+let root(hue: float32) = <Swatch l=0.623 c=0.1 h={hue} />
+"#;
+
+#[test]
+fn a_float32_decimal_is_a_static_entry_rounded_when_read() {
+    let artifact = entry(SWATCH);
+    let text = block(&artifact);
+    // A literal at a `float32` field, constrained or not, is static. The compiler writes it at the
+    // field's width, `0.623` rounded to the nearest `float32`; a consumer rounds it once more, which
+    // leaves it as it is.
+    assert_line(&text, "l=0.6230000257492065");
+    assert_line(&text, "c=0.10000000149011612");
+    assert_eq!(hole_kinds(&text, "h"), vec!["value @n".to_string()]);
+    // The same holds for literal defaults, and for a constrained integer the compiler checked.
+    assert_line(&text, "alpha=0.699999988079071");
+    assert_line(&text, "steps=4");
+    assert_line(&text, "wide=0.1");
+    let template = &templates(&artifact).templates[0];
+    let l = template
+        .statics
+        .iter()
+        .find(|entry| entry.field == 0)
+        .unwrap();
+    let node = artifact.nodes[l.node as usize].as_list().unwrap();
+    let constant = artifact.constants[node[1].as_int().unwrap() as usize]
+        .as_list()
+        .unwrap();
+    assert_eq!(constant[1], IrItem::Float(f64::from(0.623_f32)));
+}
+
 #[test]
 fn a_default_that_reads_the_environment_is_a_default_hole() {
     let artifact = entry(
@@ -968,6 +1007,50 @@ let holder(n: int) = <Holder state=<State.loaded count={n} /> />
 let cells(text: string) = <row><td class="a">{text}</td><td title="b" /></row>
 let label(text: string) = <Holder state={State.idle} />
 "#;
+
+/// `artifact` with the number node of `Swatch`'s static at `field` repointed at a new `float`
+/// constant `value`, opened.
+fn open_with_static_number(
+    artifact: &NxIrArtifact,
+    field: u32,
+    value: f64,
+) -> Result<(), NxIrImageError> {
+    let mut artifact = artifact.clone();
+    let node = templates(&artifact).templates[0]
+        .statics
+        .iter()
+        .find(|entry| entry.field == field)
+        .expect("the static")
+        .node;
+    artifact.constants.push(IrItem::List(vec![
+        IrItem::Int(nx_ir::kinds::constant::FLOAT),
+        IrItem::Float(value),
+    ]));
+    let constant = (artifact.constants.len() - 1) as i64;
+    artifact.nodes[node as usize] = IrItem::ints([nx_ir::kinds::node::NUMBER, constant]);
+    let bytes = write_nx_ir_image(&artifact).expect("image");
+    NxIrImage::open(&bytes).map(|_| ())
+}
+
+#[test]
+fn the_reader_checks_a_static_number_at_a_float32_field() {
+    let artifact = entry(SWATCH);
+    // A decimal that is not a `float32` is static there: a consumer rounds it.
+    open_with_static_number(&artifact, 0, 0.623).expect("a decimal at a float32 field");
+    // An integral value that is not exactly a `float32` is refused by normalization, not rounded,
+    // so it is no static entry, at a constrained field, a plain one or as a default.
+    for field in [0, 1, 3] {
+        match open_with_static_number(&artifact, field, 16_777_217.0) {
+            Err(NxIrImageError::Templates(message)) => assert!(
+                message.contains("is not a value a float32 field takes"),
+                "{message}"
+            ),
+            other => panic!("expected nx-ir-templates, got {other:?}"),
+        }
+    }
+    // At a `float64` field the same value is the field's value.
+    open_with_static_number(&artifact, 5, 16_777_217.0).expect("an integral float64");
+}
 
 #[test]
 fn the_reader_refuses_each_remaining_entry_rule() {

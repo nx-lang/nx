@@ -1,52 +1,70 @@
-module main.nx fingerprint 16701312197515703732
-entrypoints functions [two heading spliced single nothing panelSpliced one tags] components []
+module main.nx fingerprint 9587424579102396325
+requires constraints-v1
+entrypoints functions [two heading spliced single nothing panelSpliced one tags swatch ramp] components []
 
-record Panel @3:1-3:40
+record Panel @4:1-4:40
   content kids: object*
 
-record Tags @4:1-4:41
+record Tags @5:1-5:41
   many: int+ required
   note: string?
 
-function two() @6:1-6:18 =
+function two() @7:1-7:18 =
   2
 
-function heading() @9:1-9:37 =
+function heading() @10:1-10:37 =
   <h1>
     "NX rows"
   </h1>
 
-function spliced(label: string) @13:1-13:62 =
+function spliced(label: string) @14:1-14:62 =
   <i title=label>
     true
     {}
     3
   </i>
 
-function single(label: string) @14:1-14:61 =
+function single(label: string) @15:1-15:61 =
   <div title=label>
     "x"
     {}
   </div>
 
-function nothing(label: string) @15:1-15:57 =
+function nothing(label: string) @16:1-16:57 =
   <div title=label>
     {}
   </div>
 
-function panelSpliced() @16:1-16:42 =
+function panelSpliced() @17:1-17:42 =
   <Panel>
     {}
     1
   </Panel>
 
-function one() @19:1-19:35 =
+function one() @20:1-20:35 =
   <Panel>
     two()
   </Panel>
 
-function tags() @22:1-22:37 =
+function tags() @23:1-23:37 =
   <Tags many=3 note={} />
+
+record Swatch @27:1-27:99
+  l: float32 where in 0.0..=1.0 required
+  c: float32 required
+  alpha: float32 where in 0.0..=1.0 = 0.699999988079071
+
+record Ramp @28:1-28:40
+  content stops: float32+ required
+
+function swatch() @30:1-30:40 =
+  <Swatch l=0.6230000257492065 c=0.10000000149011612 />
+
+function ramp() @31:1-31:40 =
+  <Ramp>
+    0.25
+    0.6230000257492065
+  </Ramp>
 
 templates
   template @2 in heading
@@ -78,3 +96,12 @@ templates
     <Tags> @23
       many={hole 0: value @21}
       note={hole 1: value @22}
+  template @27 in swatch
+    <Swatch> @27
+      l=0.6230000257492065
+      c=0.10000000149011612
+      alpha=0.699999988079071
+  template @30 in ramp
+    <Ramp> @30
+      stops[0]=0.25
+      stops[1]=0.6230000257492065

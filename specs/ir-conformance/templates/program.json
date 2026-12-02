@@ -10,6 +10,8 @@
     {"module": "main.nx", "function": "nothing", "case": "label", "arguments": ["t"]},
     {"module": "main.nx", "function": "panelSpliced"},
     {"module": "main.nx", "function": "one"},
-    {"module": "main.nx", "function": "tags"}
+    {"module": "main.nx", "function": "tags"},
+    {"module": "main.nx", "function": "swatch"},
+    {"module": "main.nx", "function": "ramp"}
   ]
 }

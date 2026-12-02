@@ -19,6 +19,13 @@
       1
     ]
   },
+  "main.nx::ramp": {
+    "$type": "Ramp",
+    "stops": [
+      0.25,
+      0.6230000257492065
+    ]
+  },
   "main.nx::single#label": {
     "$type": "div",
     "content": "x",
@@ -31,6 +38,12 @@
       3
     ],
     "title": "t"
+  },
+  "main.nx::swatch": {
+    "$type": "Swatch",
+    "alpha": 0.699999988079071,
+    "c": 0.10000000149011612,
+    "l": 0.6230000257492065
   },
   "main.nx::tags": {
     "$type": "Tags",

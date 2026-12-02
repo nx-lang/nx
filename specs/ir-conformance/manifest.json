@@ -161,7 +161,8 @@
         "math-library",
         "occurrence-lifting",
         "question-flow",
-        "ranges"
+        "ranges",
+        "templates"
       ],
       "int": [
         "agent-library",
@@ -1024,7 +1025,8 @@
         "constraints",
         "design-tokens",
         "design-tokens-theme",
-        "geometry-library"
+        "geometry-library",
+        "templates"
       ],
       "function": [
         "argument-diagnostics",
