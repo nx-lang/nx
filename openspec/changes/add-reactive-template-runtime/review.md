@@ -90,7 +90,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Fix:** Option (a). The batches requirement now says data is encoded from the runtime's own value form and replaced whole, never diffed in place, so there is no data diff to share. The field-index requirement says the session does not call the reference producer, and its scenario also covers replacing an inline `RowData` record. Design Decision 12 and Risks, and task 3.8, match: the reference producer is a test oracle only.
 - **Verification:** Verified. The batches requirement encodes data from the runtime's `Value`, replaces it whole and forbids `SET_NAMED` and in-place ops on created data nodes; the field-index requirement says the session never calls the reference producer; design Decision 12 and task 3.8 agree. No text still says the session reuses the producer's diff. The whole-replacement rule does raise a new question for fragments and component instances inside data (RF26).
 
-### 🟡 Fixed - RF4 The test model cannot reproduce the session's component identity, so model parity is underspecified
+### ✅ Verified - RF4 The test model cannot reproduce the session's component identity, so model parity is underspecified
 - **Severity:** High
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "The session is validated against ordinary evaluation"
@@ -131,6 +131,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   where a leaf position switches from one component to another.
 - **Fix:** The identity path is now a list of steps in the validation requirement. It ends with the component's declaration (module identity and name). A fragment item of a leaf carries its position, its template (module identity and template index) and the path of its creating scope, which is the path of the component, row, block or root whose scope it is. The model reuses a state only when every step equals a path of its previous build, step for step. Added the model test (a leaf position that goes from one component to another, or to an element that holds the component) and the scenario "The model does not hand one component's state to another". Design Decision 20 and task 4.9 updated.
 
+- **Verification (round 2):** Verified (round 2). The identity path now ends with the component's declaration, and a leaf item's step carries the fragment's template (module identity and index) and the path of its creating scope; a state is reused only when every step matches. The `Counter`/`Timer` scenario follows from it, and task 4.9 adds the leaf-changes-component test. Design Decision 20 says the rebuild model shares the engine's instantiation code, so it has the fragments it needs to compute these steps.
 ### ✅ Verified - RF5 A dispatch of a token the session never sent is "refused" here but "stale" in `change-stream`
 - **Severity:** Medium
 - **Confidence:** High
@@ -504,7 +505,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 
 ## New Findings Discovered During 2026-12-03 06:15 Verification
 
-### 🟡 Fixed - RF26 Data is replaced whole, but nothing says what happens to fragments and component instances inside it
+### ✅ Verified - RF26 Data is replaced whole, but nothing says what happens to fragments and component instances inside it
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime: leaf rule (spec.md:232-239), batches requirement ("data SHALL be
@@ -535,7 +536,8 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   stateful component whose sibling scalar field changes.
 - **Fix:** Chose (b), and listed the choice for the owner as Open Question 14. The block requirement now defines *equal as data*: the same as a host would see it written, with a fragment inside compared as the same fragment, a fragment never equal to data, and a forced descriptor compared by value. Equal data items are kept with every instance inside them. Any other pair is replaced whole, which drops every instance and component instance inside with state and tokens, and the batches requirement says no kept node is placed inside new data. The identity path has a step for a data item (position plus the item itself, compared as data, so a changed item matches no earlier path) and steps inside data (field index, list position). Added two scenarios (a sibling field changes and state is dropped; the record stays equal as data and state is kept), the model tests, records that hold components in the stress program, design Decision 12 with the reason, and task 4.10.
 
-### 🟡 Fixed - RF27 The rebuild model does not say when it rebuilds, so it cannot reproduce the RF12 rule between flushes
+- **Verification (round 2):** Verified (round 2) for the rule. Option (b) is consistent with the rest of the spec. The leaf rule keeps equal-as-data items with everything inside them. The batches requirement re-creates every node inside replaced data and places no kept node in new data, which agrees with "Nodes that stay SHALL be placed again" for whole-value writes, because a kept data item is itself a node that stays. The identity path gains a data-item step compared as data, and steps inside data, so the model drops state exactly where the session does. String counting needs no change: a replaced record's unchanged strings leave and return within the batch and are not freed. Both new scenarios, however, use a construction the session treats as a fragment, not data (RF29), and Decision 12 overstates when state survives (RF30).
+### ✅ Verified - RF27 The rebuild model does not say when it rebuilds, so it cannot reproduce the RF12 rule between flushes
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "The session is validated against ordinary evaluation" (rebuild
@@ -555,7 +557,8 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   exercised.
 - **Fix:** The rebuild model now builds at the start, at each `flush` step and at each `reset` step, and at no other step. `setArguments` and `setEnvironment` steps only write source cells. A `dispatch` step runs each tap against the handler at the same place of the model's last build, with the override values, stamps, props and captures that build computed and with state and root values live. Comparisons use the value of the model's last build. The stress generator includes flushes as steps and runs of two or more taps and environment changes with no flush between them. Added the scenario "The model rebuilds only at a flush" and a model test; Decision 20 and task 8.3 updated.
 
-### 🟡 Fixed - RF28 Small leftovers from the fixes
+- **Verification (round 2):** Verified (round 2). The rebuild model builds only at start, `flush` and `reset`. `setArguments` and `setEnvironment` steps only write source cells, and taps run against the last build's handlers with state and root values live, matching the dispatch requirement and the session's reset, which first applies pending inputs. Decision 20 (design.md:487-490) says the same, and task 8.3 and the stress requirement include runs of taps and environment changes with no flush between them. The "rebuilds only at a flush" scenario follows.
+### ✅ Verified - RF28 Small leftovers from the fixes
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** proposal.md:16; tasks.md section 4; design.md Open Question 13
@@ -568,6 +571,53 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** Add "after the call" to the proposal, renumber the section 4 tasks, and make the
   Purpose edit part of the archive step (task 11.5) so the two are never out of step.
 - **Fix:** The proposal says "keeps nothing after the call". Section 4 tasks are in order (4.7, 4.8, 4.9, and a new 4.10 for RF26). OpenSpec 1.2.0 cannot change a Purpose from a delta: `specs-apply.js` writes a Purpose only in the skeleton of a new spec. Task 11.5 therefore makes both Purpose edits part of the archive step, in the same commit, and Open Question 13 says so.
+
+- **Verification (round 2):** Verified (round 2). proposal.md:16 now says "after the call". Section 4 runs 4.1-4.10 in order. Task 11.5 makes both Purpose edits part of the archive commit.
+## New Findings Discovered During 2026-12-03 06:40 Verification
+
+### 🔴 Open - RF29 The two "record holds a component" scenarios use a construction that is a fragment, not data
+- **Severity:** Medium
+- **Confidence:** High
+- **Location:** specs/reactive-runtime, scenarios "A record that changes drops the component it holds"
+  and "A record that is equal as data keeps the component it holds" (the block requirement); task 4.10
+- **Evidence:** Both scenarios write `tab=<Tab title={…} body=<Counter /> />` and say that, "`Tab` is a
+  record type, so the construction is data". But `body=<Counter />` is a construction node inside
+  `Tab`'s, so it is a child tnode of the same IR template. The stream-template derivation then
+  treats the root as a node record and gives the template a stream template.
+  `crates/nx-change-stream/src/templates.rs:418-422` (`is_node`: a record is a node when a child
+  tnode is an element or component) and `:581-586` (only a template whose root is not a node is
+  `Derivation::Inline`). The spec's own fragment rule says a construction "SHALL yield a fragment …
+  when it is the root of an IR template whose derivation … is a stream template", and only "a
+  construction whose derivation is inline" is data. So the session places a `Tab` instance:
+  - a new `title` runs the `title` hole and writes one `SET` on the `Tab` node;
+  - the `Counter` (an authored tnode, so a hole of that template) is kept with `count` still `5`.
+
+  The first scenario's required ops (a new record, a new counter, `count` reset) contradict the
+  fragment, template and leaf rules. The second scenario's premise, "the two records SHALL be equal
+  as data", never arises. Goldens written from these scenarios (task 4.10) would pin behaviour the
+  rest of the spec forbids.
+- **Recommendation:** Rewrite both scenarios around data that receives its fragment through a hole, so
+  the record's template is inline. For example, `let tab(title: string, body: Element) = <Tab
+  title={title} body={body} />` and the hole `tab={tab(title, <Counter />)}`: here `Tab`'s template has
+  no node child tnode and derives `Inline`, and the `Counter` fragment comes in through the `body`
+  value hole. Also add a scenario for the template case that the current text gets wrong: with
+  `body=<Counter />` written inline, a new `title` writes one `SET` and keeps the counter's state.
+  Restate in Decision 12 when a record is data (inline derivation) and when it is a stream node.
+
+### 🔴 Open - RF30 Decision 12 says a record placed by a component's body keeps its state, which the leaf rule does not give
+- **Severity:** Low
+- **Confidence:** Medium
+- **Location:** design.md:330-332 ("A record passed to an authored component and placed by its body is
+  matched by the leaf rule and keeps its state"); Open Question 14
+- **Evidence:** If the body places the record itself (`{tab}`), the leaf's item is that data value. When
+  a sibling field changes, the prop cell changes, the leaf runs again, and the old and new items are
+  not equal as data. The spec then requires the item to be replaced whole, dropping the component
+  inside it. State survives only if the body places the record's field (`{tab.body}`), whose item is
+  then the fragment itself, matched as the same fragment. The sentence as written suggests no state
+  is lost when a record goes through a prop, which the normative text contradicts for the `{tab}` case.
+- **Recommendation:** Narrow the sentence: "a body that places a record's element field (`{tab.body}`)
+  keeps its state through the leaf rule; a body that places the whole record replaces it whole". Add
+  that as a model test next to task 4.10's.
 
 ## Questions
 - Is `add-type-keys` required before this change is archived, or may keyed rows move to a later
@@ -611,3 +661,12 @@ in `design.md`.
   match their main requirements outside the intended changes, and introduce no contradiction I
   found. Deep forcing of handler results removes the upward flow of live fragments and leaves no other
   upward channel.
+
+## Verification Summary (2026-12-03 06:40, round 2)
+- Checked against commit `0170aa0b`. `openspec validate add-reactive-template-runtime --strict` passes.
+  A trial `openspec archive --yes` in a scratch copy archives (+32, ~15, -20), and
+  `openspec validate --specs --strict` on the result shows only the 19 failures the branch already has.
+- Verified: RF4, RF26 (the rule), RF27, RF28.
+- New: RF29 (Medium, High confidence): the two record scenarios use a construction that the
+  derivation and the fragment rule make a fragment, not data. RF30 (Low, Medium confidence): a
+  sentence in Decision 12 overstates when state survives.
