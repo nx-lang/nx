@@ -1,0 +1,35 @@
+{
+  "main.nx::equalHandlers": {
+    "source": "environment-handlers/main.nx::equalHandlers",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::quietHandlers": {
+    "source": "environment-handlers/main.nx::quietHandlers",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "environment-handlers/main.nx::root",
+    "values": [
+      {
+        "fields": {},
+        "record": "Page"
+      }
+    ]
+  },
+  "main.nx::unequalHandlers": {
+    "source": "environment-handlers/main.nx::unequalHandlers",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  }
+}

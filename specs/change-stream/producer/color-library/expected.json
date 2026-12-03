@@ -1,0 +1,2775 @@
+{
+  "main.nx::named#colors": {
+    "source": "color-library/main.nx::named#colors",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "3fef1f1f20000000"
+              },
+              "r": {
+                "float": "3fee1e1e20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feafafb00000000"
+              },
+              "g": {
+                "float": "3fed7d7d80000000"
+              },
+              "r": {
+                "float": "3fef5f5f60000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fea9a9aa0000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "3fdfdfdfe0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "3fee1e1e20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feb9b9ba0000000"
+              },
+              "g": {
+                "float": "3feebebec0000000"
+              },
+              "r": {
+                "float": "3feebebec0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe89898a0000000"
+              },
+              "g": {
+                "float": "3fec9c9ca0000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe9b9b9c0000000"
+              },
+              "g": {
+                "float": "3fed7d7d80000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fec5c5c60000000"
+              },
+              "g": {
+                "float": "3fc59595a0000000"
+              },
+              "r": {
+                "float": "3fe1515160000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fc5151520000000"
+              },
+              "g": {
+                "float": "3fc5151520000000"
+              },
+              "r": {
+                "float": "3fe4b4b4c0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe0f0f100000000"
+              },
+              "g": {
+                "float": "3fe7171720000000"
+              },
+              "r": {
+                "float": "3febdbdbe0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe4141420000000"
+              },
+              "g": {
+                "float": "3fe3d3d3e0000000"
+              },
+              "r": {
+                "float": "3fd7d7d7e0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "3fdfdfdfe0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fbe1e1e20000000"
+              },
+              "g": {
+                "float": "3fda5a5a60000000"
+              },
+              "r": {
+                "float": "3fea5a5a60000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fd4141420000000"
+              },
+              "g": {
+                "float": "3fdfdfdfe0000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fedbdbdc0000000"
+              },
+              "g": {
+                "float": "3fe2b2b2c0000000"
+              },
+              "r": {
+                "float": "3fd9191920000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feb9b9ba0000000"
+              },
+              "g": {
+                "float": "3fef1f1f20000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fce1e1e20000000"
+              },
+              "g": {
+                "float": "3fb4141420000000"
+              },
+              "r": {
+                "float": "3feb9b9ba0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe1717180000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe1717180000000"
+              },
+              "g": {
+                "float": "3fe1717180000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fa6161620000000"
+              },
+              "g": {
+                "float": "3fe0d0d0e0000000"
+              },
+              "r": {
+                "float": "3fe7171720000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe5353540000000"
+              },
+              "g": {
+                "float": "3fe5353540000000"
+              },
+              "r": {
+                "float": "3fe5353540000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "3fd9191920000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe5353540000000"
+              },
+              "g": {
+                "float": "3fe5353540000000"
+              },
+              "r": {
+                "float": "3fe5353540000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fdadadae0000000"
+              },
+              "g": {
+                "float": "3fe6f6f700000000"
+              },
+              "r": {
+                "float": "3fe7b7b7c0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe1717180000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "3fe1717180000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fc79797a0000000"
+              },
+              "g": {
+                "float": "3fdadadae0000000"
+              },
+              "r": {
+                "float": "3fd5555560000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "3fe19191a0000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe99999a0000000"
+              },
+              "g": {
+                "float": "3fc9191920000000"
+              },
+              "r": {
+                "float": "3fe3333340000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "3fe1717180000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fde9e9ea0000000"
+              },
+              "g": {
+                "float": "3fe2d2d2e0000000"
+              },
+              "r": {
+                "float": "3fed3d3d40000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe1f1f200000000"
+              },
+              "g": {
+                "float": "3fe79797a0000000"
+              },
+              "r": {
+                "float": "3fe1f1f200000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe1717180000000"
+              },
+              "g": {
+                "float": "3fce9e9ea0000000"
+              },
+              "r": {
+                "float": "3fd2121220000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fd3d3d3e0000000"
+              },
+              "g": {
+                "float": "3fd3d3d3e0000000"
+              },
+              "r": {
+                "float": "3fc79797a0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fd3d3d3e0000000"
+              },
+              "g": {
+                "float": "3fd3d3d3e0000000"
+              },
+              "r": {
+                "float": "3fc79797a0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fea3a3a40000000"
+              },
+              "g": {
+                "float": "3fe9d9d9e0000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fea7a7a80000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "3fe29292a0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe2727280000000"
+              },
+              "g": {
+                "float": "3fb4141420000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "3fe7f7f800000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fda5a5a60000000"
+              },
+              "g": {
+                "float": "3fda5a5a60000000"
+              },
+              "r": {
+                "float": "3fda5a5a60000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fda5a5a60000000"
+              },
+              "g": {
+                "float": "3fda5a5a60000000"
+              },
+              "r": {
+                "float": "3fda5a5a60000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "3fe2121220000000"
+              },
+              "r": {
+                "float": "3fbe1e1e20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fc1111120000000"
+              },
+              "g": {
+                "float": "3fc1111120000000"
+              },
+              "r": {
+                "float": "3fe6565660000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fee1e1e20000000"
+              },
+              "g": {
+                "float": "3fef5f5f60000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fc1111120000000"
+              },
+              "g": {
+                "float": "3fe1717180000000"
+              },
+              "r": {
+                "float": "3fc1111120000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feb9b9ba0000000"
+              },
+              "g": {
+                "float": "3feb9b9ba0000000"
+              },
+              "r": {
+                "float": "3feb9b9ba0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "3fef1f1f20000000"
+              },
+              "r": {
+                "float": "3fef1f1f20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "3feafafb00000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fc0101020000000"
+              },
+              "g": {
+                "float": "3fe4b4b4c0000000"
+              },
+              "r": {
+                "float": "3feb5b5b60000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe0101020000000"
+              },
+              "g": {
+                "float": "3fe0101020000000"
+              },
+              "r": {
+                "float": "3fe0101020000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "3fe0101020000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fc79797a0000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "3fe5b5b5c0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe0101020000000"
+              },
+              "g": {
+                "float": "3fe0101020000000"
+              },
+              "r": {
+                "float": "3fe0101020000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fee1e1e20000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "3fee1e1e20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe69696a0000000"
+              },
+              "g": {
+                "float": "3fda5a5a60000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fd7171720000000"
+              },
+              "g": {
+                "float": "3fd7171720000000"
+              },
+              "r": {
+                "float": "3fe9b9b9c0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe0505060000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "3fd2d2d2e0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fee1e1e20000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe19191a0000000"
+              },
+              "g": {
+                "float": "3fecdcdce0000000"
+              },
+              "r": {
+                "float": "3fee1e1e20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fef5f5f60000000"
+              },
+              "g": {
+                "float": "3fecdcdce0000000"
+              },
+              "r": {
+                "float": "3fecdcdce0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feebebec0000000"
+              },
+              "g": {
+                "float": "3fee1e1e20000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "3fef9f9fa0000000"
+              },
+              "r": {
+                "float": "3fdf1f1f20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe9b9b9c0000000"
+              },
+              "g": {
+                "float": "3fef5f5f60000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fecdcdce0000000"
+              },
+              "g": {
+                "float": "3feb1b1b20000000"
+              },
+              "r": {
+                "float": "3fe5b5b5c0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe0101020000000"
+              },
+              "g": {
+                "float": "3fe0101020000000"
+              },
+              "r": {
+                "float": "3fee1e1e20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "3fec1c1c20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fea5a5a60000000"
+              },
+              "g": {
+                "float": "3fef5f5f60000000"
+              },
+              "r": {
+                "float": "3fef5f5f60000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fea7a7a80000000"
+              },
+              "g": {
+                "float": "3fea7a7a80000000"
+              },
+              "r": {
+                "float": "3fea7a7a80000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe2121220000000"
+              },
+              "g": {
+                "float": "3feddddde0000000"
+              },
+              "r": {
+                "float": "3fe2121220000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fea7a7a80000000"
+              },
+              "g": {
+                "float": "3fea7a7a80000000"
+              },
+              "r": {
+                "float": "3fea7a7a80000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe8383840000000"
+              },
+              "g": {
+                "float": "3fe6d6d6e0000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fde9e9ea0000000"
+              },
+              "g": {
+                "float": "3fe4141420000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe5555560000000"
+              },
+              "g": {
+                "float": "3fe6565660000000"
+              },
+              "r": {
+                "float": "3fc0101020000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fef5f5f60000000"
+              },
+              "g": {
+                "float": "3fe9d9d9e0000000"
+              },
+              "r": {
+                "float": "3fe0f0f100000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe3333340000000"
+              },
+              "g": {
+                "float": "3fe1111120000000"
+              },
+              "r": {
+                "float": "3fdddddde0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe3333340000000"
+              },
+              "g": {
+                "float": "3fe1111120000000"
+              },
+              "r": {
+                "float": "3fdddddde0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3febdbdbe0000000"
+              },
+              "g": {
+                "float": "3fe89898a0000000"
+              },
+              "r": {
+                "float": "3fe6161620000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fec1c1c20000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fc9191920000000"
+              },
+              "g": {
+                "float": "3fe9b9b9c0000000"
+              },
+              "r": {
+                "float": "3fc9191920000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fecdcdce0000000"
+              },
+              "g": {
+                "float": "3fee1e1e20000000"
+              },
+              "r": {
+                "float": "3fef5f5f60000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "3fe0101020000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe5555560000000"
+              },
+              "g": {
+                "float": "3fe9b9b9c0000000"
+              },
+              "r": {
+                "float": "3fd99999a0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe9b9b9c0000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fea7a7a80000000"
+              },
+              "g": {
+                "float": "3fd5555560000000"
+              },
+              "r": {
+                "float": "3fe7575760000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feb7b7b80000000"
+              },
+              "g": {
+                "float": "3fdc1c1c20000000"
+              },
+              "r": {
+                "float": "3fe2727280000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fdc5c5c60000000"
+              },
+              "g": {
+                "float": "3fe6767680000000"
+              },
+              "r": {
+                "float": "3fce1e1e20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feddddde0000000"
+              },
+              "g": {
+                "float": "3fda1a1a20000000"
+              },
+              "r": {
+                "float": "3fdededee0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe3535360000000"
+              },
+              "g": {
+                "float": "3fef5f5f60000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe99999a0000000"
+              },
+              "g": {
+                "float": "3fea3a3a40000000"
+              },
+              "r": {
+                "float": "3fd2121220000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe0b0b0c0000000"
+              },
+              "g": {
+                "float": "3fb5151520000000"
+              },
+              "r": {
+                "float": "3fe8f8f900000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fdc1c1c20000000"
+              },
+              "g": {
+                "float": "3fb9191920000000"
+              },
+              "r": {
+                "float": "3fb9191920000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fef5f5f60000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "3feebebec0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fec3c3c40000000"
+              },
+              "g": {
+                "float": "3fec9c9ca0000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe6b6b6c0000000"
+              },
+              "g": {
+                "float": "3fec9c9ca0000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe5b5b5c0000000"
+              },
+              "g": {
+                "float": "3febdbdbe0000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe0101020000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fecdcdce0000000"
+              },
+              "g": {
+                "float": "3feebebec0000000"
+              },
+              "r": {
+                "float": "3fefbfbfc0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "3fe0101020000000"
+              },
+              "r": {
+                "float": "3fe0101020000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fc19191a0000000"
+              },
+              "g": {
+                "float": "3fe1d1d1e0000000"
+              },
+              "r": {
+                "float": "3fdadadae0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "3fe4b4b4c0000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "3fd1515160000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feadadae0000000"
+              },
+              "g": {
+                "float": "3fdc1c1c20000000"
+              },
+              "r": {
+                "float": "3feb5b5b60000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe5555560000000"
+              },
+              "g": {
+                "float": "3fed1d1d20000000"
+              },
+              "r": {
+                "float": "3feddddde0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe3131320000000"
+              },
+              "g": {
+                "float": "3fef7f7f80000000"
+              },
+              "r": {
+                "float": "3fe3131320000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feddddde0000000"
+              },
+              "g": {
+                "float": "3feddddde0000000"
+              },
+              "r": {
+                "float": "3fe5f5f600000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe2727280000000"
+              },
+              "g": {
+                "float": "3fdc1c1c20000000"
+              },
+              "r": {
+                "float": "3feb7b7b80000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feababac0000000"
+              },
+              "g": {
+                "float": "3fedfdfe00000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe7373740000000"
+              },
+              "g": {
+                "float": "3feb5b5b60000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fcf9f9fa0000000"
+              },
+              "g": {
+                "float": "3fe0b0b0c0000000"
+              },
+              "r": {
+                "float": "3fe9b9b9c0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe9797980000000"
+              },
+              "g": {
+                "float": "3fe8181820000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3febbbbbc0000000"
+              },
+              "g": {
+                "float": "3fe4141420000000"
+              },
+              "r": {
+                "float": "3febbbbbc0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fecdcdce0000000"
+              },
+              "g": {
+                "float": "3fec1c1c20000000"
+              },
+              "r": {
+                "float": "3fe6161620000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe0101020000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "3fe0101020000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe3333340000000"
+              },
+              "g": {
+                "float": "3fc99999a0000000"
+              },
+              "r": {
+                "float": "3fd99999a0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe1f1f200000000"
+              },
+              "g": {
+                "float": "3fe1f1f200000000"
+              },
+              "r": {
+                "float": "3fe79797a0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fec3c3c40000000"
+              },
+              "g": {
+                "float": "3fda5a5a60000000"
+              },
+              "r": {
+                "float": "3fd0505060000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fb3131320000000"
+              },
+              "g": {
+                "float": "3fd1515160000000"
+              },
+              "r": {
+                "float": "3fe1717180000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fdc9c9ca0000000"
+              },
+              "g": {
+                "float": "3fe0101020000000"
+              },
+              "r": {
+                "float": "3fef5f5f60000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fd8181820000000"
+              },
+              "g": {
+                "float": "3fe49494a0000000"
+              },
+              "r": {
+                "float": "3fee9e9ea0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fd5d5d5e0000000"
+              },
+              "g": {
+                "float": "3fe1717180000000"
+              },
+              "r": {
+                "float": "3fc7171720000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feddddde0000000"
+              },
+              "g": {
+                "float": "3feebebec0000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fc69696a0000000"
+              },
+              "g": {
+                "float": "3fd49494a0000000"
+              },
+              "r": {
+                "float": "3fe4141420000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe8181820000000"
+              },
+              "g": {
+                "float": "3fe8181820000000"
+              },
+              "r": {
+                "float": "3fe8181820000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fed7d7d80000000"
+              },
+              "g": {
+                "float": "3fe9d9d9e0000000"
+              },
+              "r": {
+                "float": "3fe0f0f100000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe9b9b9c0000000"
+              },
+              "g": {
+                "float": "3fd69696a0000000"
+              },
+              "r": {
+                "float": "3fda9a9aa0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe2121220000000"
+              },
+              "g": {
+                "float": "3fe0101020000000"
+              },
+              "r": {
+                "float": "3fdc1c1c20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe2121220000000"
+              },
+              "g": {
+                "float": "3fe0101020000000"
+              },
+              "r": {
+                "float": "3fdc1c1c20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fef5f5f60000000"
+              },
+              "g": {
+                "float": "3fef5f5f60000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fdfdfdfe0000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe69696a0000000"
+              },
+              "g": {
+                "float": "3fe0505060000000"
+              },
+              "r": {
+                "float": "3fd19191a0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe19191a0000000"
+              },
+              "g": {
+                "float": "3fe69696a0000000"
+              },
+              "r": {
+                "float": "3fea5a5a60000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe0101020000000"
+              },
+              "g": {
+                "float": "3fe0101020000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feb1b1b20000000"
+              },
+              "g": {
+                "float": "3fe7f7f800000000"
+              },
+              "r": {
+                "float": "3feb1b1b20000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fd1d1d1e0000000"
+              },
+              "g": {
+                "float": "3fd8d8d8e0000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fea1a1a20000000"
+              },
+              "g": {
+                "float": "3fec1c1c20000000"
+              },
+              "r": {
+                "float": "3fd0101020000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feddddde0000000"
+              },
+              "g": {
+                "float": "3fe0505060000000"
+              },
+              "r": {
+                "float": "3feddddde0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fe6767680000000"
+              },
+              "g": {
+                "float": "3febdbdbe0000000"
+              },
+              "r": {
+                "float": "3feebebec0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3ff0000000000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3feebebec0000000"
+              },
+              "g": {
+                "float": "3feebebec0000000"
+              },
+              "r": {
+                "float": "3feebebec0000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "3ff0000000000000"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fc9191920000000"
+              },
+              "g": {
+                "float": "3fe9b9b9c0000000"
+              },
+              "r": {
+                "float": "3fe3535360000000"
+              }
+            },
+            "record": "Color.srgb"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "0000000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "0000000000000000"
+              },
+              "r": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Color.srgb"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::operations#colors": {
+    "source": "color-library/main.nx::operations#colors",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "406da00002400000"
+              },
+              "g": {
+                "float": "4062a0000d400000"
+              },
+              "r": {
+                "float": "4059000006e00000"
+              }
+            },
+            "record": "RgbChannels"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "h": {
+                "float": "4040787886000000"
+              },
+              "s": {
+                "float": "3ff0000000000000"
+              },
+              "v": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "HsvChannels"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fdd1d1d00000000"
+              },
+              "h": {
+                "float": "40624e739b3eab08"
+              },
+              "w": {
+                "float": "3fc7171720000000"
+              }
+            },
+            "record": "HwbChannels"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "0000000000000000"
+              },
+              "g": {
+                "float": "3fe5becfe28794d5"
+              },
+              "r": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "LinearRgbChannels"
+          },
+          {
+            "fields": {
+              "a": {
+                "float": "3fcaae15ccbb0c2a"
+              },
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "b": {
+                "float": "3fb3837f57bcbf48"
+              },
+              "l": {
+                "float": "3fe2472ec326f1a7"
+              }
+            },
+            "record": "OklabChannels"
+          },
+          {
+            "string": "#00008040"
+          },
+          {
+            "string": "#00000080"
+          },
+          {
+            "string": "#ffffff80"
+          },
+          {
+            "string": "rgb(72.19557881355286 142.87028163671494 170.15792459249496 / 1)"
+          },
+          {
+            "string": "rgb(110.54797723889351 128.1809538602829 145.77908635139465 / 1)"
+          },
+          {
+            "string": "rgb(247.5124105811119 113.58436390757561 178.74225676059723 / 1)"
+          },
+          {
+            "string": "rgb(0 189.74812299013138 92.04293981194496 / 1)"
+          },
+          {
+            "string": "rgb(48.34864743053913 188.47508490085602 90.31899511814117 / 1)"
+          },
+          {
+            "string": "rgb(122.33887374401093 122.33887374401093 122.33887374401093 / 1)"
+          },
+          {
+            "string": "#ffffffff"
+          },
+          {
+            "float": "3ff0000000000000"
+          },
+          {
+            "string": "#ffffffff"
+          },
+          {
+            "string": "#336699ff"
+          },
+          {
+            "string": "#336699ff"
+          },
+          {
+            "string": "#33669980"
+          },
+          {
+            "string": "rgb(123.55494529008865 169.62219893932343 203.42311799526215 / 1)"
+          },
+          {
+            "string": "#4d7399ff"
+          },
+          {
+            "string": "#336699ff"
+          },
+          {
+            "string": "oklab(0.6000000238418579 0.10000000149011612 -0.10000000149011612 / 1)"
+          },
+          {
+            "string": "#8c53a2ff"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::root#mix": {
+    "source": "color-library/main.nx::root#mix",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "#800080ff"
+          },
+          {
+            "string": "#ffbbbbff"
+          },
+          {
+            "float": "4035000000000000"
+          },
+          {
+            "string": "rgb(31.481481716036797 102.00000151991844 204.00000303983688 / 0.5)"
+          },
+          {
+            "fields": {
+              "alpha": {
+                "float": "3ff0000000000000"
+              },
+              "h": {
+                "float": "0000000000000000"
+              },
+              "l": {
+                "float": "3fe0000000000000"
+              },
+              "s": {
+                "float": "3ff0000000000000"
+              }
+            },
+            "record": "HslChannels"
+          },
+          {
+            "fields": {
+              "value": {
+                "fields": {
+                  "alpha": {
+                    "float": "3ff0000000000000"
+                  },
+                  "b": {
+                    "float": "3ff0000000000000"
+                  },
+                  "g": {
+                    "float": "3ff0000000000000"
+                  },
+                  "r": {
+                    "float": "0000000000000000"
+                  }
+                },
+                "record": "Color.srgb"
+              }
+            },
+            "record": "ParseResult.parsed"
+          },
+          {
+            "fields": {
+              "message": {
+                "string": "invalid standalone color: var(--accent)"
+              }
+            },
+            "record": "ParseResult.invalid"
+          },
+          {
+            "string": "rgb(255 11.365214847028255 11.712472513318062 / 1)"
+          },
+          {
+            "bool": false
+          },
+          {
+            "string": "color(display-p3 1 0.45074331760406494 0.3693942427635193 / 1)"
+          }
+        ]
+      }
+    ]
+  }
+}

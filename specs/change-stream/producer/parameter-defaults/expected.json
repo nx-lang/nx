@@ -1,0 +1,86 @@
+{
+  "app/main.nx::allArguments": {
+    "source": "parameter-defaults/app/main.nx::allArguments",
+    "values": [
+      {
+        "int": "6"
+      }
+    ]
+  },
+  "app/main.nx::elementDefaults": {
+    "source": "parameter-defaults/app/main.nx::elementDefaults",
+    "values": [
+      {
+        "string": "x:6"
+      }
+    ]
+  },
+  "app/main.nx::elementSkip": {
+    "source": "parameter-defaults/app/main.nx::elementSkip",
+    "values": [
+      {
+        "string": "x:6!"
+      }
+    ]
+  },
+  "app/main.nx::emptyOptional": {
+    "source": "parameter-defaults/app/main.nx::emptyOptional",
+    "values": [
+      {
+        "int": "4"
+      }
+    ]
+  },
+  "app/main.nx::importedAll": {
+    "source": "parameter-defaults/app/main.nx::importedAll",
+    "values": [
+      {
+        "string": "Ms. Ada!"
+      }
+    ]
+  },
+  "app/main.nx::importedDefault": {
+    "source": "parameter-defaults/app/main.nx::importedDefault",
+    "values": [
+      {
+        "string": "Dr. Ada"
+      }
+    ]
+  },
+  "app/main.nx::liftedDefault": {
+    "source": "parameter-defaults/app/main.nx::liftedDefault",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "7"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::oneArgument": {
+    "source": "parameter-defaults/app/main.nx::oneArgument",
+    "values": [
+      {
+        "int": "11"
+      }
+    ]
+  },
+  "app/main.nx::skipMiddle": {
+    "source": "parameter-defaults/app/main.nx::skipMiddle",
+    "values": [
+      {
+        "int": "16"
+      }
+    ]
+  },
+  "app/main.nx::twoArguments": {
+    "source": "parameter-defaults/app/main.nx::twoArguments",
+    "values": [
+      {
+        "int": "3"
+      }
+    ]
+  }
+}

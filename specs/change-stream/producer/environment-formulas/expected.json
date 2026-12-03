@@ -1,0 +1,148 @@
+{
+  "main.nx::appRadius": {
+    "source": "environment-formulas/main.nx::appRadius",
+    "values": [
+      {
+        "int": "12"
+      }
+    ]
+  },
+  "main.nx::card": {
+    "source": "environment-formulas/main.nx::card",
+    "values": [
+      {
+        "fields": {
+          "$env": {
+            "list": [
+              {
+                "open": {
+                  "formula": {
+                    "open": {
+                      "declaration": {
+                        "string": "card"
+                      },
+                      "fingerprint": {
+                        "string": "9669964192548133085"
+                      },
+                      "locals": {
+                        "open": {}
+                      },
+                      "module": {
+                        "string": "main.nx"
+                      },
+                      "node": {
+                        "int": "72"
+                      }
+                    }
+                  },
+                  "path": {
+                    "empty": true
+                  },
+                  "value": {
+                    "string": "design.nx::gap"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "record": "Card"
+      }
+    ]
+  },
+  "main.nx::darkAccent": {
+    "source": "environment-formulas/main.nx::darkAccent",
+    "values": [
+      {
+        "string": "navy"
+      }
+    ]
+  },
+  "main.nx::darkAccent#rootDark": {
+    "source": "environment-formulas/main.nx::darkAccent#rootDark",
+    "values": [
+      {
+        "string": "navy"
+      }
+    ]
+  },
+  "main.nx::denseGap": {
+    "source": "environment-formulas/main.nx::denseGap",
+    "values": [
+      {
+        "int": "6"
+      }
+    ]
+  },
+  "main.nx::inline": {
+    "source": "environment-formulas/main.nx::inline",
+    "values": [
+      {
+        "int": "3"
+      }
+    ]
+  },
+  "main.nx::nearer": {
+    "source": "environment-formulas/main.nx::nearer",
+    "values": [
+      {
+        "int": "2"
+      }
+    ]
+  },
+  "main.nx::nearer#rootSpace": {
+    "source": "environment-formulas/main.nx::nearer#rootSpace",
+    "values": [
+      {
+        "int": "2"
+      }
+    ]
+  },
+  "main.nx::passed": {
+    "source": "environment-formulas/main.nx::passed",
+    "values": [
+      {
+        "int": "15"
+      }
+    ]
+  },
+  "main.nx::patched": {
+    "source": "environment-formulas/main.nx::patched",
+    "values": [
+      {
+        "int": "13"
+      }
+    ]
+  },
+  "main.nx::renamed": {
+    "source": "environment-formulas/main.nx::renamed",
+    "values": [
+      {
+        "int": "4"
+      }
+    ]
+  },
+  "main.nx::scaled": {
+    "source": "environment-formulas/main.nx::scaled",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "2"
+          },
+          {
+            "int": "6"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::stepped": {
+    "source": "environment-formulas/main.nx::stepped",
+    "values": [
+      {
+        "int": "15"
+      }
+    ]
+  }
+}

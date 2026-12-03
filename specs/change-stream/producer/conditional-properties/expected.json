@@ -1,0 +1,195 @@
+{
+  "main.nx::content#false": {
+    "source": "conditional-properties/main.nx::content#false",
+    "values": [
+      {
+        "element": "box",
+        "fields": {
+          "content": {
+            "element": "child",
+            "fields": {},
+            "ns": 0
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::content#true": {
+    "source": "conditional-properties/main.nx::content#true",
+    "values": [
+      {
+        "element": "box",
+        "fields": {
+          "content": {
+            "element": "child",
+            "fields": {},
+            "ns": 0
+          },
+          "tone": {
+            "string": "warm"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::numeric#0": {
+    "source": "conditional-properties/main.nx::numeric#0",
+    "values": [
+      {
+        "element": "box",
+        "fields": {
+          "value": {
+            "string": "small"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::numeric#2": {
+    "source": "conditional-properties/main.nx::numeric#2",
+    "values": [
+      {
+        "element": "box",
+        "fields": {
+          "value": {
+            "string": "large"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::omitted#false": {
+    "source": "conditional-properties/main.nx::omitted#false",
+    "values": [
+      {
+        "fields": {
+          "name": {
+            "string": "Default"
+          }
+        },
+        "record": "User"
+      }
+    ]
+  },
+  "main.nx::omitted#true": {
+    "source": "conditional-properties/main.nx::omitted#true",
+    "values": [
+      {
+        "fields": {
+          "name": {
+            "string": "Selected"
+          }
+        },
+        "record": "User"
+      }
+    ]
+  },
+  "main.nx::patch#false": {
+    "source": "conditional-properties/main.nx::patch#false",
+    "values": [
+      {
+        "fields": {},
+        "record": "User.Update"
+      }
+    ]
+  },
+  "main.nx::patch#true": {
+    "source": "conditional-properties/main.nx::patch#true",
+    "values": [
+      {
+        "fields": {
+          "note": {
+            "null": true
+          }
+        },
+        "record": "User.Update"
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "conditional-properties/main.nx::root",
+    "values": [
+      {
+        "element": "results",
+        "fields": {
+          "card": {
+            "fields": {
+              "title": {
+                "string": "Hello"
+              }
+            },
+            "record": "Card"
+          },
+          "greeting": {
+            "string": "Default"
+          },
+          "intrinsic": {
+            "element": "button",
+            "fields": {
+              "after": {
+                "int": "2"
+              },
+              "before": {
+                "int": "1"
+              },
+              "label": {
+                "string": "Save"
+              },
+              "tone": {
+                "string": "first"
+              }
+            },
+            "ns": 0
+          },
+          "nested": {
+            "element": "notice",
+            "fields": {
+              "label": {
+                "string": "offline"
+              }
+            },
+            "ns": 0
+          },
+          "record": {
+            "fields": {
+              "name": {
+                "string": "Default"
+              }
+            },
+            "record": "User"
+          },
+          "union": {
+            "fields": {
+              "value": {
+                "int": "7"
+              }
+            },
+            "record": "Result.ok"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::sequenceComponent": {
+    "source": "conditional-properties/main.nx::sequenceComponent",
+    "values": [
+      {
+        "fields": {
+          "values": {
+            "list": [
+              {
+                "int": "1"
+              }
+            ]
+          }
+        },
+        "record": "SequenceCard"
+      }
+    ]
+  }
+}

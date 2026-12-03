@@ -1,0 +1,132 @@
+{
+  "main.nx::root": {
+    "source": "agent-library/main.nx::root",
+    "values": [
+      {
+        "fields": {
+          "documents": {
+            "list": [
+              {
+                "fields": {
+                  "text": {
+                    "string": "Refunds are available within 30 days of purchase."
+                  },
+                  "title": {
+                    "string": "Refund policy"
+                  }
+                },
+                "record": "Document"
+              }
+            ]
+          },
+          "instructions": {
+            "string": "You are the support assistant for Example.\nAnswer from the documents and the documentation site. Offer a call when you cannot help."
+          },
+          "limits": {
+            "fields": {
+              "maxSteps": {
+                "int": "6"
+              }
+            },
+            "record": "AgentLimits"
+          },
+          "model": {
+            "string": "balanced"
+          },
+          "name": {
+            "string": "support"
+          },
+          "tools": {
+            "list": [
+              {
+                "fields": {
+                  "allowedDomains": {
+                    "list": [
+                      {
+                        "string": "docs.example.com"
+                      }
+                    ]
+                  }
+                },
+                "record": "WebSearchTool"
+              },
+              {
+                "fields": {
+                  "function": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "findPlans"
+                    }
+                  }
+                },
+                "record": "FunctionTool"
+              },
+              {
+                "fields": {
+                  "arguments": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "lookupOrder"
+                    }
+                  },
+                  "connection": {
+                    "fields": {
+                      "baseUrl": {
+                        "string": "https://api.example.com"
+                      },
+                      "name": {
+                        "string": "shop"
+                      }
+                    },
+                    "record": "HttpConnection"
+                  },
+                  "method": {
+                    "case": "get",
+                    "union": "HttpMethod"
+                  },
+                  "path": {
+                    "string": "/orders/{orderId}"
+                  }
+                },
+                "record": "HttpTool"
+              },
+              {
+                "fields": {
+                  "arguments": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "openTicket"
+                    }
+                  },
+                  "connection": {
+                    "fields": {
+                      "baseUrl": {
+                        "string": "https://api.example.com"
+                      },
+                      "name": {
+                        "string": "shop"
+                      }
+                    },
+                    "record": "HttpConnection"
+                  },
+                  "maxCallsPerConversation": {
+                    "int": "1"
+                  },
+                  "method": {
+                    "case": "post",
+                    "union": "HttpMethod"
+                  },
+                  "path": {
+                    "string": "/tickets"
+                  }
+                },
+                "record": "HttpTool"
+              }
+            ]
+          }
+        },
+        "record": "Agent"
+      }
+    ]
+  }
+}

@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { test } from "node:test";
+import { encodeDispatch, type DispatchValue } from "../src/dispatch.js";
+import { encodeBatch } from "../src/encode.js";
+import { HostMirror } from "../src/mirror.js";
+import { StreamError, decodeBatch, decodeDispatch, floatFromHex, splitBatches } from "../src/wire.js";
+import { goldenFile, goldensDir, readJson } from "./support.js";
+
+interface Golden {
+  readonly dir: URL;
+  readonly name: string;
+  readonly values: readonly unknown[];
+}
+
+function streamGoldens(): Golden[] {
+  const dirs = [new URL("hand/", goldensDir), new URL("diffs/", goldensDir)];
+  for (const program of readdirSync(new URL("producer/", goldensDir)).sort()) {
+    dirs.push(new URL(`producer/${program}/`, goldensDir));
+  }
+  const goldens: Golden[] = [];
+  for (const dir of dirs) {
+    const expected = readJson(new URL("expected.json", dir));
+    for (const [name, entry] of Object.entries(expected)) {
+      goldens.push({ dir, name, values: (entry as { values: unknown[] }).values });
+    }
+  }
+  return goldens;
+}
+
+function read(golden: { dir: URL; name: string }): Uint8Array {
+  return new Uint8Array(readFileSync(new URL(encodeURIComponent(goldenFile(golden.name)), golden.dir)));
+}
+
+test("the mirror reads back every golden stream's recorded values", () => {
+  const goldens = streamGoldens();
+  assert.ok(goldens.length > 300, `only ${goldens.length} goldens`);
+  for (const golden of goldens) {
+    const mirror = new HostMirror();
+    const values = splitBatches(read(golden)).map((batch) => {
+      mirror.apply(batch);
+      return mirror.readTagged();
+    });
+    assert.deepStrictEqual(values, golden.values, `${golden.dir.pathname}${golden.name}`);
+  }
+});
+
+test("every golden batch decodes and encodes back to its bytes", () => {
+  for (const golden of streamGoldens()) {
+    for (const batch of splitBatches(read(golden))) {
+      assert.deepStrictEqual(encodeBatch(decodeBatch(batch)), batch, `${golden.dir.pathname}${golden.name}`);
+    }
+  }
+});
+
+function dispatchValue(json: Record<string, unknown>): DispatchValue {
+  const [key, value] = Object.entries(json).find(([k]) => k === "record") ?? Object.entries(json)[0]!;
+  switch (key) {
+    case "empty":
+      return { kind: "empty" };
+    case "bool":
+      return { kind: "bool", value: value as boolean };
+    case "int":
+      return { kind: "int", value: BigInt(value as string) };
+    case "float":
+      return { kind: "float", value: floatFromHex(value as string) };
+    case "string":
+      return { kind: "string", value: value as string };
+    case "case": {
+      const [type, index] = value as [number, number];
+      return { kind: "case", type, index };
+    }
+    case "list":
+      return { kind: "list", items: (value as Record<string, unknown>[]).map(dispatchValue) };
+    case "record":
+      return {
+        kind: "record",
+        type: value as number,
+        fields: (json["fields"] as [number, Record<string, unknown>][]).map(([f, v]) => [f, dispatchValue(v)] as const)
+      };
+    case "open":
+      return {
+        kind: "open",
+        entries: (value as [string, Record<string, unknown>][]).map(([n, v]) => [n, dispatchValue(v)] as const)
+      };
+    default:
+      throw new Error(`unknown dispatch value ${key}`);
+  }
+}
+
+test("dispatch batches match the goldens byte for byte", () => {
+  const dir = new URL("dispatch/", goldensDir);
+  const expected = readJson(new URL("expected.json", dir));
+  assert.ok(Object.keys(expected).length >= 3);
+  for (const [name, entry] of Object.entries(expected)) {
+    const golden = entry as {
+      epoch: number;
+      sequence: number;
+      dispatches: { token: number; value: Record<string, unknown> }[];
+    };
+    const bytes = read({ dir, name });
+    const encoded = encodeDispatch({
+      epoch: golden.epoch,
+      sequence: golden.sequence,
+      dispatches: golden.dispatches.map((d) => ({ token: d.token, value: dispatchValue(d.value) }))
+    });
+    assert.deepStrictEqual(encoded, bytes, name);
+    const decoded = decodeDispatch(bytes);
+    assert.equal(decoded.header.direction, 1);
+    assert.equal(decoded.dispatches.length, golden.dispatches.length);
+  }
+});
+
+test("both mirrors refuse every refused golden and stay unchanged", () => {
+  const dir = new URL("refused/", goldensDir);
+  const expected = readJson(new URL("expected.json", dir));
+  const entries = Object.entries(expected) as [string, { kind: string; refusedAt: number; values: unknown[] }][];
+  assert.ok(entries.length >= 30, `only ${entries.length} refused goldens`);
+  for (const [name, entry] of entries) {
+    const bytes = read({ dir, name });
+    const refused = bytes.slice(entry.refusedAt);
+    if (entry.kind === "dispatch") {
+      assert.equal(entry.refusedAt, 0, name);
+      assert.throws(() => decodeDispatch(refused), StreamError, `${name}: decodeDispatch accepts it`);
+      continue;
+    }
+    const mirror = new HostMirror();
+    const values = splitBatches(bytes.subarray(0, entry.refusedAt)).map((batch) => {
+      mirror.apply(batch);
+      return mirror.readTagged();
+    });
+    assert.deepStrictEqual(values, entry.values, name);
+    const before = [mirror.readTagged(), mirror.epoch, mirror.nextSequence];
+    if (entry.kind === "structural") {
+      assert.throws(() => decodeBatch(refused), StreamError, `${name}: decodeBatch accepts it`);
+    } else {
+      assert.equal(entry.kind, "semantic", name);
+      decodeBatch(refused);
+    }
+    assert.throws(() => mirror.apply(refused), StreamError, `${name}: the mirror accepts it`);
+    assert.deepStrictEqual([mirror.readTagged(), mirror.epoch, mirror.nextSequence], before, name);
+  }
+});

@@ -9,6 +9,7 @@ nx-api -> nx-codegen, nx-language-service, nx-program, nx-ir-runtime
 nx-codegen, nx-language-service -> nx-program
 nx-lsp -> nx-language-service
 nx-ir-runtime -> nx-ir, nx-value
+nx-change-stream -> nx-ir, nx-value
 ```
 
 ## Ownership
@@ -26,6 +27,7 @@ nx-ir-runtime -> nx-ir, nx-value
 | `nx-ir` | Compiled image format, reader/writer and explainer |
 | `nx-value` | Canonical host values and their JSON/MessagePack encodings |
 | `nx-ir-runtime` | Preparing, linking and executing compiled images; component instance trees |
+| `nx-change-stream` | The change stream format: encoder, structural decoder, host mirror, reference producer and stream-template derivation |
 | `nx-cli`, `nx-ffi`, Node/WASM native bindings | CLI and transport adapters over `nx-api` |
 | `nx-lsp` | LSP protocol adapter directly over `nx-language-service` |
 | `nx-graphics`, `nx-graphics-skia` | Graphics model and renderer; native preview composes compiler/runtime through `nx-api` |

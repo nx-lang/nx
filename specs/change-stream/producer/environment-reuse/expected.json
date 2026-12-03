@@ -1,0 +1,233 @@
+{
+  "main.nx::branchNotTaken": {
+    "source": "environment-reuse/main.nx::branchNotTaken",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "soft"
+          },
+          {
+            "string": "soft"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::branchNotTaken#highContrast": {
+    "source": "environment-reuse/main.nx::branchNotTaken#highContrast",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "ink"
+          },
+          {
+            "string": "chalk"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::bundleReads": {
+    "source": "environment-reuse/main.nx::bundleReads",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "20"
+          },
+          {
+            "int": "2"
+          },
+          {
+            "int": "20"
+          },
+          {
+            "int": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::deepRead": {
+    "source": "environment-reuse/main.nx::deepRead",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "11"
+          },
+          {
+            "int": "11"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::defaultTwice": {
+    "source": "environment-reuse/main.nx::defaultTwice",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "blue"
+          },
+          {
+            "string": "white"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::defaultTwice#rootDark": {
+    "source": "environment-reuse/main.nx::defaultTwice#rootDark",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "navy"
+          },
+          {
+            "string": "black"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::equalOverride": {
+    "source": "environment-reuse/main.nx::equalOverride",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "blue"
+          },
+          {
+            "string": "blue"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::fieldOverride": {
+    "source": "environment-reuse/main.nx::fieldOverride",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "blue"
+          },
+          {
+            "string": "red"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::formulaOverride": {
+    "source": "environment-reuse/main.nx::formulaOverride",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "8"
+          },
+          {
+            "int": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::formulaTwice": {
+    "source": "environment-reuse/main.nx::formulaTwice",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "8"
+          },
+          {
+            "int": "8"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::modeOverride": {
+    "source": "environment-reuse/main.nx::modeOverride",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "blue"
+          },
+          {
+            "string": "navy"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::unrelatedOverride": {
+    "source": "environment-reuse/main.nx::unrelatedOverride",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "blue"
+          },
+          {
+            "string": "blue"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::valueOverride": {
+    "source": "environment-reuse/main.nx::valueOverride",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "12"
+          },
+          {
+            "int": "12"
+          },
+          {
+            "int": "3"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::valueTwice": {
+    "source": "environment-reuse/main.nx::valueTwice",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "red"
+          },
+          {
+            "string": "green"
+          },
+          {
+            "string": "blue"
+          },
+          {
+            "string": "red"
+          },
+          {
+            "string": "green"
+          },
+          {
+            "string": "blue"
+          }
+        ]
+      }
+    ]
+  }
+}

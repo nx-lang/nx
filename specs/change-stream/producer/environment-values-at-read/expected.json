@@ -1,0 +1,104 @@
+{
+  "main.nx::defaulted": {
+    "source": "environment-values-at-read/main.nx::defaulted",
+    "values": [
+      {
+        "int": "7"
+      }
+    ]
+  },
+  "main.nx::direct": {
+    "source": "environment-values-at-read/main.nx::direct",
+    "values": [
+      {
+        "int": "25"
+      }
+    ]
+  },
+  "main.nx::element": {
+    "source": "environment-values-at-read/main.nx::element",
+    "values": [
+      {
+        "fields": {
+          "$env": {
+            "list": [
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "int": "1"
+                  },
+                  "value": {
+                    "string": "shared.nx::space"
+                  }
+                }
+              }
+            ]
+          },
+          "pad": {
+            "int": "1"
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::imported": {
+    "source": "environment-values-at-read/main.nx::imported",
+    "values": [
+      {
+        "int": "30"
+      }
+    ]
+  },
+  "main.nx::named": {
+    "source": "environment-values-at-read/main.nx::named",
+    "values": [
+      {
+        "int": "3"
+      }
+    ]
+  },
+  "main.nx::qualified": {
+    "source": "environment-values-at-read/main.nx::qualified",
+    "values": [
+      {
+        "int": "4"
+      }
+    ]
+  },
+  "main.nx::qualifiedOverride": {
+    "source": "environment-values-at-read/main.nx::qualifiedOverride",
+    "values": [
+      {
+        "int": "8"
+      }
+    ]
+  },
+  "main.nx::record": {
+    "source": "environment-values-at-read/main.nx::record",
+    "values": [
+      {
+        "fields": {
+          "bottom": {
+            "int": "10"
+          },
+          "top": {
+            "int": "5"
+          }
+        },
+        "record": "Insets"
+      }
+    ]
+  },
+  "main.nx::throughFunction": {
+    "source": "environment-values-at-read/main.nx::throughFunction",
+    "values": [
+      {
+        "int": "9"
+      }
+    ]
+  }
+}

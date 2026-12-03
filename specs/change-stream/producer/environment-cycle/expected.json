@@ -1,0 +1,10 @@
+{
+  "main.nx::plain": {
+    "source": "environment-cycle/main.nx::plain",
+    "values": [
+      {
+        "int": "2"
+      }
+    ]
+  }
+}

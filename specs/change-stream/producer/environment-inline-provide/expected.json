@@ -1,0 +1,84 @@
+{
+  "main.nx::gap": {
+    "source": "environment-inline-provide/main.nx::gap",
+    "values": [
+      {
+        "int": "10"
+      }
+    ]
+  },
+  "main.nx::radius": {
+    "source": "environment-inline-provide/main.nx::radius",
+    "values": [
+      {
+        "int": "5"
+      }
+    ]
+  },
+  "main.nx::sectioned": {
+    "source": "environment-inline-provide/main.nx::sectioned",
+    "values": [
+      {
+        "string": "navy"
+      }
+    ]
+  },
+  "main.nx::shown": {
+    "source": "environment-inline-provide/main.nx::shown",
+    "values": [
+      {
+        "fields": {
+          "look": {
+            "open": {
+              "$entries": {
+                "list": [
+                  {
+                    "open": {
+                      "formula": {
+                        "open": {
+                          "declaration": {
+                            "string": "theme"
+                          },
+                          "fingerprint": {
+                            "string": "15305385633046883285"
+                          },
+                          "locals": {
+                            "open": {}
+                          },
+                          "module": {
+                            "string": "main.nx"
+                          },
+                          "node": {
+                            "int": "16"
+                          }
+                        }
+                      },
+                      "path": {
+                        "empty": true
+                      },
+                      "value": {
+                        "string": "main.nx::accent"
+                      }
+                    }
+                  }
+                ]
+              },
+              "$type": {
+                "string": "env.Update"
+              }
+            }
+          }
+        },
+        "record": "Branded"
+      }
+    ]
+  },
+  "main.nx::space": {
+    "source": "environment-inline-provide/main.nx::space",
+    "values": [
+      {
+        "int": "5"
+      }
+    ]
+  }
+}

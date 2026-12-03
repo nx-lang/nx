@@ -1,0 +1,10 @@
+{
+  "main.nx::root": {
+    "source": "math-library/main.nx::root",
+    "values": [
+      {
+        "float": "0000000000000000"
+      }
+    ]
+  }
+}

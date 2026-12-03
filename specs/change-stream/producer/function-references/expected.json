@@ -1,0 +1,199 @@
+{
+  "main.nx::defaulted": {
+    "source": "function-references/main.nx::defaulted",
+    "values": [
+      {
+        "fields": {
+          "build": {
+            "function": {
+              "module": "main.nx",
+              "name": "makeArgs"
+            }
+          },
+          "fn": {
+            "function": {
+              "module": "main.nx",
+              "name": "double"
+            }
+          }
+        },
+        "record": "Tool"
+      }
+    ]
+  },
+  "main.nx::distinct": {
+    "source": "function-references/main.nx::distinct",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::full": {
+    "source": "function-references/main.nx::full",
+    "values": [
+      {
+        "fields": {
+          "build": {
+            "function": {
+              "module": "main.nx",
+              "name": "otherArgs"
+            }
+          },
+          "fallback": {
+            "function": {
+              "module": "main.nx",
+              "name": "names"
+            }
+          },
+          "fn": {
+            "function": {
+              "module": "main.nx",
+              "name": "Row"
+            }
+          }
+        },
+        "record": "Tool"
+      }
+    ]
+  },
+  "main.nx::identical": {
+    "source": "function-references/main.nx::identical",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::kit": {
+    "source": "function-references/main.nx::kit",
+    "values": [
+      {
+        "fields": {
+          "all": {
+            "list": [
+              {
+                "function": {
+                  "module": "main.nx",
+                  "name": "double"
+                }
+              },
+              {
+                "function": {
+                  "module": "main.nx",
+                  "name": "greet"
+                }
+              },
+              {
+                "function": {
+                  "module": "main.nx",
+                  "name": "Row"
+                }
+              }
+            ]
+          }
+        },
+        "record": "Kit"
+      }
+    ]
+  },
+  "main.nx::kitExtra": {
+    "source": "function-references/main.nx::kitExtra",
+    "values": [
+      {
+        "fields": {
+          "all": {
+            "list": [
+              {
+                "function": {
+                  "module": "main.nx",
+                  "name": "double"
+                }
+              }
+            ]
+          },
+          "extra": {
+            "list": [
+              {
+                "function": {
+                  "module": "main.nx",
+                  "name": "names"
+                }
+              },
+              {
+                "function": {
+                  "module": "main.nx",
+                  "name": "makeArgs"
+                }
+              }
+            ]
+          }
+        },
+        "record": "Kit"
+      }
+    ]
+  },
+  "main.nx::passed": {
+    "source": "function-references/main.nx::passed",
+    "values": [
+      {
+        "function": {
+          "module": "main.nx",
+          "name": "double"
+        }
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "function-references/main.nx::root",
+    "values": [
+      {
+        "fields": {
+          "build": {
+            "function": {
+              "module": "main.nx",
+              "name": "makeArgs"
+            }
+          },
+          "fn": {
+            "function": {
+              "module": "main.nx",
+              "name": "greet"
+            }
+          }
+        },
+        "record": "Tool"
+      }
+    ]
+  },
+  "main.nx::typed": {
+    "source": "function-references/main.nx::typed",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::wrapped": {
+    "source": "function-references/main.nx::wrapped",
+    "values": [
+      {
+        "fields": {
+          "build": {
+            "function": {
+              "module": "main.nx",
+              "name": "makeArgs"
+            }
+          },
+          "fn": {
+            "function": {
+              "module": "main.nx",
+              "name": "greet"
+            }
+          }
+        },
+        "record": "Tool"
+      }
+    ]
+  }
+}

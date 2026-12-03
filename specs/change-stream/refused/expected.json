@@ -1,0 +1,572 @@
+{
+  "absent-root": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "absent as the value of ROOT, where only a field's value may be absent.",
+    "values": []
+  },
+  "atomic-refusal": {
+    "kind": "semantic",
+    "refusedAt": 168,
+    "source": "A batch whose third op names a node that is not live: its first two ops are not applied.",
+    "values": [
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "bad-direction": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A direction that is neither 0 nor 1.",
+    "values": []
+  },
+  "bad-escape": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A SET whose op word escapes its field index, then gives field 3, which fits in the op word.",
+    "values": []
+  },
+  "bad-magic": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A header whose magic is not NXCS.",
+    "values": []
+  },
+  "bad-version": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A header with version 2.",
+    "values": []
+  },
+  "bool-operand": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A bool whose operand is neither 0 nor 1.",
+    "values": []
+  },
+  "cell-count-mismatch": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A header whose cell count is not the batch's.",
+    "values": []
+  },
+  "detach-template-node": {
+    "kind": "semantic",
+    "refusedAt": 864,
+    "source": "A LIST_SPLICE that removes a template node without an id, which nothing could free or place again.",
+    "values": [
+      {
+        "element": "tr",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "td",
+                "fields": {
+                  "class": {
+                    "string": "col-md-1"
+                  },
+                  "content": {
+                    "int": "1"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "td",
+                "fields": {
+                  "class": {
+                    "string": "col-md-4"
+                  },
+                  "content": {
+                    "element": "a",
+                    "fields": {
+                      "class": {
+                        "string": "lbl"
+                      },
+                      "content": {
+                        "string": "label"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "td",
+                "fields": {
+                  "class": {
+                    "string": "col-md-1"
+                  },
+                  "content": {
+                    "element": "a",
+                    "fields": {
+                      "class": {
+                        "string": "remove"
+                      },
+                      "content": {
+                        "element": "span",
+                        "fields": {
+                          "class": {
+                            "string": "glyphicon glyphicon-remove"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "td",
+                "fields": {
+                  "class": {
+                    "string": "col-md-6"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "dispatch-needless-escape": {
+    "kind": "dispatch",
+    "refusedAt": 0,
+    "source": "A DISPATCH whose op word escapes its token, then gives token 5, which fits in the op word.",
+    "values": []
+  },
+  "dispatch-node": {
+    "kind": "dispatch",
+    "refusedAt": 0,
+    "source": "A dispatch value that is a node, which a dispatch never holds.",
+    "values": []
+  },
+  "dispatch-op-code": {
+    "kind": "dispatch",
+    "refusedAt": 0,
+    "source": "A dispatch batch whose op word has op code 4, SET, not DISPATCH.",
+    "values": []
+  },
+  "empty-list": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A list with no items, where the empty value is tag 1.",
+    "values": []
+  },
+  "escape-none": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A string value whose tag cell escapes its id, then gives none.",
+    "values": []
+  },
+  "field-out-of-range": {
+    "kind": "semantic",
+    "refusedAt": 168,
+    "source": "A SET of a field the node's type does not have.",
+    "values": [
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "first-batch-sequence": {
+    "kind": "semantic",
+    "refusedAt": 0,
+    "source": "A fresh host's first batch with sequence 1.",
+    "values": []
+  },
+  "free-placed": {
+    "kind": "semantic",
+    "refusedAt": 256,
+    "source": "FREE of a node that is still placed.",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "element": "span",
+            "fields": {},
+            "ns": 0
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "handler-side": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A handler whose side is neither 0 nor 1.",
+    "values": []
+  },
+  "id-freed-in-batch": {
+    "kind": "semantic",
+    "refusedAt": 256,
+    "source": "A node id reused in the batch that frees it: freed ids are free from the next batch.",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "element": "span",
+            "fields": {},
+            "ns": 0
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "instance-hole-count": {
+    "kind": "semantic",
+    "refusedAt": 0,
+    "source": "An INSTANCE with two values for a template of three holes.",
+    "values": []
+  },
+  "int-not-small": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "An int written as a 64-bit int that fits in a small int.",
+    "values": []
+  },
+  "int-not-small-max": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "An int written as a 64-bit int that is 2^27 - 1, the greatest small int.",
+    "values": []
+  },
+  "int-not-small-min": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "An int written as a 64-bit int that is -2^27, the least small int.",
+    "values": []
+  },
+  "leaked-node": {
+    "kind": "semantic",
+    "refusedAt": 256,
+    "source": "A SET that replaces a node-valued field, with the old node neither freed nor placed.",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "element": "span",
+            "fields": {},
+            "ns": 0
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "list-item-empty": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A list whose item is empty.",
+    "values": []
+  },
+  "list-item-list": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A list whose item is a list.",
+    "values": []
+  },
+  "nan-not-canonical": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A NaN whose bits are not 0x7FF8000000000000.",
+    "values": []
+  },
+  "node-in-inline-record": {
+    "kind": "semantic",
+    "refusedAt": 256,
+    "source": "An inline record that holds a node.",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "element": "span",
+            "fields": {},
+            "ns": 0
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "op-word-reserved-bits": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A ROOT op word with operand bits set, where ROOT has no operand.",
+    "values": []
+  },
+  "out-of-order": {
+    "kind": "semantic",
+    "refusedAt": 220,
+    "source": "Batch 3 after batches 0 and 1.",
+    "values": [
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      },
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "placed-twice": {
+    "kind": "semantic",
+    "refusedAt": 256,
+    "source": "A node placed in a second list position while it is still placed.",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "element": "span",
+            "fields": {},
+            "ns": 0
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "record-fields-not-ascending": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A record value whose fields are not in ascending order.",
+    "values": []
+  },
+  "reserved-flag": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A reserved flag bit set.",
+    "values": []
+  },
+  "reset-skips-epoch": {
+    "kind": "semantic",
+    "refusedAt": 168,
+    "source": "A reset in epoch 2 after epoch 0: a later reset raises the epoch by one.",
+    "values": [
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "reset-with-sequence": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A reset batch whose sequence is not 0.",
+    "values": []
+  },
+  "static-list-item-list": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A template static whose list holds a list: the list item rule holds in statics too.",
+    "values": []
+  },
+  "static-node": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A template static that holds a node.",
+    "values": []
+  },
+  "string-blob-invalid-utf8": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A string blob that is not valid UTF-8.",
+    "values": []
+  },
+  "string-end-past-blob": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A string end offset past the blob's UTF-16 length, before a last offset that matches.",
+    "values": []
+  },
+  "string-ends-decrease": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "String end offsets that decrease.",
+    "values": []
+  },
+  "string-ids-past-id-space": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "Two new strings from first id 0xFFFFFFFE, which run past the id space.",
+    "values": []
+  },
+  "string-needless-escape": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A string value whose tag cell escapes its id, then gives id 3, which fits in the tag cell.",
+    "values": []
+  },
+  "string-not-defined": {
+    "kind": "semantic",
+    "refusedAt": 168,
+    "source": "A SET to a string id the session never defined.",
+    "values": [
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "string-used-after-free": {
+    "kind": "semantic",
+    "refusedAt": 228,
+    "source": "A string used in the batch after the batch that freed it.",
+    "values": [
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      },
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "strings-skip-ahead": {
+    "kind": "semantic",
+    "refusedAt": 168,
+    "source": "New strings whose first id is not the next string id.",
+    "values": [
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "truncated": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A batch cut short inside its free section, its header's cell count matching.",
+    "values": []
+  },
+  "type-changed": {
+    "kind": "semantic",
+    "refusedAt": 168,
+    "source": "A type sent again with a field renamed instead of fields appended.",
+    "values": [
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "type-not-defined": {
+    "kind": "semantic",
+    "refusedAt": 168,
+    "source": "A CREATE whose type was never sent.",
+    "values": [
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "unknown-op-code": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "An op word whose op code does not exist.",
+    "values": []
+  },
+  "unknown-value-tag": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A value tag that does not exist.",
+    "values": []
+  },
+  "value-reserved-bits": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "An empty value whose tag cell sets operand bits, where empty has no operand.",
+    "values": []
+  },
+  "wrong-epoch": {
+    "kind": "semantic",
+    "refusedAt": 168,
+    "source": "A batch in epoch 1 that is not a reset, after epoch 0's batch 0.",
+    "values": [
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  }
+}

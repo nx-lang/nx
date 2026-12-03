@@ -1,0 +1,1216 @@
+{
+  "main.nx::definition": {
+    "source": "question-flow/main.nx::definition",
+    "values": [
+      {
+        "fields": {
+          "description": {
+            "string": "Thirty questions about how your team builds software."
+          },
+          "id": {
+            "string": "tooling-survey"
+          },
+          "questions": {
+            "list": [
+              {
+                "fields": {
+                  "id": {
+                    "string": "name"
+                  },
+                  "label": {
+                    "string": "What should we call you?"
+                  },
+                  "maxLength": {
+                    "int": "40"
+                  },
+                  "placeholder": {
+                    "string": "First name"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "ShortText"
+              },
+              {
+                "fields": {
+                  "allowedDomains": {
+                    "list": [
+                      {
+                        "string": "example.com"
+                      },
+                      {
+                        "string": "example.org"
+                      }
+                    ]
+                  },
+                  "help": {
+                    "string": "We only write about this survey."
+                  },
+                  "id": {
+                    "string": "email"
+                  },
+                  "label": {
+                    "string": "Thanks, there. Where can we reach you?"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "Email"
+              },
+              {
+                "fields": {
+                  "allowsOther": {
+                    "bool": true
+                  },
+                  "choices": {
+                    "list": [
+                      {
+                        "fields": {
+                          "description": {
+                            "string": "You write or review code most days."
+                          },
+                          "label": {
+                            "string": "Engineering"
+                          },
+                          "value": {
+                            "string": "engineer"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "description": {
+                            "string": "You shape how the product looks and behaves."
+                          },
+                          "label": {
+                            "string": "Design"
+                          },
+                          "value": {
+                            "string": "designer"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "description": {
+                            "string": "You lead people who do one of the above."
+                          },
+                          "label": {
+                            "string": "Management"
+                          },
+                          "value": {
+                            "string": "manager"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Something else"
+                          },
+                          "value": {
+                            "string": "other"
+                          }
+                        },
+                        "record": "Choice"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "string": "role"
+                  },
+                  "label": {
+                    "string": "Which describes your work best?"
+                  },
+                  "layout": {
+                    "case": "chips",
+                    "union": "ChoiceLayout"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "SingleChoice"
+              },
+              {
+                "fields": {
+                  "allowsOther": {
+                    "bool": false
+                  },
+                  "choices": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Rust"
+                          },
+                          "value": {
+                            "string": "rust"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "TypeScript"
+                          },
+                          "value": {
+                            "string": "typescript"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "C#"
+                          },
+                          "value": {
+                            "string": "csharp"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Python"
+                          },
+                          "value": {
+                            "string": "python"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Go"
+                          },
+                          "value": {
+                            "string": "go"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Kotlin"
+                          },
+                          "value": {
+                            "string": "kotlin"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Swift"
+                          },
+                          "value": {
+                            "string": "swift"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Another"
+                          },
+                          "value": {
+                            "string": "other"
+                          }
+                        },
+                        "record": "Choice"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "string": "languages"
+                  },
+                  "label": {
+                    "string": "Which languages do you work in?"
+                  },
+                  "layout": {
+                    "case": "grid",
+                    "union": "ChoiceLayout"
+                  },
+                  "maxSelected": {
+                    "int": "4"
+                  },
+                  "minSelected": {
+                    "int": "1"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "MultiChoice"
+              },
+              {
+                "fields": {
+                  "allowsOther": {
+                    "bool": false
+                  },
+                  "choices": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "A shared canvas"
+                          },
+                          "value": {
+                            "string": "canvas"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "In code"
+                          },
+                          "value": {
+                            "string": "code"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "On paper, mostly"
+                          },
+                          "value": {
+                            "string": "paper"
+                          }
+                        },
+                        "record": "Choice"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "string": "designTool"
+                  },
+                  "label": {
+                    "string": "Where do your designs live?"
+                  },
+                  "layout": {
+                    "case": "list",
+                    "union": "ChoiceLayout"
+                  },
+                  "required": {
+                    "bool": false
+                  }
+                },
+                "record": "SingleChoice"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "string": "reports"
+                  },
+                  "label": {
+                    "string": "How many people report to you?"
+                  },
+                  "max": {
+                    "int": "500"
+                  },
+                  "min": {
+                    "int": "0"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "Integer"
+              },
+              {
+                "fields": {
+                  "help": {
+                    "string": "Count yourself."
+                  },
+                  "id": {
+                    "string": "teamSize"
+                  },
+                  "label": {
+                    "string": "How many people are on your team?"
+                  },
+                  "max": {
+                    "int": "10000"
+                  },
+                  "min": {
+                    "int": "1"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "Integer"
+              },
+              {
+                "fields": {
+                  "choices": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Platform"
+                          },
+                          "value": {
+                            "string": "platform"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Product"
+                          },
+                          "value": {
+                            "string": "product"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Data"
+                          },
+                          "value": {
+                            "string": "data"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Security"
+                          },
+                          "value": {
+                            "string": "security"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Support"
+                          },
+                          "value": {
+                            "string": "support"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Research"
+                          },
+                          "value": {
+                            "string": "research"
+                          }
+                        },
+                        "record": "Choice"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "string": "department"
+                  },
+                  "label": {
+                    "string": "Which department is that team in?"
+                  },
+                  "required": {
+                    "bool": true
+                  },
+                  "searchable": {
+                    "bool": true
+                  }
+                },
+                "record": "Dropdown"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "string": "usesCi"
+                  },
+                  "label": {
+                    "string": "Does your team build every change automatically?"
+                  },
+                  "noLabel": {
+                    "string": "Not yet"
+                  },
+                  "required": {
+                    "bool": true
+                  },
+                  "yesLabel": {
+                    "string": "Yes"
+                  }
+                },
+                "record": "YesNo"
+              },
+              {
+                "fields": {
+                  "allowsOther": {
+                    "bool": true
+                  },
+                  "choices": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "A hosted service"
+                          },
+                          "value": {
+                            "string": "hosted"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Our own machines"
+                          },
+                          "value": {
+                            "string": "own"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Both"
+                          },
+                          "value": {
+                            "string": "both"
+                          }
+                        },
+                        "record": "Choice"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "string": "ciProvider"
+                  },
+                  "label": {
+                    "string": "Where do those builds run?"
+                  },
+                  "layout": {
+                    "case": "list",
+                    "union": "ChoiceLayout"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "SingleChoice"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "string": "buildMinutes"
+                  },
+                  "label": {
+                    "string": "How long does a build take, in minutes?"
+                  },
+                  "max": {
+                    "float": "405e000000000000"
+                  },
+                  "maxLabel": {
+                    "string": "Two hours"
+                  },
+                  "min": {
+                    "float": "3ff0000000000000"
+                  },
+                  "minLabel": {
+                    "string": "A minute"
+                  },
+                  "required": {
+                    "bool": true
+                  },
+                  "step": {
+                    "float": "3ff0000000000000"
+                  }
+                },
+                "record": "Slider"
+              },
+              {
+                "fields": {
+                  "icon": {
+                    "case": "star",
+                    "union": "RatingIcon"
+                  },
+                  "id": {
+                    "string": "rating"
+                  },
+                  "label": {
+                    "string": "How do you rate your tools today?"
+                  },
+                  "required": {
+                    "bool": true
+                  },
+                  "stars": {
+                    "int": "5"
+                  }
+                },
+                "record": "Rating"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "string": "trouble"
+                  },
+                  "label": {
+                    "string": "You gave 0 of 5. What gets in your way?"
+                  },
+                  "maxLength": {
+                    "int": "2000"
+                  },
+                  "minLength": {
+                    "int": "10"
+                  },
+                  "placeholder": {
+                    "string": "The slowest or most fragile part of your day"
+                  },
+                  "required": {
+                    "bool": true
+                  },
+                  "rows": {
+                    "int": "6"
+                  }
+                },
+                "record": "LongText"
+              },
+              {
+                "fields": {
+                  "highLabel": {
+                    "string": "Certainly"
+                  },
+                  "id": {
+                    "string": "nps"
+                  },
+                  "label": {
+                    "string": "How likely are you to recommend your setup to a new teammate?"
+                  },
+                  "lowLabel": {
+                    "string": "Not at all"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "Nps"
+              },
+              {
+                "fields": {
+                  "choices": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Build speed"
+                          },
+                          "value": {
+                            "string": "speed"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Flaky tests"
+                          },
+                          "value": {
+                            "string": "flakiness"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Review turnaround"
+                          },
+                          "value": {
+                            "string": "review"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Documentation"
+                          },
+                          "value": {
+                            "string": "docs"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Onboarding"
+                          },
+                          "value": {
+                            "string": "onboarding"
+                          }
+                        },
+                        "record": "Choice"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "string": "priorities"
+                  },
+                  "label": {
+                    "string": "Put these in the order you would fix them."
+                  },
+                  "maxRanked": {
+                    "int": "3"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "Ranking"
+              },
+              {
+                "fields": {
+                  "columns": {
+                    "list": [
+                      {
+                        "string": "Daily"
+                      },
+                      {
+                        "string": "Weekly"
+                      },
+                      {
+                        "string": "Rarely"
+                      },
+                      {
+                        "string": "Never"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "string": "frequency"
+                  },
+                  "label": {
+                    "string": "How often do you use each of these?"
+                  },
+                  "multiplePerRow": {
+                    "bool": false
+                  },
+                  "required": {
+                    "bool": true
+                  },
+                  "rows": {
+                    "list": [
+                      {
+                        "string": "Debugger"
+                      },
+                      {
+                        "string": "Profiler"
+                      },
+                      {
+                        "string": "Formatter"
+                      },
+                      {
+                        "string": "Linter"
+                      }
+                    ]
+                  }
+                },
+                "record": "Matrix"
+              },
+              {
+                "fields": {
+                  "format": {
+                    "case": "iso",
+                    "union": "DateFormat"
+                  },
+                  "id": {
+                    "string": "startDate"
+                  },
+                  "label": {
+                    "string": "When did you join the team?"
+                  },
+                  "max": {
+                    "string": "2026-12-31"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "Date"
+              },
+              {
+                "fields": {
+                  "format": {
+                    "case": "dayFirst",
+                    "union": "DateFormat"
+                  },
+                  "id": {
+                    "string": "trial"
+                  },
+                  "label": {
+                    "string": "Which two weeks could you try a new setup?"
+                  },
+                  "maxDays": {
+                    "int": "14"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "DateRange"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "string": "callTime"
+                  },
+                  "label": {
+                    "string": "What time suits a short call?"
+                  },
+                  "required": {
+                    "bool": true
+                  },
+                  "stepMinutes": {
+                    "int": "30"
+                  },
+                  "uses24Hour": {
+                    "bool": true
+                  }
+                },
+                "record": "Time"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "string": "country"
+                  },
+                  "label": {
+                    "string": "Where are you based?"
+                  },
+                  "preferred": {
+                    "list": [
+                      {
+                        "string": "FR"
+                      },
+                      {
+                        "string": "DE"
+                      },
+                      {
+                        "string": "US"
+                      },
+                      {
+                        "string": "JP"
+                      }
+                    ]
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "Country"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "string": "wantsParcel"
+                  },
+                  "label": {
+                    "string": "May we post you a thank-you parcel?"
+                  },
+                  "noLabel": {
+                    "string": "No, thanks"
+                  },
+                  "required": {
+                    "bool": true
+                  },
+                  "yesLabel": {
+                    "string": "Yes, please"
+                  }
+                },
+                "record": "YesNo"
+              },
+              {
+                "fields": {
+                  "countries": {
+                    "list": [
+                      {
+                        "string": "FR"
+                      },
+                      {
+                        "string": "DE"
+                      },
+                      {
+                        "string": "US"
+                      },
+                      {
+                        "string": "JP"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "string": "address"
+                  },
+                  "label": {
+                    "string": "Where should your's parcel go?"
+                  },
+                  "required": {
+                    "bool": true
+                  },
+                  "requiresPostalCode": {
+                    "bool": true
+                  }
+                },
+                "record": "Address"
+              },
+              {
+                "fields": {
+                  "allowsExtension": {
+                    "bool": false
+                  },
+                  "defaultCountry": {
+                    "string": "FR"
+                  },
+                  "id": {
+                    "string": "phone"
+                  },
+                  "label": {
+                    "string": "A number for the courier or the call?"
+                  },
+                  "required": {
+                    "bool": false
+                  }
+                },
+                "record": "Phone"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "string": "repository"
+                  },
+                  "label": {
+                    "string": "Link a repository we may look at."
+                  },
+                  "placeholder": {
+                    "string": "https://example.com/team/project"
+                  },
+                  "required": {
+                    "bool": false
+                  },
+                  "requiresHttps": {
+                    "bool": true
+                  }
+                },
+                "record": "Url"
+              },
+              {
+                "fields": {
+                  "accept": {
+                    "list": [
+                      {
+                        "string": ".yml"
+                      },
+                      {
+                        "string": ".yaml"
+                      },
+                      {
+                        "string": ".json"
+                      },
+                      {
+                        "string": ".toml"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "string": "config"
+                  },
+                  "label": {
+                    "string": "Attach your build configuration, if you can share it."
+                  },
+                  "maxFiles": {
+                    "int": "3"
+                  },
+                  "maxMegabytes": {
+                    "int": "5"
+                  },
+                  "required": {
+                    "bool": false
+                  }
+                },
+                "record": "FileUpload"
+              },
+              {
+                "fields": {
+                  "currency": {
+                    "string": "EUR"
+                  },
+                  "id": {
+                    "string": "budget"
+                  },
+                  "label": {
+                    "string": "What does your team spend on tools each month?"
+                  },
+                  "max": {
+                    "float": "40f86a0000000000"
+                  },
+                  "min": {
+                    "float": "0000000000000000"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "Currency"
+              },
+              {
+                "fields": {
+                  "decimals": {
+                    "int": "1"
+                  },
+                  "id": {
+                    "string": "coverage"
+                  },
+                  "label": {
+                    "string": "How much of your code do tests cover?"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "Percent"
+              },
+              {
+                "fields": {
+                  "choices": {
+                    "list": [
+                      {
+                        "fields": {
+                          "imageUrl": {
+                            "string": "https://example.com/themes/dark.png"
+                          },
+                          "label": {
+                            "string": "Dark"
+                          },
+                          "value": {
+                            "string": "dark"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "imageUrl": {
+                            "string": "https://example.com/themes/light.png"
+                          },
+                          "label": {
+                            "string": "Light"
+                          },
+                          "value": {
+                            "string": "light"
+                          }
+                        },
+                        "record": "Choice"
+                      },
+                      {
+                        "fields": {
+                          "imageUrl": {
+                            "string": "https://example.com/themes/contrast.png"
+                          },
+                          "label": {
+                            "string": "High contrast"
+                          },
+                          "value": {
+                            "string": "contrast"
+                          }
+                        },
+                        "record": "Choice"
+                      }
+                    ]
+                  },
+                  "columns": {
+                    "int": "3"
+                  },
+                  "id": {
+                    "string": "theme"
+                  },
+                  "label": {
+                    "string": "Which editor theme is closest to yours?"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "PictureChoice"
+              },
+              {
+                "fields": {
+                  "highLabel": {
+                    "string": "Strongly agree"
+                  },
+                  "id": {
+                    "string": "confidence"
+                  },
+                  "label": {
+                    "string": "I can change any part of our code without fear."
+                  },
+                  "lowLabel": {
+                    "string": "Strongly disagree"
+                  },
+                  "points": {
+                    "int": "7"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "Scale"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "string": "comments"
+                  },
+                  "label": {
+                    "string": "Anything else we should know?"
+                  },
+                  "maxLength": {
+                    "int": "4000"
+                  },
+                  "required": {
+                    "bool": false
+                  },
+                  "rows": {
+                    "int": "4"
+                  }
+                },
+                "record": "LongText"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "string": "consent"
+                  },
+                  "label": {
+                    "string": "One last thing."
+                  },
+                  "linkUrl": {
+                    "string": "https://example.com/privacy"
+                  },
+                  "required": {
+                    "bool": true
+                  },
+                  "statement": {
+                    "string": "You may store my answers for twelve months."
+                  }
+                },
+                "record": "Consent"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "string": "signature"
+                  },
+                  "label": {
+                    "string": "Sign to confirm."
+                  },
+                  "penColor": {
+                    "string": "#1D4ED8"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "Signature"
+              },
+              {
+                "fields": {
+                  "body": {
+                    "string": "You, respondent on a team of 1: your answers are below."
+                  },
+                  "buttonLabel": {
+                    "string": "Send"
+                  },
+                  "id": {
+                    "string": "review"
+                  },
+                  "label": {
+                    "string": "Ready to send?"
+                  },
+                  "required": {
+                    "bool": true
+                  }
+                },
+                "record": "Statement"
+              },
+              {
+                "fields": {
+                  "id": {
+                    "string": "source"
+                  },
+                  "label": {
+                    "string": "Source"
+                  },
+                  "required": {
+                    "bool": true
+                  },
+                  "value": {
+                    "string": "conformance"
+                  }
+                },
+                "record": "Hidden"
+              }
+            ]
+          },
+          "title": {
+            "string": "Developer tooling survey"
+          },
+          "version": {
+            "int": "3"
+          }
+        },
+        "record": "FlowDefinition"
+      }
+    ]
+  },
+  "main.nx::received#none": {
+    "source": "question-flow/main.nx::received#none",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::received#three": {
+    "source": "question-flow/main.nx::received#three",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  }
+}
