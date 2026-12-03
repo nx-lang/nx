@@ -2,7 +2,7 @@
 // ways, timed in the page.
 //
 //   vanilla  plain JS that owns the data and patches the DOM directly (the spike's floor)
-//   stream   a JS producer writes change-stream batches (the RowView template, INSTANCE, SET,
+//   stream   a JS producer writes value-stream batches (the RowView template, INSTANCE, SET,
 //            LIST_SET, LIST_MOVE, LIST_SPLICE, FREE) and DomApplier applies them
 //
 // The module takes its document as an argument, so it runs in a browser page or under jsdom.
@@ -15,7 +15,7 @@ import {
   ValueKind,
   decodeBatch,
   encodeBatch
-} from "@nx-lang/change-stream";
+} from "@nx-lang/value-stream";
 import { DomApplier } from "../dist/src/index.js";
 
 const A = [
@@ -145,7 +145,7 @@ class Vanilla {
   }
 }
 
-// ---------------------------------------------------------------- a change-stream producer
+// ---------------------------------------------------------------- a value-stream producer
 
 // Types: 0 div, 1 h1, 2 table, 3 tbody, 4 tr, 5 td, 6 a, 7 span. Each has `class` (field 0) and
 // `content` (field 1), except span, which has only `class`.

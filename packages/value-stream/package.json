@@ -1,13 +1,13 @@
 {
-  "name": "@nx-lang/change-stream",
+  "name": "@nx-lang/value-stream",
   "version": "0.1.0",
-  "description": "The NX change stream for JavaScript: a batch decoder, a validating host mirror, and batch and dispatch encoders. No dependencies, and no DOM.",
+  "description": "The NX value stream for JavaScript: a batch decoder, a validating host mirror, and batch and dispatch encoders. No dependencies, and no DOM.",
   "license": "MIT",
   "homepage": "https://nxlang.org",
   "repository": {
     "type": "git",
     "url": "https://github.com/nx-lang/nx.git",
-    "directory": "packages/change-stream"
+    "directory": "packages/value-stream"
   },
   "type": "module",
   "files": [

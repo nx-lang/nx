@@ -1,4 +1,4 @@
-//! The golden streams in `specs/change-stream/`: producer streams built from every conformance
+//! The golden streams in `specs/value-stream/`: producer streams built from every conformance
 //! corpus function result and from positional diffs, hand-built streams for what a positional
 //! diff never writes, and dispatch batches.
 //!
@@ -13,9 +13,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nx_change_stream::mirror::HostMirror;
-use nx_change_stream::wire::{decode_batch, decode_dispatch, split_batches};
-use nx_change_stream::{dispatch, ReferenceProducer, Schema};
+use nx_value_stream::mirror::HostMirror;
+use nx_value_stream::wire::{decode_batch, decode_dispatch, split_batches};
+use nx_value_stream::{dispatch, ReferenceProducer, Schema};
 use nx_ir::{NxIrArtifact, NxIrImage};
 use nx_value::NxValue;
 use serde_json::{json, Value as Json};
@@ -25,7 +25,7 @@ fn repo_root() -> PathBuf {
 }
 
 fn goldens_dir() -> PathBuf {
-    repo_root().join("specs/change-stream")
+    repo_root().join("specs/value-stream")
 }
 
 fn corpus_dir() -> PathBuf {
@@ -132,7 +132,7 @@ fn load_program(dir: &Path) -> Option<Program> {
         }
     }
     let entry = program["entry"].as_str()?.to_string();
-    let order = nx_change_stream::link_order(&artifacts, &entry);
+    let order = nx_value_stream::link_order(&artifacts, &entry);
     let linked: Vec<&NxIrArtifact> = order.iter().map(|i| &artifacts[*i]).collect();
     let schema = Schema::from_modules(&linked).unwrap();
     let mut keys = Vec::new();

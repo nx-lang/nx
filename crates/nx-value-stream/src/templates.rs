@@ -1,4 +1,4 @@
-//! Stream templates derived from IR templates, by the rule of the `change-stream` capability.
+//! Stream templates derived from IR templates, by the rule of the `value-stream` capability.
 //!
 //! <para>The input is a template of a module's `nx-ir` templates section (`ir-templates`). Each of
 //! its tnodes is resolved against the module and the schema: what it constructs, its static entries

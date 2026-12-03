@@ -1,9 +1,9 @@
 # @nx-lang/web
 
-Runs the NX change stream in a browser. `DomApplier` applies the batches an NX producer sends to a
+Runs the NX value stream in a browser. `DomApplier` applies the batches an NX producer sends to a
 container element, with templates, the HTML, SVG and MathML namespaces, and external components
 that send events back as dispatch batches. It builds on
-[`@nx-lang/change-stream`](../change-stream/README.md), which decodes batches and writes dispatches,
+[`@nx-lang/value-stream`](../value-stream/README.md), which decodes batches and writes dispatches,
 and re-exports what its own API hands a host, so a browser host depends on this package alone.
 
 | Export | What it does |
@@ -12,11 +12,11 @@ and re-exports what its own API hands a host, so a browser host depends on this 
 | `ExternalFactory`, `ExternalView`, `ExternalContext` | The types of an external component's factory, the view it returns, and its context. |
 | `HostField`, `Handler`, `DispatchArg` | A field as a factory sees it, a handler field's value, and an argument to `dispatch`. |
 | `DomApplierOptions`, `DomApplierStats` | The applier's options, and the counters it keeps. |
-| `StreamError`, `DispatchValue` | Re-exported from `@nx-lang/change-stream`: the error `apply` throws for a refused batch, and a value `dispatch` takes as is. |
+| `StreamError`, `DispatchValue` | Re-exported from `@nx-lang/value-stream`: the error `apply` throws for a refused batch, and a value `dispatch` takes as is. |
 
-The wire format is specified in `openspec/changes/add-change-stream/specs/change-stream/spec.md`,
-the applier in `openspec/changes/add-change-stream/specs/dom-applier/spec.md`, and both are
-explained in [`docs/nx-change-stream.md`](../../docs/nx-change-stream.md).
+The wire format is specified in `openspec/changes/add-value-stream/specs/value-stream/spec.md`,
+the applier in `openspec/changes/add-value-stream/specs/dom-applier/spec.md`, and both are
+explained in [`docs/nx-value-stream.md`](../../docs/nx-value-stream.md).
 
 ## Applying batches to the DOM
 
@@ -113,6 +113,6 @@ pnpm --filter @nx-lang/web test    # DOM tests and every golden stream, under js
 pnpm --filter @nx-lang/web bench   # the rows benchmark, in headless Chrome and jsdom
 ```
 
-The tests apply every golden stream in `specs/change-stream/` to a `DomApplier` and check that it
-refuses the template-node golden in `refused/`. Build `@nx-lang/change-stream` first;
+The tests apply every golden stream in `specs/value-stream/` to a `DomApplier` and check that it
+refuses the template-node golden in `refused/`. Build `@nx-lang/value-stream` first;
 `pnpm -r build` builds both in order.

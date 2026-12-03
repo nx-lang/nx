@@ -5,13 +5,13 @@
 
 use std::collections::HashMap;
 
-use nx_change_stream::dispatch::encode_dispatch;
-use nx_change_stream::wire::{
+use nx_value_stream::dispatch::encode_dispatch;
+use nx_value_stream::wire::{
     hole_kind, namespace, occurrence, op_code, tag, type_kind, value_kind, Batch, Direction,
     FieldEntry, Header, Hole, Op, StaticEntry, StringSection, TemplateEntry, Tnode, TypeEntry,
     Value, ESCAPE, FIELD_FLAG_CONTENT, NONE, SMALL_INT_MAX, SMALL_INT_MIN, TYPE_FLAG_UPDATE,
 };
-use nx_change_stream::{HostValue, Schema};
+use nx_value_stream::{HostValue, Schema};
 use nx_value::NxValue;
 use serde_json::json;
 

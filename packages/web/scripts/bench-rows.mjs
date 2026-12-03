@@ -39,8 +39,8 @@ async function inBrowser() {
       res.writeHead(200, { "content-type": "text/html" });
       res.end(
         '<!doctype html><meta charset="utf-8"><title>rows</title>' +
-          '<script type="importmap">{"imports":{"@nx-lang/change-stream":' +
-          '"/node_modules/@nx-lang/change-stream/dist/src/index.js"}}</script>' +
+          '<script type="importmap">{"imports":{"@nx-lang/value-stream":' +
+          '"/node_modules/@nx-lang/value-stream/dist/src/index.js"}}</script>' +
           '<div id="host"></div>'
       );
       return;
