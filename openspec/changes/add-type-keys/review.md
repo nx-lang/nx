@@ -475,3 +475,103 @@ union `.Key`, RF11's `T.Key` corpus entrypoint, RF15's schema scenarios) no long
   renumbered.
 - **"Changes #92 needs"** item 4 now asks `nx-ir-duplicate-key` to print a list or a record, and
   item 7 drops `T.Key` from #92's listed surface.
+
+## New Findings Discovered During 2026-12-03 19:00 Review
+
+A review of the owner's design change, commit e8f43fb8: `T.Key` dropped, record-typed key fields
+allowed. Both are the owner's decisions and are not questioned here.
+
+**What was checked:**
+
+- *`T.Key` leftovers.* None in the proposal, design, tasks or deltas. The remaining mentions say
+  that it does not exist (proposal, Decision 4, Decision 10 item 7) and are correct. The
+  `declaration-schema-export` delta is deleted, the `T.Key` requirement is gone from `nx-ir-format`
+  and `type-keys`, `unknown-key-record` is gone from the diagnostics table, and tasks are renumbered
+  with no stale task or decision reference.
+- *Nothing depends on a removed piece.* The default key, the IR operand and the corpus never used
+  `T.Key`. The `cli-code-generation` delta is now one requirement, "Generated code is unchanged by a
+  key clause", and it is correct: it no longer refers to a rejection, and its scenario stands alone.
+- *Record keys are sound where it matters.* A record-typed field always holds exactly the declared
+  record, because only abstract records may be bases (`record-type-inheritance` "Only abstract
+  records may act as base records") and abstract records are refused. Equality is the language's
+  own: `value-equality` compares "a record to a record of the same declared type whose every field
+  is equal, recursively". That agrees with #92's "the same as a host would see them written",
+  since floats, optional fields and sequences are excluded at every depth. The rule is the same in
+  the clause check, in `for … key` (a written key of record type is accepted on the same terms, and
+  the old "`key m` with `m` a record" error now needs a `float64` field), in Decision 2, in the
+  diagnostics table and in the corpus list. The IR needs no change: a `member` read yields the
+  record.
+- *Validation.* `openspec validate add-type-keys --strict` passes. A trial archive with validation
+  on applies 12 added and 2 modified requirements, and the six touched specs validate strictly
+  afterwards.
+
+### 🔴 Open - RF17 An alias of a key record is not a key type as the sentence is written
+
+- **Severity:** Low
+- **Confidence:** High (text)
+- **Location:** `type-keys` "A key names fields of the record that are single values of a key type";
+  design.md Decision 2
+- **Evidence:** The list reads "…a constant union, an alias or constrained type whose base is one of
+  these, or a concrete, non-generic record…". "These" comes before the record, so
+  `type Ref = MemberRef` with `key ref ref: Ref` is, read literally, not a key type. The default-key
+  rule already resolves aliases ("after aliases are resolved"), so the two rules disagree.
+- **Recommendation:** Move the alias clause to the end, or say the key-type test is applied after
+  aliases and constraints are resolved. Add `type Ref = MemberRef` to the "Records nest" scenario.
+
+### 🔴 Open - RF18 A record with no fields passes the key-type rule, and every such key is equal
+
+- **Severity:** Low
+- **Confidence:** High (text)
+- **Location:** `type-keys`, the same requirement
+- **Evidence:** "A concrete, non-generic record whose every effective field is required,
+  single-valued and of a key type" is true of `type Marker = { }`. A key of that type is the same
+  value for every item, so any list of two or more fails under #92's `nx-ir-duplicate-key`. A
+  record of one constant union with one case is the same in practice, but that is the author's data;
+  the empty record can never work.
+- **Recommendation:** Require at least one effective field, and report `invalid-key-field-type`
+  saying the record has no fields. Add it to the "A record with an unsuitable field" scenario.
+
+### 🔴 Open - RF19 A key field whose record type has its own key clause is compared whole, and no scenario says so
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Location:** `type-keys`, the same requirement; design.md Decision 2 and Open Questions
+- **Evidence:** The earlier open question 6 asked whether a key field of a keyed record should
+  compare by that record's own key, like a foreign key. The design-change note calls it "answered
+  or moot". The text does answer it, by "SHALL be compared by value, field by field", but only by
+  implication, and the consequence is easy to miss: `key { workspace email }` with
+  `workspace: Workspace`, where `Workspace` is `{ key id id: string name: string members: Member* }`,
+  is refused because of `members`, and with only key-typed fields it compares `name` too, so
+  renaming a workspace changes every member's row key. Derived records are in the same position:
+  `Counter.State` is a concrete, non-generic record and qualifies when its fields do.
+- **Recommendation:** Add one sentence: a record's own key clause plays no part when the record is
+  a key field; it is compared by all of its fields. Add a scenario with a keyed record as a key
+  field, one accepted and one refused through a non-key field. Say whether derived records
+  (`T.State`, `T.Props`) may be key fields; I would allow them, since they are plain records.
+
+### 🔴 Open - RF20 Two items for #92's list are incomplete now that a key can be a record
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Location:** design.md Decision 10 and "Changes #92 needs", items 3 and 7
+- **Evidence:**
+  1. Item 3 asks #92 to say when the key is evaluated and to charge its nodes. It does not ask for
+     the cost of matching keys. With a record or a list as the key value, matching two rows is a
+     structural comparison, and `nx-ir-format` already charges a comparison for "every pair it
+     lines up". If #92 leaves key matching free, a keyed loop over wide record keys does unbounded
+     uncounted work; if the two runtimes charge it differently, operation counts diverge.
+  2. Item 7 points at #92's Decision 6. #92's design also lists "The `key` grammar, type rule,
+     `T.Key` and IR operand (Decision 6)" among its non-goals (design.md line 34), which the item
+     does not mention.
+- **Recommendation:** Extend item 3: #92 defines what matching a key costs, in the terms the
+  comparison rule uses, for scalar, list and record keys. Extend item 7 to name both places in #92
+  that mention `T.Key`.
+
+## Summary of the 2026-12-03 19:00 review
+
+- 4 new findings, all Low: RF17 to RF20. RF1 to RF16 stay verified, apart from the parts the owner's
+  change removed (RF9's union `.Key`, RF11's `T.Key` entrypoint and RF15's schema scenarios), which
+  are moot.
+- No `T.Key` leftover, nothing depends on a removed piece, and the record-key rule is consistent
+  across the checker rule, `for … key`, equality, the IR and the #92 list.
+
