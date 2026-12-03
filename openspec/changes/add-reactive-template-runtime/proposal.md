@@ -13,7 +13,7 @@ No code is written until the owner accepts it.
 
 ## What Changes
 
-- **One engine, two modes.** `Program::render_once` evaluates a root once and keeps nothing.
+- **One engine, two modes.** `Program::render_once` evaluates a root once and keeps nothing after the call.
   `Session::start` returns the first batch and then one batch per flush. Both run the same
   instantiation code.
 - **A live tree in an arena.** Template instances, scopes, cells, blocks, component instances and

@@ -90,7 +90,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Fix:** Option (a). The batches requirement now says data is encoded from the runtime's own value form and replaced whole, never diffed in place, so there is no data diff to share. The field-index requirement says the session does not call the reference producer, and its scenario also covers replacing an inline `RowData` record. Design Decision 12 and Risks, and task 3.8, match: the reference producer is a test oracle only.
 - **Verification:** Verified. The batches requirement encodes data from the runtime's `Value`, replaces it whole and forbids `SET_NAMED` and in-place ops on created data nodes; the field-index requirement says the session never calls the reference producer; design Decision 12 and task 3.8 agree. No text still says the session reuses the producer's diff. The whole-replacement rule does raise a new question for fragments and component instances inside data (RF26).
 
-### 🔴 Open - RF4 The test model cannot reproduce the session's component identity, so model parity is underspecified
+### 🟡 Fixed - RF4 The test model cannot reproduce the session's component identity, so model parity is underspecified
 - **Severity:** High
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "The session is validated against ordinary evaluation"
@@ -129,6 +129,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   declaration, and make each leaf-item step carry the template (module and index) and the creating
   scope's own path. State that the model reuses a state only when every step matches. Add a model test
   where a leaf position switches from one component to another.
+- **Fix:** The identity path is now a list of steps in the validation requirement. It ends with the component's declaration (module identity and name). A fragment item of a leaf carries its position, its template (module identity and template index) and the path of its creating scope, which is the path of the component, row, block or root whose scope it is. The model reuses a state only when every step equals a path of its previous build, step for step. Added the model test (a leaf position that goes from one component to another, or to an element that holds the component) and the scenario "The model does not hand one component's state to another". Design Decision 20 and task 4.9 updated.
 
 ### ✅ Verified - RF5 A dispatch of a token the session never sent is "refused" here but "stale" in `change-stream`
 - **Severity:** Medium
@@ -503,7 +504,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 
 ## New Findings Discovered During 2026-12-03 06:15 Verification
 
-### 🔴 Open - RF26 Data is replaced whole, but nothing says what happens to fragments and component instances inside it
+### 🟡 Fixed - RF26 Data is replaced whole, but nothing says what happens to fragments and component instances inside it
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime: leaf rule (spec.md:232-239), batches requirement ("data SHALL be
@@ -532,8 +533,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   matching identity-path steps (field index, list position); or (b) replacing such data drops what it
   holds, also stated in the identity path. Add a scenario and a model test for a record holding a
   stateful component whose sibling scalar field changes.
+- **Fix:** Chose (b), and listed the choice for the owner as Open Question 14. The block requirement now defines *equal as data*: the same as a host would see it written, with a fragment inside compared as the same fragment, a fragment never equal to data, and a forced descriptor compared by value. Equal data items are kept with every instance inside them. Any other pair is replaced whole, which drops every instance and component instance inside with state and tokens, and the batches requirement says no kept node is placed inside new data. The identity path has a step for a data item (position plus the item itself, compared as data, so a changed item matches no earlier path) and steps inside data (field index, list position). Added two scenarios (a sibling field changes and state is dropped; the record stays equal as data and state is kept), the model tests, records that hold components in the stress program, design Decision 12 with the reason, and task 4.10.
 
-### 🔴 Open - RF27 The rebuild model does not say when it rebuilds, so it cannot reproduce the RF12 rule between flushes
+### 🟡 Fixed - RF27 The rebuild model does not say when it rebuilds, so it cannot reproduce the RF12 rule between flushes
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "The session is validated against ordinary evaluation" (rebuild
@@ -551,8 +553,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   it runs taps against the handlers of its last build, with state and root values live. Make the
   stress generator include taps and environment changes with no flush between them, so the rule is
   exercised.
+- **Fix:** The rebuild model now builds at the start, at each `flush` step and at each `reset` step, and at no other step. `setArguments` and `setEnvironment` steps only write source cells. A `dispatch` step runs each tap against the handler at the same place of the model's last build, with the override values, stamps, props and captures that build computed and with state and root values live. Comparisons use the value of the model's last build. The stress generator includes flushes as steps and runs of two or more taps and environment changes with no flush between them. Added the scenario "The model rebuilds only at a flush" and a model test; Decision 20 and task 8.3 updated.
 
-### 🔴 Open - RF28 Small leftovers from the fixes
+### 🟡 Fixed - RF28 Small leftovers from the fixes
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** proposal.md:16; tasks.md section 4; design.md Open Question 13
@@ -564,6 +567,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
     tree") contradicts the spec's own requirement until then.
 - **Recommendation:** Add "after the call" to the proposal, renumber the section 4 tasks, and make the
   Purpose edit part of the archive step (task 11.5) so the two are never out of step.
+- **Fix:** The proposal says "keeps nothing after the call". Section 4 tasks are in order (4.7, 4.8, 4.9, and a new 4.10 for RF26). OpenSpec 1.2.0 cannot change a Purpose from a delta: `specs-apply.js` writes a Purpose only in the skeleton of a new spec. Task 11.5 therefore makes both Purpose edits part of the archive step, in the same commit, and Open Question 13 says so.
 
 ## Questions
 - Is `add-type-keys` required before this change is archived, or may keyed rows move to a later

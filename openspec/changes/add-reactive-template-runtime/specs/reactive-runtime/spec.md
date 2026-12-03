@@ -233,10 +233,20 @@ and each element of an `array` node at a block position. At a block position:
 When a leaf runs again, its new items SHALL be matched with its old ones by position. An old and a new
 item at one position that are fragments of the same template of the same module in the same creating
 scope SHALL keep the instance: each capture and each stamped override that differs SHALL be written to
-its cell, and nothing else SHALL happen. Two data items that are
-the same as a host would see them written SHALL be kept with no op. Any other pair SHALL drop the
-old item's content and build the new one whole: data is replaced, never changed field by field. A `for`, `if` or `provide` that is not at a block position SHALL be evaluated inside its
-leaf as ordinary evaluation evaluates it, with its fragments matched by position.
+its cell, and nothing else SHALL happen. Two data items that are *equal as data* SHALL be kept with
+no op, together with every instance placed inside them. Any other pair SHALL drop the old item's
+content and build the new one whole. A `for`, `if` or `provide` that is not at a block position SHALL
+be evaluated inside its leaf as ordinary evaluation evaluates it, with its fragments matched by
+position.
+
+Two data values SHALL be equal as data when they are the same as a host would see them written, where
+a fragment inside one is compared with what the other holds at the same place as *the same fragment*,
+a fragment is never equal to data, and an authored component's descriptor is compared by value like
+any other data. Data is replaced, never changed field by field, and what is placed inside it goes
+with it: replacing a data item SHALL drop every instance and component instance placed inside it,
+with their state and handler tokens, and SHALL build the ones the new item holds from their initial
+state. So a component inside a record keeps its state only while the whole record stays equal as
+data.
 
 Dropping content SHALL drop its instances, component instances and their state, computations and
 records, SHALL retire the tokens of its handlers, and SHALL free its nodes.
@@ -253,6 +263,23 @@ records, SHALL retire the tokens of its handlers, and SHALL free its nodes.
   `false` and is flushed, and then becomes `true` and is flushed
 - **THEN** the first flush SHALL splice the counter's output out and free its nodes
 - **AND** the second SHALL build a `Counter` whose `count` is its initial value
+
+#### Scenario: A record that changes drops the component it holds
+- **WHEN** an external component's property is the hole `tab=<Tab title={title} body=<Counter /> />`,
+  where `Tab` is a record type, so the construction is data, the counter's `count` is `5`, and `title`
+  changes
+- **THEN** the two records SHALL NOT be equal as data, and the batch SHALL create a new counter's
+  output and a new record, write one `SET` of `tab`, and free the old record and the old counter's
+  nodes
+- **AND** the new counter's `count` SHALL be its initial value
+
+#### Scenario: A record that is equal as data keeps the component it holds
+- **WHEN** the hole is `tab=<Tab title={size(n)} body=<Counter /> />`, where
+  `let size(n: int) = if n < 10 { "few" } else { "many" }`, the counter's `count` is `5`, and `n`
+  goes from `1` to `2`
+- **THEN** the hole SHALL run, the two records SHALL be equal as data, with their `body` fragments
+  the same fragment, and the flush SHALL write no op
+- **AND** the counter's `count` SHALL stay `5`
 
 #### Scenario: A call that returns the same template keeps the instance
 - **WHEN** in another program, `rows-function`, a `for` body is the leaf
@@ -618,8 +645,9 @@ or of the root. A session SHALL write the ops of a flush in this order:
 - data SHALL be encoded from the runtime's own value form by the value rules of `change-stream`: a
   record that holds a node is created with `CREATE`, after the nodes it holds, any other record is
   inline, and a fragment inside data is placed at its position in the data. Data SHALL be replaced
-  whole and never changed in place, so a session SHALL write no `SET_NAMED` and no op on a field of
-  a data node it created;
+  whole and never changed in place, with every node of what was placed inside it created again, so a
+  session SHALL write no `SET_NAMED` and no op on a field of a data node it created, and SHALL
+  place no kept node inside new data;
 - content in a list field SHALL change through `LIST_SPLICE`, `LIST_SET` and `LIST_MOVE` at positions
   that count the field's static items, child tnodes and other content before it: a leaf by one
   `LIST_SET` for each position whose item is replaced, in ascending position, and then one
@@ -912,26 +940,52 @@ model* SHALL evaluate a root through the value-evaluation APIs and replace every
 by what the bare component lifecycle renders for its props, its initial state and the environment of
 its place. It needs no identity, and it SHALL be compared with every first batch and every
 `render_once`. The *rebuild model* SHALL hold only the source cells and a state for each component
-*identity path*, and after every step SHALL build the whole output again, with tracking off and no
-kept result, reconciliation or cell carried over, taking each component's state from its path and
-forgetting the paths the build did not reach. It SHALL run each tap against the handler at the same
-place of its own build. An identity path SHALL be the steps from the root to the component: the hole
-index for content of a hole, the tnode index for a child of a template, the branch or arm index of an
-if block, the row's key or, with no key, its position, the element index of a sequence, and the item
-position in a leaf. That is the session's own rule for which instance is kept, stated once. The
-tests SHALL include:
+*identity path*. It SHALL build the whole output again at the start, at each `flush` step and at each
+`reset` step, and at no other step, with tracking off and no kept result, reconciliation or cell
+carried over, taking each component's state from its path and forgetting the paths the build did not
+reach. A `setArguments` or `setEnvironment` step SHALL only write its source cells. A `dispatch` step
+SHALL run each tap against the handler at the same place of the model's last build, with the override
+values, stamps, props and captures that build computed, and with state and the host's root values
+live, as the dispatch requirement states for a session between flushes.
+
+An identity path SHALL be the steps from the root to the component, and SHALL end with the component's
+declaration: its module's identity and its name. The steps SHALL be:
+
+- the hole index, for content of a hole;
+- the tnode index, for a child of a template;
+- the branch or arm index, for the content of an if block;
+- the row's key or, with no key, its position, for a row of a for block;
+- the element index, for an element of a sequence;
+- for a fragment item of a leaf, the item's position together with the fragment's template (its
+  module's identity and its template index) and the path of its creating scope, which is the path of
+  the component, row, block or root whose scope it is;
+- for a data item of a leaf, the item's position together with the item itself, compared as data, so
+  a data item that changed matches no earlier path;
+- inside a data item, the field index of a record and the element position of a list, down to the
+  fragment or descriptor placed there.
+
+The model SHALL reuse a state only when every step of its path equals, step for step, a path of its
+previous build, and SHALL otherwise start the component from its initial state. That is the session's
+own rule for which instance is kept, stated once. The tests SHALL include:
 
 - for every conformance corpus entrypoint and component lifecycle, the session's mirror value equal
-  to the model's after every step, handler tokens compared by order of first appearance, effects
-  equal, and a step that fails in the model failing in the session and changing nothing;
-- model tests of identity itself: a branch switch between two uses of one component drops its state,
-  a keyed reorder keeps it, and a positional list that loses its first item keeps state by position;
+  to the value of the model's last build after every step, handler tokens compared by order of first
+  appearance, effects equal, and a step that fails in the model failing in the session and changing
+  nothing;
+- model tests of identity itself: a branch switch between two uses of one component drops its state;
+  a keyed reorder keeps it; a positional list that loses its first item keeps state by position; a
+  leaf position that goes from one component to another, or from a component to an element that holds
+  that component, starts from the initial state; a record that holds a stateful component drops its
+  state when a sibling scalar field changes and keeps it while the record stays equal as data; and a
+  handler run between two flushes reads the override the last build computed;
 - a seeded differential stress test, `ir_session_stress`, in place of the instance tree's: random
-  sequences of root arguments, root environment changes and taps over a program that mixes provide
+  sequences of root arguments, root environment changes, taps and flushes, with runs of two or more
+  taps and environment changes that have no flush between them, over a program that mixes provide
   scopes, formulas, bundles, handlers that read the environment, content placed under another body's
-  provide, keyed and positional `for`, branches that come and go, and renders and handlers that
-  fail. After each step the mirror SHALL hold the rebuild model's value, and no op of the batch SHALL
-  leave the mirror as it was. The nightly thorough workflow SHALL run it over new seeds each night;
+  provide, keyed and positional `for`, branches that come and go, leaves whose item changes
+  component, records that hold components, and renders and handlers that fail. After each step the
+  mirror SHALL hold the value of the rebuild model's last build, and no op of a batch SHALL leave the
+  mirror as it was. The nightly thorough workflow SHALL run it over new seeds each night;
 - runtime goldens under `specs/change-stream/runtime/`, as the next requirement defines;
 - the `rows` corpus program (create, select, update every tenth, swap, append, clear) as a script,
   and as a workload of the runtime's performance harness.
@@ -944,6 +998,17 @@ tests SHALL include:
 - **WHEN** a body renders `if a { <Counter /> } else { <Counter /> }`, the counter's `count` is `5`,
   and `a` changes
 - **THEN** the rebuild model and the session SHALL both show `count` at its initial value
+
+#### Scenario: The model does not hand one component's state to another
+- **WHEN** a leaf `pick(a)` returns `<Counter />` while `a` is `true` and `<Timer />` otherwise, both
+  components declare a state field `count`, the counter's `count` is `5`, and `a` becomes `false`
+- **THEN** the leaf item's step SHALL differ in its template, and the rebuild model and the session
+  SHALL both show the `Timer` with `count` at its initial value
+
+#### Scenario: The model rebuilds only at a flush
+- **WHEN** a script dispatches a tap that sets `label` from `"a"` to `"b"`, and then, with no flush
+  between, a tap on a handler under `provide env.mode={label}` that stores `env.mode` in state
+- **THEN** the rebuild model and the session SHALL both store `"a"`
 
 #### Scenario: A stale hole is caught
 - **WHEN** the engine is changed so that a hole's record misses a read of a state field

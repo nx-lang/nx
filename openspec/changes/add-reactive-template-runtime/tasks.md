@@ -81,12 +81,16 @@ Each leaves the workspace green.
 - [ ] 4.6 Write update ops in the fixed order: list offsets; a leaf's `LIST_SET`s and tail splice; an
       if block's one splice; data replaced whole; whole-value `SET` and `ROOT` with kept nodes placed
       again; `FREE` last. Add a golden for each case
-- [ ] 4.9 Write the rebuild model with identity paths and a test-only hook that sets component state
-      by path; add the identity tests (branch switch, keyed reorder, positional shift) and the
-      rebuilt-session test
 - [ ] 4.7 Override cells for provide scopes and stamps; formula capture computations; readers marked
       through cells
 - [ ] 4.8 `set_arguments` and `set_environment` with boundary checks and the equality cutoff
+- [ ] 4.9 Write the rebuild model: identity paths (block steps, a leaf item's template and creating
+      scope, a data item by value with steps inside it, the component's declaration last), a build at
+      the start, at `flush` and at `reset` only, and a test-only hook that sets component state by
+      path. Add the identity tests (branch switch, keyed reorder, positional shift, a leaf position
+      that changes component) and the rebuilt-session test
+- [ ] 4.10 Data equality with fragments inside, and replacing data with what it holds; add the two
+      record scenarios (a sibling field changes, the record stays equal) as model tests and goldens
 
 ## 5. Stage B: handlers, dispatch and failure
 
@@ -131,7 +135,9 @@ Each leaves the workspace green.
 - [ ] 8.2 Rewrite `ir_instance_tree_tests.rs` as session scripts against the model; drop tests of keys,
       visits, passes and rebinding
 - [ ] 8.3 Rewrite the stress test as `ir_session_stress` against the rebuild model, with
-      `NX_SESSION_STRESS_*`, random failures and the no-op-op check; positional rows until section 7
+      `NX_SESSION_STRESS_*`, random failures and the no-op-op check; include runs of taps and
+      environment changes with no flush between them, leaves whose item changes component, and
+      records that hold components; positional rows until section 7
 - [ ] 8.4 Update `.github/workflows/thorough.yml` and the `InstanceTree` example in
       `scripts/verify-crates.mjs`
 
@@ -159,5 +165,6 @@ Each leaves the workspace green.
       `docs/nx-change-stream.md` (allocator, string frees, session op order, runtime goldens)
 - [ ] 11.3 Update `specs/future.md`, `specs/change-stream/README.md` and the wasm SDK README
 - [ ] 11.4 Run `openspec validate add-reactive-template-runtime --strict`
-- [ ] 11.5 After archive, edit by hand what a delta cannot: the Purpose of `reactivity` ("the records
-      the instance tree keeps" becomes "a session keeps") and of `component-instance-tree` (retired)
+- [ ] 11.5 As part of the archive step, in the same commit, edit by hand what a delta cannot: the
+      Purpose of `reactivity` ("the records the instance tree keeps" becomes "a session keeps") and
+      of `component-instance-tree` (retired, pointing to `reactive-runtime`)

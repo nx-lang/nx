@@ -320,6 +320,16 @@ eagerly at the write (push) re-runs a hole once per changed input.
   kind of block has one rule: a leaf sets replaced positions and splices its tail; an if block that
   switches writes one splice; a for block writes creates, removes, moves, inserts.
 - A value hole and the root are written whole (`SET`, `ROOT`), with kept nodes placed again.
+- Data that holds a fragment or a component's descriptor takes what it holds with it. Two data items
+  are *equal as data* when a host would see the same value, with fragments inside compared as the
+  same fragment; equal items are kept with everything inside them, and any other pair is replaced
+  whole, so the instances inside are dropped and built again from their initial state. Keeping them
+  by position inside the data instead would save the state of an `<Editor />` in
+  `<Tab title={t} body=<Editor /> />` when `t` changes, but it needs a second matching rule, kept
+  nodes placed inside new data, and identity steps through values, all of which phase 4 must
+  reproduce byte for byte. This case arises only when a record that holds an element is itself sent
+  to the host. A record passed to an authored component and placed by its body is matched by the
+  leaf rule and keeps its state. Open Question 14.
 - Data (inline records, records that hold nodes, lists of scalars) is encoded straight from the
   runtime's `Value` and replaced whole. The session never diffs inside data and never calls the
   reference producer, which works on `NxValue` and name-keyed maps (`producer.rs`), the very thing
@@ -474,7 +484,13 @@ state across a reorder, and `if a { <Counter /> } else { <Counter /> }` drops it
 position is the same. So there are two models. The *build model* is independent of the engine: value
 evaluation plus the bare lifecycle at initial state, compared with every first batch. The *rebuild
 model* checks everything incremental: it holds source cells and one state per identity path, and
-after each step builds the whole output again with tracking off, carrying nothing else over. It
+builds the whole output again with tracking off, carrying nothing else over. It builds at the start,
+at each flush and at each reset, and nowhere else: a handler between flushes sees what the last flush
+computed (Decision 10), so the model runs taps against the handlers of its last build, with state and
+root values live. An identity path names everything the session's keep rule tests: block steps, a
+leaf item's template and creating scope, a data item by its value with steps inside it, and the
+component's declaration at the end. A state is reused only when the whole path matches, so `<B />`
+where `<A />` was never gets `A`'s state. It
 shares the instantiation code with the engine, which the build model covers, and none of the cells,
 records, reconciliation, kept results or rollback, which are what can go stale. The identity path is
 normative, so phase 4 implements the same rule.
@@ -568,4 +584,10 @@ Each has a recommendation; none blocks review of the rest.
     (Decision 10).
 13. **`component-instance-tree` is kept as a one-requirement tombstone**, because OpenSpec cannot
     archive a spec left with no requirements. Recommended: keep it; delete the folder by hand later
-    if the pointer is not wanted.
+    if the pointer is not wanted. A delta cannot change a spec's Purpose, so the archive step edits
+    it (task 11.5).
+14. **Does a component inside a record that is sent to the host keep its state when another field of
+    the record changes?** Recommended: no. Data is replaced whole and takes what it holds with it; it
+    is kept, with what it holds, only while it is equal as data (Decision 12). The other choice keeps
+    instances by position inside the data, which is kinder to state and costs a second matching rule
+    that both runtimes must share. It can be added later, but it would change recorded streams.
