@@ -750,8 +750,8 @@ an unsupported schema version and on a malformed artifact, and SHALL never panic
 - **AND** it SHALL exit with a failure code rather than panicking
 
 ### Requirement: Generated contracts refer to prelude types without redeclaring them per module
-When an exported contract references a prelude declaration — the record, or one of its derived
-companions — the C# `typegen` emitter SHALL render it as the hand-written SDK type for that
+The C# `typegen` emitter SHALL render a prelude declaration that an exported contract references
+— the record, or one of its derived companions — as the hand-written SDK type for that
 declaration, named by the `Nx` prefix over the name typegen gives it: `global::NxLang.Nx.NxRange<…>`
 for `Range`, `global::NxLang.Nx.NxRange_update<…>` for `Range.Update`, and
 `global::NxLang.Nx.NxRange_property` for `Range.Property`. Their type arguments SHALL be mapped as
@@ -801,9 +801,9 @@ visible without an import, while an `import` hides it only in the module that wr
 - **AND** the sibling's field SHALL be the prelude's: `global::NxLang.Nx.NxRange<long>` in C#, and the helper module's `Range<number>` in TypeScript
 
 ### Requirement: A C# member typed by a generic update companion names a closed formatter
-MessagePack's source generator cannot resolve the open generic a generic update companion carries,
-so the C# emitter SHALL declare a closed formatter for each instantiation of such a companion that a
-member's own type is, and the member SHALL name it with `[MessagePackFormatter]`. A formatter SHALL
+The C# emitter SHALL declare a closed formatter for each instantiation of a generic update
+companion that a member's own type is, because MessagePack's source generator cannot resolve the
+open generic such a companion carries, and the member SHALL name it with `[MessagePackFormatter]`. A formatter SHALL
 be declared once per generated namespace, not once per module: single-file output declares it beside
 the contracts, and library output — whose modules all land in the one namespace whatever their
 directory — declares every formatter the library names in one shared file, since a second
@@ -969,9 +969,9 @@ TypeScript, so its documentation SHALL NOT be emitted there.
 - **THEN** the generated C# and TypeScript for it SHALL be unchanged by this capability
 
 ### Requirement: Generated type surfaces map the function reference type
-For an exported contract member typed by a function reference type, `<function ... />: R` or an
-alias of one, `typegen` SHALL emit the type of the rendered
-`Function` record in both languages, whatever the result type, because that record is what a host
+`typegen` SHALL emit the type of the rendered `Function` record in both languages for an exported
+contract member typed by a function reference type, `<function ... />: R` or an alias of one,
+whatever the result type, because that record is what a host
 reads and supplies at such a member. The C# emitter SHALL type the member
 `global::NxLang.Nx.NxFunctionRef`, the managed function reference type `dotnet-binding` provides,
 and SHALL emit no declaration of it. The TypeScript emitter SHALL type the member `NxFunctionRef`,
@@ -1039,9 +1039,9 @@ a standard library SHALL fail with an error listing the standard libraries that 
 - **AND** SHALL write nothing
 
 ### Requirement: Generated code refers to a standard library's types by a fixed target
-When generated TypeScript references an exported type owned by a standard library, the generated
-file SHALL emit a type-only import of it from that standard library's published TypeScript package,
-which for `@nx/agent` is `@nx-lang/agent`. The target SHALL NOT be derived from a directory name,
+A generated TypeScript file SHALL emit a type-only import of an exported type owned by a standard
+library that it references, from that standard library's published TypeScript package, which for
+`@nx/agent` is `@nx-lang/agent`. The target SHALL NOT be derived from a directory name,
 SHALL NOT be affected by `--typescript-package-prefix`, and SHALL NOT produce the
 assumed-package-target warning. When generated C# references such a type, the generated file SHALL
 qualify it with that standard library's fixed namespace, which for `@nx/agent` is `NxLang.Agent`,

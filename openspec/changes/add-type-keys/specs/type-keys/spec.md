@@ -5,10 +5,12 @@ A `type` record declaration, abstract or not, SHALL accept a *key clause* as the
 body, before any type parameter or field. The clause SHALL be written `key <field>` for a key of one
 field, or `key { <field> <field>… }` for a key of one or more fields, in the sequence syntax an
 `emits` group uses, with the fields separated by whitespace and no commas. Each entry SHALL be a bare
-field name, not a path, a type or an expression. A key clause anywhere else in a record body, or a
-second key clause, SHALL be reported as `misplaced-key-clause`, and `key { }` SHALL be a syntax
-error. An `action`, a union case body, an emitted action, a `state` group and a component signature
-SHALL NOT accept a key clause.
+field name, not a path, a type or an expression. A one-field brace, `key { email }`, SHALL mean
+exactly `key email`, and `key { }` SHALL be a syntax error. A key clause anywhere else in a record
+body, or a second key clause, SHALL be reported as `misplaced-key-clause`. An `action` body and a
+union case body SHALL parse a key clause and report it as `misplaced-key-clause`, saying only a
+`type` record may declare a key. An emitted action, a `state` group and a component signature SHALL
+NOT accept a key clause, and one written there SHALL be a syntax error.
 
 #### Scenario: A single-field key
 - **WHEN** a file contains `type Member = { key email name: string email: string }`
@@ -27,6 +29,16 @@ SHALL NOT accept a key clause.
 - **WHEN** a file contains `type Member = { name: string key email email: string }`
 - **THEN** analysis SHALL report `misplaced-key-clause` at the clause, saying the key clause must be
   the first line of the record body
+
+#### Scenario: A one-field brace is a single key
+- **WHEN** a file contains `type Member = { key { email } email: string }`
+- **THEN** `Member`'s key SHALL be the field `email`, exactly as for `key email`
+
+#### Scenario: A key clause on an action or a union case
+- **WHEN** a file contains `action Joined = { key id id: string }` or
+  `type Event = a { n: int } | b { key id id: string }`
+- **THEN** analysis SHALL report `misplaced-key-clause` at the clause, saying only a `type` record may
+  declare a key, and SHALL read `id: string` as an ordinary field
 
 #### Scenario: A path is not a key field
 - **WHEN** a file contains `type Member = { key { team.id } team: Team }`
@@ -100,7 +112,9 @@ visible and importable wherever `T` is. It SHALL NOT be abstract, extendable, or
 SHALL have no derived declarations of its own: no `T.Key.Update`, `T.Key.Property` or `T.Key.Key`.
 A reference to `T.Key` for a record with no key clause of its own SHALL be reported as
 `unknown-key-record`. When `T` inherits its key, the message SHALL name the record that declares it
-and suggest that record's `Key`.
+and suggest that record's `Key`. A union has no `.Key`: `U.Key` for a union `U` SHALL name its case
+`Key` when it has one, and otherwise SHALL be reported as `unknown-key-record`, suggesting the
+`Key` of the abstract record whose key `U` has, when there is one.
 
 #### Scenario: The key record has the key fields in clause order
 - **WHEN** a file contains `type Member = { key { workspace email } email: string workspace: string name: string }`
@@ -120,6 +134,12 @@ and suggest that record's `Key`.
 - **THEN** analysis SHALL report `unknown-key-record` saying `Member` inherits its key from `Entity`
   and suggesting `Entity.Key`
 
+#### Scenario: A union has no key record
+- **WHEN** a file contains `abstract type Entity = { key id id: string }`,
+  `type Shape extends Entity = circle { r: int } | square { side: int }` and `let k: Shape.Key = …`
+- **THEN** analysis SHALL report `unknown-key-record` suggesting `Entity.Key`
+- **AND** for `type Lock = Key | Open`, `Lock.Key` SHALL name the case `Key`
+
 #### Scenario: A key record has no update record
 - **WHEN** a file contains `type Member = { key email email: string }` and
   `let p = <Member.Key.Update email="b@x.dev" />`
@@ -129,12 +149,14 @@ and suggest that record's `Key`.
 A `for` expression, in value and in element position, SHALL accept `key <expr>` after its iterable
 and before its body: `for m in members key m.email { … }`. The key expression SHALL be typed with the
 loop's item, and its index when the loop names one, in scope, as the body is. It SHALL be either an
-expression whose type is a single value of a key type, or a braced sequence of two or more such
-expressions, `key { m.workspace m.email }`. Anything else SHALL be reported as `invalid-for-key`,
-naming the type found. The key SHALL NOT change the loop's type or value.
+expression whose type is a single value of a key type, or a braced sequence of such expressions,
+`key { m.workspace m.email }`. A one-item brace, `key { m.email }`, SHALL be that item, as `{ x }` is
+`x` everywhere in NX. An empty brace, `key {}`, and anything else SHALL be reported as
+`invalid-for-key`, naming the type found. The key SHALL NOT change the loop's type or value.
 
-A loop's *key value* for an item SHALL be the value of its key expression, which for a braced
-sequence is the list of its items' values in written order.
+A loop's *key value* for an item SHALL be the value of its key expression: for a braced sequence of
+two or more items, the list of their values in written order, and for a one-item brace, that item's
+value, not a one-item list.
 
 #### Scenario: A loop keyed by a field
 - **WHEN** a component body contains `for m in members key m.email { <MemberRow member={m} /> }`,
@@ -145,6 +167,14 @@ sequence is the list of its items' values in written order.
 #### Scenario: A composite loop key
 - **WHEN** a loop is written `for m in members key { m.workspace m.email } { … }`
 - **THEN** its key value for each item SHALL be the two-item list of `workspace` and `email`
+
+#### Scenario: A one-item brace is a single key
+- **WHEN** a loop is written `for m in members key { m.email } { … }`
+- **THEN** its key value for each item SHALL be that item's `email`, not a one-item list
+
+#### Scenario: An empty loop key
+- **WHEN** a loop is written `for m in members key {} { … }`
+- **THEN** analysis SHALL report `invalid-for-key`
 
 #### Scenario: A key over a range
 - **WHEN** a body contains `for i in 0..count key i { <Star /> }`
@@ -157,8 +187,11 @@ sequence is the list of its items' values in written order.
 
 ### Requirement: A for loop without a key takes the key of its item type
 A `for` that writes no `key` SHALL take the effective key of its item type, when the item type is a
-record or union that has one. Its key value for an item SHALL be the value of the key field for a
-key of one field, and the list of the key fields' values in clause order for a key of several. A
+record or union that has one. The item type SHALL be taken after aliases are resolved, with any type
+arguments ignored, so an alias of a keyed record, an applied generic record and a record imported
+through a namespace all supply their key. Its key value for an item SHALL be the value of the key
+field for a key of one field (a clause written `key { email }` included), and the list of the key
+fields' values in clause order for a key of several. A
 `for` that writes `key` SHALL use what it writes, whatever its item type. A `for` whose item type
 has no effective key, including one whose item type is a type parameter, a primitive or a range's
 integer, and which writes no `key`, SHALL have no key, and its rows SHALL match by position.
@@ -184,8 +217,19 @@ integer, and which writes no `key`, SHALL have no key, and its rows SHALL match 
   `for s in shapes { … }` with `shapes: Shape*`
 - **THEN** the loop's key value SHALL be `s.id`
 
+#### Scenario: An alias and an applied generic supply their key
+- **WHEN** `type Staff = Member`, where `Member`'s key is `email`, and
+  `type Entry = { key id TItem: type id: string item: TItem }`, and a body contains
+  `for s in staff { … }` with `staff: Staff*` and `for e in entries { … }` with
+  `entries: <Entry TItem=int/>*`
+- **THEN** the first loop's key value SHALL be `s.email` and the second's `e.id`
+
+#### Scenario: A one-field brace clause gives a single key value
+- **WHEN** `type Member = { key { email } email: string }` and a body contains `for m in members { … }`
+- **THEN** the loop's key value SHALL be `m.email`, not a one-item list
+
 #### Scenario: No key means position
-- **WHEN** a body contains `for label in { "a" "b" "c" } { <Tag text={label} /> }`
+- **WHEN** a body contains `for label in labels { <Tag text={label} /> }` with `labels: string*`
 - **THEN** the loop SHALL have no key
 
 ### Requirement: `key` is a keyword only where a key may be written

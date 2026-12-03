@@ -34,11 +34,12 @@ once, beside the fields, and used by everything that needs identity.
   redeclared under an inherited one, `T.Key` of a record with no key of its own, and a `for` key of
   an unsuitable type.
 - Tooling: both highlighters scope `key`, hover shows the clause, completion offers fields inside
-  it, and the source tree gets a `key` role and a loop's key child. Generated C# and TypeScript
+  it, and the source tree gets a `keyClause` role and a loop's key child. A declaration schema maps
+  a `T.Key` as the plain record it is. Generated C# and TypeScript
   types do not change; `typegen` rejects a `T.Key` reference in an exported contract, as it does
   `T.Props`.
-- Docs: the language reference (`types`, `for`), the style guide, `nx-grammar.md` and
-  `docs/nx-ir-format.md`. The corpus gets a `keys` program.
+- Docs: the language reference (`types`, `for`), the style guide, `nx-grammar.md`,
+  `nx-grammar-spec.md`, `docs/nx-ir-format.md` and `runtime/typescript/README.md`. The corpus gets a `keys` program.
 
 Not in scope: keyed rows at run time, the move rule and `nx-ir-duplicate-key` (PR #92); and keys for
 component state, Update records on lists and Visual identity, which are later users of this clause.
@@ -54,14 +55,20 @@ component state, Update records on lists and Visual identity, which are later us
 
 - `nx-ir-format`: `for` and `forRange` carry an optional trailing key node behind `keys-v1`; a
   referenced `T.Key` is declared as a plain record.
-- `source-tree`: a `key` role for the key clause, and a loop's key expression as a child of the
-  loop.
+- `source-tree`: a `keyClause` role for the key clause, and a loop's key expression as a child of
+  the loop.
 - `editor-syntax-highlighting`: `key` is scoped as a keyword in a record body and in a `for`
   header, and as a name everywhere else.
 - `editor-language-service`: hover shows a record's key clause and `T.Key`, and completion offers
   the record's fields inside a key clause.
 - `cli-code-generation`: a key clause leaves generated types unchanged, and a `T.Key` reference in
   an exported contract is a `typegen` error.
+- `declaration-schema-export`: a `T.Key` maps as the plain record it is, and a key clause changes
+  no schema.
+
+The runtime rule (accept `keys-v1`, validate the key, don't evaluate it) is stated once, in
+`nx-ir-format`, for both runtimes. `rust-ir-runtime` and `typescript-ir-runtime` have no delta, so
+tasks 5.1 and 5.2 implement that one requirement.
 
 ## Impact
 
@@ -76,8 +83,8 @@ component state, Update records on lists and Visual identity, which are later us
   `crates/nx-ir-runtime` and `runtime/typescript` (know `keys-v1`, read and skip the operand). The JS
   emitter ignores the key.
 - **Tooling:** `crates/nx-language-service` (hover, completion, source tree),
-  `packages/language-protocol` (the `key` role), `packages/viewer` (renders the new role),
-  `crates/nx-cli` typegen (the `T.Key` rejection).
+  `packages/language-protocol` (the `keyClause` role), `packages/viewer` (renders the new role),
+  `crates/nx-cli` typegen (the `T.Key` rejection), the declaration schema export.
 - **Corpus:** a new `specs/ir-conformance/keys` program. No existing golden changes, because no
   corpus program declares a key or writes `for … key`.
 - **Compatibility:** `key` is a contextual keyword, so existing fields, attributes and members

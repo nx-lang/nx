@@ -48,7 +48,7 @@ text. Medium means I read the relevant code but did not run the case. Low means 
 
 ## Findings
 
-### 🔴 Open - RF1 A composite loop key, `for … key { a b }`, does not parse with the grammar the tasks describe
+### 🟡 Fixed - RF1 A composite loop key, `for … key { a b }`, does not parse with the grammar the tasks describe
 
 - **Severity:** High
 - **Confidence:** High (prototyped)
@@ -68,8 +68,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   with no conflict, parses `key { m.a m.b } { body }`, `key { m.a } { body }` and `key {} { body }`
   with the first brace as the key and the second as the body, and leaves all 255 `.nx` trees
   unchanged. Add parser tests for the braced key in both loop rules.
+- **Fix:** Decision 1 and task 1.1 now give the loop key `choice($.value_expression, $.values_braced_expression)`; task 1.3 tests plain, one-item, composite and empty braced keys in both loop rules.
 
-### 🔴 Open - RF2 The "No key means position" scenario uses source that is a syntax error today
+### 🟡 Fixed - RF2 The "No key means position" scenario uses source that is a syntax error today
 
 - **Severity:** Medium
 - **Confidence:** High (ran it)
@@ -81,8 +82,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   scenario.
 - **Recommendation:** Iterate a named sequence instead, for example `for label in labels { … }` with
   `labels: string*`. Check the other deltas for the same shape; I found no other use.
+- **Fix:** The scenario now iterates `labels: string*`. No other delta uses a braced list as an iterable.
 
-### 🔴 Open - RF3 A one-item or empty braced loop key is unspecified, and disagrees with the clause
+### 🟡 Fixed - RF3 A one-item or empty braced loop key is unspecified, and disagrees with the clause
 
 - **Severity:** Medium
 - **Confidence:** High (text), High that both forms parse (prototyped)
@@ -98,8 +100,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   `key m.email` and its key value is the field's value, not a one-item list. Say that `key {}` is
   `invalid-for-key`. Add a scenario for each. State the same for the default key of a type whose
   clause is `key { email }` (the delta already implies it; a scenario would pin it).
+- **Fix:** `type-keys`: a one-item brace is that item, in the clause (`key { email }` = `key email`) and the loop (`key { m.email }` = `key m.email`, key value not a list); `key {}` is a syntax error in the clause and `invalid-for-key` in a loop. Scenarios added for each, and for the default key of a `key { email }` type. Decision 2 and the diagnostics table updated.
 
-### 🔴 Open - RF4 The TextMate loop rule takes the first `{` as the body, so a braced key ends the loop early
+### 🟡 Fixed - RF4 The TextMate loop rule takes the first `{` as the body, so a braced key ends the loop early
 
 - **Severity:** Medium
 - **Confidence:** Medium (read the rule; did not run the grammar tests)
@@ -119,8 +122,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   brace (for example a `key\s*\{ … \}` begin/end inside the header). Either drop the multi-line
   promise or say which multi-line shapes are scoped and which are not. Also list the `key` cases the
   loop branch must not colour: `for m in key {` (the iterable), `for key in keys`, `pair.key`.
+- **Fix:** Highlighting delta: a `{` right after `key` opens the key, the body is the next brace; a braced-key scenario checks the body stays in `meta.control.loop.*`; non-keyword cases added (`for k in key`, `for key in keys`). Multi-line promise narrowed: only a key on the `in` line is guaranteed, a continuation-line key must not break the body. Decision 8, Risks and task 6.1 describe the `key\s*\{` begin/end.
 
-### 🔴 Open - RF5 "Validated and not evaluated" does not say whether the key is a child for static analysis
+### 🟡 Fixed - RF5 "Validated and not evaluated" does not say whether the key is a child for static analysis
 
 - **Severity:** Medium
 - **Confidence:** Medium (read the walkers; no implementation to run)
@@ -152,8 +156,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   construction inside a key is a template like any other". Add tests: a key that calls a function
   of another module lists that module; a keyed loop inside a formula captures what the key reads;
   a key with `??` lists `occurrence-v1`.
+- **Fix:** `nx-ir-format`: the key is a child for every analysis but evaluation (features, module table, referenced declarations, formula and handler captures, templates, debug, runtime child walks), and a construction in a key is a template root; scenario added. Decision 6 (new bullet, corrected templates bullet) and tasks 4.2, 4.4, 5.1, 5.2 updated.
 
-### 🔴 Open - RF6 A type's default key makes duplicate items a runtime failure under #92, and the design does not list the risk
+### 🟡 Fixed - RF6 A type's default key makes duplicate items a runtime failure under #92, and the design does not list the risk
 
 - **Severity:** Medium
 - **Confidence:** Medium (the #92 text is verified; the size of the effect is a judgement)
@@ -171,8 +176,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   duplicate-key diagnostic should name the type whose clause supplied the key and suggest
   `key <index>` on the loop. Make task 7.3's *Keyed loops* section say that a list of keyed items
   must not repeat a key and show the opt-out.
+- **Fix:** Added as a risk in design.md, as item 9 in Decision 10 and in "Changes #92 needs" (diagnostic names the supplying type and suggests `key i`), and task 7.3 now documents no repeated keys and the opt-out.
 
-### 🔴 Open - RF7 The source tree's `key` node has no stated path segment, and the obvious one collides with a field named `key`
+### 🟡 Fixed - RF7 The source tree's `key` node has no stated path segment, and the obvious one collides with a field named `key`
 
 - **Severity:** Medium
 - **Confidence:** Medium (read the key rule and the segment code; did not confirm the field segment
@@ -191,8 +197,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   field can spell (the anonymous-node form `…:key[0]` that `source_tree.rs:770` already uses, or
   `$key`), positions for its references, and a `key` slot for the loop child. Add the `Pair`-style
   record to the scenario. Consider naming the role `keyClause`.
+- **Fix:** Role renamed `keyClause`, keyed `$key` (no name can spell it), references keyed `$key[0]`…, loop key child in slot `$key` (so a binding named `key` can't collide). Scenario with `type Pair = { key key key: string … }` added; design Decision 8 and task 6.3 updated.
 
-### 🔴 Open - RF8 The IR operand leaves a few things an emitter or a second reader must guess
+### 🟡 Fixed - RF8 The IR operand leaves a few things an emitter or a second reader must guess
 
 - **Severity:** Medium
 - **Confidence:** Medium
@@ -226,8 +233,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   since the key is built last). Give default-key nodes the span of the loop's item binding. Spell
   the default key's nodes. Add a scenario for a keyed type iterated as an optional. Add a MODIFIED
   delta for the `forRange` requirement, or one clause there that points at the key.
+- **Fix:** (1) Reader, beside `standard-math-v1` (coordinator's answer); scenario, Decision 6 and task 4.1 agree. (2) Key nodes follow the body's. (3) Default-key nodes take the item binding's span. (4) Nodes spelled as `[14, [4, slot, name], field]`, never `optionalMember`. (5) A loop over an optional carries its key; scenario added. (6) MODIFIED delta for the `forRange` requirement names the trailing key.
 
-### 🔴 Open - RF9 Which item types supply a default key is not stated for applied generics and aliases, nor is `T.Key` of a union
+### 🟡 Fixed - RF9 Which item types supply a default key is not stated for applied generics and aliases, nor is `T.Key` of a union
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -243,8 +251,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   ignored, and add a scenario for an applied generic record and one for an alias. Say that a union
   has no `.Key`, that `Union.Key` resolves as a case when there is one, and otherwise reports
   `unknown-key-record` pointing at the base's `Key`.
+- **Fix:** Default key taken after aliases resolve, type arguments ignored (alias, applied generic, namespace import); scenario added. A union has no `.Key`: `U.Key` names a case `Key` if there is one, otherwise `unknown-key-record` suggesting the base's `Key`; scenario added.
 
-### 🔴 Open - RF10 A key clause in an `action` or a union case body is a bare parse error with misleading recovery
+### 🟡 Fixed - RF10 A key clause in an `action` or a union case body is a bare parse error with misleading recovery
 
 - **Severity:** Low
 - **Confidence:** High (prototyped)
@@ -260,8 +269,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   report a named diagnostic from lowering (`misplaced-key-clause` with "only a `type` record may
   declare a key"), or state in the requirement that it is a syntax error and add a parser test that
   pins the recovery.
+- **Fix:** Chose the named diagnostic: action and union case bodies parse a key clause and report `misplaced-key-clause` ("only a `type` record may declare a key"); scenario, Decision 1, diagnostics table and tasks 1.1/1.3 updated. Emitted actions, `state` and signatures stay syntax errors, as the requirement now says.
 
-### 🔴 Open - RF11 Tasks and the corpus program miss several things the proposal claims
+### 🟡 Fixed - RF11 Tasks and the corpus program miss several things the proposal claims
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -284,8 +294,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   - *Specs.* `typescript-ir-runtime` has a requirement per feature (`ranges-v1`, `occurrence-v1`).
     This change puts the runtime rule only in `nx-ir-format`. That is workable, but then say so in
     the proposal's capability list, since tasks 5.1 and 5.2 change both runtimes.
+- **Fix:** Corpus requirement and task 7.1 add a cross-module base, written composite key, key reading the index, keyed loop in element position in a component, and a `T.Key` returned to the host. Task 1.3 treats any change to embedded-source parses as a regression. `nx-grammar-spec.md` (7.3) and `runtime/typescript/README.md` (5.2) added. New `declaration-schema-export` delta: `T.Key` maps as a plain record, a key clause changes no schema (task 6.6). Proposal says the runtime rule lives in `nx-ir-format` for both runtimes.
 
-### 🔴 Open - RF12 Design says `key` stays out of `KEYWORDS` "because it is not reserved", but `where` is in that list
+### 🟡 Fixed - RF12 Design says `key` stays out of `KEYWORDS` "because it is not reserved", but `where` is in that list
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -297,8 +308,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   body or directly after a loop's iterable.
 - **Recommendation:** Replace the reason with the real one (no source edit writes a name where
   `key` is a keyword), and add a source-edit test that spells a value named `key`.
+- **Fix:** Decision 8 now gives the real reason (no source edit spells a name where `key` is a keyword) and task 6.5 adds the source-edit test.
 
-### 🔴 Open - RF13 `openspec archive` aborts on this change because of a failure that is already in the main specs
+### 🟡 Fixed - RF13 `openspec archive` aborts on this change because of a failure that is already in the main specs
 
 - **Severity:** Low
 - **Confidence:** High (ran it)
@@ -311,6 +323,7 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   modified, `type-keys` created, and the `source-tree` requirement is replaced as intended.
 - **Recommendation:** No change to the artifacts. Archive with `--no-validate`, as earlier changes
   to this spec must have, or fix the four requirements first in a separate commit.
+- **Fix:** Fixed in the main spec, as the coordinator asked: the four requirements' opening sentences were reordered so SHALL is in their first line, with no change in meaning. `openspec validate cli-code-generation --type spec --strict` passes, and the trial archive now runs without `--no-validate`.
 
 ## Assessment of the mismatches listed against PR #92 (design.md Decision 10)
 
