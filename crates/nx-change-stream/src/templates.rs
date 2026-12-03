@@ -30,8 +30,9 @@ enum Construct {
     Component(TypeKey),
     /// A constant case of a linked union, which the section may hold as a tnode: its name.
     ConstantCase(String),
-    /// A record of a module the schema does not hold, such as a prelude `Range`. It is sent as an
-    /// open record, so it is always one hole that the producer fills with the whole value.
+    /// A record or a union case of a module the schema does not hold, such as a prelude `Range`.
+    /// It is sent as an open record, so it is always one hole that the producer fills with the
+    /// whole value.
     Foreign,
 }
 
@@ -155,9 +156,21 @@ fn resolve(
             Some(kinds::node::UNION_CASE) => {
                 let (identity, union) = reference(entry)?;
                 let case = string(item_int(entry, 3).unwrap_or(-1))?;
-                match schema.by_module_name(&identity, &format!("{union}.{case}")) {
-                    Some(key) => Construct::Record(key),
-                    None => Construct::ConstantCase(case),
+                match schema.by_module_name(&identity, &union) {
+                    // A union the schema does not hold: one hole, as for a foreign record.
+                    None => Construct::Foreign,
+                    Some(key) => {
+                        let ty = schema.get(key);
+                        match ty.cases.iter().position(|c| *c == case) {
+                            Some(at) if ty.constant_cases[at] => Construct::ConstantCase(case),
+                            Some(_) => {
+                                Construct::Record(declared(&identity, &format!("{union}.{case}"))?)
+                            }
+                            None => {
+                                return fail(format!("tnode {index}: {union} has no case {case}"))
+                            }
+                        }
+                    }
                 }
             }
             _ => {
@@ -180,7 +193,10 @@ fn resolve(
         };
         let statics = template
             .statics
-            .get(tnode.static_start as usize..(tnode.static_start + tnode.static_count) as usize)
+            .get(
+                tnode.static_start as usize
+                    ..tnode.static_start as usize + tnode.static_count as usize,
+            )
             .ok_or_else(|| TemplateError(format!("tnode {index}: its statics are out of range")))?
             .iter()
             .map(|entry| {
@@ -834,22 +850,22 @@ fn subtree(ir: &View, root: usize) -> View {
 }
 
 /// Template ids in order of first instantiation, one per IR template and namespace context. An IR
-/// template is named by its index in its module's templates section.
+/// template is named by its module's identity and its index in that module's templates section.
 #[derive(Debug, Clone, Default)]
 pub struct TemplateIds {
-    ids: HashMap<(usize, u32), u32>,
+    ids: HashMap<(String, usize, u32), u32>,
 }
 
 impl TemplateIds {
-    /// The id of an IR template in a namespace context, given on its first instantiation.
-    pub fn id(&mut self, ir_template: usize, ns: u32) -> (u32, bool) {
-        let next = self.ids.len() as u32;
-        match self.ids.get(&(ir_template, ns)) {
-            Some(id) => (*id, false),
-            None => {
-                self.ids.insert((ir_template, ns), next);
-                (next, true)
-            }
+    /// The id of a module's IR template in a namespace context, given on its first instantiation,
+    /// and whether this call gave it.
+    pub fn id(&mut self, module: &str, ir_template: usize, ns: u32) -> (u32, bool) {
+        let key = (module.to_string(), ir_template, ns);
+        if let Some(id) = self.ids.get(&key) {
+            return (*id, false);
         }
+        let next = self.ids.len() as u32;
+        self.ids.insert(key, next);
+        (next, true)
     }
 }

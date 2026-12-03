@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use nx_change_stream::dispatch::encode_dispatch;
 use nx_change_stream::wire::{
     hole_kind, namespace, occurrence, op_code, tag, type_kind, value_kind, Batch, Direction,
     FieldEntry, Header, Hole, Op, StaticEntry, StringSection, TemplateEntry, Tnode, TypeEntry,
@@ -892,15 +893,21 @@ fn escaped_ids() -> HandCase {
         vec![],
         &mut s,
     );
+    let tapped = declared(&mut s, 0, type_kind::RECORD, "Tapped", vec![]);
+    let handler = Value::Handler {
+        token: high,
+        side: 0,
+        action: 0,
+    };
     let second = batch(
         header(0, 1, false),
-        vec![],
+        vec![tapped],
         vec![],
         vec![
             Op::Create {
                 node: ESCAPE,
                 ty: None,
-                fields: vec![(s.id("a"), Value::Int(1))],
+                fields: vec![(s.id("a"), Value::Int(1)), (s.id("h"), handler)],
             },
             Op::Root(Value::Node(ESCAPE)),
             Op::Free(high),
@@ -910,7 +917,7 @@ fn escaped_ids() -> HandCase {
     );
     HandCase {
         name: "escaped-ids",
-        description: "Node ids 0x0FFFFFFF and 0x10000000, which do not fit in 28 bits: a node value and FREE escape them.",
+        description: "Node ids 0x0FFFFFFF and 0x10000000 and handler token 0x10000000, which do not fit in 28 bits: a node value, FREE and the handler's tag cell escape them.",
         batches: vec![first, second],
     }
 }
@@ -1208,6 +1215,19 @@ pub fn dispatch_cases() -> Vec<DispatchCase> {
                 },
             )],
         },
+        DispatchCase {
+            name: "escaped-token",
+            description: "A dispatch for token 0x10000000, which does not fit in the op word's 28 bits, so it escapes.",
+            epoch: 0,
+            sequence: 0,
+            dispatches: vec![(
+                ESCAPE + 1,
+                HostValue::Record {
+                    ty: 3,
+                    fields: vec![],
+                },
+            )],
+        },
     ]
 }
 
@@ -1483,6 +1503,34 @@ fn structural_cases() -> Vec<RefusedCase> {
             bytes
         },
     ));
+    out.push(structural(
+        "string-needless-escape",
+        "A string value whose tag cell escapes its id, then gives id 3, which fits in the tag cell.",
+        {
+            let mut bytes = root_batch(Value::Str(ESCAPE), &mut Strings::default());
+            // ROOT (12), the escaped string tag (13), the id (14).
+            set_cell(&mut bytes, 14, 3);
+            bytes
+        },
+    ));
+    for (name, description, value) in [
+        (
+            "int-not-small-min",
+            "An int written as a 64-bit int that is -2^27, the least small int.",
+            SMALL_INT_MIN,
+        ),
+        (
+            "int-not-small-max",
+            "An int written as a 64-bit int that is 2^27 - 1, the greatest small int.",
+            SMALL_INT_MAX,
+        ),
+    ] {
+        let mut bytes = root_batch(Value::Int(1 << 40), &mut Strings::default());
+        // ROOT (12), the int tag (13), the low word (14) and the high word (15).
+        set_cell(&mut bytes, 14, value as u32);
+        set_cell(&mut bytes, 15, (value >> 32) as u32);
+        out.push(structural(name, description, bytes));
+    }
     out.push(structural(
         "int-not-small",
         "An int written as a 64-bit int that fits in a small int.",
@@ -2048,5 +2096,53 @@ fn root_batch_with(s: &mut Strings, header: Header) -> Vec<u8> {
 pub fn refused_cases() -> Vec<RefusedCase> {
     let mut cases = structural_cases();
     cases.extend(semantic_cases());
+    cases.extend(dispatch_refusals());
     cases
+}
+
+/// A dispatch batch the producer's decoder refuses: `decode_dispatch` and `decodeDispatch`.
+pub const DISPATCH: &str = "dispatch";
+
+/// Dispatch batches every producer refuses. Cells: the header (0-6), the empty string section
+/// (7, 8), the dispatch count (9), then the op word (10).
+fn dispatch_refusals() -> Vec<RefusedCase> {
+    let tapped = || HostValue::Record {
+        ty: 3,
+        fields: vec![],
+    };
+    let refusal = |name, description, refused| RefusedCase {
+        name,
+        description,
+        kind: DISPATCH,
+        prefix: vec![],
+        refused,
+    };
+    let mut out = Vec::new();
+    let mut bytes = encode_dispatch(0, 0, &[(0, tapped())]).unwrap();
+    assert_eq!(cell_at(&bytes, 10), op_code::DISPATCH);
+    set_cell(&mut bytes, 10, op_code::SET);
+    out.push(refusal(
+        "dispatch-op-code",
+        "A dispatch batch whose op word has op code 4, SET, not DISPATCH.",
+        bytes,
+    ));
+    let mut bytes = encode_dispatch(0, 0, &[(ESCAPE + 1, tapped())]).unwrap();
+    // The escaped op word (10) and the token (11).
+    assert_eq!(cell_at(&bytes, 11), ESCAPE + 1);
+    set_cell(&mut bytes, 11, 5);
+    out.push(refusal(
+        "dispatch-needless-escape",
+        "A DISPATCH whose op word escapes its token, then gives token 5, which fits in the op word.",
+        bytes,
+    ));
+    let mut bytes = encode_dispatch(0, 0, &[(0, HostValue::Int(3))]).unwrap();
+    // The op word (10) and the small int's tag cell (11).
+    assert_eq!(cell_at(&bytes, 11), tag::SMALL_INT | (3 << 4));
+    set_cell(&mut bytes, 11, tag::NODE | (3 << 4));
+    out.push(refusal(
+        "dispatch-node",
+        "A dispatch value that is a node, which a dispatch never holds.",
+        bytes,
+    ));
+    out
 }

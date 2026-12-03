@@ -355,7 +355,8 @@ fn dispatch_goldens() {
 
 /// Every refused golden: the mirror applies its prefix, then refuses the last batch and stays
 /// unchanged. A structural refusal is `decode_batch`'s; a semantic one decodes and the mirror
-/// refuses it. The JavaScript tests run the same files through `decodeBatch` and `HostMirror`.
+/// refuses it. A dispatch refusal is a dispatch batch with no prefix that `decode_dispatch`
+/// refuses. The JavaScript tests run the same files through `decodeBatch` and `HostMirror`.
 #[test]
 fn refused_goldens() {
     let mut failures = Vec::new();
@@ -366,6 +367,25 @@ fn refused_goldens() {
             bytes.extend(batch.encode());
         }
         let refused_at = bytes.len();
+        if case.kind == support::DISPATCH {
+            assert!(
+                decode_dispatch(&case.refused).is_err(),
+                "{}: decode_dispatch accepts the batch",
+                case.name
+            );
+            bytes.extend(&case.refused);
+            goldens.push(Golden {
+                name: case.name.to_string(),
+                entry: json!({
+                    "source": case.description,
+                    "kind": case.kind,
+                    "refusedAt": refused_at,
+                    "values": [],
+                }),
+                bytes,
+            });
+            continue;
+        }
         let (mut mirror, values) = mirror_values(&bytes);
         let before = (mirror.read_tagged(), mirror.epoch(), mirror.next_sequence());
         let decoded = decode_batch(&case.refused);

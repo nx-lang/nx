@@ -381,16 +381,44 @@ let link() = <a class="y" />
     let in_html = derive(&mut schema, &module, a, namespace::HTML).unwrap();
     assert_ne!(stream(&in_svg).tnodes[0].ty, stream(&in_html).tnodes[0].ty);
     let mut ids = TemplateIds::default();
-    assert_eq!(ids.id(7, namespace::SVG), (0, true));
-    assert_eq!(ids.id(7, namespace::HTML), (1, true));
-    assert_eq!(ids.id(7, namespace::SVG), (0, false));
+    assert_eq!(ids.id("main.nx", 7, namespace::SVG), (0, true));
+    assert_eq!(ids.id("main.nx", 7, namespace::HTML), (1, true));
+    assert_eq!(ids.id("main.nx", 7, namespace::SVG), (0, false));
+}
+
+/// A corpus program's images, in link order.
+fn corpus_program(dir: &std::path::Path) -> Vec<NxIrArtifact> {
+    let program: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("program.json")).unwrap()).unwrap();
+    let mut entries: Vec<_> = std::fs::read_dir(dir.join("expected"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.to_string_lossy().ends_with(".stripped.nxir"))
+        .collect();
+    entries.sort();
+    let modules: Vec<NxIrArtifact> = entries
+        .iter()
+        .map(|path| {
+            nx_ir::NxIrImage::open(&std::fs::read(path).unwrap())
+                .unwrap()
+                .to_artifact()
+        })
+        .collect();
+    let order = nx_change_stream::link_order(&modules, program["entry"].as_str().unwrap());
+    order
+        .into_iter()
+        .map(|index| modules[index].clone())
+        .collect()
+}
+
+fn corpus_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/ir-conformance")
 }
 
 #[test]
 fn every_corpus_template_derives() {
-    let corpus =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/ir-conformance");
-    let mut dirs: Vec<_> = std::fs::read_dir(&corpus)
+    let mut dirs: Vec<_> = std::fs::read_dir(corpus_dir())
         .unwrap()
         .flatten()
         .map(|e| e.path())
@@ -399,25 +427,10 @@ fn every_corpus_template_derives() {
     dirs.sort();
     let mut derived = 0;
     for dir in dirs {
-        let program: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join("program.json")).unwrap())
-                .unwrap();
-        let mut modules = Vec::new();
-        let mut entries: Vec<_> = std::fs::read_dir(dir.join("expected"))
-            .unwrap()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.to_string_lossy().ends_with(".stripped.nxir"))
-            .collect();
-        entries.sort();
-        for path in entries {
-            let bytes = std::fs::read(&path).unwrap();
-            modules.push(nx_ir::NxIrImage::open(&bytes).unwrap().to_artifact());
-        }
-        let order = nx_change_stream::link_order(&modules, program["entry"].as_str().unwrap());
-        let linked: Vec<&NxIrArtifact> = order.iter().map(|i| &modules[*i]).collect();
+        let modules = corpus_program(&dir);
+        let linked: Vec<&NxIrArtifact> = modules.iter().collect();
         let mut schema = Schema::from_modules(&linked).unwrap();
-        for module in &linked {
+        for module in &modules {
             for ir in &module.templates.as_ref().unwrap().templates {
                 derive(&mut schema, module, ir, namespace::HTML).unwrap_or_else(|e| {
                     panic!("{}: template at node {}: {e:?}", dir.display(), ir.root)
@@ -427,4 +440,202 @@ fn every_corpus_template_derives() {
         }
     }
     assert!(derived > 100, "only {derived} templates derived");
+}
+
+/// Renames the declaration a construction node references to one no schema holds.
+fn rename_reference(module: &mut NxIrArtifact, node: u32) {
+    module.strings.push("Missing".to_string());
+    let name = (module.strings.len() - 1) as i64;
+    let IrItem::List(entry) = &mut module.nodes[node as usize] else {
+        panic!("node {node} is not a list")
+    };
+    // A reference is two operands in the model: the slot, then the name.
+    entry[2] = IrItem::Int(name);
+}
+
+/// The `two-module` corpus program's images and schema, and `app/main.nx`'s index in them.
+fn two_module() -> (Vec<NxIrArtifact>, Schema) {
+    let modules = corpus_program(&corpus_dir().join("two-module"));
+    let schema = Schema::from_modules(&modules.iter().collect::<Vec<_>>()).unwrap();
+    (modules, schema)
+}
+
+#[test]
+fn a_linked_modules_template_reads_its_declarations_and_defaults() {
+    let (modules, mut schema) = two_module();
+    let main = &modules[0];
+    assert_eq!(main.modules[0].identity, "app/main.nx");
+    // <Card Title={nameOf(user())} />: Card is declared in shared/model.nx, and its Theme default
+    // is a default hole whose node is none.
+    let derived = derive(
+        &mut schema,
+        main,
+        template(main, "root", None),
+        namespace::HTML,
+    )
+    .unwrap();
+    let t = stream(&derived);
+    let card = schema.get(t.tnodes[0].ty);
+    assert_eq!(
+        (card.name.as_str(), card.module.as_deref(), card.kind),
+        (
+            "Card",
+            Some("shared/model.nx"),
+            type_kind::EXTERNAL_COMPONENT
+        )
+    );
+    let holes: Vec<_> = t
+        .holes
+        .iter()
+        .map(|h| (h.field, h.kind, h.source.clone()))
+        .collect();
+    assert_eq!(
+        holes,
+        [
+            (0, hole_kind::VALUE, HoleSource::Hole { tnode: 0, hole: 0 }),
+            (1, hole_kind::VALUE, HoleSource::Hole { tnode: 0, hole: 1 }),
+        ]
+    );
+    // <Card Title="hi" Theme={Theme.dark} />: a linked union's constant case is a static entry.
+    let derived = derive(
+        &mut schema,
+        main,
+        template(main, "card", None),
+        namespace::HTML,
+    )
+    .unwrap();
+    assert_eq!(
+        stream(&derived).tnodes[0].statics,
+        [
+            (0, None, NxValue::String("hi".into())),
+            (1, None, NxValue::String("dark".into()))
+        ]
+    );
+}
+
+/// `card`'s template with its `Theme.dark` static entry held as a child tnode instead, as the
+/// section may hold a linked union's constant case.
+fn card_with_case_tnode(main: &NxIrArtifact) -> (NxIrTemplate, u32) {
+    let mut ir = template(main, "card", None).clone();
+    let case = ir.statics.remove(1);
+    ir.nodes[0].static_count = 1;
+    ir.nodes.push(nx_ir::NxIrTemplateNode {
+        node: case.node,
+        shape: nx_ir::NONE,
+        parent: 0,
+        field: case.field,
+        position: nx_ir::NONE,
+        static_start: 1,
+        static_count: 0,
+        hole_start: 0,
+        hole_count: 0,
+    });
+    (ir, case.node)
+}
+
+#[test]
+fn a_linked_constant_case_held_as_a_tnode_is_a_static_value() {
+    let (modules, mut schema) = two_module();
+    let (ir, _) = card_with_case_tnode(&modules[0]);
+    let derived = derive(&mut schema, &modules[0], &ir, namespace::HTML).unwrap();
+    let t = stream(&derived);
+    assert_eq!(t.tnodes.len(), 1);
+    assert!(t.holes.is_empty());
+    assert_eq!(
+        t.tnodes[0].statics,
+        [
+            (0, None, NxValue::String("hi".into())),
+            (1, None, NxValue::String("dark".into()))
+        ]
+    );
+}
+
+#[test]
+fn a_union_case_the_schema_does_not_hold_is_one_hole() {
+    let (mut modules, mut schema) = two_module();
+    let (ir, node) = card_with_case_tnode(&modules[0]);
+    rename_reference(&mut modules[0], node);
+    let derived = derive(&mut schema, &modules[0], &ir, namespace::HTML).unwrap();
+    let t = stream(&derived);
+    assert_eq!(
+        t.tnodes[0].statics,
+        [(0, None, NxValue::String("hi".into()))]
+    );
+    let holes: Vec<_> = t
+        .holes
+        .iter()
+        .map(|h| (h.field, h.position, h.kind, h.source.clone()))
+        .collect();
+    assert_eq!(
+        holes,
+        [(
+            1,
+            None,
+            hole_kind::VALUE,
+            HoleSource::InlineRecord { tnode: 1 }
+        )]
+    );
+}
+
+#[test]
+fn a_record_the_schema_does_not_hold_is_one_hole() {
+    // <Chart options=<Options color="red" /> />, with Options renamed to a type no schema holds:
+    // the record has no holes, but it is still one hole that carries the whole value.
+    let (mut module, mut schema) = compile(RECORDS);
+    let ir = template(&module, "fixed", None).clone();
+    rename_reference(&mut module, ir.nodes[1].node);
+    let derived = derive(&mut schema, &module, &ir, namespace::HTML).unwrap();
+    let t = stream(&derived);
+    assert_eq!(t.tnodes.len(), 1);
+    assert!(t.tnodes[0].statics.is_empty());
+    let holes: Vec<_> = t
+        .holes
+        .iter()
+        .map(|h| (h.field, h.position, h.kind, h.source.clone()))
+        .collect();
+    assert_eq!(
+        holes,
+        [(
+            0,
+            None,
+            hole_kind::VALUE,
+            HoleSource::InlineRecord { tnode: 1 }
+        )]
+    );
+}
+
+#[test]
+fn a_prelude_range_is_one_hole() {
+    let (module, mut schema) = compile(
+        r#"
+external component <Paint r: object />
+let root(n: int) = <Paint r={1..n} />
+"#,
+    );
+    let derived = derive(
+        &mut schema,
+        &module,
+        template(&module, "root", None),
+        namespace::HTML,
+    )
+    .unwrap();
+    let t = stream(&derived);
+    let holes: Vec<_> = t.holes.iter().map(|h| (h.kind, h.source.clone())).collect();
+    assert_eq!(
+        holes,
+        [(hole_kind::VALUE, HoleSource::InlineRecord { tnode: 1 })]
+    );
+}
+
+#[test]
+fn template_ids_are_per_module() {
+    // Both modules of `two-module` have a template 0; each gets its own id.
+    let (modules, _) = two_module();
+    let mut ids = TemplateIds::default();
+    let [main, shared] = [&modules[0], &modules[1]].map(|m| m.modules[0].identity.as_str());
+    assert_eq!(shared, "shared/model.nx");
+    assert_eq!(ids.id(main, 0, namespace::HTML), (0, true));
+    assert_eq!(ids.id(shared, 0, namespace::HTML), (1, true));
+    assert_eq!(ids.id(main, 0, namespace::HTML), (0, false));
+    assert_eq!(ids.id(main, 0, namespace::SVG), (2, true));
 }

@@ -1,4 +1,18 @@
 {
+  "escaped-token": {
+    "dispatches": [
+      {
+        "token": 268435456,
+        "value": {
+          "fields": [],
+          "record": 3
+        }
+      }
+    ],
+    "epoch": 0,
+    "sequence": 0,
+    "source": "A dispatch for token 0x10000000, which does not fit in the op word's 28 bits, so it escapes."
+  },
   "tapped": {
     "dispatches": [
       {

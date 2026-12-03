@@ -174,7 +174,9 @@ the u32 itself. The operand `0x0FFFFFFF` SHALL be an escape: the u32 SHALL be th
 encoder SHALL use the escape exactly when the u32 is `0x0FFFFFFF` or more, and a decoder SHALL refuse
 an escaped cell below `0x0FFFFFFF` or equal to `none`, so every op and value has one encoding. Where
 an op or value has no operand, the operand SHALL be `0`, and a decoder SHALL refuse a packed cell
-with other operand bits set, or with a code that is not an op code or value tag.
+with other operand bits set, or with a code that is not an op code or value tag. A bool's operand
+SHALL be `0` or `1`, and a decoder SHALL refuse any other. A bool's and a small int's operands are
+values, not u32s, so they never escape.
 
 #### Scenario: An op word holds the op code and the field
 - **WHEN** a batch sets field `2` of node `7` to string `40`
@@ -191,6 +193,10 @@ with other operand bits set, or with a code that is not an op code or value tag.
 
 #### Scenario: Reserved bits are refused
 - **WHEN** a `ROOT` op word is `0x00000011`, or an `empty` tag cell is `0x00000011`
+- **THEN** a decoder SHALL refuse the batch
+
+#### Scenario: A bool operand above 1 is refused
+- **WHEN** a value's tag cell is `0x00000022`, tag `2` with operand `2`
 - **THEN** a decoder SHALL refuse the batch
 
 #### Scenario: An unknown op code is refused
@@ -363,8 +369,12 @@ A producer that instantiates IR templates (`ir-templates`) SHALL derive stream t
 - a static entry SHALL be a static value read as `ir-templates` says: a number at a field whose type
   or item type is `float32`, constrained or not, rounded to the nearest `float32` and sent widened,
   an integer at another float field as a float, and any other literal as itself;
-- a record whose type the schema does not hold (a prelude `Range`, say) SHALL be one hole in its
-  parent's field whose value is the whole record, sent as an open record;
+- a record whose type the schema does not hold (a prelude `Range`, say), or a union case with fields
+  of a union the schema does not hold, SHALL be one hole in its parent's field whose value is the
+  whole record, sent as an open record;
+- a `unionCase` tnode of a constant case of a union the schema holds, as the section may hold a
+  linked union's constant case, SHALL be a static value of its parent's field, as a static entry of
+  the same case is;
 - constructions inside an authored component's props SHALL NOT be part of any stream template.
   Their values reach the stream through that component's rendered output;
 - an IR template whose root is an authored component SHALL have no stream template of its own, and
@@ -473,7 +483,8 @@ one item as itself, several as a list, and none as an absent field. Handler toke
   and reset;
 - dispatch batches;
 - refused batches: a prefix of batches that apply, then one batch that every host refuses, with its
-  kind: structural, which the decoder refuses, or semantic, which decodes and the mirror refuses.
+  kind: structural, which the decoder refuses, or semantic, which decodes and the mirror refuses;
+  and dispatch batches, with kind dispatch, that a producer's dispatch decoder refuses.
 
 Each golden SHALL store the batch bytes and the expected values in a tagged JSON form, with ints as
 decimal strings and floats as 16-hex-digit bits. The Rust and JavaScript mirrors SHALL both read

@@ -1,6 +1,6 @@
 {
   "escaped-ids": {
-    "source": "Node ids 0x0FFFFFFF and 0x10000000, which do not fit in 28 bits: a node value and FREE escape them.",
+    "source": "Node ids 0x0FFFFFFF and 0x10000000 and handler token 0x10000000, which do not fit in 28 bits: a node value, FREE and the handler's tag cell escape them.",
     "values": [
       {
         "open": {}
@@ -9,6 +9,11 @@
         "open": {
           "a": {
             "int": "1"
+          },
+          "h": {
+            "action": "Tapped",
+            "handler": 0,
+            "side": 0
           }
         }
       }

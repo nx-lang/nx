@@ -143,6 +143,24 @@
       }
     ]
   },
+  "dispatch-needless-escape": {
+    "kind": "dispatch",
+    "refusedAt": 0,
+    "source": "A DISPATCH whose op word escapes its token, then gives token 5, which fits in the op word.",
+    "values": []
+  },
+  "dispatch-node": {
+    "kind": "dispatch",
+    "refusedAt": 0,
+    "source": "A dispatch value that is a node, which a dispatch never holds.",
+    "values": []
+  },
+  "dispatch-op-code": {
+    "kind": "dispatch",
+    "refusedAt": 0,
+    "source": "A dispatch batch whose op word has op code 4, SET, not DISPATCH.",
+    "values": []
+  },
   "empty-list": {
     "kind": "structural",
     "refusedAt": 0,
@@ -229,6 +247,18 @@
     "kind": "structural",
     "refusedAt": 0,
     "source": "An int written as a 64-bit int that fits in a small int.",
+    "values": []
+  },
+  "int-not-small-max": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "An int written as a 64-bit int that is 2^27 - 1, the greatest small int.",
+    "values": []
+  },
+  "int-not-small-min": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "An int written as a 64-bit int that is -2^27, the least small int.",
     "values": []
   },
   "leaked-node": {
@@ -402,6 +432,12 @@
     "kind": "structural",
     "refusedAt": 0,
     "source": "Two new strings from first id 0xFFFFFFFE, which run past the id space.",
+    "values": []
+  },
+  "string-needless-escape": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A string value whose tag cell escapes its id, then gives id 3, which fits in the tag cell.",
     "values": []
   },
   "string-not-defined": {

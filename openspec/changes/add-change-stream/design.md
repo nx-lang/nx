@@ -256,7 +256,9 @@ the `change-stream` and `dom-applier` deltas; this list keeps the reasons.
     the section's templates: each tnode is resolved against the module and the schema, a static
     entry is read as `ir-templates` says (a number at a `float32` field rounded to `float32`), a
     constant case of a linked union held as a tnode is a static value, and a record whose type the
-    schema does not hold, such as a prelude `Range`, is one hole that carries the whole record. Hole
+    schema does not hold, such as a prelude `Range`, or a case of a union it does not hold, is one
+    hole that carries the whole record. Stream template ids are keyed by module identity and
+    template index, since every module's section starts at template `0`. Hole
     sources name the IR template's tnodes and its hole list, so a producer can find each hole's
     expression. Every template of every corpus program derives.
 22. **Refused goldens.** `specs/change-stream/refused/` holds batches every host must refuse, with

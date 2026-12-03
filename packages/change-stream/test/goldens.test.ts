@@ -133,6 +133,11 @@ test("both mirrors refuse every refused golden and stay unchanged", () => {
   for (const [name, entry] of entries) {
     const bytes = read({ dir, name });
     const refused = bytes.slice(entry.refusedAt);
+    if (entry.kind === "dispatch") {
+      assert.equal(entry.refusedAt, 0, name);
+      assert.throws(() => decodeDispatch(refused), StreamError, `${name}: decodeDispatch accepts it`);
+      continue;
+    }
     const mirror = new HostMirror();
     const values = splitBatches(bytes.subarray(0, entry.refusedAt)).map((batch) => {
       mirror.apply(batch);

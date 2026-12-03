@@ -71,7 +71,9 @@ Where the operand is a u32 (a field index, an id or a count), it is the operand 
 below `0x0FFFFFFF`. The operand `0x0FFFFFFF` is an escape: the u32 is the next cell, which is then
 at least `0x0FFFFFFF`, so every operand has exactly one encoding. Codes `14` and `15` are never
 used, so a packed cell is never `none`. Ops and values that have no operand set it to `0`, and a
-host refuses any other operand there.
+host refuses any other operand there. A bool's operand is `0` or `1`, and a host refuses any other.
+A bool's and a small int's operands are values rather than u32s, so they never escape: `0xFFFFFFF2`
+is a refused bool, and `0xFFFFFFFD` is the small int `-1`.
 
 ### Values
 
@@ -203,7 +205,7 @@ while saving nothing. The rule depends only on the value and the schema, so two 
 same answer. The reference producer applies it to the value itself: a record that holds a node at
 any depth is a node, even when its declared type would allow an inline value.
 
-### Packed cells
+### Why cells are packed
 
 Most ops and values carry a small number: a field index, a string or node id, a count, a small int.
 Packing it into the op word or tag cell cuts the rows benchmark's batches by 32% (creating 1,000
@@ -215,8 +217,8 @@ does not fit, the same value always encodes to the same bytes.
 
 ### Ids
 
-Ids are plain u32 cells, never pointers or offsets, so a batch means the same thing in another
-process or across a socket.
+Ids are plain u32 numbers, in a cell of their own or in a packed cell's operand, never pointers or
+offsets, so a batch means the same thing in another process or across a socket.
 
 - **Nodes.** A new node takes the lowest free id, and an `INSTANCE` takes the lowest run of free
   ids that fits. An id freed in a batch becomes free from the next batch, so within one batch an id

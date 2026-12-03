@@ -808,3 +808,159 @@ Each finding gives a severity and a confidence that the finding is real.
 - `pnpm test` in `packages/change-stream` passes (28 tests) at `0feb0efb`. The fix touches only
   `dom.ts` and its test, so the Rust tests were not re-run this round.
 
+
+## New Findings Discovered During 2026-12-03 00:58 Review
+
+**Scope of this round:** the three commits after RF46: `a074c4a5` (packed op words and tag cells),
+`a49d254f` (merge of `origin/feature/template-runtime` with #90) and `25398477` (element shapes and
+templates from the `nx-ir` templates section). Reviewed: the `change-stream` delta's packed-cell
+requirement and derivation rules, design.md decisions 14 and 21, `openspec/specs/ir-templates/spec.md`,
+`crates/nx-change-stream/src/{wire,templates,schema}.rs` and its tests, `packages/change-stream/src/
+{wire,encode,dispatch}.ts` and its tests, `docs/nx-change-stream.md` and `specs/change-stream/`.
+
+**What was checked and held:**
+- `cargo test -p nx-change-stream` passes (53 tests) and
+  `pnpm --filter @nx-lang/change-stream test` passes (32 tests), goldens included, at `25398477`.
+- A differential run of both decoders over 300,000 mutated golden batches (packed cells with every
+  code, the escape, reserved bits, `none`, the ±2^27 edges, inserted and deleted cells): the Rust
+  and JavaScript decoders accepted and refused exactly the same batches, neither threw anything but
+  its stream error, and every accepted batch encoded back to the same bytes in both, so no second
+  encoding of any op or value was found.
+- 94 batches written by `encodeBatch` and `encodeDispatch` with every operand kind at `0x0FFFFFFE`,
+  `0x0FFFFFFF`, `0x10000000`, `0x7FFFFFFF`, `0x80000000` and `0xFFFFFFFE` (handler token, case
+  index, function module, string id, `INSTANCE` template, `SET_NAMED` name, list-op fields, `FREE`,
+  `DISPATCH` token) and ints at ±2^27, ±2^31, ±2^32 and the i64 edges decode in Rust and encode
+  back byte for byte. The small int's sign extension is right in both (`(cell as i32) >> 4`,
+  `(cell | 0) >> 4`).
+- `none` cannot be read as a packed cell: code 15 is refused as an op code and as a tag, and every
+  cell that may be `none` (`CREATE`'s type, tnode and hole positions, the string section's first
+  id) sits at a fixed place that is never a packed cell.
+- The docs' worked example is the bytes of `diffs/rows-select.nxcs`' third batch, the spec's
+  scenario cells are asserted by both test suites, and design.md's cell counts match the committed
+  goldens at `a074c4a5` and its parent (the hand-built total is 1,308 only because of the new
+  golden and the four new ints).
+- Derivation on compiled sources: `float32` statics through a constraint, an alias, `?`, a `+`
+  content field and a literal default; an int default at a `float64` field; a spread with a handler
+  field (bit 30) and a static default beside it; SVG, `foreignObject` and an authored component's
+  content under SVG; one item on a many-valued content field; a prelude `Range` as one hole. All
+  matched `ir-templates` and the delta's rules.
+
+### 🟡 Fixed - RF47 `TemplateIds` names an IR template by its index in one module, so two modules' templates share an id
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `crates/nx-change-stream/src/templates.rs:836-855`. The key is
+  `(ir_template: usize, ns)`, and since `25398477` the doc comment says the `usize` is the
+  template's "index in its module's templates section". Every module's section starts at index
+  `0`, so in a program of two modules (`two-module`, `ranges`, `parameter-defaults` and
+  `with-expressions` in the corpus) the first template of each module gets the same stream template
+  id and the second one is reported as already sent (`(id, false)`). A producer built on this API
+  would send one template and instantiate the other module's rows with it. Before the commit the
+  `usize` was an opaque id the caller chose, so the collision is new with the per-module meaning.
+  The unit test only uses one index space.
+- **Recommendation:** Key by the module as well, `(module identity or link-order index, template
+  index, ns)`, take the module in `id()`, and add a test with template `0` of two modules.
+- **Fix:** `TemplateIds` keys a template by `(module identity, template index, ns)`, and `id()` takes the module. `template_ids_are_per_module` gives template `0` of both `two-module` modules their own ids.
+
+### 🟡 Fixed - RF48 A union case the schema does not hold is assumed to be a constant case
+- **Severity:** Low
+- **Confidence:** Medium (read from the code; no program in the corpus reaches it)
+- **Evidence:** `templates.rs:155-161`. For a `unionCase` tnode, `by_module_name(identity,
+  "Union.case")` returning `None` yields `Construct::ConstantCase(case)` without checking that the
+  union is in the schema and that the case is constant there. A case with fields of a union the
+  schema does not hold (the prelude's generated `Range.Property`, or any name the lookup misses)
+  then derives as the string of its case name: `inline_value` (`templates.rs:455-459`) returns
+  `NxValue::String` and drops the tnode's statics and children, with no error. A `record` in the
+  same position is handled (`Construct::Foreign`, one hole), and a component is refused.
+- **Recommendation:** Look the union up first. If it is in the schema and the case is constant,
+  `ConstantCase`; if it is in the schema and the case is not, an error; if the union is not in the
+  schema, `Foreign`.
+- **Fix:** `resolve` looks the union up first. A union the schema does not hold is `Construct::Foreign` (one hole carrying the whole value); a constant case of a held union is `ConstantCase`; a case with fields is its case type; a case the union lacks is an error. The delta's foreign-record bullet now covers a union case with fields of a union the schema does not hold. `a_union_case_the_schema_does_not_hold_is_one_hole` tests it on a hand-built artifact (the `two-module` `card` template with its case held as a tnode and the union renamed), since no corpus program constructs one.
+
+### 🟡 Fixed - RF49 The linked-union constant case has no rule in the spec delta, and it, the foreign record and linked modules have no asserting test
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** design.md decision 21 says "a constant case of a linked union held as a tnode is a
+  static value", but "Stream templates are derived from IR templates by a fixed rule"
+  (`specs/change-stream/spec.md:351-378`) has no bullet for it, although it has one for the foreign
+  record added in the same commit. In `tests/templates.rs` nothing asserts the result of either
+  path, or of any template of a linked module (a default hole whose node is `none`, a linked
+  record's field references): `every_corpus_template_derives` (line 390) only checks that `derive`
+  returns `Ok`, so a wrong derivation of `ranges` or `two-module` passes.
+- **Recommendation:** Add the bullet (a `unionCase` tnode of a constant case of a linked union
+  SHALL be a static value, as a static entry of the same case is). Add tests that compile two
+  modules and assert the derived template for a linked constant case, a linked record with a
+  default left out, and a `Range` (`HoleSource::InlineRecord`, value hole or items hole).
+- **Fix:** The derivation rules gain a bullet for a `unionCase` tnode of a constant case of a held union (a static value). New tests assert derived templates: `a_linked_modules_template_reads_its_declarations_and_defaults` (`two-module`'s `root`: the linked `Card`, a value hole and the default hole whose node is `none`; and `card`: the linked constant case as a static), `a_linked_constant_case_held_as_a_tnode_is_a_static_value`, `a_record_the_schema_does_not_hold_is_one_hole` and `a_prelude_range_is_one_hole` (a compiled `1..n`, an `InlineRecord` value hole).
+
+### 🟡 Fixed - RF50 The packed-cell requirement does not say that a bool operand above 1 is refused, or that a bool has no escape
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `specs/change-stream/spec.md:165-177`. The requirement refuses a needless escape, a
+  nonzero operand where there is none, and an unknown code. A bool's operand is neither "a u32 (a
+  field index, an id or a count)" nor absent, so the text does not say what `0x00000022` or
+  `0xFFFFFFF2` is; only the table's "`0` or `1`" hints at it. Both decoders refuse (`wire.rs`
+  `tag::BOOL`, `wire.ts` `Tag.bool`) and `refused/bool-operand.nxcs` pins it, so the golden is ahead
+  of the spec. `docs/nx-change-stream.md:59-74` has the same gap.
+- **Recommendation:** Add one sentence to the requirement and the doc: a bool's operand SHALL be
+  `0` or `1` and a decoder SHALL refuse any other, and a small int's operand is never an escape.
+  A scenario for `0x00000022` would match the golden.
+- **Fix:** The packed-cell requirement now says a bool's operand is `0` or `1` and any other is refused, and that bool and small-int operands never escape, with a scenario for `0x00000022`. `docs/nx-change-stream.md` says the same.
+
+### 🟡 Fixed - RF51 No golden holds an escaped handler or dispatch token, a needless escape in a tag cell, or a refused dispatch batch
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `hand/escaped-ids.nxcs` escapes a node value and `FREE` only. String, type and
+  template ids are dense, so the other operands that can really reach `0x0FFFFFFF` are a handler's
+  token and `DISPATCH`'s token, and no file under `hand/` or `dispatch/` has either. In `refused/`,
+  `bad-escape` is an op word and `escape-none` a string tag cell; nothing covers a needless escape
+  in a tag cell, an escaped count, or tag `3` holding `-2^27` or `2^27 - 1`. None of the 46 refused
+  goldens is a dispatch batch, so `decodeDispatch`/`decode_dispatch` refusals (an op code other
+  than `10`, a needless token escape, a node in a dispatch value) are pinned only by each
+  language's own unit tests. The differential run above found no disagreement, so this is missing
+  coverage, not a defect.
+- **Recommendation:** Add a handler with token `0x10000000` to a hand-built golden and a dispatch
+  golden with that token; add refused goldens for a needless escape in a string tag cell and for
+  tag `3` at each small-int edge; and add a refused dispatch golden or two, with a `kind` the
+  harnesses route to the dispatch decoder.
+- **Fix:** `hand/escaped-ids` now holds a handler with token `0x10000000`, and `dispatch/escaped-token` a `DISPATCH` for that token. New refused goldens: `string-needless-escape`, `int-not-small-min` and `int-not-small-max` (tag 3 at the edges; the accepted ints just outside are in `hand/numbers`), and three of a new kind `dispatch`, which both harnesses run through the dispatch decoder: `dispatch-op-code`, `dispatch-needless-escape` and `dispatch-node`. The spec delta and the goldens README describe the kind.
+
+### 🟡 Fixed - RF52 `resolve` adds two u32 cells of the template without a check, which panics in a debug build
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** `templates.rs:183`: `(tnode.static_start + tnode.static_count) as usize`. Both are
+  `u32` (`nx-ir/src/model.rs:579-580`). `derive` is public and takes an `NxIrArtifact`, which a
+  caller can build without the reader's validation; a start and count that sum past `u32::MAX`
+  panic in a debug build and wrap in release. The hole range two lines below adds as `usize` and
+  is fine, and every other bad index in `resolve` is a `TemplateError`.
+- **Recommendation:** Add as `usize`, as the hole range does, so the bad range falls to the
+  existing "its statics are out of range" error.
+- **Fix:** The statics range adds as `usize`, like the holes range, so a bad range is the existing "its statics are out of range" error.
+
+### 🟡 Fixed - RF53 The format document has two "Packed cells" headings and still calls ids plain u32 cells
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `docs/nx-change-stream.md:59` and `:206` are both `### Packed cells`, so the two
+  sections get the same anchor and a link to it reaches only the first. Line 218 says "Ids are
+  plain u32 cells", which is no longer true of an id in an op word or tag cell.
+- **Recommendation:** Rename the second heading (for example "Why cells are packed"), and say that
+  ids are plain u32 numbers, in a cell of their own or in a packed cell's operand.
+- **Fix:** The second heading is "Why cells are packed", and the Ids section says ids are plain u32 numbers, in a cell of their own or in a packed cell's operand.
+
+### Questions (2026-12-03 review)
+- RF47: will the phase-3 producer key templates by module identity or by link-order index? Either
+  works; the spec's "template ids SHALL be assigned in order of first instantiation" does not
+  depend on it.
+- RF48: can a program construct a prelude `Range.Property` case today? If not, an error for any
+  union the schema does not hold is the simpler fix.
+
+### Summary (2026-12-03 review)
+- 7 new findings, RF47 to RF53: 1 medium and 6 low. All are open.
+- The packed-cell change is sound. The spec, the Rust crate, the JavaScript package, the docs and
+  the goldens agree; every value and op has one encoding in both encoders; and both decoders
+  refuse the same malformed cells. What is left there is a sentence missing from the spec (RF50),
+  golden coverage (RF51) and two doc nits (RF53).
+- The switch to the `nx-ir` templates section matches the merged `ir-templates` spec in everything
+  probed. The one real defect is `TemplateIds` (RF47), which will give wrong templates in any
+  multi-module program once a producer uses it. RF48, RF49 and RF52 are about paths no test asserts.
+- Not reviewed: the rows benchmark's timings (only the cell counts were recomputed), browser
+  behaviour, and the content of #90 itself beyond what the derivation reads.

@@ -10,9 +10,9 @@ golden's batches end to end, each a header whose cell count says where it ends. 
 | --- | --- |
 | `producer/<program>/` | A build stream for every function entrypoint result of the conformance corpus program (`specs/ir-conformance/<program>`), written by the reference producer from the program's schema. |
 | `diffs/` | Positional diffs of value sequences: the rows page from the binary-runtime spike (create, select, update, swap, append, clear, id reuse), root kinds, an open-record node, SVG namespaces, type extension and a corpus program's component tree. Each entry records its `inputs`. |
-| `hand/` | Hand-built streams for what a positional diff never writes: `INSTANCE` with the `RowView` template, `LIST_MOVE`, open records (one with an entry named `__proto__`), string frees, type extension, reset, U+FEFF and astral strings, i64 and small-int edges, node ids that escape the packed cells' 28 bits, NaN, `-0.0`, a widened `float32`, every schema kind and namespaces. |
-| `dispatch/` | Dispatch batches, with the epoch, sequence and dispatches each encodes. |
-| `refused/` | Batches every host must refuse, one per refusal the mirrors implement: string section, header, op, value and static errors (packed op words and tag cells with an unknown code, reserved bits set, an escape that was not needed or an int that should be small), and sequence, epoch, liveness, ownership, schema and template errors. |
+| `hand/` | Hand-built streams for what a positional diff never writes: `INSTANCE` with the `RowView` template, `LIST_MOVE`, open records (one with an entry named `__proto__`), string frees, type extension, reset, U+FEFF and astral strings, i64 and small-int edges, node ids and a handler token that escape the packed cells' 28 bits, NaN, `-0.0`, a widened `float32`, every schema kind and namespaces. |
+| `dispatch/` | Dispatch batches, with the epoch, sequence and dispatches each encodes, one of them for a token that escapes. |
+| `refused/` | Batches every host must refuse, one per refusal the mirrors implement: string section, header, op, value and static errors (packed op words and tag cells with an unknown code, reserved bits set, an escape that was not needed or an int that should be small, at the small-int edges too), and sequence, epoch, liveness, ownership, schema and template errors, and dispatch batches the producer refuses. |
 
 In `producer/`, `diffs/` and `hand/`, an entry's `values` is the tagged value the mirror reads back
 after each batch. In the tagged form, ints are decimal strings and floats the 16 hex digits of
@@ -33,8 +33,9 @@ of first appearance:
 | function | `{"function": {"module": "main.nx", "name": "f"}}` |
 
 Fields read back by their occurrence and the element content rule, so an absent field is left out.
-A refused entry's `kind` is `structural` (the decoder refuses the batch) or `semantic` (the batch
-decodes and the mirror refuses it). Its file holds a prefix of batches that apply, whose read-backs
+A refused entry's `kind` is `structural` (the decoder refuses the batch), `semantic` (the batch
+decodes and the mirror refuses it) or `dispatch` (a dispatch batch, with no prefix, that the
+dispatch decoder refuses). Its file holds a prefix of batches that apply, whose read-backs
 are its `values`, then the refused batch from byte `refusedAt`. Both mirrors must refuse that batch
 and stay unchanged.
 
