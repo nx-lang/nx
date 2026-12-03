@@ -51,8 +51,24 @@
   rows page, and the rationale for node versus inline, ids and validation levels.
 - [x] 4.2 The package README, including how a web host provides external components for events.
 
-## 5. Review
+## 5. Packed cells and the nx-ir templates section
 
-- [x] 5.1 Run the independent review loop (`/openspecex-review` in a subagent, then
+- [x] 5.1 Measure the packed op word and tag cell layout on the producer and dispatch goldens and
+  the rows benchmark's batches, against the gate of 20% on either.
+- [x] 5.2 Specify the packed cells byte-exactly in the `change-stream` delta, with scenarios for the
+  op word, the field escape and small, large and negative ints, and record the measurement in
+  design.md.
+- [x] 5.3 Pack the op words and tag cells in the Rust encoder and decoder, and in the JavaScript
+  decoder, `encodeBatch` and `encodeDispatch`.
+- [x] 5.4 Regenerate the goldens, with hand-built goldens for small-int edges and escaped ids, and
+  refused goldens for an unknown op code, reserved bits, a needless escape, an escaped `none`, a bool
+  operand and an int that should be small.
+- [x] 5.5 Re-run the rows benchmark and compare it with the numbers before the change.
+- [ ] 5.6 Merge `feature/template-runtime` with #90 and replace the temporary IR-template model and
+  element shapes (`TODO(add-template-ir)`) with the `nx-ir` templates section.
+
+## 6. Review
+
+- [x] 6.1 Run the independent review loop (`/openspecex-review` in a subagent, then
   `/openspecex-review-fix` and `/openspecex-review-verify`) until the high-confidence findings are
   fixed and verified.

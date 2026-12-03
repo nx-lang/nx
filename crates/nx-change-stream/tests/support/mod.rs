@@ -6,9 +6,9 @@
 use std::collections::HashMap;
 
 use nx_change_stream::wire::{
-    hole_kind, namespace, occurrence, type_kind, value_kind, Batch, Direction, FieldEntry, Header,
-    Hole, Op, StaticEntry, StringSection, TemplateEntry, Tnode, TypeEntry, Value,
-    FIELD_FLAG_CONTENT, NONE, TYPE_FLAG_UPDATE,
+    hole_kind, namespace, occurrence, op_code, tag, type_kind, value_kind, Batch, Direction,
+    FieldEntry, Header, Hole, Op, StaticEntry, StringSection, TemplateEntry, Tnode, TypeEntry,
+    Value, ESCAPE, FIELD_FLAG_CONTENT, NONE, SMALL_INT_MAX, SMALL_INT_MIN, TYPE_FLAG_UPDATE,
 };
 use nx_change_stream::{HostValue, Schema};
 use nx_value::NxValue;
@@ -858,14 +858,60 @@ fn numbers() -> HandCase {
         Value::Int(-1),
         Value::Int(0),
         Value::Int(9007199254740993),
+        Value::Int(SMALL_INT_MIN),
+        Value::Int(SMALL_INT_MAX),
+        Value::Int(SMALL_INT_MIN - 1),
+        Value::Int(SMALL_INT_MAX + 1),
         Value::Bool(true),
         Value::Bool(false),
     ];
     items.extend(floats.iter().map(|f| Value::float(*f)));
     HandCase {
         name: "numbers",
-        description: "i64 edges, an int beyond 2^53, canonical NaN, -0.0, infinities, a widened float32 and bools.",
+        description: "i64 edges, an int beyond 2^53, the small-int edges and the ints just past them, canonical NaN, -0.0, infinities, a widened float32 and bools.",
         batches: vec![batch(header(0, 0, false), vec![], vec![], vec![Op::Root(Value::List(items))], vec![], &mut Strings::default())],
+    }
+}
+
+/// Node ids that do not fit in a packed cell's 28 bits, so `ROOT`'s node value and `FREE` escape.
+fn escaped_ids() -> HandCase {
+    let mut s = Strings::default();
+    let high = ESCAPE + 1;
+    let first = batch(
+        header(0, 0, false),
+        vec![],
+        vec![],
+        vec![
+            Op::Create {
+                node: high,
+                ty: None,
+                fields: vec![],
+            },
+            Op::Root(Value::Node(high)),
+        ],
+        vec![],
+        &mut s,
+    );
+    let second = batch(
+        header(0, 1, false),
+        vec![],
+        vec![],
+        vec![
+            Op::Create {
+                node: ESCAPE,
+                ty: None,
+                fields: vec![(s.id("a"), Value::Int(1))],
+            },
+            Op::Root(Value::Node(ESCAPE)),
+            Op::Free(high),
+        ],
+        vec![],
+        &mut s,
+    );
+    HandCase {
+        name: "escaped-ids",
+        description: "Node ids 0x0FFFFFFF and 0x10000000, which do not fit in 28 bits: a node value and FREE escape them.",
+        batches: vec![first, second],
     }
 }
 
@@ -1092,6 +1138,7 @@ pub fn hand_cases() -> Vec<HandCase> {
         reset(),
         strings_unicode(),
         numbers(),
+        escaped_ids(),
         schema_kinds(),
         namespaces(),
     ]
@@ -1182,6 +1229,10 @@ pub struct RefusedCase {
 
 fn set_cell(bytes: &mut [u8], cell: usize, value: u32) {
     bytes[cell * 4..cell * 4 + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn cell_at(bytes: &[u8], cell: usize) -> u32 {
+    u32::from_le_bytes(bytes[cell * 4..cell * 4 + 4].try_into().unwrap())
 }
 
 /// A one-span page: type `0` span with `[class]`, node `0` as the root.
@@ -1361,19 +1412,87 @@ fn structural_cases() -> Vec<RefusedCase> {
     let mut bytes = root_batch(Value::Int(1), &mut s);
     // The ops follow the header (7), the empty string section (2), types (1) and templates (1).
     assert_eq!(u32::from_le_bytes(bytes[44..48].try_into().unwrap()), 1);
-    set_cell(&mut bytes, 12, 99);
+    // Op code 11 is reserved.
+    set_cell(&mut bytes, 12, 11);
     out.push(structural(
         "unknown-op-code",
-        "An op code that does not exist.",
+        "An op word whose op code does not exist.",
         bytes,
     ));
     let mut s = Strings::default();
     let mut bytes = root_batch(Value::Int(1), &mut s);
-    set_cell(&mut bytes, 13, 99);
+    // Tag 14 is reserved.
+    set_cell(&mut bytes, 13, 14);
     out.push(structural(
         "unknown-value-tag",
         "A value tag that does not exist.",
         bytes,
+    ));
+    let mut s = Strings::default();
+    let mut bytes = root_batch(Value::Int(1), &mut s);
+    set_cell(&mut bytes, 12, op_code::ROOT | (1 << 4));
+    out.push(structural(
+        "op-word-reserved-bits",
+        "A ROOT op word with operand bits set, where ROOT has no operand.",
+        bytes,
+    ));
+    let mut s = Strings::default();
+    let mut bytes = root_batch(Value::Empty, &mut s);
+    set_cell(&mut bytes, 13, tag::EMPTY | (1 << 4));
+    out.push(structural(
+        "value-reserved-bits",
+        "An empty value whose tag cell sets operand bits, where empty has no operand.",
+        bytes,
+    ));
+    let mut s = Strings::default();
+    let mut bytes = root_batch(Value::Bool(true), &mut s);
+    set_cell(&mut bytes, 13, tag::BOOL | (2 << 4));
+    out.push(structural(
+        "bool-operand",
+        "A bool whose operand is neither 0 nor 1.",
+        bytes,
+    ));
+    out.push(structural(
+        "bad-escape",
+        "A SET whose op word escapes its field index, then gives field 3, which fits in the op word.",
+        {
+            let mut s = Strings::default();
+            let mut bytes = ops_batch(
+                &mut s,
+                0,
+                0,
+                vec![Op::Set {
+                    node: 0,
+                    field: ESCAPE,
+                    value: Value::Int(1),
+                }],
+            );
+            // SET's op word (12) escapes, and the field index follows (13).
+            assert_eq!(cell_at(&bytes, 12), op_code::SET | (ESCAPE << 4));
+            set_cell(&mut bytes, 13, 3);
+            bytes
+        },
+    ));
+    out.push(structural(
+        "escape-none",
+        "A string value whose tag cell escapes its id, then gives none.",
+        {
+            let mut bytes = root_batch(Value::Str(ESCAPE), &mut Strings::default());
+            // ROOT (12), the escaped string tag (13), the id (14).
+            set_cell(&mut bytes, 14, NONE);
+            bytes
+        },
+    ));
+    out.push(structural(
+        "int-not-small",
+        "An int written as a 64-bit int that fits in a small int.",
+        {
+            let mut bytes = root_batch(Value::Int(1 << 40), &mut Strings::default());
+            // ROOT (12), the int tag (13), the low word (14) and the high word (15).
+            set_cell(&mut bytes, 14, 5);
+            set_cell(&mut bytes, 15, 0);
+            bytes
+        },
     ));
     out.push(structural(
         "absent-root",
@@ -1424,8 +1543,8 @@ fn structural_cases() -> Vec<RefusedCase> {
                 },
                 &mut Strings::default(),
             );
-            // ROOT (12), the handler tag (13), token (14), side (15).
-            set_cell(&mut bytes, 15, 2);
+            // ROOT (12), the handler tag with its token (13), side (14).
+            set_cell(&mut bytes, 14, 2);
             bytes
         },
     ));

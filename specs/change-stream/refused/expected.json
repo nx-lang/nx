@@ -7,7 +7,7 @@
   },
   "atomic-refusal": {
     "kind": "semantic",
-    "refusedAt": 180,
+    "refusedAt": 168,
     "source": "A batch whose third op names a node that is not live: its first two ops are not applied.",
     "values": [
       {
@@ -27,6 +27,12 @@
     "source": "A direction that is neither 0 nor 1.",
     "values": []
   },
+  "bad-escape": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A SET whose op word escapes its field index, then gives field 3, which fits in the op word.",
+    "values": []
+  },
   "bad-magic": {
     "kind": "structural",
     "refusedAt": 0,
@@ -39,6 +45,12 @@
     "source": "A header with version 2.",
     "values": []
   },
+  "bool-operand": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A bool whose operand is neither 0 nor 1.",
+    "values": []
+  },
   "cell-count-mismatch": {
     "kind": "structural",
     "refusedAt": 0,
@@ -47,7 +59,7 @@
   },
   "detach-template-node": {
     "kind": "semantic",
-    "refusedAt": 912,
+    "refusedAt": 864,
     "source": "A LIST_SPLICE that removes a template node without an id, which nothing could free or place again.",
     "values": [
       {
@@ -137,9 +149,15 @@
     "source": "A list with no items, where the empty value is tag 1.",
     "values": []
   },
+  "escape-none": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A string value whose tag cell escapes its id, then gives none.",
+    "values": []
+  },
   "field-out-of-range": {
     "kind": "semantic",
-    "refusedAt": 180,
+    "refusedAt": 168,
     "source": "A SET of a field the node's type does not have.",
     "values": [
       {
@@ -161,7 +179,7 @@
   },
   "free-placed": {
     "kind": "semantic",
-    "refusedAt": 276,
+    "refusedAt": 256,
     "source": "FREE of a node that is still placed.",
     "values": [
       {
@@ -185,7 +203,7 @@
   },
   "id-freed-in-batch": {
     "kind": "semantic",
-    "refusedAt": 276,
+    "refusedAt": 256,
     "source": "A node id reused in the batch that frees it: freed ids are free from the next batch.",
     "values": [
       {
@@ -207,9 +225,15 @@
     "source": "An INSTANCE with two values for a template of three holes.",
     "values": []
   },
+  "int-not-small": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "An int written as a 64-bit int that fits in a small int.",
+    "values": []
+  },
   "leaked-node": {
     "kind": "semantic",
-    "refusedAt": 276,
+    "refusedAt": 256,
     "source": "A SET that replaces a node-valued field, with the old node neither freed nor placed.",
     "values": [
       {
@@ -245,7 +269,7 @@
   },
   "node-in-inline-record": {
     "kind": "semantic",
-    "refusedAt": 276,
+    "refusedAt": 256,
     "source": "An inline record that holds a node.",
     "values": [
       {
@@ -261,9 +285,15 @@
       }
     ]
   },
+  "op-word-reserved-bits": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "A ROOT op word with operand bits set, where ROOT has no operand.",
+    "values": []
+  },
   "out-of-order": {
     "kind": "semantic",
-    "refusedAt": 232,
+    "refusedAt": 220,
     "source": "Batch 3 after batches 0 and 1.",
     "values": [
       {
@@ -288,7 +318,7 @@
   },
   "placed-twice": {
     "kind": "semantic",
-    "refusedAt": 276,
+    "refusedAt": 256,
     "source": "A node placed in a second list position while it is still placed.",
     "values": [
       {
@@ -318,7 +348,7 @@
   },
   "reset-skips-epoch": {
     "kind": "semantic",
-    "refusedAt": 180,
+    "refusedAt": 168,
     "source": "A reset in epoch 2 after epoch 0: a later reset raises the epoch by one.",
     "values": [
       {
@@ -376,7 +406,7 @@
   },
   "string-not-defined": {
     "kind": "semantic",
-    "refusedAt": 180,
+    "refusedAt": 168,
     "source": "A SET to a string id the session never defined.",
     "values": [
       {
@@ -392,7 +422,7 @@
   },
   "string-used-after-free": {
     "kind": "semantic",
-    "refusedAt": 240,
+    "refusedAt": 228,
     "source": "A string used in the batch after the batch that freed it.",
     "values": [
       {
@@ -417,7 +447,7 @@
   },
   "strings-skip-ahead": {
     "kind": "semantic",
-    "refusedAt": 180,
+    "refusedAt": 168,
     "source": "New strings whose first id is not the next string id.",
     "values": [
       {
@@ -439,7 +469,7 @@
   },
   "type-changed": {
     "kind": "semantic",
-    "refusedAt": 180,
+    "refusedAt": 168,
     "source": "A type sent again with a field renamed instead of fields appended.",
     "values": [
       {
@@ -455,7 +485,7 @@
   },
   "type-not-defined": {
     "kind": "semantic",
-    "refusedAt": 180,
+    "refusedAt": 168,
     "source": "A CREATE whose type was never sent.",
     "values": [
       {
@@ -472,7 +502,7 @@
   "unknown-op-code": {
     "kind": "structural",
     "refusedAt": 0,
-    "source": "An op code that does not exist.",
+    "source": "An op word whose op code does not exist.",
     "values": []
   },
   "unknown-value-tag": {
@@ -481,9 +511,15 @@
     "source": "A value tag that does not exist.",
     "values": []
   },
+  "value-reserved-bits": {
+    "kind": "structural",
+    "refusedAt": 0,
+    "source": "An empty value whose tag cell sets operand bits, where empty has no operand.",
+    "values": []
+  },
   "wrong-epoch": {
     "kind": "semantic",
-    "refusedAt": 180,
+    "refusedAt": 168,
     "source": "A batch in epoch 1 that is not a reset, after epoch 0's batch 0.",
     "values": [
       {

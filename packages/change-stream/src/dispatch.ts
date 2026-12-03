@@ -3,7 +3,19 @@
  * which writes the same bytes as the Rust crate's.
  */
 
-import { FLAG_RESET, MAGIC, NONE, OpCode, StreamError, VERSION } from "./wire.js";
+import {
+  CODE_BITS,
+  ESCAPE,
+  FLAG_RESET,
+  MAGIC,
+  NONE,
+  OpCode,
+  SMALL_INT_MAX,
+  SMALL_INT_MIN,
+  StreamError,
+  Tag,
+  VERSION
+} from "./wire.js";
 
 /**
  * An action value as a host builds it: strings inline, types by the session's wire ids. It holds no
@@ -54,6 +66,26 @@ export class CellWriter {
       this.cells = grown;
     }
     this.cells[this.length++] = cell >>> 0;
+  }
+
+  /** A packed cell: `code` and `operand`, or `code`, the escape and `operand` when it does not fit. */
+  packed(code: number, operand: number): void {
+    if (operand < ESCAPE) {
+      this.push(code | (operand << CODE_BITS));
+    } else {
+      this.push(code | (ESCAPE << CODE_BITS));
+      this.push(operand);
+    }
+  }
+
+  /** An int: a small int when it fits in 28 bits, and otherwise the int tag and its i64. */
+  pushInt(value: bigint): void {
+    if (value >= BigInt(SMALL_INT_MIN) && value <= BigInt(SMALL_INT_MAX)) {
+      this.push(Tag.smallInt | (Number(value) << CODE_BITS));
+      return;
+    }
+    this.push(Tag.int);
+    this.pushU64(value);
   }
 
   pushU64(value: bigint): void {
@@ -139,36 +171,31 @@ class LocalStrings {
 function writeValue(out: CellWriter, value: DispatchValue, strings: LocalStrings): void {
   switch (value.kind) {
     case "empty":
-      out.push(1);
+      out.push(Tag.empty);
       return;
     case "bool":
-      out.push(2);
-      out.push(value.value ? 1 : 0);
+      out.push(Tag.bool | (value.value ? 1 << CODE_BITS : 0));
       return;
     case "int":
-      out.push(3);
-      out.pushU64(value.value);
+      out.pushInt(value.value);
       return;
     case "float":
-      out.push(4);
+      out.push(Tag.float);
       out.pushFloat(value.value);
       return;
     case "string":
-      out.push(5);
-      out.push(strings.id(value.value));
+      out.packed(Tag.string, strings.id(value.value));
       return;
     case "case":
-      out.push(6);
+      out.packed(Tag.case, value.index);
       out.push(value.type);
-      out.push(value.index);
       return;
     case "list":
       if (value.items.length === 0) {
-        out.push(1);
+        out.push(Tag.empty);
         return;
       }
-      out.push(8);
-      out.push(value.items.length);
+      out.packed(Tag.list, value.items.length);
       for (const item of value.items) {
         if (item.kind === "empty" || item.kind === "list") {
           throw new StreamError("a list item is never empty or a list");
@@ -178,9 +205,8 @@ function writeValue(out: CellWriter, value: DispatchValue, strings: LocalStrings
       return;
     case "record": {
       const fields = [...value.fields].sort((a, b) => a[0] - b[0]);
-      out.push(9);
+      out.packed(Tag.record, fields.length);
       out.push(value.type);
-      out.push(fields.length);
       for (const [field, v] of fields) {
         out.push(field);
         writeValue(out, v, strings);
@@ -189,8 +215,7 @@ function writeValue(out: CellWriter, value: DispatchValue, strings: LocalStrings
     }
     case "open": {
       const entries = [...value.entries].sort((a, b) => compareCodePoints(a[0], b[0]));
-      out.push(10);
-      out.push(entries.length);
+      out.packed(Tag.open, entries.length);
       for (const [name, v] of entries) {
         out.push(strings.id(name));
         writeValue(out, v, strings);
@@ -209,8 +234,7 @@ export function encodeDispatch(input: DispatchInput): Uint8Array {
   const ops = new CellWriter();
   ops.push(input.dispatches.length);
   for (const { token, value } of input.dispatches) {
-    ops.push(OpCode.dispatch);
-    ops.push(token);
+    ops.packed(OpCode.dispatch, token);
     writeValue(ops, value, strings);
   }
   const out = new CellWriter();

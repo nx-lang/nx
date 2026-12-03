@@ -1,4 +1,19 @@
 {
+  "escaped-ids": {
+    "source": "Node ids 0x0FFFFFFF and 0x10000000, which do not fit in 28 bits: a node value and FREE escape them.",
+    "values": [
+      {
+        "open": {}
+      },
+      {
+        "open": {
+          "a": {
+            "int": "1"
+          }
+        }
+      }
+    ]
+  },
   "instance-rows": {
     "source": "RowView rows built with INSTANCE (3 ids a row), reordered with LIST_MOVE, one removed and its ids reused, and a row whose class hole is absent.",
     "values": [
@@ -988,7 +1003,7 @@
     ]
   },
   "numbers": {
-    "source": "i64 edges, an int beyond 2^53, canonical NaN, -0.0, infinities, a widened float32 and bools.",
+    "source": "i64 edges, an int beyond 2^53, the small-int edges and the ints just past them, canonical NaN, -0.0, infinities, a widened float32 and bools.",
     "values": [
       {
         "list": [
@@ -1006,6 +1021,18 @@
           },
           {
             "int": "9007199254740993"
+          },
+          {
+            "int": "-134217728"
+          },
+          {
+            "int": "134217727"
+          },
+          {
+            "int": "-134217729"
+          },
+          {
+            "int": "134217728"
           },
           {
             "bool": true

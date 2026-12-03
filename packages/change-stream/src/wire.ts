@@ -3,6 +3,12 @@
  * cells: a seven-cell header, then the sections, each a list. `decodeBatch` checks structure only
  * (header, layout, op codes, value tags, operand shapes, no `none` where an id or count stands);
  * what a batch means against a session is the mirror's job.
+ *
+ * An op starts with an op word and a value with a tag cell. Both are packed cells: the low four bits
+ * are the code (the op code or the value tag) and the high 28 bits an operand. Where the operand is a
+ * u32 (a field, an id or a count), an operand of `ESCAPE` means it is the next cell instead, and an
+ * encoder uses the escape exactly when the operand does not fit. A small int is a signed 28-bit
+ * operand.
  */
 
 export const MAGIC = 0x5343584e;
@@ -10,6 +16,34 @@ export const VERSION = 1;
 export const NONE = 0xffffffff;
 export const FLAG_RESET = 1;
 export const HEADER_CELLS = 7;
+/** The number of low bits of a packed cell that hold its code: an op code or a value tag. */
+export const CODE_BITS = 4;
+/** The mask of a packed cell's code. */
+export const CODE_MASK = 0xf;
+/** A packed cell's operand that says the operand is the next cell, which is then at least `ESCAPE`. */
+export const ESCAPE = 0x0fffffff;
+/** The least int a small int holds. */
+export const SMALL_INT_MIN = -0x8000000;
+/** The greatest int a small int holds. */
+export const SMALL_INT_MAX = 0x7ffffff;
+
+/** Value tags: the low four bits of a value's tag cell. Tags 14 and 15 are reserved. */
+export const Tag = {
+  absent: 0,
+  empty: 1,
+  bool: 2,
+  int: 3,
+  float: 4,
+  string: 5,
+  case: 6,
+  node: 7,
+  list: 8,
+  record: 9,
+  open: 10,
+  handler: 11,
+  function: 12,
+  smallInt: 13
+} as const;
 
 /** Type kinds. */
 export const TypeKind = {
@@ -44,6 +78,7 @@ export const Namespace = { html: 0, svg: 1, mathml: 2 } as const;
 export const TYPE_FLAG_UPDATE = 1;
 export const FIELD_FLAG_CONTENT = 1;
 
+/** Op codes: the low four bits of an op word. Codes 0 and 11 to 15 are reserved. */
 export const OpCode = {
   root: 1,
   create: 2,
@@ -54,7 +89,7 @@ export const OpCode = {
   listSet: 7,
   listMove: 8,
   free: 9,
-  dispatch: 16
+  dispatch: 10
 } as const;
 
 export const HoleKind = { value: 0, items: 1 } as const;
@@ -311,6 +346,31 @@ class Reader {
     return count;
   }
 
+  /**
+   * A packed cell's u32 operand: the operand itself, or the next cell after the escape. The next
+   * cell is an id or a count, so not `none`, and does not fit in the packed cell.
+   */
+  operand(operand: number, what: string): number {
+    if (operand !== ESCAPE) {
+      return operand;
+    }
+    const at = this.pos;
+    const cell = this.id(what);
+    if (cell < ESCAPE) {
+      throw new StreamError(`${what} ${cell} at cell ${at} follows an escape but fits in the packed cell`);
+    }
+    return cell;
+  }
+
+  /** A packed cell's count operand, whose elements take at least `minCells` cells each. */
+  operandCount(operand: number, what: string, minCells: number): number {
+    const count = this.operand(operand, what);
+    if (count * minCells > this.remaining()) {
+      throw new StreamError(`${what} ${count} runs past the batch`);
+    }
+    return count;
+  }
+
   flag(what: string): boolean {
     const cell = this.cell(what);
     if (cell > 1) {
@@ -441,32 +501,54 @@ function nested(place: Place): Place {
   return place === Place.Static || place === Place.Dispatch ? place : Place.Nested;
 }
 
+function noOperand(at: number, operand: number, what: string): void {
+  if (operand !== 0) {
+    throw new StreamError(`${what} at cell ${at} sets reserved bits: operand 0x${operand.toString(16)}`);
+  }
+}
+
 function readValue(reader: Reader, place: Place, depth: number): Value {
   if (depth > 512) {
     throw new StreamError("values nest deeper than 512");
   }
   const at = reader.pos;
-  const tag = reader.cell("a value");
+  const cell = reader.cell("a value");
+  const tag = cell & CODE_MASK;
+  const operand = cell >>> CODE_BITS;
   let value: Value;
   switch (tag) {
-    case 0:
+    case Tag.absent:
+      noOperand(at, operand, "absent");
       if (place !== Place.Field) {
         throw new StreamError(`absent at cell ${at}, where only a field's value may be absent`);
       }
       return ABSENT;
-    case 1:
+    case Tag.empty:
+      noOperand(at, operand, "empty");
       value = EMPTY;
       break;
-    case 2:
-      value = reader.flag("a bool") ? TRUE : FALSE;
+    case Tag.bool:
+      if (operand > 1) {
+        throw new StreamError(`a bool at cell ${at} is ${operand}, not 0 or 1`);
+      }
+      value = operand === 1 ? TRUE : FALSE;
       break;
-    case 3: {
+    case Tag.smallInt:
+      value = { tag: "int", value: BigInt((cell | 0) >> CODE_BITS) };
+      break;
+    case Tag.int: {
+      noOperand(at, operand, "an int");
       const low = reader.cell("an int");
       const high = reader.cell("an int");
-      value = { tag: "int", value: BigInt.asIntN(64, (BigInt(high) << 32n) | BigInt(low)) };
+      const int = BigInt.asIntN(64, (BigInt(high) << 32n) | BigInt(low));
+      if (int >= BigInt(SMALL_INT_MIN) && int <= BigInt(SMALL_INT_MAX)) {
+        throw new StreamError(`an int at cell ${at} is ${int}, which is sent as a small int`);
+      }
+      value = { tag: "int", value: int };
       break;
     }
-    case 4: {
+    case Tag.float: {
+      noOperand(at, operand, "a float");
       const low = reader.cell("a float");
       const high = reader.cell("a float");
       const float = floatOf(low, high);
@@ -476,20 +558,22 @@ function readValue(reader: Reader, place: Place, depth: number): Value {
       value = { tag: "float", value: float };
       break;
     }
-    case 5:
-      value = { tag: "string", id: reader.id("a string id") };
+    case Tag.string:
+      value = { tag: "string", id: reader.operand(operand, "a string id") };
       break;
-    case 6:
-      value = { tag: "case", type: reader.id("a case's type"), index: reader.id("a case index") };
+    case Tag.case: {
+      const index = reader.operand(operand, "a case index");
+      value = { tag: "case", type: reader.id("a case's type"), index };
       break;
-    case 7:
+    }
+    case Tag.node:
       if (place === Place.Static || place === Place.Dispatch) {
         throw new StreamError(`a node at cell ${at} where nodes are not allowed`);
       }
-      value = { tag: "node", id: reader.id("a node id") };
+      value = { tag: "node", id: reader.operand(operand, "a node id") };
       break;
-    case 8: {
-      const count = reader.count("a list count", 1);
+    case Tag.list: {
+      const count = reader.operandCount(operand, "a list count", 1);
       if (count === 0) {
         throw new StreamError(`a list at cell ${at} has no items; the empty value is tag 1`);
       }
@@ -506,9 +590,9 @@ function readValue(reader: Reader, place: Place, depth: number): Value {
       value = { tag: "list", items };
       break;
     }
-    case 9: {
+    case Tag.record: {
+      const count = reader.operandCount(operand, "a record's field count", 2);
       const type = reader.id("a record's type");
-      const count = reader.count("a record's field count", 2);
       const fields = new Array<readonly [number, Value]>(count);
       let last = -1;
       for (let i = 0; i < count; i++) {
@@ -522,8 +606,8 @@ function readValue(reader: Reader, place: Place, depth: number): Value {
       value = { tag: "record", type, fields };
       break;
     }
-    case 10: {
-      const count = reader.count("an open record's entry count", 2);
+    case Tag.open: {
+      const count = reader.operandCount(operand, "an open record's entry count", 2);
       const entries = new Array<readonly [number, Value]>(count);
       for (let i = 0; i < count; i++) {
         const name = reader.id("an open record name");
@@ -532,11 +616,11 @@ function readValue(reader: Reader, place: Place, depth: number): Value {
       value = { tag: "open", entries };
       break;
     }
-    case 11: {
+    case Tag.handler: {
       if (place === Place.Static || place === Place.Dispatch) {
         throw new StreamError(`a handler at cell ${at} where handlers are not allowed`);
       }
-      const token = reader.id("a handler token");
+      const token = reader.operand(operand, "a handler token");
       const side = reader.cell("a handler side");
       if (side > 1) {
         throw new StreamError(`a handler side is ${side}, not 0 or 1`);
@@ -544,12 +628,14 @@ function readValue(reader: Reader, place: Place, depth: number): Value {
       value = { tag: "handler", token, side, action: reader.id("a handler's action type") };
       break;
     }
-    case 12:
+    case Tag.function: {
       if (place === Place.Dispatch) {
         throw new StreamError(`a function at cell ${at} in a dispatch value`);
       }
-      value = { tag: "function", module: reader.id("a function's module"), name: reader.id("a function's name") };
+      const module = reader.operand(operand, "a function's module");
+      value = { tag: "function", module, name: reader.id("a function's name") };
       break;
+    }
     default:
       throw new StreamError(`unknown value tag ${tag} at cell ${at}`);
   }
@@ -702,14 +788,17 @@ function readTemplate(reader: Reader): TemplateEntry {
 
 function readOp(reader: Reader): Op {
   const at = reader.pos;
-  const code = reader.cell("an op");
+  const word = reader.cell("an op");
+  const code = word & CODE_MASK;
+  const operand = word >>> CODE_BITS;
   switch (code) {
     case OpCode.root:
+      noOperand(at, operand, "ROOT");
       return { op: "root", value: readValue(reader, Place.Value, 0) };
     case OpCode.create: {
+      const count = reader.operandCount(operand, "CREATE's field count", 2);
       const node = reader.id("CREATE's node");
       const type = reader.opt("CREATE's type");
-      const count = reader.count("CREATE's field count", 2);
       const fields = new Array<readonly [number, Value]>(count);
       for (let i = 0; i < count; i++) {
         const field = reader.id("a CREATE field");
@@ -721,8 +810,8 @@ function readOp(reader: Reader): Op {
       return { op: "create", node, type, fields };
     }
     case OpCode.instance: {
+      const template = reader.operand(operand, "INSTANCE's template");
       const base = reader.id("INSTANCE's base");
-      const template = reader.id("INSTANCE's template");
       const count = reader.count("INSTANCE's hole count", 1);
       const values = new Array<Value>(count);
       for (let i = 0; i < count; i++) {
@@ -730,23 +819,17 @@ function readOp(reader: Reader): Op {
       }
       return { op: "instance", base, template, values };
     }
-    case OpCode.set:
-      return {
-        op: "set",
-        node: reader.id("SET's node"),
-        field: reader.id("SET's field"),
-        value: readValue(reader, Place.Field, 0)
-      };
-    case OpCode.setNamed:
-      return {
-        op: "setNamed",
-        node: reader.id("SET_NAMED's node"),
-        name: reader.id("SET_NAMED's name"),
-        value: readValue(reader, Place.Field, 0)
-      };
+    case OpCode.set: {
+      const field = reader.operand(operand, "SET's field");
+      return { op: "set", node: reader.id("SET's node"), field, value: readValue(reader, Place.Field, 0) };
+    }
+    case OpCode.setNamed: {
+      const name = reader.operand(operand, "SET_NAMED's name");
+      return { op: "setNamed", node: reader.id("SET_NAMED's node"), name, value: readValue(reader, Place.Field, 0) };
+    }
     case OpCode.listSplice: {
+      const field = reader.operand(operand, "LIST_SPLICE's field");
       const node = reader.id("LIST_SPLICE's node");
-      const field = reader.id("LIST_SPLICE's field");
       const position = reader.id("LIST_SPLICE's position");
       const remove = reader.id("LIST_SPLICE's remove count");
       const count = reader.count("LIST_SPLICE's insert count", 1);
@@ -756,24 +839,28 @@ function readOp(reader: Reader): Op {
       }
       return { op: "listSplice", node, field, position, remove, values };
     }
-    case OpCode.listSet:
+    case OpCode.listSet: {
+      const field = reader.operand(operand, "LIST_SET's field");
       return {
         op: "listSet",
         node: reader.id("LIST_SET's node"),
-        field: reader.id("LIST_SET's field"),
+        field,
         position: reader.id("LIST_SET's position"),
         value: readValue(reader, Place.Item, 0)
       };
-    case OpCode.listMove:
+    }
+    case OpCode.listMove: {
+      const field = reader.operand(operand, "LIST_MOVE's field");
       return {
         op: "listMove",
         node: reader.id("LIST_MOVE's node"),
-        field: reader.id("LIST_MOVE's field"),
+        field,
         from: reader.id("LIST_MOVE's from"),
         to: reader.id("LIST_MOVE's to")
       };
+    }
     case OpCode.free:
-      return { op: "free", node: reader.id("FREE's node") };
+      return { op: "free", node: reader.operand(operand, "FREE's node") };
     default:
       throw new StreamError(`unknown op code ${code} at cell ${at}`);
   }
@@ -794,7 +881,7 @@ export function decodeBatch(bytes: Uint8Array | ArrayBuffer): Batch {
   for (let i = 0; i < templateCount; i++) {
     templates[i] = readTemplate(reader);
   }
-  const opCount = reader.count("the op count", 2);
+  const opCount = reader.count("the op count", 1);
   const ops = new Array<Op>(opCount);
   for (let i = 0; i < opCount; i++) {
     ops[i] = readOp(reader);
@@ -841,15 +928,16 @@ export function decodeDispatch(bytes: Uint8Array | ArrayBuffer): DispatchBatch {
   if (strings.strings.length > 0 && strings.firstId !== 0) {
     throw new StreamError("a dispatch batch's string ids start at 0");
   }
-  const count = reader.count("the dispatch count", 3);
+  const count = reader.count("the dispatch count", 2);
   const dispatches = new Array<Dispatch>(count);
   for (let i = 0; i < count; i++) {
     const at = reader.pos;
-    const code = reader.cell("a dispatch op");
+    const word = reader.cell("a dispatch op");
+    const code = word & CODE_MASK;
     if (code !== OpCode.dispatch) {
       throw new StreamError(`op code ${code} at cell ${at} in a dispatch batch`);
     }
-    const token = reader.id("a dispatch token");
+    const token = reader.operand(word >>> CODE_BITS, "a dispatch token");
     const value = readValue(reader, Place.Dispatch, 0);
     if (!stringsWithin(value, strings.strings.length)) {
       throw new StreamError(`a dispatch value at cell ${at} names a string outside the batch`);

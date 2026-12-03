@@ -4,7 +4,7 @@
  */
 
 import { CellWriter } from "./dispatch.js";
-import { NONE, OpCode, type Batch, type Value } from "./wire.js";
+import { CODE_BITS, NONE, OpCode, Tag, type Batch, type Value } from "./wire.js";
 
 function opt(out: CellWriter, value: number | null): void {
   out.push(value === null ? NONE : value);
@@ -14,69 +14,59 @@ function opt(out: CellWriter, value: number | null): void {
 export function writeValue(out: CellWriter, value: Value): void {
   switch (value.tag) {
     case "absent":
-      out.push(0);
+      out.push(Tag.absent);
       return;
     case "empty":
-      out.push(1);
+      out.push(Tag.empty);
       return;
     case "bool":
-      out.push(2);
-      out.push(value.value ? 1 : 0);
+      out.push(Tag.bool | (value.value ? 1 << CODE_BITS : 0));
       return;
     case "int":
-      out.push(3);
-      out.pushU64(value.value);
+      out.pushInt(value.value);
       return;
     case "float":
-      out.push(4);
+      out.push(Tag.float);
       out.pushFloat(value.value);
       return;
     case "string":
-      out.push(5);
-      out.push(value.id);
+      out.packed(Tag.string, value.id);
       return;
     case "case":
-      out.push(6);
+      out.packed(Tag.case, value.index);
       out.push(value.type);
-      out.push(value.index);
       return;
     case "node":
-      out.push(7);
-      out.push(value.id);
+      out.packed(Tag.node, value.id);
       return;
     case "list":
-      out.push(8);
-      out.push(value.items.length);
+      out.packed(Tag.list, value.items.length);
       for (const item of value.items) {
         writeValue(out, item);
       }
       return;
     case "record":
-      out.push(9);
+      out.packed(Tag.record, value.fields.length);
       out.push(value.type);
-      out.push(value.fields.length);
       for (const [field, v] of value.fields) {
         out.push(field);
         writeValue(out, v);
       }
       return;
     case "open":
-      out.push(10);
-      out.push(value.entries.length);
+      out.packed(Tag.open, value.entries.length);
       for (const [name, v] of value.entries) {
         out.push(name);
         writeValue(out, v);
       }
       return;
     case "handler":
-      out.push(11);
-      out.push(value.token);
+      out.packed(Tag.handler, value.token);
       out.push(value.side);
       out.push(value.action);
       return;
     case "function":
-      out.push(12);
-      out.push(value.module);
+      out.packed(Tag.function, value.module);
       out.push(value.name);
       return;
   }
@@ -138,41 +128,41 @@ export function encodeBatch(batch: Batch): Uint8Array {
   }
   out.push(batch.ops.length);
   for (const op of batch.ops) {
-    out.push(OpCode[op.op]);
     switch (op.op) {
       case "root":
+        out.push(OpCode.root);
         writeValue(out, op.value);
         break;
       case "create":
+        out.packed(OpCode.create, op.fields.length);
         out.push(op.node);
         opt(out, op.type);
-        out.push(op.fields.length);
         for (const [field, v] of op.fields) {
           out.push(field);
           writeValue(out, v);
         }
         break;
       case "instance":
+        out.packed(OpCode.instance, op.template);
         out.push(op.base);
-        out.push(op.template);
         out.push(op.values.length);
         for (const v of op.values) {
           writeValue(out, v);
         }
         break;
       case "set":
+        out.packed(OpCode.set, op.field);
         out.push(op.node);
-        out.push(op.field);
         writeValue(out, op.value);
         break;
       case "setNamed":
+        out.packed(OpCode.setNamed, op.name);
         out.push(op.node);
-        out.push(op.name);
         writeValue(out, op.value);
         break;
       case "listSplice":
+        out.packed(OpCode.listSplice, op.field);
         out.push(op.node);
-        out.push(op.field);
         out.push(op.position);
         out.push(op.remove);
         out.push(op.values.length);
@@ -181,19 +171,19 @@ export function encodeBatch(batch: Batch): Uint8Array {
         }
         break;
       case "listSet":
+        out.packed(OpCode.listSet, op.field);
         out.push(op.node);
-        out.push(op.field);
         out.push(op.position);
         writeValue(out, op.value);
         break;
       case "listMove":
+        out.packed(OpCode.listMove, op.field);
         out.push(op.node);
-        out.push(op.field);
         out.push(op.from);
         out.push(op.to);
         break;
       case "free":
-        out.push(op.node);
+        out.packed(OpCode.free, op.node);
         break;
     }
   }

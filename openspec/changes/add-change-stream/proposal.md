@@ -22,9 +22,12 @@ whose field indices and templates the stream uses.
   external or authored component, or element), module and name, and an element namespace. Fields
   carry their value kind, occurrence, a content flag and a handler's action type. Element types are
   one per namespace and tag, merging every module's shapes in link order.
+- **Packed cells:** an op word holds the op code and the op's field (or other first operand), and a
+  value's tag cell holds the tag and a small operand (a string or node id, a count, a bool, a signed
+  28-bit int), with an escape to the next cell when the operand does not fit.
 - **Values as tagged cells:**
   - `absent` and empty;
-  - bool, i64, f64 (canonical NaN) and string;
+  - bool, small int, i64, f64 (canonical NaN) and string;
   - constant case, node and list;
   - inline record and open record;
   - handler (token, side, action type) and function.

@@ -56,40 +56,69 @@ After the header, a producer batch holds five sections in this order, each one a
 New strings, types and templates take effect before the ops, and string frees take effect after
 them.
 
+### Packed cells
+
+Ops and values start with a **packed cell**: the low four bits are a code (an op code or a value
+tag) and the high 28 bits an operand. A host reads one aligned cell and splits it with a mask and a
+shift:
+
+```js
+const code = cell & 0xf;
+const operand = cell >>> 4;
+```
+
+Where the operand is a u32 (a field index, an id or a count), it is the operand itself when it is
+below `0x0FFFFFFF`. The operand `0x0FFFFFFF` is an escape: the u32 is the next cell, which is then
+at least `0x0FFFFFFF`, so every operand has exactly one encoding. Codes `14` and `15` are never
+used, so a packed cell is never `none`. Ops and values that have no operand set it to `0`, and a
+host refuses any other operand there.
+
 ### Values
 
-A value is a tag cell followed by its payload:
+A value is a tag cell, which may carry an operand, followed by the rest of its payload:
 
-| Tag | Value | Payload |
-| --- | --- | --- |
-| 0 | absent | none: only as the value of `SET`, `SET_NAMED` or a value hole |
-| 1 | empty | none: the empty sequence |
-| 2 | bool | `0` or `1` |
-| 3 | int | i64, two cells |
-| 4 | float | f64 bits, two cells, with NaN as `0x7FF8000000000000` |
-| 5 | string | string id |
-| 6 | case | type id, case index |
-| 7 | node | node id |
-| 8 | list | count, then values (at least one, none of them `empty` or a list) |
-| 9 | record | type id, count, then (field, value) pairs in field order |
-| 10 | open record | count, then (string id, value) pairs in UTF-8 name order |
-| 11 | handler | token, side, action type id |
-| 12 | function | module string id, name string id |
+| Tag | Value | Operand | Then |
+| --- | --- | --- | --- |
+| 0 | absent | `0` | nothing: only as the value of `SET`, `SET_NAMED` or a value hole |
+| 1 | empty | `0` | nothing: the empty sequence |
+| 2 | bool | `0` or `1` | nothing |
+| 3 | int | `0` | i64, two cells, for an int outside the small-int range |
+| 4 | float | `0` | f64 bits, two cells, with NaN as `0x7FF8000000000000` |
+| 5 | string | string id | nothing |
+| 6 | case | case index | type id |
+| 7 | node | node id | nothing |
+| 8 | list | count | the values (at least one, none of them `empty` or a list) |
+| 9 | record | field count | type id, then (field, value) pairs in field order |
+| 10 | open record | entry count | (string id, value) pairs in UTF-8 name order |
+| 11 | handler | token | side, action type id |
+| 12 | function | module string id | name string id |
+| 13 | small int | signed 28-bit int | nothing |
+
+An int from `-2^27` to `2^27 - 1` is always a small int: the cell is `(value << 4) | 13`, and an
+arithmetic shift right by four reads it back (`(cell | 0) >> 4` in JavaScript). Any other int is
+tag `3` and its i64. So `5` is the cell `0x5D`, `-1` is `0xFFFFFFFD`, and `2^27` is the three cells
+`3 0x08000000 0`.
 
 ### Ops
 
-| Code | Op | Operands |
-| --- | --- | --- |
-| 1 | `ROOT` | value |
-| 2 | `CREATE` | node, type?, then (field, value) pairs |
-| 3 | `INSTANCE` | base, template, then the hole values |
-| 4 | `SET` | node, field, value |
-| 5 | `SET_NAMED` | node, string, value |
-| 6 | `LIST_SPLICE` | node, field, position, remove count, then the inserted values |
-| 7 | `LIST_SET` | node, field, position, value |
-| 8 | `LIST_MOVE` | node, field, from, to |
-| 9 | `FREE` | node |
-| 16 | `DISPATCH` | token, value (dispatch batches only) |
+An op is an op word, a packed cell whose code is the op code, then its other operands:
+
+| Code | Op | Operand | Then |
+| --- | --- | --- | --- |
+| 1 | `ROOT` | `0` | value |
+| 2 | `CREATE` | field count | node, type?, then (field, value) pairs |
+| 3 | `INSTANCE` | template | base, hole count, then the hole values |
+| 4 | `SET` | field | node, value |
+| 5 | `SET_NAMED` | string id | node, value |
+| 6 | `LIST_SPLICE` | field | node, position, remove count, insert count, then the inserted values |
+| 7 | `LIST_SET` | field | node, position, value |
+| 8 | `LIST_MOVE` | field | node, from, to |
+| 9 | `FREE` | node | nothing |
+| 10 | `DISPATCH` | token | value (dispatch batches only) |
+
+So `SET` of a string is three cells: the op word, the node and the string's tag cell. Setting field
+`2` of node `7` to string `40` is `0x24 7 0x285`. A field index of `0x10000000` escapes:
+`0xFFFFFFF4 0x10000000 7 ...`.
 
 Ownership is single. Each node is placed in exactly one field, list item or the root. `SET`,
 `LIST_SPLICE`, `LIST_SET` and a new `ROOT` detach the nodes they replace. `FREE` releases a detached
@@ -130,16 +159,16 @@ ROOT node 46
 ```
 
 **Batch 2 moves the selection** from the first row (node `19`) to the fifth (node `35`). The `tr`'s
-field `0` is `class`, and both strings already exist, so the batch is 23 cells:
+field `0` is `class`, and both strings already exist, so the batch is 19 cells:
 
 ```text
-5343584e 1 0 0 0 2 17      header: magic, version 1, no reset, producer, epoch 0, sequence 2, 23 cells
+5343584e 1 0 0 0 2 13      header: magic, version 1, no reset, producer, epoch 0, sequence 2, 19 cells
 ffffffff 0                 strings: none
 0                          types: none
 0                          templates: none
 2                          two ops
-  4 13 0 5 12              SET node 19, field 0, string 18 ("")
-  4 23 0 5 1b              SET node 35, field 0, string 27 ("danger")
+  4 13 125                 SET field 0, node 19, string 18 ("")
+  4 23 1b5                 SET field 0, node 35, string 27 ("danger")
 0                          freed strings: none
 ```
 
@@ -152,7 +181,7 @@ through an items hole, the `a` that holds `row.label` through an items hole, and
 around them. Then it adds each row with
 
 ```text
-INSTANCE base, template 0, ["", 1, "pretty red table"]
+INSTANCE template 0, base, ["", 1, "pretty red table"]
 LIST_SPLICE tbody content, position, 0, [node base, ...]
 ```
 
@@ -173,6 +202,16 @@ have no identity on the host and are small, so ids would cost a table entry and 
 while saving nothing. The rule depends only on the value and the schema, so two producers give the
 same answer. The reference producer applies it to the value itself: a record that holds a node at
 any depth is a node, even when its declared type would allow an inline value.
+
+### Packed cells
+
+Most ops and values carry a small number: a field index, a string or node id, a count, a small int.
+Packing it into the op word or tag cell cuts the rows benchmark's batches by 32% (creating 1,000
+rows by 30%, clearing 2,000 by 50%) while every cell stays four-byte aligned, so a JavaScript host
+still reads the batch as a `Uint32Array` without copying. A build of a corpus program shrinks less,
+about 5%, because most of it is strings and types, which the packing leaves alone. The escape keeps
+large ids and fields legal at the cost of one cell, and because it may be used only when the operand
+does not fit, the same value always encodes to the same bytes.
 
 ### Ids
 

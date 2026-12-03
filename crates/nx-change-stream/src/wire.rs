@@ -4,6 +4,12 @@
 //! section layout, op codes, value tags, operand shapes and that no id or count is `none`. What a
 //! batch means against a session (liveness, ownership, the end-of-batch rule) is the mirror's
 //! job.</para>
+//!
+//! <para>An op starts with an op word and a value with a tag cell. Both are packed cells: the low
+//! four bits are the code (the op code or the value tag) and the high 28 bits an operand. Where
+//! the operand is a u32 (a field, an id or a count), an operand of `ESCAPE` means it is the next
+//! cell instead, and an encoder uses the escape exactly when the operand does not fit. A small int
+//! is a signed 28-bit operand.</para>
 
 use std::fmt;
 
@@ -19,6 +25,17 @@ pub const FLAG_RESET: u32 = 1;
 pub const HEADER_CELLS: usize = 7;
 /// Canonical NaN bits.
 pub const CANONICAL_NAN: u64 = 0x7FF8_0000_0000_0000;
+/// The number of low bits of a packed cell that hold its code: an op code or a value tag.
+pub const CODE_BITS: u32 = 4;
+/// The mask of a packed cell's code.
+pub const CODE_MASK: u32 = (1 << CODE_BITS) - 1;
+/// A packed cell's operand that says the operand is the next cell. The next cell is then at least
+/// `ESCAPE`, so every operand has one encoding.
+pub const ESCAPE: u32 = u32::MAX >> CODE_BITS;
+/// The least int a small int holds.
+pub const SMALL_INT_MIN: i64 = -(1 << 27);
+/// The greatest int a small int holds.
+pub const SMALL_INT_MAX: i64 = (1 << 27) - 1;
 
 /// The direction cell of a batch header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -73,7 +90,7 @@ pub mod namespace {
     pub const MATHML: u32 = 2;
 }
 
-/// Value tags.
+/// Value tags: the low four bits of a value's tag cell. Tags 14 and 15 are reserved.
 pub mod tag {
     pub const ABSENT: u32 = 0;
     pub const EMPTY: u32 = 1;
@@ -88,9 +105,10 @@ pub mod tag {
     pub const OPEN_RECORD: u32 = 10;
     pub const HANDLER: u32 = 11;
     pub const FUNCTION: u32 = 12;
+    pub const SMALL_INT: u32 = 13;
 }
 
-/// Op codes.
+/// Op codes: the low four bits of an op word. Codes 0 and 11 to 15 are reserved.
 pub mod op_code {
     pub const ROOT: u32 = 1;
     pub const CREATE: u32 = 2;
@@ -101,7 +119,7 @@ pub mod op_code {
     pub const LIST_SET: u32 = 7;
     pub const LIST_MOVE: u32 = 8;
     pub const FREE: u32 = 9;
-    pub const DISPATCH: u32 = 16;
+    pub const DISPATCH: u32 = 10;
 }
 
 /// Template hole kinds.
@@ -398,14 +416,30 @@ fn write_strings(out: &mut Vec<u32>, section: &StringSection) {
     }
 }
 
+/// Writes a packed cell: `code` in the low four bits and `operand` above it, or the escape and
+/// then `operand` in the next cell when it does not fit.
+fn write_packed(out: &mut Vec<u32>, code: u32, operand: u32) {
+    if operand < ESCAPE {
+        out.push(code | (operand << CODE_BITS));
+    } else {
+        out.push(code | (ESCAPE << CODE_BITS));
+        out.push(operand);
+    }
+}
+
+/// Whether an int is sent as a small int.
+pub fn is_small_int(value: i64) -> bool {
+    (SMALL_INT_MIN..=SMALL_INT_MAX).contains(&value)
+}
+
 /// Writes a value's cells.
 pub fn write_value(out: &mut Vec<u32>, value: &Value) {
     match value {
         Value::Absent => out.push(tag::ABSENT),
         Value::Empty => out.push(tag::EMPTY),
-        Value::Bool(value) => {
-            out.push(tag::BOOL);
-            out.push(u32::from(*value));
+        Value::Bool(value) => out.push(tag::BOOL | (u32::from(*value) << CODE_BITS)),
+        Value::Int(value) if is_small_int(*value) => {
+            out.push(tag::SMALL_INT | ((*value as u32) << CODE_BITS));
         }
         Value::Int(value) => {
             out.push(tag::INT);
@@ -420,38 +454,28 @@ pub fn write_value(out: &mut Vec<u32>, value: &Value) {
             };
             write_u64(out, bits);
         }
-        Value::Str(id) => {
-            out.push(tag::STRING);
-            out.push(*id);
-        }
+        Value::Str(id) => write_packed(out, tag::STRING, *id),
         Value::Case { ty, index } => {
-            out.push(tag::CASE);
+            write_packed(out, tag::CASE, *index);
             out.push(*ty);
-            out.push(*index);
         }
-        Value::Node(id) => {
-            out.push(tag::NODE);
-            out.push(*id);
-        }
+        Value::Node(id) => write_packed(out, tag::NODE, *id),
         Value::List(items) => {
-            out.push(tag::LIST);
-            out.push(len32(items.len()));
+            write_packed(out, tag::LIST, len32(items.len()));
             for item in items {
                 write_value(out, item);
             }
         }
         Value::Record { ty, fields } => {
-            out.push(tag::RECORD);
+            write_packed(out, tag::RECORD, len32(fields.len()));
             out.push(*ty);
-            out.push(len32(fields.len()));
             for (field, value) in fields {
                 out.push(*field);
                 write_value(out, value);
             }
         }
         Value::Open(entries) => {
-            out.push(tag::OPEN_RECORD);
-            out.push(len32(entries.len()));
+            write_packed(out, tag::OPEN_RECORD, len32(entries.len()));
             for (name, value) in entries {
                 out.push(*name);
                 write_value(out, value);
@@ -462,14 +486,12 @@ pub fn write_value(out: &mut Vec<u32>, value: &Value) {
             side,
             action,
         } => {
-            out.push(tag::HANDLER);
-            out.push(*token);
+            write_packed(out, tag::HANDLER, *token);
             out.push(*side);
             out.push(*action);
         }
         Value::Function { module, name } => {
-            out.push(tag::FUNCTION);
-            out.push(*module);
+            write_packed(out, tag::FUNCTION, *module);
             out.push(*name);
         }
     }
@@ -533,10 +555,9 @@ fn write_op(out: &mut Vec<u32>, op: &Op) {
             write_value(out, value);
         }
         Op::Create { node, ty, fields } => {
-            out.push(op_code::CREATE);
+            write_packed(out, op_code::CREATE, len32(fields.len()));
             out.push(*node);
             out.push(opt(*ty));
-            out.push(len32(fields.len()));
             for (field, value) in fields {
                 out.push(*field);
                 write_value(out, value);
@@ -547,24 +568,21 @@ fn write_op(out: &mut Vec<u32>, op: &Op) {
             template,
             values,
         } => {
-            out.push(op_code::INSTANCE);
+            write_packed(out, op_code::INSTANCE, *template);
             out.push(*base);
-            out.push(*template);
             out.push(len32(values.len()));
             for value in values {
                 write_value(out, value);
             }
         }
         Op::Set { node, field, value } => {
-            out.push(op_code::SET);
+            write_packed(out, op_code::SET, *field);
             out.push(*node);
-            out.push(*field);
             write_value(out, value);
         }
         Op::SetNamed { node, name, value } => {
-            out.push(op_code::SET_NAMED);
+            write_packed(out, op_code::SET_NAMED, *name);
             out.push(*node);
-            out.push(*name);
             write_value(out, value);
         }
         Op::ListSplice {
@@ -574,9 +592,8 @@ fn write_op(out: &mut Vec<u32>, op: &Op) {
             remove,
             values,
         } => {
-            out.push(op_code::LIST_SPLICE);
+            write_packed(out, op_code::LIST_SPLICE, *field);
             out.push(*node);
-            out.push(*field);
             out.push(*position);
             out.push(*remove);
             out.push(len32(values.len()));
@@ -590,9 +607,8 @@ fn write_op(out: &mut Vec<u32>, op: &Op) {
             position,
             value,
         } => {
-            out.push(op_code::LIST_SET);
+            write_packed(out, op_code::LIST_SET, *field);
             out.push(*node);
-            out.push(*field);
             out.push(*position);
             write_value(out, value);
         }
@@ -602,16 +618,12 @@ fn write_op(out: &mut Vec<u32>, op: &Op) {
             from,
             to,
         } => {
-            out.push(op_code::LIST_MOVE);
+            write_packed(out, op_code::LIST_MOVE, *field);
             out.push(*node);
-            out.push(*field);
             out.push(*from);
             out.push(*to);
         }
-        Op::Free(node) => {
-            out.push(op_code::FREE);
-            out.push(*node);
-        }
+        Op::Free(node) => write_packed(out, op_code::FREE, *node),
     }
 }
 
@@ -659,8 +671,7 @@ impl DispatchBatch {
         write_strings(&mut out, &self.strings);
         out.push(len32(self.dispatches.len()));
         for dispatch in &self.dispatches {
-            out.push(op_code::DISPATCH);
-            out.push(dispatch.token);
+            write_packed(&mut out, op_code::DISPATCH, dispatch.token);
             write_value(&mut out, &dispatch.value);
         }
         finish(out)
@@ -748,6 +759,38 @@ impl<'a> Reader<'a> {
                 "{what} {count} at cell {} runs past the batch",
                 self.pos - 1
             ));
+        }
+        Ok(count)
+    }
+
+    /// A packed cell: its code and its 28-bit operand, at cell `at`.
+    fn packed(&mut self, what: &str) -> Result<(usize, u32, u32)> {
+        let at = self.pos;
+        let cell = self.cell(what)?;
+        Ok((at, cell & CODE_MASK, cell >> CODE_BITS))
+    }
+
+    /// A packed cell's u32 operand: the operand itself, or the next cell after the escape. The
+    /// next cell is an id or a count, so not `none`, and does not fit in the packed cell.
+    fn operand(&mut self, operand: u32, what: &str) -> Result<u32> {
+        if operand != ESCAPE {
+            return Ok(operand);
+        }
+        let at = self.pos;
+        let cell = self.id(what)?;
+        if cell < ESCAPE {
+            return err(format!(
+                "{what} {cell} at cell {at} follows an escape but fits in the packed cell"
+            ));
+        }
+        Ok(cell)
+    }
+
+    /// A packed cell's count operand, whose elements take at least `min_cells` cells each.
+    fn operand_count(&mut self, operand: u32, what: &str, min_cells: usize) -> Result<usize> {
+        let count = self.operand(operand, what)? as usize;
+        if count.saturating_mul(min_cells) > self.remaining() {
+            return err(format!("{what} {count} runs past the batch"));
         }
         Ok(count)
     }
@@ -898,14 +941,23 @@ enum Place {
     Dispatch,
 }
 
+fn no_operand(at: usize, operand: u32, what: &str) -> Result<()> {
+    if operand != 0 {
+        return err(format!(
+            "{what} at cell {at} sets reserved bits: operand {operand:#x}"
+        ));
+    }
+    Ok(())
+}
+
 fn read_value(reader: &mut Reader<'_>, place: Place, depth: usize) -> Result<Value> {
     if depth > 512 {
         return err("values nest deeper than 512");
     }
-    let at = reader.pos;
-    let tag = reader.cell("a value")?;
+    let (at, tag, operand) = reader.packed("a value")?;
     let value = match tag {
         tag::ABSENT => {
+            no_operand(at, operand, "absent")?;
             if place != Place::Field {
                 return err(format!(
                     "absent at cell {at}, where only a field's value may be absent"
@@ -913,29 +965,50 @@ fn read_value(reader: &mut Reader<'_>, place: Place, depth: usize) -> Result<Val
             }
             Value::Absent
         }
-        tag::EMPTY => Value::Empty,
-        tag::BOOL => Value::Bool(reader.flag("a bool")?),
-        tag::INT => Value::Int(reader.u64("an int")? as i64),
+        tag::EMPTY => {
+            no_operand(at, operand, "empty")?;
+            Value::Empty
+        }
+        tag::BOOL => match operand {
+            0 => Value::Bool(false),
+            1 => Value::Bool(true),
+            other => return err(format!("a bool at cell {at} is {other}, not 0 or 1")),
+        },
+        tag::SMALL_INT => Value::Int(i64::from((reader.cells[at] as i32) >> CODE_BITS)),
+        tag::INT => {
+            no_operand(at, operand, "an int")?;
+            let value = reader.u64("an int")? as i64;
+            if is_small_int(value) {
+                return err(format!(
+                    "an int at cell {at} is {value}, which is sent as a small int"
+                ));
+            }
+            Value::Int(value)
+        }
         tag::FLOAT => {
+            no_operand(at, operand, "a float")?;
             let bits = reader.u64("a float")?;
             if f64::from_bits(bits).is_nan() && bits != CANONICAL_NAN {
                 return err(format!("a NaN at cell {at} is not canonical"));
             }
             Value::Float(bits)
         }
-        tag::STRING => Value::Str(reader.id("a string id")?),
-        tag::CASE => Value::Case {
-            ty: reader.id("a case's type")?,
-            index: reader.id("a case index")?,
-        },
+        tag::STRING => Value::Str(reader.operand(operand, "a string id")?),
+        tag::CASE => {
+            let index = reader.operand(operand, "a case index")?;
+            Value::Case {
+                ty: reader.id("a case's type")?,
+                index,
+            }
+        }
         tag::NODE => {
             if matches!(place, Place::Static | Place::Dispatch) {
                 return err(format!("a node at cell {at} where nodes are not allowed"));
             }
-            Value::Node(reader.id("a node id")?)
+            Value::Node(reader.operand(operand, "a node id")?)
         }
         tag::LIST => {
-            let count = reader.count("a list count", 1)?;
+            let count = reader.operand_count(operand, "a list count", 1)?;
             if count == 0 {
                 return err(format!(
                     "a list at cell {at} has no items; the empty value is tag 1"
@@ -960,8 +1033,8 @@ fn read_value(reader: &mut Reader<'_>, place: Place, depth: usize) -> Result<Val
             Value::List(items)
         }
         tag::RECORD => {
+            let count = reader.operand_count(operand, "a record's field count", 2)?;
             let ty = reader.id("a record's type")?;
-            let count = reader.count("a record's field count", 2)?;
             let mut fields = Vec::with_capacity(count);
             let mut last = None;
             for _ in 0..count {
@@ -975,7 +1048,7 @@ fn read_value(reader: &mut Reader<'_>, place: Place, depth: usize) -> Result<Val
             Value::Record { ty, fields }
         }
         tag::OPEN_RECORD => {
-            let count = reader.count("an open record's entry count", 2)?;
+            let count = reader.operand_count(operand, "an open record's entry count", 2)?;
             let mut entries = Vec::with_capacity(count);
             for _ in 0..count {
                 let name = reader.id("an open record name")?;
@@ -989,7 +1062,7 @@ fn read_value(reader: &mut Reader<'_>, place: Place, depth: usize) -> Result<Val
                     "a handler at cell {at} where handlers are not allowed"
                 ));
             }
-            let token = reader.id("a handler token")?;
+            let token = reader.operand(operand, "a handler token")?;
             let side = reader.cell("a handler side")?;
             if side > 1 {
                 return err(format!("a handler side is {side}, not 0 or 1"));
@@ -1005,7 +1078,7 @@ fn read_value(reader: &mut Reader<'_>, place: Place, depth: usize) -> Result<Val
                 return err(format!("a function at cell {at} in a dispatch value"));
             }
             Value::Function {
-                module: reader.id("a function's module")?,
+                module: reader.operand(operand, "a function's module")?,
                 name: reader.id("a function's name")?,
             }
         }
@@ -1211,14 +1284,16 @@ fn read_template(reader: &mut Reader<'_>) -> Result<TemplateEntry> {
 }
 
 fn read_op(reader: &mut Reader<'_>) -> Result<Op> {
-    let at = reader.pos;
-    let code = reader.cell("an op")?;
+    let (at, code, operand) = reader.packed("an op")?;
     Ok(match code {
-        op_code::ROOT => Op::Root(read_value(reader, Place::Value, 0)?),
+        op_code::ROOT => {
+            no_operand(at, operand, "ROOT")?;
+            Op::Root(read_value(reader, Place::Value, 0)?)
+        }
         op_code::CREATE => {
+            let count = reader.operand_count(operand, "CREATE's field count", 2)?;
             let node = reader.id("CREATE's node")?;
             let ty = reader.opt("CREATE's type")?;
-            let count = reader.count("CREATE's field count", 2)?;
             let mut fields = Vec::with_capacity(count);
             for _ in 0..count {
                 let field = reader.id("a CREATE field")?;
@@ -1230,8 +1305,8 @@ fn read_op(reader: &mut Reader<'_>) -> Result<Op> {
             Op::Create { node, ty, fields }
         }
         op_code::INSTANCE => {
+            let template = reader.operand(operand, "INSTANCE's template")?;
             let base = reader.id("INSTANCE's base")?;
-            let template = reader.id("INSTANCE's template")?;
             let count = reader.count("INSTANCE's hole count", 1)?;
             let mut values = Vec::with_capacity(count);
             for _ in 0..count {
@@ -1243,19 +1318,25 @@ fn read_op(reader: &mut Reader<'_>) -> Result<Op> {
                 values,
             }
         }
-        op_code::SET => Op::Set {
-            node: reader.id("SET's node")?,
-            field: reader.id("SET's field")?,
-            value: read_value(reader, Place::Field, 0)?,
-        },
-        op_code::SET_NAMED => Op::SetNamed {
-            node: reader.id("SET_NAMED's node")?,
-            name: reader.id("SET_NAMED's name")?,
-            value: read_value(reader, Place::Field, 0)?,
-        },
+        op_code::SET => {
+            let field = reader.operand(operand, "SET's field")?;
+            Op::Set {
+                node: reader.id("SET's node")?,
+                field,
+                value: read_value(reader, Place::Field, 0)?,
+            }
+        }
+        op_code::SET_NAMED => {
+            let name = reader.operand(operand, "SET_NAMED's name")?;
+            Op::SetNamed {
+                node: reader.id("SET_NAMED's node")?,
+                name,
+                value: read_value(reader, Place::Field, 0)?,
+            }
+        }
         op_code::LIST_SPLICE => {
+            let field = reader.operand(operand, "LIST_SPLICE's field")?;
             let node = reader.id("LIST_SPLICE's node")?;
-            let field = reader.id("LIST_SPLICE's field")?;
             let position = reader.id("LIST_SPLICE's position")?;
             let remove = reader.id("LIST_SPLICE's remove count")?;
             let count = reader.count("LIST_SPLICE's insert count", 1)?;
@@ -1271,19 +1352,25 @@ fn read_op(reader: &mut Reader<'_>) -> Result<Op> {
                 values,
             }
         }
-        op_code::LIST_SET => Op::ListSet {
-            node: reader.id("LIST_SET's node")?,
-            field: reader.id("LIST_SET's field")?,
-            position: reader.id("LIST_SET's position")?,
-            value: read_value(reader, Place::Item, 0)?,
-        },
-        op_code::LIST_MOVE => Op::ListMove {
-            node: reader.id("LIST_MOVE's node")?,
-            field: reader.id("LIST_MOVE's field")?,
-            from: reader.id("LIST_MOVE's from")?,
-            to: reader.id("LIST_MOVE's to")?,
-        },
-        op_code::FREE => Op::Free(reader.id("FREE's node")?),
+        op_code::LIST_SET => {
+            let field = reader.operand(operand, "LIST_SET's field")?;
+            Op::ListSet {
+                node: reader.id("LIST_SET's node")?,
+                field,
+                position: reader.id("LIST_SET's position")?,
+                value: read_value(reader, Place::Item, 0)?,
+            }
+        }
+        op_code::LIST_MOVE => {
+            let field = reader.operand(operand, "LIST_MOVE's field")?;
+            Op::ListMove {
+                node: reader.id("LIST_MOVE's node")?,
+                field,
+                from: reader.id("LIST_MOVE's from")?,
+                to: reader.id("LIST_MOVE's to")?,
+            }
+        }
+        op_code::FREE => Op::Free(reader.operand(operand, "FREE's node")?),
         other => return err(format!("unknown op code {other} at cell {at}")),
     })
 }
@@ -1307,7 +1394,7 @@ pub fn decode_batch(bytes: &[u8]) -> Result<Batch> {
     for _ in 0..count {
         templates.push(read_template(&mut reader)?);
     }
-    let count = reader.count("the op count", 2)?;
+    let count = reader.count("the op count", 1)?;
     let mut ops = Vec::with_capacity(count);
     for _ in 0..count {
         ops.push(read_op(&mut reader)?);
@@ -1355,15 +1442,14 @@ pub fn decode_dispatch(bytes: &[u8]) -> Result<DispatchBatch> {
     if !strings.strings.is_empty() && strings.first_id != 0 {
         return err("a dispatch batch's string ids start at 0");
     }
-    let count = reader.count("the dispatch count", 3)?;
+    let count = reader.count("the dispatch count", 2)?;
     let mut dispatches = Vec::with_capacity(count);
     for _ in 0..count {
-        let at = reader.pos;
-        let code = reader.cell("a dispatch op")?;
+        let (at, code, operand) = reader.packed("a dispatch op")?;
         if code != op_code::DISPATCH {
             return err(format!("op code {code} at cell {at} in a dispatch batch"));
         }
-        let token = reader.id("a dispatch token")?;
+        let token = reader.operand(operand, "a dispatch token")?;
         let value = read_value(&mut reader, Place::Dispatch, 0)?;
         let local = strings.strings.len() as u32;
         if !strings_within(&value, local) {

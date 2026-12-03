@@ -162,24 +162,65 @@ that order.
 - **WHEN** an output holds `<a>` inside `<svg>` and `<a>` inside `<div>`
 - **THEN** the session SHALL have an SVG `a` type and an HTML `a` type
 
-### Requirement: Values are tagged cells, and nodes and inline records follow a fixed rule
-A value SHALL be a tag cell and its payload:
+### Requirement: Ops and values start with a packed cell
+An op's first cell, its op word, and a value's first cell, its tag cell, SHALL be packed cells. A
+packed cell SHALL hold a code in bits 0 to 3, `cell & 0xF`, and an operand in bits 4 to 31,
+`cell >>> 4`. The code of an op word SHALL be the op code, and the code of a tag cell the value tag.
+Codes `0` and `11` to `15` SHALL NOT be op codes, and codes `14` and `15` SHALL NOT be value tags,
+so a packed cell is never `none`.
 
-| Tag | Value | Payload |
-| --- | --- | --- |
-| 0 | absent | none; only as a field's value, where it removes the field |
-| 1 | empty | none |
-| 2 | bool | `0` or `1` |
-| 3 | int | i64 |
-| 4 | float | f64 bits, with NaN written as `0x7FF8000000000000` |
-| 5 | string | string id |
-| 6 | case | type id, case index |
-| 7 | node | node id |
-| 8 | list | count, values |
-| 9 | record | type id, count, (field, value) × count in ascending field order |
-| 10 | open record | count, (string id, value) × count in ascending name order |
-| 11 | handler | token, side, action type id |
-| 12 | function | module string id, name string id |
+Where the operand is a u32 (a field index, an id or a count), an operand below `0x0FFFFFFF` SHALL be
+the u32 itself. The operand `0x0FFFFFFF` SHALL be an escape: the u32 SHALL be the next cell. An
+encoder SHALL use the escape exactly when the u32 is `0x0FFFFFFF` or more, and a decoder SHALL refuse
+an escaped cell below `0x0FFFFFFF` or equal to `none`, so every op and value has one encoding. Where
+an op or value has no operand, the operand SHALL be `0`, and a decoder SHALL refuse a packed cell
+with other operand bits set, or with a code that is not an op code or value tag.
+
+#### Scenario: An op word holds the op code and the field
+- **WHEN** a batch sets field `2` of node `7` to string `40`
+- **THEN** the op SHALL be the three cells `0x00000024`, `0x00000007` and `0x00000285`: the op word
+  (code `4`, operand `2`), the node, and the tag cell (tag `5`, operand `40`)
+
+#### Scenario: A field index that does not fit escapes
+- **WHEN** a batch sets field `0x10000000` of node `7` to `empty`
+- **THEN** the op SHALL be the cells `0xFFFFFFF4`, `0x10000000`, `0x00000007` and `0x00000001`
+
+#### Scenario: An escape that was not needed is refused
+- **WHEN** a `SET`'s op word is `0xFFFFFFF4` and the next cell is `3`
+- **THEN** a decoder SHALL refuse the batch
+
+#### Scenario: Reserved bits are refused
+- **WHEN** a `ROOT` op word is `0x00000011`, or an `empty` tag cell is `0x00000011`
+- **THEN** a decoder SHALL refuse the batch
+
+#### Scenario: An unknown op code is refused
+- **WHEN** an op word's low four bits are `11`
+- **THEN** a decoder SHALL refuse the batch
+
+### Requirement: Values are tagged cells, and nodes and inline records follow a fixed rule
+A value SHALL be a tag cell, whose operand is given below, and the rest of its payload:
+
+| Tag | Value | Operand | Then |
+| --- | --- | --- | --- |
+| 0 | absent | `0` | nothing; only as a field's value, where it removes the field |
+| 1 | empty | `0` | nothing |
+| 2 | bool | `0` or `1` | nothing |
+| 3 | int | `0` | i64 |
+| 4 | float | `0` | f64 bits, with NaN written as `0x7FF8000000000000` |
+| 5 | string | string id | nothing |
+| 6 | case | case index | type id |
+| 7 | node | node id | nothing |
+| 8 | list | count | values |
+| 9 | record | count | type id, (field, value) × count in ascending field order |
+| 10 | open record | count | (string id, value) × count in ascending name order |
+| 11 | handler | token | side, action type id |
+| 12 | function | module string id | name string id |
+| 13 | small int | signed 28-bit int | nothing |
+
+An int from `-2^27` to `2^27 - 1` SHALL be a small int, whose tag cell is `(int << 4) | 13` in 32-bit
+two's complement and whose int is the cell shifted right by four with the sign extended. Every other
+int SHALL be tag `3` with its i64, and a decoder SHALL refuse a tag-`3` int in the small-int range.
+Ops, template statics and dispatch values SHALL all use this value encoding.
 
 The empty sequence SHALL always be tag `1`, and a list value SHALL hold at least one item. A list
 item SHALL NOT be `empty` or a list, anywhere a list appears: in ops, template statics and dispatch
@@ -197,6 +238,18 @@ A host-supplied value whose type name names no schema type and no element tag (a
 host-only type) SHALL be an open record that holds the name as a string entry named `$type`, and a
 mirror SHALL read that entry back as the value's type name. A value in a field with no declared type
 carries no type hint, so a string there SHALL be a string even when it spells a constant case.
+
+#### Scenario: A small int is one cell
+- **WHEN** a value is the int `5`
+- **THEN** it SHALL be the one cell `0x0000005D`
+
+#### Scenario: A negative small int keeps its sign
+- **WHEN** a value is the int `-1`, or the int `-134217728` (`-2^27`)
+- **THEN** it SHALL be the one cell `0xFFFFFFFD`, or `0x8000000D`, and read back as that int
+
+#### Scenario: A large int is three cells
+- **WHEN** a value is the int `134217728` (`2^27`)
+- **THEN** it SHALL be the cells `0x00000003`, `0x08000000` and `0x00000000`
 
 #### Scenario: A data record is inline
 - **WHEN** a field holds a `RowData` record with an `id` and a `label`
@@ -216,19 +269,19 @@ carries no type hint, so a string there SHALL be a string even when it spells a 
 - **THEN** the value SHALL be an open record with its fields in name order
 
 ### Requirement: Ops change a value by node and field, and ownership is single
-An op SHALL be a code and its operands:
+An op SHALL be an op word, whose operand is given below, and its other operands:
 
-| Code | Op | Operands |
-| --- | --- | --- |
-| 1 | `ROOT` | value |
-| 2 | `CREATE` | node, type?, count, (field, value) × count |
-| 3 | `INSTANCE` | base, template, count, hole values |
-| 4 | `SET` | node, field, value |
-| 5 | `SET_NAMED` | node, string, value |
-| 6 | `LIST_SPLICE` | node, field, position, remove count, insert count, values |
-| 7 | `LIST_SET` | node, field, position, value |
-| 8 | `LIST_MOVE` | node, field, from, to |
-| 9 | `FREE` | node |
+| Code | Op | Operand | Then |
+| --- | --- | --- | --- |
+| 1 | `ROOT` | `0` | value |
+| 2 | `CREATE` | count | node, type?, (field, value) × count |
+| 3 | `INSTANCE` | template | base, count, hole values |
+| 4 | `SET` | field | node, value |
+| 5 | `SET_NAMED` | string | node, value |
+| 6 | `LIST_SPLICE` | field | node, position, remove count, insert count, values |
+| 7 | `LIST_SET` | field | node, position, value |
+| 8 | `LIST_MOVE` | field | node, from, to |
+| 9 | `FREE` | node | nothing |
 
 `CREATE` with type `none` SHALL make an open-record node, and `SET_NAMED` SHALL be used only on such
 a node. `CREATE`'s pairs SHALL be in ascending field order. `LIST_MOVE` SHALL remove the item at
@@ -251,8 +304,8 @@ host SHALL refuse an op that would detach such a node.
 #### Scenario: Selecting a row is two ops in a fixed order
 - **WHEN** the rows page moves the selection from row `m` to row `n`, and `class` is the `tr`'s
   field `0`
-- **THEN** the batch's ops SHALL be `SET m 0 ""` followed by `SET n 0 "danger"`, in document
-  order
+- **THEN** the batch's ops SHALL be `SET` of field `0` on `m` to `""` followed by `SET` of field `0`
+  on `n` to `"danger"`, in document order
 
 #### Scenario: Clearing a table is one splice and frees
 - **WHEN** the rows page clears 1,000 rows
@@ -340,8 +393,8 @@ op is applied, and a host SHALL NOT need a string id after the batch that frees 
 
 ### Requirement: Hosts send actions back in dispatch batches
 A dispatch batch SHALL be the header with direction `1` and its own sequence numbers, then two
-sections: a string section in the producer layout, then a list of `DISPATCH` ops (code `16`: token,
-value). Its string ids SHALL be local to the batch, starting at `0`, and never enter the session's
+sections: a string section in the producer layout, then a list of `DISPATCH` ops (op code `10`, whose
+operand is the token, then the value). Its string ids SHALL be local to the batch, starting at `0`, and never enter the session's
 table; with no strings, the section is the count `0` preceded by first id `none`, as in a producer
 batch. A dispatch value SHALL hold no nodes, handlers or functions. Its epoch SHALL be the host's
 current epoch. Dispatch sequence numbers SHALL restart at `0` after the host applies a reset. A

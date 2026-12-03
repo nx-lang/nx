@@ -1,4 +1,7 @@
 export {
+  CODE_BITS,
+  CODE_MASK,
+  ESCAPE,
   FIELD_FLAG_CONTENT,
   FLAG_RESET,
   HoleKind,
@@ -7,7 +10,10 @@ export {
   Namespace,
   Occurrence,
   OpCode,
+  SMALL_INT_MAX,
+  SMALL_INT_MIN,
   StreamError,
+  Tag,
   TYPE_FLAG_UPDATE,
   TypeKind,
   VERSION,

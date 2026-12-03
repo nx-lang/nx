@@ -983,12 +983,116 @@ fn structural_errors_are_refused() {
         .contains("past the blob"));
     assert!(HostMirror::new().apply(&strings).is_err());
     let mut bad = good.clone();
-    bad[4 * 12] = 99; // an unknown op code
+    bad[4 * 12] = 11; // op code 11 is reserved
     assert!(
         decode_batch(&bad).unwrap_err().0.contains("op code"),
         "{:?}",
         decode_batch(&bad)
     );
+}
+
+/// The cells of a one-op batch's op, after the header (7), the empty string section (2), the type
+/// and template counts and the op count (1 each).
+fn op_cells(op: Op) -> Vec<u32> {
+    let bytes = batch(
+        header(0, 0, false),
+        vec![],
+        vec![],
+        vec![op.clone()],
+        vec![],
+        &mut Strings::default(),
+    )
+    .encode();
+    let cells: Vec<u32> = bytes
+        .chunks(4)
+        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+        .collect();
+    assert_eq!(decode_batch(&bytes).unwrap().ops, vec![op]);
+    // Less the free section's count.
+    cells[12..cells.len() - 1].to_vec()
+}
+
+#[test]
+fn an_op_word_packs_the_op_code_and_the_field() {
+    // SET of string 40 on node 7's field 2: the op word, the node and the string's tag cell.
+    let cells = op_cells(Op::Set {
+        node: 7,
+        field: 2,
+        value: Value::Str(40),
+    });
+    assert_eq!(cells, vec![0x24, 7, 0x285]);
+}
+
+#[test]
+fn a_field_that_does_not_fit_escapes() {
+    let cells = op_cells(Op::Set {
+        node: 7,
+        field: 0x1000_0000,
+        value: Value::Empty,
+    });
+    assert_eq!(cells, vec![0xFFFF_FFF4, 0x1000_0000, 7, 1]);
+    // The largest field that fits does not escape.
+    let cells = op_cells(Op::Set {
+        node: 7,
+        field: 0x0FFF_FFFE,
+        value: Value::Empty,
+    });
+    assert_eq!(cells, vec![0xFFFF_FFE4, 7, 1]);
+}
+
+#[test]
+fn small_ints_take_one_cell_and_large_ints_three() {
+    assert_eq!(op_cells(Op::Root(Value::Int(5))), vec![1, 0x5D]);
+    assert_eq!(op_cells(Op::Root(Value::Int(-1))), vec![1, 0xFFFF_FFFD]);
+    assert_eq!(
+        op_cells(Op::Root(Value::Int(-(1 << 27)))),
+        vec![1, 0x8000_000D]
+    );
+    assert_eq!(
+        op_cells(Op::Root(Value::Int((1 << 27) - 1))),
+        vec![1, 0x7FFF_FFFD]
+    );
+    assert_eq!(
+        op_cells(Op::Root(Value::Int(1 << 27))),
+        vec![1, 3, 0x0800_0000, 0]
+    );
+    assert_eq!(
+        op_cells(Op::Root(Value::Int(-(1 << 27) - 1))),
+        vec![1, 3, 0xF7FF_FFFF, 0xFFFF_FFFF]
+    );
+}
+
+#[test]
+fn packed_cells_refuse_reserved_bits_and_bad_escapes() {
+    let refused = |cells: &[u32], message: &str| {
+        let bytes = batch(
+            header(0, 0, false),
+            vec![],
+            vec![],
+            vec![Op::Free(0)],
+            vec![],
+            &mut Strings::default(),
+        )
+        .encode();
+        let mut all: Vec<u32> = bytes
+            .chunks(4)
+            .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+            .collect();
+        all.splice(12..13, cells.iter().copied());
+        all[6] = all.len() as u32;
+        let bytes: Vec<u8> = all.iter().flat_map(|c| c.to_le_bytes()).collect();
+        let error = decode_batch(&bytes).unwrap_err();
+        assert!(error.0.contains(message), "{error}");
+    };
+    refused(&[0x11, 0x5D], "reserved bits");
+    refused(&[1, 0x11], "reserved bits");
+    refused(&[1, 0x13, 0, 0], "reserved bits");
+    refused(&[1, 0x22], "not 0 or 1");
+    refused(&[0xFFFF_FFF9, 5], "fits in the packed cell");
+    refused(&[0xFFFF_FFF9, 0xFFFF_FFFF], "none");
+    refused(&[1, 3, 5, 0], "small int");
+    refused(&[1, 14], "unknown value tag 14");
+    refused(&[15], "unknown op code 15");
 }
 
 #[test]

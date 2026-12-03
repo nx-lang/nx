@@ -259,6 +259,53 @@ the `change-stream` and `dom-applier` deltas; this list keeps the reasons.
     the refusal's kind: structural (`decodeBatch` refuses) or semantic (it decodes and the mirror
     refuses). Both mirrors run them and must stay unchanged.
 
+### 14. Packed op words and tag cells
+
+An op starts with an op word and a value with a tag cell. Both are packed cells: the code (op code
+or value tag) in bits 0 to 3 and a 28-bit operand in bits 4 to 31. The operand is the op's field
+index (`SET`, the list ops), its string (`SET_NAMED`), its template (`INSTANCE`), its pair count
+(`CREATE`) or its node (`FREE`), and for a value its string or node id, its count (list, record,
+open record), its case index, its token, its function module or its bool. A small int (tag `13`)
+holds a signed 28-bit int, and only an int outside `-2^27 … 2^27 - 1` takes tag `3` and an i64. The
+operand `0x0FFFFFFF` escapes to the next cell, which must be at least `0x0FFFFFFF`. `DISPATCH` moves
+from code `16` to `10` so every op code fits in four bits. The format version stays `1`, since
+nothing has shipped.
+
+Measured on the decoded goldens and the rows benchmark's batches before the change (cells in each
+layout; "ops" counts the ops and template statics, the part the packing touches):
+
+| Batches | Cells before | Cells after | Saved | Ops before → after |
+| --- | --- | --- | --- | --- |
+| producer goldens (every corpus build) | 42,115 | 39,829 | 5.4% | 8,507 → 6,221 (26.9%) |
+| positional diffs | 5,785 | 4,530 | 21.7% | 3,640 → 2,385 (34.5%) |
+| hand-built | 1,391 | 1,255 | 9.8% | 413 → 277 (32.9%) |
+| dispatch | 96 | 80 | 16.7% | 54 → 38 (29.6%) |
+| rows benchmark, create 1,000 rows | 16,697 | 11,695 | 30.0% | |
+| rows benchmark, update every 10th | 1,260 | 1,060 | 15.9% | |
+| rows benchmark, append 1,000 to 1,000 | 15,433 | 10,432 | 32.4% | |
+| rows benchmark, clear 2,000 rows | 4,019 | 2,018 | 49.8% | |
+| rows benchmark, every batch | 37,844 | 25,608 | 32.3% | 28,721 → 16,485 (42.6%) |
+
+Per kind across the producer goldens, a small int goes from 3 cells to 1, a bool, string or node
+from 2 to 1, a list or open-record head from 2 to 1, and a record head from 3 to 2; floats (518 of
+them) and large ints are unchanged. A corpus build saves only 5% because most of its cells are the
+string blob and type entries, which the packing leaves alone; the gate was 20% on either the
+producer goldens or the bulk benchmark batches, and the bulk batches clear it. An `INSTANCE` row
+goes from 10 cells to 6, a `FREE` from 2 to 1 and each placed node from 2 to 1.
+
+In the rows benchmark (headless Chrome, median of 15), the bytes per scenario fall by the same
+amounts (creating 1,000 rows from 66,788 to 46,780 bytes, clearing 2,000 from 16,076 to 8,072), and
+decoding stays at 0.1–0.2 ms per 1,000 rows. Script time does not change measurably, because the
+DOM work dominates it: about 2.5 times vanilla to create 1,000 rows and 1.3–1.4 times to clear them,
+before and after.
+
+Alternatives: putting the value's tag in the op word as well as the field saves nothing once values
+carry their operand: `SET` of a string, a bool, a node or a small int is three cells either way, and
+values would no longer read the same in ops, statics and dispatches. An 8-bit op code with a 24-bit
+operand would need a second escape width. Variable-length bytes (LEB128) would shrink further but
+lose the aligned `Uint32Array` read. Packing types, templates and the string offsets was not worth
+it: they are sent once per session.
+
 ## Risks / Trade-offs
 
 - **Two producers until phase 3.** The reference diff and the future runtime write different but
