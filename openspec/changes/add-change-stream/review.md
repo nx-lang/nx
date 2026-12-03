@@ -845,7 +845,7 @@ requirement and derivation rules, design.md decisions 14 and 21, `openspec/specs
   content under SVG; one item on a many-valued content field; a prelude `Range` as one hole. All
   matched `ir-templates` and the delta's rules.
 
-### 🟡 Fixed - RF47 `TemplateIds` names an IR template by its index in one module, so two modules' templates share an id
+### ✅ Verified - RF47 `TemplateIds` names an IR template by its index in one module, so two modules' templates share an id
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `crates/nx-change-stream/src/templates.rs:836-855`. The key is
@@ -860,8 +860,9 @@ requirement and derivation rules, design.md decisions 14 and 21, `openspec/specs
 - **Recommendation:** Key by the module as well, `(module identity or link-order index, template
   index, ns)`, take the module in `id()`, and add a test with template `0` of two modules.
 - **Fix:** `TemplateIds` keys a template by `(module identity, template index, ns)`, and `id()` takes the module. `template_ids_are_per_module` gives template `0` of both `two-module` modules their own ids.
+- **Verification:** Confirmed. `TemplateIds` keys by `(module identity, template index, ns)` and `id()` takes the module (`templates.rs`); design.md decision 21 records it. `template_ids_are_per_module` gives template `0` of `app/main.nx` and `shared/model.nx` ids `0` and `1`, and passes.
 
-### 🟡 Fixed - RF48 A union case the schema does not hold is assumed to be a constant case
+### ✅ Verified - RF48 A union case the schema does not hold is assumed to be a constant case
 - **Severity:** Low
 - **Confidence:** Medium (read from the code; no program in the corpus reaches it)
 - **Evidence:** `templates.rs:155-161`. For a `unionCase` tnode, `by_module_name(identity,
@@ -875,8 +876,9 @@ requirement and derivation rules, design.md decisions 14 and 21, `openspec/specs
   `ConstantCase`; if it is in the schema and the case is not, an error; if the union is not in the
   schema, `Foreign`.
 - **Fix:** `resolve` looks the union up first. A union the schema does not hold is `Construct::Foreign` (one hole carrying the whole value); a constant case of a held union is `ConstantCase`; a case with fields is its case type; a case the union lacks is an error. The delta's foreign-record bullet now covers a union case with fields of a union the schema does not hold. `a_union_case_the_schema_does_not_hold_is_one_hole` tests it on a hand-built artifact (the `two-module` `card` template with its case held as a tnode and the union renamed), since no corpus program constructs one.
+- **Verification:** Confirmed. `resolve` looks the union up first: not held is `Construct::Foreign`, a constant case of a held union is `ConstantCase`, a case with fields is its case type, and a case the union lacks is a `TemplateError`. The delta's foreign bullet covers the case. `a_union_case_the_schema_does_not_hold_is_one_hole` asserts one `InlineRecord` value hole and passes.
 
-### 🟡 Fixed - RF49 The linked-union constant case has no rule in the spec delta, and it, the foreign record and linked modules have no asserting test
+### ✅ Verified - RF49 The linked-union constant case has no rule in the spec delta, and it, the foreign record and linked modules have no asserting test
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** design.md decision 21 says "a constant case of a linked union held as a tnode is a
@@ -891,8 +893,9 @@ requirement and derivation rules, design.md decisions 14 and 21, `openspec/specs
   modules and assert the derived template for a linked constant case, a linked record with a
   default left out, and a `Range` (`HoleSource::InlineRecord`, value hole or items hole).
 - **Fix:** The derivation rules gain a bullet for a `unionCase` tnode of a constant case of a held union (a static value). New tests assert derived templates: `a_linked_modules_template_reads_its_declarations_and_defaults` (`two-module`'s `root`: the linked `Card`, a value hole and the default hole whose node is `none`; and `card`: the linked constant case as a static), `a_linked_constant_case_held_as_a_tnode_is_a_static_value`, `a_record_the_schema_does_not_hold_is_one_hole` and `a_prelude_range_is_one_hole` (a compiled `1..n`, an `InlineRecord` value hole).
+- **Verification:** Confirmed. The delta has the bullet for a `unionCase` tnode of a constant case of a held union. The five new tests assert derived templates (linked `Card` with its `none` default hole, the linked constant case as a static entry and as a tnode, a foreign record, a compiled `1..n`), and all pass.
 
-### 🟡 Fixed - RF50 The packed-cell requirement does not say that a bool operand above 1 is refused, or that a bool has no escape
+### ✅ Verified - RF50 The packed-cell requirement does not say that a bool operand above 1 is refused, or that a bool has no escape
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `specs/change-stream/spec.md:165-177`. The requirement refuses a needless escape, a
@@ -905,8 +908,9 @@ requirement and derivation rules, design.md decisions 14 and 21, `openspec/specs
   `0` or `1` and a decoder SHALL refuse any other, and a small int's operand is never an escape.
   A scenario for `0x00000022` would match the golden.
 - **Fix:** The packed-cell requirement now says a bool's operand is `0` or `1` and any other is refused, and that bool and small-int operands never escape, with a scenario for `0x00000022`. `docs/nx-change-stream.md` says the same.
+- **Verification:** Confirmed. The requirement and the doc say a bool's operand is `0` or `1`, any other is refused, and bool and small-int operands never escape; the `0x00000022` scenario matches `refused/bool-operand.nxcs`.
 
-### 🟡 Fixed - RF51 No golden holds an escaped handler or dispatch token, a needless escape in a tag cell, or a refused dispatch batch
+### ✅ Verified - RF51 No golden holds an escaped handler or dispatch token, a needless escape in a tag cell, or a refused dispatch batch
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `hand/escaped-ids.nxcs` escapes a node value and `FREE` only. String, type and
@@ -923,8 +927,9 @@ requirement and derivation rules, design.md decisions 14 and 21, `openspec/specs
   tag `3` at each small-int edge; and add a refused dispatch golden or two, with a `kind` the
   harnesses route to the dispatch decoder.
 - **Fix:** `hand/escaped-ids` now holds a handler with token `0x10000000`, and `dispatch/escaped-token` a `DISPATCH` for that token. New refused goldens: `string-needless-escape`, `int-not-small-min` and `int-not-small-max` (tag 3 at the edges; the accepted ints just outside are in `hand/numbers`), and three of a new kind `dispatch`, which both harnesses run through the dispatch decoder: `dispatch-op-code`, `dispatch-needless-escape` and `dispatch-node`. The spec delta and the goldens README describe the kind.
+- **Verification:** Confirmed by reading the bytes. `hand/escaped-ids` holds a handler `fffffffb 10000000`, `dispatch/escaped-token` holds `fffffffa 10000000`, and the six new refused goldens hold what they say (`fffffff5 3`; tag 3 with `-2^27` and `2^27 - 1`; a dispatch op word `4`, `fffffffa 5`, and a node `37` in a dispatch value). Both harnesses run kind `dispatch` through the dispatch decoder. The differential run was repeated over the goldens as they now are, with a new seed: 300,000 mutated batches, the same accept and refuse in Rust and JavaScript, and every accepted batch encodes back to its bytes. The 94 escaped-operand batches still round-trip.
 
-### 🟡 Fixed - RF52 `resolve` adds two u32 cells of the template without a check, which panics in a debug build
+### ✅ Verified - RF52 `resolve` adds two u32 cells of the template without a check, which panics in a debug build
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** `templates.rs:183`: `(tnode.static_start + tnode.static_count) as usize`. Both are
@@ -935,8 +940,9 @@ requirement and derivation rules, design.md decisions 14 and 21, `openspec/specs
 - **Recommendation:** Add as `usize`, as the hole range does, so the bad range falls to the
   existing "its statics are out of range" error.
 - **Fix:** The statics range adds as `usize`, like the holes range, so a bad range is the existing "its statics are out of range" error.
+- **Verification:** Confirmed. The statics range adds as `usize` (`templates.rs`), so an out-of-range run is the "its statics are out of range" error.
 
-### 🟡 Fixed - RF53 The format document has two "Packed cells" headings and still calls ids plain u32 cells
+### ✅ Verified - RF53 The format document has two "Packed cells" headings and still calls ids plain u32 cells
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `docs/nx-change-stream.md:59` and `:206` are both `### Packed cells`, so the two
@@ -945,6 +951,7 @@ requirement and derivation rules, design.md decisions 14 and 21, `openspec/specs
 - **Recommendation:** Rename the second heading (for example "Why cells are packed"), and say that
   ids are plain u32 numbers, in a cell of their own or in a packed cell's operand.
 - **Fix:** The second heading is "Why cells are packed", and the Ids section says ids are plain u32 numbers, in a cell of their own or in a packed cell's operand.
+- **Verification:** Confirmed. The headings are `### Packed cells` (line 59) and `### Why cells are packed` (line 208), and the Ids section says ids are plain u32 numbers, in a cell of their own or in a packed cell's operand.
 
 ### Questions (2026-12-03 review)
 - RF47: will the phase-3 producer key templates by module identity or by link-order index? Either
@@ -964,3 +971,13 @@ requirement and derivation rules, design.md decisions 14 and 21, `openspec/specs
   multi-module program once a producer uses it. RF48, RF49 and RF52 are about paths no test asserts.
 - Not reviewed: the rows benchmark's timings (only the cell counts were recomputed), browser
   behaviour, and the content of #90 itself beyond what the derivation reads.
+
+## Verification Summary, Packed Cells and Templates Section (2026-12-03)
+
+- **Verified this round:** 7 of 7: RF47 to RF53, at `8daca710`.
+- **Reopened:** none.
+- **New:** none.
+- **Totals:** 53 findings, all verified. Nothing is open.
+- `cargo test -p nx-change-stream` passes (59 tests) and
+  `pnpm --filter @nx-lang/change-stream test` passes (32 tests). The Rust and JavaScript decoders
+  agree on 300,000 mutated batches drawn from the current goldens.
