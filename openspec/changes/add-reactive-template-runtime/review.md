@@ -625,7 +625,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Verification (round 3):** Verified (round 3). Decision 12 now says a record is data only when its template's derivation is inline, and gives `{tab.body}` (the item is the fragment itself and is kept by the leaf rule) and `{tab}` (the whole record is replaced and state dropped). I checked `{tab.body}`: a member read of *data* returns the fragment unforced, since forcing applies to a member read of a fragment, so the leaf compares it as the same fragment. Open Question 14 is narrowed to data records placed whole and agrees with the block rule, Decision 12 and the new model tests in the validation requirement and task 4.10.
 ## New Findings Discovered During 2026-12-03 07:05 Verification
 
-### 🟡 Fixed - RF31 The new inline-record scenario calls a child template node a hole whose value is a fragment
+### ✅ Verified - RF31 The new inline-record scenario calls a child template node a hole whose value is a fragment
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** specs/reactive-runtime, scenario "A record written with its element inline is an
@@ -650,6 +650,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   Decision 12, say "it is a stream tnode, or a fragment where it is a template's root".
 - **Fix:** The scenario is renamed "A record written with its element inline is a template node, not data" and reworded as recommended: `Tab` is a child tnode of the external component's template, with `title` a value hole and the `Counter` an authored hole; the `title` hole runs and writes one `SET`, and `count` stays `5`. Decision 12 says the inline record is a stream tnode of the template around it, or a fragment where it is a template's root. Open Question 14 uses the same wording.
 
+- **Verification (round 4):** Verified (round 4). The scenario now names `Tab` as a child tnode of the external component's template, with `title` a value hole and the `Counter` an authored hole, and requires only that the `title` hole run and write one `SET` while `count` stays `5`. This matches `ir-templates` (a construction written as a property value is a child template node) and the derivation (`templates.rs:418-422`, `600`: `Tab` holds an authored child, so it is a node and is included as a stream tnode, not folded as an inline record). The `title` hole is therefore its own computation; the RF10 whole-record rule covers only inline-record tnodes and does not apply. Decision 12 now says "a stream tnode of the template around it, or a fragment where it is a template's root (a branch or a function body)", and Open Question 14 says "a node of a template". Both agree with the scenario and the fragment rule.
 ## Questions
 - Is `add-type-keys` required before this change is archived, or may keyed rows move to a later
   change (RF16)?
@@ -709,3 +710,10 @@ in `design.md`.
 - Verified: RF29, RF30.
 - New: RF31 (Low, High confidence): the inline scenario's wording treats a child tnode as a hole whose
   value is a fragment. The required outcome is correct.
+
+## Verification Summary (2026-12-03 07:20, round 4)
+- Checked against commit `b100b677`. `openspec validate add-reactive-template-runtime --strict` passes.
+  A trial `openspec archive --yes` in a scratch copy archives (+32, ~15, -20), and the archived specs
+  show only the 19 failures the branch already has.
+- Verified: RF31. No new findings.
+- Status: all 31 findings (RF1-RF31) are verified; none is open.
