@@ -89,8 +89,11 @@ Each leaves the workspace green.
       the start, at `flush` and at `reset` only, and a test-only hook that sets component state by
       path. Add the identity tests (branch switch, keyed reorder, positional shift, a leaf position
       that changes component) and the rebuilt-session test
-- [ ] 4.10 Data equality with fragments inside, and replacing data with what it holds; add the two
-      record scenarios (a sibling field changes, the record stays equal) as model tests and goldens
+- [ ] 4.10 Data equality with fragments inside, and replacing data with what it holds. Add as model
+      tests and goldens: the two scenarios of a record built by a function from its arguments (a
+      sibling field changes, the record stays equal); the record written with its element inline,
+      which keeps state; and a component body that places `{tab.body}` (state kept) against one that
+      places `{tab}` (state dropped)
 
 ## 5. Stage B: handlers, dispatch and failure
 

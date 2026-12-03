@@ -265,21 +265,30 @@ records, SHALL retire the tokens of its handlers, and SHALL free its nodes.
 - **AND** the second SHALL build a `Counter` whose `count` is its initial value
 
 #### Scenario: A record that changes drops the component it holds
-- **WHEN** an external component's property is the hole `tab=<Tab title={title} body=<Counter /> />`,
-  where `Tab` is a record type, so the construction is data, the counter's `count` is `5`, and `title`
-  changes
+- **WHEN** `let tab(title: string, body: Element) = <Tab title={title} body={body} />`, where `Tab` is
+  a record type, so that the `Tab` template has no node child, its derivation is inline and its value
+  is data; an external component's property is the hole `tab={tab(title, <Counter />)}`; the
+  counter's `count` is `5`; and `title` changes
 - **THEN** the two records SHALL NOT be equal as data, and the batch SHALL create a new counter's
   output and a new record, write one `SET` of `tab`, and free the old record and the old counter's
   nodes
 - **AND** the new counter's `count` SHALL be its initial value
 
 #### Scenario: A record that is equal as data keeps the component it holds
-- **WHEN** the hole is `tab=<Tab title={size(n)} body=<Counter /> />`, where
+- **WHEN** with the same `tab` function the hole is `tab={tab(size(n), <Counter />)}`, where
   `let size(n: int) = if n < 10 { "few" } else { "many" }`, the counter's `count` is `5`, and `n`
   goes from `1` to `2`
 - **THEN** the hole SHALL run, the two records SHALL be equal as data, with their `body` fragments
   the same fragment, and the flush SHALL write no op
 - **AND** the counter's `count` SHALL stay `5`
+
+#### Scenario: A record written with its element inline is an instance, not data
+- **WHEN** the hole is `tab=<Tab title={title} body=<Counter /> />`, so that the `Counter` is a child
+  of the `Tab` template and the template's derivation is a stream template, the counter's `count` is
+  `5`, and `title` changes
+- **THEN** the hole's value SHALL be a fragment of the `Tab` template and its instance SHALL be kept
+- **AND** the batch SHALL hold one `SET` of the `Tab` node's `title`, and the counter's `count` SHALL
+  stay `5`
 
 #### Scenario: A call that returns the same template keeps the instance
 - **WHEN** in another program, `rows-function`, a `for` body is the leaf
@@ -976,7 +985,10 @@ own rule for which instance is kept, stated once. The tests SHALL include:
   a keyed reorder keeps it; a positional list that loses its first item keeps state by position; a
   leaf position that goes from one component to another, or from a component to an element that holds
   that component, starts from the initial state; a record that holds a stateful component drops its
-  state when a sibling scalar field changes and keeps it while the record stays equal as data; and a
+  state when a sibling scalar field changes and keeps it while the record stays equal as data; a
+  record written with its element inline keeps the component's state when a sibling field changes; a
+  component body that places a record's element field (`{tab.body}`) keeps the state inside it when
+  a sibling field changes, and one that places the whole record (`{tab}`) drops it; and a
   handler run between two flushes reads the override the last build computed;
 - a seeded differential stress test, `ir_session_stress`, in place of the instance tree's: random
   sequences of root arguments, root environment changes, taps and flushes, with runs of two or more

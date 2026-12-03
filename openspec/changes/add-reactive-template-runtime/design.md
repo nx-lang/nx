@@ -325,11 +325,18 @@ eagerly at the write (push) re-runs a hole once per changed input.
   same fragment; equal items are kept with everything inside them, and any other pair is replaced
   whole, so the instances inside are dropped and built again from their initial state. Keeping them
   by position inside the data instead would save the state of an `<Editor />` in
-  `<Tab title={t} body=<Editor /> />` when `t` changes, but it needs a second matching rule, kept
-  nodes placed inside new data, and identity steps through values, all of which phase 4 must
-  reproduce byte for byte. This case arises only when a record that holds an element is itself sent
-  to the host. A record passed to an authored component and placed by its body is matched by the
-  leaf rule and keeps its state. Open Question 14.
+  `tab(t, <Editor />)` when `t` changes, but it needs a second matching rule, kept nodes placed
+  inside new data, and identity steps through values, all of which phase 4 must reproduce byte for
+  byte. Open Question 14.
+- A record is data only when its template's derivation is inline, that is, when no child tnode of
+  the template is a node. The element then reaches it through a hole, as in
+  `let tab(title: string, body: Element) = <Tab title={title} body={body} />`. A record written with
+  its element inline, `<Tab title={t} body=<Editor /> />`, has a stream template: it is a fragment,
+  its instance is kept, a new `t` is one `SET`, and the editor keeps its state. So the rule above
+  applies only to records built from values, and only where the whole record is placed. A body that
+  places a record's element field (`{tab.body}`) has the fragment itself as its item and keeps its
+  state through the leaf rule. A body that places the whole record (`{tab}`), or a hole that sends it
+  to the host, replaces it whole when any field changes.
 - Data (inline records, records that hold nodes, lists of scalars) is encoded straight from the
   runtime's `Value` and replaced whole. The session never diffs inside data and never calls the
   reference producer, which works on `NxValue` and name-keyed maps (`producer.rs`), the very thing
@@ -586,8 +593,10 @@ Each has a recommendation; none blocks review of the rest.
     archive a spec left with no requirements. Recommended: keep it; delete the folder by hand later
     if the pointer is not wanted. A delta cannot change a spec's Purpose, so the archive step edits
     it (task 11.5).
-14. **Does a component inside a record that is sent to the host keep its state when another field of
+14. **Does a component inside a data record that is placed whole keep its state when another field of
     the record changes?** Recommended: no. Data is replaced whole and takes what it holds with it; it
-    is kept, with what it holds, only while it is equal as data (Decision 12). The other choice keeps
+    is kept, with what it holds, only while it is equal as data (Decision 12). This is about a record
+    built from values (inline derivation) and placed as one item. A record written with its element
+    inline is a template instance and keeps state, and so does a body that places `{tab.body}`. The other choice keeps
     instances by position inside the data, which is kinder to state and costs a second matching rule
     that both runtimes must share. It can be added later, but it would change recorded streams.

@@ -575,7 +575,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Verification (round 2):** Verified (round 2). proposal.md:16 now says "after the call". Section 4 runs 4.1-4.10 in order. Task 11.5 makes both Purpose edits part of the archive commit.
 ## New Findings Discovered During 2026-12-03 06:40 Verification
 
-### 🔴 Open - RF29 The two "record holds a component" scenarios use a construction that is a fragment, not data
+### 🟡 Fixed - RF29 The two "record holds a component" scenarios use a construction that is a fragment, not data
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** specs/reactive-runtime, scenarios "A record that changes drops the component it holds"
@@ -603,8 +603,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   value hole. Also add a scenario for the template case that the current text gets wrong: with
   `body=<Counter />` written inline, a new `title` writes one `SET` and keeps the counter's state.
   Restate in Decision 12 when a record is data (inline derivation) and when it is a stream node.
+- **Fix:** Agreed after checking `templates.rs` (`is_node` and the `Derivation::Inline` rule). Both scenarios now build the record with `let tab(title: string, body: Element) = <Tab title={title} body={body} />` and the hole `tab={tab(…, <Counter />)}`, so the `Tab` template is inline and the `Counter` fragment arrives through the `body` hole. Added the scenario "A record written with its element inline is an instance, not data": a new `title` is one `SET` and the counter keeps `count`. Decision 12 states when a record is data and when it is a stream node, Open Question 14 is narrowed to data records placed whole, and task 4.10 and the model tests list the three cases.
 
-### 🔴 Open - RF30 Decision 12 says a record placed by a component's body keeps its state, which the leaf rule does not give
+### 🟡 Fixed - RF30 Decision 12 says a record placed by a component's body keeps its state, which the leaf rule does not give
 - **Severity:** Low
 - **Confidence:** Medium
 - **Location:** design.md:330-332 ("A record passed to an authored component and placed by its body is
@@ -618,6 +619,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** Narrow the sentence: "a body that places a record's element field (`{tab.body}`)
   keeps its state through the leaf rule; a body that places the whole record replaces it whole". Add
   that as a model test next to task 4.10's.
+- **Fix:** Decision 12 now says a body that places a record's element field (`{tab.body}`) keeps its state through the leaf rule, and a body that places the whole record (`{tab}`), or a hole that sends it to the host, replaces it whole. Open Question 14 says the same. The pair is a model test in the validation requirement and in task 4.10.
 
 ## Questions
 - Is `add-type-keys` required before this change is archived, or may keyed rows move to a later
