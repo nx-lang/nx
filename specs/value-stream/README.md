@@ -1,7 +1,7 @@
-# Change stream goldens
+# Value stream goldens
 
-Golden batches of the NX change stream (`docs/nx-change-stream.md`), which the Rust crate
-`nx-change-stream` and the JavaScript package `@nx-lang/change-stream` must both read back to the
+Golden batches of the NX value stream (`docs/nx-value-stream.md`), which the Rust crate
+`nx-value-stream` and the JavaScript package `@nx-lang/value-stream` must both read back to the
 same values. Each directory holds an `expected.json` and one `<name>.nxcs` file per golden: the
 golden's batches end to end, each a header whose cell count says where it ends. In a file name,
 `/` is written `__` and `::` is written `--`.
@@ -43,10 +43,10 @@ A dispatch entry's `dispatches` hold each token and action value in the host-val
 `{"record": 3, "fields": [[0, {"string": "a"}]]}`, `{"open": [["key", {...}]]}`,
 `{"case": [type, index]}`, and the scalar, list and empty forms above.
 
-`cargo test -p nx-change-stream --test goldens` rebuilds every golden and compares it with these
+`cargo test -p nx-value-stream --test goldens` rebuilds every golden and compares it with these
 files, and checks that each committed batch decodes and encodes to the same bytes. After an
 intended change, regenerate them and review the diff:
 
 ```sh
-NX_UPDATE_CORPUS=1 cargo test -p nx-change-stream --test goldens
+NX_UPDATE_CORPUS=1 cargo test -p nx-value-stream --test goldens
 ```

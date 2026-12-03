@@ -8,7 +8,7 @@ members = [
     "crates/nx-value",
     "crates/nx-ir",
     "crates/nx-ir-runtime",
-    "crates/nx-change-stream",
+    "crates/nx-value-stream",
     "crates/nx-program",
     "crates/nx-api",
     "crates/nx-graphics-skia",

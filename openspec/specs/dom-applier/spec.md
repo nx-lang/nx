@@ -1,20 +1,20 @@
 # dom-applier Specification
 
 ## Purpose
-Defines the JavaScript packages that read the change stream: the DOM-free core (`@nx-lang/change-stream`:
+Defines the JavaScript packages that read the value stream: the DOM-free core (`@nx-lang/value-stream`:
 decoder, mirror and encoders) and the browser host (`@nx-lang/web`: `DomApplier`, external components and
 dispatch).
 ## Requirements
 ### Requirement: JavaScript packages decode, mirror, apply and encode dispatches
-The `@nx-lang/change-stream` package SHALL export `decodeBatch`, `HostMirror` and `encodeDispatch`,
+The `@nx-lang/value-stream` package SHALL export `decodeBatch`, `HostMirror` and `encodeDispatch`,
 SHALL have no runtime dependencies, and SHALL build and test without the DOM library. The
 `@nx-lang/web` package SHALL export `DomApplier`, SHALL re-export the core's `StreamError` and
-`DispatchValue` that the applier's API exposes, and SHALL depend only on `@nx-lang/change-stream`.
+`DispatchValue` that the applier's API exposes, and SHALL depend only on `@nx-lang/value-stream`.
 `decodeBatch` SHALL validate a batch structurally. `HostMirror` SHALL validate semantics and read values back in the same tagged form as
 the Rust mirror. `encodeDispatch` SHALL write dispatch batches byte-identical to the Rust encoder's.
 
 #### Scenario: The package reads the golden streams
-- **WHEN** the package's tests apply every golden stream in `specs/change-stream/` to a `HostMirror`
+- **WHEN** the package's tests apply every golden stream in `specs/value-stream/` to a `HostMirror`
 - **THEN** every read-back value SHALL equal the recorded value
 
 #### Scenario: Dispatch batches match the goldens
@@ -43,7 +43,7 @@ field:
 Field names SHALL be used as attribute names verbatim. Applying an op SHALL NOT compare field names.
 
 The applier SHALL refuse an op that would detach a template node without an id, as every host does
-(`change-stream`). Like any semantic error it finds while applying, the refusal SHALL mark the
+(`value-stream`). Like any semantic error it finds while applying, the refusal SHALL mark the
 session broken until a reset, and SHALL drop the batch's pending `select` values and factory
 updates. The applier SHALL take batches of any size: no string, item or child count SHALL be limited
 by how many arguments a JavaScript call takes.

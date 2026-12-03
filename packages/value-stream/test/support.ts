@@ -20,7 +20,7 @@ import {
 } from "../src/wire.js";
 
 /** The golden streams' directory. */
-export const goldensDir = new URL("../../../../specs/change-stream/", import.meta.url);
+export const goldensDir = new URL("../../../../specs/value-stream/", import.meta.url);
 
 export function readJson(url: URL): Record<string, unknown> {
   return JSON.parse(readFileSync(url, "utf8")) as Record<string, unknown>;

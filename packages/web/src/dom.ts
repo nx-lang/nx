@@ -25,7 +25,7 @@ import {
   type TemplateEntry,
   type TypeEntry,
   type Value
-} from "@nx-lang/change-stream";
+} from "@nx-lang/value-stream";
 
 const NAMESPACES = ["http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg", "http://www.w3.org/1998/Math/MathML"];
 const FORM_TAGS = new Set(["input", "select", "textarea", "option"]);

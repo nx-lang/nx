@@ -1,5 +1,5 @@
 [package]
-name = "nx-change-stream"
+name = "nx-value-stream"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true
@@ -7,8 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "The NX change stream: a binary format for changes to an NX value, with its encoder, decoder, host mirror and reference producer."
-keywords = ["nx", "change-stream", "binary", "format"]
+description = "The NX value stream: a binary format for changes to an NX value, with its encoder, decoder, host mirror and reference producer."
+keywords = ["nx", "value-stream", "binary", "format"]
 categories = ["encoding"]
 readme = "README.md"
 publish = false

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
-import { splitBatches } from "@nx-lang/change-stream";
+import { splitBatches } from "@nx-lang/value-stream";
 import { DomApplier } from "../src/dom.js";
 import { goldenFile, goldensDir, readJson } from "./support.js";
 

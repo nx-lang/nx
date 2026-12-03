@@ -1,6 +1,6 @@
-# nx-change-stream
+# nx-value-stream
 
-The NX change stream for Rust: a versioned binary format for changes to an NX value, and the
+The NX value stream for Rust: a versioned binary format for changes to an NX value, and the
 actions a host sends back. A session is one producer talking to one host. The producer sends
 batches of little-endian u32 cells that define strings, types and templates and change the host's
 value by node and field; the host answers with dispatch batches.
@@ -19,7 +19,7 @@ The crate holds:
 - `templates`: the derivation of stream templates from the `nx-ir` templates section, for phase 3.
 
 ```rust,no_run
-use nx_change_stream::{HostMirror, ReferenceProducer, Schema};
+use nx_value_stream::{HostMirror, ReferenceProducer, Schema};
 use nx_value::NxValue;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -32,5 +32,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The format is documented in [`docs/nx-change-stream.md`](../../docs/nx-change-stream.md), and its
-golden streams are in [`specs/change-stream/`](../../specs/change-stream/).
+The format is documented in [`docs/nx-value-stream.md`](../../docs/nx-value-stream.md), and its
+golden streams are in [`specs/value-stream/`](../../specs/value-stream/).

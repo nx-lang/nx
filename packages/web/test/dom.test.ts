@@ -10,7 +10,7 @@ import {
   encodeDispatch,
   type TemplateEntry,
   type Value
-} from "@nx-lang/change-stream";
+} from "@nx-lang/value-stream";
 import { DomApplier, type ExternalContext } from "../src/dom.js";
 import { Session, bool, float, int, list, node } from "./support.js";
 

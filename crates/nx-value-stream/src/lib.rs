@@ -1,10 +1,10 @@
-//! The NX change stream: a versioned binary format for changes to an NX value, and the actions a
+//! The NX value stream: a versioned binary format for changes to an NX value, and the actions a
 //! host sends back.
 //!
 //! <para>A session is one producer talking to one host. The producer sends batches of
 //! little-endian u32 cells that define strings, types and templates and change the host's value
 //! by node and field; the host sends dispatch batches back. The format is specified in
-//! `docs/nx-change-stream.md`.</para>
+//! `docs/nx-value-stream.md`.</para>
 //!
 //! <para>This crate holds the wire model with its encoder and structural decoder ([`wire`]), the
 //! schema built from linked IR modules ([`schema`]), the host mirror that validates semantics and

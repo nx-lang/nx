@@ -1,16 +1,16 @@
-//! One test per scenario of the `change-stream` delta, plus the rules around them.
+//! One test per scenario of the `value-stream` delta, plus the rules around them.
 
 mod support;
 
-use nx_change_stream::dispatch::{encode_dispatch, HostValue};
-use nx_change_stream::mirror::{HostMirror, MValue};
-use nx_change_stream::schema::{element_shapes, Declared, SchemaField, SchemaType};
-use nx_change_stream::wire::{
-    decode_batch, namespace, occurrence, type_kind, value_kind, Op, StringSection, Value,
-};
-use nx_change_stream::{ReferenceProducer, Schema};
 use nx_ir::{NxIrArtifact, NxIrElementShape, NxIrModuleEntry, NxIrTemplates};
 use nx_value::NxValue;
+use nx_value_stream::dispatch::{encode_dispatch, HostValue};
+use nx_value_stream::mirror::{HostMirror, MValue};
+use nx_value_stream::schema::{element_shapes, Declared, SchemaField, SchemaType};
+use nx_value_stream::wire::{
+    decode_batch, namespace, occurrence, type_kind, value_kind, Op, StringSection, Value,
+};
+use nx_value_stream::{ReferenceProducer, Schema};
 use serde_json::json;
 use support::{batch, element, header, rows_page, rows_schema, Strings};
 

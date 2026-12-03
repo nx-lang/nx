@@ -1,7 +1,7 @@
 {
   "name": "@nx-lang/web",
   "version": "0.1.0",
-  "description": "Runs the NX change stream in a browser: DomApplier applies change-stream batches to the DOM, with templates, namespaces and external components that send events back.",
+  "description": "Runs the NX value stream in a browser: DomApplier applies value-stream batches to the DOM, with templates, namespaces and external components that send events back.",
   "license": "MIT",
   "homepage": "https://nxlang.org",
   "repository": {
@@ -34,7 +34,7 @@
     "verify:package": "node ../../scripts/verify-package.mjs"
   },
   "dependencies": {
-    "@nx-lang/change-stream": "workspace:*"
+    "@nx-lang/value-stream": "workspace:*"
   },
   "devDependencies": {
     "@types/jsdom": "^21.1.7",
