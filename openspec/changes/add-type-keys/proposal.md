@@ -1,0 +1,84 @@
+## Why
+
+A list of records has no way to say which field names an item. A `for` over `members` can only
+match old and new rows by position, so inserting a member at the top looks like every row changed.
+The reactive template runtime (`add-reactive-template-runtime`, PR #92) needs a row key to keep rows,
+their DOM nodes and their component state across a reorder. Its Decision 6 makes this change its
+prerequisite: the `for` and `forRange` nodes gain one optional key operand, which the compiler fills
+from `for … key …` or from the item type's `key` clause, and an absent operand means position.
+
+Keys belong on the type, not on each loop, because a type knows what identifies it. This is how
+SQL primary keys, EF Core `HasKey`, Prisma `@id`/`@@id` and GraphQL federation `@key` work: declared
+once, beside the fields, and used by everything that needs identity.
+
+## What Changes
+
+- A record body may start with a **key clause**: `key email` for one field, or
+  `key { workspace email }` for a composite key, in the sequence syntax `emits` uses. The fields
+  are named, not paths. They are in written order and may be inherited. A key field must be
+  required and single-valued, and its type must be a *key type*: `string`, `int`, `int32`, `int64`,
+  `boolean` or a constant union (an enum), or an alias or constrained type of one of them.
+- A record whose base declares a key inherits it and cannot declare another. A union that extends a
+  keyed abstract record has that key too.
+- A record that declares a key gets a derived record **`T.Key`** with the key fields in written
+  order, without defaults. It can be named and constructed like `T.State`, but it can't be extended
+  and has no `.Update` or `.Property` of its own.
+- **`for … key <expr>`** sets a loop's key: `for m in members key m.email { … }`, or a composite
+  `key { m.workspace m.email }`. With no `key` written, a `for` over items whose type has a key
+  uses that key. With neither, rows match by position, as today.
+- **NX IR**: `for` and `forRange` nodes gain a trailing optional key node behind a new required
+  feature, `keys-v1`. Images without keys are byte-identical. The reader validates the operand,
+  `ir explain` prints it, and today's two runtimes accept it and don't evaluate it, so every value
+  and operation count is unchanged until PR #92 evaluates it.
+- Diagnostics for a misplaced key clause, an unknown, repeated or unsuitable key field, a key
+  redeclared under an inherited one, `T.Key` of a record with no key of its own, and a `for` key of
+  an unsuitable type.
+- Tooling: both highlighters scope `key`, hover shows the clause, completion offers fields inside
+  it, and the source tree gets a `key` role and a loop's key child. Generated C# and TypeScript
+  types do not change; `typegen` rejects a `T.Key` reference in an exported contract, as it does
+  `T.Props`.
+- Docs: the language reference (`types`, `for`), the style guide, `nx-grammar.md` and
+  `docs/nx-ir-format.md`. The corpus gets a `keys` program.
+
+Not in scope: keyed rows at run time, the move rule and `nx-ir-duplicate-key` (PR #92); and keys for
+component state, Update records on lists and Visual identity, which are later users of this clause.
+
+## Capabilities
+
+### New Capabilities
+
+- `type-keys`: the key clause on a record, its field rules and inheritance, the derived `T.Key`
+  record, `for … key …`, the default key a `for` takes from its item type, and their diagnostics.
+
+### Modified Capabilities
+
+- `nx-ir-format`: `for` and `forRange` carry an optional trailing key node behind `keys-v1`; a
+  referenced `T.Key` is declared as a plain record.
+- `source-tree`: a `key` role for the key clause, and a loop's key expression as a child of the
+  loop.
+- `editor-syntax-highlighting`: `key` is scoped as a keyword in a record body and in a `for`
+  header, and as a name everywhere else.
+- `editor-language-service`: hover shows a record's key clause and `T.Key`, and completion offers
+  the record's fields inside a key clause.
+- `cli-code-generation`: a key clause leaves generated types unchanged, and a `T.Key` reference in
+  an exported contract is a `typegen` error.
+
+## Impact
+
+- **Parser:** `crates/nx-syntax` (`grammar.js`, the generated parser, `syntax_kind.rs`,
+  `validation.rs`, `queries/highlights.scm`). NX has one parser, tree-sitter, which the Rust crates,
+  the WASM SDK and the language service all use. The TextMate grammar
+  (`src/vscode/syntaxes/nx.tmLanguage.json`) serves VS Code, Monaco (through Shiki) and the website.
+- **Compiler:** `crates/nx-hir` (`RecordDef` gains the key clause, `Expr::For` a key, the derived
+  `T.Key` record, the module interface carries the key), `crates/nx-types` (key rules, default key,
+  `for` key typing), `crates/nx-codegen` (`CodegenExpressionKind::For` key, emission, `keys-v1`).
+- **IR and runtimes:** `crates/nx-ir` (layout, validation, `explain`, the feature constant),
+  `crates/nx-ir-runtime` and `runtime/typescript` (know `keys-v1`, read and skip the operand). The JS
+  emitter ignores the key.
+- **Tooling:** `crates/nx-language-service` (hover, completion, source tree),
+  `packages/language-protocol` (the `key` role), `packages/viewer` (renders the new role),
+  `crates/nx-cli` typegen (the `T.Key` rejection).
+- **Corpus:** a new `specs/ir-conformance/keys` program. No existing golden changes, because no
+  corpus program declares a key or writes `for … key`.
+- **Compatibility:** `key` is a contextual keyword, so existing fields, attributes and members
+  named `key` (`Pair.key`, `<Row key={…} />`) keep working.

@@ -1,0 +1,29 @@
+## ADDED Requirements
+
+### Requirement: Key clauses and loop keys are scoped
+The TextMate grammar and the tree-sitter highlight queries SHALL scope `key` as a declaration
+keyword where it begins a record's key clause, and as a control keyword where it follows a `for`
+loop's iterable. The field names in a key clause SHALL be scoped as properties, and the names in a
+loop's key expression as the names they are anywhere else in an expression. `key` as a field name,
+a parameter, an attribute name, after `.` in a member access, as a loop binding, and in markup text
+SHALL keep the scope that position gives any other name or text.
+
+#### Scenario: A key clause
+- **WHEN** a file contains `type Member = { key { workspace email } email: string workspace: string }`
+- **THEN** `key` SHALL be scoped `keyword.declaration.key.nx`
+- **AND** `workspace` and `email` inside the clause SHALL be scoped `variable.other.property.nx`
+
+#### Scenario: A single-field key clause on its own line
+- **WHEN** a record body's first line is `key email`
+- **THEN** `key` SHALL be scoped `keyword.declaration.key.nx` and `email` `variable.other.property.nx`
+
+#### Scenario: A loop key
+- **WHEN** an expression contains `for m in members key m.email { … }`
+- **THEN** `key` SHALL be scoped `keyword.control.key.nx`
+- **AND** `m` and `members` SHALL be scoped `variable.other.readwrite.nx`, and the loop body SHALL
+  still be recognized
+
+#### Scenario: `key` as a name
+- **WHEN** a file contains `type Pair = { key: string value: int }`, `let k = { pair.key }`,
+  `<Row key={item.id} />` and `<p>The key is under the mat</p>`
+- **THEN** none of those `key` tokens SHALL be scoped as a keyword
