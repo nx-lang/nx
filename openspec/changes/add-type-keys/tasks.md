@@ -50,8 +50,8 @@
   `standard-math-v1` check (`image.rs`), and print `key <expr>` in `explain.rs`.
 - [ ] 4.2 `crates/nx-codegen`: add `key` to `CodegenExpressionKind::For` (`builder.rs`). Emit the key
   node inside the loop frame after the item and index slots, as a `member` read, an `array` of reads
-  or the written expression, after the body's nodes, with a default key's nodes on the item
-  binding's span. List `keys-v1`. Never key the `with` rewrite's binding `for`. Make every static
+  or the written expression, after the body's nodes, with a default key's nodes on the loop's
+  span. List `keys-v1`. Never key the `with` rewrite's binding `for`. Make every static
   walk visit the key: feature detection (`declaration_contains`), the module table and referenced
   declarations, formula captures (`formulas.rs`), the templates builder and debug spans. The JS
   emitter walks it for analysis and doesn't evaluate it.
@@ -75,7 +75,8 @@
 ## 6. Tooling
 
 - [ ] 6.1 TextMate grammar (`src/vscode/syntaxes/nx.tmLanguage.json`): the key clause in a record
-  body, and `key` in a loop header with a `key\s*\{` … `\}` begin/end ahead of the body rule.
+  body, and the keyword `key` in a loop header (after a complete operand, not after `in`, `.` or an
+  operator) with a braced-key begin/end ahead of the body rule.
   Grammar tests in `src/vscode/test/grammar` for every scenario in
   `specs/editor-syntax-highlighting`, a key on a continuation line (the body still scoped), and the
   corpus test.

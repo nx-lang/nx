@@ -19,7 +19,7 @@ ordinary `slot` nodes, and SHALL yield the loop's key value:
 
 The nodes of the key SHALL follow the nodes of the body in the node table, and precede the `for`
 node, as every child does. The debug span of every node of a key taken from the item type SHALL be
-the span of the loop's item binding, and the nodes of a written key SHALL carry their own spans.
+the span of the whole loop, and the nodes of a written key SHALL carry their own spans.
 
 The key SHALL be a child of its node for every analysis but evaluation: the required features a
 module lists, the module table and the declarations a module references, the slots and overrides a

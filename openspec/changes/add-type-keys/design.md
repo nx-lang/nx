@@ -161,8 +161,9 @@ already reads by position.
   those slots, so it reads them with ordinary `slot` nodes.
 - **Order and spans.** The emitter builds the iterable, then the body, then the key, so the key's
   nodes follow the body's and precede the `for` node. A type's default key is `[14, [4, slot, name],
-  field]` per field (an `array` of them for several), and its nodes take the span of the loop's item
-  binding, since they have no source text of their own. A written key keeps its own spans. Two
+  field]` per field (an `array` of them for several), and its nodes take the span of the whole loop,
+  since they have no source text of their own and the loop's span is the one `Expr::For` already
+  records (it holds no span for the item binding). A written key keeps its own spans. Two
   emitters therefore write the same bytes.
 - **Feature.** A module with any key lists `keys-v1`. A runtime that predates the feature refuses the
   module by name. A module that holds a key without the feature is refused as malformed by the
@@ -205,8 +206,11 @@ twice (now and when #92 defines when a key is evaluated) for no behaviour.
   clause reuses field hover. **Completion** inside a clause offers the effective fields it doesn't
   name yet, like the `with` field list does.
 - **Highlighting.** `keyword.declaration.key.nx` in a record body, `keyword.control.key.nx` in a loop
-  header. In the TextMate loop rules, the header gets a `key\s*\{` … `\}` begin/end before the body
-  rule, so a braced key is not taken for the body. A bare `key <expr>` is matched up to the body's
+  header. In the TextMate loop rules, the header gets a begin/end for a braced key before the body
+  rule, so a braced key is not taken for the body. It matches only *the keyword* `key`: one that
+  follows a complete operand (a name, a literal, `)` or `}`) and whitespace, not one directly after
+  `in`, `.` or an operator, so `for k in key {`, `for m in pair.key {` and `for m in xs ?? key {`
+  open the body. A bare `key <expr>` is matched up to the body's
   `{`. Only a key on the same line as `in` is guaranteed to be scoped: TextMate reads line by line,
   and a continuation line `  key m.email` looks the same as two items of a braced list. Such a line
   must not break the body's scoping, and tests pin that.
