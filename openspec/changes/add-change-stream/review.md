@@ -1015,7 +1015,7 @@ scripts the new package goes through.
   proposal.md, tasks.md and the docs name the two packages consistently, and no file outside
   `packages/web` still says the core holds `DomApplier`.
 
-### 🔴 Open - RF54 `@nx-lang/web` hands its users `StreamError` and `DispatchValue` but does not export them or say where they come from
+### ✅ Verified - RF54 `@nx-lang/web` hands its users `StreamError` and `DispatchValue` but does not export them or say where they come from
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `packages/web/src/index.ts` exports `DomApplier` and its own types only.
@@ -1031,8 +1031,9 @@ scripts the new package goes through.
   come from `@nx-lang/change-stream` and that a host that uses them adds it as a dependency. Keep
   the delta's export sentence in step with the choice.
 - **Fix:** `packages/web/src/index.ts` re-exports `StreamError` and `type DispatchValue` from the core, so a browser host depends on `@nx-lang/web` alone. The web README lists them in its exports table and says so in its intro, and the delta says `@nx-lang/web` re-exports what the applier's API exposes.
+- **Verification:** Confirmed. `packages/web/src/index.ts` re-exports `StreamError` and `type DispatchValue`, and the built `index.d.ts` carries both. My probe imports only `@nx-lang/web`, applies a malformed batch and gets `error instanceof StreamError === true` with the re-exported class, so it is the class `apply` throws. The README lists the re-exports and says a browser host depends on this package alone, and the dom-applier delta requires them. `verify:package` still passes.
 
-### 🔴 Open - RF55 The web package's test helpers are a copy of the core's
+### ✅ Verified - RF55 The web package's test helpers are a copy of the core's
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `packages/web/test/support.ts` (114 lines) is `packages/change-stream/test/support.ts`
@@ -1045,6 +1046,7 @@ scripts the new package goes through.
   import needs `rootDir` and `include` changes in `packages/web/tsconfig.json`, which may not be
   worth it for test code.
 - **Fix:** Each support file's header now names the other and says to change the goldens' layout or file naming in both. There was nothing to trim: the DOM tests use every helper in the web copy (`Session` with all its methods and its epoch argument, `node`, `list`, `bool`, `int`, `float`, `FieldSpec`), and the web goldens test uses `goldensDir`, `goldenFile` and `readJson`. `streamGoldens` was never in support.ts; it is a local helper in each goldens test.
+- **Verification:** Confirmed, and "nothing to trim" holds. The web copy has 10 exports: nine are used by `dom.test.ts` or `goldens.test.ts` (`goldensDir`, `readJson`, `goldenFile`, `Session`, `node`, `list`, `bool`, `int`, `float`), and the tenth, the `FieldSpec` type, is the parameter type of `Session`'s methods. Both files now name the other and say that a change to the goldens' layout or file naming goes in both, which is the recommendation's smaller option. The duplication stays, as accepted test code.
 
 ### Questions (2026-12-03 05:07 review)
 - RF54: is the intent that a browser host depends on both packages, or on `@nx-lang/web` alone?
@@ -1056,3 +1058,13 @@ scripts the new package goes through.
   dependency, all 32 tests survive under the same names, the new package packs, verifies and would
   publish like its siblings, the benchmark runs, and the spec and docs agree.
 - Not reviewed: the benchmark's timings, and behaviour in a real browser beyond the benchmark run.
+
+## Verification Summary, `@nx-lang/web` Split (2026-12-03)
+
+- **Verified this round:** 2 of 2: RF54 and RF55, at `d55ed8a2`.
+- **Reopened:** none.
+- **New:** none.
+- **Totals:** 55 findings, all verified. Nothing is open.
+- `pnpm --filter @nx-lang/change-stream test` passes (15 tests) and
+  `pnpm --filter @nx-lang/web test` passes (17 tests). The commit touches no Rust, so the Rust
+  tests were not re-run this round.
