@@ -1,4 +1,8 @@
-/** Helpers that build batches for the tests and read the golden streams. */
+/**
+ * Helpers that build batches for the tests and read the golden streams.
+ * `packages/web/test/support.ts` holds the same helpers for the DOM tests: change the goldens'
+ * layout or file naming in both.
+ */
 
 import { readFileSync } from "node:fs";
 import { encodeBatch } from "../src/encode.js";

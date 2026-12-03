@@ -981,3 +981,78 @@ requirement and derivation rules, design.md decisions 14 and 21, `openspec/specs
 - `cargo test -p nx-change-stream` passes (59 tests) and
   `pnpm --filter @nx-lang/change-stream test` passes (32 tests). The Rust and JavaScript decoders
   agree on 300,000 mutated batches drawn from the current goldens.
+
+## New Findings Discovered During 2026-12-03 05:07 Review
+
+**Scope of this round:** commit `91c65a03`, which moves `DomApplier` from `@nx-lang/change-stream`
+into the new package `@nx-lang/web` (`packages/web`). Reviewed: both packages' `package.json`,
+`tsconfig.json`, `src/index.ts`, tests, READMEs and the moved benchmark scripts; `pnpm-lock.yaml`;
+the `dom-applier` delta, design.md decision 12, proposal.md, tasks.md 5.7,
+`docs/nx-change-stream.md` and `docs/deployment-setup.md`; and the pack, verify and publish
+scripts the new package goes through.
+
+**What was checked and held:**
+- **The core has no DOM.** From a clean `dist`, `pnpm --filter @nx-lang/change-stream test` builds
+  with `"lib": ["ES2022"]` and passes. Its sources and tests name no DOM global or type, its
+  `devDependencies` are `@types/node` and `typescript` only, and it has no dependencies, so
+  nothing brings DOM types in transitively. `TextDecoder` comes from `@types/node` and does not
+  appear in the emitted `.d.ts` files.
+- **No test was lost.** The core had 32 tests at `7a0cf58e`. It now has 15 and `@nx-lang/web` has
+  17, and the 32 test names are the same set. The moved golden DOM test now also asserts that it
+  ran more than 300 goldens.
+- **Wiring matches the other packages.** `exports`, `types`, `files`, `sideEffects`,
+  `publishConfig`, `prepack`, `verify:package` and the `workspace:*` dependency have the shape of
+  `language-client` and `monaco`. `pnpm install --frozen-lockfile` accepts the lockfile,
+  `verify:package` passes for both packages, and `scripts/pack-packages.mjs 0.1.0` packs both; the
+  web tarball's dependency is rewritten to `@nx-lang/change-stream@0.1.0` and holds only `dist/src`,
+  the README and the licence. The publish script orders tarballs by dependency, and
+  `docs/deployment-setup.md` lists both names.
+- **The benchmark runs.** `pnpm --filter @nx-lang/web bench` completes in headless Chrome through
+  the new import map: the stream's table equals vanilla's, the mirror accepts every batch, and the
+  byte counts are the ones design.md records (46,780 to create 1,000 rows, 8,072 to clear 2,000).
+- **The split is as documented.** `dom.ts` imports only from the core's public entry point. The
+  core's one new export, `setOwn`, is in its README and in decision 12. The delta, design.md,
+  proposal.md, tasks.md and the docs name the two packages consistently, and no file outside
+  `packages/web` still says the core holds `DomApplier`.
+
+### 🔴 Open - RF54 `@nx-lang/web` hands its users `StreamError` and `DispatchValue` but does not export them or say where they come from
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `packages/web/src/index.ts` exports `DomApplier` and its own types only.
+  `DomApplier.apply` throws the core's `StreamError` (`packages/web/src/dom.ts:241-254`, `:302`),
+  and the exported `DispatchArg` type includes the core's `DispatchValue`, which
+  `packages/web/README.md:89` names as a thing a factory may pass to `dispatch`. A host that
+  installs only `@nx-lang/web` cannot write `error instanceof StreamError` or type a
+  `DispatchValue` without importing `@nx-lang/change-stream`, which a strict installer such as
+  pnpm does not let it resolve unless it declares the package itself. The README's usage section
+  does not say to install or import the core. Before the split one package gave both.
+- **Recommendation:** Either re-export from `packages/web/src/index.ts` what the applier's own
+  surface exposes (`StreamError` and `type DispatchValue`), or say in the web README that these
+  come from `@nx-lang/change-stream` and that a host that uses them adds it as a dependency. Keep
+  the delta's export sentence in step with the choice.
+- **Fix:** `packages/web/src/index.ts` re-exports `StreamError` and `type DispatchValue` from the core, so a browser host depends on `@nx-lang/web` alone. The web README lists them in its exports table and says so in its intro, and the delta says `@nx-lang/web` re-exports what the applier's API exposes.
+
+### 🔴 Open - RF55 The web package's test helpers are a copy of the core's
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `packages/web/test/support.ts` (114 lines) is `packages/change-stream/test/support.ts`
+  with its header comment and two import lines changed. Both hold the batch builders and the golden
+  readers (`goldensDir`, `goldenFile`, `streamGoldens`, `readJson`), so a change to the goldens'
+  layout or file naming now has to be made twice, and nothing fails if only one copy is changed
+  until a golden goes missing.
+- **Recommendation:** Keep one copy. The smallest change is to trim the web copy to what the DOM
+  tests use and leave a comment in both files naming the other; sharing one file through a relative
+  import needs `rootDir` and `include` changes in `packages/web/tsconfig.json`, which may not be
+  worth it for test code.
+- **Fix:** Each support file's header now names the other and says to change the goldens' layout or file naming in both. There was nothing to trim: the DOM tests use every helper in the web copy (`Session` with all its methods and its epoch argument, `node`, `list`, `bool`, `int`, `float`, `FieldSpec`), and the web goldens test uses `goldensDir`, `goldenFile` and `readJson`. `streamGoldens` was never in support.ts; it is a local helper in each goldens test.
+
+### Questions (2026-12-03 05:07 review)
+- RF54: is the intent that a browser host depends on both packages, or on `@nx-lang/web` alone?
+  The re-export fits the second, the README sentence the first.
+
+### Summary (2026-12-03 05:07 review)
+- 2 new findings, RF54 and RF55, both low. Both are open.
+- The move itself is clean: the core builds and tests without the DOM library or any DOM
+  dependency, all 32 tests survive under the same names, the new package packs, verifies and would
+  publish like its siblings, the benchmark runs, and the spec and docs agree.
+- Not reviewed: the benchmark's timings, and behaviour in a real browser beyond the benchmark run.

@@ -1,4 +1,8 @@
-/** Helpers that build batches for the DOM tests and read the golden streams. */
+/**
+ * Helpers that build batches for the DOM tests and read the golden streams. The DOM tests use every
+ * helper here. `packages/change-stream/test/support.ts` holds the same helpers for the core's tests:
+ * change the goldens' layout or file naming in both.
+ */
 
 import { readFileSync } from "node:fs";
 import {
