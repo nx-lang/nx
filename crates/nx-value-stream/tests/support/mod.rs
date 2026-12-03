@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use nx_value::NxValue;
 use nx_value_stream::dispatch::encode_dispatch;
 use nx_value_stream::wire::{
     hole_kind, namespace, occurrence, op_code, tag, type_kind, value_kind, Batch, Direction,
@@ -12,7 +13,6 @@ use nx_value_stream::wire::{
     Value, ESCAPE, FIELD_FLAG_CONTENT, NONE, SMALL_INT_MAX, SMALL_INT_MIN, TYPE_FLAG_UPDATE,
 };
 use nx_value_stream::{HostValue, Schema};
-use nx_value::NxValue;
 use serde_json::json;
 
 pub struct DiffCase {

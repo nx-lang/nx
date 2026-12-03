@@ -13,11 +13,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nx_ir::{NxIrArtifact, NxIrImage};
+use nx_value::NxValue;
 use nx_value_stream::mirror::HostMirror;
 use nx_value_stream::wire::{decode_batch, decode_dispatch, split_batches};
 use nx_value_stream::{dispatch, ReferenceProducer, Schema};
-use nx_ir::{NxIrArtifact, NxIrImage};
-use nx_value::NxValue;
 use serde_json::{json, Value as Json};
 
 fn repo_root() -> PathBuf {

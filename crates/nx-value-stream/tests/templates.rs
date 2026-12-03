@@ -1,14 +1,14 @@
 //! The stream-template derivation, on the templates sections the compiler emits.
 
+use nx_codegen::{build_codegen_program, build_nx_ir_artifacts, NxIrEmitOptions};
+use nx_ir::{IrItem, NxIrArtifact, NxIrTemplate};
+use nx_program::{build_program_artifact_from_source, ProgramBuildContext};
+use nx_value::NxValue;
 use nx_value_stream::templates::{
     derive, Derivation, Derived, HoleSource, StreamTemplate, TemplateIds,
 };
 use nx_value_stream::wire::{hole_kind, namespace, type_kind};
 use nx_value_stream::Schema;
-use nx_codegen::{build_codegen_program, build_nx_ir_artifacts, NxIrEmitOptions};
-use nx_ir::{IrItem, NxIrArtifact, NxIrTemplate};
-use nx_program::{build_program_artifact_from_source, ProgramBuildContext};
-use nx_value::NxValue;
 
 /// The image of a one-module program, and its schema.
 fn compile(source: &str) -> (NxIrArtifact, Schema) {
