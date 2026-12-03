@@ -8,8 +8,6 @@
  * found while applying marks the session broken, and only a reset batch mends it.
  */
 
-import { encodeDispatch, type DispatchValue } from "./dispatch.js";
-import { setOwn, type MValue } from "./mirror.js";
 import {
   FIELD_FLAG_CONTENT,
   HoleKind,
@@ -17,13 +15,17 @@ import {
   TypeKind,
   ValueKind,
   decodeBatch,
+  encodeDispatch,
+  setOwn,
   type Batch,
+  type DispatchValue,
   type Header,
+  type MValue,
   type Op,
   type TemplateEntry,
   type TypeEntry,
   type Value
-} from "./wire.js";
+} from "@nx-lang/change-stream";
 
 const NAMESPACES = ["http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg", "http://www.w3.org/1998/Math/MathML"];
 const FORM_TAGS = new Set(["input", "select", "textarea", "option"]);

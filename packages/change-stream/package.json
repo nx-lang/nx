@@ -1,7 +1,7 @@
 {
   "name": "@nx-lang/change-stream",
   "version": "0.1.0",
-  "description": "The NX change stream for JavaScript: a batch decoder, a validating host mirror, a dispatch encoder and a DOM applier. No dependencies.",
+  "description": "The NX change stream for JavaScript: a batch decoder, a validating host mirror, and batch and dispatch encoders. No dependencies, and no DOM.",
   "license": "MIT",
   "homepage": "https://nxlang.org",
   "repository": {
@@ -29,15 +29,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "tsc -p tsconfig.json && node --test \"dist/test/**/*.test.js\"",
-    "bench": "tsc -p tsconfig.json && node scripts/bench-rows.mjs",
     "prepack": "pnpm run build",
     "verify:package": "node ../../scripts/verify-package.mjs"
   },
   "devDependencies": {
-    "@types/jsdom": "^21.1.7",
     "@types/node": "^22.20.0",
-    "jsdom": "^26.1.0",
-    "playwright-core": "^1.64.1",
     "typescript": "^5.9.3"
   },
   "engines": {

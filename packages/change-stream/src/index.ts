@@ -37,15 +37,4 @@ export {
 } from "./wire.js";
 export { encodeBatch, writeValue } from "./encode.js";
 export { CellWriter, compareCodePoints, encodeDispatch, type DispatchInput, type DispatchValue } from "./dispatch.js";
-export { HostMirror, TYPE_ENTRY, type MField, type MNode, type MType, type MValue, type Tagged } from "./mirror.js";
-export {
-  DomApplier,
-  type DispatchArg,
-  type DomApplierOptions,
-  type DomApplierStats,
-  type ExternalContext,
-  type ExternalFactory,
-  type ExternalView,
-  type Handler,
-  type HostField
-} from "./dom.js";
+export { HostMirror, TYPE_ENTRY, setOwn, type MField, type MNode, type MType, type MValue, type Tagged } from "./mirror.js";

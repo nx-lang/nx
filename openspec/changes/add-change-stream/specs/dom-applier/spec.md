@@ -1,9 +1,10 @@
 ## ADDED Requirements
 
-### Requirement: A JavaScript package decodes, mirrors, applies and encodes dispatches
-The `@nx-lang/change-stream` package SHALL export `decodeBatch`, `HostMirror`, `DomApplier` and
-`encodeDispatch`, and SHALL have no runtime dependencies. `decodeBatch` SHALL validate a batch
-structurally. `HostMirror` SHALL validate semantics and read values back in the same tagged form as
+### Requirement: JavaScript packages decode, mirror, apply and encode dispatches
+The `@nx-lang/change-stream` package SHALL export `decodeBatch`, `HostMirror` and `encodeDispatch`,
+SHALL have no runtime dependencies, and SHALL build and test without the DOM library. The
+`@nx-lang/web` package SHALL export `DomApplier` and SHALL depend only on `@nx-lang/change-stream`.
+`decodeBatch` SHALL validate a batch structurally. `HostMirror` SHALL validate semantics and read values back in the same tagged form as
 the Rust mirror. `encodeDispatch` SHALL write dispatch batches byte-identical to the Rust encoder's.
 
 #### Scenario: The package reads the golden streams

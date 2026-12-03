@@ -12,8 +12,10 @@ reasons for it, with a worked example. The implementations are:
 
 - `crates/nx-change-stream`: the encoder and decoder, `HostMirror`, the reference producer
   `diff_values`, the derivation of stream templates from IR templates, and dispatch batches.
-- `packages/change-stream` (`@nx-lang/change-stream`): `decodeBatch`, `HostMirror`, `DomApplier`
-  and `encodeDispatch` for JavaScript hosts.
+- `packages/change-stream` (`@nx-lang/change-stream`): `decodeBatch`, `HostMirror`, `encodeBatch`
+  and `encodeDispatch` for any JavaScript host. It needs no DOM.
+- `packages/web` (`@nx-lang/web`): `DomApplier`, which applies batches to the DOM in a browser and
+  renders external components. It depends on `@nx-lang/change-stream`.
 - `specs/change-stream/`: the golden streams. Both mirrors must read the recorded values back from
   them. `specs/change-stream/README.md` describes their layout and the tagged JSON form.
 

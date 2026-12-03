@@ -8,7 +8,6 @@
 // The module takes its document as an argument, so it runs in a browser page or under jsdom.
 
 import {
-  DomApplier,
   HoleKind,
   HostMirror,
   Occurrence,
@@ -16,7 +15,8 @@ import {
   ValueKind,
   decodeBatch,
   encodeBatch
-} from "../dist/src/index.js";
+} from "@nx-lang/change-stream";
+import { DomApplier } from "../dist/src/index.js";
 
 const A = [
   "pretty",

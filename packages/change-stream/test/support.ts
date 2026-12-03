@@ -1,4 +1,4 @@
-/** Helpers that build batches for the tests and the DOM scenarios. */
+/** Helpers that build batches for the tests and read the golden streams. */
 
 import { readFileSync } from "node:fs";
 import { encodeBatch } from "../src/encode.js";

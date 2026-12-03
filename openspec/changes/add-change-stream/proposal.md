@@ -48,8 +48,9 @@ whose field indices and templates the stream uses.
 - **Reference implementation** (`crates/nx-change-stream`): an encoder, a decoder, a host mirror, and
   a positional reference producer that takes the program's schema. Phase 3's runtime replaces the
   producer, not the format.
-- **JavaScript** (`@nx-lang/change-stream`): a decoder, a mirror, a dispatch encoder, and a DOM
-  applier with a setter table, one DOM node per content item, and template cloning.
+- **JavaScript:** `@nx-lang/change-stream`, a decoder, a mirror and a dispatch encoder for any
+  JavaScript host; and `@nx-lang/web`, a DOM applier with a setter table, one DOM node per content
+  item, and template cloning.
 - **Goldens** in `specs/change-stream/`, of three kinds: producer streams, hand-built streams and
   dispatch batches. Expected values are tagged JSON, which both mirrors must read back exactly.
 
@@ -69,7 +70,10 @@ None. `InstanceTree` and `take_changes` are replaced in phase 3, not here.
 
 - **New crate** `crates/nx-change-stream`, which depends on `nx-value` and `nx-ir` (declarations and
   templates, for the schema and the stream-template rule).
-- **New package** `packages/change-stream` (`@nx-lang/change-stream`), with no dependencies.
+- **New package** `packages/change-stream` (`@nx-lang/change-stream`), with no dependencies and no
+  DOM.
+- **New package** `packages/web` (`@nx-lang/web`), the DOM applier, which depends on
+  `@nx-lang/change-stream`.
 - **Corpus:** `specs/change-stream/`, holding golden batches with their source values.
 - **Docs:** `docs/nx-change-stream.md`, the format reference, with a worked example from the spike's
   rows page.

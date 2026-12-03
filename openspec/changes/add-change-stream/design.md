@@ -181,6 +181,12 @@ of first appearance, because today's `h<gen>-<n>` tokens have no stream equivale
 
 ### 12. The DOM applier
 
+`DomApplier` lives in its own package, `@nx-lang/web` (`packages/web`), which depends on
+`@nx-lang/change-stream`. The core package keeps the decoder, `HostMirror` and the encoders, and
+builds without the DOM library, so a non-browser host such as a native or drawn UI, a worker or a
+devtools process takes it without DOM types or a DOM test stack. The core exports `setOwn` and the
+`MValue` model the applier reuses, and nothing DOM-specific.
+
 `DomApplier` precomputes the namespace, tag and a setter per field, following the setter table in
 the spec:
 

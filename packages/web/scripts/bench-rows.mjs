@@ -37,7 +37,12 @@ async function inBrowser() {
     const name = decodeURIComponent(req.url.split("?")[0]);
     if (name === "/") {
       res.writeHead(200, { "content-type": "text/html" });
-      res.end('<!doctype html><meta charset="utf-8"><title>rows</title><div id="host"></div>');
+      res.end(
+        '<!doctype html><meta charset="utf-8"><title>rows</title>' +
+          '<script type="importmap">{"imports":{"@nx-lang/change-stream":' +
+          '"/node_modules/@nx-lang/change-stream/dist/src/index.js"}}</script>' +
+          '<div id="host"></div>'
+      );
       return;
     }
     const file = path.join(packageDir, path.normalize(name));

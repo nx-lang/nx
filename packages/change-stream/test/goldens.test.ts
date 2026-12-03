@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { JSDOM } from "jsdom";
 import { encodeDispatch, type DispatchValue } from "../src/dispatch.js";
-import { DomApplier } from "../src/dom.js";
 import { encodeBatch } from "../src/encode.js";
 import { HostMirror } from "../src/mirror.js";
 import { StreamError, decodeBatch, decodeDispatch, floatFromHex, splitBatches } from "../src/wire.js";
@@ -52,18 +50,6 @@ test("every golden batch decodes and encodes back to its bytes", () => {
     for (const batch of splitBatches(read(golden))) {
       assert.deepStrictEqual(encodeBatch(decodeBatch(batch)), batch, `${golden.dir.pathname}${golden.name}`);
     }
-  }
-});
-
-test("the DOM applier applies every golden stream", () => {
-  const { document } = new JSDOM("<!doctype html><body></body>").window;
-  for (const golden of streamGoldens()) {
-    const container = document.createElement("div");
-    const applier = new DomApplier(container);
-    for (const batch of splitBatches(read(golden))) {
-      applier.apply(batch);
-    }
-    assert.equal(applier.brokenReason, null);
   }
 });
 
@@ -154,17 +140,4 @@ test("both mirrors refuse every refused golden and stay unchanged", () => {
     assert.throws(() => mirror.apply(refused), StreamError, `${name}: the mirror accepts it`);
     assert.deepStrictEqual([mirror.readTagged(), mirror.epoch, mirror.nextSequence], before, name);
   }
-});
-
-test("the DOM applier refuses detaching a template node without an id", () => {
-  const { document } = new JSDOM("<!doctype html><body></body>").window;
-  const dir = new URL("refused/", goldensDir);
-  const entry = readJson(new URL("expected.json", dir))["detach-template-node"] as { refusedAt: number };
-  const bytes = read({ dir, name: "detach-template-node" });
-  const applier = new DomApplier(document.createElement("div"));
-  for (const batch of splitBatches(bytes.subarray(0, entry.refusedAt))) {
-    applier.apply(batch);
-  }
-  assert.throws(() => applier.apply(bytes.slice(entry.refusedAt)), /template node without an id/);
-  assert.match(applier.brokenReason!, /template node without an id/);
 });

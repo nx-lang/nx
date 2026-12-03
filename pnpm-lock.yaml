@@ -94,18 +94,9 @@ importers:
 
   packages/change-stream:
     devDependencies:
-      '@types/jsdom':
-        specifier: ^21.1.7
-        version: 21.1.7
       '@types/node':
         specifier: ^22.20.0
         version: 22.20.1
-      jsdom:
-        specifier: ^26.1.0
-        version: 26.1.0
-      playwright-core:
-        specifier: ^1.64.1
-        version: 1.64.1
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -253,6 +244,28 @@ importers:
       jsdom:
         specifier: ^26.1.0
         version: 26.1.0
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/web:
+    dependencies:
+      '@nx-lang/change-stream':
+        specifier: workspace:*
+        version: link:../change-stream
+    devDependencies:
+      '@types/jsdom':
+        specifier: ^21.1.7
+        version: 21.1.7
+      '@types/node':
+        specifier: ^22.20.0
+        version: 22.20.1
+      jsdom:
+        specifier: ^26.1.0
+        version: 26.1.0
+      playwright-core:
+        specifier: ^1.64.1
+        version: 1.64.1
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

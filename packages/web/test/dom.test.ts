@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
-import { encodeDispatch } from "../src/dispatch.js";
-import { DomApplier, type ExternalContext } from "../src/dom.js";
 import {
   HoleKind,
   Namespace,
   TypeKind,
   ValueKind,
   decodeDispatch,
+  encodeDispatch,
   type TemplateEntry,
   type Value
-} from "../src/wire.js";
+} from "@nx-lang/change-stream";
+import { DomApplier, type ExternalContext } from "../src/dom.js";
 import { Session, bool, float, int, list, node } from "./support.js";
 
 function dom() {

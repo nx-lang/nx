@@ -63,6 +63,9 @@
 - [x] 5.5 Re-run the rows benchmark and compare it with the numbers before the change.
 - [x] 5.6 Merge `feature/template-runtime` with #90 and replace the temporary IR-template model and
   element shapes (`TODO(add-template-ir)`) with the `nx-ir` templates section.
+- [x] 5.7 Split `DomApplier`, its types, the DOM tests, the golden-driven DOM tests and the rows
+  benchmark into a new package `@nx-lang/web` (`packages/web`) that depends on
+  `@nx-lang/change-stream`, and build and test the core without the DOM library or jsdom.
 
 ## 6. Review
 
