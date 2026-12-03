@@ -331,8 +331,9 @@ eagerly at the write (push) re-runs a hole once per changed input.
 - A record is data only when its template's derivation is inline, that is, when no child tnode of
   the template is a node. The element then reaches it through a hole, as in
   `let tab(title: string, body: Element) = <Tab title={title} body={body} />`. A record written with
-  its element inline, `<Tab title={t} body=<Editor /> />`, has a stream template: it is a fragment,
-  its instance is kept, a new `t` is one `SET`, and the editor keeps its state. So the rule above
+  its element inline, `<Tab title={t} body=<Editor /> />`, is a stream tnode of the template around
+  it, or a fragment where it is a template's root (a branch or a function body). Either way a new
+  `t` is one `SET` by the `title` hole, and the editor keeps its state. So the rule above
   applies only to records built from values, and only where the whole record is placed. A body that
   places a record's element field (`{tab.body}`) has the fragment itself as its item and keeps its
   state through the leaf rule. A body that places the whole record (`{tab}`), or a hole that sends it
@@ -597,6 +598,7 @@ Each has a recommendation; none blocks review of the rest.
     the record changes?** Recommended: no. Data is replaced whole and takes what it holds with it; it
     is kept, with what it holds, only while it is equal as data (Decision 12). This is about a record
     built from values (inline derivation) and placed as one item. A record written with its element
-    inline is a template instance and keeps state, and so does a body that places `{tab.body}`. The other choice keeps
+    inline is a node of a template and keeps state, and so does a body that places `{tab.body}`.
+    The other choice keeps
     instances by position inside the data, which is kinder to state and costs a second matching rule
     that both runtimes must share. It can be added later, but it would change recorded streams.

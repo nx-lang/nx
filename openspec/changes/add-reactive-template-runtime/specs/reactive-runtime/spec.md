@@ -282,13 +282,12 @@ records, SHALL retire the tokens of its handlers, and SHALL free its nodes.
   the same fragment, and the flush SHALL write no op
 - **AND** the counter's `count` SHALL stay `5`
 
-#### Scenario: A record written with its element inline is an instance, not data
-- **WHEN** the hole is `tab=<Tab title={title} body=<Counter /> />`, so that the `Counter` is a child
-  of the `Tab` template and the template's derivation is a stream template, the counter's `count` is
-  `5`, and `title` changes
-- **THEN** the hole's value SHALL be a fragment of the `Tab` template and its instance SHALL be kept
-- **AND** the batch SHALL hold one `SET` of the `Tab` node's `title`, and the counter's `count` SHALL
-  stay `5`
+#### Scenario: A record written with its element inline is a template node, not data
+- **WHEN** an external component's property is written `tab=<Tab title={title} body=<Counter /> />`,
+  so that `Tab` is a child tnode of that template, with `title` a value hole and the `Counter` an
+  authored hole, the counter's `count` is `5`, and `title` changes
+- **THEN** the `title` hole SHALL run and write one `SET` of the `Tab` node's `title`
+- **AND** the counter's `count` SHALL stay `5`
 
 #### Scenario: A call that returns the same template keeps the instance
 - **WHEN** in another program, `rows-function`, a `for` body is the leaf
