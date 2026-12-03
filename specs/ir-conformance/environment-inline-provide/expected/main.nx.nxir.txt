@@ -83,3 +83,17 @@ provide <env.Update
   env.radius=5
   env.gap:=(env.radius mul 2)
 />
+
+templates
+  template @21 in Section
+    <span> @21
+      accent={hole 0: value @20}
+  template @25 in Section
+    <span> @25
+      accent={hole 0: value @24}
+  template @30 in Branded
+    <span> @30
+      accent={hole 0: value @29}
+  template @38 in shown
+    <Branded> @38
+      look={hole 0: value @37}

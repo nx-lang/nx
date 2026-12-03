@@ -154,3 +154,20 @@ function element() @54:1-54:63 =
 
 function root() @55:1-55:30 =
   arithmetic()
+
+templates
+  template @132 in loadLabel
+    <Load.failed> @132
+  template @141 in failedLoad
+    <Load.failed> @141
+      message="Offline"
+  template @146 in bareLabel
+    <Load.failed> @146
+  template @152 in bareFailed
+    <Load.failed> @152
+      message="Offline"
+  template @174 in element
+    <div> @174
+      class="box"
+      count={hole 0: value @172}
+      content[0]=<span> @173

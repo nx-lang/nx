@@ -24,7 +24,7 @@ use nx_api::{
 };
 use nx_diagnostics::{render_diagnostics_cli, Diagnostic, Label, Severity, TextSize, TextSpan};
 use nx_hir::{lower_source_module, Item, LoweredModule};
-use nx_ir::explain_nx_ir_image;
+use nx_ir::{explain_nx_ir_image, explain_nx_ir_image_stats};
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
@@ -141,6 +141,9 @@ enum IrCommands {
     Explain {
         /// Path to an .nxir artifact
         artifact: PathBuf,
+        /// Print the template statistics of the artifact's own module instead of the explanation
+        #[arg(long)]
+        stats: bool,
     },
 }
 
@@ -222,12 +225,12 @@ fn main() -> ExitCode {
             entry,
         } => generate_executable_source(&file, target, format, &output, entry.as_deref()),
         Commands::Ir {
-            command: IrCommands::Explain { artifact },
-        } => explain_ir_artifact(&artifact),
+            command: IrCommands::Explain { artifact, stats },
+        } => explain_ir_artifact(&artifact, stats),
     }
 }
 
-fn explain_ir_artifact(path: &Path) -> ExitCode {
+fn explain_ir_artifact(path: &Path, stats: bool) -> ExitCode {
     let image = match std::fs::read(path) {
         Ok(image) => image,
         Err(error) => {
@@ -235,7 +238,12 @@ fn explain_ir_artifact(path: &Path) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    match explain_nx_ir_image(&image) {
+    let explained = if stats {
+        explain_nx_ir_image_stats(&image)
+    } else {
+        explain_nx_ir_image(&image)
+    };
+    match explained {
         Ok(text) => {
             print!("{text}");
             ExitCode::SUCCESS
@@ -2169,6 +2177,23 @@ let root() = { Ui.title() }"#,
         ] {
             assert!(!text.contains(marker), "{text}");
         }
+
+        assert!(text.contains("templates\n  template @"), "{text}");
+
+        // `--stats` prints the template statistics in place of the explanation.
+        let stats = run_cli(&["ir", "explain", "--stats", artifact.to_str().unwrap()]);
+        assert!(
+            stats.status.success(),
+            "{}",
+            String::from_utf8_lossy(&stats.stderr)
+        );
+        let stats = String::from_utf8_lossy(&stats.stdout);
+        assert!(
+            stats.starts_with("module input.nx\ntemplates 1\n"),
+            "{stats}"
+        );
+        assert!(stats.contains("static entries 1\n"), "{stats}");
+        assert!(!stats.contains("function root()"), "{stats}");
 
         let mut image = fs::read(&artifact).unwrap();
         image[4..8].copy_from_slice(&3u32.to_le_bytes());

@@ -57,14 +57,21 @@ fn the_snippet_image_is_laid_out_as_the_document_says() {
     assert_eq!(&bytes[0..4], b"NXIR");
     assert_eq!(cell_at(&bytes, 4), 6, "schema version");
     assert_eq!(cell_at(&bytes, 8) as usize, bytes.len(), "total length");
-    assert_eq!(cell_at(&bytes, 12), 6, "six sections without debug");
+    assert_eq!(
+        cell_at(&bytes, 12),
+        7,
+        "seven sections without debug: kinds 0 to 5 and templates"
+    );
 
-    // The directory: kinds 0 to 5, contiguous, each four-byte aligned.
-    let mut expected_offset = 16 + 6 * 12;
+    // The directory: kinds 0 to 5 and then 7, contiguous, each four-byte aligned.
+    let mut expected_offset = 16 + 7 * 12;
     let mut sections = Vec::new();
-    for entry in 0..6 {
+    for (entry, kind) in [0, 1, 2, 3, 4, 5, section::TEMPLATES]
+        .into_iter()
+        .enumerate()
+    {
         let at = 16 + entry * 12;
-        assert_eq!(cell_at(&bytes, at), entry as u32, "section kind");
+        assert_eq!(cell_at(&bytes, at), kind, "section kind");
         assert_eq!(
             cell_at(&bytes, at + 4) as usize,
             expected_offset,
@@ -127,6 +134,38 @@ fn the_snippet_image_is_laid_out_as_the_document_says() {
     let node = image.entry(Table::Nodes, 13).expect("node 13").to_vec();
     assert_eq!(node, vec![18, 1, 14, 2, 4, 1, 5, 2, 4, 5, 7, 9, 12]);
     assert_eq!(image.string(14), Some("SkiaLayout"));
+
+    // Templates: no shapes, and one template of five tnodes, seven statics and three holes, as
+    // the document's dump gives them.
+    assert_eq!(bytes.len(), 1248);
+    let (templates, templates_len) = sections[6];
+    let cells = Cells::from_bytes(&bytes[templates..templates + templates_len]).to_vec();
+    #[rustfmt::skip]
+    let expected = vec![
+        0, 0,
+        1, 0, 92,
+        1, NONE, NONE, 13,
+        5,
+        13, NONE, NONE, NONE, NONE, 0, 2, 0, 0,
+        5, NONE, 0, 2, 0, 2, 1, 0, 1,
+        7, NONE, 0, 2, 1, 3, 1, 1, 1,
+        9, NONE, 0, 2, 2, 4, 1, 2, 1,
+        12, NONE, 0, 2, 3, 5, 2, 3, 0,
+        7,
+        0, NONE, 1,
+        1, NONE, 2,
+        1, NONE, 4,
+        0, NONE, 6,
+        0, NONE, 8,
+        0, NONE, 10,
+        1, NONE, 11,
+        3,
+        0, 1, 0, NONE, 3, 0,
+        2, 2, 1, NONE, NONE, 0,
+        2, 3, 1, NONE, NONE, 0,
+        0,
+    ];
+    assert_eq!(cells, expected);
 }
 
 #[test]
@@ -146,11 +185,14 @@ fn a_stripped_image_and_a_debug_image_differ_only_in_the_debug_section() {
         for (stripped, with_debug) in stripped.iter().zip(&with_debug) {
             let stripped_bytes = write_nx_ir_image(stripped).expect("image");
             let debug_bytes = write_nx_ir_image(with_debug).expect("image");
-            // Past the header and directory, the debug image is the stripped image's sections
-            // followed by the debug section.
-            let stripped_body = &stripped_bytes[16 + 6 * 12..];
-            let debug_body = &debug_bytes[16 + 7 * 12..];
+            // Past the header and directory, the debug image is the stripped image's sections 0
+            // to 5, then the debug section, then the same templates section.
+            let templates_at = cell_at(&stripped_bytes, 16 + 6 * 12 + 4) as usize;
+            let stripped_body = &stripped_bytes[16 + 7 * 12..templates_at];
+            let templates = &stripped_bytes[templates_at..];
+            let debug_body = &debug_bytes[16 + 8 * 12..];
             assert!(debug_body.starts_with(stripped_body), "{}", program.name);
+            assert!(debug_body.ends_with(templates), "{}", program.name);
         }
     }
 }
@@ -160,12 +202,12 @@ fn an_unknown_section_is_skipped() {
     let bytes = write_nx_ir_image(&snippet_input()).expect("image");
     // Rebuild the image with an extra directory entry of kind 99 pointing at four zero bytes
     // appended to the end.
-    let count = 7u32;
-    let directory_len = 16 + 7 * 12;
+    let count = 8u32;
+    let directory_len = 16 + 8 * 12;
     let mut image = Vec::new();
     image.extend_from_slice(&bytes[..12]);
     image.extend_from_slice(&count.to_le_bytes());
-    for entry in 0..6 {
+    for entry in 0..7 {
         let at = 16 + entry * 12;
         image.extend_from_slice(&bytes[at..at + 4]);
         image.extend_from_slice(&(cell_at(&bytes, at + 4) + 12).to_le_bytes());
@@ -174,10 +216,10 @@ fn an_unknown_section_is_skipped() {
     image.extend_from_slice(&99u32.to_le_bytes());
     image.extend_from_slice(&((bytes.len() + 12) as u32).to_le_bytes());
     image.extend_from_slice(&4u32.to_le_bytes());
-    image.extend_from_slice(&bytes[16 + 6 * 12..]);
+    image.extend_from_slice(&bytes[16 + 7 * 12..]);
     image.extend_from_slice(&[0, 0, 0, 0]);
     assert_eq!(image.len(), bytes.len() + 16);
-    assert_eq!(directory_len, 16 + 7 * 12);
+    assert_eq!(directory_len, 16 + 8 * 12);
     let total = image.len() as u32;
     image[8..12].copy_from_slice(&total.to_le_bytes());
 

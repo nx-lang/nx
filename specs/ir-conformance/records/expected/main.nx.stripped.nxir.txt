@@ -93,3 +93,26 @@ union User.Property property of User
   case name constant
   case email constant
   case age constant
+
+templates
+  template @3 in ada
+    <User> @3
+      name="Ada"
+      email="ada@example.com"
+      age=30
+  template @9 in home
+    <Address> @9
+      city="Paris"
+      lines[0]=<Line> @6
+        text="12 Rue"
+      lines[1]=<Line> @8
+        text="75001"
+  template @11 in failure
+    <LoadState.failed> @11
+      message="Offline"
+  template @33 in patch
+    <User.Update> @33
+      email={hole 0: value @32}
+  template @40 in merged
+    <User.Update> @40
+      name={hole 0: value @39}

@@ -120,3 +120,53 @@ record Tool.State
 record Tool.State.Update update of Tool.State
   op: <function n:int />: int
   spare: <function n:int />: int
+
+templates
+  template @1 in first
+    <Item> @1
+      name="first"
+  template @4 in Holder
+    <Item> @4
+      name="spare"
+  template @13 in Holder handler @14
+    <Holder.State.Update> @13
+      count={hole 0: value @12}
+  template @19 in Holder handler @20
+    <Holder.State.Update> @19
+      held={hole 0: value @17}
+      spare={hole 1: value @18}
+  template @25 in Holder handler @26
+    <Holder.State.Update> @25
+      held=<Item> @24
+        name="fresh"
+  template @30 in Holder handler @31
+    <Holder.State.Update> @30
+      held={hole 0: value @29}
+  template @33 in Holder
+    <Stack> @33
+      children[0]=<Panel> @8
+        item={hole 0: value @6}
+        count={hole 1: value @7}
+      children[1]=<Button> @15
+        label="Count"
+        onTapped={hole 2: value @14}
+      children[2]=<Button> @21
+        label="Swap"
+        onTapped={hole 3: value @20}
+      children[3]=<Button> @27
+        label="Fresh"
+        onTapped={hole 4: value @26}
+      children[4]=<Chooser> @32
+        onChosen={hole 5: value @31}
+  template @35 in picked
+    <Item> @35
+      name="picked"
+  template @53 in Tool handler @54
+    <Tool.State.Update> @53
+      op={hole 0: value @52}
+  template @56 in Tool
+    <Stack> @56
+      children[0]=<Result> @50
+        value={hole 0: value @49}
+      children[1]=<Picker> @55
+        onPicked={hole 1: value @54}

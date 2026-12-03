@@ -1233,7 +1233,13 @@ fn corpus_artifacts_fit_the_size_budget() {
     for program in load_programs() {
         for artifact in emit(&program, false) {
             let identity = artifact.modules[0].identity.clone();
-            let image = write_nx_ir_image(&artifact).expect("image");
+            // The budget is the tables' and the module's; the templates section, which describes
+            // the node table, is measured on its own (`ir-templates`).
+            let image = write_nx_ir_image(&NxIrArtifact {
+                templates: None,
+                ..artifact.clone()
+            })
+            .expect("image");
             // A standard library module is not one of the workspace's files; its source is the
             // text the compiler carries, which the program artifact holds.
             let source_len = program

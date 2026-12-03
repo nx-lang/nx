@@ -187,3 +187,22 @@ function widened() @86:1-86:77 =
 
 function root() @87:1-87:25 =
   total()
+
+templates
+  template @2 in item
+    <Item> @2
+      title="Rust"
+  template @103 in label
+    <Label> @103
+      text={hole 0: value @102}
+  template @109 in named
+    <Label> @109
+      text={hole 0: value @108}
+  template @116 in note
+    <Label> @116
+      text={hole 0: value @115}
+  template @224 in widened
+    <Box> @224
+      width={hole 0: value @219}
+      ratios={hole 1: value @222}
+      opacity={hole 2: value @223}

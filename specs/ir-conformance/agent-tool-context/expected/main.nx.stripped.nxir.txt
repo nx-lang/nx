@@ -17,3 +17,20 @@ function root(): @nx/agent/agent.nx:Agent =
   <@nx/agent/agent.nx:Agent name="support" model="any-model-name-at-all" tools=[<@nx/agent/agent.nx:FunctionTool function=whoAmI />, <@nx/agent/agent.nx:FunctionTool function=callIdOf />, <@nx/agent/agent.nx:FunctionTool function=seatCount />]>
     "Be brief."
   </@nx/agent/agent.nx:Agent>
+
+templates
+  template @8 in root
+    <@nx/agent/agent.nx:FunctionTool> @8
+      #2={hole 0: value @7}
+  template @10 in root
+    <@nx/agent/agent.nx:FunctionTool> @10
+      #2={hole 0: value @9}
+  template @12 in root
+    <@nx/agent/agent.nx:FunctionTool> @12
+      #2={hole 0: value @11}
+  template @15 in root
+    <@nx/agent/agent.nx:Agent> @15
+      #0="support"
+      #2="any-model-name-at-all"
+      #4={hole 0: value @13}
+      #6="Be brief."

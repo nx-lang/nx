@@ -47,3 +47,29 @@ component Button @51:1-55:2
     <Box fill=env.button.fill radius=env.button.radius paddingX=env.button.paddingX paddingY=env.button.paddingY>
       <Text value=text color=env.button.text style=env.button.label />
     </Box>
+
+templates
+  template @12 in env.button
+    <ButtonTokens> @12
+      fill={hole 0: value @1}
+      text={hole 1: value @3}
+      radius={hole 2: value @5}
+      paddingX={hole 3: value @7}
+      paddingY={hole 4: value @9}
+      label={hole 5: value @11}
+  template @17 in env.uiColor
+    <UIColors> @17
+      selection={hole 0: value @16}
+  template @21 in env.uiColor
+    <UIColors> @21
+      selection={hole 0: value @20}
+  template @37 in Button
+    <Box> @37
+      fill={hole 0: value @24}
+      radius={hole 1: value @26}
+      paddingX={hole 2: value @28}
+      paddingY={hole 3: value @30}
+      Children[0]=<Text> @36
+        value={hole 4: value @31}
+        color={hole 5: value @33}
+        style={hole 6: value @35}

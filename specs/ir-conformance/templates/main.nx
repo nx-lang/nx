@@ -1,0 +1,31 @@
+// Constructions whose templates are easy to get wrong: content items that yield no item, one item
+// on a many-valued content field, literals that normalization would change, and numbers at
+// `float32` fields.
+type Panel = { content kids?: object+ }
+type Tags = { many: int+ note?: string }
+
+let two() = { 2 }
+
+// One element content item is bound as itself.
+let heading() = <h1>{"NX rows"}</h1>
+
+// `{}` yields no item, so it is an items hole and not a static entry. The element entrypoints are
+// cases, which generated JavaScript does not run: it keeps `{}` as an item of an element.
+let spliced(label: string) = <i title={label}>{true}{}{3}</i>
+let single(label: string) = <div title={label}>{"x"}{}</div>
+let nothing(label: string) = <div title={label}>{}</div>
+let panelSpliced() = <Panel>{}{1}</Panel>
+
+// One item on a many-valued content field is bound as a one-item list.
+let one() = <Panel>{two()}</Panel>
+
+// A literal at a `+` field and `{}` at an optional field are value holes.
+let tags() = <Tags many=3 note={} />
+
+// A number at a `float32` field is a static entry, constrained or not, and so is a literal default
+// there: a consumer reads it rounded to the nearest `float32`.
+type Swatch = { l: float32 where in 0.0..=1.0 c: float32 alpha: float32 where in 0.0..=1.0 = 0.7 }
+type Ramp = { content stops: float32+ }
+
+let swatch() = <Swatch l=0.623 c=0.1 />
+let ramp() = <Ramp>{0.25}{0.623}</Ramp>

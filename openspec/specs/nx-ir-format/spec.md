@@ -614,7 +614,10 @@ name as a slice of the image and MAY decode only the names it resolves. Every ot
 stored as an offset array over a flat pool of 32-bit cells, so entry `k` is addressable by index
 without reading the entries before it. Sections of the image SHALL be listed in a directory in its
 header, and a reader SHALL skip a directory entry whose kind it does not know, so a section can be
-added without a schema change.
+added without a schema change. The compiler SHALL also write a `templates` section, kind `7`,
+which describes the constructions of the node table (`ir-templates`) and lists no required feature;
+a reader that does not use templates SHALL skip it like any unknown section. A reader that
+validates the section SHALL compare the names it checks as bytes, decoding no string to do so.
 
 #### Scenario: A name is written once
 - **WHEN** a module uses the property name `Text` on forty elements
@@ -645,6 +648,10 @@ added without a schema change.
 - **THEN** the reader SHALL prepare the module from the sections it knows
 - **AND** SHALL NOT refuse the artifact for the unknown section
 
+#### Scenario: A reader that does not use templates skips the templates section
+- **WHEN** a runtime that does not read templates prepares an image with a `templates` section
+- **THEN** it SHALL prepare and evaluate the module exactly as it would without the section
+
 ### Requirement: A conformance corpus defines NX IR behavior
 The repository SHALL hold a corpus of NX programs, each with its expected artifact for every emitted
 module, the explained text of each expected artifact, and its expected evaluation results for every
@@ -661,8 +668,13 @@ explained text is the explanation of its committed artifact. Every supported run
 expected artifact to the expected results, lifecycles included. One regeneration command SHALL
 write the artifacts, their explained text and the expected results together. The corpus SHALL cover
 every node kind, type kind and declaration kind, cross-artifact references, and a program emitted
-without its debug section. For every corpus program, the artifact emitted without a debug section
-SHALL be at most six times the UTF-8 length of the program's own module source.
+without its debug section. For every corpus program, the artifact emitted without a debug section,
+written without its templates section (`ir-templates`), SHALL be at most six times the UTF-8 length
+of the program's own module source. The budget is that of the tables and the module section; the
+templates section describes the node table and SHALL NOT be counted against it. Its size is not
+bounded: what it adds to each corpus image is measured and recorded with the change that adds it,
+and a later change that removes a duplication (phase 6, `fold-constructions-into-templates`)
+measures it again.
 
 #### Scenario: Emitter output is pinned by the corpus
 - **WHEN** the emitter is changed so that a corpus program's artifact differs
@@ -690,7 +702,12 @@ SHALL be at most six times the UTF-8 length of the program's own module source.
 
 #### Scenario: The size budget is enforced
 - **WHEN** a corpus program of 8,000 bytes of source is emitted without a debug section
-- **THEN** the artifact SHALL be at most 48,000 bytes
+- **THEN** the artifact written without its templates section SHALL be at most 48,000 bytes
+
+#### Scenario: The templates section is outside the budget
+- **WHEN** a library module's templates section takes its image past six times its source, as
+  `@nx/color`'s `color.nx` (26,740 bytes without the section, 51,800 with it) does
+- **THEN** the size budget SHALL still hold, since it is measured without the section
 
 ### Requirement: An NX IR reader validates an artifact before it evaluates it
 A reader SHALL establish, before answering any question about an artifact, that the image's header

@@ -89,3 +89,15 @@ function defaulted() =
   provide shared.nx:env.space=2 {
     padded()
   }
+
+templates
+  template @11 in insets
+    <Insets> @11
+      top={hole 0: value @7}
+      bottom={hole 1: value @10}
+  template @47 in Box
+    <span> @47
+      pad={hole 0: value @46}
+  template @48 in box
+    <Box> @48
+      pad={hole 0: default @45}

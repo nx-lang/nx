@@ -1,0 +1,29 @@
+{
+  "main.nx::heading": [
+    {"path": "", "module": "main.nx", "start": 377, "end": 397}
+  ],
+  "main.nx::nothing#label": [
+    {"path": "", "module": "main.nx", "start": 741, "end": 768}
+  ],
+  "main.nx::one": [
+    {"path": "", "module": "main.nx", "start": 896, "end": 918}
+  ],
+  "main.nx::panelSpliced": [
+    {"path": "", "module": "main.nx", "start": 790, "end": 810}
+  ],
+  "main.nx::ramp": [
+    {"path": "", "module": "main.nx", "start": 1390, "end": 1416}
+  ],
+  "main.nx::single#label": [
+    {"path": "", "module": "main.nx", "start": 679, "end": 711}
+  ],
+  "main.nx::spliced#label": [
+    {"path": "", "module": "main.nx", "start": 618, "end": 650}
+  ],
+  "main.nx::swatch": [
+    {"path": "", "module": "main.nx", "start": 1352, "end": 1376}
+  ],
+  "main.nx::tags": [
+    {"path": "", "module": "main.nx", "start": 1008, "end": 1031}
+  ]
+}

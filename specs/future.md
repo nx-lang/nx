@@ -2402,6 +2402,25 @@ constructors are intentionally unsupported; explicitly declared factories can pr
 interface. Conditional property fragments execute through the IR runtimes. Broader rules for
 function call styles and first-class calling conventions remain a separate design topic.
 
+## `@nx/color`'s `toHsl` and `toOklch` differ in the last digit between the IR runtimes
+
+**Observed.** The Rust and TypeScript IR runtimes give different last digits for some channels of
+`toHsl` and `toOklch`. Over the 14 named colors that the `color-library` corpus program's
+`operations()` converts, 11 fields differ. For example, `toHsl(cornflowerBlue).h` is
+`218.54014384752267` in Rust and `218.5401438475227` in TypeScript, `toHsl(tomato).h` is
+`9.130434405502271` and `9.130434405502285`, and `toOklch(darkOrange).h` is `154.949139974142`
+and `154.9491399741421` (`add-template-ir` review, RF33).
+
+**Why it matters.** The two IR runtimes are meant to agree value for value, and the corpus checks
+that they do. `toHsl` uses only `+ - * /`, `min` and `max`, so the cause is not a math library:
+the runtimes evaluate the same expression in a different order, or round an intermediate value,
+such as a channel at `float32`, in one runtime only. Until it is fixed, `operations()` leaves both
+functions out, so the corpus does not cover them.
+
+**What would settle it.** Its own change: find where the runtimes' `toHsl` differ, starting with
+the order of operations and any intermediate `float32` rounding of a channel, make them agree,
+then do the same for `toOklch`. Then add both functions back to `operations()`.
+
 ## Environment Values, Design Tokens, Color And Named Values
 
 These follow-ups live in [`env-future.md`](env-future.md): what `add-environment-values`,

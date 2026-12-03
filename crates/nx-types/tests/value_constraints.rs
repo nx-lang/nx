@@ -685,3 +685,22 @@ fn finite_remains_a_contextual_union_case_pattern() {
          }",
     );
 }
+
+#[test]
+fn each_content_list_literal_is_checked_against_the_item_constraint() {
+    // The items of a many-valued content field are checked as a braced list at a property is.
+    reported(
+        "type M = { content xs?: (int where in 1..=8)+ }\nlet root() = <M>{3}{9}</M>",
+        "constraint-violation",
+        "9",
+    );
+    reported(
+        "type M = { content xs?: (float32 where >= 0.0)+ }\nlet root() = <M>{0.1}{-1}{2}</M>",
+        "constraint-violation",
+        "-1",
+    );
+    assert_clean("type M = { content xs?: (int where in 1..=8)+ }\nlet root() = <M>{3}{8}</M>");
+    assert_clean(
+        "type M = { content xs?: (float32 where >= 0.0)+ }\nlet root() = <M>{0.1}{1}{2}</M>",
+    );
+}
