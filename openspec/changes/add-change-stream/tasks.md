@@ -1,10 +1,7 @@
 ## 1. Rust crate `nx-change-stream`
 
-> Note: `add-template-ir` (#90) is not merged yet. Element shapes (1.2) are computed from the linked
-> IR's node table by the `ir-templates` rule, and 1.5 derives stream templates from an IR-template
-> model of the crate's own (`templates::IrTemplate`), tested on hand-built templates. Both switch to
-> the `nx-ir` templates section once #90 merges into the feature branch, marked
-> `TODO(add-template-ir)` in `schema.rs` and `templates.rs`.
+> Note: `add-template-ir` (#90) merged after 1.2 and 1.5 were written. They first computed element
+> shapes and modelled IR templates in the crate; 5.6 switched both to the `nx-ir` templates section.
 
 - [x] 1.1 Create `crates/nx-change-stream`: the batch model (header, strings, types, templates, ops,
   frees, dispatch) with an encoder and a decoder that validates structure.
@@ -64,7 +61,7 @@
   refused goldens for an unknown op code, reserved bits, a needless escape, an escaped `none`, a bool
   operand and an int that should be small.
 - [x] 5.5 Re-run the rows benchmark and compare it with the numbers before the change.
-- [ ] 5.6 Merge `feature/template-runtime` with #90 and replace the temporary IR-template model and
+- [x] 5.6 Merge `feature/template-runtime` with #90 and replace the temporary IR-template model and
   element shapes (`TODO(add-template-ir)`) with the `nx-ir` templates section.
 
 ## 6. Review

@@ -9,7 +9,7 @@ use nx_change_stream::wire::{
     decode_batch, namespace, occurrence, type_kind, value_kind, Op, StringSection, Value,
 };
 use nx_change_stream::{ReferenceProducer, Schema};
-use nx_ir::{IrItem, NxIrArtifact, NxIrModuleEntry};
+use nx_ir::{NxIrArtifact, NxIrElementShape, NxIrModuleEntry, NxIrTemplates};
 use nx_value::NxValue;
 use serde_json::json;
 use support::{batch, element, header, rows_page, rows_schema, Strings};
@@ -227,7 +227,23 @@ fn a_node_freed_in_a_batch_cannot_be_created_in_it() {
 
 // ----------------------------------------------------------------------------- schema
 
-fn artifact(identity: &str, strings: &[&str], nodes: Vec<IrItem>) -> NxIrArtifact {
+/// A module with no nodes whose templates section holds these element shapes.
+fn artifact(identity: &str, shapes: &[(&str, &[&str])]) -> NxIrArtifact {
+    let mut strings: Vec<String> = Vec::new();
+    let mut string = |s: &str| -> u32 {
+        if let Some(index) = strings.iter().position(|t| t == s) {
+            return index as u32;
+        }
+        strings.push(s.to_string());
+        (strings.len() - 1) as u32
+    };
+    let shapes = shapes
+        .iter()
+        .map(|(tag, names)| NxIrElementShape {
+            tag: string(tag),
+            names: names.iter().map(|name| string(name)).collect(),
+        })
+        .collect();
     NxIrArtifact {
         schema_version: 6,
         runtime_abi: String::new(),
@@ -239,51 +255,24 @@ fn artifact(identity: &str, strings: &[&str], nodes: Vec<IrItem>) -> NxIrArtifac
         }],
         function_entrypoints: vec![],
         component_entrypoints: vec![],
-        strings: strings.iter().map(|s| s.to_string()).collect(),
+        strings,
         types: vec![],
         constants: vec![],
-        nodes,
+        nodes: vec![],
         declarations: vec![],
         debug: None,
+        templates: Some(NxIrTemplates {
+            shapes,
+            templates: vec![],
+        }),
     }
-}
-
-fn i(v: i64) -> IrItem {
-    IrItem::Int(v)
-}
-
-fn l(items: Vec<IrItem>) -> IrItem {
-    IrItem::List(items)
-}
-
-/// `<tag p=node ...>` with the given properties and no content.
-fn element_node(id: i64, tag: i64, props: &[(i64, i64)]) -> IrItem {
-    l(vec![
-        i(17),
-        i(id),
-        i(tag),
-        l(props.iter().map(|(n, v)| l(vec![i(*n), i(*v)])).collect()),
-        l(vec![]),
-    ])
 }
 
 #[test]
 fn one_element_type_for_a_tag_used_in_two_modules() {
     // a: <td class="x" />; b: <td colspan={2} class="y" />.
-    let a = artifact(
-        "a.nx",
-        &["td", "class", "x"],
-        vec![l(vec![i(2), i(2)]), element_node(0, 0, &[(1, 0)])],
-    );
-    let b = artifact(
-        "b.nx",
-        &["td", "colspan", "class", "y"],
-        vec![
-            l(vec![i(3), i(0)]),
-            l(vec![i(2), i(3)]),
-            element_node(0, 0, &[(1, 0), (2, 1)]),
-        ],
-    );
+    let a = artifact("a.nx", &[("td", &["class"])]);
+    let b = artifact("b.nx", &[("td", &["colspan", "class"])]);
     let mut schema = Schema::from_modules(&[&a, &b]).unwrap();
     let td = schema.element_type(namespace::HTML, "td");
     let names: Vec<&str> = schema
@@ -296,49 +285,24 @@ fn one_element_type_for_a_tag_used_in_two_modules() {
 }
 
 #[test]
-fn a_property_set_only_through_a_bag_is_in_the_shape() {
-    // <td if selected { class="danger" } />, with content after it in another td.
-    let module = artifact(
-        "m.nx",
-        &["danger", "$bindings", "class", "td", "$spread", "title"],
-        vec![
-            l(vec![i(2), i(0)]),
-            element_node(0, 1, &[(2, 0)]),
-            l(vec![i(1), i(1)]),
-            l(vec![i(10), i(2), i(1), i(-1)]),
-            element_node(1, 3, &[(5, 0), (4, 3)]),
-        ],
-    );
+fn element_shapes_come_from_the_templates_section() {
+    let module = artifact("m.nx", &[("td", &["title", "class"]), ("tr", &["content"])]);
     assert_eq!(
         element_shapes(&module).unwrap(),
-        vec![(
-            "td".to_string(),
-            vec!["title".to_string(), "class".to_string()]
-        )]
-    );
-}
-
-#[test]
-fn a_bags_own_names_come_before_its_nested_spreads() {
-    // <td if c { if c { b="x" } a="x" } />: the outer bag's `a` comes before the inner bag's `b`,
-    // as in the `add-template-ir` shape builder, although the nested spread is written first.
-    let module = artifact(
-        "m.nx",
-        &["x", "$bindings", "a", "b", "td", "$spread"],
         vec![
-            l(vec![i(2), i(0)]),
-            element_node(0, 1, &[(3, 0)]),
-            l(vec![i(1), i(1)]),
-            l(vec![i(10), i(2), i(1), i(-1)]),
-            element_node(0, 1, &[(5, 3), (2, 0)]),
-            l(vec![i(10), i(2), i(4), i(-1)]),
-            element_node(1, 4, &[(5, 5)]),
-        ],
+            (
+                "td".to_string(),
+                vec!["title".to_string(), "class".to_string()]
+            ),
+            ("tr".to_string(), vec!["content".to_string()]),
+        ]
     );
-    assert_eq!(
-        element_shapes(&module).unwrap(),
-        vec![("td".to_string(), vec!["a".to_string(), "b".to_string()])]
-    );
+    let mut bare = module.clone();
+    bare.templates = None;
+    assert!(element_shapes(&bare)
+        .unwrap_err()
+        .0
+        .contains("no templates section"));
 }
 
 fn theme_schema() -> (Schema, usize) {

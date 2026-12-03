@@ -124,7 +124,7 @@ order, so one entry reads back as a one-item list. Element fields
 SHALL have kind any and occurrence one, except `content`, which has occurrence `*`. On an
 update-record type, a field set to `empty` SHALL read back as present and empty, not as absent.
 An element type SHALL be one per `(namespace, tag)`. Its fields SHALL be the property names the program uses on the
-tag: modules in link order, each module's element shape in its order (`ir-templates`), with
+tag: modules in link order, each module's element shape as its templates section lists it (`ir-templates`), with
 `content` as the content field. Link order SHALL be a depth-first pre-order walk from the entry
 module: a module, then each module its module table names, in table order, each module once. Modules
 of the program that the walk does not reach SHALL follow, in the order the program lists them. A
@@ -358,8 +358,13 @@ A producer that instantiates IR templates (`ir-templates`) SHALL derive stream t
   when no bag set the field;
 - a default hole SHALL become a value hole;
 - each distinct element namespace context of an IR template SHALL be its own stream template;
-- a field with several sources (a spread and an explicit property, say) SHALL get one value hole,
-  whose value the producer computes in evaluation order;
+- a field with several sources (a spread and the conditional default that applies when no bag sets
+  the field, say) SHALL get one value hole, whose value the producer computes in evaluation order;
+- a static entry SHALL be a static value read as `ir-templates` says: a number at a field whose type
+  or item type is `float32`, constrained or not, rounded to the nearest `float32` and sent widened,
+  an integer at another float field as a float, and any other literal as itself;
+- a record whose type the schema does not hold (a prelude `Range`, say) SHALL be one hole in its
+  parent's field whose value is the whole record, sent as an open record;
 - constructions inside an authored component's props SHALL NOT be part of any stream template.
   Their values reach the stream through that component's rendered output;
 - an IR template whose root is an authored component SHALL have no stream template of its own, and
@@ -375,6 +380,11 @@ A producer that instantiates IR templates (`ir-templates`) SHALL derive stream t
 Such a producer SHALL place an authored component's rendered output where its descriptor is, and
 SHALL NOT send component state. A render of several items, or none, in a single-valued field SHALL
 be sent as a list or as `empty`.
+
+#### Scenario: A float32 static is sent rounded
+- **WHEN** an IR template holds `<Swatch l=0.623 />`, where `l` is `float32 where in 0.0..=1.0`, as
+  an inline record with no holes in an external component's field
+- **THEN** the stream template's static value SHALL hold `l` as the float `0.6230000257492065`
 
 #### Scenario: A component in a template becomes a hole
 - **WHEN** an IR template holds `<div><Card title="Hi" /></div>`, where `Card` is authored

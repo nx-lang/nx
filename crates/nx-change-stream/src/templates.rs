@@ -1,87 +1,310 @@
 //! Stream templates derived from IR templates, by the rule of the `change-stream` capability.
 //!
-//! <para>Authored components become holes, since hosts see rendered output, and their content
-//! subtrees become templates of their own. Spreads become one value hole per field they can set,
-//! defaults become value holes, and a field with several sources gets one value hole. Inline
-//! records fold into their parent's field. Each namespace context of an IR template is its own
-//! stream template.</para>
-//!
-//! <para>TODO(add-template-ir): the input here is a minimal IR-template-like model of this crate's
-//! own. Once #90 merges into the feature branch, read the templates from the `nx-ir` templates
-//! section instead.</para>
+//! <para>The input is a template of a module's `nx-ir` templates section (`ir-templates`). Each of
+//! its tnodes is resolved against the module and the schema: what it constructs, its static entries
+//! read as values, and its holes. Authored components become holes, since hosts see rendered
+//! output, and their content subtrees become templates of their own. Spreads become one value hole
+//! per field they can set, defaults become value holes, and a field with several sources gets one
+//! value hole. Inline records fold into their parent's field. Each namespace context of an IR
+//! template is its own stream template.</para>
 
 use std::collections::{BTreeMap, HashMap};
 
+use nx_ir::{kinds, IrItem, NxIrArtifact, NxIrTemplate, NONE};
 use nx_value::NxValue;
 
-use crate::schema::{Schema, TypeKey};
+use crate::schema::{Declared, Schema, TypeKey};
 use crate::wire::{hole_kind, namespace, type_kind, value_kind};
 
 /// Bit 30 of a component field reference: the field is a handler, indexing the emit list.
-pub const HANDLER_FIELD: u32 = 1 << 30;
+pub const HANDLER_FIELD: u32 = kinds::template::HANDLER_FIELD;
 
-/// What an IR template node constructs.
+/// What an IR template node constructs, resolved against the schema.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum IrConstruct {
-    /// An element, whose field references index the module's element shape for the tag.
-    Element { module: String, tag: String },
+enum Construct {
+    /// An element, whose field references index its module's shape for the tag: these names.
+    Element { tag: String, names: Vec<String> },
     /// A record or a union case with fields.
     Record(TypeKey),
     /// An external or authored component.
     Component(TypeKey),
+    /// A constant case of a linked union, which the section may hold as a tnode: its name.
+    ConstantCase(String),
+    /// A record of a module the schema does not hold, such as a prelude `Range`. It is sent as an
+    /// open record, so it is always one hole that the producer fills with the whole value.
+    Foreign,
 }
 
 /// The kind of an IR template hole.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum IrHoleKind {
+enum HoleKind {
     Value,
     Items,
-    Default {
-        conditional: bool,
-    },
+    Default,
     /// The field references its binding bags can set.
-    Spread {
-        fields: Vec<u32>,
-    },
+    Spread(Vec<u32>),
 }
 
 /// An IR template hole. `field` is `None` only for a spread.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IrHole {
-    pub kind: IrHoleKind,
-    pub field: Option<u32>,
-    pub position: Option<u32>,
+struct Hole {
+    kind: HoleKind,
+    field: Option<u32>,
+    position: Option<u32>,
+    /// Its index in the IR template's hole list.
+    index: usize,
 }
 
-/// An IR static entry: a literal that is the field's value.
+/// An IR template node, resolved.
 #[derive(Debug, Clone, PartialEq)]
-pub struct IrStatic {
-    pub field: u32,
-    pub position: Option<u32>,
-    pub value: NxValue,
+struct Tnode {
+    construct: Construct,
+    parent: Option<usize>,
+    field: Option<u32>,
+    position: Option<u32>,
+    /// `(field, position, value)`, the static entries read as values.
+    statics: Vec<(u32, Option<u32>, NxValue)>,
+    holes: Vec<Hole>,
+    /// Its index in the IR template.
+    origin: usize,
 }
 
-/// An IR template node.
+/// An IR template resolved against its module and the schema, or a subtree of one.
 #[derive(Debug, Clone, PartialEq)]
-pub struct IrTnode {
-    pub construct: IrConstruct,
-    pub parent: Option<usize>,
-    pub field: Option<u32>,
-    pub position: Option<u32>,
-    pub statics: Vec<IrStatic>,
-    pub holes: Vec<IrHole>,
+struct View {
+    tnodes: Vec<Tnode>,
 }
 
-/// An IR template: tnodes in pre-order, root first.
-#[derive(Debug, Clone, PartialEq)]
-pub struct IrTemplate {
-    pub tnodes: Vec<IrTnode>,
+fn opt(cell: u32) -> Option<u32> {
+    (cell != NONE).then_some(cell)
+}
+
+fn item_int(entry: &[IrItem], index: usize) -> Option<i64> {
+    entry.get(index).and_then(IrItem::as_int)
+}
+
+/// Resolves a template of `module`'s templates section.
+fn resolve(
+    schema: &Schema,
+    module: &NxIrArtifact,
+    template: &NxIrTemplate,
+) -> Result<View, TemplateError> {
+    let shapes = module
+        .templates
+        .as_ref()
+        .map_or(&[][..], |section| section.shapes.as_slice());
+    let string = |index: i64| -> Result<String, TemplateError> {
+        usize::try_from(index)
+            .ok()
+            .and_then(|index| module.strings.get(index))
+            .cloned()
+            .ok_or_else(|| TemplateError(format!("string {index} is out of range")))
+    };
+    let node = |index: u32| -> Result<&[IrItem], TemplateError> {
+        module
+            .nodes
+            .get(index as usize)
+            .and_then(IrItem::as_list)
+            .ok_or_else(|| TemplateError(format!("node {index} is out of range")))
+    };
+    // A reference is two operands in the model: the slot, then the name.
+    let reference = |entry: &[IrItem]| -> Result<(String, String), TemplateError> {
+        let slot = item_int(entry, 1).unwrap_or(-1);
+        let identity = usize::try_from(slot)
+            .ok()
+            .and_then(|slot| module.modules.get(slot))
+            .map(|entry| entry.identity.clone())
+            .ok_or_else(|| TemplateError(format!("module slot {slot} is out of range")))?;
+        Ok((identity, string(item_int(entry, 2).unwrap_or(-1))?))
+    };
+    let declared = |identity: &str, name: &str| -> Result<TypeKey, TemplateError> {
+        schema
+            .by_module_name(identity, name)
+            .ok_or_else(|| TemplateError(format!("{identity}: {name} is not in the schema")))
+    };
+    let mut tnodes = Vec::with_capacity(template.nodes.len());
+    for (index, tnode) in template.nodes.iter().enumerate() {
+        let entry = node(tnode.node)?;
+        let construct = match item_int(entry, 0) {
+            Some(kinds::node::ELEMENT) => {
+                let shape = shapes.get(tnode.shape as usize).ok_or_else(|| {
+                    TemplateError(format!(
+                        "tnode {index}: shape {} is out of range",
+                        tnode.shape
+                    ))
+                })?;
+                Construct::Element {
+                    tag: string(i64::from(shape.tag))?,
+                    names: shape
+                        .names
+                        .iter()
+                        .map(|name| string(i64::from(*name)))
+                        .collect::<Result<_, _>>()?,
+                }
+            }
+            Some(kinds::node::RECORD) => {
+                let (identity, name) = reference(entry)?;
+                schema
+                    .by_module_name(&identity, &name)
+                    .map_or(Construct::Foreign, Construct::Record)
+            }
+            Some(kinds::node::COMPONENT) => {
+                let (identity, name) = reference(entry)?;
+                Construct::Component(declared(&identity, &name)?)
+            }
+            Some(kinds::node::UNION_CASE) => {
+                let (identity, union) = reference(entry)?;
+                let case = string(item_int(entry, 3).unwrap_or(-1))?;
+                match schema.by_module_name(&identity, &format!("{union}.{case}")) {
+                    Some(key) => Construct::Record(key),
+                    None => Construct::ConstantCase(case),
+                }
+            }
+            _ => {
+                return fail(format!(
+                    "tnode {index}: node {} is no construction",
+                    tnode.node
+                ))
+            }
+        };
+        // The declared item type of each field, for reading a static entry.
+        let field_type = |field: u32| -> Declared {
+            match &construct {
+                Construct::Record(key) | Construct::Component(key) => schema
+                    .get(*key)
+                    .fields
+                    .get(field as usize)
+                    .map_or(Declared::Any, |f| f.declared),
+                _ => Declared::Any,
+            }
+        };
+        let statics = template
+            .statics
+            .get(tnode.static_start as usize..(tnode.static_start + tnode.static_count) as usize)
+            .ok_or_else(|| TemplateError(format!("tnode {index}: its statics are out of range")))?
+            .iter()
+            .map(|entry| {
+                let value = static_value(module, node(entry.node)?, field_type(entry.field))?;
+                Ok((entry.field, opt(entry.position), value))
+            })
+            .collect::<Result<Vec<_>, TemplateError>>()?;
+        let start = tnode.hole_start as usize;
+        let holes = template
+            .holes
+            .get(start..start + tnode.hole_count as usize)
+            .ok_or_else(|| TemplateError(format!("tnode {index}: its holes are out of range")))?
+            .iter()
+            .enumerate()
+            .map(|(offset, hole)| {
+                let kind = match hole.kind {
+                    kinds::template::VALUE => HoleKind::Value,
+                    kinds::template::ITEMS => HoleKind::Items,
+                    kinds::template::DEFAULT => HoleKind::Default,
+                    kinds::template::SPREAD => HoleKind::Spread(
+                        template
+                            .spread_fields
+                            .get(hole.extra as usize)
+                            .cloned()
+                            .ok_or_else(|| {
+                                TemplateError(format!(
+                                    "tnode {index}: a spread's fields are out of range"
+                                ))
+                            })?,
+                    ),
+                    other => return fail(format!("tnode {index}: unknown hole kind {other}")),
+                };
+                Ok(Hole {
+                    kind,
+                    field: opt(hole.field),
+                    position: opt(hole.position),
+                    index: start + offset,
+                })
+            })
+            .collect::<Result<Vec<_>, TemplateError>>()?;
+        tnodes.push(Tnode {
+            construct,
+            parent: opt(tnode.parent).map(|p| p as usize),
+            field: opt(tnode.field),
+            position: opt(tnode.position),
+            statics,
+            holes,
+            origin: index,
+        });
+    }
+    Ok(View { tnodes })
+}
+
+/// A static entry's literal as the field's value: a number at a `float32` field rounded to the
+/// nearest `float32`, and an integer at a float field a float.
+fn static_value(
+    module: &NxIrArtifact,
+    entry: &[IrItem],
+    declared: Declared,
+) -> Result<NxValue, TemplateError> {
+    let malformed = || TemplateError("a static entry's node is malformed".into());
+    Ok(match item_int(entry, 0) {
+        Some(kinds::node::BOOL) => NxValue::Bool(item_int(entry, 1).ok_or_else(malformed)? != 0),
+        Some(kinds::node::STRING) => NxValue::String(
+            usize::try_from(item_int(entry, 1).ok_or_else(malformed)?)
+                .ok()
+                .and_then(|index| module.strings.get(index))
+                .cloned()
+                .ok_or_else(malformed)?,
+        ),
+        Some(kinds::node::NUMBER) => {
+            let constant = usize::try_from(item_int(entry, 1).ok_or_else(malformed)?)
+                .ok()
+                .and_then(|index| module.constants.get(index))
+                .and_then(IrItem::as_list)
+                .ok_or_else(malformed)?;
+            let number = match (item_int(constant, 0), constant.get(1)) {
+                (Some(kinds::constant::INT), Some(IrItem::Int(value))) => Number::Int(*value),
+                (Some(kinds::constant::FLOAT), Some(IrItem::Float(value))) => Number::Float(*value),
+                _ => return fail("a static number is not an int or float constant"),
+            };
+            match (declared, number) {
+                (Declared::Float32, Number::Int(value)) => NxValue::Float32(value as f32),
+                (Declared::Float32, Number::Float(value)) => NxValue::Float32(value as f32),
+                (Declared::Float, Number::Int(value)) => NxValue::Float(value as f64),
+                (_, Number::Int(value)) => NxValue::Int(value),
+                (_, Number::Float(value)) => NxValue::Float(value),
+            }
+        }
+        Some(kinds::node::ARRAY) => {
+            if !entry
+                .get(1)
+                .and_then(IrItem::as_list)
+                .ok_or_else(malformed)?
+                .is_empty()
+            {
+                return fail("a static array is not empty");
+            }
+            NxValue::Array(Vec::new())
+        }
+        Some(kinds::node::UNION_CASE) => {
+            let case = item_int(entry, 3).ok_or_else(malformed)?;
+            NxValue::String(
+                usize::try_from(case)
+                    .ok()
+                    .and_then(|index| module.strings.get(index))
+                    .cloned()
+                    .ok_or_else(malformed)?,
+            )
+        }
+        _ => return fail("a static entry's node is not a literal"),
+    })
+}
+
+enum Number {
+    Int(i64),
+    Float(f64),
 }
 
 /// Where a stream hole's value comes from, for the producer that fills it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HoleSource {
-    /// An IR value, items or default hole: `(IR tnode, index in its holes)`.
+    /// An IR value, items or default hole: the IR template's tnode and its index in the
+    /// template's hole list.
     Hole { tnode: usize, hole: usize },
     /// One field of a spread hole, `absent` when no bag set it.
     SpreadField {
@@ -109,7 +332,7 @@ pub struct StreamTnode {
     pub position: Option<u32>,
     /// `(field, position, value)`, sorted by field and then position, `None` first.
     pub statics: Vec<(u32, Option<u32>, NxValue)>,
-    /// The IR tnode it came from.
+    /// The IR template's tnode it came from.
     pub ir_tnode: usize,
 }
 
@@ -147,7 +370,7 @@ pub enum Derivation {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Derived {
     pub root: Derivation,
-    /// `(IR tnode of the subtree's root, its derivation)`.
+    /// `(the IR template's tnode at the subtree's root, its derivation)`.
     pub content: Vec<(usize, Derived)>,
 }
 
@@ -165,21 +388,22 @@ fn position_key(position: Option<u32>) -> i64 {
 
 struct Context<'a> {
     schema: &'a mut Schema,
-    ir: &'a IrTemplate,
+    ir: &'a View,
     children: Vec<Vec<usize>>,
 }
 
 impl Context<'_> {
     fn is_authored(&self, t: usize) -> bool {
-        matches!(&self.ir.tnodes[t].construct, IrConstruct::Component(k)
+        matches!(&self.ir.tnodes[t].construct, Construct::Component(k)
             if self.schema.get(*k).kind == type_kind::AUTHORED_COMPONENT)
     }
 
     /// True when a tnode's value is a node: an element or component, or a record holding one.
     fn is_node(&self, t: usize) -> bool {
         match &self.ir.tnodes[t].construct {
-            IrConstruct::Element { .. } | IrConstruct::Component(_) => true,
-            IrConstruct::Record(_) => self.children[t].iter().any(|c| self.is_node(*c)),
+            Construct::Element { .. } | Construct::Component(_) => true,
+            Construct::Record(_) => self.children[t].iter().any(|c| self.is_node(*c)),
+            Construct::ConstantCase(_) | Construct::Foreign => false,
         }
     }
 
@@ -187,6 +411,7 @@ impl Context<'_> {
     fn has_holes(&self, t: usize) -> bool {
         !self.ir.tnodes[t].holes.is_empty()
             || self.is_authored(t)
+            || self.ir.tnodes[t].construct == Construct::Foreign
             || self.children[t].iter().any(|c| self.has_holes(*c))
     }
 
@@ -197,20 +422,15 @@ impl Context<'_> {
         field: u32,
     ) -> Result<u32, TemplateError> {
         match &self.ir.tnodes[t].construct {
-            IrConstruct::Element { module, tag } => {
-                let name = self
-                    .schema
-                    .module_shape(module, tag)
-                    .and_then(|shape| shape.get(field as usize))
-                    .cloned()
-                    .ok_or_else(|| {
-                        TemplateError(format!(
-                            "tnode {t}: element field {field} is not in the shape"
-                        ))
-                    })?;
+            Construct::Element { names, .. } => {
+                let name = names.get(field as usize).cloned().ok_or_else(|| {
+                    TemplateError(format!(
+                        "tnode {t}: element field {field} is not in the shape"
+                    ))
+                })?;
                 Ok(self.schema.element_field(ty, &name))
             }
-            IrConstruct::Component(_) if field & HANDLER_FIELD != 0 => {
+            Construct::Component(_) if field & HANDLER_FIELD != 0 => {
                 let emit = (field & !HANDLER_FIELD) as usize;
                 self.schema
                     .get(ty)
@@ -233,8 +453,10 @@ impl Context<'_> {
 
     /// The static value of an inline record with no holes.
     fn inline_value(&mut self, t: usize) -> Result<NxValue, TemplateError> {
-        let IrConstruct::Record(key) = self.ir.tnodes[t].construct.clone() else {
-            return fail(format!("tnode {t} is not a record"));
+        let key = match &self.ir.tnodes[t].construct {
+            Construct::Record(key) => *key,
+            Construct::ConstantCase(name) => return Ok(NxValue::String(name.clone())),
+            _ => return fail(format!("tnode {t} is not a record")),
         };
         let ty = self.schema.get(key).clone();
         let mut properties: BTreeMap<String, Vec<(Option<u32>, NxValue)>> = BTreeMap::new();
@@ -247,12 +469,12 @@ impl Context<'_> {
                 )),
             }
         };
-        for entry in &self.ir.tnodes[t].statics {
-            let name = field_name(Some(entry.field))?;
+        for (field, position, value) in &self.ir.tnodes[t].statics {
+            let name = field_name(Some(*field))?;
             properties
                 .entry(name)
                 .or_default()
-                .push((entry.position, entry.value.clone()));
+                .push((*position, value.clone()));
         }
         for child in self.children[t].clone() {
             let tnode = &self.ir.tnodes[child];
@@ -299,8 +521,19 @@ enum Item {
     Hole(HoleSource),
 }
 
-/// Derives the stream templates of an IR template in a namespace context.
-pub fn derive(schema: &mut Schema, ir: &IrTemplate, ns: u32) -> Result<Derived, TemplateError> {
+/// Derives the stream templates of a template of `module`'s templates section in a namespace
+/// context. The schema must hold the module's types and shapes.
+pub fn derive(
+    schema: &mut Schema,
+    module: &NxIrArtifact,
+    template: &NxIrTemplate,
+    ns: u32,
+) -> Result<Derived, TemplateError> {
+    let view = resolve(schema, module, template)?;
+    derive_view(schema, &view, ns)
+}
+
+fn derive_view(schema: &mut Schema, ir: &View, ns: u32) -> Result<Derived, TemplateError> {
     if ir.tnodes.is_empty() {
         return fail("an IR template has no tnodes");
     }
@@ -320,7 +553,7 @@ pub fn derive(schema: &mut Schema, ir: &IrTemplate, ns: u32) -> Result<Derived, 
     };
     let mut content = Vec::new();
     if cx.is_authored(0) {
-        let IrConstruct::Component(component) = ir.tnodes[0].construct else {
+        let Construct::Component(component) = ir.tnodes[0].construct else {
             unreachable!()
         };
         collect_content(&mut cx, 0, ns, &mut content)?;
@@ -340,6 +573,8 @@ pub fn derive(schema: &mut Schema, ir: &IrTemplate, ns: u32) -> Result<Derived, 
     let mut stream_index: Vec<Option<u32>> = vec![None; ir.tnodes.len()];
     let mut context_ns = vec![ns; ir.tnodes.len()];
     let mut tnodes: Vec<StreamTnode> = Vec::new();
+    // Each stream tnode's index in the view.
+    let mut view_index: Vec<usize> = Vec::new();
     let mut holes: Vec<StreamHole> = Vec::new();
     for t in 0..ir.tnodes.len() {
         let tnode = &ir.tnodes[t];
@@ -349,7 +584,7 @@ pub fn derive(schema: &mut Schema, ir: &IrTemplate, ns: u32) -> Result<Derived, 
             Some(parent) => stream_index[parent].is_some() && cx.is_node(t) && !cx.is_authored(t),
         };
         let (own_ns, child_ns) = match &tnode.construct {
-            IrConstruct::Element { tag, .. } => {
+            Construct::Element { tag, .. } => {
                 let own = match tag.as_str() {
                     "svg" => namespace::SVG,
                     "math" => namespace::MATHML,
@@ -369,10 +604,14 @@ pub fn derive(schema: &mut Schema, ir: &IrTemplate, ns: u32) -> Result<Derived, 
             continue;
         }
         let ty = match &tnode.construct {
-            IrConstruct::Element { tag, .. } => cx.schema.element_type(own_ns, tag),
-            IrConstruct::Record(key) | IrConstruct::Component(key) => *key,
+            Construct::Element { tag, .. } => cx.schema.element_type(own_ns, tag),
+            Construct::Record(key) | Construct::Component(key) => *key,
+            Construct::ConstantCase(_) | Construct::Foreign => {
+                unreachable!("a constant case or a foreign record is never a node")
+            }
         };
         stream_index[t] = Some(tnodes.len() as u32);
+        view_index.push(t);
         let parent = tnode.parent.and_then(|p| stream_index[p]);
         let field = match (tnode.parent, tnode.field) {
             (Some(p), Some(f)) => {
@@ -387,39 +626,38 @@ pub fn derive(schema: &mut Schema, ir: &IrTemplate, ns: u32) -> Result<Derived, 
             field,
             position: tnode.position,
             statics: Vec::new(),
-            ir_tnode: t,
+            ir_tnode: tnode.origin,
         });
     }
     // Fill each stream tnode's statics and holes.
     #[allow(clippy::needless_range_loop)]
     for s in 0..tnodes.len() {
-        let t = tnodes[s].ir_tnode;
+        let t = view_index[s];
+        let origin = ir.tnodes[t].origin;
         let ty = tnodes[s].ty;
         let mut fields: BTreeMap<u32, FieldSources> = BTreeMap::new();
         let tnode = &ir.tnodes[t];
-        for entry in &tnode.statics {
-            let field = cx.field_name_and_index(t, ty, entry.field)?;
+        for (field, position, value) in &tnode.statics {
+            let field = cx.field_name_and_index(t, ty, *field)?;
             let sources = fields.entry(field).or_default();
-            match entry.position {
-                None => sources.single.push(Single::Static(entry.value.clone())),
-                Some(p) => sources
-                    .positioned
-                    .push((p, Item::Static(entry.value.clone()))),
+            match position {
+                None => sources.single.push(Single::Static(value.clone())),
+                Some(p) => sources.positioned.push((*p, Item::Static(value.clone()))),
             }
         }
-        for (index, hole) in tnode.holes.iter().enumerate() {
+        for hole in &tnode.holes {
             let source = HoleSource::Hole {
-                tnode: t,
-                hole: index,
+                tnode: origin,
+                hole: hole.index,
             };
             match &hole.kind {
-                IrHoleKind::Spread { fields: spread } => {
+                HoleKind::Spread(spread) => {
                     for field in spread {
                         let mapped = cx.field_name_and_index(t, ty, *field)?;
                         fields.entry(mapped).or_default().single.push(Single::Hole(
                             HoleSource::SpreadField {
-                                tnode: t,
-                                hole: index,
+                                tnode: origin,
+                                hole: hole.index,
                                 field: mapped,
                             },
                         ));
@@ -432,10 +670,10 @@ pub fn derive(schema: &mut Schema, ir: &IrTemplate, ns: u32) -> Result<Derived, 
                     let field = cx.field_name_and_index(t, ty, field)?;
                     let sources = fields.entry(field).or_default();
                     match (kind, hole.position) {
-                        (IrHoleKind::Items, Some(p)) => {
+                        (HoleKind::Items, Some(p)) => {
                             sources.positioned.push((p, Item::Hole(source)))
                         }
-                        (IrHoleKind::Items, None) => {
+                        (HoleKind::Items, None) => {
                             return fail(format!("tnode {t}: an items hole has no position"))
                         }
                         _ => sources.single.push(Single::Hole(source)),
@@ -446,13 +684,18 @@ pub fn derive(schema: &mut Schema, ir: &IrTemplate, ns: u32) -> Result<Derived, 
         for child in cx.children[t].clone() {
             let tc = &ir.tnodes[child];
             let field = cx.field_name_and_index(t, ty, tc.field.unwrap())?;
+            let child_origin = tc.origin;
             let item = if stream_index[child].is_some() {
                 Single::Child(child)
             } else if cx.is_authored(child) {
                 collect_content(&mut cx, child, context_ns[t], &mut content)?;
-                Single::Hole(HoleSource::Component { tnode: child })
+                Single::Hole(HoleSource::Component {
+                    tnode: child_origin,
+                })
             } else if cx.has_holes(child) {
-                Single::Hole(HoleSource::InlineRecord { tnode: child })
+                Single::Hole(HoleSource::InlineRecord {
+                    tnode: child_origin,
+                })
             } else {
                 Single::Static(cx.inline_value(child)?)
             };
@@ -488,10 +731,14 @@ pub fn derive(schema: &mut Schema, ir: &IrTemplate, ns: u32) -> Result<Derived, 
                     .single
                     .into_iter()
                     .map(|single| match single {
-                        Single::Static(_) => Ok(HoleSource::Static { tnode: t, field }),
+                        Single::Static(_) => Ok(HoleSource::Static {
+                            tnode: origin,
+                            field,
+                        }),
                         Single::Hole(source) => Ok(source),
                         Single::Child(c) => fail(format!(
-                            "tnode {c} shares field {field} with another source"
+                            "tnode {} shares field {field} with another source",
+                            ir.tnodes[c].origin
                         )),
                     })
                     .collect::<Result<Vec<_>, _>>()?;
@@ -539,7 +786,7 @@ fn collect_content(
     ns: u32,
     out: &mut Vec<(usize, Derived)>,
 ) -> Result<(), TemplateError> {
-    let IrConstruct::Component(key) = cx.ir.tnodes[component].construct else {
+    let Construct::Component(key) = cx.ir.tnodes[component].construct else {
         return Ok(());
     };
     let content_field = cx
@@ -555,14 +802,14 @@ fn collect_content(
             continue;
         }
         let sub = subtree(cx.ir, child);
-        let derived = derive(cx.schema, &sub, ns)?;
-        out.push((child, derived));
+        let derived = derive_view(cx.schema, &sub, ns)?;
+        out.push((cx.ir.tnodes[child].origin, derived));
     }
     Ok(())
 }
 
 /// The subtree rooted at a tnode, as a template of its own.
-fn subtree(ir: &IrTemplate, root: usize) -> IrTemplate {
+fn subtree(ir: &View, root: usize) -> View {
     let mut map: HashMap<usize, usize> = HashMap::new();
     let mut tnodes = Vec::new();
     map.insert(root, 0);
@@ -583,10 +830,11 @@ fn subtree(ir: &IrTemplate, root: usize) -> IrTemplate {
         tnode.parent = Some(mapped);
         tnodes.push(tnode);
     }
-    IrTemplate { tnodes }
+    View { tnodes }
 }
 
-/// Template ids in order of first instantiation, one per IR template and namespace context.
+/// Template ids in order of first instantiation, one per IR template and namespace context. An IR
+/// template is named by its index in its module's templates section.
 #[derive(Debug, Clone, Default)]
 pub struct TemplateIds {
     ids: HashMap<(usize, u32), u32>,

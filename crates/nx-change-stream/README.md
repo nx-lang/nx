@@ -16,7 +16,7 @@ The crate holds:
   `receive_dispatch` takes a dispatch batch whole or refuses it;
 - `dispatch`: `encode_dispatch`, the host side of dispatch batches, which refuses a value with a
   list item that is `empty` or a list;
-- `templates`: the derivation of stream templates from IR templates, for phase 3.
+- `templates`: the derivation of stream templates from the `nx-ir` templates section, for phase 3.
 
 ```rust,no_run
 use nx_change_stream::{HostMirror, ReferenceProducer, Schema};

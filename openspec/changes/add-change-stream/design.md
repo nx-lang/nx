@@ -251,10 +251,14 @@ the `change-stream` and `dom-applier` deltas; this list keeps the reasons.
     and drops no event.
 20. **Unmapped values remove an attribute.** A list, record or node in an attribute field removes
     the attribute instead of leaving the previous value showing.
-21. **Element shapes match `add-template-ir`.** Inside a binding bag, the bag's own property names
-    come first and its nested spreads' names after, and a spread is not walked through a list. This
-    is how #90's shape builder reads the `ir-templates` rule, so field indices will not move when
-    the shapes are read from the IR.
+21. **Element shapes and templates come from the IR.** With `add-template-ir` (#90) merged, the
+    schema reads each module's element shapes from its templates section, and the derivation reads
+    the section's templates: each tnode is resolved against the module and the schema, a static
+    entry is read as `ir-templates` says (a number at a `float32` field rounded to `float32`), a
+    constant case of a linked union held as a tnode is a static value, and a record whose type the
+    schema does not hold, such as a prelude `Range`, is one hole that carries the whole record. Hole
+    sources name the IR template's tnodes and its hole list, so a producer can find each hole's
+    expression. Every template of every corpus program derives.
 22. **Refused goldens.** `specs/change-stream/refused/` holds batches every host must refuse, with
     the refusal's kind: structural (`decodeBatch` refuses) or semantic (it decodes and the mirror
     refuses). Both mirrors run them and must stay unchanged.

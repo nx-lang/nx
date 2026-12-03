@@ -17,3 +17,7 @@ publish = false
 nx-ir.workspace = true
 nx-value.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+nx-program = { path = "../nx-program" }
+nx-codegen = { path = "../nx-codegen" }

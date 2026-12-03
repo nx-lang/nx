@@ -5,7 +5,7 @@
 //! its wire id when it first uses it, so the keys never appear on the wire.</para>
 //!
 //! <para>Element types merge the element shapes of every module in link order. A module's element
-//! shape is computed from its node table by the rule of the `ir-templates` capability.</para>
+//! shapes are read from its `nx-ir` templates section (`ir-templates`).</para>
 
 use std::collections::HashMap;
 
@@ -26,6 +26,8 @@ pub enum Declared {
     Bool,
     Int,
     Float,
+    /// `float32`, whose static entries a consumer reads rounded to the nearest `float32`.
+    Float32,
     Str,
     Function,
     Nominal(TypeKey),
@@ -434,7 +436,8 @@ impl Schema {
                 let declared = match string(module, int(entry.get(1), "a primitive name")?)? {
                     "boolean" => Declared::Bool,
                     "int" | "int32" | "int64" => Declared::Int,
-                    "float32" | "float64" => Declared::Float,
+                    "float32" => Declared::Float32,
+                    "float64" => Declared::Float,
                     "string" => Declared::Str,
                     _ => Declared::Any,
                 };
@@ -594,7 +597,7 @@ fn declared_value_kind(declared: Declared) -> u32 {
         Declared::Any => value_kind::ANY,
         Declared::Bool => value_kind::BOOL,
         Declared::Int => value_kind::INT,
-        Declared::Float => value_kind::FLOAT,
+        Declared::Float | Declared::Float32 => value_kind::FLOAT,
         Declared::Str => value_kind::STRING,
         Declared::Function => value_kind::FUNCTION,
         // Settled in pass 3.
@@ -602,121 +605,26 @@ fn declared_value_kind(declared: Declared) -> u32 {
     }
 }
 
-/// The tag of a binding bag, which is not an element.
-pub const BINDINGS_TAG: &str = "$bindings";
-const SPREAD: &str = "$spread";
-
-/// A module's element shapes, by the `ir-templates` rule: one shape per tag in the order tags are
-/// first used, each listing property names in the order they are first used. First use is the
-/// lowest node index, scanning each node's property list in order, then the property lists of the
-/// binding bags spread into it, then `content` when the node has content items.
-///
-/// TODO(add-template-ir): read the shapes from the `nx-ir` templates section once #90 merges into
-/// the feature branch, instead of computing them here.
+/// A module's element shapes, from its templates section: one shape per tag in the order tags are
+/// first used, each listing property names in the order they are first used (`ir-templates`).
 pub fn element_shapes(module: &NxIrArtifact) -> Result<Vec<Shape>, SchemaError> {
-    let mut shapes: Vec<Shape> = Vec::new();
-    for node in &module.nodes {
-        let entry = list(Some(node), "a node")?;
-        if int(entry.first(), "a node kind")? != kinds::node::ELEMENT {
-            continue;
-        }
-        let tag = string(module, int(entry.get(2), "an element tag")?)?;
-        if tag == BINDINGS_TAG {
-            continue;
-        }
-        let index = match shapes.iter().position(|(t, _)| t == tag) {
-            Some(index) => index,
-            None => {
-                shapes.push((tag.to_string(), Vec::new()));
-                shapes.len() - 1
-            }
-        };
-        let mut names = Vec::new();
-        let mut spreads = Vec::new();
-        for property in list(entry.get(3), "element properties")? {
-            let property = list(Some(property), "a property")?;
-            let name = string(module, int(property.first(), "a property name")?)?;
-            let value = int(property.get(1), "a property value")?;
-            if name == SPREAD {
-                spreads.push(value);
-            } else {
-                names.push(name.to_string());
-            }
-        }
-        for spread in spreads {
-            bag_names(module, spread, &mut names, 0)?;
-        }
-        if !list(entry.get(4), "element content")?.is_empty() {
-            names.push("content".to_string());
-        }
-        let shape = &mut shapes[index].1;
-        for name in names {
-            if !shape.contains(&name) {
-                shape.push(name);
-            }
-        }
-    }
-    Ok(shapes)
-}
-
-/// The property names of the binding bags a spread's node can yield, in branch order: an `if`'s
-/// branches, an `ifIs`'s arms and else, and a bag's own property names followed by its nested
-/// spreads' names. This matches the `add-template-ir` shape builder.
-fn bag_names(
-    module: &NxIrArtifact,
-    node: i64,
-    names: &mut Vec<String>,
-    depth: usize,
-) -> Result<(), SchemaError> {
-    if node < 0 || depth > 256 {
-        return Ok(());
-    }
-    let entry = usize::try_from(node)
-        .ok()
-        .and_then(|index| module.nodes.get(index))
-        .ok_or_else(|| SchemaError(format!("node {node} is out of range")))?;
-    let entry = list(Some(entry), "a node")?;
-    match int(entry.first(), "a node kind")? {
-        kinds::node::ELEMENT => {
-            if string(module, int(entry.get(2), "a tag")?)? != BINDINGS_TAG {
-                return Ok(());
-            }
-            // A bag's own names come first, then its nested spreads', as for an element.
-            let mut spreads = Vec::new();
-            for property in list(entry.get(3), "bag properties")? {
-                let property = list(Some(property), "a property")?;
-                let name = string(module, int(property.first(), "a property name")?)?;
-                if name == SPREAD {
-                    spreads.push(int(property.get(1), "a spread")?);
-                } else {
-                    names.push(name.to_string());
-                }
-            }
-            for spread in spreads {
-                bag_names(module, spread, names, depth + 1)?;
-            }
-        }
-        kinds::node::IF => {
-            bag_names(
-                module,
-                int(entry.get(2), "a then branch")?,
-                names,
-                depth + 1,
-            )?;
-            if let Some(otherwise) = entry.get(3).and_then(IrItem::as_int) {
-                bag_names(module, otherwise, names, depth + 1)?;
-            }
-        }
-        kinds::node::IF_IS => {
-            for arm in list(entry.get(2), "ifIs arms")? {
-                let arm = list(Some(arm), "an arm")?;
-                bag_names(module, int(arm.get(1), "an arm body")?, names, depth + 1)?;
-            }
-            if let Some(otherwise) = entry.get(3).and_then(IrItem::as_int) {
-                bag_names(module, otherwise, names, depth + 1)?;
-            }
-        }
-        _ => {}
-    }
-    Ok(())
+    let Some(section) = &module.templates else {
+        return malformed(format!(
+            "module {} has no templates section",
+            module.modules.first().map_or("", |m| m.identity.as_str())
+        ));
+    };
+    section
+        .shapes
+        .iter()
+        .map(|shape| {
+            let tag = string(module, i64::from(shape.tag))?.to_string();
+            let names = shape
+                .names
+                .iter()
+                .map(|name| string(module, i64::from(*name)).map(str::to_string))
+                .collect::<Result<_, _>>()?;
+            Ok((tag, names))
+        })
+        .collect()
 }

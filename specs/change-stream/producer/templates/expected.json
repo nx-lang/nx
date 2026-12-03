@@ -1,0 +1,161 @@
+{
+  "main.nx::heading": {
+    "source": "templates/main.nx::heading",
+    "values": [
+      {
+        "element": "h1",
+        "fields": {
+          "content": {
+            "string": "NX rows"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::nothing#label": {
+    "source": "templates/main.nx::nothing#label",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "title": {
+            "string": "t"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::one": {
+    "source": "templates/main.nx::one",
+    "values": [
+      {
+        "fields": {
+          "kids": {
+            "list": [
+              {
+                "int": "2"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::panelSpliced": {
+    "source": "templates/main.nx::panelSpliced",
+    "values": [
+      {
+        "fields": {
+          "kids": {
+            "list": [
+              {
+                "int": "1"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::ramp": {
+    "source": "templates/main.nx::ramp",
+    "values": [
+      {
+        "fields": {
+          "stops": {
+            "list": [
+              {
+                "float": "3fd0000000000000"
+              },
+              {
+                "float": "3fe3ef9dc0000000"
+              }
+            ]
+          }
+        },
+        "record": "Ramp"
+      }
+    ]
+  },
+  "main.nx::single#label": {
+    "source": "templates/main.nx::single#label",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "string": "x"
+          },
+          "title": {
+            "string": "t"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::spliced#label": {
+    "source": "templates/main.nx::spliced#label",
+    "values": [
+      {
+        "element": "i",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "bool": true
+              },
+              {
+                "int": "3"
+              }
+            ]
+          },
+          "title": {
+            "string": "t"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::swatch": {
+    "source": "templates/main.nx::swatch",
+    "values": [
+      {
+        "fields": {
+          "alpha": {
+            "float": "3fe6666660000000"
+          },
+          "c": {
+            "float": "3fb99999a0000000"
+          },
+          "l": {
+            "float": "3fe3ef9dc0000000"
+          }
+        },
+        "record": "Swatch"
+      }
+    ]
+  },
+  "main.nx::tags": {
+    "source": "templates/main.nx::tags",
+    "values": [
+      {
+        "fields": {
+          "many": {
+            "list": [
+              {
+                "int": "3"
+              }
+            ]
+          }
+        },
+        "record": "Tags"
+      }
+    ]
+  }
+}
