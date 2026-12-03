@@ -575,7 +575,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Verification (round 2):** Verified (round 2). proposal.md:16 now says "after the call". Section 4 runs 4.1-4.10 in order. Task 11.5 makes both Purpose edits part of the archive commit.
 ## New Findings Discovered During 2026-12-03 06:40 Verification
 
-### 🟡 Fixed - RF29 The two "record holds a component" scenarios use a construction that is a fragment, not data
+### ✅ Verified - RF29 The two "record holds a component" scenarios use a construction that is a fragment, not data
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** specs/reactive-runtime, scenarios "A record that changes drops the component it holds"
@@ -605,7 +605,8 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   Restate in Decision 12 when a record is data (inline derivation) and when it is a stream node.
 - **Fix:** Agreed after checking `templates.rs` (`is_node` and the `Derivation::Inline` rule). Both scenarios now build the record with `let tab(title: string, body: Element) = <Tab title={title} body={body} />` and the hole `tab={tab(…, <Counter />)}`, so the `Tab` template is inline and the `Counter` fragment arrives through the `body` hole. Added the scenario "A record written with its element inline is an instance, not data": a new `title` is one `SET` and the counter keeps `count`. Decision 12 states when a record is data and when it is a stream node, Open Question 14 is narrowed to data records placed whole, and task 4.10 and the model tests list the three cases.
 
-### 🟡 Fixed - RF30 Decision 12 says a record placed by a component's body keeps its state, which the leaf rule does not give
+- **Verification (round 3):** Verified (round 3), with one wording error filed as RF31. Both record scenarios now use `let tab(title: string, body: Element) = <Tab title={title} body={body} />`. Its template is a single record tnode with no child tnode, so `is_node` is false and the derivation is `Derivation::Inline` (`templates.rs:418-422`, `581-586`); the value is data. The `<Counter />` argument is the root of its own template (a call argument is not a property value of a construction), so it arrives as a fragment through the `body` hole. Data replaced on a `title` change (scenario 1) and kept when `size(n)` gives the same string, with `body` the same fragment (same template, creating scope and captures; scenario 2), follow from the leaf rule and "equal as data". `Element` is a real type (`content-properties`). The added inline scenario reaches the right outcome (one `SET` of `title`, state kept) but describes the construction wrongly (RF31).
+### ✅ Verified - RF30 Decision 12 says a record placed by a component's body keeps its state, which the leaf rule does not give
 - **Severity:** Low
 - **Confidence:** Medium
 - **Location:** design.md:330-332 ("A record passed to an authored component and placed by its body is
@@ -620,6 +621,33 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   keeps its state through the leaf rule; a body that places the whole record replaces it whole". Add
   that as a model test next to task 4.10's.
 - **Fix:** Decision 12 now says a body that places a record's element field (`{tab.body}`) keeps its state through the leaf rule, and a body that places the whole record (`{tab}`), or a hole that sends it to the host, replaces it whole. Open Question 14 says the same. The pair is a model test in the validation requirement and in task 4.10.
+
+- **Verification (round 3):** Verified (round 3). Decision 12 now says a record is data only when its template's derivation is inline, and gives `{tab.body}` (the item is the fragment itself and is kept by the leaf rule) and `{tab}` (the whole record is replaced and state dropped). I checked `{tab.body}`: a member read of *data* returns the fragment unforced, since forcing applies to a member read of a fragment, so the leaf compares it as the same fragment. Open Question 14 is narrowed to data records placed whole and agrees with the block rule, Decision 12 and the new model tests in the validation requirement and task 4.10.
+## New Findings Discovered During 2026-12-03 07:05 Verification
+
+### 🔴 Open - RF31 The new inline-record scenario calls a child template node a hole whose value is a fragment
+- **Severity:** Low
+- **Confidence:** High
+- **Location:** specs/reactive-runtime, scenario "A record written with its element inline is an
+  instance, not data" (spec.md:285); design.md Decision 12 ("it is a fragment, its instance is kept")
+- **Evidence:** The scenario says "the hole is `tab=<Tab title={title} body=<Counter /> />` … the
+  hole's value SHALL be a fragment of the `Tab` template". The `Tab` construction is a property value
+  of the external component's construction, so by `ir-templates` ("A template is a tree of
+  constructions…": each property entry that is a construction node is "a child template node"), it
+  is a child tnode of the enclosing template, not a hole and not the root of a template of its own.
+  The reader even refuses a value hole whose node is a local construction node. The derivation then
+  makes `Tab` a stream tnode of the external component's stream template (`templates.rs:600`:
+  included when the parent is included and `is_node`), with `title` a hole on it and `Counter` an
+  authored hole. The outcome the scenario requires (one `SET` of `title`, `count` stays `5`) is
+  right, but no `Tab` template, fragment or leaf exists. A golden or metered test written from the
+  wording would look for computations and sites that do not exist. Decision 12's "it is a fragment"
+  holds only where the inline record is the root of a template, for example a branch or a function
+  body.
+- **Recommendation:** Reword the WHEN as "an external component's property is written
+  `tab=<Tab title={title} body=<Counter /> />`, so `Tab` is a child tnode of that template, with
+  `title` a value hole and the `Counter` an authored hole". Make the THEN "the `title` hole SHALL run
+  and write one `SET` of the `Tab` node's `title`, and the counter's `count` SHALL stay `5`". In
+  Decision 12, say "it is a stream tnode, or a fragment where it is a template's root".
 
 ## Questions
 - Is `add-type-keys` required before this change is archived, or may keyed rows move to a later
@@ -672,3 +700,11 @@ in `design.md`.
 - New: RF29 (Medium, High confidence): the two record scenarios use a construction that the
   derivation and the fragment rule make a fragment, not data. RF30 (Low, Medium confidence): a
   sentence in Decision 12 overstates when state survives.
+
+## Verification Summary (2026-12-03 07:05, round 3)
+- Checked against commit `d3b831e8`. `openspec validate add-reactive-template-runtime --strict` passes.
+  A trial `openspec archive --yes` in a scratch copy archives (+32, ~15, -20), and the archived specs
+  show only the 19 failures the branch already has.
+- Verified: RF29, RF30.
+- New: RF31 (Low, High confidence): the inline scenario's wording treats a child tnode as a hole whose
+  value is a fragment. The required outcome is correct.
