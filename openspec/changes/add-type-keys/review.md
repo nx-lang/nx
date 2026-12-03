@@ -48,7 +48,7 @@ text. Medium means I read the relevant code but did not run the case. Low means 
 
 ## Findings
 
-### 🟡 Fixed - RF1 A composite loop key, `for … key { a b }`, does not parse with the grammar the tasks describe
+### ✅ Verified - RF1 A composite loop key, `for … key { a b }`, does not parse with the grammar the tasks describe
 
 - **Severity:** High
 - **Confidence:** High (prototyped)
@@ -69,8 +69,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   with the first brace as the key and the second as the body, and leaves all 255 `.nx` trees
   unchanged. Add parser tests for the braced key in both loop rules.
 - **Fix:** Decision 1 and task 1.1 now give the loop key `choice($.value_expression, $.values_braced_expression)`; task 1.3 tests plain, one-item, composite and empty braced keys in both loop rules.
+- **Verification:** Verified. Task 1.1 and Decision 1 give the `choice`. I rebuilt the prototype with the full task 1.1 grammar (record, action and union case clauses, and the `choice` key). It generates with no new conflict. Plain, one-item braced, composite braced and empty braced keys parse in both loop rules, with the first brace as the key and the second as the body. Of the 255 `.nx` files, 254 give identical trees. The one that differs is the invalid fixture `action-invalid-declaration.nx`: its `ERROR` node covers the same range and holds one more recovery chunk. Its test asserts only that an error is reported, so nothing regresses.
 
-### 🟡 Fixed - RF2 The "No key means position" scenario uses source that is a syntax error today
+### ✅ Verified - RF2 The "No key means position" scenario uses source that is a syntax error today
 
 - **Severity:** Medium
 - **Confidence:** High (ran it)
@@ -83,8 +84,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
 - **Recommendation:** Iterate a named sequence instead, for example `for label in labels { … }` with
   `labels: string*`. Check the other deltas for the same shape; I found no other use.
 - **Fix:** The scenario now iterates `labels: string*`. No other delta uses a braced list as an iterable.
+- **Verification:** Verified. The scenario iterates `labels: string*`, and no delta uses a braced list as an iterable.
 
-### 🟡 Fixed - RF3 A one-item or empty braced loop key is unspecified, and disagrees with the clause
+### ✅ Verified - RF3 A one-item or empty braced loop key is unspecified, and disagrees with the clause
 
 - **Severity:** Medium
 - **Confidence:** High (text), High that both forms parse (prototyped)
@@ -101,8 +103,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   `invalid-for-key`. Add a scenario for each. State the same for the default key of a type whose
   clause is `key { email }` (the delta already implies it; a scenario would pin it).
 - **Fix:** `type-keys`: a one-item brace is that item, in the clause (`key { email }` = `key email`) and the loop (`key { m.email }` = `key m.email`, key value not a list); `key {}` is a syntax error in the clause and `invalid-for-key` in a loop. Scenarios added for each, and for the default key of a `key { email }` type. Decision 2 and the diagnostics table updated.
+- **Verification:** Verified. Clause and loop agree: a one-item brace is its item, `key { }` is a syntax error in a clause, and `key {}` is `invalid-for-key` in a loop. Scenarios cover each, and the default key of a `key { email }` type. Both loop forms parse in the prototype.
 
-### 🟡 Fixed - RF4 The TextMate loop rule takes the first `{` as the body, so a braced key ends the loop early
+### ✅ Verified - RF4 The TextMate loop rule takes the first `{` as the body, so a braced key ends the loop early
 
 - **Severity:** Medium
 - **Confidence:** Medium (read the rule; did not run the grammar tests)
@@ -123,8 +126,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   promise or say which multi-line shapes are scoped and which are not. Also list the `key` cases the
   loop branch must not colour: `for m in key {` (the iterable), `for key in keys`, `pair.key`.
 - **Fix:** Highlighting delta: a `{` right after `key` opens the key, the body is the next brace; a braced-key scenario checks the body stays in `meta.control.loop.*`; non-keyword cases added (`for k in key`, `for key in keys`). Multi-line promise narrowed: only a key on the `in` line is guaranteed, a continuation-line key must not break the body. Decision 8, Risks and task 6.1 describe the `key\s*\{` begin/end.
+- **Verification:** Verified against the text; no TextMate grammar exists yet to run. The delta has the braced-key scenario with the body inside `meta.control.loop.*`, the narrowed multi-line promise, and the `for k in key` and `for key in keys` cases. One caveat is RF16: the requirement's sentence about `{` after `key` and task 6.1's `key\s*\{` rule both need to exclude `key` as an operand.
 
-### 🟡 Fixed - RF5 "Validated and not evaluated" does not say whether the key is a child for static analysis
+### ✅ Verified - RF5 "Validated and not evaluated" does not say whether the key is a child for static analysis
 
 - **Severity:** Medium
 - **Confidence:** Medium (read the walkers; no implementation to run)
@@ -157,8 +161,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   of another module lists that module; a keyed loop inside a formula captures what the key reads;
   a key with `??` lists `occurrence-v1`.
 - **Fix:** `nx-ir-format`: the key is a child for every analysis but evaluation (features, module table, referenced declarations, formula and handler captures, templates, debug, runtime child walks), and a construction in a key is a template root; scenario added. Decision 6 (new bullet, corrected templates bullet) and tasks 4.2, 4.4, 5.1, 5.2 updated.
+- **Verification:** Verified. The requirement lists every analysis the key is a child for, a scenario covers features, the module table and formula captures, Decision 6's templates bullet is corrected, and tasks 4.2, 4.4, 5.1 and 5.2 name the walks I cited.
 
-### 🟡 Fixed - RF6 A type's default key makes duplicate items a runtime failure under #92, and the design does not list the risk
+### ✅ Verified - RF6 A type's default key makes duplicate items a runtime failure under #92, and the design does not list the risk
 
 - **Severity:** Medium
 - **Confidence:** Medium (the #92 text is verified; the size of the effect is a judgement)
@@ -177,8 +182,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   `key <index>` on the loop. Make task 7.3's *Keyed loops* section say that a list of keyed items
   must not repeat a key and show the opt-out.
 - **Fix:** Added as a risk in design.md, as item 9 in Decision 10 and in "Changes #92 needs" (diagnostic names the supplying type and suggests `key i`), and task 7.3 now documents no repeated keys and the opt-out.
+- **Verification:** Verified. The risk is in design.md, in Decision 10 (item 9) and in "Changes #92 needs" (item 9), and task 7.3 documents it with the opt-out.
 
-### 🟡 Fixed - RF7 The source tree's `key` node has no stated path segment, and the obvious one collides with a field named `key`
+### ✅ Verified - RF7 The source tree's `key` node has no stated path segment, and the obvious one collides with a field named `key`
 
 - **Severity:** Medium
 - **Confidence:** Medium (read the key rule and the segment code; did not confirm the field segment
@@ -198,8 +204,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   `$key`), positions for its references, and a `key` slot for the loop child. Add the `Pair`-style
   record to the scenario. Consider naming the role `keyClause`.
 - **Fix:** Role renamed `keyClause`, keyed `$key` (no name can spell it), references keyed `$key[0]`…, loop key child in slot `$key` (so a binding named `key` can't collide). Scenario with `type Pair = { key key key: string … }` added; design Decision 8 and task 6.3 updated.
+- **Verification:** Verified. Identifiers match `[a-zA-Z_][a-zA-Z0-9_\-]*`, so no field, binding or slot can spell `$key`. `Member.$key`, `Member.$key[0]` and a loop's `$key` slot fit how `finish` joins segments (`source_tree.rs:776-785`; the loop's other slots are `in` and the bindings' names). A second, misplaced clause in one record would get the `#2` suffix `finish` already gives duplicate keys, so the tree stays unique. That same suffix means my original collision would have produced `Pair.key#2`, not two equal keys; the reserved segment is still the better answer because it is stable.
 
-### 🟡 Fixed - RF8 The IR operand leaves a few things an emitter or a second reader must guess
+### ✅ Verified - RF8 The IR operand leaves a few things an emitter or a second reader must guess
 
 - **Severity:** Medium
 - **Confidence:** Medium
@@ -234,8 +241,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   the default key's nodes. Add a scenario for a keyed type iterated as an optional. Add a MODIFIED
   delta for the `forRange` requirement, or one clause there that points at the key.
 - **Fix:** (1) Reader, beside `standard-math-v1` (coordinator's answer); scenario, Decision 6 and task 4.1 agree. (2) Key nodes follow the body's. (3) Default-key nodes take the item binding's span. (4) Nodes spelled as `[14, [4, slot, name], field]`, never `optionalMember`. (5) A loop over an optional carries its key; scenario added. (6) MODIFIED delta for the `forRange` requirement names the trailing key.
+- **Verification:** Verified, with one new gap (RF14). (1) Reader, in the task, the scenario and Decision 6. Note that Decision 6 says both runtimes "share one check": the TypeScript runtime has its own reader in `index.ts`, so it needs its own copy, which task 5.2 does ask for. (2) Key nodes follow the body's. (3) The span rule is stated, but HIR cannot supply it yet: RF14. (4) The kinds are right: `member` is 14 and `slot` is 4 with a slot and a name cell (`nx-ir/src/model.rs:75,85`, `image.rs:228`). (5) Stated, with a scenario. (6) The MODIFIED `forRange` requirement matches the main spec's name, keeps all three scenarios and differs only by the key clause.
 
-### 🟡 Fixed - RF9 Which item types supply a default key is not stated for applied generics and aliases, nor is `T.Key` of a union
+### ✅ Verified - RF9 Which item types supply a default key is not stated for applied generics and aliases, nor is `T.Key` of a union
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -252,8 +260,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   has no `.Key`, that `Union.Key` resolves as a case when there is one, and otherwise reports
   `unknown-key-record` pointing at the base's `Key`.
 - **Fix:** Default key taken after aliases resolve, type arguments ignored (alias, applied generic, namespace import); scenario added. A union has no `.Key`: `U.Key` names a case `Key` if there is one, otherwise `unknown-key-record` suggesting the base's `Key`; scenario added.
+- **Verification:** Verified. Aliases, applied generics and namespace imports are stated with a scenario, and a union's `.Key` resolves to a case or reports `unknown-key-record`.
 
-### 🟡 Fixed - RF10 A key clause in an `action` or a union case body is a bare parse error with misleading recovery
+### ✅ Verified - RF10 A key clause in an `action` or a union case body is a bare parse error with misleading recovery
 
 - **Severity:** Low
 - **Confidence:** High (prototyped)
@@ -270,8 +279,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
   declare a key"), or state in the requirement that it is a syntax error and add a parser test that
   pins the recovery.
 - **Fix:** Chose the named diagnostic: action and union case bodies parse a key clause and report `misplaced-key-clause` ("only a `type` record may declare a key"); scenario, Decision 1, diagnostics table and tasks 1.1/1.3 updated. Emitted actions, `state` and signatures stay syntax errors, as the requirement now says.
+- **Verification:** Verified by prototype. With `key_clause` admitted in `action_definition` and union case bodies, `action Joined = { key id id: string }` and `type Event = a { n: int } | b { key id id: string }` parse with a `key_clause` and an ordinary `id: string` field, and no modifier. A case named `key`, a case field named `key` and an action field named `key` still parse as names. An emitted action and a `state` group give a syntax error, as the requirement now says.
 
-### 🟡 Fixed - RF11 Tasks and the corpus program miss several things the proposal claims
+### ✅ Verified - RF11 Tasks and the corpus program miss several things the proposal claims
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -295,8 +305,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
     This change puts the runtime rule only in `nx-ir-format`. That is workable, but then say so in
     the proposal's capability list, since tasks 5.1 and 5.2 change both runtimes.
 - **Fix:** Corpus requirement and task 7.1 add a cross-module base, written composite key, key reading the index, keyed loop in element position in a component, and a `T.Key` returned to the host. Task 1.3 treats any change to embedded-source parses as a regression. `nx-grammar-spec.md` (7.3) and `runtime/typescript/README.md` (5.2) added. New `declaration-schema-export` delta: `T.Key` maps as a plain record, a key clause changes no schema (task 6.6). Proposal says the runtime rule lives in `nx-ir-format` for both runtimes.
+- **Verification:** Verified for the corpus list, tasks 1.3, 5.2, 6.6 and 7.3, and the proposal's note on the runtime specs. The new `declaration-schema-export` delta has a defect of its own: RF15.
 
-### 🟡 Fixed - RF12 Design says `key` stays out of `KEYWORDS` "because it is not reserved", but `where` is in that list
+### ✅ Verified - RF12 Design says `key` stays out of `KEYWORDS` "because it is not reserved", but `where` is in that list
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -309,8 +320,9 @@ text. Medium means I read the relevant code but did not run the case. Low means 
 - **Recommendation:** Replace the reason with the real one (no source edit writes a name where
   `key` is a keyword), and add a source-edit test that spells a value named `key`.
 - **Fix:** Decision 8 now gives the real reason (no source edit spells a name where `key` is a keyword) and task 6.5 adds the source-edit test.
+- **Verification:** Verified. Decision 8 gives the real reason and task 6.5 adds the test.
 
-### 🟡 Fixed - RF13 `openspec archive` aborts on this change because of a failure that is already in the main specs
+### ✅ Verified - RF13 `openspec archive` aborts on this change because of a failure that is already in the main specs
 
 - **Severity:** Low
 - **Confidence:** High (ran it)
@@ -324,6 +336,64 @@ text. Medium means I read the relevant code but did not run the case. Low means 
 - **Recommendation:** No change to the artifacts. Archive with `--no-validate`, as earlier changes
   to this spec must have, or fix the four requirements first in a separate commit.
 - **Fix:** Fixed in the main spec, as the coordinator asked: the four requirements' opening sentences were reordered so SHALL is in their first line, with no change in meaning. `openspec validate cli-code-generation --type spec --strict` passes, and the trial archive now runs without `--no-validate`.
+- **Verification:** Verified. I compared the four reworded requirements with the previous text: each keeps the same subject, condition and obligation, and only the sentence order changed. `openspec validate cli-code-generation --type spec --strict` passes. A trial archive in a scratch copy now runs with validation on: 15 added, 2 modified, `type-keys` created, and all seven touched specs validate strictly afterwards.
+
+## New Findings Discovered During 2026-12-03 18:00 Verification
+
+Checked against commit 6ea9708a. `openspec validate add-type-keys --strict` passes, and the trial
+archive runs with validation on.
+
+### 🔴 Open - RF14 A default key's nodes take "the span of the loop's item binding", which HIR does not record
+
+- **Severity:** Low
+- **Confidence:** High (read the types)
+- **Location:** `nx-ir-format` "NX IR encodes a loop's key as a trailing operand behind `keys-v1`"
+  (order and spans paragraph); design.md Decision 6; tasks.md 2.1 and 4.2
+- **Evidence:** `Expr::For` holds `item: Name`, `index: Option<Name>` and one `span` for the whole
+  loop (`crates/nx-hir/src/ast/expr.rs:609-619`). `CodegenExpressionKind::For` holds the names as
+  strings (`crates/nx-codegen/src/model.rs:433`). Neither has the item binding's span, and no task
+  adds it. Task 4.2 says only "with a default key's nodes on the item binding's span".
+- **Recommendation:** Add the item binding's span to `Expr::For` in task 2.1 and carry it through
+  `CodegenExpressionKind::For` in 4.2. Or change the rule to the loop's own span, which exists today.
+
+### 🔴 Open - RF15 The new schema scenario gives a `Member.Key` parameter a `$type`, which the direction rule forbids
+
+- **Severity:** Medium
+- **Confidence:** High (text against the main spec)
+- **Location:** `declaration-schema-export` delta, "A key record maps as the record it is" and its
+  scenario "A parameter typed by a key record"
+- **Evidence:** The scenario says the `key` parameter of `let find(key: Member.Key): string` is "an
+  object with the properties `$type`, `workspace` and `email`, all required". A parameter is the
+  input direction. Main spec "Schemas are written for a direction" says that in the input direction
+  "a concrete record at a site typed by that record SHALL have no `$type` property", with the
+  scenario "An argument record needs no discriminator". `Member.Key` is concrete and the site is
+  typed by it, so the scenario contradicts the rule it claims to follow. The requirement text has
+  the same gap: it says "a closed object schema whose `$type` is `<Target>.Key`" with no "written as
+  the direction requires", which the update-record requirement does say. Two smaller points: the
+  sentence "The type of a declared type's schema MAY be a key record" is hard to read, and the main
+  requirement "A built program exports the schema of a declared type" still enumerates the kinds a
+  type may be without `<Target>.Key`.
+- **Recommendation:** Write `$type` "as the direction requires". Change the scenario to a result,
+  `let keyOf(m: Member): Member.Key`, where `$type` is required, and add the input case with no
+  `$type`. Reword the MAY sentence as "A host MAY ask for the schema of `<Target>.Key` by name", and
+  either add `<Target>.Key` to the main requirement's list with a MODIFIED delta or say here that
+  this requirement extends that list.
+
+### 🔴 Open - RF16 "A `{` directly after `key` opens the key" also matches `key` as the iterable's last operand
+
+- **Severity:** Low
+- **Confidence:** Medium (no TextMate rule exists to run)
+- **Location:** `editor-syntax-highlighting` delta (requirement text and "`key` as a name"); design.md
+  Decision 8; tasks.md 6.1
+- **Evidence:** The requirement says "In a loop header, a `{` directly after `key` SHALL open the
+  key, not the body". In `for k in key { k }`, which the same delta lists as a name, the `{` after
+  `key` is the body. Task 6.1's rule, "a `key\s*\{` … `\}` begin/end ahead of the body rule",
+  matches it as written. The name scenario catches the bare iterable, but not an iterable that ends
+  in `key` after a `.` or an operator: `for m in pair.key { m }`, `for m in xs ?? key { m }`.
+- **Recommendation:** Say "after the keyword `key`", and define it for the highlighter: `key`
+  preceded on its line by the end of an operand (a name, `)`, `}`, a literal) and whitespace, and
+  not directly after `in`, `.` or an operator. Add `for m in pair.key { m }` and
+  `for m in xs ?? key { m }` to the name scenario.
 
 ## Assessment of the mismatches listed against PR #92 (design.md Decision 10)
 
@@ -366,3 +436,5 @@ subtree is linked and captured before #92 starts evaluating it (RF5).
   TextMate body brace (RF4), what "not evaluated" means for static analysis (RF5), the
   duplicate-key consequence (RF6), source-tree path keys (RF7) and IR details (RF8).
 - All seven mismatches listed against #92 are right.
+- **Verification, 2026-12-03:** RF1 to RF13 are verified against commit 6ea9708a. Three new findings
+  are open: RF15 (Medium), RF14 and RF16 (Low).
