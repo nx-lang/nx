@@ -343,7 +343,7 @@ text. Medium means I read the relevant code but did not run the case. Low means 
 Checked against commit 6ea9708a. `openspec validate add-type-keys --strict` passes, and the trial
 archive runs with validation on.
 
-### 🟡 Fixed - RF14 A default key's nodes take "the span of the loop's item binding", which HIR does not record
+### ✅ Verified - RF14 A default key's nodes take "the span of the loop's item binding", which HIR does not record
 
 - **Severity:** Low
 - **Confidence:** High (read the types)
@@ -356,8 +356,9 @@ archive runs with validation on.
 - **Recommendation:** Add the item binding's span to `Expr::For` in task 2.1 and carry it through
   `CodegenExpressionKind::For` in 4.2. Or change the rule to the loop's own span, which exists today.
 - **Fix:** Default-key nodes now take the whole loop's span, which `Expr::For` already records, as the coordinator chose; `nx-ir-format`, Decision 6 and task 4.2 agree, and no HIR span is added.
+- **Verification:** Verified. The delta, Decision 6 and task 4.2 all say the whole loop's span, which `Expr::For` records today. No mention of the item binding's span remains.
 
-### 🟡 Fixed - RF15 The new schema scenario gives a `Member.Key` parameter a `$type`, which the direction rule forbids
+### ✅ Verified - RF15 The new schema scenario gives a `Member.Key` parameter a `$type`, which the direction rule forbids
 
 - **Severity:** Medium
 - **Confidence:** High (text against the main spec)
@@ -380,8 +381,9 @@ archive runs with validation on.
   either add `<Target>.Key` to the main requirement's list with a MODIFIED delta or say here that
   this requirement extends that list.
 - **Fix:** `$type` is now "written as the direction requires". The scenario is a result (`keyOf(m: Member): Member.Key`) with `$type` required, plus an input case (`find(key: Member.Key)`) with no `$type` and a by-name case. The MAY sentence now reads "A host MAY ask for the schema of `<Target>.Key` by name" and says it extends the main requirement's list of kinds.
+- **Verification:** Verified. `$type` is written as the direction requires. The result scenario requires it, the argument scenario has none, which matches "An argument record needs no discriminator" in the main spec, and the by-name scenario follows the default output direction. The requirement says it extends the main list of kinds.
 
-### 🟡 Fixed - RF16 "A `{` directly after `key` opens the key" also matches `key` as the iterable's last operand
+### ✅ Verified - RF16 "A `{` directly after `key` opens the key" also matches `key` as the iterable's last operand
 
 - **Severity:** Low
 - **Confidence:** Medium (no TextMate rule exists to run)
@@ -397,6 +399,7 @@ archive runs with validation on.
   not directly after `in`, `.` or an operator. Add `for m in pair.key { m }` and
   `for m in xs ?? key { m }` to the name scenario.
 - **Fix:** The requirement now says "the keyword `key`" and defines it for a loop header: a `key` after a complete operand (a name, a literal, `)` or `}`) and whitespace, not directly after `in`, `.` or an operator. A `{` after a `key` that is a name is the body. `for m in pair.key { m }` and `for m in xs ?? key { m }` join the name scenario, with the body brace checked. Decision 8 and task 6.1 match.
+- **Verification:** Verified against the text; no TextMate rule exists yet to run. The requirement defines the keyword `key` in a loop header, says a `{` after a `key` that is a name is the body, and the name scenario adds `pair.key` and `xs ?? key` with the body brace checked. Decision 8 and task 6.1 match, and the bare `key\s*\{` rule is gone.
 
 ## Assessment of the mismatches listed against PR #92 (design.md Decision 10)
 
@@ -441,3 +444,5 @@ subtree is linked and captured before #92 starts evaluating it (RF5).
 - All seven mismatches listed against #92 are right.
 - **Verification, 2026-12-03:** RF1 to RF13 are verified against commit 6ea9708a. Three new findings
   are open: RF15 (Medium), RF14 and RF16 (Low).
+- **Verification, 2026-12-03 (second pass):** RF14 to RF16 are verified against commit 868aff0e. All 16
+  findings are verified and none is open.
