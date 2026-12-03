@@ -57,7 +57,9 @@ constant folding and precomputed static values (phase 6).
 
 ### Modified Capabilities
 
-- `component-instance-tree`: every requirement is removed. The capability retires.
+- `component-instance-tree`: all 18 requirements are removed and one is added that says the tree is
+  retired and points to `reactive-runtime`. OpenSpec cannot archive a spec with no requirements, so
+  the capability stays as that pointer.
 - `reactivity`: a tracked computation is a hole, block, leaf or override, not a node's render; the
   per-node record and dispatch rules are replaced by per-computation ones.
 - `rust-ir-runtime`: exports the session and no instance tree; new limit names; the change-stream
@@ -66,14 +68,19 @@ constant folding and precomputed static values (phase 6).
 - `ir-templates`: linked-declaration checks move into linking (`nx-ir-templates-link`), and one shared
   resolver says what a node constructs.
 - `change-stream`: run-based node id allocation, runtime goldens, and the session's batch grouping.
-- `sdk-wasm`: runs a reactive session over a built program.
+- `sdk-wasm`: runs a reactive session over a built program, which is the only execution it offers.
+- `component-action-handlers`: what a flagged handler captures in a session.
+- `package-release-automation`: `nx-change-stream` becomes the fourth published runtime crate.
 
 ## Impact
 
 - **Crates:** `nx-ir-runtime` (new `session` modules; `tree.rs` deleted; `kept.rs` and `reuse.rs`
-  reused), `nx-ir` (construction resolver), `nx-change-stream` (allocator rule, shared resolver, a
-  writer the session drives), `nx-codegen` (extractor uses the resolver), `nx-ffi`, `nx-api` (tests),
+  reused), `nx-ir` (construction resolver), `nx-change-stream` (now published; allocator rule, shared
+  resolver, the wire encoder the session drives), `nx-codegen` (extractor uses the resolver), `nx-ffi`, `nx-api` (tests),
   `bindings/wasm`.
+- **Release:** `scripts/runtime-crates.mjs`, the release and publish workflows and the deployment
+  docs gain the fourth crate.
+- **Prerequisite:** `add-type-keys` must be merged before this change is archived.
 - **Tests:** `ir_instance_tree_tests.rs` and `ir_instance_tree_stress_tests.rs` are rewritten as
   session scripts and `ir_session_stress`; `.github/workflows/thorough.yml` follows. New runtime
   goldens under `specs/change-stream/runtime/`.

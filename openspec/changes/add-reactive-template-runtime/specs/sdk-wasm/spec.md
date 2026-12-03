@@ -27,8 +27,30 @@ toolchain the repository documents and pins.
 - **WHEN** a consumer reads the package's documentation
 - **THEN** it SHALL identify the package as browser and Node access to compilation, NX IR generation,
   the language service and a reactive session over a built program
-- **AND** it SHALL direct evaluation of persisted NX IR to the TypeScript IR runtime and
+- **AND** it SHALL say that the session runs UI from a program built in the same module, and SHALL
+  direct evaluation of functions and of persisted NX IR to the TypeScript IR runtime and
   filesystem-backed workflows to the Node SDK
+
+### Requirement: WASM compiler SDK leaves execution to an IR runtime
+The WASM compiler SDK SHALL NOT expose `evaluateNx()` or its native evaluation export. The only
+execution it offers SHALL be a reactive session, run by the Rust IR runtime inside the module over a
+program the SDK built; it SHALL offer no function evaluation and SHALL NOT execute persisted NX IR. It SHALL
+retain IR generation and `formatValue()` without linking the retired interpreter. Removal of a
+native export SHALL be reflected in a new ABI version and corresponding wrapper compatibility checks.
+
+#### Scenario: Compile execute and format are separate operations
+- **WHEN** a host builds source, executes the emitted IR in a runtime and formats the canonical result
+- **THEN** the formatter SHALL return annotated NX text without executing source
+
+#### Scenario: An older wrapper is rejected
+- **WHEN** the wrapper built by this change loads a module that still exports `nx_wasm_program_evaluate_nx`
+- **THEN** loading SHALL fail with the version mismatch error, naming versions 12 and 11
+- **AND** it SHALL fail before calling any export whose shape changed
+
+#### Scenario: The SDK offers a session and no evaluation
+- **WHEN** a consumer lists the SDK's exports
+- **THEN** they SHALL include starting a session and SHALL include no function that evaluates a
+  function entrypoint or an NX IR artifact
 
 ## ADDED Requirements
 

@@ -94,14 +94,20 @@ case and whether it is constant, the flattened field list or prop list, the emit
 names, the content field and whether it admits many items, which fields have a default, and whether a
 literal is a field's value at its type. The compiler's template extractor, the reader's validation,
 `ir explain`, the stream-template derivation of `change-stream`, the test expander and the Rust
-runtime's engine SHALL all use it, over the image's cells, and none SHALL keep a copy of its rules.
+runtime's engine SHALL all use it, and none SHALL keep a copy of its rules. The resolver SHALL be
+written once over a small interface that answers what it asks of a module (a node's operands, a
+declaration's fields, props, emits and defaults, a union's cases), which the image's cells implement
+for every consumer that reads an image and the compiler's model implements for the extractor, whose
+module is not yet an image and whose linked declarations come from the checked program.
 The link-time checks SHALL be the resolver's answers for the linked module compared with the
 template's.
 
 #### Scenario: A rule changed in one place changes every consumer
-- **WHEN** the resolver's rule for which field is the content field is changed in a test build
-- **THEN** the extractor, the reader, the derivation, the expander and the engine SHALL all follow
-  the changed rule, and no test SHALL find two of them disagreeing
+- **WHEN** one table-driven test runs a set of fixture modules through the resolver over the
+  compiler's model and over the same modules' images
+- **THEN** both SHALL give the same answer for every construction node and field
+- **AND** a search of the six consumers SHALL find no other code that reads a construction's
+  declaration, content field or defaults
 
 #### Scenario: The image is unchanged
 - **WHEN** the corpus images are regenerated after the consumers move to the resolver

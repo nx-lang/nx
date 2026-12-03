@@ -1,12 +1,27 @@
 Stages A, B and C are separate pull requests into `feature/template-runtime` (design Decision 22).
 Each leaves the workspace green.
 
+## 0. Stage A: publish `nx-change-stream`
+
+- [ ] 0.1 Remove `publish = false` from `nx-change-stream`; add it to `runtimeCrates` and
+      `internalDependencies` in `scripts/runtime-crates.mjs`, in dependency order
+- [ ] 0.2 Check that its packaged manifest leaves out the path-only development dependencies on
+      `nx-program` and `nx-codegen`, and that the packaged crate builds alone
+- [ ] 0.3 Update `build.yml` (packaging, the WebAssembly check and its error text), `release.yml`,
+      `package-publish.yml`, `pr-artifact-comment.yml`, `scripts/verify-crates.mjs` and the runtime
+      crate's dependency test for four crates
+- [ ] 0.4 Update `docs/deployment-setup.md` and `docs/deployment.md` (trusted-publisher policy and
+      first publication of the new crate name)
+- [ ] 0.5 Only then add the `nx-change-stream` dependency to `nx-ir-runtime`
+
 ## 1. Stage A: shared resolver and link checks
 
-- [ ] 1.1 Add the construction resolver to `nx-ir` over image cells: target, case constness, field
-      and prop lists, emits, content field and occurrence, defaults, literal-is-value
+- [ ] 1.1 Add the construction resolver to `nx-ir` over a small module interface: target, case
+      constness, field and prop lists, emits, content field and occurrence, defaults,
+      literal-is-value. Implement the interface for image cells and for the codegen model
 - [ ] 1.2 Move the template extractor (`nx-codegen`), the reader's validation, `ir explain`, the
-      stream-template derivation and the test expander onto it; delete their copies
+      stream-template derivation and the test expander onto it; delete their copies; add the
+      table-driven test that runs fixture modules through both implementations
 - [ ] 1.3 Test that corpus images and change-stream goldens are byte-identical after 1.2
 - [ ] 1.4 Add the link-time checks with `nx-ir-templates-link`, and tests under
       `allow_version_mismatch` for each assumption `ir-templates` lists
@@ -35,12 +50,22 @@ Each leaves the workspace green.
 - [ ] 3.6 Build blocks without updates: if, for by position, provide scopes, sequences, leaves
 - [ ] 3.7 Resolve environments by position: provide scopes, stamps, place chain; inline `envProvide`
       stamping
-- [ ] 3.8 Write the first batch: creation order, `INSTANCE`, the data path through the reference
-      producer's code, `ROOT`, types, templates and strings in first-use order
-- [ ] 3.9 Add `Session::start` (build only) and `Program::render_once`
-- [ ] 3.10 Write the model (bare lifecycle, no cache) and test every corpus entrypoint and lifecycle
-      start: mirror value equals the model; `render_once` equals the first batch's read-back
-- [ ] 3.11 Add build goldens under `specs/change-stream/runtime/` and run both mirrors over them
+- [ ] 3.8 Write the first batch: creation order, `INSTANCE`, a data encoder from the runtime's `Value`
+      with per-type field-index tables (no `NxValue`, no call into the reference producer), `ROOT`,
+      types, templates and strings in first-use order; place component instances for descriptors
+      inside forced data
+- [ ] 3.9 Add `Session::start` (build only) and `Program::render_once`, which keeps derived results
+      for the call; add a compile-time `Send` assertion for `Session`
+- [ ] 3.10 Write the build model (value evaluation and the bare lifecycle at initial state) and test
+      every corpus entrypoint and lifecycle start: mirror value equals the model; `render_once`
+      equals the first batch's read-back, in value, meter counts and fuel
+- [ ] 3.11 Define the session script format and its runner; document it in
+      `specs/change-stream/README.md`; add build goldens under `specs/change-stream/runtime/` and run
+      both mirrors over them
+- [ ] 3.12 Write the `rows` corpus program (`specs/ir-conformance/rows/`, `RowView` an authored
+      component) and `rows-function` (`RowView` a function)
+- [ ] 3.13 Measure the stack budget from the start of the session call; test the self-rendering
+      function on `wasm32-wasip1` with a small stack
 
 ## 4. Stage B: tracking and flush
 
@@ -48,57 +73,72 @@ Each leaves the workspace green.
       values, override cells and kept results
 - [ ] 4.2 Move kept derived results from the tree to the session (variants, revisions, validity
       check, cutoff)
-- [ ] 4.3 Implement `flush`: mark, pre-order pass with dirty-subtree flags, record check before a run
+- [ ] 4.3 Implement `flush`: mark through cells and kept-result edges, pre-order pass with
+      dirty-subtree flags, record check before a run
 - [ ] 4.4 Reconcile leaves by position; if blocks by selected branch; drop content (instances, state,
       tokens, nodes)
 - [ ] 4.5 Reconcile for blocks by position: item and index cells, trailing splice
-- [ ] 4.6 Write update ops in the fixed order: list offsets, `LIST_SET`, `LIST_SPLICE`, whole-value
-      `SET`, `FREE` last
+- [ ] 4.6 Write update ops in the fixed order: list offsets; a leaf's `LIST_SET`s and tail splice; an
+      if block's one splice; data replaced whole; whole-value `SET` and `ROOT` with kept nodes placed
+      again; `FREE` last. Add a golden for each case
+- [ ] 4.9 Write the rebuild model with identity paths and a test-only hook that sets component state
+      by path; add the identity tests (branch switch, keyed reorder, positional shift) and the
+      rebuilt-session test
 - [ ] 4.7 Override cells for provide scopes and stamps; formula capture computations; readers marked
       through cells
-- [ ] 4.8 `set_arguments` and `set_environment` with boundary checks
+- [ ] 4.8 `set_arguments` and `set_environment` with boundary checks and the equality cutoff
 
 ## 5. Stage B: handlers, dispatch and failure
 
 - [ ] 5.1 Handler computations: reads of captured cells, written overrides for flagged nodes, equality
       and token keep or replace
-- [ ] 5.2 `dispatch`: whole-batch decode, owner lookup, live state, environment of the owner with
-      captured overrides, result routing in order, emits depth-first, effects, stale tokens
+- [ ] 5.2 `dispatch`: whole-batch decode, owner lookup, live state, the environment rule between
+      flushes (flush-computed cells as left, sources live, nothing kept), deep forcing of every
+      returned value, result routing in order, emits depth-first, effects, stale for retired and
+      unknown tokens alike
 - [ ] 5.3 State cells with the equality cutoff on patch
-- [ ] 5.4 Undo journal for cells, arena, records, kept results, stream tables and counts; failed
-      dispatch and failed flush restore; buffered batch
-- [ ] 5.5 `Session::reset`
+- [ ] 5.4 Undo journal for cells, arena, records, kept results, outbound stream tables and counts;
+      failed dispatch and failed flush restore; buffered batch; the inbound dispatch sequence is not
+      restored; the failure lists discarded inputs, and the tests assert the list
+- [ ] 5.5 `Session::reset`: flush pending inputs without a batch, then write the build; a failed reset
+      behaves as a failed flush
 - [ ] 5.6 Output guards (`maxLiveNodes`, `maxBatchCells`) and instance depth
 
 ## 6. Stage B: stream rules
 
 - [ ] 6.1 Change the node allocator to runs per length in `nx-change-stream`; update
-      `docs/nx-change-stream.md`; test that existing goldens are unchanged and the fragmentation case
-      does not scan
+      `docs/nx-change-stream.md`; test that existing goldens are unchanged, and count comparisons in
+      the fragmentation case
 - [ ] 6.2 Count string holders and write the freed section; test the counter and select-a-row cases
-- [ ] 6.3 Add update goldens: corpus lifecycles and the rows page (create, select, update every
-      tenth, swap, append, clear)
+- [ ] 6.3 Convert each corpus lifecycle to a session script; add update goldens for them and for the
+      `rows` program (create, select, update every tenth, swap, append, clear)
 
-## 7. Stage B: keyed rows (needs `add-type-keys`)
+## 7. Stage B: keyed rows (needs `add-type-keys`, which must be merged before this change is archived)
 
 - [ ] 7.1 Read the `for` node's key operand; evaluate keys in the row scope; `nx-ir-duplicate-key`
 - [ ] 7.2 Keyed reconcile: removes, the stated increasing-subsequence rule, `LIST_MOVE`, inserts
-- [ ] 7.3 Tests: append, swap (two moves), rotate (one move), reverse, component state kept across a
-      reorder; goldens for each
+- [ ] 7.3 Tests: append, swap (two moves), rotate (one move), reverse, a moved row of several items,
+      component state kept across a reorder; goldens for each
+- [ ] 7.4 Add keyed rows to the stress program
+- [ ] 7.5 If `add-type-keys` will not be merged before archive, move the keyed requirement text and
+      scenarios out of this change into it
 
 ## 8. Stage B: remove the instance tree
 
 - [ ] 8.1 Delete `tree.rs`, its exports, the tree-only lifecycle entries and options, and
-      `renders_at_every_check`
+      `renders_at_every_check`; rewrite the `max_component_depth` docs in `eval.rs` for the session;
+      assert `Session: Send` where `lib.rs` asserted `InstanceTree`
 - [ ] 8.2 Rewrite `ir_instance_tree_tests.rs` as session scripts against the model; drop tests of keys,
       visits, passes and rebinding
-- [ ] 8.3 Rewrite the stress test as `ir_session_stress` with `NX_SESSION_STRESS_*`, random failures
-      and the no-op-op check
-- [ ] 8.4 Update `.github/workflows/thorough.yml`, `scripts/verify-crates.mjs` and the dependency test
+- [ ] 8.3 Rewrite the stress test as `ir_session_stress` against the rebuild model, with
+      `NX_SESSION_STRESS_*`, random failures and the no-op-op check; positional rows until section 7
+- [ ] 8.4 Update `.github/workflows/thorough.yml` and the `InstanceTree` example in
+      `scripts/verify-crates.mjs`
 
 ## 9. Stage C: metering
 
-- [ ] 9.1 Add `SiteMeter` and the meter report, sorted by module, kind and index
+- [ ] 9.1 Add `SiteMeter` and the meter report, sorted by module, kind and index, with `hole` and
+      `node` sites as the spec assigns them
 - [ ] 9.2 Record reports in the runtime goldens for every script and for `render_once` of every corpus
       entrypoint; build and test with `--features metered` in CI
 - [ ] 9.3 Add the rows page and a corpus build as workloads of the performance harness
@@ -111,7 +151,6 @@ Each leaves the workspace green.
 - [ ] 10.2 Add the session exports to the wasm module and the `Session` wrapper to
       `@nx-lang/sdk-wasm`; raise the ABI version; report the module's size change
 - [ ] 10.3 Test in the SDK's suite: build a counter, apply batches with `DomApplier`, dispatch, flush
-- [ ] 10.4 Check the WebAssembly builds of the runtime with the change-stream crate in CI
 
 ## 11. Documentation
 
@@ -120,3 +159,5 @@ Each leaves the workspace green.
       `docs/nx-change-stream.md` (allocator, string frees, session op order, runtime goldens)
 - [ ] 11.3 Update `specs/future.md`, `specs/change-stream/README.md` and the wasm SDK README
 - [ ] 11.4 Run `openspec validate add-reactive-template-runtime --strict`
+- [ ] 11.5 After archive, edit by hand what a delta cannot: the Purpose of `reactivity` ("the records
+      the instance tree keeps" becomes "a session keeps") and of `component-instance-tree` (retired)

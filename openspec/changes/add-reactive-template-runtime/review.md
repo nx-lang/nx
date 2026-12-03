@@ -23,7 +23,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 
 ## Findings
 
-### 🔴 Open - RF1 The runtime would depend on an unpublishable crate, and stage A would break crate packaging
+### 🟡 Fixed - RF1 The runtime would depend on an unpublishable crate, and stage A would break crate packaging
 - **Severity:** High
 - **Confidence:** High
 - **Location:** design.md Decision 1; specs/rust-ir-runtime "The Rust IR runtime does not depend on
@@ -45,8 +45,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   error text, and check that its path-only dev-dependencies (`nx-program`, `nx-codegen`) are stripped
   when it is packaged. Move the `verify-crates.mjs` change from 8.4 into that task. The alternative
   is to keep the session out of the published crate, which would contradict Decision 1.
+- **Fix:** `nx-change-stream` becomes the fourth published runtime crate. Added a MODIFIED `package-release-automation` delta (four crates, publish order, a scenario that the packaged crate leaves out its compiler dev-dependencies), tasks section 0 in stage A (unpublish flag, `runtime-crates.mjs`, workflows, `verify-crates.mjs`, deployment docs, and only then the dependency), design Decision 1 and Open Question 11. The `verify-crates.mjs` crate-list change moved out of 8.4, and 10.4 was folded into 0.3.
 
-### 🔴 Open - RF2 Archiving fails because `component-instance-tree` is left with no requirements
+### 🟡 Fixed - RF2 Archiving fails because `component-instance-tree` is left with no requirements
 - **Severity:** High
 - **Confidence:** High
 - **Location:** specs/component-instance-tree/spec.md (removes all 18 requirements); proposal.md
@@ -62,8 +63,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   and Migrations currently in the delta can move into the proposal or design so they are kept. If a
   tombstone spec is preferred instead, keep one requirement ("The instance tree is retired; hosts use
   `reactive-runtime`") and remove the other 17.
+- **Fix:** Kept the capability as a tombstone: the delta removes the 18 requirements and adds one, "The instance tree is retired", pointing to `reactive-runtime`. A trial `OPENSPEC_TELEMETRY=0 openspec archive add-reactive-template-runtime --yes` in a scratch copy of `openspec/` now applies every delta (`component-instance-tree`: +1, -18) and archives. Proposal updated; Open Question 13 offers deleting the folder by hand later; task 11.5 covers the Purpose text.
 
-### 🔴 Open - RF3 "No `NxValue` on the reactive path" conflicts with reusing the reference producer's data code
+### 🟡 Fixed - RF3 "No `NxValue` on the reactive path" conflicts with reusing the reference producer's data code
 - **Severity:** High
 - **Confidence:** High
 - **Location:** specs/reactive-runtime "The reactive path addresses fields by index"
@@ -83,8 +85,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   encoder with the reference producer, and keep the reference producer as the test oracle only.
   Change Decision 12, Risks and task 3.8 to match. Or (b) allow `NxValue` for data and narrow the
   zero-conversion scenario to stream nodes. Option (a) matches the stated goal (Decision 16).
+- **Fix:** Option (a). The batches requirement now says data is encoded from the runtime's own value form and replaced whole, never diffed in place, so there is no data diff to share. The field-index requirement says the session does not call the reference producer, and its scenario also covers replacing an inline `RowData` record. Design Decision 12 and Risks, and task 3.8, match: the reference producer is a test oracle only.
 
-### 🔴 Open - RF4 The test model cannot reproduce the session's component identity, so model parity is underspecified
+### 🟡 Fixed - RF4 The test model cannot reproduce the session's component identity, so model parity is underspecified
 - **Severity:** High
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "The session is validated against ordinary evaluation"
@@ -109,8 +112,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   for leaves and holes. Alternatively, restrict the corpus and stress programs to shapes where
   output position equals session identity, and say which shapes those are. Add a model test that
   shows a branch switch drops state and a keyed reorder keeps it.
+- **Fix:** Agreed after checking: an evaluated value cannot show block identity. The validation requirement now defines two models. The build model (value evaluation plus the bare lifecycle at initial state) needs no identity and checks every first batch. The rebuild model holds source cells and one state per identity path, rebuilds the whole output each step with nothing else carried over, and the identity path is stated normatively (hole index, tnode index, branch or arm, row key or position, sequence element, leaf item position). Added identity tests (branch switch drops state, keyed reorder keeps it, positional shift) and a scenario. Design Decision 20, Risks and tasks 3.10, 4.9, 8.3 updated.
 
-### 🔴 Open - RF5 A dispatch of a token the session never sent is "refused" here but "stale" in `change-stream`
+### 🟡 Fixed - RF5 A dispatch of a token the session never sent is "refused" here but "stale" in `change-stream`
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** specs/reactive-runtime "A component's boundary carries only values…" (spec.md:838-839:
@@ -126,8 +130,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   because the session cannot tell a forged token from a retired one after a reset (tokens restart at
   `0`). If refusal is wanted, add it to the change-stream delta as a refused dispatch golden, with
   its kind.
+- **Fix:** Stale. The dispatch requirement says a token the session does not hold, retired or never sent, runs nothing and is reported stale while the rest of the batch runs, with a scenario. The "refuse" wording is removed from the boundary requirement. This matches `change-stream` as it stands, so that spec needs no change.
 
-### 🔴 Open - RF6 A failed-flush rollback does not say what happens to dispatch sequence numbers and effects already returned
+### 🟡 Fixed - RF6 A failed-flush rollback does not say what happens to dispatch sequence numbers and effects already returned
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** specs/reactive-runtime "A failed call changes nothing" (spec.md:649-657); design.md
@@ -144,8 +149,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   that effects returned by discarded dispatches are not undone, and that the failure reports which
   dispatches were discarded (by sequence, not only "by count"). Add a scenario: dispatch, then a
   failed flush, then a next dispatch batch with the next sequence is accepted.
+- **Fix:** "A failed call changes nothing" now says the inbound dispatch sequence and epoch are not restored, effects of discarded dispatches are not undone, and the failure lists discarded inputs in order with dispatch batches by sequence number. Two scenarios added (next dispatch accepted; effect stays returned). Design Decision 10 and task 5.4 updated.
 
-### 🔴 Open - RF7 `render_once` "keeps nothing" but must make the same meter counts as `start`
+### 🟡 Fixed - RF7 `render_once` "keeps nothing" but must make the same meter counts as `start`
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime spec.md:5-12 and the scenario "Evaluate once is measurable"
@@ -160,8 +166,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** Say that `render_once` keeps derived results for the duration of the call, by
   the session's rule, and drops them at the end. Make "keeps nothing" refer to what survives the
   call. Do the same for fuel.
+- **Fix:** `render_once` "keeps nothing after the call": for the length of the call it keeps derived results by the session's rule and drops them on return, so meter counts and fuel equal `start`'s. Task 3.10 compares value, counts and fuel.
 
-### 🔴 Open - RF8 Which list ops a block writes is underspecified for byte parity
+### 🟡 Fixed - RF8 Which list ops a block writes is underspecified for byte parity
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "A session's batches are valid…" (spec.md:542-558), "A for block
@@ -186,8 +193,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   content changes writes its creates, then one `LIST_SPLICE` replacing the old items with the new
   ones, except a for block (keyed rule) and a leaf (positional rule)". Back each case with a runtime
   golden.
+- **Fix:** One rule per case, each with a scenario or golden task: an if block that switches writes one `LIST_SPLICE` replacing all old items with all new; data items are replaced whole (`LIST_SET`), never changed in place; a for block writes all creates for new rows first, then removes, moves, inserts; a multi-item row moves first item first, each next after the one before; a value hole and the root are written whole (`SET`, `ROOT`) with kept nodes placed again; content of a block position is defined as a run of adjacent items or a whole value. Task 4.6 asks for a golden per case.
 
-### 🔴 Open - RF9 Meter sites are undefined for computations that are not IR holes
+### 🟡 Fixed - RF9 Meter sites are undefined for computations that are not IR holes
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** specs/reactive-runtime "The engine is specialized at build time over one Meter"
@@ -206,8 +214,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** Add a site kind for block positions, keyed by the IR node index of the block's
   node within its declaration (or by declaration and node). Say which site each computation kind
   uses. Add a metered scenario for a component body that is an `if`.
+- **Fix:** Added the site kind `node` (the node's index in the module's node table). A computation an IR hole stands for uses the `hole` site; every other one (nested blocks and leaves, component and root bodies, inline records built whole, overrides) uses the `node` site of its node. `iteration`'s site is stated for the three cases. Added the scenario for a component body that is an `if`.
 
-### 🔴 Open - RF10 How IR holes map to computations is undefined where several IR holes feed one stream hole
+### 🟡 Fixed - RF10 How IR holes map to computations is undefined where several IR holes feed one stream hole
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "Every hole is a tracked computation…" (spec.md:143-155); main
@@ -224,8 +233,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** Add mapping rules for inline-record tnodes and for multi-source fields, for
   example: "the IR holes of an inline-record tnode inside a stream template are one computation that
   builds the record". Add a golden for each.
+- **Fix:** Added two mapping rules: the IR holes of an inline-record tnode inside a stream template (and of a record the schema does not hold) are one computation that evaluates the whole record; a field with several sources keeps one computation per IR hole and the stream hole takes the spread's value, else the conditional default's or the static. Scenario added for the inline record.
 
-### 🔴 Open - RF11 The allocator scenario contradicts the chosen data structure and cannot be tested as written
+### 🟡 Fixed - RF11 The allocator scenario contradicts the chosen data structure and cannot be tested as written
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** change-stream delta, scenario "Allocation does not scan the free ids" (spec.md:37-40);
@@ -236,8 +246,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** Rephrase as "SHALL NOT examine each free run: an allocation is at most
   logarithmic in the free runs of its length". Test it with an operation counter, such as heap
   comparisons below a bound, rather than wall-clock time.
+- **Fix:** The scenario now says no allocation examines each free run: counted in a test build, comparisons are at most logarithmic in the free runs of its own length and none of another length. Design Decision 13 and task 6.1 say the test counts comparisons and times nothing.
 
-### 🔴 Open - RF12 A handler's environment between a dispatch and the next flush is ambiguous
+### 🟡 Fixed - RF12 A handler's environment between a dispatch and the next flush is ambiguous
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "A dispatch runs each handler against its owner…" (spec.md:471-475)
@@ -251,8 +262,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   results as the last flush left them, and root values and state live". The other: "evaluates the
   place's overrides afresh, untracked". Add a scenario with two dispatches and no flush between
   them.
+- **Fix:** Chosen rule, written into the dispatch requirement: what a flush computes (override cells, stamps, prop cells, captures) is as the last flush left it; sources (state, root values) are live; formulas, defaults and provides are computed at the read from those, using a kept result only when valid and keeping nothing. Two scenarios (two dispatches with no flush; a root change with no flush). Design Decision 10 gives the reason; Open Question 12 asks Bret.
 
-### 🔴 Open - RF13 Whether host inputs have an equality cutoff is inconsistent
+### 🟡 Fixed - RF13 Whether host inputs have an equality cutoff is inconsistent
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** specs/reactive-runtime spec.md:82-84 (a cell write of the same value does not change
@@ -265,8 +277,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** State the cutoff for every input. The likely intent is "a root value set to the
   same value as a host would see it written takes no revision". Add scenarios for an equal
   `set_environment` and an equal `set_arguments`, each followed by a flush that writes no batch.
+- **Fix:** Every input has the cutoff: an argument or root value set to what it holds, and a clear of a value that was not set, changes no cell and takes no revision. The sentence on root revisions was reworded to match, and a scenario covers an equal `set_environment` and `set_arguments` followed by an empty flush.
 
-### 🔴 Open - RF14 The session corpus "script" format is undefined, though phase 4 must reproduce its goldens byte for byte
+### 🟡 Fixed - RF14 The session corpus "script" format is undefined, though phase 4 must reproduce its goldens byte for byte
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** specs/reactive-runtime "The session is validated…" (spec.md:796-798); change-stream delta
@@ -283,8 +296,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   order of first appearance" or the node and field it was sent in. Define how each existing
   lifecycle converts to a script, and put the format in `specs/change-stream/README.md` and
   `docs/nx-change-stream.md`.
+- **Fix:** Added the requirement "Session scripts and runtime goldens have one runtime-neutral form": file layout under `specs/change-stream/runtime/`, the step kinds, handlers named by number in document order of the mirror's value (never a token or id), the recorded `.nxcs` and `.expected.json`, and how a corpus lifecycle converts (`h<gen>-<n>` replaced by the handler's number). Change-stream's golden list refers to it. Tasks 3.11 and 6.3 updated.
 
-### 🔴 Open - RF15 The "rows page" program does not exist, and the scenarios assume two incompatible shapes
+### 🟡 Fixed - RF15 The "rows page" program does not exist, and the scenarios assume two incompatible shapes
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** specs/reactive-runtime spec.md:157-162 (`RowView` as an authored component with a
@@ -296,8 +310,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   is 1,000 prop-hole runs or 1,000 leaf runs.
 - **Recommendation:** Add a task to write the rows page as an NX corpus program at a named path, and
   choose one shape. Make the other scenario's program explicitly separate, or drop it.
+- **Fix:** One shape pinned: the `rows` corpus program has `RowView` as an authored component with a `selected` prop, which the hole-run and metered scenarios use. The function-shaped scenario now names a separate program, `rows-function`, and states its own counts. Task 3.12 writes both under `specs/ir-conformance/`.
 
-### 🔴 Open - RF16 Keyed `for` requirements depend on an IR operand that no spec in this change defines
+### 🟡 Fixed - RF16 Keyed `for` requirements depend on an IR operand that no spec in this change defines
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "A for block keeps its rows by key…" (spec.md:220-273); design.md
@@ -311,8 +326,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** Make `add-type-keys` an explicit archive prerequisite in tasks.md. Alternatively,
   move the keyed text and scenarios into a follow-up delta, keep the positional rule here, and make
   keyed coverage in 8.3 conditional on the operand existing.
+- **Fix:** `add-type-keys` is an explicit archive prerequisite (tasks section 7 heading, proposal Impact, design Decision 6). Task 7.5 moves the keyed text into that change if it will not land in time; the stress test is positional until section 7 (tasks 7.4, 8.3). Open Question 1 asks Bret.
 
-### 🔴 Open - RF17 The template extractor does not read image cells, so the "one resolver over image cells" plan needs more design
+### 🟡 Fixed - RF17 The template extractor does not read image cells, so the "one resolver over image cells" plan needs more design
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/ir-templates "One helper says what a node constructs" (spec.md:284-293); design.md
@@ -327,8 +343,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   codegen model implement. Keep the rules in one place either way. Rewrite the scenario "A rule
   changed in one place changes every consumer" as a concrete test, for example one table-driven
   conformance test that runs each consumer over the same fixtures.
+- **Fix:** Checked `ir_templates.rs`: the extractor does run on the in-memory artifact and the compiler's program. The resolver is now specified over a small module interface with two implementations, image cells and the codegen model. The scenario is a table-driven test that runs the same fixtures through both and expects equal answers. Design Decision 18 and tasks 1.1, 1.2 updated.
 
-### 🔴 Open - RF18 One-pass pre-order relies on no fragment flowing upward, but whether state patches force fragments is ambiguous
+### 🟡 Fixed - RF18 One-pass pre-order relies on no fragment flowing upward, but whether state patches force fragments is ambiguous
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "A construction that yields a node is a fragment…" (spec.md:107-110),
@@ -344,8 +361,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   deeply. Remove or reword the Decision 3 example, and keep "frozen scope" only for cases that cannot
   violate pre-order, or prove that none exist. Add a scenario: a row emits an element to its parent,
   the parent stores it in state and places it above the list, and the row's item then changes.
+- **Fix:** Every value a handler returns is forced at every depth before use (state patch, emitted action, host effect), so a fragment only travels down and never outlives its scope. The frozen-scope rule and the Decision 3 example are removed. A forced value is a snapshot, and data holding an authored descriptor still places a component instance. Added the reviewer's scenario (a row emits an element, the parent stores and places it, the row's item changes).
 
-### 🔴 Open - RF19 The native stack budget is applied per computation, while instantiation nests computations
+### 🟡 Fixed - RF19 The native stack budget is applied per computation, while instantiation nests computations
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "Guards are always on" (spec.md:709-712) and the scenario "A function
@@ -359,8 +377,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** Measure the stack budget from the start of the session call, not from each
   computation's run, or require instantiation to use an explicit work stack. Add a test of the
   scenario on a wasm target with a small stack.
+- **Fix:** The stack budget is measured from where the session call began, not from each computation's run. The self-rendering scenario may now also end at `maxStackBytes`, and must on a WebAssembly target with a small stack. Task 3.13 adds the wasm test.
 
-### 🔴 Open - RF20 Marking does not say it follows kept-result edges
+### 🟡 Fixed - RF20 Marking does not say it follows kept-result edges
 - **Severity:** Low
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "A flush runs each stale computation once…" (spec.md:515-516)
@@ -371,8 +390,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   requirement does not say it.
 - **Recommendation:** Add a sentence: marking follows reverse edges from changed sources through kept
   results to every record that holds an edge to them.
+- **Fix:** The flush requirement now says marking follows edges: a kept result whose record holds a changed source is marked possibly stale, and so is everything whose record holds an edge to a marked kept result. Task 4.3 updated.
 
-### 🔴 Open - RF21 The list of string holders leaves out function values
+### 🟡 Fixed - RF21 The list of string holders leaves out function values
 - **Severity:** Low
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "A session frees a string when no live value holds it"
@@ -384,8 +404,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** List every value form that names a string: string values, function-value module
   and name, open-record names, and nested inside inline records and lists. Say that each occurrence
   counts once.
+- **Fix:** The string-holder rule lists every value form that names a string (string values, a function value's module and name, open-record entry names) at any depth of inline records, open records and lists, each occurrence counted once.
 
-### 🔴 Open - RF22 What `Session::reset` does with unflushed inputs is unspecified
+### 🟡 Fixed - RF22 What `Session::reset` does with unflushed inputs is unspecified
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime spec.md:40-42; "A failed call changes nothing"
@@ -397,8 +418,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** Specify it. A natural choice: reset applies pending inputs, rebuilds from scratch
   from the source cells, and on failure leaves the session as a failed flush would. Add a scenario:
   dispatch, then reset with no flush, then check what the mirror reads.
+- **Fix:** `reset` first brings the live tree up to date as `flush` does, writing no batch for it, then writes the reset batch; component instances and state are kept; a failed reset leaves the session as a failed flush does. Scenario added (dispatch, reset with no flush, mirror reads the new count). Task 5.5 updated.
 
-### 🔴 Open - RF23 Several main-spec texts still describe the old model and have no delta
+### 🟡 Fixed - RF23 Several main-spec texts still describe the old model and have no delta
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** `openspec/specs/reactivity/spec.md:4-7` (Purpose: "the records the instance tree keeps");
@@ -411,8 +433,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** Add a MODIFIED delta to `component-action-handlers` that says what the capture set
   is in a session. Use the phrasing from reactive-runtime or refer to it. Add a task to edit the
   reactivity Purpose by hand after archive. List the `eval.rs` doc update in 8.1.
+- **Fix:** Added a MODIFIED `component-action-handlers` delta: in a session the overrides around a flagged handler are its position's written overrides, with a scenario that a session and the bare lifecycle capture alike. Task 11.5 edits the `reactivity` Purpose by hand after archive, and task 8.1 lists the `eval.rs` doc. `fiddle-nx-rust-language` is deliberately left: it describes an external player that pins a released runtime (Open Question 10).
 
-### 🔴 Open - RF24 Running a session in `@nx-lang/sdk-wasm` sits awkwardly with "leaves execution to an IR runtime"
+### 🟡 Fixed - RF24 Running a session in `@nx-lang/sdk-wasm` sits awkwardly with "leaves execution to an IR runtime"
 - **Severity:** Low
 - **Confidence:** Medium
 - **Location:** specs/sdk-wasm delta; main sdk-wasm "WASM compiler SDK leaves execution to an IR runtime",
@@ -424,8 +447,9 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** Modify "WASM compiler SDK leaves execution to an IR runtime" to say that
   execution goes through the embedded Rust IR runtime's session only, and that `evaluateNx()` stays
   absent. Adjust the documentation scenario to name both paths.
+- **Fix:** Added a MODIFIED delta for "WASM compiler SDK leaves execution to an IR runtime": a session is the only execution the SDK offers; it evaluates no function and no persisted IR, and `evaluateNx()` stays absent. The documentation scenario names both paths.
 
-### 🔴 Open - RF25 Some requirements have no task that verifies them
+### 🟡 Fixed - RF25 Some requirements have no task that verifies them
 - **Severity:** Low
 - **Confidence:** Medium
 - **Location:** specs/rust-ir-runtime "Rust runtime exports the session…" (`Session` is `Send`);
@@ -438,6 +462,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Recommendation:** Extend tasks 3.9, 5.4 and 8.1: replace the `shareable::<InstanceTree>()`
   assertion with `Session`, add a `#[cfg(test)]` state-injection hook and the rebuild test, and
   assert the discarded count in the rollback tests.
+- **Fix:** Tasks extended: 3.9 and 8.1 add the compile-time `Send` assertion for `Session`; 4.9 adds the test-only state hook and the rebuilt-session test; 5.4 asserts the discarded-input list; the "stream in step" scenario is covered by 5.4's rollback tests.
 
 ## Questions
 - Is `add-type-keys` required before this change is archived, or may keyed rows move to a later
@@ -446,6 +471,14 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   that is not published?
 - For RF12: should handlers between flushes see the environment the last flush computed, or a fresh
   one?
+
+Answers (author, 2026-12-03): each is written into the spec and listed as an open question for Bret
+in `design.md`.
+- `add-type-keys` is a prerequisite of archiving this change. If it will be late, the keyed text moves
+  into it before archive (RF16, Open Question 1).
+- `nx-change-stream` becomes the fourth published runtime crate, in stage A (RF1, Open Question 11).
+- A handler between flushes sees what the last flush computed for override cells, props and captures,
+  with state and root values live (RF12, Open Question 12).
 
 ## Summary
 - The design is coherent and unusually precise. Most deltas match the main specs, and

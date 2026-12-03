@@ -37,7 +37,9 @@ names its old token is stale.
 #### Scenario: Allocation does not scan the free ids
 - **WHEN** every other row of 10,000 rows has been freed, each a run of three, and a batch then
   creates 5,000 instances of four addressable tnodes
-- **THEN** each allocation SHALL take time that does not grow with the number of free runs
+- **THEN** no allocation SHALL examine each free run: counted in a test build, the free runs an
+  allocation compares SHALL be at most logarithmic in the free runs of its own length, and none of
+  another length
 
 ### Requirement: A reference producer, mirror and goldens define the format's meaning
 The `nx-change-stream` crate SHALL provide an encoder, a decoder, a host mirror and a reference
@@ -56,8 +58,8 @@ one item as itself, several as a list, and none as an absent field. Handler toke
 - hand-built streams covering `INSTANCE`, `LIST_MOVE`, open records, string frees, type extension
   and reset;
 - dispatch batches;
-- runtime goldens: for each script of the session corpus, the batches a session of `reactive-runtime`
-  writes, with the dispatch batches the script sends and the meter report;
+- runtime goldens, under `runtime/`: for each session script, in the form `reactive-runtime`
+  defines, the batches a session writes, the value after each step and the meter report;
 - refused batches: a prefix of batches that apply, then one batch that every host refuses, with its
   kind: structural, which the decoder refuses, or semantic, which decodes and the mirror refuses;
   and dispatch batches, with kind dispatch, that a producer's dispatch decoder refuses.

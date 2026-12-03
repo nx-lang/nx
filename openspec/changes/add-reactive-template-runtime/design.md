@@ -49,6 +49,14 @@ one dependency, `nx-change-stream`, for the schema, the stream-template derivati
 encoder. That crate depends only on `nx-ir` and `nx-value`, so the runtime still builds without the
 compiler.
 
+`nx-ir-runtime` is published to crates.io, and `nx-change-stream` is `publish = false` today, so the
+dependency would fail packaging from the first stage A commit that adds it. `nx-change-stream`
+therefore becomes the fourth published runtime crate, in stage A, before the dependency is added: it
+joins `runtimeCrates` and `internalDependencies` in `scripts/runtime-crates.mjs`, the release and
+publish workflows, the WebAssembly build check and `verify-crates.mjs`. Its development dependencies
+on `nx-program` and `nx-codegen` are path-only and must be left out of the package. A Rust host needs
+the crate anyway, for the mirror and the dispatch encoder (Open Question 11).
+
 `Program::render_once` is `Session::start` with tracking off: no records, no cells kept, and the
 result returned as a value instead of a batch. It runs the same instantiation code and makes the same
 meter counts, which is what lets phase 6 measure evaluate-once (finding 7).
@@ -60,7 +68,8 @@ let report = session.dispatch(&dispatch_bytes)?;   // effects, stale tokens
 if let Some(batch) = session.flush()? { host.apply(&batch); }
 ```
 
-*Alternatives.* A new crate `nx-session` would need the evaluator's internals made public. Rebuilding
+*Alternatives.* A new crate `nx-session` would need the evaluator's internals made public, and an
+unpublished one would keep the session away from the Rust hosts it is for. Rebuilding
 `evaluate_function` on templates now would change operation counts that the TypeScript runtime must
 match before phase 4, so the value-evaluation APIs stay untouched.
 
@@ -107,8 +116,14 @@ prop would leave a placed instance stale when the prop changes and its builder d
 
 Every scope has an owner: the component instance (or the root) whose body, or a function it called,
 created it. The owner decides which state a handler reads and which overrides it captures (Decision
-9). A scope whose creator was dropped is frozen at its last values. That only happens when a fragment
-outlives its builder, for example through an action that carries an element to a parent.
+9).
+
+A fragment never outlives the scope it was made in, because a fragment can only travel down: through
+props, content, captures and stamps. Everything a handler returns (a state patch, an emitted action,
+a host effect) is forced at every depth first, so what travels up or into state is data, a snapshot.
+That is what makes one pre-order pass enough (Decision 11): no unforced fragment can sit above the
+cells it reads. A forced value that holds an authored component's descriptor still renders when it
+is placed, from the descriptor's fields as fixed props.
 
 ### 4. Holes are computations, and block positions give structure
 
@@ -165,8 +180,12 @@ from `for … key …` or from the item type's `key` clause. Absent means positi
 compared as values are written. The runtime side (keyed rows, the move rule, `nx-ir-duplicate-key`) is
 specified here and is implemented and tested here once the operand exists.
 
-If `add-type-keys` is late, stages A and B land with positional rows only and the keyed tasks follow as
-a small pull request. Nothing else waits on it.
+`add-type-keys` is a prerequisite of *archiving* this change, not of starting it: the keyed
+requirements here would otherwise enter the main specs with nothing able to satisfy them. Stages A and
+B can land with positional rows, and the keyed tasks (section 7, and the keyed part of the stress
+test) follow as a small pull request once the operand exists. If the owner decides `add-type-keys`
+will not land in time, the keyed text and scenarios move out of this change into that one before
+archive, and the positional rule stays (Open Question 1).
 
 ### 7. Components are instances
 
@@ -249,14 +268,27 @@ disappears. It existed because every render made new handler objects and new tok
 
 ### 10. Dispatch and failure
 
-`dispatch` runs handlers and changes state cells. It runs no hole. A handler's results are handled in
+`dispatch` runs handlers and changes state cells. It runs no hole.
+
+Between a dispatch and the next flush the live tree is behind the state. A handler that runs then
+reads the environment by one rule: what a flush computes (override cells, stamps, prop cells,
+captures) is as the last flush left it, and what is a source (state, root values) is live. Formulas
+and defaults are computed at the read from those. This is today's behavior written down: a handler's
+captured values are already snapshots of its last render, and `component-instance-tree` already says
+a root change reaches a handler without a render. The alternative, evaluating the place's overrides
+afresh for each handler run, would run hole code inside `dispatch`, twice when a flush follows, and
+would make a handler see a `provide` value the screen does not show yet (Open Question 12). A handler's results are handled in
 order: a state update patches cells; an emit the parent bound runs that handler to its end before the
 next result; anything else is a host effect. A root handler's results are all effects, so the tree's
 "inert handler" report is gone.
 
 Failure is all or nothing at two levels. A failed dispatch restores state cells. A failed flush
 restores the session to its last successful flush and discards every input since. The host's tree is
-then still the session's output, which is the fallback: the last good UI plus a diagnostic.
+then still the session's output, which is the fallback: the last good UI plus a diagnostic. Two
+things are not rolled back, because the host already has them: the inbound dispatch sequence, so the
+host's next dispatch batch is accepted, and effects a discarded dispatch returned. The failure lists
+the discarded inputs, dispatch batches by sequence number, so a host can tell which effects belong to
+actions that did not take.
 
 *Alternative for a failed flush.* Keep the new state and mark the session broken until a reset. The
 reset would fail the same way, and the host would hold a tree that matches no state.
@@ -284,10 +316,14 @@ eagerly at the write (push) re-runs a hole once per changed input.
   number.
 - Ops are written in visit order. For each computation: create what its new content needs (children
   before parents, one `INSTANCE` per template instance), then place it.
-- An items hole uses list ops at offsets that count the field's statics and other holes. A value hole
-  is written whole with one `SET`.
-- Data (inline records, open records, lists of scalars) is created and diffed by position exactly as
-  the reference producer does. The session reuses that code.
+- Content in a list uses list ops at offsets that count the field's statics and other content. Each
+  kind of block has one rule: a leaf sets replaced positions and splices its tail; an if block that
+  switches writes one splice; a for block writes creates, removes, moves, inserts.
+- A value hole and the root are written whole (`SET`, `ROOT`), with kept nodes placed again.
+- Data (inline records, records that hold nodes, lists of scalars) is encoded straight from the
+  runtime's `Value` and replaced whole. The session never diffs inside data and never calls the
+  reference producer, which works on `NxValue` and name-keyed maps (`producer.rs`), the very thing
+  Decision 16 removes from this path. The two share the wire encoder and the value rules only.
 - `FREE`s come last, in ascending id.
 
 Selecting a row, as cells (sequence 2, `tr` nodes 4 and 13, strings 3 and 9):
@@ -307,7 +343,7 @@ cannot be equal: the reference producer writes `CREATE` for every node and keeps
 unrendered, and the session writes `INSTANCE` and renders them (`add-change-stream` design, Risks:
 "two producers… the mirror's read-back values are the shared check"). So the requirement is equality
 of what a mirror reads, for every corpus result with no authored component, and equality with the
-model for the rest. The session gets its own goldens, `specs/change-stream/runtime/`, which are what
+models for the rest. The session gets its own goldens, `specs/change-stream/runtime/`, which are what
 phase 4 must match byte for byte.
 
 ### 13. Node ids are allocated in runs (finding 2: in)
@@ -318,7 +354,9 @@ Freeing every other row leaves thousands of 3-id holes, and each 4-id instance t
 New rule: ids are allocated and freed in runs. A run of `n` takes the lowest-starting free run that was
 allocated as exactly `n`, else fresh ids above the highest ever used. Runs are never split or joined.
 
-- It is a per-length min-heap, `O(log n)`, and a dozen lines in TypeScript.
+- It is a per-length min-heap: an allocation is logarithmic in the free runs of its own length and
+  never looks at another length. It is a dozen lines in TypeScript. The test counts comparisons; it
+  does not time anything.
 - **No existing byte changes.** The reference producer allocates only single nodes, and "lowest free
   single" is the same under both rules. The mirrors never checked the policy. The task list has a test
   that the goldens stay identical.
@@ -396,7 +434,12 @@ merge is a phase 6 question (Open Question 6).
 
 RF30 of `add-template-ir` left "what does this node construct" written in the extractor, the reader,
 `ir explain`, the expander, and since then the stream-template derivation. The engine would be the
-sixth copy. `nx-ir` gets one resolver over image cells, and all six use it.
+sixth copy. `nx-ir` gets one resolver, and all six use it. Five of them read an image. The extractor
+does not: it runs on the in-memory `NxIrArtifact` before the image is encoded, and it finds linked
+declarations through the compiler's `CodegenProgram`. So the resolver is written over a small trait
+(node operands, a declaration's fields, props, emits and defaults, a union's cases) with two
+implementations, image cells and the codegen model. The rules stay in one place, and one table-driven
+test runs the same fixtures through both.
 
 The same resolver, asked about a linked module, gives the link-time checks `add-template-ir` deferred
 to this phase: `nx-ir-templates-link` when a template's assumptions about a linked declaration no
@@ -408,6 +451,8 @@ longer hold (possible under `allow_version_mismatch`).
   `_reset`, `_free` over a program artifact handle. Batches are byte buffers; values use the formats
   the library has. No managed wrapper yet (phase 5).
 - **`@nx-lang/sdk-wasm`:** the same as exports of the existing module, wrapped as a `Session` object.
+  The SDK's rule that it "leaves execution to an IR runtime" is narrowed, not dropped: a session is
+  the only execution it offers, and it still evaluates no function and no persisted IR.
   With `@nx-lang/web`'s `DomApplier` this is the first end-to-end path in a browser, which the
   playground can use before phase 4.
 
@@ -423,7 +468,18 @@ only the tree used. `component-instance-tree` retires. Its tests become session 
 model, where their scenario still exists (state lifetime, emit routing, environment, kept results),
 and are dropped where it does not (keys, visits, passes, rebinding).
 
-The stress test keeps its method: a model that caches nothing, built on the bare lifecycle. It is
+The old model could be built on the bare lifecycle because the host chose every key. Now the session
+decides identity from block structure, which an evaluated value no longer shows: a keyed row keeps
+state across a reorder, and `if a { <Counter /> } else { <Counter /> }` drops it though the output
+position is the same. So there are two models. The *build model* is independent of the engine: value
+evaluation plus the bare lifecycle at initial state, compared with every first batch. The *rebuild
+model* checks everything incremental: it holds source cells and one state per identity path, and
+after each step builds the whole output again with tracking off, carrying nothing else over. It
+shares the instantiation code with the engine, which the build model covers, and none of the cells,
+records, reconciliation, kept results or rollback, which are what can go stale. The identity path is
+normative, so phase 4 implements the same rule.
+
+The stress test keeps its method: a model that caches nothing. It is
 renamed `ir_session_stress`, with `NX_SESSION_STRESS_*` variables, and the nightly workflow follows.
 Its precision check changes from "a node that rendered had a reason" to "no op of a batch leaves the
 mirror as it was".
@@ -444,7 +500,7 @@ One change, three pull requests into `feature/template-runtime`, each green:
 
 | Stage | Content | `InstanceTree` |
 | --- | --- | --- |
-| A. Build | resolver and link checks; Meter and guards; fragments, scopes, instantiation; `render_once`; first batch; build goldens; model for builds | still present |
+| A. Build | publish `nx-change-stream`; resolver and link checks; Meter and guards; fragments, scopes, instantiation; `render_once`; first batch; build goldens; model for builds | still present |
 | B. Update | cells and records; blocks; reconciliation; environment; handlers; dispatch; flush; string frees; run allocator; rollback; stress test; **remove `InstanceTree`** | removed |
 | C. Expose | `nx-ffi`; sdk-wasm; metered report in goldens; performance workloads; docs | — |
 
@@ -460,8 +516,12 @@ Keyed rows land in B when `add-type-keys` is merged, and otherwise as a follow-u
   allocation tests show the rest; phase 6 tunes.
 - **Selecting a row runs one hole per row.** → It is 1,000 comparisons and two ops. A selector
   primitive would be a language change.
-- **Two producers remain.** → The reference producer becomes the data path's diff and the test oracle
-  for values without components.
+- **Two producers remain.** → The reference producer is a test oracle only, for values without
+  components. The session has its own encoder over `Value`.
+- **The rebuild model shares instantiation code with the engine.** → The build model does not, and
+  covers that code against value evaluation.
+- **A fourth published crate.** → `nx-change-stream`'s API becomes public surface. Its version tracks
+  the other three.
 - **The byte format of updates is fixed here before a second implementation exists.** → The op-order
   rules are stated procedurally, and the goldens pin them.
 - **Size.** → Three stages (Decision 22).
@@ -480,7 +540,9 @@ Keyed rows land in B when `add-type-keys` is merged, and otherwise as a follow-u
 
 Each has a recommendation; none blocks review of the rest.
 
-1. **Is `key` a prerequisite change?** Recommended: yes, `add-type-keys` (Decision 6).
+1. **Is `key` a prerequisite change, and must it land before this change is archived?** Recommended:
+   yes to both. `add-type-keys` is a prerequisite of archive; if it will be late, the keyed text moves
+   into it before archive (Decision 6).
 2. **Is it acceptable that an unplaced fragment's failure is not raised?** Recommended: yes. It is
    inherent in lazy templates, and both engines will agree.
 3. **Should a failed flush discard every input since the last flush?** Recommended: yes (Decision 10).
@@ -499,3 +561,11 @@ Each has a recommendation; none blocks review of the rest.
    depth-first; it needs no batching rule, and tokens no longer retire on render.
 10. **`fiddle-nx-rust-language` still says "instance tree".** Recommended: leave it until the player
     moves in phase 5, since it describes a host that pins a released runtime.
+11. **Should `nx-change-stream` become a published crate?** Recommended: yes, as the fourth runtime
+    crate, in stage A (Decision 1). The alternative keeps the session out of the published runtime.
+12. **Which environment does a handler see between a dispatch and the next flush?** Recommended: what
+    the last flush computed for override cells, props and captures, with state and root values live
+    (Decision 10).
+13. **`component-instance-tree` is kept as a one-requirement tombstone**, because OpenSpec cannot
+    archive a spec left with no requirements. Recommended: keep it; delete the folder by hand later
+    if the pointer is not wanted.

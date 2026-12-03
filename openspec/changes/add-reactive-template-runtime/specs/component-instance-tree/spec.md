@@ -1,3 +1,16 @@
+## ADDED Requirements
+
+### Requirement: The instance tree is retired
+The Rust IR runtime SHALL NOT provide an instance tree: no `InstanceTree`, no visits, passes or keys
+chosen by a host, and no `take_changes`. A program whose components use other components SHALL be run
+as a session of `reactive-runtime`, which places component instances itself and reports what changed
+as a change stream. This capability SHALL keep only this requirement, so that its name still leads a
+reader to its replacement.
+
+#### Scenario: A host composes nothing itself
+- **WHEN** a Rust host runs a program whose `Page` renders a `Card` that renders a `Counter`
+- **THEN** it SHALL start one session and apply its batches, and SHALL visit no descriptor
+
 ## REMOVED Requirements
 
 ### Requirement: The Rust runtime exports an instance tree over a linked program
