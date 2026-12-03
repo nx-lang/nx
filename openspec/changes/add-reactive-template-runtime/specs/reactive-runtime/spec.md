@@ -4,7 +4,7 @@
 The Rust IR runtime SHALL run a root entrypoint of a linked program through one template engine in two
 modes. *Evaluate once* (`Program::render_once`) SHALL return the rendered value and keep nothing after the
 call.
-*Evaluate and subscribe* (`Session::start`) SHALL return a session and the first change-stream batch,
+*Evaluate and subscribe* (`Session::start`) SHALL return a session and the first value-stream batch,
 and SHALL then write a batch for each flush in which the output changed. The root SHALL be a function
 or component entrypoint of the entry module with arguments by name. The rendered value SHALL be the
 root's value with every authored component replaced by its rendered output, at any depth, and it SHALL
@@ -114,7 +114,7 @@ or a host effect is forced first.
 
 ### Requirement: A construction that yields a node is a fragment until it is placed
 In the engine, a construction node SHALL yield a *fragment*, and SHALL NOT evaluate any hole, when it is
-the root of an IR template whose derivation (`change-stream`) is a stream template or an authored
+the root of an IR template whose derivation (`value-stream`) is a stream template or an authored
 component. A fragment SHALL hold the template, the scope it was made in,
 the values of the slots the template's nodes read that a function call or a loop outside a block
 position bound (its *captures*, in ascending slot index), and the overrides stamped on it. A fragment
@@ -549,7 +549,7 @@ op. The old token SHALL be retired when the batch is written.
 - **THEN** `Page`'s `last` SHALL be `"page"`
 
 ### Requirement: A dispatch runs each handler against its owner and routes what it returns
-`dispatch` SHALL take a dispatch batch (`change-stream`) whole or not at all, and SHALL run its
+`dispatch` SHALL take a dispatch batch (`value-stream`) whole or not at all, and SHALL run its
 dispatches in order. A held token SHALL name one handler. The handler SHALL run against its owner, the
 component instance whose scope made it, or against no instance for a handler made by the root
 entrypoint: with its captured slots, its owner's state read live, in the environment of its owner's
@@ -640,7 +640,7 @@ write SHALL belong to content below it, so one pass SHALL be enough.
 - **THEN** the flush SHALL run that row's hole and SHALL visit no computation of another row
 
 ### Requirement: A session's batches are valid, deterministic and in a fixed op order
-Every batch a session writes SHALL be valid under `change-stream`, structurally and semantically, and
+Every batch a session writes SHALL be valid under `value-stream`, structurally and semantically, and
 SHALL use stream templates derived from the IR templates by that capability's rule, with one stream
 template id per IR template and namespace context, in order of first instantiation. The content of a
 block position SHALL be a run of adjacent items in a list field, or the whole value of a value hole
@@ -650,7 +650,7 @@ or of the root. A session SHALL write the ops of a flush in this order:
   nodes its new content needs, then the op or ops that place the content;
 - creating a template instance SHALL write, after everything its hole values name has been created in
   stream-hole order, one `INSTANCE` whose base is the run the allocator gives when the op is written;
-- data SHALL be encoded from the runtime's own value form by the value rules of `change-stream`: a
+- data SHALL be encoded from the runtime's own value form by the value rules of `value-stream`: a
   record that holds a node is created with `CREATE`, after the nodes it holds, any other record is
   inline, and a fragment inside data is placed at its position in the data. Data SHALL be replaced
   whole and never changed in place, with every node of what was placed inside it created again, so a
@@ -671,7 +671,7 @@ or of the root. A session SHALL write the ops of a flush in this order:
   freed node holds, in ascending node id.
 
 The first batch SHALL be the batch `Session::start` returns, with sequence `0` in epoch `0` and no
-reset flag. Types, templates, strings and tokens SHALL be numbered as `change-stream` defines for the
+reset flag. Types, templates, strings and tokens SHALL be numbered as `value-stream` defines for the
 ops in this order.
 
 #### Scenario: Selecting a row is nineteen cells
@@ -997,7 +997,7 @@ own rule for which instance is kept, stated once. The tests SHALL include:
   component, records that hold components, and renders and handlers that fail. After each step the
   mirror SHALL hold the value of the rebuild model's last build, and no op of a batch SHALL leave the
   mirror as it was. The nightly thorough workflow SHALL run it over new seeds each night;
-- runtime goldens under `specs/change-stream/runtime/`, as the next requirement defines;
+- runtime goldens under `specs/value-stream/runtime/`, as the next requirement defines;
 - the `rows` corpus program (create, select, update every tenth, swap, append, clear) as a script,
   and as a workload of the runtime's performance harness.
 
@@ -1026,13 +1026,13 @@ own rule for which instance is kept, stated once. The tests SHALL include:
 - **THEN** the stress test SHALL fail, naming its seed and step and the command that runs them again
 
 ### Requirement: Session scripts and runtime goldens have one runtime-neutral form
-A session script SHALL be a JSON file `specs/change-stream/runtime/<program>/<script>.json` that
+A session script SHALL be a JSON file `specs/value-stream/runtime/<program>/<script>.json` that
 names a conformance corpus program, the root entrypoint, its arguments, the root environment values,
 the session options that differ from the defaults, and a list of steps. A step SHALL be one of
 `setArguments`, `setEnvironment`, `dispatch`, `flush` and `reset`. A `dispatch` step SHALL hold the
 dispatches of one batch, each naming its handler by a number `k`, the `k`-th handler value from `0`
 in the value a mirror holds when the step runs, in document order (pre-order, each node's fields
-ascending, list items in order), and its action in the tagged value form of the change stream's
+ascending, list items in order), and its action in the tagged value form of the value stream's
 goldens. A script SHALL never hold a token, a node id or a string id. Beside each script the corpus
 SHALL record: the batches the session writes, end to end, in `<script>.nxcs`; and in
 `<script>.expected.json`, for each step, the mirror's value after it, the effects and stale reports
@@ -1040,7 +1040,7 @@ of a dispatch, a failure's diagnostic code and discarded inputs, and the meter r
 lifecycle of the conformance corpus SHALL be converted once to a script: its initialization to the
 root, and each batch to one `dispatch` step followed by `flush`, each `h<generation>-<n>` token
 replaced by the number of the handler at that place. The format SHALL be documented in
-`specs/change-stream/README.md`. A second runtime SHALL reproduce every `.nxcs` file byte for byte
+`specs/value-stream/README.md`. A second runtime SHALL reproduce every `.nxcs` file byte for byte
 and every recorded report count for count.
 
 #### Scenario: A script names a handler without a token

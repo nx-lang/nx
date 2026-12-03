@@ -42,7 +42,7 @@ names its old token is stale.
   another length
 
 ### Requirement: A reference producer, mirror and goldens define the format's meaning
-The `nx-change-stream` crate SHALL provide an encoder, a decoder, a host mirror and a reference
+The `nx-value-stream` crate SHALL provide an encoder, a decoder, a host mirror and a reference
 producer. The reference producer SHALL take the linked program's schema and two values, and write
 `CREATE`, `SET`, `SET_NAMED`, `LIST_SPLICE`, `LIST_SET` and `FREE` by a positional diff. It encodes
 authored-component descriptors as nodes of their component type, unrendered. The mirror SHALL read
@@ -51,7 +51,7 @@ sequence. A list field SHALL read back by its occurrence: one item binds as itse
 or `?`, and as a list on `+` or `*`. An element's `content` SHALL read back as evaluation binds it:
 one item as itself, several as a list, and none as an absent field. Handler tokens SHALL be compared by order of first appearance.
 
-`specs/change-stream/` SHALL hold five kinds of golden:
+`specs/value-stream/` SHALL hold five kinds of golden:
 
 - producer goldens: a build stream for every corpus function entrypoint result, and positional
   diffs of value pairs;

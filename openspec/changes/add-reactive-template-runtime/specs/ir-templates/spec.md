@@ -93,7 +93,7 @@ constructs and how its fields are addressed: the declaration or the element tag 
 case and whether it is constant, the flattened field list or prop list, the emit a handler property
 names, the content field and whether it admits many items, which fields have a default, and whether a
 literal is a field's value at its type. The compiler's template extractor, the reader's validation,
-`ir explain`, the stream-template derivation of `change-stream`, the test expander and the Rust
+`ir explain`, the stream-template derivation of `value-stream`, the test expander and the Rust
 runtime's engine SHALL all use it, and none SHALL keep a copy of its rules. The resolver SHALL be
 written once over a small interface that answers what it asks of a module (a node's operands, a
 declaration's fields, props, emits and defaults, a union's cases), which the image's cells implement

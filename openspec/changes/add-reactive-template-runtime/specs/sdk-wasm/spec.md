@@ -60,7 +60,7 @@ entrypoint with arguments and root environment values in the SDK's value form, a
 session object with `dispatch`, `setArguments`, `setEnvironment`, `flush`, `reset` and `dispose`.
 The first batch and each flush's batch SHALL be returned as a `Uint8Array` the caller owns, copied
 out of the module's memory before the result is released, and a flush that writes no batch SHALL
-return `undefined`. `dispatch` SHALL take the bytes `@nx-lang/change-stream` encodes and SHALL return
+return `undefined`. `dispatch` SHALL take the bytes `@nx-lang/value-stream` encodes and SHALL return
 the effects and the stale tokens. A failed call SHALL throw the SDK's diagnostics error and SHALL
 leave the session usable. The module SHALL be built with the guard meter. Adding the exports SHALL
 raise the ABI version, and the SDK SHALL still expose no `evaluateNx()`.

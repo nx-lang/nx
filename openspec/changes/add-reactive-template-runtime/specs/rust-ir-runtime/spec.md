@@ -2,7 +2,7 @@
 
 ### Requirement: The Rust IR runtime does not depend on the NX compiler
 The Rust IR runtime SHALL be a crate whose dependency closure contains the NX IR format crate and
-the NX value crate and the change-stream crate, and no crate that parses, lowers, type-checks or emits NX. The NX IR format —
+the NX value crate and the value-stream crate, and no crate that parses, lowers, type-checks or emits NX. The NX IR format —
 its constants, kind tables, image writer, validating reader and explainer — SHALL be available from
 a crate that the emitter and the runtime both depend on and that depends on neither.
 
@@ -16,9 +16,9 @@ a crate that the emitter and the runtime both depend on and that depends on neit
 - **THEN** both SHALL use the same schema version, runtime ABI, feature names and kind numbers from
   the format crate
 
-#### Scenario: The change-stream crate is the only new dependency
+#### Scenario: The value-stream crate is the only new dependency
 - **WHEN** the runtime crate's dependency closure is listed
-- **THEN** its NX crates SHALL be the format crate, the value crate and the change-stream crate
+- **THEN** its NX crates SHALL be the format crate, the value crate and the value-stream crate
 
 ### Requirement: Rust runtime resource-limit diagnostics name the limit
 Every diagnostic the Rust runtime reports with the code `nx-ir-resource-limit` SHALL carry the name
@@ -88,7 +88,7 @@ target, and what a host whose stack is smaller than the default budget sets: a s
 larger than what is free where it calls the runtime, or a larger stack at link time.
 
 #### Scenario: A pull request that breaks a WebAssembly build fails
-- **WHEN** a change makes the runtime crate, the format crate, the value crate or the change-stream
+- **WHEN** a change makes the runtime crate, the format crate, the value crate or the value-stream
   crate fail to compile
   for `wasm32-unknown-emscripten` or `wasm32-wasip1`
 - **THEN** the pull request's build SHALL fail naming the target

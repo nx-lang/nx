@@ -6,7 +6,7 @@
 - **What exists.**
   - `ir-templates` (#90): every construction is a template node with static entries and value,
     items, default and spread holes. A test-only expander proves templates rebuild values.
-  - `change-stream` and `dom-applier` (#91): packed u32 cells, ten ops, stream templates derived from
+  - `value-stream` and `dom-applier` (#91): packed u32 cells, ten ops, stream templates derived from
     IR templates by a fixed rule, a positional reference producer, two mirrors and `DomApplier`.
   - `reactivity` (#78): tracked reads, revisions, the equality cutoff and kept derived results with
     variants. Today they serve `InstanceTree`, whose unit of work is a whole component render.
@@ -23,7 +23,7 @@ The spec deltas are normative. This document gives the reasons.
 
 **Goals:**
 
-- The Rust runtime produces valid change streams from a running program, and only for what changed.
+- The Rust runtime produces valid value streams from a running program, and only for what changed.
 - The rules for a hole that runs alone are exact where it meets `provide`, formulas and handlers.
 - Streams are deterministic to the byte, so phase 4 can compare them.
 - A cost model that cannot be switched off (guards) and one that can be measured (metered build).
@@ -45,12 +45,12 @@ The spec deltas are normative. This document gives the reasons.
 
 The engine lives in `crates/nx-ir-runtime/src/session/`. It reuses the evaluator for hole expressions,
 `environment.rs` for lookup, and `kept.rs` and `reuse.rs` for derived results. `nx-ir-runtime` gains
-one dependency, `nx-change-stream`, for the schema, the stream-template derivation and the wire
+one dependency, `nx-value-stream`, for the schema, the stream-template derivation and the wire
 encoder. That crate depends only on `nx-ir` and `nx-value`, so the runtime still builds without the
 compiler.
 
-`nx-ir-runtime` is published to crates.io, and `nx-change-stream` is `publish = false` today, so the
-dependency would fail packaging from the first stage A commit that adds it. `nx-change-stream`
+`nx-ir-runtime` is published to crates.io, and `nx-value-stream` is `publish = false` today, so the
+dependency would fail packaging from the first stage A commit that adds it. `nx-value-stream`
 therefore becomes the fourth published runtime crate, in stage A, before the dependency is added: it
 joins `runtimeCrates` and `internalDependencies` in `scripts/runtime-crates.mjs`, the release and
 publish workflows, the WebAssembly build check and `verify-crates.mjs`. Its development dependencies
@@ -194,7 +194,7 @@ position. Prop holes run in the creator's scope and write the cells. Default hol
 instance's own frame. State defaults run once at creation and record nothing, so a later prop change
 does not reset state. This matches today, where a node initialized again keeps the state it holds.
 
-Output is transparent, as `change-stream` requires: the body's content goes where the fragment was
+Output is transparent, as `value-stream` requires: the body's content goes where the fragment was
 placed, and no component node or state is sent. Identity is the place: position in a leaf, key in a
 for block. Keyed rows therefore keep component state across a reorder, which is the owner's "keys are
 also used for component state".
@@ -260,7 +260,7 @@ put around the place are excluded by the owner test, which keeps the rule lexica
 `Box`'s content reads `"page"`).
 
 When a handler is made again, handler equality decides: equal keeps the token and writes nothing;
-unequal writes a `SET` with a new token and retires the old one, as `change-stream` requires. A handler
+unequal writes a `SET` with a new token and retires the old one, as `value-stream` requires. A handler
 bound for an authored component's emit has no token, since it is never sent.
 
 Rebinding (`component-instance-tree`: "a kept child is rebound to its parent's new handlers")
@@ -358,15 +358,15 @@ FFFFFFFF 00000000                                                no new strings
 
 **The reference producer's goldens.** The owner asked for equality with them where possible. Bytes
 cannot be equal: the reference producer writes `CREATE` for every node and keeps authored descriptors
-unrendered, and the session writes `INSTANCE` and renders them (`add-change-stream` design, Risks:
+unrendered, and the session writes `INSTANCE` and renders them (`add-value-stream` design, Risks:
 "two producers… the mirror's read-back values are the shared check"). So the requirement is equality
 of what a mirror reads, for every corpus result with no authored component, and equality with the
-models for the rest. The session gets its own goldens, `specs/change-stream/runtime/`, which are what
+models for the rest. The session gets its own goldens, `specs/value-stream/runtime/`, which are what
 phase 4 must match byte for byte.
 
 ### 13. Node ids are allocated in runs (finding 2: in)
 
-`change-stream` said "a run of `n` nodes takes the lowest-starting run of `n` consecutive free ids".
+`value-stream` said "a run of `n` nodes takes the lowest-starting run of `n` consecutive free ids".
 Freeing every other row leaves thousands of 3-id holes, and each 4-id instance then scans them all.
 
 New rule: ids are allocated and freed in runs. A run of `n` takes the lowest-starting free run that was
@@ -524,7 +524,7 @@ One change, three pull requests into `feature/template-runtime`, each green:
 
 | Stage | Content | `InstanceTree` |
 | --- | --- | --- |
-| A. Build | publish `nx-change-stream`; resolver and link checks; Meter and guards; fragments, scopes, instantiation; `render_once`; first batch; build goldens; model for builds | still present |
+| A. Build | publish `nx-value-stream`; resolver and link checks; Meter and guards; fragments, scopes, instantiation; `render_once`; first batch; build goldens; model for builds | still present |
 | B. Update | cells and records; blocks; reconciliation; environment; handlers; dispatch; flush; string frees; run allocator; rollback; stress test; **remove `InstanceTree`** | removed |
 | C. Expose | `nx-ffi`; sdk-wasm; metered report in goldens; performance workloads; docs | — |
 
@@ -544,7 +544,7 @@ Keyed rows land in B when `add-type-keys` is merged, and otherwise as a follow-u
   components. The session has its own encoder over `Value`.
 - **The rebuild model shares instantiation code with the engine.** → The build model does not, and
   covers that code against value evaluation.
-- **A fourth published crate.** → `nx-change-stream`'s API becomes public surface. Its version tracks
+- **A fourth published crate.** → `nx-value-stream`'s API becomes public surface. Its version tracks
   the other three.
 - **The byte format of updates is fixed here before a second implementation exists.** → The op-order
   rules are stated procedurally, and the goldens pin them.
@@ -585,7 +585,7 @@ Each has a recommendation; none blocks review of the rest.
    depth-first; it needs no batching rule, and tokens no longer retire on render.
 10. **`fiddle-nx-rust-language` still says "instance tree".** Recommended: leave it until the player
     moves in phase 5, since it describes a host that pins a released runtime.
-11. **Should `nx-change-stream` become a published crate?** Recommended: yes, as the fourth runtime
+11. **Should `nx-value-stream` become a published crate?** Recommended: yes, as the fourth runtime
     crate, in stage A (Decision 1). The alternative keeps the session out of the published runtime.
 12. **Which environment does a handler see between a dispatch and the next flush?** Recommended: what
     the last flush computed for override cells, props and captures, with state and root values live

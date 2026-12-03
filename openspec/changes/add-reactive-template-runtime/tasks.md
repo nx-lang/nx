@@ -1,9 +1,9 @@
 Stages A, B and C are separate pull requests into `feature/template-runtime` (design Decision 22).
 Each leaves the workspace green.
 
-## 0. Stage A: publish `nx-change-stream`
+## 0. Stage A: publish `nx-value-stream`
 
-- [ ] 0.1 Remove `publish = false` from `nx-change-stream`; add it to `runtimeCrates` and
+- [ ] 0.1 Remove `publish = false` from `nx-value-stream`; add it to `runtimeCrates` and
       `internalDependencies` in `scripts/runtime-crates.mjs`, in dependency order
 - [ ] 0.2 Check that its packaged manifest leaves out the path-only development dependencies on
       `nx-program` and `nx-codegen`, and that the packaged crate builds alone
@@ -12,7 +12,7 @@ Each leaves the workspace green.
       crate's dependency test for four crates
 - [ ] 0.4 Update `docs/deployment-setup.md` and `docs/deployment.md` (trusted-publisher policy and
       first publication of the new crate name)
-- [ ] 0.5 Only then add the `nx-change-stream` dependency to `nx-ir-runtime`
+- [ ] 0.5 Only then add the `nx-value-stream` dependency to `nx-ir-runtime`
 
 ## 1. Stage A: shared resolver and link checks
 
@@ -22,7 +22,7 @@ Each leaves the workspace green.
 - [ ] 1.2 Move the template extractor (`nx-codegen`), the reader's validation, `ir explain`, the
       stream-template derivation and the test expander onto it; delete their copies; add the
       table-driven test that runs fixture modules through both implementations
-- [ ] 1.3 Test that corpus images and change-stream goldens are byte-identical after 1.2
+- [ ] 1.3 Test that corpus images and value-stream goldens are byte-identical after 1.2
 - [ ] 1.4 Add the link-time checks with `nx-ir-templates-link`, and tests under
       `allow_version_mismatch` for each assumption `ir-templates` lists
 - [ ] 1.5 Refuse a session over an image with no templates section (`nx-ir-templates`)
@@ -60,7 +60,7 @@ Each leaves the workspace green.
       every corpus entrypoint and lifecycle start: mirror value equals the model; `render_once`
       equals the first batch's read-back, in value, meter counts and fuel
 - [ ] 3.11 Define the session script format and its runner; document it in
-      `specs/change-stream/README.md`; add build goldens under `specs/change-stream/runtime/` and run
+      `specs/value-stream/README.md`; add build goldens under `specs/value-stream/runtime/` and run
       both mirrors over them
 - [ ] 3.12 Write the `rows` corpus program (`specs/ir-conformance/rows/`, `RowView` an authored
       component) and `rows-function` (`RowView` a function)
@@ -113,8 +113,8 @@ Each leaves the workspace green.
 
 ## 6. Stage B: stream rules
 
-- [ ] 6.1 Change the node allocator to runs per length in `nx-change-stream`; update
-      `docs/nx-change-stream.md`; test that existing goldens are unchanged, and count comparisons in
+- [ ] 6.1 Change the node allocator to runs per length in `nx-value-stream`; update
+      `docs/nx-value-stream.md`; test that existing goldens are unchanged, and count comparisons in
       the fragmentation case
 - [ ] 6.2 Count string holders and write the freed section; test the counter and select-a-row cases
 - [ ] 6.3 Convert each corpus lifecycle to a session script; add update goldens for them and for the
@@ -165,8 +165,8 @@ Each leaves the workspace green.
 
 - [ ] 11.1 Rewrite the runtime crate README's tree sections for the session, with a compiled example
 - [ ] 11.2 Update `docs/nx-ir-format.md` (cost, handlers, environment, Rust runtime) and
-      `docs/nx-change-stream.md` (allocator, string frees, session op order, runtime goldens)
-- [ ] 11.3 Update `specs/future.md`, `specs/change-stream/README.md` and the wasm SDK README
+      `docs/nx-value-stream.md` (allocator, string frees, session op order, runtime goldens)
+- [ ] 11.3 Update `specs/future.md`, `specs/value-stream/README.md` and the wasm SDK README
 - [ ] 11.4 Run `openspec validate add-reactive-template-runtime --strict`
 - [ ] 11.5 As part of the archive step, in the same commit, edit by hand what a delta cannot: the
       Purpose of `reactivity` ("the records the instance tree keeps" becomes "a session keeps") and

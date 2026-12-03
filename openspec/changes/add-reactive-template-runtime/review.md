@@ -2,15 +2,15 @@
 
 ## Scope
 **Reviewed artifacts:** `proposal.md`, `design.md`, `tasks.md`, `specs/reactive-runtime/spec.md`,
-`specs/change-stream/spec.md`, `specs/component-instance-tree/spec.md`, `specs/ir-templates/spec.md`,
+`specs/value-stream/spec.md`, `specs/component-instance-tree/spec.md`, `specs/ir-templates/spec.md`,
 `specs/nx-ir-format/spec.md`, `specs/reactivity/spec.md`, `specs/rust-ir-runtime/spec.md`,
 `specs/sdk-wasm/spec.md`  
 **Reviewed code:** spec-only review (no implementation exists). Claims were checked against
 `crates/nx-ir-runtime` (`lib.rs`, `eval.rs`, `tree.rs`, `component.rs`, `module.rs`, `prelude.nxir`),
-`crates/nx-change-stream` (`Cargo.toml`, `producer.rs`, `mirror.rs`), `crates/nx-codegen/src/ir_templates.rs`,
+`crates/nx-value-stream` (`Cargo.toml`, `producer.rs`, `mirror.rs`), `crates/nx-codegen/src/ir_templates.rs`,
 `crates/nx-ffi`, `bindings/wasm/native`, `scripts/runtime-crates.mjs`, `scripts/verify-crates.mjs`,
 `.github/workflows/thorough.yml`, `specs/ir-conformance/*/program.json`, and the main specs
-`change-stream`, `component-instance-tree`, `component-action-handlers`, `environment-values`,
+`value-stream`, `component-instance-tree`, `component-action-handlers`, `environment-values`,
 `ir-templates`, `nx-ir-format`, `package-release-automation`, `reactivity`, `rust-crate-layering`,
 `rust-ir-runtime` and `sdk-wasm`.  
 **Validation:** `OPENSPEC_TELEMETRY=0 openspec validate add-reactive-template-runtime --strict` passes.
@@ -28,25 +28,25 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Confidence:** High
 - **Location:** design.md Decision 1; specs/rust-ir-runtime "The Rust IR runtime does not depend on
   the NX compiler"; tasks.md 8.4 (stage B), 10.4 (stage C); no `package-release-automation` delta
-- **Evidence:** `crates/nx-change-stream/Cargo.toml:14` is `publish = false`. `nx-ir-runtime` is
+- **Evidence:** `crates/nx-value-stream/Cargo.toml:14` is `publish = false`. `nx-ir-runtime` is
   published: `scripts/runtime-crates.mjs:15` lists `["nx-value", "nx-ir", "nx-ir-runtime"]`, and
   `internalDependencies` pins only those. The main spec `package-release-automation` ("Rust runtime
   crates ship on the package release track") requires exactly these three crates "and no other
   crate", and requires packaging to fail when one of them "depend[s] on a crate that is not
-  published". The first task that adds the `nx-change-stream` dependency is in stage A: 3.8 writes
-  the first batch with the change-stream encoder. From then on, PR packaging and
+  published". The first task that adds the `nx-value-stream` dependency is in stage A: 3.8 writes
+  the first batch with the value-stream encoder. From then on, PR packaging and
   `verify-crates.mjs` fail. But the script update is task 8.4 (stage B), and the wasm-target CI
   message in `.github/workflows/build.yml:260` is task 10.4 (stage C). That breaks Decision 22's
   "each leaves the workspace green".
 - **Recommendation:** Add a MODIFIED delta for `package-release-automation` ("Rust runtime crates ship
-  on the package release track") that names four crates, `nx-change-stream` included. Add a stage A
-  task to make `nx-change-stream` publishable: remove `publish = false`, add it to `runtimeCrates`
+  on the package release track") that names four crates, `nx-value-stream` included. Add a stage A
+  task to make `nx-value-stream` publishable: remove `publish = false`, add it to `runtimeCrates`
   and `internalDependencies` in dependency order, update the release/publish workflows and the CI
   error text, and check that its path-only dev-dependencies (`nx-program`, `nx-codegen`) are stripped
   when it is packaged. Move the `verify-crates.mjs` change from 8.4 into that task. The alternative
   is to keep the session out of the published crate, which would contradict Decision 1.
-- **Fix:** `nx-change-stream` becomes the fourth published runtime crate. Added a MODIFIED `package-release-automation` delta (four crates, publish order, a scenario that the packaged crate leaves out its compiler dev-dependencies), tasks section 0 in stage A (unpublish flag, `runtime-crates.mjs`, workflows, `verify-crates.mjs`, deployment docs, and only then the dependency), design Decision 1 and Open Question 11. The `verify-crates.mjs` crate-list change moved out of 8.4, and 10.4 was folded into 0.3.
-- **Verification:** Verified. `package-release-automation` delta names four crates, publish order `nx-ir`/`nx-value`, then `nx-change-stream`, then `nx-ir-runtime`, and a packaging scenario for the dev-dependencies; its body differs from the main text only in the crate list. Tasks 0.1-0.5 are in stage A and add the dependency last, so stage A stays packageable. The trial archive applies the delta (5 mentions of `nx-change-stream` in the rebuilt spec).
+- **Fix:** `nx-value-stream` becomes the fourth published runtime crate. Added a MODIFIED `package-release-automation` delta (four crates, publish order, a scenario that the packaged crate leaves out its compiler dev-dependencies), tasks section 0 in stage A (unpublish flag, `runtime-crates.mjs`, workflows, `verify-crates.mjs`, deployment docs, and only then the dependency), design Decision 1 and Open Question 11. The `verify-crates.mjs` crate-list change moved out of 8.4, and 10.4 was folded into 0.3.
+- **Verification:** Verified. `package-release-automation` delta names four crates, publish order `nx-ir`/`nx-value`, then `nx-value-stream`, then `nx-ir-runtime`, and a packaging scenario for the dev-dependencies; its body differs from the main text only in the crate list. Tasks 0.1-0.5 are in stage A and add the dependency last, so stage A stays packageable. The trial archive applies the delta (5 mentions of `nx-value-stream` in the rebuilt spec).
 
 ### ✅ Verified - RF2 Archiving fails because `component-instance-tree` is left with no requirements
 - **Severity:** High
@@ -132,24 +132,24 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Fix:** The identity path is now a list of steps in the validation requirement. It ends with the component's declaration (module identity and name). A fragment item of a leaf carries its position, its template (module identity and template index) and the path of its creating scope, which is the path of the component, row, block or root whose scope it is. The model reuses a state only when every step equals a path of its previous build, step for step. Added the model test (a leaf position that goes from one component to another, or to an element that holds the component) and the scenario "The model does not hand one component's state to another". Design Decision 20 and task 4.9 updated.
 
 - **Verification (round 2):** Verified (round 2). The identity path now ends with the component's declaration, and a leaf item's step carries the fragment's template (module identity and index) and the path of its creating scope; a state is reused only when every step matches. The `Counter`/`Timer` scenario follows from it, and task 4.9 adds the leaf-changes-component test. Design Decision 20 says the rebuild model shares the engine's instantiation code, so it has the fragments it needs to compute these steps.
-### ✅ Verified - RF5 A dispatch of a token the session never sent is "refused" here but "stale" in `change-stream`
+### ✅ Verified - RF5 A dispatch of a token the session never sent is "refused" here but "stale" in `value-stream`
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** specs/reactive-runtime "A component's boundary carries only values…" (spec.md:838-839:
-  "SHALL refuse a dispatch whose token it did not send"); main spec change-stream "Hosts send
+  "SHALL refuse a dispatch whose token it did not send"); main spec value-stream "Hosts send
   actions back in dispatch batches" ("A dispatch naming a token the producer no longer holds SHALL be
   ignored and reported … as stale")
 - **Evidence:** A token that was never sent is also a token the producer does not hold. Under
-  `change-stream` the dispatch is skipped and reported as stale, and the rest of the batch still
-  applies. "Refuse" normally means rejecting the whole batch, as the change-stream spec uses the word
+  `value-stream` the dispatch is skipped and reported as stale, and the rest of the batch still
+  applies. "Refuse" normally means rejecting the whole batch, as the value-stream spec uses the word
   for a dispatch batch whose value is malformed. The two engines would diverge on batches that mix
   valid and unknown tokens.
 - **Recommendation:** Pick one outcome and state it in both specs. Stale is the simpler choice,
   because the session cannot tell a forged token from a retired one after a reset (tokens restart at
-  `0`). If refusal is wanted, add it to the change-stream delta as a refused dispatch golden, with
+  `0`). If refusal is wanted, add it to the value-stream delta as a refused dispatch golden, with
   its kind.
-- **Fix:** Stale. The dispatch requirement says a token the session does not hold, retired or never sent, runs nothing and is reported stale while the rest of the batch runs, with a scenario. The "refuse" wording is removed from the boundary requirement. This matches `change-stream` as it stands, so that spec needs no change.
-- **Verification:** Verified. The dispatch requirement treats retired and never-sent tokens alike as stale, the batch continues, with a scenario; "refuse" is gone from the boundary requirement. Consistent with `change-stream` as it stands.
+- **Fix:** Stale. The dispatch requirement says a token the session does not hold, retired or never sent, runs nothing and is reported stale while the rest of the batch runs, with a scenario. The "refuse" wording is removed from the boundary requirement. This matches `value-stream` as it stands, so that spec needs no change.
+- **Verification:** Verified. The dispatch requirement treats retired and never-sent tokens alike as stale, the batch continues, with a scenario; "refuse" is gone from the boundary requirement. Consistent with `value-stream` as it stands.
 
 ### ✅ Verified - RF6 A failed-flush rollback does not say what happens to dispatch sequence numbers and effects already returned
 - **Severity:** Medium
@@ -158,7 +158,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   Decision 10; tasks.md 5.4
 - **Evidence:** A failed flush restores "the stream tables … and the source cells, so that every input
   since that flush is discarded". The dispatches since then have already advanced the producer's
-  expected dispatch sequence (`change-stream`: sequence numbers are counted per direction). The host
+  expected dispatch sequence (`value-stream`: sequence numbers are counted per direction). The host
   has also already advanced its own counter. If "stream tables" includes that counter, the next
   dispatch is refused for a sequence mismatch. Separately, those `dispatch` calls already returned
   host effects (for example `DoSearch`), which the host may have executed. After the rollback, the
@@ -243,7 +243,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** specs/reactive-runtime "Every hole is a tracked computation…" (spec.md:143-155); main
-  spec change-stream "Stream templates are derived from IR templates by a fixed rule"
+  spec value-stream "Stream templates are derived from IR templates by a fixed rule"
 - **Evidence:** The derivation turns an inline-record tnode that has holes, or a record of a type the
   schema does not hold, into *one* stream hole, "whose value is the whole record". That record's IR
   tnode can carry several IR value, spread and default holes. The mapping says each IR value hole is
@@ -262,7 +262,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 ### ✅ Verified - RF11 The allocator scenario contradicts the chosen data structure and cannot be tested as written
 - **Severity:** Medium
 - **Confidence:** High
-- **Location:** change-stream delta, scenario "Allocation does not scan the free ids" (spec.md:37-40);
+- **Location:** value-stream delta, scenario "Allocation does not scan the free ids" (spec.md:37-40);
   design.md Decision 13 ("a per-length min-heap, `O(log n)`"); tasks.md 6.1
 - **Evidence:** The scenario requires that "each allocation SHALL take time that does not grow with
   the number of free runs". A min-heap costs `O(log r)`, which does grow with the number of free runs.
@@ -309,7 +309,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 ### ✅ Verified - RF14 The session corpus "script" format is undefined, though phase 4 must reproduce its goldens byte for byte
 - **Severity:** Medium
 - **Confidence:** High
-- **Location:** specs/reactive-runtime "The session is validated…" (spec.md:796-798); change-stream delta
+- **Location:** specs/reactive-runtime "The session is validated…" (spec.md:796-798); value-stream delta
   "runtime goldens: for each script of the session corpus"; tasks.md 3.11, 6.3, 9.2
 - **Evidence:** Several things a second runtime needs to replay the goldens are unspecified:
   - where scripts live and what format they use;
@@ -321,10 +321,10 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   environment, and steps of `setArguments`, `setEnvironment`, `dispatch` and `flush`. Dispatch steps
   should name a handler by an id that does not depend on the runtime, such as "the k-th token in
   order of first appearance" or the node and field it was sent in. Define how each existing
-  lifecycle converts to a script, and put the format in `specs/change-stream/README.md` and
-  `docs/nx-change-stream.md`.
-- **Fix:** Added the requirement "Session scripts and runtime goldens have one runtime-neutral form": file layout under `specs/change-stream/runtime/`, the step kinds, handlers named by number in document order of the mirror's value (never a token or id), the recorded `.nxcs` and `.expected.json`, and how a corpus lifecycle converts (`h<gen>-<n>` replaced by the handler's number). Change-stream's golden list refers to it. Tasks 3.11 and 6.3 updated.
-- **Verification:** Verified. The new requirement fixes the path, step kinds, handler numbering by document order of the mirror's value, recorded files and lifecycle conversion; it forbids tokens and ids in scripts; the change-stream golden list points to it; tasks 3.11 and 6.3 match.
+  lifecycle converts to a script, and put the format in `specs/value-stream/README.md` and
+  `docs/nx-value-stream.md`.
+- **Fix:** Added the requirement "Session scripts and runtime goldens have one runtime-neutral form": file layout under `specs/value-stream/runtime/`, the step kinds, handlers named by number in document order of the mirror's value (never a token or id), the recorded `.nxcs` and `.expected.json`, and how a corpus lifecycle converts (`h<gen>-<n>` replaced by the handler's number). Value-stream's golden list refers to it. Tasks 3.11 and 6.3 updated.
+- **Verification:** Verified. The new requirement fixes the path, step kinds, handler numbering by document order of the mirror's value, recorded files and lifecycle conversion; it forbids tokens and ids in scripts; the value-stream golden list points to it; tasks 3.11 and 6.3 match.
 
 ### ✅ Verified - RF15 The "rows page" program does not exist, and the scenarios assume two incompatible shapes
 - **Severity:** Low
@@ -526,7 +526,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   - The rebuild model's identity path has no step inside data. The model therefore keeps state for a
     component under a changed record that the session drops, or the other way round.
 
-  No scenario covers a record holding an element or a component, although `change-stream` makes any
+  No scenario covers a record holding an element or a component, although `value-stream` makes any
   such record a node, as in a `Tab { title, body: Element }` list.
 - **Recommendation:** State data equality when fragments are inside: compare them as *the same
   fragment*, and forced descriptors by value. Then choose one of two rules: (a) a data item that
@@ -584,7 +584,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
   record type, so the construction is data". But `body=<Counter />` is a construction node inside
   `Tab`'s, so it is a child tnode of the same IR template. The stream-template derivation then
   treats the root as a node record and gives the template a stream template.
-  `crates/nx-change-stream/src/templates.rs:418-422` (`is_node`: a record is a node when a child
+  `crates/nx-value-stream/src/templates.rs:418-422` (`is_node`: a record is a node when a child
   tnode is an element or component) and `:581-586` (only a template whose root is not a node is
   `Derivation::Inline`). The spec's own fragment rule says a construction "SHALL yield a fragment …
   when it is the root of an IR template whose derivation … is a stream template", and only "a
@@ -654,7 +654,7 @@ reading the artifacts, not confirmed by running anything; **Low** = a judgment c
 ## Questions
 - Is `add-type-keys` required before this change is archived, or may keyed rows move to a later
   change (RF16)?
-- Should `nx-change-stream` become a published crate (RF1), or should the session live in a crate
+- Should `nx-value-stream` become a published crate (RF1), or should the session live in a crate
   that is not published?
 - For RF12: should handlers between flushes see the environment the last flush computed, or a fresh
   one?
@@ -663,7 +663,7 @@ Answers (author, 2026-12-03): each is written into the spec and listed as an ope
 in `design.md`.
 - `add-type-keys` is a prerequisite of archiving this change. If it will be late, the keyed text moves
   into it before archive (RF16, Open Question 1).
-- `nx-change-stream` becomes the fourth published runtime crate, in stage A (RF1, Open Question 11).
+- `nx-value-stream` becomes the fourth published runtime crate, in stage A (RF1, Open Question 11).
 - A handler between flushes sees what the last flush computed for override cells, props and captures,
   with state and root values live (RF12, Open Question 12).
 

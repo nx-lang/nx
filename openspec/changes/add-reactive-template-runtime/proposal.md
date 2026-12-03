@@ -1,7 +1,7 @@
 ## Why
 
 Phases 1 and 2 of the template-runtime plan gave NX a templates section in the IR (`ir-templates`) and a
-binary change stream with a DOM host (`change-stream`, `dom-applier`). Nothing produces that stream
+binary value stream with a DOM host (`value-stream`, `dom-applier`). Nothing produces that stream
 from a running program yet. The Rust runtime still re-renders whole component bodies, and a host
 still walks the output, picks keys, visits descriptors through `InstanceTree` and diffs what
 `take_changes` names.
@@ -62,20 +62,20 @@ constant folding and precomputed static values (phase 6).
   the capability stays as that pointer.
 - `reactivity`: a tracked computation is a hole, block, leaf or override, not a node's render; the
   per-node record and dispatch rules are replaced by per-computation ones.
-- `rust-ir-runtime`: exports the session and no instance tree; new limit names; the change-stream
+- `rust-ir-runtime`: exports the session and no instance tree; new limit names; the value-stream
   crate joins the dependency closure and the WebAssembly builds.
 - `nx-ir-format`: operation counts apply to the value-evaluation APIs only.
 - `ir-templates`: linked-declaration checks move into linking (`nx-ir-templates-link`), and one shared
   resolver says what a node constructs.
-- `change-stream`: run-based node id allocation, runtime goldens, and the session's batch grouping.
+- `value-stream`: run-based node id allocation, runtime goldens, and the session's batch grouping.
 - `sdk-wasm`: runs a reactive session over a built program, which is the only execution it offers.
 - `component-action-handlers`: what a flagged handler captures in a session.
-- `package-release-automation`: `nx-change-stream` becomes the fourth published runtime crate.
+- `package-release-automation`: `nx-value-stream` becomes the fourth published runtime crate.
 
 ## Impact
 
 - **Crates:** `nx-ir-runtime` (new `session` modules; `tree.rs` deleted; `kept.rs` and `reuse.rs`
-  reused), `nx-ir` (construction resolver), `nx-change-stream` (now published; allocator rule, shared
+  reused), `nx-ir` (construction resolver), `nx-value-stream` (now published; allocator rule, shared
   resolver, the wire encoder the session drives), `nx-codegen` (extractor uses the resolver), `nx-ffi`, `nx-api` (tests),
   `bindings/wasm`.
 - **Release:** `scripts/runtime-crates.mjs`, the release and publish workflows and the deployment
@@ -83,8 +83,8 @@ constant folding and precomputed static values (phase 6).
 - **Prerequisite:** `add-type-keys` must be merged before this change is archived.
 - **Tests:** `ir_instance_tree_tests.rs` and `ir_instance_tree_stress_tests.rs` are rewritten as
   session scripts and `ir_session_stress`; `.github/workflows/thorough.yml` follows. New runtime
-  goldens under `specs/change-stream/runtime/`.
-- **Docs:** `docs/nx-ir-format.md`, `docs/nx-change-stream.md`, the runtime crate's README,
+  goldens under `specs/value-stream/runtime/`.
+- **Docs:** `docs/nx-ir-format.md`, `docs/nx-value-stream.md`, the runtime crate's README,
   `specs/future.md`, `scripts/verify-crates.mjs`.
 - **Hosts:** no host in this repository uses `InstanceTree`. The DrawnUI fiddle's Rust player pins a
   released runtime and moves in phase 5; its spec (`fiddle-nx-rust-language`) is left as it is until

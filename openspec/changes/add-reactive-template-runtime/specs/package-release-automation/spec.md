@@ -2,8 +2,8 @@
 
 ### Requirement: Rust runtime crates ship on the package release track
 The package release track SHALL publish to crates.io the crates a Rust host needs to run compiled
-NX, which are the image format crate `nx-ir`, the host value crate `nx-value`, the change-stream crate
-`nx-change-stream` and the runtime crate `nx-ir-runtime`, and no other crate. Pull request and `main`
+NX, which are the image format crate `nx-ir`, the host value crate `nx-value`, the value-stream crate
+`nx-value-stream` and the runtime crate `nx-ir-runtime`, and no other crate. Pull request and `main`
 builds SHALL package each of the four and verify that the packaged crate builds, without publishing. A release tag SHALL package them at
 the tag's version, each depending on the others at exactly that version, and SHALL attach the
 packaged `.crate` files to the draft GitHub Release with their checksums in the release manifest.
@@ -14,7 +14,7 @@ other crate of the workspace SHALL be marked so that it cannot be published.
 
 #### Scenario: Pull request builds package the runtime crates
 - **WHEN** a pull request build runs
-- **THEN** CI SHALL package `nx-ir`, `nx-value`, `nx-change-stream` and `nx-ir-runtime`, SHALL build each from its
+- **THEN** CI SHALL package `nx-ir`, `nx-value`, `nx-value-stream` and `nx-ir-runtime`, SHALL build each from its
   packaged contents alone, and SHALL upload the `.crate` files for inspection without publishing
 
 #### Scenario: A packaged crate that depends on the checkout fails the build
@@ -27,11 +27,11 @@ other crate of the workspace SHALL be marked so that it cannot be published.
 - **THEN** CI SHALL attach one `.crate` file per runtime crate to the draft GitHub Release, each
   carrying the tag's version
 - **AND** the packaged manifest of `nx-ir-runtime` SHALL depend on `nx-ir`, `nx-value` and
-  `nx-change-stream` at exactly that version, and that of `nx-change-stream` on `nx-ir` and `nx-value`
+  `nx-value-stream` at exactly that version, and that of `nx-value-stream` on `nx-ir` and `nx-value`
 
 #### Scenario: Publishing a release publishes the runtime crates
 - **WHEN** a human publishes the GitHub Release
-- **THEN** the publish workflow SHALL publish `nx-ir` and `nx-value`, then `nx-change-stream`, then
+- **THEN** the publish workflow SHALL publish `nx-ir` and `nx-value`, then `nx-value-stream`, then
   `nx-ir-runtime`
 - **AND** a failure of the crates.io publication SHALL NOT stop NuGet, npm or extension publication,
   nor they it
@@ -57,7 +57,7 @@ other crate of the workspace SHALL be marked so that it cannot be published.
 - **AND** the runbook SHALL list crates.io among the registries to confirm after a release and SHALL
   describe repairing a failed crates.io publication from the same release
 
-#### Scenario: The change-stream crate packages without the compiler
-- **WHEN** `nx-change-stream` is packaged
+#### Scenario: The value-stream crate packages without the compiler
+- **WHEN** `nx-value-stream` is packaged
 - **THEN** the packaged crate SHALL build from its contents alone, and its manifest SHALL name no
   crate of the NX compiler, its development dependencies on them being left out of the package
