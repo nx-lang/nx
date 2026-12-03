@@ -1,5 +1,5 @@
 /**
- * The wire model of the NX change stream and its structural decoder. A batch is little-endian u32
+ * The wire model of the NX value stream and its structural decoder. A batch is little-endian u32
  * cells: a seven-cell header, then the sections, each a list. `decodeBatch` checks structure only
  * (header, layout, op codes, value tags, operand shapes, no `none` where an id or count stands);
  * what a batch means against a session is the mirror's job.

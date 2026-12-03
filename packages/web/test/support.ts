@@ -1,6 +1,6 @@
 /**
  * Helpers that build batches for the DOM tests and read the golden streams. The DOM tests use every
- * helper here. `packages/change-stream/test/support.ts` holds the same helpers for the core's tests:
+ * helper here. `packages/value-stream/test/support.ts` holds the same helpers for the core's tests:
  * change the goldens' layout or file naming in both.
  */
 
@@ -17,10 +17,10 @@ import {
   type TemplateEntry,
   type TypeEntry,
   type Value
-} from "@nx-lang/change-stream";
+} from "@nx-lang/value-stream";
 
 /** The golden streams' directory. */
-export const goldensDir = new URL("../../../../specs/change-stream/", import.meta.url);
+export const goldensDir = new URL("../../../../specs/value-stream/", import.meta.url);
 
 export function readJson(url: URL): Record<string, unknown> {
   return JSON.parse(readFileSync(url, "utf8")) as Record<string, unknown>;

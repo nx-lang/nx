@@ -92,7 +92,7 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
-  packages/change-stream:
+  packages/value-stream:
     devDependencies:
       '@types/node':
         specifier: ^22.20.0
@@ -250,9 +250,9 @@ importers:
 
   packages/web:
     dependencies:
-      '@nx-lang/change-stream':
+      '@nx-lang/value-stream':
         specifier: workspace:*
-        version: link:../change-stream
+        version: link:../value-stream
     devDependencies:
       '@types/jsdom':
         specifier: ^21.1.7

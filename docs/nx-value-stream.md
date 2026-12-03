@@ -1,23 +1,23 @@
-# The NX change stream, version 1
+# The NX value stream, version 1
 
-The change stream is the binary format in which an NX producer tells a host what its UI value is
+The value stream is the binary format in which an NX producer tells a host what its UI value is
 and how it changes, and in which a host sends events back. One format serves every host: the DOM
 applier, the reference mirror in tests, native and drawn UIs, devtools, and later a network peer.
 The stream is shaped like the value, not like the DOM. A host learns types, nodes and fields. It
 does not learn DOM operations.
 
-The normative spec is `openspec/changes/add-change-stream/specs/change-stream/spec.md`, and the DOM
+The normative spec is `openspec/changes/add-value-stream/specs/value-stream/spec.md`, and the DOM
 applier's is `specs/dom-applier/spec.md` beside it. This document explains the format and the
 reasons for it, with a worked example. The implementations are:
 
-- `crates/nx-change-stream`: the encoder and decoder, `HostMirror`, the reference producer
+- `crates/nx-value-stream`: the encoder and decoder, `HostMirror`, the reference producer
   `diff_values`, the derivation of stream templates from IR templates, and dispatch batches.
-- `packages/change-stream` (`@nx-lang/change-stream`): `decodeBatch`, `HostMirror`, `encodeBatch`
+- `packages/value-stream` (`@nx-lang/value-stream`): `decodeBatch`, `HostMirror`, `encodeBatch`
   and `encodeDispatch` for any JavaScript host. It needs no DOM.
 - `packages/web` (`@nx-lang/web`): `DomApplier`, which applies batches to the DOM in a browser and
-  renders external components. It depends on `@nx-lang/change-stream`.
-- `specs/change-stream/`: the golden streams. Both mirrors must read the recorded values back from
-  them. `specs/change-stream/README.md` describes their layout and the tagged JSON form.
+  renders external components. It depends on `@nx-lang/value-stream`.
+- `specs/value-stream/`: the golden streams. Both mirrors must read the recorded values back from
+  them. `specs/value-stream/README.md` describes their layout and the tagged JSON form.
 
 ## Batches
 
@@ -145,7 +145,7 @@ The rows page is the benchmark table: a `div.container` holding a heading and a
 <td class="col-md-6"></td></tr>
 ```
 
-The golden `specs/change-stream/diffs/rows-select.nxcs` comes from the reference producer, which
+The golden `specs/value-stream/diffs/rows-select.nxcs` comes from the reference producer, which
 builds a five-row page, selects the first row, and then moves the selection.
 
 **Batch 0 builds the page.** The string section lists 27 strings in order of first use: `h1`,
@@ -272,5 +272,5 @@ The `refused/` goldens hold batches that every host must refuse, each after a pr
 with the refusal's kind: structural (the decoder refuses it) or semantic (it decodes, and the mirror
 refuses it). Both mirrors run them and must stay unchanged.
 
-`NX_UPDATE_CORPUS=1 cargo test -p nx-change-stream --test goldens` regenerates the goldens. Run it
+`NX_UPDATE_CORPUS=1 cargo test -p nx-value-stream --test goldens` regenerates the goldens. Run it
 on its own: the test that checks the committed goldens reads the same files.

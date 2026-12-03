@@ -965,17 +965,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nx-change-stream"
-version = "0.1.0"
-dependencies = [
- "nx-codegen",
- "nx-ir",
- "nx-program",
- "nx-value",
- "serde_json",
-]
-
-[[package]]
 name = "nx-cli"
 version = "0.1.0"
 dependencies = [
@@ -1208,6 +1197,17 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "nx-value-stream"
+version = "0.1.0"
+dependencies = [
+ "nx-codegen",
+ "nx-ir",
+ "nx-program",
+ "nx-value",
+ "serde_json",
 ]
 
 [[package]]
