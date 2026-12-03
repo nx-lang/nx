@@ -1,0 +1,355 @@
+# Review: add-type-keys
+
+## Scope
+
+**Kind of review:** spec-only, on 2026-12-03. No implementation exists, so every finding is about the
+artifacts and how they fit the code as it stands on `claude/add-type-keys` (5a3fd7dd).
+
+**Reviewed artifacts:** `proposal.md`, `design.md`, `tasks.md`, and the deltas for `type-keys`,
+`nx-ir-format`, `source-tree`, `cli-code-generation`, `editor-language-service` and
+`editor-syntax-highlighting`.
+
+**Reviewed code:** `crates/nx-syntax/grammar.js`; `crates/nx-hir` (`lib.rs`, `lower.rs`, `prepared.rs`,
+`records.rs`, `scope.rs`); `crates/nx-types/src/infer.rs`; `crates/nx-codegen` (`builder.rs`, `ir.rs`,
+`ir_templates.rs`, `formulas.rs`); `crates/nx-ir` (`image.rs`, `model.rs`, `explain.rs`,
+`templates.rs`); `crates/nx-ir-runtime` (`module.rs`, `eval.rs`, `environment.rs`, `stored.rs`);
+`runtime/typescript/src/index.ts`; `crates/nx-language-service` (`hover.rs`, `source_tree.rs`,
+`source_edit.rs`); `crates/nx-cli/src/typegen/model.rs`; `src/vscode/syntaxes/nx.tmLanguage.json`;
+the main specs the deltas touch; and PR #92's change (`add-reactive-template-runtime`: design
+Decision 6, the `reactive-runtime` keyed-rows requirement, its `nx-ir-format` delta and tasks).
+
+**What was run:**
+
+- `openspec validate add-type-keys --strict`: valid.
+- A trial archive in a scratch copy of `openspec/` (see RF13).
+- A prototype of task 1.1's grammar in a scratch copy of `crates/nx-syntax`, generated with
+  tree-sitter-cli 0.25.10, parsed against about 55 hand-written cases and against all 255 `.nx`
+  files in the repository, comparing trees with the unchanged grammar.
+- `nxlang run` (built from this branch) on a few programs, to check what parses today.
+
+**Confidence scale:** High means I checked it by running something or by reading the exact code or
+text. Medium means I read the relevant code but did not run the case. Low means inference.
+
+**What the prototype confirmed, so these need no finding:**
+
+- The grammar generates with no new conflict.
+- All 255 `.nx` files, the invalid fixtures included, give byte-identical trees with and without
+  the change.
+- `key` stays a name as a first field (`{ key: string }`), an optional field (`key?:`), a later
+  field, a field after a `where` constraint, a field after a modifier (`content key: string`), a
+  component prop, a function parameter, an attribute (`<Row key={…} />`), a member (`p.key`), a
+  `let` name, a loop binding (`for key in keys key key { key }`), an iterable (`for k in key { k }`)
+  and markup text.
+- `key email`, `key { a b }`, a clause before type parameters, a clause after a field (parses, for
+  lowering to report), two clauses, `key { }` (syntax error) and `key { team.id }` (syntax error at
+  `.id`) behave as the `type-keys` scenarios say.
+- The `source-tree` MODIFIED requirement matches the main spec's name and text exactly. The only
+  differences are the added `key` bullet, the extended `loop` bullet and the two new scenarios.
+
+## Findings
+
+### 🔴 Open - RF1 A composite loop key, `for … key { a b }`, does not parse with the grammar the tasks describe
+
+- **Severity:** High
+- **Confidence:** High (prototyped)
+- **Location:** tasks.md 1.1; design.md Decision 1 ("`key <expr>` is an optional field"); `type-keys`
+  "A for loop may name its key"
+- **Evidence:** A non-empty braced sequence is not a `value_expression` in this grammar.
+  `value_list_item_expression` admits only the empty brace (`_empty_braced_expression`,
+  `crates/nx-syntax/grammar.js:691-712`), and `values_braced_expression` is admitted by name at each
+  place that takes one (`rhs_expression`, `with`, `if` branches, loop bodies). With the key written as
+  `optional(seq('key', field('key', $.value_expression)))`, which is what task 1.1 and Decision 1
+  describe, `for m in members key { m.workspace m.email } { m.name }` gives an `ERROR` node inside
+  the key, in value and in element position. The same gap exists today for iterables: `nxlang run`
+  on `let root() = { for label in { "a" "b" "c" } { label } }` reports "unexpected syntax" at the
+  braced list.
+- **Recommendation:** State the rule in task 1.1 and Decision 1: the key field is
+  `choice($.value_expression, $.values_braced_expression)`. I prototyped that form. It generates
+  with no conflict, parses `key { m.a m.b } { body }`, `key { m.a } { body }` and `key {} { body }`
+  with the first brace as the key and the second as the body, and leaves all 255 `.nx` trees
+  unchanged. Add parser tests for the braced key in both loop rules.
+
+### 🔴 Open - RF2 The "No key means position" scenario uses source that is a syntax error today
+
+- **Severity:** Medium
+- **Confidence:** High (ran it)
+- **Location:** `type-keys` "A for loop without a key takes the key of its item type", scenario "No
+  key means position"
+- **Evidence:** The scenario's source is `for label in { "a" "b" "c" } { <Tag text={label} /> }`.
+  A braced list is not accepted as a `for` iterable (see RF1; `nxlang run` rejects it). The scenario
+  cannot be turned into a passing test as written, and task 3.5 asks for a checker test for every
+  scenario.
+- **Recommendation:** Iterate a named sequence instead, for example `for label in labels { … }` with
+  `labels: string*`. Check the other deltas for the same shape; I found no other use.
+
+### 🔴 Open - RF3 A one-item or empty braced loop key is unspecified, and disagrees with the clause
+
+- **Severity:** Medium
+- **Confidence:** High (text), High that both forms parse (prototyped)
+- **Location:** `type-keys` "A for loop may name its key" against "A record body may begin with a key
+  clause"; design.md Decision 2 (last paragraph)
+- **Evidence:** The clause accepts `key { <field>… }` "for a key of one or more fields", so
+  `key { email }` is a single key. The loop accepts "a braced sequence of two or more such
+  expressions" and reports "anything else" as `invalid-for-key`. Read literally,
+  `for m in ms key { m.email }` is an error, although `{ x }` is the value `x` everywhere else in NX
+  (the grammar comment at `grammar.js:684` keeps `{value}` on the singleton path for that reason).
+  `key {}` is also unstated. Both parse once RF1 is fixed, so the checker has to decide.
+- **Recommendation:** Say that a one-item brace is that item, so `key { m.email }` equals
+  `key m.email` and its key value is the field's value, not a one-item list. Say that `key {}` is
+  `invalid-for-key`. Add a scenario for each. State the same for the default key of a type whose
+  clause is `key { email }` (the delta already implies it; a scenario would pin it).
+
+### 🔴 Open - RF4 The TextMate loop rule takes the first `{` as the body, so a braced key ends the loop early
+
+- **Severity:** Medium
+- **Confidence:** Medium (read the rule; did not run the grammar tests)
+- **Location:** design.md Risks ("The TextMate loop header grows another branch"); tasks.md 6.1;
+  `editor-syntax-highlighting` "Key clauses and loop keys are scoped"
+- **Evidence:** `value-for` and `elements-for` in `src/vscode/syntaxes/nx.tmLanguage.json` are
+  `begin: for` … `end: \}` rules whose first nested `{` rule is the body, and whose own `end` then
+  consumes the body's closing brace. In `for m in ms key { m.a m.b } { <li/> }` the key's braces are
+  the first `{`, so the loop scope ends at the key's `}` and the real body is tokenized outside the
+  loop. The delta's only loop scenario uses `key m.email`, so nothing would catch this. A second
+  case: the design promises a test for "a multi-line header", but a continuation line `  key m.email`
+  is, line by line, the same text as two items of a braced list, and TextMate cannot look back
+  across lines without a begin/end state for the header.
+- **Recommendation:** Add a scenario for the braced key: `key` scoped `keyword.control.key.nx`, the
+  names inside the key braces scoped as expression names, and the body after it still inside
+  `meta.control.loop.*`. Say in the design how the header branch tells the key brace from the body
+  brace (for example a `key\s*\{ … \}` begin/end inside the header). Either drop the multi-line
+  promise or say which multi-line shapes are scoped and which are not. Also list the `key` cases the
+  loop branch must not colour: `for m in key {` (the iterable), `for key in keys`, `pair.key`.
+
+### 🔴 Open - RF5 "Validated and not evaluated" does not say whether the key is a child for static analysis
+
+- **Severity:** Medium
+- **Confidence:** Medium (read the walkers; no implementation to run)
+- **Location:** `nx-ir-format` "NX IR encodes a loop's key as a trailing operand behind `keys-v1`" and
+  "A runtime that does not match rows by key does not evaluate the key"; design.md Decisions 6 and 7;
+  tasks.md 4.2, 5.1, 5.2
+- **Evidence:** The delta says a reader validates the operand "like any node operand", and task 4.2
+  says the codegen visitors walk the key. Nothing says what the rest of the pipeline does with a
+  subtree that is in the image and never run. The places that walk a `for`'s children today:
+  - feature detection (`declaration_contains`, `nx-codegen/src/ir.rs:438`): a key that uses `??`, a
+    function value or a constraint check needs its feature listed;
+  - the module table and reachable declarations: `key lib.hash(m)` references another module;
+  - formula capture analysis (`nx-codegen/src/formulas.rs:204`) and its runtime twin
+    (`nx-ir-runtime/src/environment.rs:940`), which collect the slots a formula reads;
+  - the Rust runtime's `Node::children` (`nx-ir-runtime/src/module.rs:561-616`), also used for
+    stored-value reachability (`stored.rs:443`);
+  - the templates builder, whose `children()` is `nx_ir::node_operands` (`ir_templates.rs:173`), so
+    a key operand becomes a child automatically. A construction inside a key (`key label(<Tag/>)`,
+    or a written union case) then becomes a template root. Decision 6 says the templates section is
+    "unchanged", which holds only when the key holds no construction.
+
+  If any of these skips the key now, PR #92 will evaluate a key whose references were never linked,
+  whose captured slots were never bound, or whose feature was never listed. If #92 fixes that later,
+  images of keyed programs change a second time.
+- **Recommendation:** Add one sentence to the first `nx-ir-format` requirement: the key is a child of
+  its node for every analysis except evaluation (required features, the module table, reachable
+  declarations, formula and handler captures, the templates section, debug spans). Make tasks 5.1
+  and 5.2 add the key to the runtimes' child walks. Correct Decision 6's templates bullet to "a
+  construction inside a key is a template like any other". Add tests: a key that calls a function
+  of another module lists that module; a keyed loop inside a formula captures what the key reads;
+  a key with `??` lists `occurrence-v1`.
+
+### 🔴 Open - RF6 A type's default key makes duplicate items a runtime failure under #92, and the design does not list the risk
+
+- **Severity:** Medium
+- **Confidence:** Medium (the #92 text is verified; the size of the effect is a judgement)
+- **Location:** design.md Risks and Decision 10; `type-keys` "A for loop without a key takes the key
+  of its item type"; tasks.md 7.3
+- **Evidence:** #92's `reactive-runtime` requirement says "Two rows of one run of the iterable with
+  equal keys SHALL fail the computation with `nx-ir-duplicate-key`". With this change, every `for`
+  over a keyed type gets a key without the loop saying so. A loop that shows the same member twice
+  (a list joined with itself, a "recent" list with repeats, a composite key that is not unique in a
+  filtered view) renders today and will fail a flush once #92 lands, at a loop that never wrote
+  `key`. The default itself is the owner's decision and I am not questioning it. The gap is that
+  the consequence is in neither change's risks, docs tasks or mismatch list, and that the only
+  opt-out is `for m, i in ms key i`, which needs the index binding.
+- **Recommendation:** Add the risk to design.md. Add it to Decision 10 as an item for #92: its
+  duplicate-key diagnostic should name the type whose clause supplied the key and suggest
+  `key <index>` on the loop. Make task 7.3's *Keyed loops* section say that a list of keyed items
+  must not repeat a key and show the opt-out.
+
+### 🔴 Open - RF7 The source tree's `key` node has no stated path segment, and the obvious one collides with a field named `key`
+
+- **Severity:** Medium
+- **Confidence:** Medium (read the key rule and the segment code; did not confirm the field segment
+  by running)
+- **Location:** `source-tree` delta, scenarios "A key clause" and "A loop's written key"; main spec
+  `source-tree` "A node's key is stable under edits elsewhere"
+- **Evidence:** Every source node carries a path `key`, and "two nodes of one tree SHALL NOT share a
+  key". Members are keyed by name under their declaration. The delta gives the clause node and the
+  loop's key child no segment. If the clause takes the segment `key`, then
+  `type Pair = { key key key: string value: int }`, a record keyed by its own field named `key`,
+  has two nodes at `Pair.key`. The reference children need positions (`[0]`, `[1]`), and the loop's
+  key child needs a slot name that differs from the iterable's and the body's. Separately, a role
+  named `key` on a node whose own identifying property is called `key`
+  (`packages/language-protocol/src/index.ts:435`) will read badly in the protocol and the viewer.
+- **Recommendation:** State the segments in the delta: a reserved segment for the clause that no
+  field can spell (the anonymous-node form `…:key[0]` that `source_tree.rs:770` already uses, or
+  `$key`), positions for its references, and a `key` slot for the loop child. Add the `Pair`-style
+  record to the scenario. Consider naming the role `keyClause`.
+
+### 🔴 Open - RF8 The IR operand leaves a few things an emitter or a second reader must guess
+
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Location:** `nx-ir-format` "NX IR encodes a loop's key as a trailing operand behind `keys-v1`";
+  design.md Decision 6; tasks.md 4.1, 5.1, 5.2
+- **Evidence:**
+  1. *Where the check lives.* Task 4.1 puts "refuse a key without `keys-v1`" in `crates/nx-ir`, the
+     scenario says "a runtime prepares", and Decision 6 says "as `environment-v3` is". The
+     `environment-v3` check is in each runtime (`nx-ir-runtime/src/module.rs:1808`,
+     `runtime/typescript/src/index.ts:1829`). The reader holds a different precedent
+     (`standardMath requires standard-math-v1`, `nx-ir/src/image.rs:825`). The two choices differ in
+     whether `ir explain` can print a keyed image that lacks the feature.
+  2. *Node order.* The delta says the key precedes the `for` node. It does not say whether the key's
+     nodes come before or after the body's, which fixes the bytes of every keyed image.
+  3. *Debug spans.* `push_node` takes a span for every node (`nx-codegen/src/ir.rs:1395`). A default
+     key's `slot`, `member` and `array` nodes have no source text. The debug section needs a rule,
+     or two emitters will differ.
+  4. *The default key's exact nodes.* "a `member` read of that field from the item slot" should say
+     kind `member` (not `optionalMember`) over `[slot, item slot, item name]`, since the `slot`
+     node carries a name cell.
+  5. *A `for` over one value.* A `for` over `Member?` yields its body's value and is not a list
+     (`eval.rs:1606-1614`). The delta says only the `with` binding is left unkeyed, so this loop
+     gets a key by default. That is harmless, but say so.
+  6. *The existing requirement.* Main spec "NX IR encodes iteration over a range as its own node
+     behind a required feature" lists the `forRange` layout as "item slot and name, optional index
+     slot and name, iterable, body". After archive it sits beside the new requirement and reads as
+     the whole layout.
+- **Recommendation:** Pick the reader or the runtimes for the feature check and make the task, the
+  scenario and the design agree (I would put it in the reader, beside `standard-math-v1`, so both
+  runtimes and `explain` share it). State the node order (iterable, body, key is the natural one,
+  since the key is built last). Give default-key nodes the span of the loop's item binding. Spell
+  the default key's nodes. Add a scenario for a keyed type iterated as an optional. Add a MODIFIED
+  delta for the `forRange` requirement, or one clause there that points at the key.
+
+### 🔴 Open - RF9 Which item types supply a default key is not stated for applied generics and aliases, nor is `T.Key` of a union
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Location:** `type-keys` "A for loop without a key takes the key of its item type" and "A record
+  that declares a key has a derived key record"
+- **Evidence:** The requirement says "when the item type is a record or union that has one". The
+  delta allows a keyed generic record (`type Entry = { key id TItem: type … }`), but no scenario
+  iterates `<Entry TItem=int/>*`. An alias of a keyed record (`type Staff = Member`) and an imported
+  record reached through a namespace are also unstated. For `T.Key`, the text covers "a record with
+  no key clause of its own"; `Shape.Key` on a union that extends a keyed base is not a record at
+  all, and a union may legitimately have a case named `Key`, which `Shape.Key` already names.
+- **Recommendation:** Say the item type is taken after aliases are resolved and with type arguments
+  ignored, and add a scenario for an applied generic record and one for an alias. Say that a union
+  has no `.Key`, that `Union.Key` resolves as a case when there is one, and otherwise reports
+  `unknown-key-record` pointing at the base's `Key`.
+
+### 🔴 Open - RF10 A key clause in an `action` or a union case body is a bare parse error with misleading recovery
+
+- **Severity:** Low
+- **Confidence:** High (prototyped)
+- **Location:** `type-keys` "A record body may begin with a key clause" (last sentence); design.md
+  Decision 1
+- **Evidence:** The requirement says these bodies "SHALL NOT accept a key clause" and names no
+  diagnostic. With task 1.1's grammar, `action A = { key id id: string }` and
+  `type U = a { key: string } | b { key id id: string }` give an `ERROR` at `key`, and recovery then
+  reads `id id: string` as a field `id` with a modifier `id`. Decision 1 argues for parsing the
+  clause anywhere in a record body so the message can be clear; the same argument applies here,
+  where an author is at least as likely to try it.
+- **Recommendation:** Either accept `key_clause` in `action_definition` and union case bodies and
+  report a named diagnostic from lowering (`misplaced-key-clause` with "only a `type` record may
+  declare a key"), or state in the requirement that it is a syntax error and add a parser test that
+  pins the recovery.
+
+### 🔴 Open - RF11 Tasks and the corpus program miss several things the proposal claims
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Location:** tasks.md sections 1, 6 and 7; `nx-ir-format` "The conformance corpus holds keyed loops"
+- **Evidence and recommendation:** Add these, or say they are deliberately out.
+  - *Corpus.* The `keys` program lists no entrypoint for a keyed base in another module (the
+    proposal's cross-module claim, and the one place the module interface is exercised end to end),
+    a written composite key, a `for` in element position, a key that reads the index, a keyed loop
+    inside a component (so the templates section holds a keyed items hole), or a constructed
+    `T.Key` crossing the host boundary with `$type` `Member.Key`.
+  - *Inline NX in Rust tests.* The 255 `.nx` files are unchanged by the grammar, but NX source
+    embedded in Rust and TypeScript tests was not covered by my check. Task 7.5 runs them; say in
+    1.3 that any change to an existing snapshot is a regression.
+  - *Docs.* `nx-grammar-spec.md` sits beside `nx-grammar.md` and is not in 7.3.
+    `runtime/typescript/README.md` lists the required features and is not in 5.2 or 7.2.
+  - *Declaration schemas.* The design's non-goals exclude "keys in declaration schemas", but a
+    function may take a `Member.Key` parameter, and `declaration-schema-export` enumerates the
+    kinds a schema type may be. Say whether a `T.Key` maps as a plain record or is refused, and
+    test it.
+  - *Specs.* `typescript-ir-runtime` has a requirement per feature (`ranges-v1`, `occurrence-v1`).
+    This change puts the runtime rule only in `nx-ir-format`. That is workable, but then say so in
+    the proposal's capability list, since tasks 5.1 and 5.2 change both runtimes.
+
+### 🔴 Open - RF12 Design says `key` stays out of `KEYWORDS` "because it is not reserved", but `where` is in that list
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Location:** design.md Decision 8 (Highlighting bullet); `crates/nx-language-service/src/source_edit.rs:384-413`
+- **Evidence:** `KEYWORDS` is "the words NX reserves, which no part of a name may be", and it holds
+  `where`, which is contextual in exactly the way `key` will be. So the stated reason does not match
+  the list. The conclusion is probably still right: a source edit spells names in expression and
+  attribute positions, where `key` is never a keyword, and never as the first token of a record
+  body or directly after a loop's iterable.
+- **Recommendation:** Replace the reason with the real one (no source edit writes a name where
+  `key` is a keyword), and add a source-edit test that spells a value named `key`.
+
+### 🔴 Open - RF13 `openspec archive` aborts on this change because of a failure that is already in the main specs
+
+- **Severity:** Low
+- **Confidence:** High (ran it)
+- **Location:** `openspec/specs/cli-code-generation/spec.md` (not this change's text)
+- **Evidence:** In a scratch copy, `openspec archive add-type-keys -y` stops with "Validation errors
+  in rebuilt spec for cli-code-generation … Requirement must contain SHALL or MUST keyword" (four
+  requirements, indexes 20, 21, 24 and 26), and writes nothing. Those four are in the main spec
+  today: `openspec validate --specs --strict` already fails 19 specs, this one among them. The
+  delta's own requirement is fine. With `--no-validate` the archive applies cleanly: 14 added, 1
+  modified, `type-keys` created, and the `source-tree` requirement is replaced as intended.
+- **Recommendation:** No change to the artifacts. Archive with `--no-validate`, as earlier changes
+  to this spec must have, or fix the four requirements first in a separate commit.
+
+## Assessment of the mismatches listed against PR #92 (design.md Decision 10)
+
+I checked each against #92's design Decision 6, its `reactive-runtime` requirement "A for block keeps
+its rows by key…", its `nx-ir-format` delta and its tasks 7.1 to 7.5.
+
+1. **Row scope.** Right. #92 says the key is "evaluated in the row's scope", and a row is found by
+   its key, so the key has to be evaluated with the new item and index bound before a row is
+   chosen. The proposed wording is good.
+2. **The key can read the index.** Right. #92's rules hold for it, and `key i` behaves as position
+   does. See RF6 for the cost of making it the only opt-out.
+3. **Cost.** Right. #92's cost requirement charges the node and the body and never mentions the
+   key. It needs to.
+4. **Composite keys are lists.** Right, and small. #92's scenarios use single keys.
+5. **Feature.** Right, and it follows from #92 building on this change.
+6. **Parsers.** Right. There is one parser (tree-sitter) and two highlighters. I found no other.
+7. **Generated types.** Right. Also missing from the list: #92's Decision 6 names "the formatter",
+   and there is none (design.md's Context says so, but Decision 10 does not pass it on).
+
+Two more for the list: the duplicate-key consequence of a default key (RF6), and whether a key
+subtree is linked and captured before #92 starts evaluating it (RF5).
+
+## Questions
+
+- RF8.1: should a keyed image without `keys-v1` be refused by the reader or by each runtime?
+- RF3: is `for … key { m.email }` the single key `m.email`? I assumed yes.
+- RF7: is `keyClause` acceptable as the role name, given every node already has a `key` property?
+
+## Summary
+
+- 13 findings: 1 High, 7 Medium, 5 Low.
+- The owner's design holds up against the code. `key` works as a contextual keyword: the prototype
+  grammar has no new conflict and changes no existing tree. The trailing-operand layout, the
+  feature, byte identity for unkeyed images and the derived-record plan all match existing
+  precedent (`Op::Trailing`, `environment-v3`, `T.Update`'s late inherited fields,
+  `range_for_expressions`).
+- The one blocking gap is RF1: the composite loop key the proposal shows cannot be parsed by the
+  grammar the tasks describe. The fix is one `choice` and is verified.
+- The rest are precision gaps: an unparseable scenario (RF2), the one-item brace (RF3), the
+  TextMate body brace (RF4), what "not evaluated" means for static analysis (RF5), the
+  duplicate-key consequence (RF6), source-tree path keys (RF7) and IR details (RF8).
+- All seven mismatches listed against #92 are right.
