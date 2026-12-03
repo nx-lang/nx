@@ -91,10 +91,11 @@ order, and the owner chose the clause.
 
 ### 2. Key types: exact, single, compared by value
 
-A key field is required and single-valued, and its type is a *key type*: `string`, `int`, `int32`,
-`int64`, `boolean`, a constant union, an alias or constrained type of these, or a concrete,
-non-generic record whose every field is required, single-valued and of a key type, and which does
-not contain itself. The reasons:
+A key field is required and single-valued, and its type, after aliases and constraints are
+resolved at every depth, is a *key type*: `string`, `int`, `int32`, `int64`, `boolean`, a constant
+union, or a concrete, non-generic record with at least one field, whose every field is required,
+single-valued and of a key type, and which does not contain itself. Derived records such as
+`T.State` qualify on the same terms. The reasons:
 
 - **Required and single.** A row needs exactly one key. An empty value would make every keyless row
   collide. A sequence would also make a composite key ambiguous, because `{ a b }` flattens. SQL keys
@@ -109,8 +110,15 @@ not contain itself. The reasons:
   the value gives. The record must be concrete (an abstract record admits shapes the declaring site
   can't see), non-generic, free of floats, optional fields, sequences and unions with fields at
   every depth, and not recursive (a record that reaches itself through its fields is refused,
-  because its comparison has no bound). The diagnostic names the path to the field that fails,
-  such as `ref.score`, or the field through which the record reaches itself.
+  because its comparison has no bound). A record with no fields is refused too: its value is the
+  same for every item, so any list of two would be a duplicate. The diagnostic names the path to
+  the field that fails, such as `ref.score`, the field through which the record reaches itself, or
+  that the record has no fields.
+- **A keyed record is compared whole.** When a key field's type is a record that has its own key
+  clause, that clause plays no part: the field compares by all of the record's fields. So with
+  `workspace: Workspace` in a key, renaming a workspace changes every member's row key. This keeps
+  one comparison rule (the one `==` uses). An author who wants the foreign-key behaviour names the
+  id field instead (`workspaceId: string`).
 - **No unions with fields, `object`, function types or type parameters.** Their shape, and so whether
   they compare cheaply or at all, is unknown where the key is declared.
 
@@ -303,13 +311,18 @@ To apply to `add-reactive-template-runtime` once both specs are approved:
    the item is matched to a row".
 2. Don't assume a key is independent of position: `key i` is legal and behaves as position does.
 3. Define when the key is evaluated (once per item per run of the iterable, we expect) and charge
-   its nodes like any others, in the `nx-ir-format` cost rules and `operations.json`.
+   its nodes like any others, in the `nx-ir-format` cost rules and `operations.json`. Also define
+   what matching keys costs, in the terms the comparison rule already uses ("every pair it lines
+   up"), for scalar, list and record keys, so a loop over wide record keys does no uncounted work
+   and the two runtimes count it alike.
 4. Let `nx-ir-duplicate-key` print any key value: a scalar, a list (a composite key) or a record (a
    key field whose type is a record of key types), in its written form.
 5. Refuse a keyed image without `keys-v1` (the reader already does, so this is a test, not code).
 6. Decision 6: "three parsers" is one parser (tree-sitter) and two highlighters.
-7. Decision 6: drop generated C# and TypeScript key types and `T.Key` from this change's listed
-   surface. The owner removed `T.Key`, so there is no key type anywhere.
+7. Drop `T.Key` and generated C# and TypeScript key types in both places #92 names them: Decision
+   6's list of this change's surface ("`T.Key` derivation", generated types), and the non-goals
+   ("The `key` grammar, type rule, `T.Key` and IR operand (Decision 6)", design.md line 34). The
+   owner removed `T.Key`, so there is no key type anywhere.
 8. Decision 6: drop "the formatter"; NX has none.
 9. Duplicate keys from a default key: `nx-ir-duplicate-key` should name the type whose clause
    supplied the key (or say the loop wrote it) and suggest `key i` on the loop, and the keyed-loop

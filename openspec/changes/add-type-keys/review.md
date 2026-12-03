@@ -505,7 +505,7 @@ allowed. Both are the owner's decisions and are not questioned here.
   on applies 12 added and 2 modified requirements, and the six touched specs validate strictly
   afterwards.
 
-### 🔴 Open - RF17 An alias of a key record is not a key type as the sentence is written
+### 🟡 Fixed - RF17 An alias of a key record is not a key type as the sentence is written
 
 - **Severity:** Low
 - **Confidence:** High (text)
@@ -517,8 +517,9 @@ allowed. Both are the owner's decisions and are not questioned here.
   rule already resolves aliases ("after aliases are resolved"), so the two rules disagree.
 - **Recommendation:** Move the alias clause to the end, or say the key-type test is applied after
   aliases and constraints are resolved. Add `type Ref = MemberRef` to the "Records nest" scenario.
+- **Fix:** The key-type test is now applied after aliases and constraints are resolved, at every depth (`type-keys` and Decision 2). The "Records nest" scenario now goes through `type Ref = MemberRef`.
 
-### 🔴 Open - RF18 A record with no fields passes the key-type rule, and every such key is equal
+### 🟡 Fixed - RF18 A record with no fields passes the key-type rule, and every such key is equal
 
 - **Severity:** Low
 - **Confidence:** High (text)
@@ -530,8 +531,9 @@ allowed. Both are the owner's decisions and are not questioned here.
   the empty record can never work.
 - **Recommendation:** Require at least one effective field, and report `invalid-key-field-type`
   saying the record has no fields. Add it to the "A record with an unsuitable field" scenario.
+- **Fix:** A key record needs at least one effective field; `invalid-key-field-type` says the record has no fields. `type Marker = { }` is added to the "A record with an unsuitable field" scenario, and Decision 2 gives the reason.
 
-### 🔴 Open - RF19 A key field whose record type has its own key clause is compared whole, and no scenario says so
+### 🟡 Fixed - RF19 A key field whose record type has its own key clause is compared whole, and no scenario says so
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -548,8 +550,9 @@ allowed. Both are the owner's decisions and are not questioned here.
   a key field; it is compared by all of its fields. Add a scenario with a keyed record as a key
   field, one accepted and one refused through a non-key field. Say whether derived records
   (`T.State`, `T.Props`) may be key fields; I would allow them, since they are plain records.
+- **Fix:** Explicit sentence: a record's own key clause plays no part when it is a key field, and it is compared by all its fields. New scenario with `Workspace` (accepted, compares `id` and `name`; refused through `members`, naming `workspace.members`). Derived records such as `T.State` and `T.Props` qualify when they meet the rules, with a `Picker.State` scenario. Decision 2 has a bullet on comparing a keyed record whole.
 
-### 🔴 Open - RF20 Two items for #92's list are incomplete now that a key can be a record
+### 🟡 Fixed - RF20 Two items for #92's list are incomplete now that a key can be a record
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -566,6 +569,7 @@ allowed. Both are the owner's decisions and are not questioned here.
 - **Recommendation:** Extend item 3: #92 defines what matching a key costs, in the terms the
   comparison rule uses, for scalar, list and record keys. Extend item 7 to name both places in #92
   that mention `T.Key`.
+- **Fix:** Item 3 now also asks #92 to define what matching keys costs, in the comparison rule's terms, for scalar, list and record keys. Item 7 names both places #92 mentions `T.Key`: Decision 6 and the non-goals line (design.md line 34).
 
 ## Summary of the 2026-12-03 19:00 review
 

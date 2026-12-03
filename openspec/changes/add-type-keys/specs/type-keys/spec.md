@@ -49,18 +49,22 @@ Each field a key clause names SHALL be an effective field of the record: one it 
 inherits from a base. A name that is neither SHALL be reported as `unknown-key-field`, naming the
 record. A field named twice SHALL be reported as `duplicate-key-field` at the second name.
 
-A key field SHALL be required, single-valued and of a *key type*. A key type SHALL be `string`,
-`int`, `int32`, `int64`, `boolean`, a constant union, an alias or constrained type whose base is one
-of these, or a concrete, non-generic record whose every effective field is required, single-valued
-and of a key type, and which does not contain itself through its fields at any depth. A key field
-whose type is a record SHALL be compared by value, field by field, as `==` compares records. A
-field that is optional (`name?:`), whose type is a sequence (`T*` or `T+`), or whose type is
-anything else (a float, an abstract or generic record, a record with a field that is not of a key
-type, a recursive record, a union with fields, `object`, a function type, a type parameter) SHALL be
-reported as `invalid-key-field-type`, naming the field, its type and the reason. For a record, the
-reason SHALL name the path to the nested field that fails, such as `ref.score: float64` or
-`ref.note?: string`, or the field through which the record contains itself. A key field MAY have a
-default.
+A key field SHALL be required, single-valued and of a *key type*. The key-type test SHALL be
+applied to a type after its aliases and constraints are resolved, at every depth. A key type SHALL
+be `string`, `int`, `int32`, `int64`, `boolean`, a constant union, or a concrete, non-generic record
+that has at least one effective field, whose every effective field is required, single-valued and
+of a key type, and which does not contain itself through its fields at any depth. A derived record,
+such as a component's `T.State` or `T.Props`, SHALL be a key type when it meets these rules, like
+any other record. A key field whose type is a record SHALL be compared by value, by all of the
+record's fields, as `==` compares records. A key clause that the record itself declares SHALL play
+no part in that comparison: a keyed record used as a key field is compared by all its fields, not by
+its own key. A field that is optional (`name?:`), whose type is a sequence (`T*` or `T+`), or whose
+type is anything else (a float, an abstract or generic record, a record with no fields, a record with
+a field that is not of a key type, a recursive record, a union with fields, `object`, a function
+type, a type parameter) SHALL be reported as `invalid-key-field-type`, naming the field, its type
+and the reason. For a record, the reason SHALL name the path to the nested field that fails, such as
+`ref.score: float64` or `ref.note?: string`, the field through which the record contains itself, or
+that the record has no fields. A key field MAY have a default.
 
 The key clause SHALL declare which fields form the type's default key, a hint that `for` uses as its
 default and that tools MAY read. It SHALL NOT declare a type or any other declaration: a key is
@@ -99,10 +103,24 @@ its fields, and nothing names a key as a whole.
   `MemberRef` record, and two items' keys SHALL be equal exactly when their `workspace`, `email` and
   `role` are
 
-#### Scenario: Records nest
+#### Scenario: Records nest, through aliases
 - **WHEN** a file contains `type TeamRef = { org: string team: string }`,
-  `type MemberRef = { team: TeamRef email: string }` and `type Member = { key ref ref: MemberRef }`
-- **THEN** analysis SHALL accept the clause
+  `type MemberRef = { team: TeamRef email: string }`, `type Ref = MemberRef` and
+  `type Member = { key ref ref: Ref }`
+- **THEN** analysis SHALL accept the clause, testing `Ref` as the record `MemberRef`
+
+#### Scenario: A keyed record as a key field is compared by all its fields
+- **WHEN** a file contains `type Workspace = { key id id: string name: string }` and
+  `type Member = { key { workspace email } workspace: Workspace email: string }`
+- **THEN** analysis SHALL accept the clause, and two members' keys SHALL be equal only when their
+  workspaces' `id` and `name` are both equal, not by `Workspace`'s own key `id` alone
+- **AND** with `type Workspace = { key id id: string name: string members: Member* }`, analysis SHALL
+  report `invalid-key-field-type` at `workspace`, naming the path `workspace.members`
+
+#### Scenario: A derived record as a key field
+- **WHEN** a file contains `component <Picker /> = { state { team: string page: int = 0 } <Panel /> }`
+  and `type Saved = { key view view: Picker.State }`
+- **THEN** analysis SHALL accept the clause, since `Picker.State` is a concrete record of key types
 
 #### Scenario: A record with an unsuitable field
 - **WHEN** a file contains `type MemberRef = { email: string score: float64 }` and
@@ -110,6 +128,8 @@ its fields, and nothing names a key as a whole.
 - **THEN** analysis SHALL report `invalid-key-field-type` at `ref`, saying `MemberRef` has the field
   `score: float64` and naming the path `ref.score`
 - **AND** the same SHALL hold, naming `ref.note`, for `type MemberRef = { email: string note?: string }`
+- **AND** for `type Marker = { }` and `type Member = { key m m: Marker }`, analysis SHALL report
+  `invalid-key-field-type` at `m`, saying `Marker` has no fields
 
 #### Scenario: A recursive record
 - **WHEN** a file contains `type Node = { id: string parent: Node }` and
