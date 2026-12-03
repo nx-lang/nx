@@ -1,0 +1,86 @@
+## Why
+
+Phases 1 and 2 of the template-runtime plan gave NX a templates section in the IR (`ir-templates`) and a
+binary change stream with a DOM host (`change-stream`, `dom-applier`). Nothing produces that stream
+from a running program yet. The Rust runtime still re-renders whole component bodies, and a host
+still walks the output, picks keys, visits descriptors through `InstanceTree` and diffs what
+`take_changes` names.
+
+This change is phase 3. It makes the Rust runtime the real producer: templates are instantiated into a
+live tree, each hole is a tracked computation, and a change to a prop, a state field or an environment
+value runs only the holes that read it and writes only the ops that follow. It is a spec for review.
+No code is written until the owner accepts it.
+
+## What Changes
+
+- **One engine, two modes.** `Program::render_once` evaluates a root once and keeps nothing.
+  `Session::start` returns the first batch and then one batch per flush. Both run the same
+  instantiation code.
+- **A live tree in an arena.** Template instances, scopes, cells, blocks, component instances and
+  provide scopes, addressed by index. A construction that yields a node is a lazy *fragment* until it
+  is placed.
+- **Holes as tracked computations**, built on the tracked reads, revisions and equality cutoff of
+  `add-tracked-reactivity` (#78).
+- **Blocks.** An `if`, a `for`, a `provide` and a sequence at a block position are structural. A `for`
+  block keeps rows by key and writes removes, the fewest moves a stated rule gives, and inserts. With
+  no key it works by position.
+- **Components as instances** with prop cells and state cells. State lives with the instance and is
+  never sent.
+- **Precise rules for holes that run alone**: the environment of a position, `provide` blocks as
+  scopes of override cells, formulas computed by the hole that reads them, and handlers made by a
+  computation that reads exactly what the handler captures.
+- **Dispatch, then flush, then stream.** Inputs change source cells only. A flush is one pre-order
+  pass and one batch, in a fixed op order, so phase 4 can require byte-identical streams.
+- **A cost model.** One `Meter` trait specializes the engine at build time. Guards are always on:
+  fuel, depths and output caps. The `metered` feature reports deterministic counts by source site,
+  recorded in the corpus.
+- **Exposure** through `nx-ffi` (C ABI) and `@nx-lang/sdk-wasm`.
+- **BREAKING:** `InstanceTree`, `TreeChanges`, `take_changes`, `is_settled` and the tree's passes are
+  removed with no shim. The instance-tree stress test and the nightly thorough workflow are
+  retargeted to the session.
+- **Stream rules this change tightens:** node ids are allocated in runs without scanning free ids, and
+  a session frees strings no live value holds.
+- **Kept as it is:** the value-evaluation API (`evaluate_function`, `call_function`, the bare
+  component lifecycle) with its operation counts, and the TypeScript runtime.
+
+Not in this change: the `key` language feature (a small prerequisite change, `add-type-keys`, see
+design Decision 6), the TypeScript port (phase 4), moving hosts over (phase 5), server components,
+constant folding and precomputed static values (phase 6).
+
+## Capabilities
+
+### New Capabilities
+
+- `reactive-runtime`: the session and evaluate-once engine: the live tree, fragments, holes and
+  blocks, components, environments, handlers, dispatch, flush, the batches it writes, kept results,
+  failure, the Meter, guards, the metered report, its validation and its C ABI.
+
+### Modified Capabilities
+
+- `component-instance-tree`: every requirement is removed. The capability retires.
+- `reactivity`: a tracked computation is a hole, block, leaf or override, not a node's render; the
+  per-node record and dispatch rules are replaced by per-computation ones.
+- `rust-ir-runtime`: exports the session and no instance tree; new limit names; the change-stream
+  crate joins the dependency closure and the WebAssembly builds.
+- `nx-ir-format`: operation counts apply to the value-evaluation APIs only.
+- `ir-templates`: linked-declaration checks move into linking (`nx-ir-templates-link`), and one shared
+  resolver says what a node constructs.
+- `change-stream`: run-based node id allocation, runtime goldens, and the session's batch grouping.
+- `sdk-wasm`: runs a reactive session over a built program.
+
+## Impact
+
+- **Crates:** `nx-ir-runtime` (new `session` modules; `tree.rs` deleted; `kept.rs` and `reuse.rs`
+  reused), `nx-ir` (construction resolver), `nx-change-stream` (allocator rule, shared resolver, a
+  writer the session drives), `nx-codegen` (extractor uses the resolver), `nx-ffi`, `nx-api` (tests),
+  `bindings/wasm`.
+- **Tests:** `ir_instance_tree_tests.rs` and `ir_instance_tree_stress_tests.rs` are rewritten as
+  session scripts and `ir_session_stress`; `.github/workflows/thorough.yml` follows. New runtime
+  goldens under `specs/change-stream/runtime/`.
+- **Docs:** `docs/nx-ir-format.md`, `docs/nx-change-stream.md`, the runtime crate's README,
+  `specs/future.md`, `scripts/verify-crates.mjs`.
+- **Hosts:** no host in this repository uses `InstanceTree`. The DrawnUI fiddle's Rust player pins a
+  released runtime and moves in phase 5; its spec (`fiddle-nx-rust-language`) is left as it is until
+  then.
+- **Size:** too large for one pull request. Design Decision 22 splits it into three that each leave
+  the branch green.

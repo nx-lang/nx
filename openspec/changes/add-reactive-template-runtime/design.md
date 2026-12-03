@@ -1,0 +1,501 @@
+## Context
+
+- **The plan.** NX moves to templates with prop-level holes, per-hole reactivity and a binary change
+  stream to hosts. Rust comes first (this phase), then a TypeScript port with byte-identical streams
+  (phase 4), then hosts (phase 5), then performance work (phase 6).
+- **What exists.**
+  - `ir-templates` (#90): every construction is a template node with static entries and value,
+    items, default and spread holes. A test-only expander proves templates rebuild values.
+  - `change-stream` and `dom-applier` (#91): packed u32 cells, ten ops, stream templates derived from
+    IR templates by a fixed rule, a positional reference producer, two mirrors and `DomApplier`.
+  - `reactivity` (#78): tracked reads, revisions, the equality cutoff and kept derived results with
+    variants. Today they serve `InstanceTree`, whose unit of work is a whole component render.
+- **What is wrong with today's shape.** A host walks output, chooses a key per place, visits each
+  descriptor and diffs the nodes `take_changes` lists. A changed prop renders a whole body. No host
+  in this repository uses `InstanceTree`.
+- **Decided by the owner, not reopened here:** type-level `key` clauses and `for … key …`; one
+  implementation specialized over a zero-cost `Meter`, with guards always on and a metered build;
+  hybrid state (each component lives on one side, with its state); Rust first.
+
+The spec deltas are normative. This document gives the reasons.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- The Rust runtime produces valid change streams from a running program, and only for what changed.
+- The rules for a hole that runs alone are exact where it meets `provide`, formulas and handlers.
+- Streams are deterministic to the byte, so phase 4 can compare them.
+- A cost model that cannot be switched off (guards) and one that can be measured (metered build).
+- `InstanceTree` is gone, with its tests and stress run retargeted.
+
+**Non-Goals:**
+
+- The `key` grammar, type rule, `T.Key` and IR operand (Decision 6).
+- The TypeScript engine (phase 4) and moving hosts (phase 5).
+- Server components and their transport (Decision 21 only keeps the door open).
+- Changing the value-evaluation APIs, their operation counts or the TypeScript runtime.
+- Time profiling UI, a metered CLI, and metering in released bindings.
+- Saving and restoring a session.
+- Constant folding and normalized static values in the image (Decision 17).
+
+## Decisions
+
+### 1. One engine in `nx-ir-runtime`, two modes
+
+The engine lives in `crates/nx-ir-runtime/src/session/`. It reuses the evaluator for hole expressions,
+`environment.rs` for lookup, and `kept.rs` and `reuse.rs` for derived results. `nx-ir-runtime` gains
+one dependency, `nx-change-stream`, for the schema, the stream-template derivation and the wire
+encoder. That crate depends only on `nx-ir` and `nx-value`, so the runtime still builds without the
+compiler.
+
+`Program::render_once` is `Session::start` with tracking off: no records, no cells kept, and the
+result returned as a value instead of a batch. It runs the same instantiation code and makes the same
+meter counts, which is what lets phase 6 measure evaluate-once (finding 7).
+
+```rust
+let (mut session, first) = Session::start(program, root, environment, &options)?;
+host.apply(&first);
+let report = session.dispatch(&dispatch_bytes)?;   // effects, stale tokens
+if let Some(batch) = session.flush()? { host.apply(&batch); }
+```
+
+*Alternatives.* A new crate `nx-session` would need the evaluator's internals made public. Rebuilding
+`evaluate_function` on templates now would change operation counts that the TypeScript runtime must
+match before phase 4, so the value-evaluation APIs stay untouched.
+
+### 2. Fragments: a construction is lazy until placed
+
+In the engine, a construction node that is the root of a stream template or of an authored component
+yields a *fragment*: the template, the scope it was made in, a few captured slots and the overrides
+stamped on it. None of its holes run. Placing it instantiates the template.
+
+This one rule gives per-hole reactivity everywhere:
+
+- The computation that builds `<Panel text={label} />` does not read `label`. Only the `text` hole
+  does.
+- `RowView(row, selected)` in a loop body returns a fragment of the `tr` template. When the call runs
+  again it returns a fragment of the same template, so the instance is kept and only the captures
+  that differ are written.
+- Content a parent builds and a child places keeps reading the parent's cells.
+
+Anything that needs a fragment's contents forces it (member read, `==`, iteration, an effect), which
+evaluates it as today. Inline records are never fragments. They are data and evaluate eagerly.
+
+*Cost of the rule.* A fragment that is never placed or forced is never evaluated, so a failure only its
+holes would raise is not raised. Ordinary evaluation raises it. The spec states this, and the model in
+the tests avoids it (Open Question 2).
+
+*Alternatives.*
+- **Eager values and a tree diff.** Run the hole, build the whole element subtree as a value, diff
+  against the last. Simple, but a hole that returns a 1,000-row table reads everything its rows read,
+  and nested templates have no holes of their own. This is `InstanceTree` with smaller units.
+- **Compiler-marked blocks.** New IR node kinds for blocks and a per-hole read set. It changes the
+  format in a phase whose format is meant to be settled, and tracking at run time already gives exact
+  read sets.
+
+### 3. Scopes, cells and owners
+
+A scope holds slots as cells. Three things make scopes: a component instance (props and state), a row
+of a `for` block (item and index), and a placed fragment (its captures). A slot a scope does not bind
+is read from the scope it was created in, so a row's `li` reads `row` from the row and `title` from the
+component.
+
+A fragment captures only slots bound by a function call or by a loop outside a block position, because
+those frames are gone when the call returns. Slots of live scopes are referenced, not copied. Copying a
+prop would leave a placed instance stale when the prop changes and its builder does not run.
+
+Every scope has an owner: the component instance (or the root) whose body, or a function it called,
+created it. The owner decides which state a handler reads and which overrides it captures (Decision
+9). A scope whose creator was dropped is frozen at its last values. That only happens when a fragment
+outlives its builder, for example through an action that carries an element to a parent.
+
+### 4. Holes are computations, and block positions give structure
+
+Each IR hole is one computation with a record of what it read. At a *block position* (a hole on a
+stream node, a component's body, and recursively a branch, a loop body, a provide body or a sequence
+element) four node kinds are structural:
+
+| Node | Block | Its own computation | What stays when it runs again |
+| --- | --- | --- | --- |
+| `if`, `ifIs` | if block | the condition or scrutinee | the branch, when the same one is selected |
+| `for`, `forRange` | for block | the iterable | rows matched by key or position |
+| `envProvide` | provide scope | one per override | the body, always |
+| `array` | sequence | none | each element by itself |
+
+Anything else is a leaf: one computation whose items are matched with the old ones by position.
+
+Blocks are normative, not an optimization, because the number of hole runs is part of the metered
+report and of fuel, and both must match in phase 4.
+
+*Alternatives.* Hole-only granularity (a `for` hole runs every body again) makes "select a row" cost
+every row's body. Tracking every sub-expression costs memory per node and gives nothing a block does
+not.
+
+### 5. Reconciliation: position, key, and a stated move rule
+
+A leaf matches by position: same template, same creating scope, keep the instance. A for block matches
+by key. The ops are removes, then moves, then inserts.
+
+Moves keep the longest increasing subsequence of old positions and move the rest. The spec fixes which
+subsequence (left-to-right scan, smallest tail per length, read back through predecessors), so two
+runtimes write the same moves. Swapping two of 1,000 rows is 2 moves and rotating the first row to the
+end is 1.
+
+*Alternative.* A forward pass that moves whatever is wrong at position `i` is a few lines and needs no
+rule for ties, but it writes 996 moves for the swap, which is a standard benchmark step.
+
+### 6. The `key` feature is a prerequisite change, `add-type-keys`
+
+**Recommendation: a small change of its own, merged before stage B of this one (Decision 22).**
+
+- It is a language feature with its own surface: the `key` clause grammar in three parsers and two
+  highlighters, the field-not-path and inherited-field rules, `T.Key` derivation, diagnostics, the
+  formatter, hover, generated C# and TypeScript types, docs and a required IR feature. None of that
+  needs a runtime.
+- It has three other users (component state, Update records on lists, Visual identity) that are not
+  part of this phase.
+- `add-template-ir` already listed "type-level keys and keyed `for`" as a separate change before
+  phase 3.
+- This change is already three pull requests.
+
+What this change assumes from it, and nothing more: the `for` and `forRange` nodes gain one optional
+key operand, a node evaluated in the row's scope after the item is bound, which the compiler fills
+from `for … key …` or from the item type's `key` clause. Absent means position. The key's value is
+compared as values are written. The runtime side (keyed rows, the move rule, `nx-ir-duplicate-key`) is
+specified here and is implemented and tested here once the operand exists.
+
+If `add-type-keys` is late, stages A and B land with positional rows only and the keyed tasks follow as
+a small pull request. Nothing else waits on it.
+
+### 7. Components are instances
+
+A component instance is a scope with prop cells and state cells, an emit table and a body at a block
+position. Prop holes run in the creator's scope and write the cells. Default holes run in the
+instance's own frame. State defaults run once at creation and record nothing, so a later prop change
+does not reset state. This matches today, where a node initialized again keeps the state it holds.
+
+Output is transparent, as `change-stream` requires: the body's content goes where the fragment was
+placed, and no component node or state is sent. Identity is the place: position in a leaf, key in a
+for block. Keyed rows therefore keep component state across a reorder, which is the owner's "keys are
+also used for component state".
+
+### 8. Environment: a place, provide scopes, and stamps
+
+The environment of a computation is a chain of layers, nearest first:
+
+1. `envProvide` nodes being evaluated inside the computation itself;
+2. provide scopes around its position;
+3. overrides stamped on its instance's fragment;
+4. the environment of the place the fragment was put, and so on up;
+5. root values, entry-module provides, defaults.
+
+Three facts keep this simple:
+
+- **An `envProvide` always splits a template.** It is never a construction node, so it is always a
+  hole's node. All holes of one instance therefore share one environment.
+- **A `provide` at a block position is a scope.** Each override is a cell written by its own
+  computation, which runs outside the scope. When the cell changes, only computations that found a
+  value through it are marked. The body is not run again.
+- **A `provide` inside an expression behaves as today.** It pushes layers while it is evaluated and
+  stamps its overrides on the fragments its result reaches, as it stamps `$env` on descriptors now.
+  The stamps become cells of the instance when the fragment is placed.
+
+```nx
+component <Page /> = {
+  state { mode: Mode = light }
+  provide env.colorMode={mode} {      // provide scope; the override is one cell
+    <Header />                        // only holes that read env.colorMode run when mode changes
+    <Body />
+  }
+}
+```
+
+*Formulas* (`environment-values`: "every environment value is computed where it is read") need no new
+rule beyond naming the reader: the hole that reads `env.gap` evaluates the formula, in its own
+environment, and the formula's reads are that hole's reads. The override's computation only captures
+the formula and reads the locals it captures. So a root change to `space` runs readers of `env.gap`,
+never the provide scope, and an override nearer one reader affects that reader alone.
+
+*Alternative.* Treating every `envProvide` as an expression (stamping only) would run a whole provide
+body again when an override value changes, which is exactly the coarse render this phase removes.
+
+### 9. Handlers
+
+A handler is made by the computation that evaluates its node. Today's capture rule already says what
+that computation depends on:
+
+| The handler captures | The computation reads |
+| --- | --- |
+| the slots its node reads, except its owner's state | those cells |
+| nothing more, when the node has no environment flag | nothing more |
+| the written overrides around it, when flagged | those override cells |
+
+State is read live at dispatch, so a tap that changes `taps` does not make
+`<State.Update taps={taps + 1} />` again and the button keeps its token.
+
+"Written overrides" replaces "the `envProvide` nodes being evaluated around the node", which assumed
+one render call per body. It is the same set: the provide scopes and stamps around the handler that the
+handler's owner wrote, plus inline `envProvide` nodes in the same computation. Overrides another body
+put around the place are excluded by the owner test, which keeps the rule lexical (`Page`'s handler in
+`Box`'s content reads `"page"`).
+
+When a handler is made again, handler equality decides: equal keeps the token and writes nothing;
+unequal writes a `SET` with a new token and retires the old one, as `change-stream` requires. A handler
+bound for an authored component's emit has no token, since it is never sent.
+
+Rebinding (`component-instance-tree`: "a kept child is rebound to its parent's new handlers")
+disappears. It existed because every render made new handler objects and new tokens.
+
+### 10. Dispatch and failure
+
+`dispatch` runs handlers and changes state cells. It runs no hole. A handler's results are handled in
+order: a state update patches cells; an emit the parent bound runs that handler to its end before the
+next result; anything else is a host effect. A root handler's results are all effects, so the tree's
+"inert handler" report is gone.
+
+Failure is all or nothing at two levels. A failed dispatch restores state cells. A failed flush
+restores the session to its last successful flush and discards every input since. The host's tree is
+then still the session's output, which is the fallback: the last good UI plus a diagnostic.
+
+*Alternative for a failed flush.* Keep the new state and mark the session broken until a reset. The
+reset would fail the same way, and the host would hold a tree that matches no state.
+
+The engine keeps an undo journal for cells, arena slots, records and stream tables during a call. It
+buffers ops and writes the batch only when the flush completes.
+
+### 11. Flush: mark, then one pre-order pass
+
+Inputs bump revisions. A flush marks computations from the changed cells through reverse indexes, then
+walks the live tree in pre-order, entering only subtrees that hold a marked computation. A marked
+computation checks its record first and runs only if an input does not hold.
+
+Pre-order is correct because data only flows down: a computation writes prop cells, captures, row
+cells, override cells and placed content, all below it. So a parent always runs before a child it
+might drop (`if item? { <Detail name={item.name} /> }` never evaluates `item.name` on an empty
+`item`), and one pass is enough.
+
+*Alternatives.* Height-ordered scheduling needs heights kept up to date under moves. Running effects
+eagerly at the write (push) re-runs a hole once per changed input.
+
+### 12. Producing the stream
+
+- One batch per flush that has something to send. An empty flush writes nothing and uses no sequence
+  number.
+- Ops are written in visit order. For each computation: create what its new content needs (children
+  before parents, one `INSTANCE` per template instance), then place it.
+- An items hole uses list ops at offsets that count the field's statics and other holes. A value hole
+  is written whole with one `SET`.
+- Data (inline records, open records, lists of scalars) is created and diffed by position exactly as
+  the reference producer does. The session reuses that code.
+- `FREE`s come last, in ascending id.
+
+Selecting a row, as cells (sequence 2, `tr` nodes 4 and 13, strings 3 and 9):
+
+```
+5343584E 00000001 00000000 00000000 00000000 00000002 00000013   header, 19 cells
+FFFFFFFF 00000000                                                no new strings
+00000000 00000000                                                no types, no templates
+00000002                                                         two ops
+00000004 00000004 00000035                                       SET field 0 of node 4 to string 3
+00000004 0000000D 00000095                                       SET field 0 of node 13 to string 9
+00000000                                                         no frees
+```
+
+**The reference producer's goldens.** The owner asked for equality with them where possible. Bytes
+cannot be equal: the reference producer writes `CREATE` for every node and keeps authored descriptors
+unrendered, and the session writes `INSTANCE` and renders them (`add-change-stream` design, Risks:
+"two producers… the mirror's read-back values are the shared check"). So the requirement is equality
+of what a mirror reads, for every corpus result with no authored component, and equality with the
+model for the rest. The session gets its own goldens, `specs/change-stream/runtime/`, which are what
+phase 4 must match byte for byte.
+
+### 13. Node ids are allocated in runs (finding 2: in)
+
+`change-stream` said "a run of `n` nodes takes the lowest-starting run of `n` consecutive free ids".
+Freeing every other row leaves thousands of 3-id holes, and each 4-id instance then scans them all.
+
+New rule: ids are allocated and freed in runs. A run of `n` takes the lowest-starting free run that was
+allocated as exactly `n`, else fresh ids above the highest ever used. Runs are never split or joined.
+
+- It is a per-length min-heap, `O(log n)`, and a dozen lines in TypeScript.
+- **No existing byte changes.** The reference producer allocates only single nodes, and "lowest free
+  single" is the same under both rules. The mirrors never checked the policy. The task list has a test
+  that the goldens stay identical.
+- Cost: lengths do not share ids, so the id space can reach (number of run lengths) × (peak live
+  nodes). Hosts index node tables by id, so that is a bounded amount of slack.
+
+*Alternative.* A LIFO stack per length is `O(1)` but makes ids depend on free order. Lowest-first keeps
+the spirit of the old rule.
+
+### 14. Strings are freed when nothing live holds them (finding 1: in)
+
+A session that shows a clock or a counter sends a new string every tick. Without frees the host's
+table grows until a reset. The session counts the places that hold each string (fields, list items,
+inline values, open-record names of live nodes). Strings named by sent types and templates are pinned.
+At the end of a batch, strings at count zero are listed in the freed section, as ascending ranges, and
+forgotten. A string that leaves and returns within one batch is not freed (the select-a-row case).
+
+*Alternative.* Free in bulk past a threshold. It saves re-sending a string that leaves and returns in
+the next batch, but adds a tunable that both runtimes must share. Start with the simple rule and
+measure (Open Question 8).
+
+### 15. Cost model: what lands here (finding 7)
+
+```rust
+pub trait Meter {
+    fn instantiation(&mut self, site: Site) -> Result<(), Limit>;
+    fn hole_run(&mut self, site: Site) -> Result<(), Limit>;
+    fn derived_run(&mut self, site: Site) -> Result<(), Limit>;
+    fn component(&mut self, site: Site) -> Result<(), Limit>;
+    fn call(&mut self, site: Site) -> Result<(), Limit>;
+    fn iteration(&mut self, site: Site) -> Result<(), Limit>;
+    fn handler_run(&mut self, site: Site) -> Result<(), Limit>;
+}
+#[cfg(not(feature = "metered"))] type ActiveMeter = GuardMeter;   // fuel only
+#[cfg(feature = "metered")]      type ActiveMeter = SiteMeter;    // fuel and per-site counts
+```
+
+- **In:** the trait; `GuardMeter` (one fuel subtraction per event); the depth and output guards;
+  `SiteMeter` with a deterministic report by source site; the report recorded in the runtime goldens,
+  for sessions and for `render_once`; the rows page as a performance-harness workload.
+- **Out:** wall-clock profiling beyond an optional, unrecorded time per flush; a CLI or devtools view;
+  metered builds of the bindings; policies for untrusted servers.
+
+One implementation, chosen at build time by a type alias, so the evaluator is not made generic and is
+compiled once.
+
+**Fuel is not operations.** The value-evaluation APIs keep their per-node operation budget, which the
+TypeScript runtime matches today. A session takes no operation budget: it counts fuel at coarse
+points (hole run, instantiation, call, iteration, handler, derived result). Fuel is always on, with a
+finite default, and is deterministic, so both runtimes stop at the same event. Whether the two models
+merge is a phase 6 question (Open Question 6).
+
+### 16. Field indexes on the reactive path (finding 3: in for nodes, deferred for data internals)
+
+- **In.** A stream node is never built as a record: its fields are template field references mapped to
+  stream field indexes once per module. Values are encoded to cells straight from the runtime's
+  `Value`, with no `NxValue` and no `BTreeMap`. A test build counts name lookups and conversions in a
+  flush and expects zero.
+- **Deferred to phase 6.** The evaluator's data records stay `Vec<(name, value)>`. Encoding one maps
+  names to indexes through a per-type table built once. Making records index-addressed inside the
+  evaluator changes every member read and belongs with Decision 17.
+
+### 17. Static values and constant holes (findings 4 and 5: out, phase 6)
+
+- **Precomputed static values.** The stream side already has them: the derivation computes each
+  static once per session and sends it once in the template entry, so an `INSTANCE` carries no
+  static. What remains is statics the runtime itself reads (a literal prop of an authored component,
+  literals in inline records). Each is one literal node. Storing normalized values in the image is a
+  format change that pays off together with index-addressed records. Phase 6.
+- **Constant expressions.** A hole that reads no source runs once per instance and never again, and
+  has no record to keep. Folding the roughly 140 corpus holes in the compiler saves that first run.
+  The metered report shows each site's run count, so phase 6 can size the gain before doing it.
+
+### 18. One construction resolver, and link checks (finding 6: in)
+
+RF30 of `add-template-ir` left "what does this node construct" written in the extractor, the reader,
+`ir explain`, the expander, and since then the stream-template derivation. The engine would be the
+sixth copy. `nx-ir` gets one resolver over image cells, and all six use it.
+
+The same resolver, asked about a linked module, gives the link-time checks `add-template-ir` deferred
+to this phase: `nx-ir-templates-link` when a template's assumptions about a linked declaration no
+longer hold (possible under `allow_version_mismatch`).
+
+### 19. Exposure
+
+- **`nx-ffi`:** `nx_session_start`, `_set_arguments`, `_set_environment`, `_dispatch`, `_flush`,
+  `_reset`, `_free` over a program artifact handle. Batches are byte buffers; values use the formats
+  the library has. No managed wrapper yet (phase 5).
+- **`@nx-lang/sdk-wasm`:** the same as exports of the existing module, wrapped as a `Session` object.
+  With `@nx-lang/web`'s `DomApplier` this is the first end-to-end path in a browser, which the
+  playground can use before phase 4.
+
+*Alternative.* A separate runtime-only wasm module is smaller for a production page. The TypeScript
+engine of phase 4 is the production path for the web, so a second module and package is not worth its
+release machinery now (Open Question 5).
+
+### 20. Removing `InstanceTree`
+
+`tree.rs` is deleted with `InstanceTree`, `TreeChanges`, `HostEffect` (re-made as the dispatch
+report's effect), passes, `is_settled`, `atomically`, rebinding and the two internal lifecycle entries
+only the tree used. `component-instance-tree` retires. Its tests become session scripts against the
+model, where their scenario still exists (state lifetime, emit routing, environment, kept results),
+and are dropped where it does not (keys, visits, passes, rebinding).
+
+The stress test keeps its method: a model that caches nothing, built on the bare lifecycle. It is
+renamed `ir_session_stress`, with `NX_SESSION_STRESS_*` variables, and the nightly workflow follows.
+Its precision check changes from "a node that rendered had a reason" to "no op of a batch leaves the
+mirror as it was".
+
+### 21. Server components are not precluded
+
+No transport is designed. Three properties are kept so one can be added:
+
+- everything in a batch is an id, and tokens carry a side;
+- a component instance exchanges only prop values, placed output, emitted actions and its place's
+  environment, and nothing outside reads its state;
+- a fragment never needs to cross: the side that built it instantiates it, and its output nodes are
+  what a relay would carry.
+
+### 22. Splitting the work
+
+One change, three pull requests into `feature/template-runtime`, each green:
+
+| Stage | Content | `InstanceTree` |
+| --- | --- | --- |
+| A. Build | resolver and link checks; Meter and guards; fragments, scopes, instantiation; `render_once`; first batch; build goldens; model for builds | still present |
+| B. Update | cells and records; blocks; reconciliation; environment; handlers; dispatch; flush; string frees; run allocator; rollback; stress test; **remove `InstanceTree`** | removed |
+| C. Expose | `nx-ffi`; sdk-wasm; metered report in goldens; performance workloads; docs | — |
+
+Keyed rows land in B when `add-type-keys` is merged, and otherwise as a follow-up.
+
+## Risks / Trade-offs
+
+- **Laziness changes which failures surface** (Decision 2). → Stated in the spec; the model's programs
+  avoid it; Open Question 2.
+- **Rollback of a live tree is intricate.** → One journal for all mutable tables, and the stress test
+  fails operations at random and checks nothing changed.
+- **Per-hole records cost memory.** → A hole with no reads keeps none; the metered report and the
+  allocation tests show the rest; phase 6 tunes.
+- **Selecting a row runs one hole per row.** → It is 1,000 comparisons and two ops. A selector
+  primitive would be a language change.
+- **Two producers remain.** → The reference producer becomes the data path's diff and the test oracle
+  for values without components.
+- **The byte format of updates is fixed here before a second implementation exists.** → The op-order
+  rules are stated procedurally, and the goldens pin them.
+- **Size.** → Three stages (Decision 22).
+
+## Migration Plan
+
+- Rust hosts replace `InstanceTree` with `Session` and apply batches to their own structure or to a
+  `HostMirror`. There is no shim.
+- The DrawnUI fiddle's Rust player pins a released runtime and is unaffected until it moves in
+  phase 5.
+- Images need no change. An image without a templates section cannot start a session and still
+  evaluates.
+- `nx-ffi` and the wasm module raise their ABI versions.
+
+## Open Questions
+
+Each has a recommendation; none blocks review of the rest.
+
+1. **Is `key` a prerequisite change?** Recommended: yes, `add-type-keys` (Decision 6).
+2. **Is it acceptable that an unplaced fragment's failure is not raised?** Recommended: yes. It is
+   inherent in lazy templates, and both engines will agree.
+3. **Should a failed flush discard every input since the last flush?** Recommended: yes (Decision 10).
+4. **Guard defaults:** fuel 10,000,000, instance depth 500, live nodes 1,000,000, batch cells
+   16,777,216. Recommended: start here and adjust from the corpus's metered counts.
+5. **Wasm exposure through the SDK module or a runtime-only module?** Recommended: the SDK module, and
+   report its size change in stage C.
+6. **Should the value-evaluation APIs move to fuel, or sessions also honor an operation budget?**
+   Recommended: neither now; decide in phase 6 with measurements.
+7. **A value hole is written whole with `SET`.** A long list in a single-valued field is re-sent when
+   one item changes. Recommended: accept; such fields are untyped element properties, and list
+   content uses items holes.
+8. **Strings are freed at the end of the batch that drops them.** Recommended: accept, and revisit if
+   the harness shows churn.
+9. **Emits run depth-first, in result order.** `InstanceTree` batched them per node. Recommended:
+   depth-first; it needs no batching rule, and tokens no longer retire on render.
+10. **`fiddle-nx-rust-language` still says "instance tree".** Recommended: leave it until the player
+    moves in phase 5, since it describes a host that pins a released runtime.
