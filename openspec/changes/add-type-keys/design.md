@@ -51,9 +51,9 @@ How the pieces this change touches work today:
   key (PR #92).
 - Other users of keys: component state identity, Update records on lists, Visual identity. They will
   read the same clause later.
-- Host types for keys (`<Name>_key` in C# and TypeScript), key clauses in declaration schemas (a
-  `T.Key` maps as a plain record, but no schema says which fields are a record's key), and keys in
-  the IR declaration table.
+- A key type. There is no `T.Key`: the clause names fields, and nothing in the language, the IR,
+  generated host types or declaration schemas names a key as a whole (Decision 4).
+- Keys in generated host types, declaration schemas and the IR declaration table.
 - Keys on actions, union cases declared inline, component state or props.
 
 ## Decisions
@@ -89,10 +89,12 @@ is not a field, so "type parameters come before every field" still holds.
 (`@key(email)`) or a field modifier (`key email: string`) would not support composite keys in written
 order, and the owner chose the clause.
 
-### 2. Key types: exact, single, cheap to compare
+### 2. Key types: exact, single, compared by value
 
-A key field is required, single-valued and one of `string`, `int`, `int32`, `int64`, `boolean`, a
-constant union, or an alias or constrained type of these. The reasons:
+A key field is required and single-valued, and its type is a *key type*: `string`, `int`, `int32`,
+`int64`, `boolean`, a constant union, an alias or constrained type of these, or a concrete,
+non-generic record whose every field is required, single-valued and of a key type, and which does
+not contain itself. The reasons:
 
 - **Required and single.** A row needs exactly one key. An empty value would make every keyless row
   collide. A sequence would also make a composite key ambiguous, because `{ a b }` flattens. SQL keys
@@ -100,11 +102,17 @@ constant union, or an alias or constrained type of these. The reasons:
 - **No floats.** `NaN` is never equal to itself, and `2 == 2.0` is `true` while the two are written
   differently. PR #92 compares keys "as values are written", so a float key would give different
   answers to `==` and to the runtime.
-- **No records or unions with fields.** Comparing a whole record costs as much as the record, and a
-  record's identity should not change when one of its fields changes. Name the id field instead.
-  The open-question list has the alternative.
-- **No `object`, function types or type parameters.** Their shape, and so whether they compare
-  cheaply or at all, is unknown where the key is declared.
+- **Records of key types, by value.** The owner allows a record field built only from key types, so
+  an author can name a key with a wrapper of their own: `type MemberRef = { workspace: string email:
+  string }` and `key ref`. It compares by value, field by field, which is what `==` does for records
+  ("a record to a record of the same declared type whose every field is equal") and what writing
+  the value gives. The record must be concrete (an abstract record admits shapes the declaring site
+  can't see), non-generic, free of floats, optional fields, sequences and unions with fields at
+  every depth, and not recursive (a record that reaches itself through its fields is refused,
+  because its comparison has no bound). The diagnostic names the path to the field that fails,
+  such as `ref.score`, or the field through which the record reaches itself.
+- **No unions with fields, `object`, function types or type parameters.** Their shape, and so whether
+  they compare cheaply or at all, is unknown where the key is declared.
 
 A written `for … key` expression follows the same rule, or is a braced sequence of such expressions,
 which matches the clause's composite form. A one-item brace is that item, and an empty one is
@@ -123,31 +131,27 @@ items of that base, see it. Field existence and field types are checked against 
 shape (`crates/nx-hir/src/records.rs`), where inherited fields are resolved. Lowering can't do this
 check, because a base can be in another module.
 
-### 4. `T.Key` is a record, only on the record that declares the clause
+### 4. The clause is a hint, not a type
 
-`T.Key` is a derived record (`RecordKind::Key { target }`) with the key fields in clause order and no
-defaults. This follows `T.State`: one shape rule, whatever the number of fields. It exists only on the
-record whose clause declares the key. A subtype that writes `Member.Key` gets `unknown-key-record`,
-with a message that names the declaring record and suggests its `Key`. So a hierarchy has one key
-type, not one nominal key type per subtype that can't be assigned to the others.
+The key clause declares which fields form the type's default key. `for` uses it as its default, and
+tools may read it later. It is not a type: there is no `T.Key`, nothing constructs a key, and no
+host sees a key type. This follows SQL, where a table has one primary key and may have other unique
+keys, each naming its columns, and no key object exists. A function that needs to name a member by
+its key takes the fields (`find(workspace: string, email: string)`), or a record the author declares
+for the purpose (`MemberRef`), which Decision 2 allows as a key field.
 
-It has no `.Update`, `.Property` or `.Key` of its own. A key is replaced whole, not patched, and
-leaving these out keeps the synthesized surface small. Because inherited key fields get their types
-from the effective shape, `T.Key`'s fields are resolved where effective shapes are, not in lowering
-the way `T.State` is.
+An earlier draft derived a `T.Key` record, like `T.State`. The owner dropped it on 2026-12-03:
+it added a derived declaration kind, IR declarations, a schema mapping and a `typegen` rejection,
+and none of the planned users needed it yet.
 
-### 5. A loop's key value is the field, or the list of fields, not a `T.Key`
+### 5. A loop's key value is the field, or the list of fields
 
-For a key of one field, the loop's key value is that field's value. For several fields, it is the
-list of their values in clause order. A type's key therefore compiles to exactly what an author
-could write as `for … key m.email` or `for … key { m.workspace m.email }`. It costs one `member` node
-per field per row, and it needs no `T.Key` declaration in the image. Lists compare structurally, and
-every item is exactly one value (Decision 2), so two keys are equal exactly when their fields are.
-
-*Alternative.* Construct a `T.Key` record per row. Then the row key equals the typed key record,
-which the later users (Update records on lists) might want. But it costs a record construction and
-type check per row, makes the IR declare `T.Key` for every keyed loop, and gives a `for … key m.email`
-override a different shape from the type's default. See Open Question 1.
+For a key of one field, the loop's key value is that field's value, which is a record value when the
+field's type is a record. For several fields, it is the list of their values in clause order.
+Nothing is wrapped. A type's key therefore compiles to exactly what an author could write as
+`for … key m.email` or `for … key { m.workspace m.email }`, and costs one `member` node per field
+per row. Lists and records compare structurally, and every item is exactly one value (Decision 2),
+so two keys are equal exactly when their fields are.
 
 ### 6. The IR operand: a trailing node behind `keys-v1`
 
@@ -181,8 +185,8 @@ already reads by position.
 - **Templates section.** No layout change. A `for` is an items hole whose node is the `for` node, so
   the key rides along inside it. Because the templates builder walks `node_operands`, a construction
   inside a key (`key label(<Tag />)`) becomes a template root like any other.
-- **Not a `T.Key`.** The declaration table gets no key, and a type's key is resolved into each
-  loop's operand at compile time. A runtime never needs to know which records have keys.
+- **No key in declarations.** The declaration table gets no key, and a type's key is resolved into
+  each loop's operand at compile time. A runtime never needs to know which records have keys.
 
 ### 7. Today's runtimes validate the key and don't evaluate it
 
@@ -219,11 +223,9 @@ twice (now and when #92 defines when a key is evaluated) for no behaviour.
   source edit only spells names in expression and attribute positions, and `key` is never a keyword
   there: only as the first token of a record body entry or directly after a loop's iterable. A test
   pins that an edit can spell a value named `key`.
-- **Declaration schemas.** A `T.Key` maps as the plain record it is, through the existing record
-  mapping. A key clause changes no schema.
-- **Codegen.** Generated types don't change. `typegen` rejects `T.Key` in an exported contract,
-  reusing the `T.Props` check. No host API takes a key yet, and the later users will decide its wire
-  form.
+- **Declaration schemas and codegen.** Neither changes: a key clause is not in a schema or a
+  generated type, and with no `T.Key` there is nothing new to map. The later users will decide
+  whether hosts see which fields are a key.
 
 ### 9. Diagnostics
 
@@ -232,13 +234,17 @@ twice (now and when #92 defines when a key is evaluated) for no behaviour.
 | `misplaced-key-clause` | lowering | A key clause that is not the first entry of a record body, a second one, or one in an `action` or union case body |
 | `unknown-key-field` | checker | A key names a field the record neither declares nor inherits |
 | `duplicate-key-field` | checker | A key names a field twice |
-| `invalid-key-field-type` | checker | A key field is optional, a sequence, or not of a key type |
+| `invalid-key-field-type` | checker | A key field is optional, a sequence, or not of a key type; for a record, names the nested field that fails or the field through which the record contains itself |
 | `redeclared-key` | checker | A record declares a key below a base that has one |
-| `unknown-key-record` | checker | `T.Key` for a record whose own clause declares no key |
-| `invalid-for-key` | checker | A `for … key` expression is not one key-typed value or a non-empty braced sequence of them |
+| `invalid-for-key` | checker | A `for … key` expression is not one key-typed value or a non-empty braced sequence of them; for a record, names the nested field that fails |
 
 The names follow the existing kebab-case codes (`unknown-state-record`, `duplicate-union-case`,
-`invalid-constraint`).
+`invalid-constraint`). Example messages for a record-typed field:
+
+- `` `ref` can't be a key field: its type `MemberRef` has the field `score: float64`, and every field
+  of a key record must be a string, an integer, a boolean, an enum or a record of these ``
+- `` `ref` can't be a key field: `MemberRef` has the optional field `note?: string` ``
+- `` `ref` can't be a key field: `Node` contains itself through `parent` ``
 
 ### 10. Alignment with PR #92
 
@@ -251,7 +257,7 @@ this change defines:
 | a node evaluated in the row's scope after the item is bound | A node evaluated in the loop's frame with the item and index slots bound. See the first mismatch below |
 | filled from `for … key …` or the item type's `key` clause | Yes, and from a union's or subtype's inherited key |
 | absent means position | Yes |
-| the key's value is compared as values are written | Yes. Key types are chosen so that this agrees with `==` |
+| the key's value is compared as values are written | Yes. Key types, records of key types included, are chosen so that this agrees with `==` |
 | a required IR feature (Decision 6 list) | `keys-v1` |
 
 Mismatches and gaps to fix in #92:
@@ -268,16 +274,18 @@ Mismatches and gaps to fix in #92:
    nothing about evaluating the key. Here the key costs nothing because it isn't evaluated. #92 needs
    to state when the key is evaluated (once per item per run of the iterable, we expect) and charge
    its nodes like any others, so the two runtimes and phase 4 agree.
-4. **Composite key values are lists.** A composite key's value is a list, so `nx-ir-duplicate-key`
-   names something like `["w1", "a@x.dev"]`. #92's scenarios use single keys (`7`, `id`) and don't
-   conflict, but its diagnostic text should allow a list.
+4. **Key values can be lists and records.** A composite key's value is a list, and a key field whose
+   type is a record has a record value, so `nx-ir-duplicate-key` names something like
+   `["w1", "a@x.dev"]` or `MemberRef { workspace="w1" email="a@x.dev" }`. #92's scenarios use single
+   scalar keys (`7`, `id`) and don't conflict, but its diagnostic text should allow both.
 5. **Feature.** #92 must accept `keys-v1` (it will, by building on this change) and refuse a keyed
    image that doesn't list it, as specified here.
 6. **Parsers.** #92 Decision 6 counts "three parsers and two highlighters". There is one parser
    (tree-sitter, shared by Rust, WASM and the language service) and two highlighters. Only the count
    is wrong.
-7. **Generated C# and TypeScript types.** #92 Decision 6 lists them as part of this change's surface.
-   This change deliberately generates none (Decision 8). #92 doesn't depend on them.
+7. **Generated C# and TypeScript types and `T.Key`.** #92 Decision 6 lists "`T.Key` derivation" and
+   generated types as part of this change's surface. The owner removed `T.Key` (Decision 4), and no
+   generated type changes. #92 doesn't depend on either.
 8. **Formatter.** #92 Decision 6 lists "the formatter". NX has no source formatter (Context), so there
    is none to change.
 9. **Duplicate keys from a default key.** Every loop over a keyed type now has a key without writing
@@ -296,10 +304,12 @@ To apply to `add-reactive-template-runtime` once both specs are approved:
 2. Don't assume a key is independent of position: `key i` is legal and behaves as position does.
 3. Define when the key is evaluated (once per item per run of the iterable, we expect) and charge
    its nodes like any others, in the `nx-ir-format` cost rules and `operations.json`.
-4. Let `nx-ir-duplicate-key` name a list, the value of a composite key.
+4. Let `nx-ir-duplicate-key` print any key value: a scalar, a list (a composite key) or a record (a
+   key field whose type is a record of key types), in its written form.
 5. Refuse a keyed image without `keys-v1` (the reader already does, so this is a test, not code).
 6. Decision 6: "three parsers" is one parser (tree-sitter) and two highlighters.
-7. Decision 6: drop generated C# and TypeScript key types from this change's listed surface.
+7. Decision 6: drop generated C# and TypeScript key types and `T.Key` from this change's listed
+   surface. The owner removed `T.Key`, so there is no key type anywhere.
 8. Decision 6: drop "the formatter"; NX has none.
 9. Duplicate keys from a default key: `nx-ir-duplicate-key` should name the type whose clause
    supplied the key (or say the loop wrote it) and suggest `key i` on the loop, and the keyed-loop
@@ -322,8 +332,12 @@ To apply to `add-reactive-template-runtime` once both specs are approved:
   mitigate it with the docs (task 7.3 says a keyed list must not repeat a key and shows `key i` as
   the opt-out) and with #92's diagnostic naming the type and suggesting `key i` (Changes #92 needs,
   item 9). The opt-out needs the index binding (`for m, i in ms key i`).
-- [Row key and `T.Key` differ in shape] → Decision 5. Kept as Open Question 1, so the later users can
-  revisit it before anything persists keys.
+- [A record-valued key costs a whole record comparison] → Allowed by the owner, so authors can wrap a
+  key. The record is bounded (non-recursive, only key types), so a comparison is as cheap as its
+  fields, and the docs recommend scalar keys where one field identifies an item.
+- [No key type for the later users] → Update records on lists or Visual identity may want to name a
+  key as one value. They can use the field values (Decision 5) or a record the author declares, and
+  a key type can be added then if one is needed.
 - [The TextMate loop header grows another branch] → A `key {` begin/end keeps a braced key from
   being read as the body (Decision 8). Only a key on the `in` line is guaranteed to be scoped. Grammar
   tests cover a braced key, a key on a continuation line (body still scoped), prose containing "key",
@@ -336,30 +350,14 @@ section 7 (keyed rows). #92 then reads the operand this change defines.
 
 ## Open Questions
 
-1. **What is a composite key's row value?** Recommended: the list of field values (Decision 5).
-   Alternatives: a `T.Key` record per row, which unifies the row key with the typed key but costs a
-   construction per row and makes overrides a different shape; or a `T.Key` only for composite keys.
-2. **Is `T.Key` of a single-field key a record or the field's type?** Recommended: always a record,
-   following `T.State` and `T.Props`. Alternative: `Member.Key` = `string` for `key email`, as EF
-   Core and Prisma treat single keys. That matches the row value of a single key but gives two shape
-   rules and a derived alias, which the language has none of today.
-3. **May a subtype redeclare its base's key?** Recommended: no (`redeclared-key`). Alternative: a
+1. **May a subtype redeclare its base's key?** Recommended: no (`redeclared-key`). Alternative: a
    subtype's key overrides the base's for loops over the subtype. That makes a loop over the base
    and one over the subtype disagree about the same items.
-4. **Does the clause go before or after type parameters?** Recommended: before, as the owner's "first
+2. **Does the clause go before or after type parameters?** Recommended: before, as the owner's "first
    line" says. Alternative: after the type parameters and before the fields, which reads as
    "parameters, then identity, then fields".
-5. **Should `typegen` emit `<Name>_key`?** Recommended: no, reject `T.Key` like `T.Props` until a host
-   API takes a key. Alternative: emit a `<Name>_key` companion with the key fields and the
-   `$type` `<Name>.Key`. This is cheap but fixes a wire form before any user needs one. Note that C#
-   generation already uses "keys" for typed property keys (`UserProperties`), so a `_key` companion
-   would also need clear naming.
-6. **Should a key field be allowed to be a keyed record?** Recommended: no. Name the id field. The
-   alternative compares a record field by that record's own key (`key { workspace email }` with
-   `workspace: Workspace`), which is like a foreign key. It is natural, but recursive, and it is
-   easy to add later.
-7. **Should a key expression be allowed to read the loop index?** Recommended: yes, as the explicit
+3. **Should a key expression be allowed to read the loop index?** Recommended: yes, as the explicit
    opt-out (`key i`). Alternative: forbid it, so a key never depends on position. Then a type's key
    can't be turned off for one loop.
-8. **Feature name.** Recommended: `keys-v1`, short and plural like `ranges-v1`. Alternative:
+4. **Feature name.** Recommended: `keys-v1`, short and plural like `ranges-v1`. Alternative:
    `keyed-for-v1`, which is narrower and leaves room for separate features for the later users.

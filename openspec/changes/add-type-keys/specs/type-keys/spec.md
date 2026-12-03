@@ -50,11 +50,21 @@ inherits from a base. A name that is neither SHALL be reported as `unknown-key-f
 record. A field named twice SHALL be reported as `duplicate-key-field` at the second name.
 
 A key field SHALL be required, single-valued and of a *key type*. A key type SHALL be `string`,
-`int`, `int32`, `int64`, `boolean`, a constant union, or an alias or constrained type whose base is
-one of these. A field that is optional (`name?:`), whose type is a sequence (`T*` or `T+`), or whose
-type is anything else (a float, a record, a union with fields, `object`, a function type, a type
-parameter) SHALL be reported as `invalid-key-field-type`, naming the field, its type and the reason.
-A key field MAY have a default.
+`int`, `int32`, `int64`, `boolean`, a constant union, an alias or constrained type whose base is one
+of these, or a concrete, non-generic record whose every effective field is required, single-valued
+and of a key type, and which does not contain itself through its fields at any depth. A key field
+whose type is a record SHALL be compared by value, field by field, as `==` compares records. A
+field that is optional (`name?:`), whose type is a sequence (`T*` or `T+`), or whose type is
+anything else (a float, an abstract or generic record, a record with a field that is not of a key
+type, a recursive record, a union with fields, `object`, a function type, a type parameter) SHALL be
+reported as `invalid-key-field-type`, naming the field, its type and the reason. For a record, the
+reason SHALL name the path to the nested field that fails, such as `ref.score: float64` or
+`ref.note?: string`, or the field through which the record contains itself. A key field MAY have a
+default.
+
+The key clause SHALL declare which fields form the type's default key, a hint that `for` uses as its
+default and that tools MAY read. It SHALL NOT declare a type or any other declaration: a key is
+its fields, and nothing names a key as a whole.
 
 #### Scenario: An inherited field may be a key field
 - **WHEN** a file contains `abstract type Entity = { id: string }` and
@@ -76,9 +86,36 @@ A key field MAY have a default.
 
 #### Scenario: Unsuitable key fields
 - **WHEN** a record names in its key clause, in turn, a field `score: float64`, `nickname?: string`,
-  `tags: string*`, `owner: Person` (a record) and `item: TItem` (a type parameter)
+  `tags: string*`, `item: TItem` (a type parameter) and `owner: Entity` (an abstract record)
 - **THEN** analysis SHALL report `invalid-key-field-type` for each, naming the field, its type and
   why it can't be a key
+
+#### Scenario: A record of key types is a key field
+- **WHEN** a file contains `type Role = admin | guest`,
+  `type MemberRef = { workspace: string email: string role: Role }` and
+  `type Member = { key ref ref: MemberRef name: string }`
+- **THEN** analysis SHALL accept the clause
+- **AND** a `for m in members { … }` with `members: Member*` SHALL have the key value `m.ref`, a
+  `MemberRef` record, and two items' keys SHALL be equal exactly when their `workspace`, `email` and
+  `role` are
+
+#### Scenario: Records nest
+- **WHEN** a file contains `type TeamRef = { org: string team: string }`,
+  `type MemberRef = { team: TeamRef email: string }` and `type Member = { key ref ref: MemberRef }`
+- **THEN** analysis SHALL accept the clause
+
+#### Scenario: A record with an unsuitable field
+- **WHEN** a file contains `type MemberRef = { email: string score: float64 }` and
+  `type Member = { key ref ref: MemberRef }`
+- **THEN** analysis SHALL report `invalid-key-field-type` at `ref`, saying `MemberRef` has the field
+  `score: float64` and naming the path `ref.score`
+- **AND** the same SHALL hold, naming `ref.note`, for `type MemberRef = { email: string note?: string }`
+
+#### Scenario: A recursive record
+- **WHEN** a file contains `type Node = { id: string parent: Node }` and
+  `type Item = { key node node: Node }`
+- **THEN** analysis SHALL report `invalid-key-field-type` at `node`, saying `Node` contains itself
+  through `parent`
 
 ### Requirement: A key is declared once in an inheritance chain and inherited below it
 A record's *effective key* SHALL be the key its own clause declares, or else the effective key of
@@ -102,48 +139,6 @@ that a record in another module that extends it, and a `for` over its items, see
 - **WHEN** library `model` exports `abstract type Entity = { key id id: string }` and a module
   imports it and declares `type Member extends Entity = { name: string }`
 - **THEN** `Member`'s effective key SHALL be `id`
-
-### Requirement: A record that declares a key has a derived key record
-For every record `T` whose own clause declares a key, the system SHALL make a derived record named
-`T.Key` available without any declaration by the author. `T.Key` SHALL have exactly the key fields,
-in the order the clause writes them, each with its declared type and without its default.
-`T.Key` SHALL be a record in every other respect, named and constructed like `T.State`, and SHALL be
-visible and importable wherever `T` is. It SHALL NOT be abstract, extendable, or generic, and it
-SHALL have no derived declarations of its own: no `T.Key.Update`, `T.Key.Property` or `T.Key.Key`.
-A reference to `T.Key` for a record with no key clause of its own SHALL be reported as
-`unknown-key-record`. When `T` inherits its key, the message SHALL name the record that declares it
-and suggest that record's `Key`. A union has no `.Key`: `U.Key` for a union `U` SHALL name its case
-`Key` when it has one, and otherwise SHALL be reported as `unknown-key-record`, suggesting the
-`Key` of the abstract record whose key `U` has, when there is one.
-
-#### Scenario: The key record has the key fields in clause order
-- **WHEN** a file contains `type Member = { key { workspace email } email: string workspace: string name: string }`
-  and `let k = <Member.Key workspace="w1" email="a@x.dev" />`
-- **THEN** analysis SHALL accept `Member.Key` as a record with fields `workspace: string` then
-  `email: string`
-- **AND** SHALL reject `<Member.Key workspace="w1" email="a@x.dev" name="Ada" />` because `name` is
-  not a key field
-
-#### Scenario: A record with no key has no key record
-- **WHEN** a file contains `type Note = { text: string }` and `let k: Note.Key = <Note.Key />`
-- **THEN** analysis SHALL report `unknown-key-record` saying `Note` declares no key
-
-#### Scenario: An inherited key points at its declaring record
-- **WHEN** a file contains `abstract type Entity = { key id id: string }`,
-  `type Member extends Entity = { name: string }` and `let k: Member.Key = <Member.Key id="1" />`
-- **THEN** analysis SHALL report `unknown-key-record` saying `Member` inherits its key from `Entity`
-  and suggesting `Entity.Key`
-
-#### Scenario: A union has no key record
-- **WHEN** a file contains `abstract type Entity = { key id id: string }`,
-  `type Shape extends Entity = circle { r: int } | square { side: int }` and `let k: Shape.Key = …`
-- **THEN** analysis SHALL report `unknown-key-record` suggesting `Entity.Key`
-- **AND** for `type Lock = Key | Open`, `Lock.Key` SHALL name the case `Key`
-
-#### Scenario: A key record has no update record
-- **WHEN** a file contains `type Member = { key email email: string }` and
-  `let p = <Member.Key.Update email="b@x.dev" />`
-- **THEN** analysis SHALL reject `Member.Key.Update` as an unknown type
 
 ### Requirement: A for loop may name its key
 A `for` expression, in value and in element position, SHALL accept `key <expr>` after its iterable
@@ -182,8 +177,14 @@ value, not a one-item list.
 
 #### Scenario: An unsuitable loop key
 - **WHEN** a loop is written `for m in members key m.score { … }` with `score: float64`, or
-  `key m.nickname` with `nickname?: string`, or `key m` with `m` a record
-- **THEN** analysis SHALL report `invalid-for-key` naming the type found
+  `key m.nickname` with `nickname?: string`, or `key m` with `m` a record that has a `float64` field
+- **THEN** analysis SHALL report `invalid-for-key` naming the type found, and for the record the
+  path to the field that fails
+
+#### Scenario: A loop keyed by a record value
+- **WHEN** a loop is written `for m in members key m.ref { … }` with `ref: MemberRef` and
+  `type MemberRef = { workspace: string email: string }`
+- **THEN** analysis SHALL accept the loop, and its key value SHALL be the `MemberRef` record
 
 ### Requirement: A for loop without a key takes the key of its item type
 A `for` that writes no `key` SHALL take the effective key of its item type, when the item type is a

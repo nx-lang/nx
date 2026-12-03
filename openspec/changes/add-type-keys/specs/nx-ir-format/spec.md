@@ -90,24 +90,6 @@ by key SHALL define when it evaluates the key and what that costs.
 - **WHEN** a loop's written key calls a function that fails for one of the items
 - **THEN** evaluating the loop's value SHALL NOT fail on the key
 
-### Requirement: NX IR declares a referenced key record as a plain record
-Emitted NX IR SHALL declare a derived `T.Key` record that the program references, by constructing
-one or by naming it in a type annotation, as a plain record named `<T>.Key` with the key fields in
-clause order and no defaults. It SHALL need no required feature. A `T.Key` the program does not
-reference SHALL NOT be declared. A loop's key operand SHALL NOT construct or reference `T.Key`, so a
-program that iterates keyed items and never names `T.Key` declares none.
-
-#### Scenario: A constructed key record is declared
-- **WHEN** NX source declares `type Member = { key email email: string }` and
-  `let k = <Member.Key email="a@x.dev" />`
-- **THEN** the IR SHALL declare the plain record `Member.Key` with the one field `email: string`
-- **AND** the construction SHALL be a `record` node targeting it, whose value carries `$type`
-  `Member.Key`
-
-#### Scenario: Iterating keyed items declares no key record
-- **WHEN** NX source iterates `Member` items and never names `Member.Key`
-- **THEN** the IR SHALL NOT declare `Member.Key`
-
 ### Requirement: The conformance corpus holds keyed loops
 The conformance corpus SHALL hold a program, `keys`, with entrypoints that iterate: items of a
 record with a key of one field; items of a record with a composite key; items of a record that
@@ -115,8 +97,8 @@ inherits its key, from a base in the same module and from a base in another modu
 and of a union that extends a keyed abstract record; items with a written key that overrides the
 type's, of one field and composite; a written key that reads the index; a range with a written key;
 a keyed loop in element position inside a component, so the templates section holds a keyed items
-hole; and items of a record with no key. One entrypoint SHALL return a constructed `T.Key`, so a
-host receives a value with `$type` `<T>.Key`. Its images, explained text, values and operation
+hole; items of a record whose key field is a record of key types, so a key value is a record; and
+items of a record with no key. Its images, explained text, values and operation
 counts SHALL be recorded like any corpus program's, and the images of every other corpus program
 SHALL be unchanged.
 

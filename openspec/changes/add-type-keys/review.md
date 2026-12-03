@@ -446,3 +446,32 @@ subtree is linked and captured before #92 starts evaluating it (RF5).
   are open: RF15 (Medium), RF14 and RF16 (Low).
 - **Verification, 2026-12-03 (second pass):** RF14 to RF16 are verified against commit 868aff0e. All 16
   findings are verified and none is open.
+
+## Owner design change 2026-12-03 (drop T.Key)
+
+Bret changed the design after the reviews above. These edits are the owner's decision, not review
+findings, and are recorded here so a later reader can see why findings that mention `T.Key` (RF9's
+union `.Key`, RF11's `T.Key` corpus entrypoint, RF15's schema scenarios) no longer match the text.
+
+- **`T.Key` is gone.** Removed: the derived record and its requirement, `unknown-key-record`, the
+  `typegen` rejection of `T.Key` (the `cli-code-generation` delta now only says a key clause changes
+  no generated code), the `declaration-schema-export` delta (deleted: with no `T.Key`, nothing was
+  left in it), the `nx-ir-format` requirement that declared a referenced `T.Key`, the corpus
+  entrypoint returning one, hover on `T.Key`, the `T.Key` tasks (old 2.3, 3.3, 4.3, 6.6) and docs,
+  and every scenario that named it.
+- **The clause is a hint.** It declares which fields form the type's default key, which `for` uses
+  and tools may read later. It is not a type. The proposal and design Decision 4 say so, citing SQL:
+  one primary key plus other unique keys, key columns named one by one, no key object.
+- **Row key values are unchanged:** the field's value for one field, the list of field values in
+  clause order for several. Nothing is wrapped, and hosts never see a key type.
+- **Record-typed key fields are allowed** when the record is concrete, non-generic and not recursive,
+  and every field at every depth is required, single-valued and of a key type. They compare by value,
+  field by field. `invalid-key-field-type` names the path to the nested field that fails (`ref.score`,
+  `ref.note`) or the field through which a record contains itself. Scenarios cover a wrapper record,
+  nested records, an unsuitable nested field, a recursive record and a loop keyed by a record value.
+  The corpus gains a record-valued key.
+- **Open questions trimmed** from 8 to 4: the ones on a composite key's row value, `T.Key`'s shape,
+  `typegen` `<Name>_key` and keyed records as key fields are answered or moot. The rest are
+  renumbered.
+- **"Changes #92 needs"** item 4 now asks `nx-ir-duplicate-key` to print a list or a record, and
+  item 7 drops `T.Key` from #92's listed surface.

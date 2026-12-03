@@ -21,27 +21,24 @@
   `key: ExprId` to `Expr::For`. Lower both, and report `misplaced-key-clause`.
 - [ ] 2.2 Carry the key in the module interface (`InterfaceItemKind::Record`) so another module's
   records and loops see it.
-- [ ] 2.3 Add `RecordKind::Key { target }`, `KEY_RECORD_SUFFIX`, `key_record_name` and
-  `is_key_record_name`. Synthesize `T.Key` from the effective shape (`records.rs`) for a record whose
-  own clause declares a key, with no update record, property union or key of its own. A union has
-  no `.Key`: `U.Key` resolves to a case named `Key` or reports `unknown-key-record`.
-- [ ] 2.4 Make scope resolution (`scope.rs`) bind the item and index for the key expression as for
+- [ ] 2.3 Make scope resolution (`scope.rs`) bind the item and index for the key expression as for
   the body. Update the other `Expr::For` walkers (`components.rs`, `lower.rs`) to visit the key.
-- [ ] 2.5 HIR tests: the clause in the HIR, `misplaced-key-clause`, a key record's fields in clause
-  order, and no `T.Key.Update`.
+- [ ] 2.4 HIR tests: the clause in the HIR with its fields in clause order, `misplaced-key-clause`,
+  and no derived declaration added for a keyed record.
 
 ## 3. Type rules
 
 - [ ] 3.1 `crates/nx-types`: check key fields against the effective shape (`unknown-key-field`,
   `duplicate-key-field`, `invalid-key-field-type` with the key-type rule), and `redeclared-key`.
+  For a record-typed key field, walk its effective fields at every depth, refuse abstract, generic
+  and recursive records, and name the path to the field that fails.
 - [ ] 3.2 Compute a record's and a union's effective key, across modules.
-- [ ] 3.3 Report `unknown-key-record`, naming the declaring record when the key is inherited.
-- [ ] 3.4 Type `for … key` with the item and index in scope (`invalid-for-key`; a one-item brace is
+- [ ] 3.3 Type `for … key` with the item and index in scope (`invalid-for-key`; a one-item brace is
   its item, an empty brace is an error). Take the default key from the item type after aliases are
   resolved, ignoring type arguments. Record each loop's
   resolved key, written or taken from the item type, in the module analysis, as range loops are
   recorded today.
-- [ ] 3.5 Checker tests for every scenario in `specs/type-keys`.
+- [ ] 3.4 Checker tests for every scenario in `specs/type-keys`.
 
 ## 4. IR format and emission
 
@@ -55,8 +52,7 @@
   walk visit the key: feature detection (`declaration_contains`), the module table and referenced
   declarations, formula captures (`formulas.rs`), the templates builder and debug spans. The JS
   emitter walks it for analysis and doesn't evaluate it.
-- [ ] 4.3 Declare a referenced `T.Key` as a plain record. Emit none for loops alone.
-- [ ] 4.4 Emitter tests (`ir_tests.rs`): every scenario in `specs/nx-ir-format`, an unkeyed loop's
+- [ ] 4.3 Emitter tests (`ir_tests.rs`): every scenario in `specs/nx-ir-format`, an unkeyed loop's
   bytes unchanged, two compilations byte-identical, a key that calls another module's function
   (its module is in the table), a keyed loop inside a formula (the key's slots are captured), a key
   with `??` (lists `occurrence-v1`), and a construction inside a key (a template root).
@@ -81,30 +77,28 @@
   `specs/editor-syntax-highlighting`, a key on a continuation line (the body still scoped), and the
   corpus test.
 - [ ] 6.2 Hover (`crates/nx-language-service/src/hover.rs`): print the clause in `record_signature`,
-  field hover inside the clause, and hover on `T.Key`. Completion: the effective fields not yet
+  and field hover inside the clause. Completion: the effective fields not yet
   named inside a clause, and `key` after a loop's iterable. Tests for each scenario.
 - [ ] 6.3 Source tree: the `keyClause` role keyed `$key` with references keyed by position, and the
   loop's key child in the slot `$key`. Add the role to `packages/language-protocol` and render it in
   `packages/viewer`. Coverage test over every `.nx` file, and a key-uniqueness test with a record
   keyed by its own field named `key`.
-- [ ] 6.4 `crates/nx-cli` typegen: reject `T.Key` in an exported contract with the `T.Props` check.
-  Test that a key clause changes no generated file.
+- [ ] 6.4 `crates/nx-cli` typegen: a test that a key clause changes no generated file.
 - [ ] 6.5 Source edits: a test that an edit can spell a value named `key` (`source_edit.rs`), which
   stays out of `KEYWORDS`.
-- [ ] 6.6 Declaration schemas: map `T.Key` as a plain record. Test a function parameter typed
-  `Member.Key`, and that a key clause changes no schema.
 
 ## 7. Corpus and docs
 
 - [ ] 7.1 Add `specs/ir-conformance/keys` (`program.json`, sources and `expected/`) with the
   entrypoints the `nx-ir-format` delta lists (a base in another module of the program, a written
   composite key, a key reading the index, a keyed loop in element position in a component, and a
-  `T.Key` returned to the host), register it in `manifest.json`, describe it in the
+  key field whose type is a record), register it in `manifest.json`, describe it in the
   corpus `README.md`, and confirm every other program's images are unchanged.
 - [ ] 7.2 `docs/nx-ir-format.md`: the `for` and `forRange` rows of the node table, *Required features*,
   and a note under *Evaluation cost* that the key is not evaluated yet.
 - [ ] 7.3 Website reference: a *Keys* section in `reference/syntax/types.md` (clause, key types,
-  inheritance, `T.Key`, the precedent) and a *Keyed loops* section in `reference/syntax/for.md`
+  including records of key types, inheritance, the SQL precedent and that a key is a hint, not a
+  type) and a *Keyed loops* section in `reference/syntax/for.md`
   (default key, `key` override, one-item and empty braces, position). Say that a list of keyed items
   must not repeat a key, and show `for m, i in ms key i` as the opt-out. Replace the line that says
   to use the index form for stable keys. Add the clause and the loop key to `nx-grammar.md` and
