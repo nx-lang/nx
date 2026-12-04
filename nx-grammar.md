@@ -91,8 +91,16 @@ UnionCase ::=
 
 RecordDefinition ::=
     [VisibilityModifier] ["abstract"] "type" Identifier ["extends" QualifiedName] "=" "{"
-        {PropertyDefinition}
+        [KeyClause] {PropertyDefinition}
     "}"
+
+(* A record's key: the fields that identify an item, `key email` or `key { workspace email }`.
+   "key" is a keyword only as the first token of a record body entry; `key: string` is still a
+   field. The parser accepts a clause as any entry of a record, action or union case body, and
+   lowering accepts it only as the first entry of a `type` record (`misplaced-key-clause`). *)
+KeyClause ::=
+    "key" MarkupIdentifier
+    | "key" "{" MarkupIdentifier {MarkupIdentifier} "}"
 
 TypeAliasDefinition ::=
     [VisibilityModifier] "type" Identifier "=" TypeDeclaration
@@ -482,8 +490,13 @@ ValueIfConditionListExpression ::=
     "}"
 
 ValueForExpression ::=
-    "for" Identifier "in" ValueExpression ValuesBracedExpression
-    | "for" Identifier "," Identifier "in" ValueExpression ValuesBracedExpression  (* With index *)
+    "for" Identifier "in" ValueExpression [LoopKey] ValuesBracedExpression
+    | "for" Identifier "," Identifier "in" ValueExpression [LoopKey] ValuesBracedExpression  (* With index *)
+
+(* A loop's written key. "key" is a keyword only here, directly after the iterable. The first brace
+   after it is the key, a composite one, and the next is the body. *)
+LoopKey ::=
+    "key" ( ValueExpression | ValuesBracedExpression )
 
 PrefixUnaryExpression ::=
     ( "-" | "!" ) ValueExpression
@@ -578,8 +591,8 @@ ElementsIfConditionListExpression ::=
     "}"
 
 ElementsForExpression ::=
-    "for" Identifier "in" ValueExpression ElementsBracedExpression
-    | "for" Identifier "," Identifier "in" ValueExpression ElementsBracedExpression  (* With index *)
+    "for" Identifier "in" ValueExpression [LoopKey] ElementsBracedExpression
+    | "for" Identifier "," Identifier "in" ValueExpression [LoopKey] ElementsBracedExpression  (* With index *)
 
 Element ::=
     "<" ElementName PropertyList "/>"

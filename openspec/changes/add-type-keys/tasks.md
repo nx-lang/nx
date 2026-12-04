@@ -96,7 +96,7 @@
   corpus `README.md`, and confirm every other program's images are unchanged.
 - [x] 7.2 `docs/nx-ir-format.md`: the `for` and `forRange` rows of the node table, *Required features*,
   and a note under *Evaluation cost* that the key is not evaluated yet.
-- [ ] 7.3 Website reference: a *Keys* section in `reference/syntax/types.md` (clause, key types,
+- [x] 7.3 Website reference: a *Keys* section in `reference/syntax/types.md` (clause, key types,
   including records of key types, inheritance, the SQL precedent and that a key is a hint, not a
   type) and a *Keyed loops* section in `reference/syntax/for.md`
   (default key, `key` override, one-item and empty braces, position). Say that a list of keyed items

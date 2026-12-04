@@ -35,7 +35,8 @@ let stripedRows(rows:Item+) = {
 ```
 
 - The item comes first; the optional second identifier receives its zero-based index.
-- Use this form when you need stable keys or different styling per position.
+- Use this form when an item's position matters, as for styling alternate rows. To tell items
+  apart, use a [key](#keyed-loops) instead.
 
 ## Counting with a range
 
@@ -63,6 +64,45 @@ A range value from anywhere iterates, not only one written with the operators:
 let span:<Range T=int/> = <Range T=int start={2} end={4} endInclusive={true} />
 let items = { for i in span { i } }              // 2 3 4
 ```
+
+## Keyed loops
+A loop has a **key** that tells its items apart. By default it is the item type's
+[key clause](/reference/syntax/types#keys):
+
+```nx
+type Member = {
+  key email
+
+  email: string
+  name: string
+}
+
+let names(members: Member+) = { for m in members { m.name } }   // keyed by m.email
+```
+
+A loop over a type with no key clause has no key. To give it one, or to use another key than the
+type's, write `key` and an expression after the iterable:
+
+```nx
+type Member = { key email email: string name: string workspace: string }
+
+let byName(members: Member+) = { for m in members key m.name { m.email } }
+let composite(members: Member+) = { for m in members key { m.workspace m.email } { m.name } }
+let stars(count: int) = { for i in 0..count key i { i } }
+```
+
+- A written key is one value of a [key type](/reference/syntax/types#key-types), or a braced list
+  of them for a composite key. A one-item brace is that item, and an empty one, `key {}`, is
+  `invalid-for-key`.
+- The first brace after `key` is the key and the next one is the body, so `key { m.workspace
+  m.email } { … }` is a composite key followed by the body.
+- The key sees the item and the index, so `for m, i in members key i` keys each item by its
+  position. That is how a loop opts out of its type's key.
+- Write `key` on the loop's header line, after the iterable.
+- A list of keyed items must not repeat a key. A list that can show the same item twice, such as
+  a list joined with itself, needs another key, or `key i` on the loop.
+- A key does not change what the loop yields: `names` above gives the same list with or without
+  `Member`'s key clause.
 
 ## Filtering While Iterating
 Because `if` is also an expression, you can yield optional values inside the loop. Returning nothing from a branch omits that item.
