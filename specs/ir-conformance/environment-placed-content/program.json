@@ -1,0 +1,68 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx"
+  ],
+  "entrypoints": [
+    {
+      "module": "main.nx",
+      "function": "viaArgument"
+    },
+    {
+      "module": "main.nx",
+      "function": "viaFunction"
+    },
+    {
+      "module": "main.nx",
+      "function": "viaValue"
+    },
+    {
+      "module": "main.nx",
+      "function": "viaRecord"
+    },
+    {
+      "module": "main.nx",
+      "function": "viaList"
+    },
+    {
+      "module": "main.nx",
+      "function": "data"
+    },
+    {
+      "module": "main.nx",
+      "function": "stamped"
+    },
+    {
+      "module": "main.nx",
+      "function": "twice"
+    },
+    {
+      "module": "main.nx",
+      "function": "never"
+    },
+    {
+      "module": "main.nx",
+      "function": "equal"
+    },
+    {
+      "module": "main.nx",
+      "function": "unrendered"
+    },
+    {
+      "module": "main.nx",
+      "function": "forwarded"
+    },
+    {
+      "module": "main.nx",
+      "function": "mapped"
+    },
+    {
+      "module": "main.nx",
+      "function": "choice"
+    },
+    {
+      "module": "main.nx",
+      "function": "inLogo"
+    }
+  ]
+}

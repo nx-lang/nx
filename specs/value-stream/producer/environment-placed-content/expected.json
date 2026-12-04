@@ -1,0 +1,419 @@
+{
+  "main.nx::choice": {
+    "source": "environment-placed-content/main.nx::choice",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {},
+                "record": "LogoLight"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::data": {
+    "source": "environment-placed-content/main.nx::data",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "string": "on light"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::equal": {
+    "source": "environment-placed-content/main.nx::equal",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::forwarded": {
+    "source": "environment-placed-content/main.nx::forwarded",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "element": "div",
+                "fields": {
+                  "content": {
+                    "element": "b",
+                    "fields": {
+                      "tone": {
+                        "string": "dark"
+                      }
+                    },
+                    "ns": 0
+                  },
+                  "tone": {
+                    "string": "dark"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::inLogo": {
+    "source": "environment-placed-content/main.nx::inLogo",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "$env": {
+                    "list": [
+                      {
+                        "open": {
+                          "path": {
+                            "empty": true
+                          },
+                          "to": {
+                            "string": "dark"
+                          },
+                          "value": {
+                            "string": "main.nx::surface"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "record": "Logo"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::mapped": {
+    "source": "environment-placed-content/main.nx::mapped",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "element": "li",
+                    "fields": {
+                      "content": {
+                        "element": "b",
+                        "fields": {
+                          "tone": {
+                            "string": "dark"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      "tone": {
+                        "string": "dark"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::never": {
+    "source": "environment-placed-content/main.nx::never",
+    "values": [
+      {
+        "string": "unused"
+      }
+    ]
+  },
+  "main.nx::stamped": {
+    "source": "environment-placed-content/main.nx::stamped",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "element": "p",
+                "fields": {
+                  "content": {
+                    "fields": {
+                      "$env": {
+                        "list": [
+                          {
+                            "open": {
+                              "path": {
+                                "empty": true
+                              },
+                              "to": {
+                                "string": "dark"
+                              },
+                              "value": {
+                                "string": "main.nx::surface"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "record": "Icon"
+                  },
+                  "tone": {
+                    "string": "dark"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::twice": {
+    "source": "environment-placed-content/main.nx::twice",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "element": "b",
+                    "fields": {
+                      "tone": {
+                        "string": "dark"
+                      }
+                    },
+                    "ns": 0
+                  }
+                ]
+              }
+            },
+            "record": "Panel"
+          },
+          {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "element": "b",
+                    "fields": {
+                      "tone": {
+                        "string": "dim"
+                      }
+                    },
+                    "ns": 0
+                  }
+                ]
+              }
+            },
+            "record": "Panel"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::unrendered": {
+    "source": "environment-placed-content/main.nx::unrendered",
+    "values": [
+      {
+        "fields": {
+          "body": {
+            "list": [
+              {
+                "fields": {
+                  "declaration": {
+                    "string": "unrendered"
+                  },
+                  "fingerprint": {
+                    "string": "1265731280278475967"
+                  },
+                  "locals": {
+                    "open": {}
+                  },
+                  "module": {
+                    "string": "main.nx"
+                  },
+                  "node": {
+                    "int": "102"
+                  }
+                },
+                "record": "$content"
+              }
+            ]
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::viaArgument": {
+    "source": "environment-placed-content/main.nx::viaArgument",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "element": "b",
+                "fields": {
+                  "tone": {
+                    "string": "dark"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::viaFunction": {
+    "source": "environment-placed-content/main.nx::viaFunction",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "element": "b",
+                "fields": {
+                  "tone": {
+                    "string": "dark"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::viaList": {
+    "source": "environment-placed-content/main.nx::viaList",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "element": "b",
+                    "fields": {
+                      "tone": {
+                        "string": "dark"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "element": "em",
+                    "fields": {
+                      "tone": {
+                        "string": "dark"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::viaRecord": {
+    "source": "environment-placed-content/main.nx::viaRecord",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "element": "b",
+                "fields": {
+                  "tone": {
+                    "string": "dark"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::viaValue": {
+    "source": "environment-placed-content/main.nx::viaValue",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "element": "em",
+                "fields": {
+                  "tone": {
+                    "string": "dark"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  }
+}

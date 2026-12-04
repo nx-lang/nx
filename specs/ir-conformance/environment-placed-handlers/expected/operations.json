@@ -1,0 +1,11 @@
+{
+  "counts": {
+    "main.nx::Page": {
+      "batches": [
+        51,
+        66
+      ],
+      "initial": 47
+    }
+  }
+}

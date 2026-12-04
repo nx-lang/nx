@@ -50,6 +50,18 @@ not see), for a `Card` emit dispatched by the parent's token, and under a bundle
 entry. One more handler reads nothing inside a provide, so it captures nothing and its count is what
 it was before handlers captured overrides. `equalHandlers` and `unequalHandlers` compare two handlers
 of one node made under equal and under different overrides.
+`environment-placed-content` holds markup that reads the environment where its place is not known
+where it is written, so it is a markup formula run where its value is placed: passed as an argument,
+returned by a function, held by a top-level value, in a record field and in a list, each placed
+under a `provide` around an external `Panel`; markup that reads forwarded markup; a wrapper that
+maps its children before handing them on; data (a string) computed where it is written; a run that
+builds an `Icon` inside a `p` and stamps it; markup placed twice and never placed; an equality that
+runs the markup where the comparison is; a choice written in an argument, evaluated where it is
+written, beside the same choice inside `Logo`, which follows the place; and an authored `Box` whose
+content stays a `$content` formula in the result, since a result does not render authored
+components. `environment-placed-handlers` dispatches a `Page` whose placed markup holds a handler,
+which reads the environment where it was written while the markup reads its place, and a handler
+that writes markup to state, which is settled in the handler's environment.
 `templates` holds constructions whose templates are easy to get wrong: element and record content
 with `{}` items, which yield no item and so are items holes, one item on a many-valued content
 field, literals that normalization would change, and numbers at `float32` fields and in a `float32`

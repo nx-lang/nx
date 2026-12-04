@@ -1,0 +1,19 @@
+{
+  "counts": {
+    "main.nx::choice": 20,
+    "main.nx::data": 17,
+    "main.nx::equal": 18,
+    "main.nx::forwarded": 30,
+    "main.nx::inLogo": 19,
+    "main.nx::mapped": 39,
+    "main.nx::never": 7,
+    "main.nx::stamped": 27,
+    "main.nx::twice": 35,
+    "main.nx::unrendered": 13,
+    "main.nx::viaArgument": 18,
+    "main.nx::viaFunction": 20,
+    "main.nx::viaList": 42,
+    "main.nx::viaRecord": 22,
+    "main.nx::viaValue": 19
+  }
+}

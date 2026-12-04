@@ -2889,6 +2889,54 @@ test("a formula in a descriptor's $env is computed where the child reads it, and
   assertEqual(error.diagnostics[0]!.code, "nx-ir-boundary-type");
 });
 
+test("markup handed to an authored component runs where the child places it, and a stale one is refused", () => {
+  const program = corpusProgram("environment-placed-content", "main.nx", [], true);
+  // A result does not render `Box`, so its content stays a formula in host form.
+  const box = fields(evaluateFunction(program, "unrendered", []));
+  const body = (box.body as NxCanonicalValue[])[0]!;
+  assertEqual(fields(body).$type, "$content");
+  // A bare lifecycle hands the formula to the child, whose output places it in its environment.
+  const carried = JSON.parse(JSON.stringify(box.body)) as NxHostValue;
+  const rendered = (given: ReturnType<typeof environment>) =>
+    initializeComponent(program, "Box", { body: carried } as NxHostRecord, { environment: given }).rendered;
+  assertEqual(rendered(environment()), { $type: "Panel", children: [{ $type: "b", tone: "light" }] });
+  assertEqual(rendered(environment({ surface: "dim" })), { $type: "Panel", children: [{ $type: "b", tone: "dim" }] });
+  // Entering checks only the shape; the run refuses a formula of another build.
+  const stale = JSON.parse(JSON.stringify(box.body)) as { fingerprint: string }[];
+  stale[0]!.fingerprint = "1";
+  const error = assertThrows(
+    () => initializeComponent(program, "Box", { body: stale } as unknown as NxHostRecord),
+    "another build"
+  );
+  assertEqual(error.diagnostics[0]!.code, "nx-ir-boundary-type");
+});
+
+test("markup is placed twice, never, under a stamp, and run by an equality where each happens", () => {
+  const program = corpusProgram("environment-placed-content", "main.nx", [], true);
+  const tones = (name: string) => JSON.stringify(evaluateFunction(program, name, [])).match(/"tone":"[a-z]+"/g);
+  assertEqual(tones("viaArgument"), ['"tone":"dark"']);
+  assertEqual(tones("twice"), ['"tone":"dark"', '"tone":"dim"']);
+  assertEqual(evaluateFunction(program, "never", []), "unused");
+  assertEqual(evaluateFunction(program, "data", []), { $type: "Panel", children: ["on light"] });
+  assertEqual(evaluateFunction(program, "equal", []), true);
+  const stamped = JSON.stringify(evaluateFunction(program, "stamped", []));
+  assertEqual(stamped.includes('"$type":"Icon"') && stamped.includes('"to":"dark"'), true);
+});
+
+test("a handler in placed markup reads where it was written, and markup written to state is settled", () => {
+  const program = corpusProgram("environment-placed-handlers", "main.nx", [], true);
+  const token = (instance: { rendered: NxCanonicalValue }, index: number) =>
+    fields(children(instance)[index]!.onTapped!).token as string;
+  const first = initializeComponent(program, "Page");
+  // The run reads the override around its place; its handler reads where it was written.
+  assertEqual(children(first)[0]!.label, "page");
+  const saved = dispatchComponentActions(program, first.instance, [tapped(token(first, 0))]);
+  assertEqual(saved.state.saved, "light");
+  // Settled in the handler's environment, the kept markup reads "light" under the "dim" around it.
+  const kept = dispatchComponentActions(program, saved.instance, [tapped(token(saved, 2))]);
+  assertEqual(children(kept)[3], { $type: "Panel", children: [{ $type: "b", tone: "light" }] });
+});
+
 test("root values and overrides are named and checked at the boundary", () => {
   const program = environmentProgram();
   const run = (given: ReturnType<typeof environment>) => evaluateFunction(program, "mode", [], { environment: given });

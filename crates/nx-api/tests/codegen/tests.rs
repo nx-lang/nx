@@ -4096,3 +4096,43 @@ fn generated_code_evaluates_a_default_once_in_one_environment() {
     assert_eq!(actual["again"]["evaluations"], 2);
     assert_eq!(actual["thrice"]["value"], ir_reuse_result("thrice"));
 }
+
+const PLACED_MARKUP_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+
+environment surface: string = "light"
+
+component <Box content body:object+ /> = { provide env.surface="box" { <Panel>{body}</Panel> } }
+
+let unrendered() = { <Box><b tone={env.surface} /></Box> }
+
+let inDark(piece: object) = { provide env.surface="dark" { <Panel>{piece}</Panel> } }
+
+let placed() = { inDark(<b tone={env.surface} />) }
+"#;
+
+#[test]
+fn generated_markup_is_placed_and_refuses_to_serialize_naming_its_holder() {
+    let artifact = artifact_from_source(PLACED_MARKUP_SOURCE);
+    let output = execute_generated_javascript_artifact_script(
+        &artifact,
+        r#"let message = "none";
+           try { JSON.stringify(m.unrendered()); } catch (error) { message = error.message; }
+           console.log(JSON.stringify({ placed: m.placed(), message }));"#,
+    );
+    let actual: Value = serde_json::from_str(&output).expect("json output");
+    assert_eq!(
+        actual["placed"],
+        serde_json::json!({ "$type": "Panel", "children": [{ "$type": "b", "tone": "dark" }] })
+    );
+    let message = actual["message"].as_str().expect("message");
+    assert!(
+        message.contains("'body'") && message.contains("'Box'"),
+        "{message}"
+    );
+}
+
+#[test]
+fn generated_markup_typescript_type_checks() {
+    assert_generated_typescript_artifact_type_checks(&artifact_from_source(PLACED_MARKUP_SOURCE));
+}

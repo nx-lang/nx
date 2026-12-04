@@ -3775,3 +3775,68 @@ fn a_provide_whose_value_changes_makes_new_handlers_and_keeps_children_whose_han
     tap(&mut tree, "root/frame1", "Read").unwrap();
     assert!(renders(&tree, "root", "Label", "b b"));
 }
+
+// ------------------------------------------------------------------------------------------------
+// Markup reads the environment of its place
+// ------------------------------------------------------------------------------------------------
+
+/// `Box` places its content inside an override of its own. The `Page` hands it a label that reads
+/// `env.mode`, a label a helper function builds, a label in a record field, an icon component and
+/// a button whose handler reads `env.mode`.
+const PLACED: &str = "
+environment mode: string = \"page\"
+type Slot = { body: Node }
+component <Box extends Node content children?:Node+ /> = {
+  <Stack>{ provide env.mode=\"box\" { children } }</Stack>
+}
+component <Icon extends Node /> = { <Label Text={\"icon \" + env.mode} /> }
+let made() = { <Label Text={\"made \" + env.mode} /> }
+let slot() = { <Slot body=<Label Text={\"slot \" + env.mode} /> /> }
+component <Page /> = {
+  state { last:string = \"\" }
+  <Box>
+    <Label Text={env.mode} />
+    {made()}
+    {slot().body}
+    <Icon />
+    <Button Text={\"tap \" + env.mode} onTapped=<State.Update last={env.mode} /> />
+    <Label Text={\"last \" + last} />
+  </Box>
+}
+let root() = { <Page /> }
+";
+
+#[test]
+fn markup_handed_to_a_component_reads_the_environment_of_its_place() {
+    let mut tree = open(PLACED);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    assert!(
+        renders(&tree, "root/box", "Label", "box"),
+        "{:?}",
+        rendered(&tree, "root/box")
+    );
+    assert!(renders(&tree, "root/box", "Label", "made box"));
+    assert!(renders(&tree, "root/box", "Label", "slot box"));
+    assert!(renders(&tree, "root/box", "Button", "tap box"));
+    // A component in that markup renders under the override too.
+    visit_child(&mut tree, "root/box/icon", "Icon", "root/box");
+    assert!(renders(&tree, "root/box/icon", "Label", "icon box"));
+}
+
+#[test]
+#[ignore = "task 2.11: the instance tree routes a handler a run makes to the placing node, not to the building one"]
+fn a_handler_in_placed_markup_reads_the_environment_where_it_was_written() {
+    let mut tree = open(PLACED);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    tap(&mut tree, "root/box", "tap box").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "last": "page" }"#));
+    // Tapped again after the page renders again and the box is visited again.
+    let root = evaluated(&tree, "root");
+    tree.begin();
+    tree.visit("root", &root, None, &options()).unwrap();
+    visit_child(&mut tree, "root/box", "Box", "root");
+    tree.finish();
+    assert!(renders(&tree, "root/box", "Label", "last page"));
+    tap(&mut tree, "root/box", "tap box").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "last": "page" }"#));
+}

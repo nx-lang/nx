@@ -1,0 +1,93 @@
+module main.nx fingerprint 10603790161903281676
+requires update-records-v1 action-handlers-v1 environment-v1 environment-v3 environment-v4
+entrypoints functions [onPage] components [Node Panel Button Page]
+
+component Node abstract external
+
+component Panel external
+  props
+    content children: object*
+
+component Button external
+  props
+    label: string required
+  emits
+    Tapped = Button.Tapped
+
+record Button.Tapped
+
+environment surface: string =
+  "light"
+
+function onPage(piece: object) =
+  provide env.surface="page" {
+    piece
+  }
+
+component Page state Page.State
+  state
+    saved: string = ""
+    kept: object?
+  body =
+    <Panel>
+      onPage(
+        content {
+          <Button label=env.surface
+            onTapped=handler Button.Tapped action@2:Button.Tapped owner Page reads env =>
+              <Page.State.Update saved=env.surface />
+          >
+          </Button>
+        }
+      )
+      <Button label=saved />
+      <Button label="keep"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner Page reads env =>
+          <Page.State.Update
+            kept=content {
+              <b tone=env.surface />
+            }
+          >
+          </Page.State.Update>
+      >
+      </Button>
+      provide env.surface="dim" {
+        <Panel>
+          kept
+        </Panel>
+      }
+    </Panel>
+
+record Page.State
+  saved: string required
+  kept: object?
+
+record Page.State.Update update of Page.State
+  saved: string
+  kept: object?
+
+templates
+  template @8 in Page handler @9
+    <Page.State.Update> @8
+      saved={hole 0: value @7}
+  template @10 in Page
+    <Button> @10
+      label={hole 0: value @6}
+      onTapped={hole 1: value @9}
+  template @17 in Page handler @20
+    <b> @17
+      tone={hole 0: value @16}
+  template @19 in Page handler @20
+    <Page.State.Update> @19
+      kept={hole 0: value @18}
+  template @24 in Page
+    <Panel> @24
+      children[0]={hole 0: items @23}
+  template @26 in Page
+    <Panel> @26
+      children[0]={hole 0: items @12}
+      children[1]=<Button> @14
+        label={hole 2: value @13}
+      children[2]=<Button> @21
+        label="keep"
+        onTapped={hole 3: value @20}
+      children[3]={hole 1: items @25}

@@ -1,0 +1,86 @@
+// Markup is computed where it is placed. Each piece below reads `env.surface` and is written where
+// its place is not known (a call argument, a function's result, a top-level value, a record field,
+// a list), so it is a markup formula: built where it is written and run where its value ends up,
+// inside the `provide` around `Panel`. Data stays where it is written, a run stamps what it builds,
+// and an operation that reads markup runs it where the operation is.
+abstract external component <Node />
+external component <Panel extends Node content children?:object+ />
+external component <Label extends Node text:string />
+external component <Button extends Node label:string emits { Tapped { } } />
+external component <LogoDark extends Node />
+external component <LogoLight extends Node />
+
+environment surface: string = "light"
+
+component <Icon extends Node /> = { <i tone={env.surface} /> }
+
+type Slot = { body: object }
+
+let mark() = { <b tone={env.surface} /> }
+
+// A top-level value that holds markup is a constant holding a formula.
+let badge = <em tone={env.surface} />
+
+let inDark(piece: object) = { provide env.surface="dark" { <Panel>{piece}</Panel> } }
+
+let viaArgument() = { inDark(<b tone={env.surface} />) }
+
+let viaFunction() = { inDark(mark()) }
+
+let viaValue() = { inDark(badge) }
+
+let inDarkSlot(slot: Slot) = { provide env.surface="dark" { <Panel>{slot.body}</Panel> } }
+
+let viaRecord() = { inDarkSlot(<Slot body=<b tone={env.surface} /> />) }
+
+let inDarkList(items: object+) = { provide env.surface="dark" { <Panel>{for item in items { <li>{item}</li> }}</Panel> } }
+
+let viaList() = { inDarkList({ <b tone={env.surface} /> <em tone={env.surface} /> }) }
+
+// A string is data: it is computed where it is written.
+let inDarkText(label: string) = { provide env.surface="dark" { <Panel>{label}</Panel> } }
+
+let data() = { inDarkText("on " + env.surface) }
+
+// The run builds `Icon` inside the `p`, and stamps it with the override around the place.
+let stamped() = { inDark(<p tone={env.surface}><Icon /></p>) }
+
+// Placed twice, run twice; never placed, never run.
+let both(piece: object) = {
+  provide env.surface="dark" { <Panel>{piece}</Panel> }
+  provide env.surface="dim" { <Panel>{piece}</Panel> }
+}
+
+let twice() = { both(<b tone={env.surface} />) }
+
+let ignore(piece: object) = { "unused" }
+
+let never() = { ignore(<b tone={env.surface} />) }
+
+// An equality runs the markup where it is.
+let sameIn(piece: Label) = { provide env.surface="dark" { piece == <Label text="dark" /> } }
+
+let equal() = { sameIn(<Label text={env.surface} />) }
+
+// An authored component's use is not rendered in a result, so its content stays a formula.
+component <Box extends Node content body:object+ /> = { <Panel>{body}</Panel> }
+
+let unrendered() = { <Box><b tone={env.surface} /></Box> }
+
+// Markup that reads forwarded markup: both run at the place, so both read "dark".
+let frame(piece: object) = { <div tone={env.surface}>{piece}</div> }
+
+let forwarded() = { inDark(frame(<b tone={env.surface} />)) }
+
+// A wrapper that maps its children before handing them on: each `li` is markup of its own.
+let wrapEach(items: object+) = { inDarkList(for item in items { <li tone={env.surface}>{item}</li> }) }
+
+let mapped() = { wrapEach({ <b tone={env.surface} /> }) }
+
+// A choice written in an argument is evaluated where it is written, so it picks the light logo.
+let choice() = { inDark(if env.surface == "dark" { <LogoDark /> } else { <LogoLight /> }) }
+
+// The same choice inside a component follows the place: `Logo` is stamped with the dark override.
+component <Logo extends Node /> = { if env.surface == "dark" { <LogoDark /> } else { <LogoLight /> } }
+
+let inLogo() = { inDark(<Logo />) }

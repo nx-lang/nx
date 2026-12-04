@@ -1,7 +1,7 @@
 module main.nx fingerprint 4477416778341812224
 links shared.nx version "" fingerprint 5641542836582198659
 links other.nx version "" fingerprint 1915734367421540943
-requires environment-v1 environment-v2
+requires environment-v1 environment-v2 environment-v4
 entrypoints functions [named direct record imported qualified qualifiedOverride tripled throughFunction element padded defaulted] components [Box]
 
 environment gap: int @6:1-6:25 =
@@ -75,7 +75,9 @@ component Box @31:1-31:66
     <span pad=pad />
 
 value box @32:1-32:22 =
-  <Box />
+  content {
+    <Box />
+  }
 
 function element() @33:1-33:48 =
   provide shared.nx:env.space=1 {
