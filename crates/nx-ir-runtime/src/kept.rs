@@ -278,6 +278,8 @@ pub(crate) struct Session<'s> {
     /// The revision at which each variant was found valid in the session.
     verified: RefCell<HashMap<VariantId, u64>>,
     memo: RefCell<HashMap<VariantId, Validity>>,
+    /// The `$env` entries of the place the memo was found at, beyond the host's own.
+    place: RefCell<Arc<[Value]>>,
 }
 
 /// What a session changes in the tree's store.
@@ -294,7 +296,20 @@ impl<'s> Session<'s> {
             own: RefCell::new(None),
             verified: RefCell::new(HashMap::new()),
             memo: RefCell::new(HashMap::new()),
+            place: RefCell::new(Arc::from(Vec::new())),
         }
+    }
+
+    /// Moves the session to the place whose `$env` entries are `place` and gives the one it
+    /// stood at. What it found valid at another place is forgotten, since a variant holds at
+    /// one place and not at the next.
+    pub(crate) fn move_to(&self, place: Arc<[Value]>) -> Arc<[Value]> {
+        let old = self.place.replace(Arc::clone(&place));
+        let same = (old.is_empty() && place.is_empty()) || Arc::ptr_eq(&old, &place);
+        if !same {
+            self.memo.borrow_mut().clear();
+        }
+        old
     }
 
     /// What the session changed, for [`Store::commit`].

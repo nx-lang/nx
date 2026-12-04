@@ -1703,8 +1703,25 @@ impl<'p> Machine<'p> {
             Value::Seq(items) => Arc::clone(items),
             _ => Arc::from(Vec::new()),
         };
-        let result = self.with_run_environment(cx, node, entries, around, work);
+        let place: Arc<[Value]> = match environment {
+            Value::Seq(items) => Arc::clone(items),
+            _ => Arc::from(Vec::new()),
+        };
+        let outer = self.session.map(|session| session.move_to(place));
+        // The environment's entries are layers of the place for the length of the work: a read
+        // of a value one of them sets is a read of the place's value, and is recorded as one.
+        let result = self.with_run_environment(cx, node, entries, around, || {
+            {
+                let mut state = self.env.borrow_mut();
+                state.base = state.layers.len();
+            }
+            work()
+        });
+        if let (Some(session), Some(outer)) = (self.session, outer) {
+            session.move_to(outer);
+        }
         let mut state = self.env.borrow_mut();
+        state.base = base;
         state.truncate(base);
         state.layers.extend(layers);
         state.ids.extend(ids);

@@ -538,7 +538,18 @@ impl<'p> Machine<'p> {
             stack: self.stack,
             ..Self::new(self.program, self.options)
         };
-        fork.begin_environment()?;
+        {
+            // The place's layers are the host's and, inside the engine, the ones of the
+            // environment the computation runs in.
+            let state = self.env.borrow();
+            let mut own = fork.env.borrow_mut();
+            let base = state.base.min(state.layers.len()).min(state.ids.len());
+            own.layers = state.layers.get(..base).unwrap_or_default().to_vec();
+            own.ids = state.ids.get(..base).unwrap_or_default().to_vec();
+            own.next_id = state.next_id;
+            own.base = base;
+            own.roots = state.roots.clone();
+        }
         fork.remaining.set(self.remaining.get());
         fork.nesting.set(self.nesting.get());
         Ok(fork)

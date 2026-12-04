@@ -203,10 +203,8 @@ impl<'p> Engine<'p> {
                 Ok(())
             }
             Node::Array(elements) => {
-                if spec.body {
-                    if let Some(site) = spec.site {
-                        self.charge(machine, cx, spec.node, site)?;
-                    }
+                if let Some(site) = spec.site {
+                    self.charge(machine, cx, spec.node, site)?;
                 }
                 if let Some(block) = self.live.borrow_mut().block_mut(id) {
                     block.kind = BlockKind::Seq {
@@ -229,10 +227,8 @@ impl<'p> Engine<'p> {
                 Ok(())
             }
             Node::EnvProvide { overrides, body } => {
-                if spec.body {
-                    if let Some(site) = spec.site {
-                        self.charge(machine, cx, spec.node, site)?;
-                    }
+                if let Some(site) = spec.site {
+                    self.charge(machine, cx, spec.node, site)?;
                 }
                 if let Some(block) = self.live.borrow_mut().block_mut(id) {
                     block.kind = BlockKind::Provide {
