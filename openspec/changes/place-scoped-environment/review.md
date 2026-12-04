@@ -429,7 +429,7 @@ Verified against `ce3048e4`. `OPENSPEC_TELEMETRY=0 openspec validate place-scope
 --strict` reports the change valid, and every requirement has `SHALL` on its first line. Value-stream
 type kind `6` is free (kinds end at `5`). #92 was read at `014425fa`, read-only.
 
-### 🟡 Fixed - RF17 A run's result is not stamped, so a component inside deferred markup loses the provide the markup was placed under
+### ✅ Verified - RF17 A run's result is not stamped, so a component inside deferred markup loses the provide the markup was placed under
 - **Severity:** High
 - **Confidence:** High
 - **Location:** design.md Decision 3 ("run in the environment of the output's place … with its
@@ -458,8 +458,9 @@ type kind `6` is free (kinds end at `5`). #92 was read at `014425fa`, read-only.
   reaches. Say that a handler or nested formula still does not capture them. Add the `Card`, `p`,
   `Icon` scenario and a corpus case.
 - **Fix:** Every run (placing, an operation, settling) now evaluates the body as an `envProvide` of the formula's stamps: layers for its reads, then added in front to every authored descriptor and formula the result reaches; handlers and nested formulas still do not capture them (nx-ir-format "A markup formula is captured, stamped and placed", environment-values "Markup is computed…" and settling; design Decision 3 and 4). Scenarios: environment-values "A component inside themed markup sees the theme" (`Card`/`p`/`Icon`) and nx-ir-format "A run stamps the components it builds" (placing and settling); the corpus list names the case. Decision 11 now says results stay unchanged because of this, naming `design-tokens-theme` `root()` and `environment-values-at-read` `element()`.
+- **Verification (2026-12-04 06:40):** Every run now evaluates its body as an `envProvide` of its stamps and stamps what the result reaches, for placing, operations and settling (nx-ir-format, scenario "A run stamps the components it builds"; environment-values, scenario "A component inside themed markup sees the theme"). The cost table charges it.
 
-### 🟡 Fixed - RF18 The own read set leaves out the operations that run a formula, so markup that reads another piece of markup is computed where written
+### ✅ Verified - RF18 The own read set leaves out the operations that run a formula, so markup that reads another piece of markup is computed where written
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** design.md Decisions 1 and 2; specs/environment-values "Markup is computed where it
@@ -482,8 +483,9 @@ type kind `6` is free (kinds end at `5`). #92 was read at `014425fa`, read-only.
   conversion and an external call's argument whose operand's static type can hold markup (an element
   or component type, `Element`, `object`, or a sequence of those). Add the `Titled` scenario.
 - **Fix:** Decision 1b (with the rejected alternative, for the owner): the own read set counts a member read, a field pattern, `==`/`!=`, text conversion and an external argument whose operand's static type can be or hold markup. Spec text in environment-values "Markup is computed where it is placed"; scenario "Markup that reads forwarded markup is deferred" (`Titled`/`Frame`); task 1.2.
+- **Verification (2026-12-04 06:40):** Decision 1b adds the five operations to the own read set, with the `Titled` scenario. It is sound for markup formulas. It does not cover the operations that run an item formula; see RF25. It also defers more than it needs to; see RF28.
 
-### 🟡 Fixed - RF19 An `if`, a `for` or a call written directly in a component's content still reads where it is written
+### ✅ Verified - RF19 An `if`, a `for` or a call written directly in a component's content still reads where it is written
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** design.md Decision 1 ("Markup, not data"), Risks (text in content), Open Question 1;
@@ -503,8 +505,9 @@ type kind `6` is free (kinds end at `5`). #92 was read at `014425fa`, read-only.
   choice into a component or an element). If the owner wants these to follow the place, defer a
   braced content item of an authored component use whose own reads are not empty.
 - **Fix:** Decision 1c (with rejected alternatives, for the owner): a content item or property value of an authored component use that is not markup, whose static type can hold markup and whose own read set is not empty, is deferred as a unit (an item formula, `envContent` with a non-construction body). Item formulas yield zero or more values; sequence operations that count past them run them; a prop given one takes no default; occurrence is checked at the run. Text and data items stay with the use, with the reason in Decision 1c and Open Question 1 (widened). Scenarios "A choice written in content follows the place" and "A choice computed before is data"; nx-ir-format "A deferred item is wrapped"; risks and task 7.3 cover the `let` case.
+- **Verification (2026-12-04 06:40):** Decision 1c defers a choice written in an authored component's content, with scenarios for the choice in content and for one computed before. The reported case is fixed. Item formulas bring back three problems the single-element rule had removed; see RF25, RF26 and RF27.
 
-### 🟡 Fixed - RF20 "Changes #92 needs" misses record-rooted fragments, the force list, and goldens that move in #92
+### ✅ Verified - RF20 "Changes #92 needs" misses record-rooted fragments, the force list, and goldens that move in #92
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** design.md "Changes #92 needs", items 1, 7, 11 and 13; #92 `reactive-runtime` delta
@@ -526,8 +529,9 @@ type kind `6` is free (kinds end at `5`). #92 was read at `014425fa`, read-only.
   record or union case keeps the environment it was made in for its own data holes, or is evaluated
   where written.
 - **Fix:** Added #92 items 14-18: record-rooted fragments keep the environment they were made in for their own data holes; the force list (drop iteration and type-only patterns, run item formulas); item formulas as hole computations at the place; #92's session goldens that move (templates, INSTANCE ops, fuel for at least the three programs); mirrors and `value-stream`/`sdk-wasm` deltas accept kind 6, including in `$env` open records. Task 8.1 tracks 18 items.
+- **Verification (2026-12-04 06:40):** Items 14 to 18 cover record-rooted fragments, the force list, item formulas, #92's goldens and kind `6`.
 
-### 🟡 Fixed - RF21 A markup formula can reach a host in places the host form does not cover
+### ✅ Verified - RF21 A markup formula can reach a host in places the host form does not cover
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** specs/nx-ir-format "A markup formula in a descriptor has a host form" ("A host value
@@ -542,8 +546,9 @@ type kind `6` is free (kinds end at `5`). #92 was read at `014425fa`, read-only.
   in `nx-ir-format`, `value-stream` and `rust-ir-runtime`; or settle an override's value when the
   override is evaluated, and say that.
 - **Fix:** The host form now covers a formula in an `$env` entry's value and in a handler's captured slots and overrides, in outputs, results and stored instances (nx-ir-format host-form requirement, rust-ir-runtime stored instances, design Decision 8). The value stream allows `$content` nodes inside `$env` entry and `locals` open records, owned by the holding node (value-stream MODIFIED "Values are tagged cells…"). Scenarios for an override value in host form and in the stream.
+- **Verification (2026-12-04 06:40):** The host form covers `$env` entry values and handler captures, in outputs, results and stored instances, and the value stream accepts a `$content` node there.
 
-### 🟡 Fixed - RF22 The value-stream delta adds a kind that two existing requirements exclude
+### ✅ Verified - RF22 The value-stream delta adds a kind that two existing requirements exclude
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** specs/value-stream; main `value-stream` spec, "The schema is sent before use and may
@@ -555,8 +560,9 @@ type kind `6` is free (kinds end at `5`). #92 was read at `014425fa`, read-only.
 - **Recommendation:** make these MODIFIED requirements with the full text, and keep the ADDED one
   for the `$content` type and its golden.
 - **Fix:** The value-stream delta now MODIFIES "The schema is sent before use and may be extended" (kind `6` content added to the list) and "Values are tagged cells, and nodes and inline records follow a fixed rule" (formulas are nodes; the open-record exception), with full text and a scenario each; the ADDED requirement keeps only the `$content` type and its golden.
+- **Verification (2026-12-04 06:40):** Both requirements are MODIFIED with their full text. I compared them with the main spec: only the kind `6` line, the node rule and one scenario each differ.
 
-### 🟡 Fixed - RF23 The helper-function handler scenario is not valid NX, and the owner of a handler made by a top-level formula is undefined
+### 🔴 Open - RF23 The helper-function handler scenario is not valid NX, and the owner of a handler made by a top-level formula is undefined
 - **Severity:** Low
 - **Confidence:** Medium
 - **Location:** specs/component-action-handlers scenario "A handler made by a helper function the
@@ -572,8 +578,9 @@ type kind `6` is free (kinds end at `5`). #92 was read at `014425fa`, read-only.
 - **Recommendation:** use an emitted action in the scenario, as the corpus `pinger` does. State the
   owner of a handler made by a run whose formula no component body built.
 - **Fix:** The helper-function scenario now uses an emitted action (`action Ping`, `<Ping mode={env.mode} />`), as the corpus `pinger` does, and expects the host effect `<Ping mode="page" />`. The owner rule is stated: a formula records the node whose render built it, and a run's handler runs against that node; a host-supplied formula falls back to the farthest holder; a handler whose node is in a module-level function or value has no owner and is inert in the tree, its results host effects (environment-values handler requirement, component-instance-tree, design Decision 7).
+- **Verification (2026-12-04 06:40):** The scenario is now valid NX, and a formula records the node that built it, which settles the owner for handlers written in a component's body. The rule for a handler whose node is in a module-level function is still wrong in two ways. First, the `component-instance-tree` delta says it SHALL be inert, and the main spec's inert handler is stripped and has no token, while `environment-values` and the `component-action-handlers` scenario say dispatching it gives the host effect `<Ping mode="page" />`. Both cannot hold. Second, "as such a handler has today" is not today's rule: the main spec's inert rule is about a descriptor visited under no node, and a handler a helper function makes during a component's render is dispatched through that node today. A handler also needs a node for the environment it runs in ("its creator's current environment"). Say that such a handler runs against the node the formula records, for its environment, and that its results are routed by type, which gives host effects; drop "inert".
 
-### 🟡 Fixed - RF24 A `$content` record a host enters is never checked against the prop's type
+### ✅ Verified - RF24 A `$content` record a host enters is never checked against the prop's type
 - **Severity:** Low
 - **Confidence:** Medium
 - **Location:** specs/nx-ir-format "A markup formula in a descriptor has a host form" ("Entering such
@@ -586,6 +593,7 @@ type kind `6` is free (kinds end at `5`). #92 was read at `014425fa`, read-only.
 - **Recommendation:** when a formula entered from a host first runs, check the type its node names
   against the prop it was entered in, with the stale checks.
 - **Fix:** When a formula a host supplied first runs, the type its node names (or its node's static type, for an item formula) is checked against the declared type of the prop or position it was entered in, refused with `nx-ir-boundary-type`, beside the stale checks (nx-ir-format host-form requirement, scenario "A host-supplied formula of the wrong type is refused"; design Decision 8; task 2.9).
+- **Verification (2026-12-04 06:40):** A host-supplied formula is checked against the prop it was entered in when it first runs, with a scenario.
 
 ## Open questions in the revised design.md: my view
 1. **Text and data in content.** Agree with "no", with RF19: the question has to cover `if`, `for`
@@ -629,3 +637,113 @@ type kind `6` is free (kinds end at `5`). #92 was read at `014425fa`, read-only.
 - Golden-move list re-checked under the widened rule: unchanged (`environment`, `design-tokens-theme`,
   `environment-values-at-read`; images and counts only), with results unchanged because runs stamp
   their results.
+
+## New Findings Discovered During 2026-12-04 06:40 Verification
+
+Verified against `b25c0df9`. `OPENSPEC_TELEMETRY=0 openspec validate place-scoped-environment
+--strict` reports the change valid, and every requirement has `SHALL` on its first line.
+
+### 🔴 Open - RF25 A sequence operation runs an item formula, and Decision 1b does not count it, so a wrapper that maps its children runs the caller's choice in its own body
+- **Severity:** High
+- **Confidence:** High
+- **Location:** design.md Decisions 1b, 1c and 2 ("Item formulas … a sequence operation that needs
+  to count or index past one runs it"); specs/environment-values "Markup is computed where it is
+  placed" (own read set) and "An operation that reads deferred markup…"
+- **Evidence:** Decision 2 was sound because a markup formula is one element, so iteration, counting
+  and presence never run it. An item formula yields zero or more values, so those operations do run
+  it, in the environment of the operation. Decision 1b lists a member read, a field pattern, `==`,
+  text and an external argument, and no sequence operation. Take
+
+  ```nx
+  component <List content items: Element+ /> = { <Frame>{for item in items { <li>{item}</li> }}</Frame> }
+  ```
+
+  used as `<List>{if env.surface is { dark => <LogoDark /> light => <LogoLight /> }}</List>`, where
+  `Frame` places its content under `dark`. The `for` in `List` is a content item of `Frame` whose own
+  read set is empty, so it is computed in `List`'s body. Its iteration runs the caller's item
+  formula there and gives `LogoLight`. This is RF1 again, for item formulas, and it contradicts the
+  scenario "A wrapper that maps its children keeps them themable" one step away. `body?` has the
+  same problem and also a contradiction: a prop given an item formula "SHALL be present", yet the
+  presence operator has to run it to count. A pattern that tests only the type is not specified for
+  an item formula, whose type no node names.
+- **Recommendation:** if item formulas stay, count iteration, counting, indexing, the presence
+  operators and type patterns on an operand whose static type can hold markup in the own read set,
+  and say what `?` gives for an item formula. Recount what is deferred afterwards: nearly every
+  wrapper's `for item in items` in an authored component's content becomes an item formula. Update
+  item 15 of the #92 list to match. See RF27 for the simpler option.
+
+### 🔴 Open - RF26 Item formulas bring back undefined occurrence checks and defaults
+- **Severity:** Medium
+- **Confidence:** High
+- **Location:** design.md Decision 1c; specs/environment-values "An operation that reads deferred
+  markup…"; specs/nx-ir-format "A markup formula is captured, stamped and placed" ("the values an
+  item formula's run gives SHALL be checked against the occurrence and item type of the position it
+  was bound to")
+- **Evidence:**
+  - A `+` content prop bound to `{if env.a { <A /> }}<B />` holds one item formula and one element.
+    The occurrence belongs to the whole list. Checking the formula's own run against `+` fails when
+    it gives nothing, although the prop holds an item.
+  - A formula that is forwarded (`<Frame>{body}</Frame>`) runs at another component's place. The
+    text does not say whether it carries the occurrence of the position it was first bound to, or
+    is checked against the position it is in when it runs.
+  - `content body: Element* = <Placeholder />` with `<Card>{if show { <b /> }}</Card>` takes the
+    default when `show` is a local and false. With `env.show` the item is a formula, the prop is
+    present, and the default never applies. The result depends on whether the condition reads the
+    environment.
+  - A check in the body and the placement can disagree again (RF13), since `body?` or a count runs
+    the formula in the body's environment.
+- **Recommendation:** check occurrence on the list after splicing, at the placement or operation
+  that splices it, against the position the list is in there. State the default rule and add a
+  scenario for it. Add the disagreement to Risks.
+
+### 🔴 Open - RF27 Decision 1c brings back the look-alike forms of RF9 and makes the rule three-tiered
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Location:** design.md Decision 1c and its rejected alternatives; specs/environment-values
+  scenarios "A choice written in content follows the place" and "A choice computed before is data"
+- **Evidence:** an item formula exists only for a content item or property value of an authored
+  component use. The same choice reads where it is written when it is:
+  - named first: `let logo = if env.surface is { … }` then `<Card>{logo}</Card>`, which the second
+    scenario pins as `LogoLight` while the inline form gives `LogoDark`, so extracting a local
+    changes the output again;
+  - the content of an element-style function call, `<Bar>{if env.surface is { … }}</Bar>`, which
+    looks the same as a component use;
+  - a record field, a list item or a function argument.
+  The rule a user has to learn is now: markup reads the place wherever it is written; a choice of
+  markup reads the place only when written directly in a component's tags or attributes; data never
+  does. The general rule of the last round had two tiers and no syntactic position in it. Item
+  formulas also cost the soundness and the definitions in RF25 and RF26.
+- **Recommendation:** my advice is the alternative Decision 1c rejects: leave expressions in content
+  with the use, as React does, and document that a choice which must follow the place goes in a
+  component or an element. Then every formula is one element again and RF25 and RF26 disappear. If
+  the owner keeps 1c, document the three look-alikes with examples in task 7.3 and add a compiler
+  warning for the `let` and function-call forms.
+
+### 🔴 Open - RF28 Decision 1b defers more than the operations require, and the tasks do not say where the static types come from
+- **Severity:** Low
+- **Confidence:** Medium
+- **Location:** design.md Decision 1b ("can be or hold markup … a sequence, optional or record that
+  can hold one"); tasks 1.1; `crates/nx-codegen/src/formulas.rs`
+- **Evidence:** a member read runs a formula only when its operand is markup. A member read of a
+  record that holds markup in a field (`tab.title`) runs nothing, yet by "or hold" it counts as a
+  read, so `<li>{tab.title}</li>` outside a known place is deferred for no reason. Only `==`, text
+  and settling walk into what a value holds. The result is the same but more images and counts
+  move. The present analysis is syntactic and looks at no types; Decisions 1b and 1c need the static
+  type of each operand and item.
+- **Recommendation:** for a member read and a field pattern, count the operation only when the
+  operand's type is or can be markup itself. Add to task 1.1 where the static type comes from in
+  `nx-codegen`, and what an operand of unknown type counts as.
+
+## Decisions 1b and 1c: explainable and sound?
+- **1b** is sound for markup formulas and easy to say: markup that looks inside other markup is
+  deferred with it. Keep it, with RF28.
+- **1c** fixes the case RF19 named, at a price. It is not sound as written (RF25), it reopens
+  occurrence and defaults (RF26), and it puts a syntactic position back into a rule that had none
+  (RF27). I recommend the rejected alternative unless the owner wants the inline `if` case enough to
+  pay for it.
+
+## Summary (2026-12-04 06:40 verification)
+- RF17 to RF24: 7 verified (RF17, RF18, RF19, RF20, RF21, RF22, RF24), 1 reopened (RF23: the owner
+  rule for a handler from a module-level function says both inert and host effect).
+- New: RF25 to RF28 (1 High, 2 Medium, 1 Low).
+- Open now: RF23, RF25, RF26, RF27, RF28. Dropping Decision 1c closes RF25, RF26 and RF27 together.
