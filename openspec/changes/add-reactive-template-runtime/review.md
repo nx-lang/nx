@@ -717,3 +717,234 @@ in `design.md`.
   show only the 19 failures the branch already has.
 - Verified: RF31. No new findings.
 - Status: all 31 findings (RF1-RF31) are verified; none is open.
+
+## New Findings Discovered During 2026-12-04 05:05 Review (stage A implementation)
+
+**Scope:** the stage A implementation, `git diff 0507bad3..35e86a30`: tasks 0–3 as now written
+(`nx-value-stream` published; the construction resolver and link checks; the Meter and guards; the
+build path, `render_once`, the first batch, the build goldens and the build model), and the moves of
+3.1, fragment equality and the wasm run of 3.13. Read: `crates/nx-ir-runtime/src/session/*`,
+`eval.rs`, `environment.rs`, `normalize.rs`, `value.rs`, `stored.rs`, `program.rs`,
+`crates/nx-ir/src/construct.rs` and `templates.rs` (resolver caching, link checks),
+`crates/nx-value-stream/src/producer.rs` (for duplication), `tests/session_scripts.rs`,
+`crates/nx-api/tests/codegen/ir_session_tests.rs`, the packaging scripts and workflows. Stages B and C
+are out of scope.  
+**Runs:** `cargo test -p nx-ir-runtime --features metered --lib session` passes (5 tests, including
+`every_corpus_root_builds_what_the_model_builds`). Four throwaway probe tests (not committed) in
+`ir_session_tests.rs` compared `render_once`/`start` with `evaluate_function` and
+`initialize_component`; their results are quoted below.  
+**Moves:** moving 3.1 (arena, cells, owners, prop cells, emit table) and fragment equality to stage B is
+sound: nothing in a build reads a cell or compares two fragments. Moving the `wasm32-wasip1` run to
+10.2a is sound too: no wasm host can start a session before 10.2, and the native small-stack test
+covers the budget's measurement. RF35 asks for one task that the moves leave out.
+
+### 🔴 Open - RF32 A top-level value that is a fragment is reused across environments, so it renders the wrong environment
+- **Severity:** High
+- **Confidence:** High (reproduced)
+- **Location:** `crates/nx-ir-runtime/src/eval.rs:1343` (`DeclarationKind::Value` goes through
+  `self.derived(...)`), `session/engine.rs` `fragment()` (captures `machine.captured_overrides()`)
+- **Evidence:** in the engine, `let label = <span>{env.mode}</span>` evaluates to a fragment that reads
+  nothing, so the kept result of `label` records no environment read and is reused under every
+  provide. The fragment's captured `environment` is the one of the first read. Probe:
+  `let page() = <div>{provide env.mode="a" { label }}{provide env.mode="b" { label }}</div>`.
+  `evaluate_function` gives spans `a`, `b`. `render_once` and `start` agree with each other and give
+  `a`, `a`. With `{label}{provide env.mode="b" { label }}` the engine gives `light`, `light`. The
+  corpus has no top-level element value read under two environments, so the model test cannot see
+  this.
+- **Recommendation:** a derived result that is, or holds, a fragment must not be reused where the
+  environment it captured differs. Either do not keep it, or count the captured environment as a read
+  of every layer it holds. Add the probe as a build test, and add a top-level element read under two
+  provides to a corpus program so the model checks it.
+
+### 🔴 Open - RF33 `==` forces only its two operands, so lists or records that hold fragments compare unequal
+- **Severity:** High
+- **Confidence:** High (reproduced)
+- **Location:** `eval.rs` `eval_equality` (forces `left` and `right` only); `value.rs` `values_equal`
+  (no `Fragment` arm, so it falls through to `false`); `update.rs:107`
+- **Evidence:** `let pair() = { <b /> <i /> }` and `let eqSeq() = <p>{pair() == pair()}</p>`:
+  `evaluate_function` gives `true`, and the engine gives `false`. The same holds for a record
+  field or list item that holds a fragment, including the data of a forced fragment that captured a
+  fragment-valued slot. The spec says that a comparison by `==` or a pattern forces what it needs, and
+  that the build model equals every first batch. Equality is wrong here, and nothing reports a
+  failure.
+- **Recommendation:** force fragments as `values_equal` and `records_equal` meet them (at any depth),
+  or deep-force both operands before comparing. Apply the same rule wherever `values_equal` is reached
+  (patterns, `update.rs`). Add a build test for a list and a record that hold elements.
+
+### 🔴 Open - RF34 A host-supplied component descriptor is rendered without normalizing its props
+- **Severity:** Medium
+- **Confidence:** High (reproduced)
+- **Location:** `session/engine.rs:1230-1270` `descriptor()` (props read by name, missing ones become
+  `empty`, nothing checked)
+- **Evidence:** `component <Card title:string = "dflt" />` with
+  `let host(x: object) = <section>{x}</section>`. With root argument `{ "$type": "Card" }` the engine
+  renders `<div/>` with no content, where `initialize_component` gives `"dflt"`. With
+  `{ "$type": "Card", "title": 5 }` the engine renders `5`, where the lifecycle refuses with
+  `nx-ir-boundary-type`. Descriptors the program builds are already normalized by construction. Root
+  arguments, and later dispatch values and host effects, are untrusted, so they skip the boundary
+  checks and default evaluation. They also disagree with the build model, which runs the lifecycle.
+- **Recommendation:** in `descriptor()`, normalize the props the way `normalize_props` does (checks,
+  defaults, handler props split off) whenever the descriptor did not come from a construction the
+  engine evaluated, or always. Check `$env` entries as `check_captured_overrides` does. Add the two
+  probes as build tests.
+
+### 🔴 Open - RF35 The build reads hole values by field name from a stream node built as a record, against "The reactive path addresses fields by index", and no stage B task replaces it
+- **Severity:** Medium
+- **Confidence:** High
+- **Location:** `session/engine.rs:1046-1135` `instance()` (`eval_plain` of each stream node's
+  construction, then `get_field(&record.fields, &shape.name)`); `TypeTable::index` (linear name
+  search per data field); `element()` (`schema.element_field(key, field)` by name); design.md
+  "Implementation notes" ("A stream node's holes are run by evaluating its construction one level
+  deep")
+- **Evidence:** the requirement says that a stream node SHALL NOT be built as a record value, that no
+  field is looked up by name or hashed by name on the path from a hole to an op, and that a data
+  record's fields map through a table built once. The implementation note admits the interim design
+  and says that stage B replaces it with one computation per hole. But no task in sections 4–6
+  names that replacement. 4.1 records reads, and 3.1 adds cells. The scenario test (9.4) is in stage
+  C, so the gap can survive to archive unnoticed. The one-level evaluation also runs every hole of a
+  node before any is placed, which per-hole computations will not do. For example, a failing hole
+  after a placed one fails the whole node first, where the per-hole engine fails it later, so the
+  bytes and the op order of stage B are not yet constrained by anything stage A tests.
+- **Recommendation:** add an explicit stage B task: "instantiate by one computation per hole, holes
+  addressed by stream field index; delete the one-level construction evaluation and the by-name
+  reads". State in the implementation note that "The reactive path addresses fields by index" is not
+  met in stage A. Keep `TypeTable` as an index table keyed by the name's interned id, or note it as
+  deferred under Decision 16.
+
+### 🔴 Open - RF36 The environment rule in the implementation notes contradicts the spec for content a parent builds and a child places
+- **Severity:** Medium
+- **Confidence:** High
+- **Location:** design.md "Implementation notes", "Environment by position" (a fragment's holes run in
+  the environment it was made in); `engine.rs` `instance()` (`in_environment(fragment.environment)`);
+  test `content_reads_the_environment_it_was_written_in_and_a_component_the_one_of_its_place`;
+  specs/reactive-runtime "Every position has an environment…" (layers 2–4, and line 481: "Content a
+  parent built and a child placed SHALL therefore read the child's provide scopes around the
+  place"); design Decision 8 (layers 2–4)
+- **Evidence:** in `<Box><b>{env.mode}</b></Box>`, where `Box` places its content under
+  `provide env.mode="box"`, the test asserts that `b` reads `"page"`, the environment it was made in.
+  The requirement's layer list makes a template instance's environment its position's: provide
+  scopes around it, the stamps on its fragment, then the place. The quoted sentence says content
+  reads the child's provide scopes. The implementation follows ordinary evaluation, which is what the
+  build model checks. So the spec and its own build model disagree, and the note resolves this
+  silently in the model's favour. Stage B's override cells and reader marking are defined by the
+  spec's rule, so this has to be settled before 4.7.
+- **Recommendation:** decide which rule holds. If it is made-in for template instances and place for
+  component bodies (the implementation), rewrite the layer list, line 481 and Decision 8, and add a
+  scenario with a plain element in content. Otherwise change the engine, the test and the model's
+  expectation.
+
+### 🔴 Open - RF37 Fuel leaves out events the Meter table defines, and the goldens pin the incomplete count
+- **Severity:** Medium
+- **Confidence:** High
+- **Location:** `session/meter.rs` (`derived_run` is never called anywhere); `engine.rs`
+  `component()` (no hole run for the body); `engine.rs` `root()` (no hole run for the root
+  entrypoint's body); `Class` table (no override computations); `specs/value-stream/runtime/**/*.expected.json`
+  (`"fuel"`)
+- **Evidence:** the requirement's table charges a derived run for every top-level value, default and
+  entry-module provide evaluated, and a hole run at the `node` site for a component's body and the
+  root entrypoint's body (scenario "A component body that is an `if` has a node site"). It also says
+  that fuel "SHALL be a function of the images, the inputs and what the session holds, so two
+  runtimes stop at the same event". The build charges none of these, and loop iterations in a body
+  fall to the component's site instead of the body's node site. The implementation note lists only
+  instantiation, component, call and iteration. The goldens record `fuel` (for example 78 for
+  `design-tokens-theme root`), so stage B will rewrite every golden, and a second runtime reading the
+  spec would disagree now.
+- **Recommendation:** call `derived_run` from `evaluate_derived` and the provide and default paths
+  when metered, and charge the body hole run in `component()` and `root()` at the body's node site
+  (entering that site for iterations). Add a corpus fuel test that counts each event kind. Otherwise,
+  drop `fuel` from the goldens until stage C and say so in the implementation note.
+
+### 🔴 Open - RF38 Placed holes at call depth 0 make the engine succeed where the build model fails, which the spec's comparison rule does not allow
+- **Severity:** Low
+- **Confidence:** High (reproduced)
+- **Location:** `engine.rs` `placed_cx`; design.md "Implementation notes" ("A placed fragment's holes
+  run at call depth 0"); specs/reactive-runtime "The session is validated against ordinary
+  evaluation" (the build model "SHALL be compared with every first batch")
+- **Evidence:** `let deep(n: int) = { if n > 0 { <div>{deep(n - 1)}</div> } else { <i /> } }` with
+  `n = 150`: `evaluate_function` fails with `maxCallDepth` 100, and `Session::start` succeeds. The
+  reading agrees with the guard text ("to each computation's run"). But `compare()` reports "only the
+  model fails" for any such root, and the spec has no exception. The corpus has no such root, so the
+  test passes.
+- **Recommendation:** state in the requirement that the model's call-depth failures are not compared
+  where the engine runs holes as separate computations. Teach `compare()` that rule, and add the
+  probe as a test.
+
+### 🔴 Open - RF39 The engine's encoder copies the reference producer's value rules instead of sharing them
+- **Severity:** Low
+- **Confidence:** High
+- **Location:** `session/encode.rs` `resolve_type`, `resolve_case`, `type_static`, `Encoder::ty`,
+  `Encoder::template`; `crates/nx-value-stream/src/producer.rs:375` `resolve_type`, `type_record`,
+  `meet_type`, `type_entry`
+- **Evidence:** `resolve_type` is identical to the producer's, and the type-numbering walk (union and
+  action types first, the "names itself" cycle error) is repeated. The requirement says the session
+  "shares the wire encoder and the value rules with" the reference producer. The two copies must
+  agree byte for byte, and only the mirror's read-back is compared, not the numbering.
+- **Recommendation:** move `resolve_type`, `resolve_case`, static typing and the type-entry walk into
+  `nx-value-stream` as functions over `Schema`, and use them from both. Alternatively, add a test that
+  the session's first batch equals the reference producer's bytes for the corpus roots where the
+  order of first use is the same.
+
+### 🔴 Open - RF40 The two roots the model "cannot express" are checked only against the engine itself, by matching error text
+- **Severity:** Low
+- **Confidence:** High
+- **Location:** `session/model.rs:80-88` (`inexpressible` matches `contains(UNPARENTED_HANDLER)`),
+  `:433` (`<= 2`)
+- **Evidence:** both classifications are justified. The bare lifecycle resolves handler records only
+  through a parent instance, and it renders only an entry module's components. I checked
+  `design-tokens-theme root` by hand against `results.json` (`accent`, `accent#rootDark`,
+  `buttonText#rootDark`), and the engine's colors are right, so nothing is masked today. But for
+  these roots the only check is `render_once` against `start`, which is the same code. Linked-module
+  components (`component_named` picks the first module that declares the bare name) have no oracle
+  at all. The classification keys on an English message substring.
+- **Recommendation:** match on a diagnostic code rather than message text. Give the model a way to
+  express both roots: drop handler records under no parent (a root's handlers are effects) and
+  render a linked component with the entry's root environment. Alternatively, pin both roots'
+  values in a hand-checked test.
+
+### 🔴 Open - RF41 Root environment values are not measured against `max_input_size`
+- **Severity:** Low
+- **Confidence:** Medium
+- **Location:** `session/mod.rs:39-43` (measures `arguments` only); `SessionOptions::max_input_size`
+  docs ("root arguments, root environment values and dispatch values")
+- **Evidence:** the guard requirement lists root environment values as input, and the option's
+  doc says so too, but `build()` measures only the arguments. The value-evaluation APIs do not
+  measure the environment either, so this may be inherited.
+- **Recommendation:** measure the environment's host values in `build()` (and later in
+  `set_environment`), or narrow the requirement and the doc. Add `maxInputSize` to the script option
+  names.
+
+### 🔴 Open - RF42 Every call re-derives its templates and clones the program's schema
+- **Severity:** Low
+- **Confidence:** High
+- **Location:** `engine.rs` `Engine::new` (`statics.schema.clone()`, empty `streams`, `tables`,
+  `captures`); `Statics::build` (derives every template of every module in HTML up front, and keeps
+  `to_artifact()` copies of all images)
+- **Evidence:** task 3.3 and Decision 16 say templates are derived, and field indexes resolved, once
+  at first use. Here `Statics` derives everything once per program (to classify nodes), and then each
+  `render_once` or `start` derives each template it uses again, rebuilds type tables, and copies the
+  whole schema. That is harmless for one session, but `render_once` is meant as a cheap call.
+- **Recommendation:** keep the HTML derivations and `StreamInfo`s from `Statics` and share them
+  (`Arc`). Derive only element types added per call into an overlay, or note the per-call cost in the
+  implementation notes.
+
+## Questions (2026-12-04 review)
+- RF36: which environment does a plain element in content read when another component places it, the
+  one it was made in or the one of its place? The spec says the place, and the engine and model say
+  made-in.
+- Element field indexes come from the order in which the engine first types an element's fields (see
+  `element()`). Is that order specified anywhere a second runtime can follow, since the goldens pin
+  it?
+
+## Summary (2026-12-04 review)
+- Stage A is substantial and mostly sound: packaging for four crates, the cached resolver (linear
+  over image cells), link checks with a test per assumption, the guards with defaults and limit
+  names, the first batch, both mirrors over the goldens, and a model comparison over 418 roots that
+  passes under `metered`.
+- Two High findings are wrong output with no failure: a kept top-level fragment is reused across
+  environments (RF32), and `==` on lists or records of elements is `false` (RF33). The corpus does
+  not exercise either case, which is why the model test passes.
+- The Medium findings: untrusted descriptors skip prop normalization (RF34); the interim by-name
+  instantiation has no stage B task to replace it (RF35); the environment rule for content is decided
+  against the spec text without a spec change (RF36); and fuel omits several event kinds that the
+  goldens now pin (RF37).
+- New: RF32–RF42 (2 High, 4 Medium, 5 Low).
