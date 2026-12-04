@@ -546,8 +546,8 @@ impl Schema {
     }
 
     /// The reserved `$content` type of a markup formula, made on first request: kind `6`, module
-    /// `none`, and the fields `module`, `declaration`, `node`, `fingerprint`, `locals`, `$env` and
-    /// `around`, in that order.
+    /// `none`, and the fields `module`, `declaration`, `node`, `fingerprint`, `locals`, `$env`,
+    /// `around` and `token`, in that order.
     pub fn content_type(&mut self) -> TypeKey {
         if let Some(key) = self.content {
             return key;
@@ -597,6 +597,12 @@ impl Schema {
                     value_kind::RECORD,
                     occurrence::ZERO_OR_MORE,
                     Declared::Any,
+                ),
+                field(
+                    "token",
+                    value_kind::STRING,
+                    occurrence::OPTIONAL,
+                    Declared::Str,
                 ),
             ],
             cases: Vec::new(),

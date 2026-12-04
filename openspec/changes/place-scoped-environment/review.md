@@ -1298,7 +1298,7 @@ tests were not run; the fix does not touch them.
 Verified against `a82b6635`. `cargo test --workspace` passes (3932 passed, 0 failed). The TypeScript
 package tests were not run; the fix does not touch them.
 
-### 🔴 Open - RF42 Equal formulas in sibling descriptors are misrouted after an environment change or an out-of-order visit
+### 🟡 Fixed - RF42 Equal formulas in sibling descriptors are misrouted after an environment change or an out-of-order visit
 
 - **Severity**: Medium
 - **Confidence**: High
@@ -1331,6 +1331,34 @@ package tests were not run; the fix does not touch them.
   must stay as it is, at least make the lookup stateless and say in the spec that equal formulas of
   different builders in sibling descriptors are not told apart. Add the environment-change case as
   a test.
+- **Fix:** Done as recommended. A formula carries its identity through the host form as a handler
+  carries its token, so the cursor and the matching by value are gone. When a tree render writes
+  its output, each formula that has a recorded builder gets a `token` field, `c<generation>-<number>`,
+  numbered like handler tokens. The render keeps the builders in that order (`Render.formulas:
+  Vec<NodeRef>`). On entry, `from_host` takes the token off the formula and holds it in the
+  record's note. Then, as `resolve_parent_handlers` already does for handler tokens, it looks the
+  token up in the parent instance's render (`Render::formula`) and records that builder.
+  - The lookup is exact and stateless, with no comparison and no scan, so RF41's remaining scan is
+    gone too.
+  - A token that names no formula in that render fails with `nx-ir-handler-token`, as a stale
+    handler token does.
+  - A token under no parent is ignored. A formula with no token is host-supplied and keeps the
+    farthest-holder rule.
+  - The token is not a field. Equality never sees it: the tree's host-form comparison
+    (`same_formula`) reads only the named fields, and a fresh token is written each render. The
+    value stream does carry handler tokens, so it carries this one too: the `$content` type gains
+    `token` (string, `?`) as its last field. The two `environment-placed-content` producer goldens
+    were regenerated for the type change. Stored instances do not keep the token.
+  - Spec and docs updated: the component-instance-tree delta (with a new scenario), the nx-ir-format
+    and value-stream deltas, `docs/nx-ir-format.md`, `docs/nx-value-stream.md` and design.md.
+  - Tests in `ir_instance_tree_tests.rs`:
+    - `equal_placed_formulas_in_sibling_descriptors_keep_their_builders_after_an_environment_change`:
+      the reviewer's case with `set_environment(mode = "night")`.
+    - `equal_placed_formulas_in_sibling_descriptors_keep_their_builders_whatever_the_visit_order`:
+      the `Box` is written first and visited last.
+    - `a_placed_formulas_token_that_names_no_formula_of_the_render_above_is_refused`.
+  - Test in the value stream: `a_markup_formulas_token_is_sent_with_it`.
+  - The RF29, RF39 and RF40 tests still pass.
 
 ## Summary (2026-12-04 14:20 verification)
 

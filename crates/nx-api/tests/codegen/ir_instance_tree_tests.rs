@@ -4085,6 +4085,115 @@ fn two_equal_placed_formulas_of_different_builders_each_run_at_their_own() {
     assert_eq!(state(&tree, "root/sec/sec"), json(r#"{ "n": 0 }"#));
 }
 
+/// A `Sec` that renders a nested `Sec` holding a button of its own and, beside it, a `Box` holding
+/// the children it was given: the `Box`es under the outer and the middle `Sec` hold equal buttons
+/// that different `Sec`s built. `{first}` and `{second}` order the two siblings.
+const PLACED_SIBLINGS: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Sec extends Node depth:int content children?:Node+ /> = {
+  state { n:int = 0 }
+  <Stack>
+    {if depth > 0 {
+      <Stack>{first}{second}</Stack>
+    } else {
+      <Box>{children}</Box>
+    }}
+  </Stack>
+}
+
+let root() = { <Sec depth=2 /> }
+";
+
+fn placed_siblings(box_first: bool) -> String {
+    let sec = "<Sec depth={depth - 1}><Button Text={\"Tap \" + env.mode} onTapped=<State.Update n={n + 1} /> /></Sec>";
+    let boxed = "<Box>{children}</Box>";
+    let (first, second) = if box_first {
+        (boxed, sec)
+    } else {
+        (sec, boxed)
+    };
+    PLACED_SIBLINGS
+        .replace("{first}", first)
+        .replace("{second}", second)
+}
+
+/// Visits the `PLACED_SIBLINGS` tree, each nested `Sec` before the `Box` beside it.
+fn visit_siblings(tree: &mut InstanceTree) {
+    visit_child(tree, "root/sec", "Sec", "root");
+    visit_child(tree, "root/sec/sec", "Sec", "root/sec");
+    visit_child(tree, "root/sec/sec/box", "Box", "root/sec/sec");
+    visit_child(tree, "root/sec/box", "Box", "root/sec");
+    visit_child(tree, "root/box", "Box", "root");
+}
+
+/// Review RF42: the `Box` beside the inner `Sec` holds the outer `Sec`'s button, and the inner
+/// `Sec`'s `Box` the middle one's; each tap runs at its own builder, also after an environment
+/// change renders the boxes again and nothing else.
+#[test]
+fn equal_placed_formulas_in_sibling_descriptors_keep_their_builders_after_an_environment_change() {
+    let source = placed_siblings(false);
+    let mut tree = open(&source);
+    visit_siblings(&mut tree);
+    tree.set_environment(
+        nx_ir_runtime::Environment::root([("mode", NxValue::String("night".to_string()))]),
+        &options(),
+    )
+    .unwrap();
+    assert!(renders(&tree, "root/sec/box", "Button", "Tap night"));
+    tap(&mut tree, "root/sec/box", "Tap night").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 0 }"#));
+    tap(&mut tree, "root/sec/sec/box", "Tap night").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 1 }"#));
+}
+
+/// Review RF42: with the `Box` written before the nested `Sec` and visited after it, each tap
+/// still runs at its own builder: the builder does not depend on the order of the visits.
+#[test]
+fn equal_placed_formulas_in_sibling_descriptors_keep_their_builders_whatever_the_visit_order() {
+    let source = placed_siblings(true);
+    let mut tree = open(&source);
+    visit_siblings(&mut tree);
+    tap(&mut tree, "root/sec/box", "Tap page").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 0 }"#));
+    tap(&mut tree, "root/sec/sec/box", "Tap page").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 1 }"#));
+}
+
+/// The token a placed formula carries names it in one render of the node above: a token that
+/// names none, as one from another render does, is refused as a handler's token is.
+#[test]
+fn a_placed_formulas_token_that_names_no_formula_of_the_render_above_is_refused() {
+    let source = placed_siblings(false);
+    let mut tree = open(&source);
+    visit_siblings(&mut tree);
+    let descriptor = find(&rendered(&tree, "root/sec"), "Box", None)
+        .unwrap()
+        .clone();
+    let text = serde_json::to_string(&descriptor).unwrap();
+    let token = text
+        .split("\"token\":\"")
+        .find(|part| part.starts_with('c'))
+        .and_then(|part| part.split('"').next())
+        .unwrap_or_else(|| panic!("no formula token: {text}"))
+        .to_string();
+    let stale: NxValue =
+        serde_json::from_str(&text.replace(&token, &format!("c999{}", &token[1..]))).unwrap();
+    // A new node at the place enters the descriptor.
+    assert!(tree.remove("root/sec/box"));
+    let error = tree
+        .visit("root/sec/box", &stale, Some("root/sec"), &options())
+        .unwrap_err();
+    assert_eq!(error.diagnostics[0].code, "nx-ir-handler-token", "{error}");
+    // The descriptor as rendered enters.
+    tree.visit("root/sec/box", &descriptor, Some("root/sec"), &options())
+        .unwrap();
+}
+
 /// A counter whose button, placed in a `Box`, reads the environment, so the button is a markup
 /// formula the counter builds and the box runs.
 const PLACED_COUNTER: &str = "

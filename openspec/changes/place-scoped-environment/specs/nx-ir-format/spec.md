@@ -87,7 +87,9 @@ props, in the value of an `$env` entry, or in a handler's captured slots or capt
 `{ "$type": "$content", "module", "declaration", "node", "fingerprint", "locals", "$env"?,
 "around"? }`, with `fingerprint` in the lossless form the program fingerprints use, `locals` in
 canonical form, handlers among them as tokens, and `$env` and `around` as lists of `$env` entries,
-each left out when empty. Entering such a value SHALL check only its shape. A formula whose
+each left out when empty. A formula an instance tree's render built SHALL also carry `token`, which
+names it in that render's output for the node below, as the component-instance-tree spec says; it
+is not one of the formula's fields, and SHALL take no part in equality. Entering such a value SHALL check only its shape. A formula whose
 module is not in the program, whose fingerprint differs from the module's, or whose node is not an
 `envContent` node SHALL be refused with `nx-ir-boundary-type` when it is run. When a formula a host
 supplied first runs, the type its node names SHALL

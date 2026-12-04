@@ -1125,6 +1125,11 @@ value of an `$env` entry, or in a handler's captured slots or overrides is writt
 `{ "$type": "$content", "module", "declaration", "node", "fingerprint", "locals", "$env"?,
 "around"? }`, with `fingerprint` as a decimal string, `locals` a record by local name in canonical
 form, and `$env` (the stamps) and `around` as lists of `$env` entries, each left out when empty.
+A formula an instance tree's render built also carries `token`, `c<generation>-<number>`, which
+names it in that render's output as a handler token names a handler: the node below takes the
+formula's builder from it as it enters its props, and a token that names no formula of the render
+above is refused with `nx-ir-handler-token`. The token is not a field of the formula and takes no
+part in equality. Hand a formula back as it was written.
 Entering one checks only its shape. A formula whose module is not in the program, whose fingerprint
 is not that module's or whose node is not an `envContent` node is refused with
 `nx-ir-boundary-type` when it runs. A host value holds a formula nowhere else, since outputs and

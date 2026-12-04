@@ -72,6 +72,9 @@ pub(crate) struct Note {
     pub refusal: Option<String>,
     /// The instance-tree node whose render built the formula, when a tree render built it.
     pub builder: Option<NodeRef>,
+    /// The token the formula's host form carried as a host entered it, until entering resolves
+    /// it against the output of the node above: see [`formula_token_text`].
+    pub token: Option<Arc<str>>,
 }
 
 impl Record {
@@ -625,6 +628,32 @@ fn from_host_at(value: &NxValue, depth: u32, stack: &Stack) -> Result<Value> {
         NxValue::Record {
             type_name,
             properties,
+        } if type_name.as_deref() == Some(crate::content::CONTENT_TYPE)
+            && properties.contains_key(FORMULA_TOKEN_FIELD) =>
+        {
+            // A formula's token is not one of its fields: it is noted for entering to resolve.
+            let token = match properties.get(FORMULA_TOKEN_FIELD) {
+                Some(NxValue::String(token)) => Arc::from(token.as_str()),
+                _ => Arc::from(""),
+            };
+            let fields = properties
+                .iter()
+                .filter(|(name, _)| name.as_str() != FORMULA_TOKEN_FIELD)
+                .map(|(name, value)| {
+                    Ok((
+                        Arc::from(name.as_str()),
+                        from_host_at(value, deeper, stack)?,
+                    ))
+                })
+                .collect::<Result<Fields>>()?;
+            match Value::record(type_name.as_deref().map(Arc::from), fields) {
+                Value::Record(record) => record.noted(|note| note.token = Some(token)),
+                other => other,
+            }
+        }
+        NxValue::Record {
+            type_name,
+            properties,
         } => Value::record(
             type_name.as_deref().map(Arc::from),
             fields_from_host_at(properties, deeper, stack)?,
@@ -654,6 +683,9 @@ fn fields_from_host_at(
 pub(crate) struct Tokens {
     pub generation: u64,
     pub handlers: Vec<Arc<Handler>>,
+    /// The builder of each markup formula a tree render built that the output holds, in the
+    /// order their tokens number them.
+    pub formulas: Vec<NodeRef>,
 }
 
 impl Tokens {
@@ -661,9 +693,19 @@ impl Tokens {
         Self {
             generation,
             handlers: Vec::new(),
+            formulas: Vec::new(),
         }
     }
 }
+
+/// The token of the `number`th markup formula of a generation's rendered output that a tree
+/// render built, counting from one.
+pub(crate) fn formula_token_text(generation: u64, number: usize) -> String {
+    format!("c{generation}-{number}")
+}
+
+/// The field a markup formula's host form carries its token in.
+pub(crate) const FORMULA_TOKEN_FIELD: &str = "token";
 
 /// The token of the `number`th handler of a generation's rendered output, counting from one.
 pub(crate) fn token_text(generation: u64, number: usize) -> String {
@@ -853,6 +895,15 @@ fn to_host_at(
                     written
                 };
                 properties.insert(String::from(&**name), written);
+            }
+            // A formula a tree render built carries a token, as a handler does, by which the
+            // node below finds that builder as it enters it.
+            if let (Some(builder), Some(tokens)) = (record.builder(), walk.tokens.as_mut()) {
+                tokens.formulas.push(builder);
+                properties.insert(
+                    FORMULA_TOKEN_FIELD.to_string(),
+                    NxValue::String(formula_token_text(tokens.generation, tokens.formulas.len())),
+                );
             }
             NxValue::Record {
                 type_name: record.type_name().map(str::to_string),

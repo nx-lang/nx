@@ -170,10 +170,15 @@ impl Writer {
             Value::Record(record) => StoredValue::Record {
                 type_name: record.type_name.clone(),
                 fields: self.fields(&record.fields),
-                note: record.note.as_ref().map(|note| StoredNote {
-                    refusal: note.refusal.clone(),
-                    builder: note.builder.map(StoredNode::from),
-                }),
+                // A token a host entered is resolved as it is entered, and is not kept.
+                note: record
+                    .note
+                    .as_ref()
+                    .filter(|note| note.refusal.is_some() || note.builder.is_some())
+                    .map(|note| StoredNote {
+                        refusal: note.refusal.clone(),
+                        builder: note.builder.map(StoredNode::from),
+                    }),
             },
             Value::Case(case) => StoredValue::Case {
                 union: Arc::clone(&case.union),
@@ -276,7 +281,7 @@ impl Stored {
                 handlers: handlers(&mut self.handlers.iter().copied())?,
                 generation: self.generation,
                 reads: None,
-                formulas: Arc::default(),
+                formulas: Vec::new(),
             }),
         })
     }

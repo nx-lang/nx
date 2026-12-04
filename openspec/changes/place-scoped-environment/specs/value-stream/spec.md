@@ -4,7 +4,8 @@
 A program that can hold a markup formula in a value the stream sends SHALL send one type of
 kind `6`, named `$content`, before or in the batch of its first use, whose fields are, in order:
 `module` (string), `declaration` (string), `node` (int), `fingerprint` (string), `locals` (any, an
-open record by local name), `$env` (record, `*`) and `around` (record, `*`). A formula SHALL be a
+open record by local name), `$env` (record, `*`), `around` (record, `*`) and `token` (string, `?`,
+the token an instance tree's render wrote). A formula SHALL be a
 node of that type, sent with `CREATE` like any node, wherever a field's value kind is node, record or
 any, an authored component's typed content and prop fields included. A mirror SHALL read such a node
 back as the host form `{ "$type": "$content", … }`. A host SHALL NOT run it, and SHALL hand it back

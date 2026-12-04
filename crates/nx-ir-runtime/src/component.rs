@@ -20,7 +20,6 @@ use nx_value::NxValue;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
-use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
 
 pub(crate) type HandlerProps = Vec<(Arc<str>, Arc<Handler>)>;
@@ -39,20 +38,6 @@ pub(crate) struct InstanceData {
     pub render: Arc<Render>,
 }
 
-/// The markup formulas a render's output holds that a tree render built, each with the node that
-/// built it, in the order the host form writes them: depth first, a record's fields by name.
-///
-/// <para>The nodes below take them in that order as they enter their props, each formula at
-/// most once, so two equal formulas of different builders go to the places that hold them.
-/// `next` is where the next node below starts looking: nodes are visited in output order, so
-/// each entry is compared about once. A node visited out of order looks on from there and then
-/// from the start.</para>
-#[derive(Debug, Default)]
-pub(crate) struct Built {
-    pub list: Vec<(Value, NodeRef)>,
-    pub next: AtomicUsize,
-}
-
 /// One render of a component's body: what its output's tokens name, and what it read.
 ///
 /// <para>An instance whose dispatch or new props left its output as it was shares the render of
@@ -65,9 +50,10 @@ pub(crate) struct Render {
     pub handlers: Vec<Arc<Handler>>,
     /// The render generation the tokens belong to.
     pub generation: u64,
-    /// The markup formulas the rendered output holds that a tree render built, in memory only: a
-    /// child entering one of them from the output's host form takes its builder from here.
-    pub formulas: Arc<Built>,
+    /// The builder of each markup formula a tree render built that the rendered output holds, in
+    /// the order their tokens number them, in memory only: a child entering one of them from the
+    /// output's host form finds its builder here by its token.
+    pub formulas: Vec<NodeRef>,
     /// The props and state fields the render read, in memory only: `None` for an instance
     /// restored from storage, which counts as having read every one.
     pub reads: Option<RenderReads>,
@@ -154,11 +140,6 @@ impl ComponentInstance {
     /// handlers.</para>
     pub(crate) fn is(&self, other: &ComponentInstance) -> bool {
         Arc::ptr_eq(&self.data.render, &other.data.render)
-    }
-
-    /// The markup formulas the instance's output holds, with the nodes whose render built them.
-    pub(crate) fn formulas(&self) -> &Arc<Built> {
-        &self.data.render.formulas
     }
 
     /// What the render behind the instance read of its props and state; `None` when unknown.
@@ -440,7 +421,7 @@ impl ComponentInstance {
                         handlers,
                         generation: data.render.generation,
                         reads: data.render.reads.clone(),
-                        formulas: Arc::clone(&data.render.formulas),
+                        formulas: data.render.formulas.clone(),
                     }),
                 },
             }),
@@ -515,6 +496,19 @@ impl Render {
         }
         self.handlers.get(index.checked_sub(1)?)
     }
+
+    /// The builder of the markup formula a token of this render's output names.
+    fn formula(&self, token: &str) -> Option<NodeRef> {
+        let number = token
+            .strip_prefix('c')?
+            .strip_prefix(self.generation.to_string().as_str())?
+            .strip_prefix('-')?;
+        let index: usize = number.parse().ok()?;
+        if index.to_string() != number {
+            return None;
+        }
+        self.formulas.get(index.checked_sub(1)?).copied()
+    }
 }
 
 /// What to initialize a component with, beyond its props.
@@ -584,8 +578,6 @@ pub(crate) struct TreeCall<'a, 's> {
     pub foreign: &'a [(String, Arc<Handler>)],
     /// The node the call renders.
     pub node: Option<NodeRef>,
-    /// The markup formulas the output of the node above holds, with the nodes that built them.
-    pub known: Option<&'a Arc<Built>>,
 }
 
 /// A render's record in a call the instance tree makes: its direct inputs in the order it read
@@ -681,6 +673,50 @@ fn resolve_parent_handlers(
                         parent.component
                     ),
                 ),
+            }
+        }
+        Value::Record(record)
+            if record.type_name() == Some(crate::content::CONTENT_TYPE)
+                && record
+                    .note
+                    .as_ref()
+                    .is_some_and(|note| note.token.is_some()) =>
+        {
+            // A formula the node above rendered carries a token naming its builder there. With
+            // no parent it is markup a host supplied, which the token says nothing about.
+            let token = record
+                .note
+                .as_ref()
+                .and_then(|note| note.token.clone())
+                .unwrap_or_default();
+            let builder = match parent {
+                None => None,
+                Some(parent) => match parent.render.formula(&token) {
+                    Some(builder) => Some(builder),
+                    None => {
+                        return fail(
+                            "nx-ir-handler-token",
+                            format!(
+                                "Unknown markup token '{token}' at {path} for the '{}' instance.",
+                                parent.component
+                            ),
+                        )
+                    }
+                },
+            };
+            let mut fields = Vec::with_capacity(record.fields.len());
+            for (name, item) in record.fields.iter() {
+                fields.push((
+                    Arc::clone(name),
+                    resolve_parent_handlers(item, parent, &Path::Field(path, name), deeper, stack)?,
+                ));
+            }
+            match Value::rebuilt(record, fields) {
+                Value::Record(rebuilt) => Ok(rebuilt.noted(|note| {
+                    note.token = None;
+                    note.builder = builder;
+                })),
+                other => Ok(other),
             }
         }
         Value::Record(record) => Ok(Value::record(
@@ -1197,7 +1233,6 @@ impl Program {
                 let machine = Machine::with_session(&self.data, options, tree.session);
                 machine.take_on(tree.spent);
                 machine.building.set(tree.node);
-                *machine.known.borrow_mut() = tree.known.cloned();
                 machine
             }
             None => Machine::new(&self.data, options),
@@ -1470,7 +1505,6 @@ impl Program {
                 let value = machine.eval(cx, &mut frame, body)?;
                 // Placing the output runs its markup formulas as part of the render.
                 let value = machine.place_output(cx, value)?;
-                let formulas = machine.formulas_built(&value)?;
                 let (read, record) = machine.end_render();
                 let rendered = machine.report(&value, Some(&mut tokens), &output)?;
                 Ok((
@@ -1486,9 +1520,9 @@ impl Program {
                                 state,
                                 render: Arc::new(Render {
                                     handlers: tokens.handlers,
+                                    formulas: tokens.formulas,
                                     generation: 1,
                                     reads: Some(render_reads(component, &read)),
-                                    formulas,
                                 }),
                             }),
                         },
@@ -1844,7 +1878,6 @@ impl Program {
                 machine.begin_render(&frame, component.props.len(), component.state.len());
                 let value = machine.eval(entry_cx(index), &mut frame, body)?;
                 let value = machine.place_output(entry_cx(index), value)?;
-                let formulas = machine.formulas_built(&value)?;
                 let (read, record) = machine.end_render();
                 let rendered = machine.report(&value, Some(&mut tokens), &output)?;
                 Ok((
@@ -1861,9 +1894,9 @@ impl Program {
                                 state: working,
                                 render: Arc::new(Render {
                                     handlers: tokens.handlers,
+                                    formulas: tokens.formulas,
                                     generation,
                                     reads: Some(render_reads(component, &read)),
-                                    formulas,
                                 }),
                             }),
                         },

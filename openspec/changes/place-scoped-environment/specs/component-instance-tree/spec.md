@@ -6,7 +6,11 @@ tokens, so the node's rendered output holds the runs of the formulas it placed a
 an authored descriptor's props. A formula SHALL record the node whose render built it. A handler made
 while a formula runs SHALL be run, when a host dispatches its token through the node named, against
 the node the formula records, which SHALL be the node named or an ancestor of it, in that node's
-environment, and SHALL read that node's state live when its node is in that component's body. A formula a host supplied records no node;
+environment, and SHALL read that node's state live when its node is in that component's body. A
+node's rendered output SHALL write each formula a tree render built with a `token` naming it in
+that render, as a handler's token does, and a node entering its props SHALL take the builder of a
+formula with a token from the render of the node above that the token names; a token that names
+none SHALL fail with `nx-ir-handler-token`. A formula a host supplied records no node;
 such a handler SHALL run against the ancestor farthest from the node named whose rendered output
 holds the formula. A dispatch that finds no such node, or a recorded node that a dispatch or a pass
 has since replaced, SHALL fail with `nx-ir-handler-token`, as a handler handed down from a replaced
@@ -20,6 +24,12 @@ effects, as for such a handler made directly in that node's render today.
   with a pass between
 - **THEN** the `Page` node's state SHALL hold `taps` equal to `2`
 - **AND** the `Box` node's own state SHALL be unchanged
+
+#### Scenario: Equal markup of two builders runs at each builder
+- **WHEN** a `Sec` hands on the button its parent built beside an equal button of its own, each in
+  a descriptor of its output, and the host visits the descriptors in any order or an environment
+  change renders only the nodes that place them
+- **THEN** a tap on each button SHALL run against the `Sec` that built it
 
 #### Scenario: The rendered output holds the run
 - **WHEN** a `Box` node places a markup formula that `Page` built

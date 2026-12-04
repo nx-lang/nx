@@ -339,10 +339,16 @@ ancestor), failing as for a retired token when that node has been removed or rep
 output may have changed since: a counter whose placed button shows the count takes a second tap
 before a pass. The recorded node is the runtime's own note, like the wrong-type verdict: it is not a
 field, so equality, the host form and the value stream leave it out, and a stored instance keeps it.
-Because the host form drops it, a node entering its props takes it back by place: the node above
-lists the formulas its output holds in the order the host form writes them, and the nodes below
-take them in that order, each at most once, so two equal formulas of different builders go to the
-places that hold them, and the walk is linear when the nodes are visited in output order. A formula a host supplied records no node, and
+The host form carries the formula's identity instead, as it carries a handler's: a formula a tree
+render built is written with a `token`, `c<generation>-<number>`, numbering the output's formulas as
+handler tokens number its handlers, and the render keeps the builder under each number. A node
+entering its props resolves each token against the render of the node above, exactly and without
+comparing anything, so two equal formulas of different builders go to their own whatever the order
+of the visits or which nodes render again. A token that names no formula of that render, as one
+from an earlier render does, is refused with `nx-ir-handler-token`, as a retired handler token is.
+The token is not a field: entering takes it off, equality never sees it, and it is written again
+with each render's numbering; the value stream sends it, as it sends handler tokens. A formula a
+host supplied records no node and carries no token (one under no node above is ignored), and
 its handlers run against the farthest ancestor whose output holds it, as a handed-down handler does
 today: the tree notes the node the host handed it to, the farthest one that can hold it, as it is
 entered. A handler whose node is in a module-level function or top-level

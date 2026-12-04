@@ -441,6 +441,25 @@ fn a_markup_formula_is_a_node_of_the_content_type() {
 }
 
 #[test]
+fn a_markup_formulas_token_is_sent_with_it() {
+    // A formula an instance tree's render built carries the token the node below enters it by,
+    // as a handler carries its token.
+    let formula = json!({
+        "$type": "$content",
+        "module": "main.nx",
+        "declaration": "root",
+        "node": 7,
+        "fingerprint": "12",
+        "locals": {},
+        "token": "c1-1"
+    });
+    let mut producer = ReferenceProducer::new(Schema::new());
+    let bytes = producer.update(&value(json!([formula.clone()]))).unwrap();
+    let mirror = applied(&[bytes]);
+    assert_eq!(mirror.read_value(), value(json!([formula])));
+}
+
+#[test]
 fn an_untyped_record_is_an_open_record() {
     let mut producer = ReferenceProducer::new(Schema::new());
     let bytes = producer
