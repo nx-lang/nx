@@ -73,5 +73,190 @@
       "record": "Panel"
     }
   },
-  "steps": []
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 7,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "page"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "light"
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "keep"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "empty": true
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "element": "b",
+                        "fields": {
+                          "tone": {
+                            "string": "light"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 8,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "page"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "light"
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "keep"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "element": "b",
+                        "fields": {
+                          "tone": {
+                            "string": "light"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "element": "b",
+                        "fields": {
+                          "tone": {
+                            "string": "light"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": false
+    },
+    {
+      "batch": false
+    }
+  ]
 }

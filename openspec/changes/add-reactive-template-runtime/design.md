@@ -951,3 +951,127 @@ What stage A built, where it reads the design one way out of several, and what i
   call, and the self-rendering function is tested on a native thread with a small stack, where it
   fails naming `maxStackBytes`. A run on `wasm32-wasip1` needs a wasm host that can start a
   session, which the module gets in stage C (task 10.2a).
+
+### Stage B
+
+What stage B built, where it reads the design one way out of several, and where it departs from it.
+
+**Structure**
+
+- **The live tree is an arena that is copied on write**, not one with an undo journal (decision 10).
+  Each slot is shared between the session's two copies of the tree, the one after its last flush
+  and the one with every input since; a call changes a copy and the session keeps it only when the
+  call succeeds. The kept results, the stream tables and the id runs are held the same way. What a
+  host sees is what the design states: a failed flush goes back to the last flushed state, and a
+  failed dispatch or `set_*` to the state before it. Task 5.4's journal is not written.
+- **One computation per IR hole**, with three exceptions. A stream node with a spread has one
+  *group* computation for its spreads, the plain properties a spread may also set, and its
+  conditional defaults, since their order and precedence are one evaluation. A component's template
+  node has one computation for all of its props, which charges one hole run for each IR hole, so
+  the metered scenario "1,000 hole runs at `selected`" counts right, but a prop that changed runs
+  the node's other props too. Their values are compared before they are written, so nothing below
+  wakes for a prop that came out the same. A value hole's content is one whole `SET`.
+- **A build fills the holes of an instance in stream order, a flush in IR hole order.** A plain
+  computation (a default or a group) runs where its first hole stands among the stream holes, which
+  is the order the build model evaluates in.
+- **An `array` or `envProvide` at a block position has no computation of its own**, as the table of
+  decision 4 says, but one that is a hole's expression still charges that hole's run, and a
+  provide's body is charged at its own site when it is a block or a leaf that computes.
+- **Items under a block are checked one by one.** A leaf's items are normalized against the item
+  type with the list's occurrence relaxed, because a branch or a row gives part of a list. The
+  occurrence of the whole list is not checked again when a row is added or dropped.
+
+**Updates**
+
+- **A leaf's item that is not exactly one node is replaced by a splice**, not a `LIST_SET`: a
+  component instance that yields no node or several has no one position to set.
+- **Data is never changed in place.** When a component or a template instance inside a data value
+  changes shape, the data item that holds it is written again with new nodes, and the state of
+  every component inside is kept. A `FREE` names only the root of what was detached, since a
+  mirror frees what that node holds.
+- **Strings are counted when a value is placed**, not when it is encoded, so a value written again
+  whole keeps its count. Type and template strings are pinned. A string no placed value holds is
+  freed as a range and forgotten; its id is not used again.
+- **A handler written again gets a new token**, and the old one is retired, so a tap sent before
+  the batch that replaced the handler is stale.
+- **`maxLiveNodes` is checked at the end of a build, a flush and a reset**, not at each node, so a
+  flush that drops rows before it adds some is measured by what it leaves.
+- **A change to any override, stamp or root value marks every computation that read the
+  environment to be checked**, not only the readers of that cell (task 4.7). A marked computation
+  runs only when its record no longer holds at its place, so nothing runs that the precise rule
+  would not run; the check itself is what the coarse mark costs. A computation that read a value
+  through an `envProvide` inside its own expression runs again, since its record cannot hold that
+  read.
+- **A computation's environment is its place.** The provide scopes and stamps around a computation
+  are layers of its place, as the host's entries were for a node of the instance tree: a read
+  through one is an override-supplied input of the record, and a top-level value or default
+  evaluated under them is a kept result with a variant for that place. The kept session forgets
+  what it found valid when it moves to a computation with another environment. `design-tokens-theme`
+  `root` therefore spends one derived run fewer than in stage A, where a result evaluated under a
+  provide scope was not kept.
+
+**Dispatch, failure and reset**
+
+- **A dispatch runs without keeping derived results.** A handler's reads are not recorded, and
+  what it evaluates is kept only for the length of the call.
+- **A dispatch batch whose handler fails uses up its sequence number**, and every state is as it
+  was; a batch that is malformed or out of sequence does not, and the turn stays open.
+- **A root function's parameter defaults are computed when its arguments are bound**, at `start`
+  and at `set_arguments`, not as computations of the tree.
+- **`flush` returns `FlushFailure`**, the diagnostic with the list of inputs that were discarded
+  (each dispatch by its sequence number, `set_arguments`, `set_environment`), so a host can tell
+  what to send again.
+- **`reset` writes the build without running any computation.** It flushes pending inputs first
+  and then writes the tree it holds with new node ids.
+
+**Keyed rows**
+
+- **A position is a key.** A loop with no key runs the keyed rule with each item's position as its
+  key, which gives the positional scenario's ops: kept rows in place, one trailing splice.
+- **A repeated key is found before its `key` event is charged**, so the item that repeats costs
+  nothing, and the items before it cost their match.
+- **A key that is a construction is evaluated before it is matched**, as an operation that reads a
+  fragment does.
+- **A kept row's index cell is written as well as its item**, so a body that reads the index
+  follows a move.
+- **The refusal of a keyed image without `keys-v1` is the reader's** (`a for key requires keys-v1`,
+  from `add-type-keys`): `Program::link` never gets such an image, so `start` cannot be reached
+  with one, and task 7.6 adds no session test for it.
+
+**The rebuild model and the tests**
+
+- **`Session::rebuild` is the rebuild model's hook**, and it is public: it writes the first batch
+  of a session started from this session's arguments, environment and state, with state found by
+  identity path (block node, row key or position, leaf item, template or component). The script
+  runner and the stress test compare a mirror of it with the session's mirror after every flush
+  and reset, by the tagged reading, which leaves handler tokens out.
+- **The rebuild model shares the engine's build.** It checks that updating reaches what building
+  gives, which is what a flush can get wrong. The build itself is checked by stage A's build model,
+  which shares no code with the engine.
+- **Lifecycle batches are not converted to steps mechanically** (task 6.3). A lifecycle's tokens
+  number the handlers of one component's own render, and a session's the handlers of the whole
+  output, so each script's steps are written by hand, naming a handler by its place in the output.
+  The runner keeps a script's steps when the corpus is regenerated.
+- **The stress test is `crates/nx-ir-runtime/tests/session_stress.rs`**, not a test of `nx-api`: it
+  runs every scripted root, so it needs no compiler. Its program for keyed rows, branches, data
+  that holds components and overrides from state is the corpus program `session-updates`.
+- **Stage A's scripts moved in fuel only.** Their bytes are the same. A component's prop holes are
+  hole runs now (`rows` `page` 55 to 67 and `Page` 43 to 52, `environment-handlers` 35 to 45 and 36
+  to 46, `handlers` `Page` 20 to 22, `environment-placed-content` `unrendered` 9 to 10,
+  `environment-placed-handlers` `Framed` 16 to 17), and `design-tokens-theme` `root` went from 103
+  to 102 as above.
+
+### Left by stage B
+
+- **Per-prop computations for a component's template node** (task 4.0): see above.
+- **The name search in a data type's table** (`TypeTable::index`, task 4.0) is still in the engine.
+- **Marking only the readers of the override cell that changed** (task 4.7): see above.
+- **The rest of task 8.1.** `tree.rs`, its exports, tests and the functions only it called are
+  gone. What #95 added for the tree alone is still in the bare lifecycle, where nothing reaches it
+  any more: the builder noted on a formula and on a handler, `Machine::running` and `building`,
+  the formula tokens of a render, and the `tree` parameter of `initialize` and of the dispatch.
+- **Task 8.2 keeps three of the tree's tests as session tests** and the keyed and failure
+  scenarios beside them (`ir_session_update_tests.rs`); the tree's other scenarios are covered by
+  the scripts and the stress test against the rebuild model, not rewritten one by one.
+- **`docs/nx-ir-format.md` still describes kept results in the tree's words** in *Results a session
+  keeps*, and `specs/future.md` still has the tree's section, with a note. Section 11 rewrites both.

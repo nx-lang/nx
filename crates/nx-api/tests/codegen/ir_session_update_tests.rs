@@ -538,3 +538,113 @@ fn a_string_no_node_holds_any_longer_is_freed() {
     assert_eq!(batch.frees.iter().map(|(_, count)| count).sum::<u32>(), 1);
     assert!(matches!(batch.ops.as_slice(), [Op::Set { .. }]));
 }
+
+#[test]
+fn an_override_around_where_markup_was_written_does_not_run_its_placed_hole() {
+    let program = program(
+        r#"
+external component <Button label:string emits { Tapped { } } />
+external component <Label text:string />
+external component <Panel content children?:object+ />
+environment mode: string = "light"
+component <Box content body:object+ /> = { <Panel>{provide env.mode="box" { body }}</Panel> }
+component <Page /> = {
+  state { tone:string = "page" }
+  <Panel>
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { <Box><Label text={"reads " + env.mode} /></Box> }}
+    <Label text={"tone " + tone} />
+  </Panel>
+}
+"#,
+    );
+    let mut run = Run::start(&program, "Page");
+    let ops = run.tap_and_flush(0);
+    assert!(run.text().contains("reads box"));
+    assert!(run.text().contains("tone page!"));
+    assert!(matches!(ops.as_slice(), [Op::Set { .. }]), "{ops:?}");
+    // The page's override and the label that reads the state: the placed label finds its value
+    // through the box's override, which did not change.
+    assert_eq!(run.session.fuel_spent(), 2);
+}
+
+#[test]
+fn a_top_level_value_placed_under_two_overrides_follows_each_across_a_flush() {
+    let program = program(
+        r#"
+external component <Button label:string emits { Tapped { } } />
+external component <Label text:string />
+external component <Panel content children?:object+ />
+environment mode: string = "light"
+let suffix: string = { env.mode + "!" }
+let badge = <Label text={"badge " + suffix} />
+component <Page /> = {
+  state { n:int = 0 }
+  <Panel>
+    <Button label="More" onTapped=<State.Update n={n + 1} /> />
+    {provide env.mode="a" { badge }}
+    {provide env.mode={"b" + n} { badge }}
+    {badge}
+  </Panel>
+}
+"#,
+    );
+    let mut run = Run::start(&program, "Page");
+    let text = run.text();
+    assert!(
+        text.contains("badge a!") && text.contains("badge b0!") && text.contains("badge light!")
+    );
+    let ops = run.tap_and_flush(0);
+    let text = run.text();
+    assert!(
+        text.contains("badge a!") && text.contains("badge b1!") && text.contains("badge light!")
+    );
+    assert!(matches!(ops.as_slice(), [Op::Set { .. }]), "{ops:?}");
+}
+
+#[test]
+fn a_record_follows_the_override_where_it_was_written_and_its_markup_the_place() {
+    let program = program(
+        r#"
+external component <Button label:string emits { Tapped { } } />
+external component <Label text:string />
+external component <Panel content children?:object+ />
+type Card = { title:string body:object }
+environment mode: string = "light"
+component <Box content body:object+ /> = {
+  state { tone:string = "box" }
+  <Panel>
+    <Button label="Box" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { body }}
+  </Panel>
+}
+component <Page /> = {
+  state { tone:string = "page" }
+  <Panel>
+    <Button label="Page" onTapped=<State.Update tone={tone + "?"} /> />
+    {provide env.mode={tone} {
+      <Box><Card title={"title " + env.mode} body=<Label text={"body " + env.mode} /> /></Box>
+    }}
+  </Panel>
+}
+"#,
+    );
+    let mut run = Run::start(&program, "Page");
+    let text = run.text();
+    assert!(
+        text.contains("title page") && text.contains("body box"),
+        "{text}"
+    );
+    run.tap_and_flush(0);
+    let text = run.text();
+    assert!(
+        text.contains("title page?") && text.contains("body box\""),
+        "{text}"
+    );
+    run.tap_and_flush(1);
+    let text = run.text();
+    assert!(
+        text.contains("title page?") && text.contains("body box!"),
+        "{text}"
+    );
+}
