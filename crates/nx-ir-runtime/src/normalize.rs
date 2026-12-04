@@ -224,7 +224,7 @@ impl<'p> Machine<'p> {
             if self.fragment_fits(cx, ty, fragment, path) {
                 return Ok(value);
             }
-            value = self.forced(value)?;
+            self.force(&mut value)?;
         }
         match ty {
             Type::Primitive(primitive) => normalize_primitive(*primitive, value, path),

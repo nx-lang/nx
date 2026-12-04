@@ -385,27 +385,49 @@ impl<'p> Machine<'p> {
         )
     }
 
-    /// Calls function `index` of `module` for a `call` or `namedCall` node: one `call` event at
-    /// the function's site, which is the site of the loop iterations its body runs.
-    #[inline]
-    fn metered_call(
+    /// Before a `call` or `namedCall` node calls function `index` of `module`: one `call` event at
+    /// the function's site, which becomes the site of the loop iterations its body runs. Returns
+    /// the site to give [`leave_call`](Self::leave_call) when the call returns.
+    ///
+    /// <para>With no meter this is a test in the caller's frame, so a call nests no frame for
+    /// it.</para>
+    #[inline(always)]
+    fn enter_call(
         &self,
         cx: Cx,
         node: u32,
         module: u32,
         index: u32,
-        call: impl FnOnce() -> Result<Value>,
-    ) -> Result<Value> {
+    ) -> Result<Option<crate::session::Site>> {
+        if self.metering.is_none() {
+            return Ok(None);
+        }
+        self.enter_metered_call(cx, node, module, index)
+    }
+
+    #[inline(never)]
+    fn enter_metered_call(
+        &self,
+        cx: Cx,
+        node: u32,
+        module: u32,
+        index: u32,
+    ) -> Result<Option<crate::session::Site>> {
         let Some(metering) = self.metering else {
-            return call();
+            return Ok(None);
         };
         use crate::session::Meter as _;
         let site = crate::session::Site::new(module, crate::session::SiteKind::Function, index);
         self.metered(cx, Some(node), |meter| meter.call(site))?;
-        let outer = metering.enter(site);
-        let result = call();
-        metering.enter(outer);
-        result
+        Ok(Some(metering.enter(site)))
+    }
+
+    /// After the call [`enter_call`](Self::enter_call) announced: the enclosing site again.
+    #[inline(always)]
+    fn leave_call(&self, outer: Option<crate::session::Site>) {
+        if let (Some(metering), Some(outer)) = (self.metering, outer) {
+            metering.enter(outer);
+        }
     }
 
     /// One `iteration` event for a loop body the evaluator runs, at the enclosing site.
@@ -799,18 +821,31 @@ impl<'p> Machine<'p> {
         )
     }
 
-    /// Fails with an `nx-ir-resource-limit` diagnostic in the declaration of `cx`, at node `node`
-    /// when the limit was met at one, that carries `limit`.
-    /// A value with every fragment it holds evaluated, as an operation that needs what a
-    /// fragment holds requires. Outside the engine no value holds one.
-    #[inline]
-    pub(crate) fn forced(&self, value: Value) -> Result<Value> {
-        match self.engine {
-            Some(engine) => engine.forced(self, value),
-            None => Ok(value),
+    /// Evaluates the fragment `value` is, if it is one, as an operation that needs what a
+    /// fragment holds requires. Outside the engine no value is one.
+    ///
+    /// <para>The value is forced in place and the work is in a cold function, so the callers,
+    /// which every member read and comparison goes through, keep the frames they had.</para>
+    #[inline(always)]
+    pub(crate) fn force(&self, value: &mut Value) -> Result<()> {
+        if matches!(value, Value::Fragment(_)) {
+            return self.force_fragment(value);
         }
+        Ok(())
     }
 
+    #[cold]
+    #[inline(never)]
+    fn force_fragment(&self, value: &mut Value) -> Result<()> {
+        if let Some(engine) = self.engine {
+            let held = std::mem::replace(value, Value::empty());
+            *value = engine.forced(self, held)?;
+        }
+        Ok(())
+    }
+
+    /// Fails with an `nx-ir-resource-limit` diagnostic in the declaration of `cx`, at node `node`
+    /// when the limit was met at one, that carries `limit`.
     pub(crate) fn fail_limit<T>(
         &self,
         cx: Cx,
@@ -850,13 +885,28 @@ impl<'p> Machine<'p> {
         }
     }
 
+    /// Evaluates a node where it is written: as ordinary evaluation does, or as the engine says
+    /// when one is attached.
+    ///
+    /// <para>The engine's part is in a function of its own, so that a level of nesting pays for
+    /// nothing of it in a call with no engine: the value-evaluation APIs use the stack they
+    /// always did.</para>
+    #[inline(always)]
     fn eval_node(&self, cx: Cx, frame: &mut Frame, index: u32) -> Result<Value> {
+        if self.engine.is_some() {
+            return self.eval_attached(cx, frame, index);
+        }
         #[cfg(test)]
         if expander::active() {
             if let Some(result) = expander::expand_root(self, cx, frame, index) {
                 return result;
             }
         }
+        self.eval_plain(cx, frame, index)
+    }
+
+    #[inline(never)]
+    fn eval_attached(&self, cx: Cx, frame: &mut Frame, index: u32) -> Result<Value> {
         if let Some(engine) = self.engine {
             if let Some(result) = engine.intercept(self, cx, frame, index) {
                 return result;
@@ -1054,7 +1104,8 @@ impl<'p> Machine<'p> {
         otherwise: Option<u32>,
     ) -> Result<Option<u32>> {
         // A pattern needs what a fragment holds.
-        let scrutinee = self.forced(self.eval(cx, frame, scrutinee)?)?;
+        let mut scrutinee = self.eval(cx, frame, scrutinee)?;
+        self.force(&mut scrutinee)?;
         for arm in arms {
             for pattern in arm.patterns.iter() {
                 let node = *pattern;
@@ -1125,7 +1176,8 @@ impl<'p> Machine<'p> {
         name: &str,
     ) -> Result<Value> {
         // A member read needs what a fragment holds.
-        let base = self.forced(self.eval(cx, frame, base)?)?;
+        let mut base = self.eval(cx, frame, base)?;
+        self.force(&mut base)?;
         if !optional {
             return self.read_member(cx, index, &base, name);
         }
@@ -1305,6 +1357,22 @@ impl<'p> Machine<'p> {
         }
     }
 
+    /// `==` and `!=`, which need what a fragment holds.
+    #[inline(never)]
+    fn eval_equality(
+        &self,
+        cx: Cx,
+        node: u32,
+        op: BinaryOp,
+        mut left: Value,
+        mut right: Value,
+    ) -> Result<Value> {
+        self.force(&mut left)?;
+        self.force(&mut right)?;
+        let equal = values_equal(&left, &right, &self.meter(cx, Some(node)), &self.stack)?;
+        Ok(Value::Bool(equal == (op == BinaryOp::Eq)))
+    }
+
     #[inline(never)]
     fn eval_binary(
         &self,
@@ -1333,9 +1401,7 @@ impl<'p> Machine<'p> {
         }
         // Equality walks its operands, and pays for each pair of values it compares.
         if matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
-            let (left, right) = (self.forced(left)?, self.forced(right)?);
-            let equal = values_equal(&left, &right, &self.meter(cx, Some(node)), &self.stack)?;
-            return Ok(Value::Bool(equal == (op == BinaryOp::Eq)));
+            return self.eval_equality(cx, node, op, left, right);
         }
         match binary(op, &left, &right) {
             Ok(value) => Ok(value),
@@ -1466,16 +1532,16 @@ impl<'p> Machine<'p> {
                 None => None,
             });
         }
-        self.metered_call(cx, node, module, index, || {
-            self.invoke(
-                module,
-                index,
-                values,
-                cx.depth.saturating_add(1),
-                Caller::Program,
-            )
-        })
-        .map_err(|error| self.math_call_origin(cx, node, error))
+        let outer = self.enter_call(cx, node, module, index)?;
+        let result = self.invoke(
+            module,
+            index,
+            values,
+            cx.depth.saturating_add(1),
+            Caller::Program,
+        );
+        self.leave_call(outer);
+        result.map_err(|error| self.math_call_origin(cx, node, error))
     }
 
     /// A call of a function-typed value by name: the arguments are bound to that function's
@@ -1491,16 +1557,16 @@ impl<'p> Machine<'p> {
     ) -> Result<Value> {
         let (module, index) = self.callee(cx, frame, node, callee, "named call")?;
         let args = self.properties(cx, frame, args)?;
-        self.metered_call(cx, node, module, index, || {
-            self.invoke_by_name(
-                module,
-                index,
-                &args,
-                cx.depth.saturating_add(1),
-                Caller::Program,
-            )
-        })
-        .map_err(|error| self.math_call_origin(cx, node, error))
+        let outer = self.enter_call(cx, node, module, index)?;
+        let result = self.invoke_by_name(
+            module,
+            index,
+            &args,
+            cx.depth.saturating_add(1),
+            Caller::Program,
+        );
+        self.leave_call(outer);
+        result.map_err(|error| self.math_call_origin(cx, node, error))
     }
 
     fn math_call_origin(&self, cx: Cx, node: u32, mut error: NxIrRuntimeError) -> NxIrRuntimeError {
