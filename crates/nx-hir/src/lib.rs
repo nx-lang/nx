@@ -73,8 +73,8 @@ pub use records::{
     effective_record_shape, effective_record_shape_at, effective_record_shape_for_name,
     effective_record_shape_for_name_in, is_record_subtype, record_declaration_origin,
     resolve_record_definition, resolve_record_definition_at, resolve_record_definition_with_module,
-    validate_record_definitions, EffectiveRecordShape, InvalidBaseReason, RecordAncestor,
-    RecordResolutionError,
+    validate_record_definitions, EffectiveKey, EffectiveRecordShape, InvalidBaseReason,
+    RecordAncestor, RecordResolutionError,
 };
 pub use scope::{
     build_scopes, check_undefined_identifiers, local_references, Scope, ScopeId, ScopeManager,
@@ -948,9 +948,39 @@ pub struct RecordDef {
     pub type_params: Vec<TypeParameter>,
     /// Property definitions
     pub properties: Vec<RecordField>,
+    /// The key clause the record declares, if any: `key email` or `key { workspace email }`.
+    ///
+    /// <para>The clause names the fields that form the type's default key, which a `for` over
+    /// the record's items uses when it writes no key of its own. It declares no type. Whether the
+    /// fields exist, and are of key types, is the checker's question, because they may be
+    /// inherited from a base in another module.</para>
+    pub key: Option<KeyClause>,
     /// Documentation from `///` doc comments, if any.
     pub doc: Option<Doc>,
     /// Source span
+    pub span: TextSpan,
+}
+
+/// A record's key clause: the fields that form its default key, in written order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyClause {
+    /// The named fields, in the order the clause writes them.
+    pub fields: Vec<KeyField>,
+    /// The span of the whole clause, from `key` to its last field or closing brace.
+    pub span: TextSpan,
+}
+
+impl KeyClause {
+    /// Returns the field names in clause order.
+    pub fn field_names(&self) -> impl Iterator<Item = &Name> {
+        self.fields.iter().map(|field| &field.name)
+    }
+}
+
+/// One field a key clause names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyField {
+    pub name: Name,
     pub span: TextSpan,
 }
 
@@ -1712,6 +1742,7 @@ impl LoweringDiagnostic {
             "environment-default-required",
             "environment-type-required",
             "environment-path",
+            "misplaced-key-clause",
             "reserved-name",
         ];
         PREFIXED

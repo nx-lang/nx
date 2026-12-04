@@ -172,6 +172,8 @@ pub enum SourceRole {
     UnionCase,
     /// An entry of a component's `emits`.
     Emit,
+    /// A record's key clause, with a reference to each field it names, keyed `$key`.
+    KeyClause,
     /// A type written in the source, with the type spelled in NX.
     TypeReference,
     /// An element construction, with the declaration of its kind when it resolves.
@@ -205,7 +207,7 @@ pub enum SourceRole {
     /// One arm of an `is` expression or of a condition list, with its patterns or test and its
     /// result.
     MatchArm,
-    /// A `for`, with its bindings, its iterable and its body.
+    /// A `for`, with its bindings, its iterable, its key when it writes one, and its body.
     Loop,
     /// A name a `for` binds: its item or its index.
     Binding,
@@ -983,6 +985,7 @@ impl<'a> TreeBuilder<'a> {
                 (_, SyntaxKind::UNION_CASE) => self.union_case(child, owner),
                 (_, SyntaxKind::EMIT_DEFINITION) => self.emit_definition(child, owner),
                 (_, SyntaxKind::EMIT_REFERENCE) => self.emit_reference(child, owner),
+                (_, SyntaxKind::KEY_CLAUSE) => self.key_clause(node, child, owner),
                 (_, SyntaxKind::STATE_GROUP) => {
                     self.declaration_parts(child, owner, SourceRole::StateField)
                 }
@@ -1047,6 +1050,39 @@ impl<'a> TreeBuilder<'a> {
         let index = self.push(SourceRole::Emit, node.span(), Some(owner), &*name);
         self.nodes[index].name = written(name);
         self.declaration_parts(node, index, SourceRole::Field);
+    }
+
+    /// A key clause, keyed `$key`, which no name spells, so a field named `key` keeps its own key.
+    /// Each field it names is a reference keyed by its position, to the record that declares the
+    /// field: the record itself, or the base it inherits the field from.
+    fn key_clause(&mut self, definition: SyntaxNode<'_>, node: SyntaxNode<'_>, owner: usize) {
+        let index = self.push(SourceRole::KeyClause, node.span(), Some(owner), "$key");
+        let origin = self.items.get(&definition.span()).map(|item| {
+            (
+                self.identity.to_string(),
+                LocalDefinitionId::new(*item as u32),
+            )
+        });
+        let mut position = 0;
+        for (field, child) in fields(node) {
+            if self.trivia(child, Some(index)) || field != Some("fields") {
+                continue;
+            }
+            let name = spell(child);
+            let reference = self.push(
+                SourceRole::Reference,
+                child.span(),
+                Some(index),
+                format!("[{position}]"),
+            );
+            position += 1;
+            let workspace = Arc::clone(&self.scope.workspace);
+            self.nodes[reference].declaration = origin
+                .as_ref()
+                .and_then(|origin| workspace.field_declaration(origin, &name))
+                .and_then(|(declarer, _)| self.entry(&declarer.origin));
+            self.nodes[reference].name = written(name);
+        }
     }
 
     fn emit_reference(&mut self, node: SyntaxNode<'_>, owner: usize) {
@@ -1658,6 +1694,7 @@ impl<'a> TreeBuilder<'a> {
                     self.nodes[binding].name = Some(name);
                 }
                 Some("iterable") => self.expression(child, Some(index), "in".to_string(), &[]),
+                Some("key") => self.expression(child, Some(index), "$key".to_string(), &[]),
                 Some("body") => self.branch(child, index, ""),
                 _ => {}
             }

@@ -11,12 +11,12 @@ use crate::ast::{
 use crate::{
     environment_item_name, property_union_name, props_record_name, state_record_name,
     update_record_name, Component, ComponentEmit, ComponentEmitKind, Doc, Element, ExprId,
-    Function, FunctionForm, Import, ImportKind, Item, LoweredModule, LoweringDiagnostic, Name,
-    Param, Property, PropertyConditionArm, PropertyEntry, PropertyMatchArm, ProvideDecl, RecordDef,
-    RecordField, RecordKind, SelectiveImport, SourceId, TypeAlias, TypeParameter, UnionCaseDef,
-    UnionCaseField, UnionDef, ValueDef, Visibility, VisualizerDecl, WhitespaceRun,
-    ENVIRONMENT_ITEM_PREFIX, ENVIRONMENT_UPDATE_TYPE, PROPERTY_UNION_SUFFIX, PROPS_RECORD_SUFFIX,
-    STATE_RECORD_SUFFIX, UPDATE_RECORD_SUFFIX,
+    Function, FunctionForm, Import, ImportKind, Item, KeyClause, KeyField, LoweredModule,
+    LoweringDiagnostic, Name, Param, Property, PropertyConditionArm, PropertyEntry,
+    PropertyMatchArm, ProvideDecl, RecordDef, RecordField, RecordKind, SelectiveImport, SourceId,
+    TypeAlias, TypeParameter, UnionCaseDef, UnionCaseField, UnionDef, ValueDef, Visibility,
+    VisualizerDecl, WhitespaceRun, ENVIRONMENT_ITEM_PREFIX, ENVIRONMENT_UPDATE_TYPE,
+    PROPERTY_UNION_SUFFIX, PROPS_RECORD_SUFFIX, STATE_RECORD_SUFFIX, UPDATE_RECORD_SUFFIX,
 };
 use nx_diagnostics::{TextSize, TextSpan};
 use nx_syntax::{property_definition_is_type_parameter, SyntaxKind, SyntaxNode};
@@ -877,6 +877,7 @@ impl LoweringContext {
                     ..field.clone()
                 })
                 .collect(),
+            key: None,
             doc: None,
             span,
         };
@@ -933,6 +934,7 @@ impl LoweringContext {
                     ..field.clone()
                 })
                 .collect(),
+            key: None,
             doc: None,
             span,
         };
@@ -978,6 +980,7 @@ impl LoweringContext {
             base: base.map(|base| props_record_name(base.as_str())),
             type_params: type_params.to_vec(),
             properties: fields.clone(),
+            key: None,
             doc: None,
             span,
         };
@@ -1322,6 +1325,7 @@ impl LoweringContext {
                                 .map(|base| Name::new(base.text())),
                             type_params: Vec::new(),
                             properties: self.lower_record_fields_from_node(emit_node, false),
+                            key: None,
                             doc: self.doc_for(emit_node),
                             span: emit_node.span(),
                         };
@@ -2149,10 +2153,15 @@ impl LoweringContext {
                     .map(|n| self.lower_expr(n))
                     .unwrap_or_else(|| self.error_expr(node.span()));
 
+                // The key is lowered after the body, so its expressions follow the body's, as its
+                // IR nodes do.
+                let key = node.child_by_field("key").map(|n| self.lower_expr(n));
+
                 self.alloc_expr(Expr::For {
                     item,
                     index,
                     iterable,
+                    key,
                     body,
                     span: node.span(),
                 })
@@ -2729,6 +2738,7 @@ impl LoweringContext {
             Vec::new()
         };
         let properties = self.lower_record_fields_from_node(node, false);
+        let key = self.lower_key_clauses(node, kind == RecordKind::Plain);
         for field in &properties {
             if let Some(param) = type_params.iter().find(|param| param.name == field.name) {
                 self.add_diagnostic(
@@ -2753,9 +2763,61 @@ impl LoweringContext {
                 .map(|base| Name::new(base.text())),
             type_params,
             properties,
+            key,
             doc: self.doc_for(node),
             span: node.span(),
         }
+    }
+
+    /// Lowers the key clauses of a record, action or union case body.
+    ///
+    /// <para>The grammar accepts a key clause as any entry of the body, so that a misplaced one is
+    /// reported here by name rather than as a bare parse error. Only a `type` record's first entry
+    /// may be a key clause; it is returned, and every other clause is reported as
+    /// `misplaced-key-clause` and dropped.</para>
+    fn lower_key_clauses(&mut self, node: SyntaxNode, keyable: bool) -> Option<KeyClause> {
+        let mut key = None;
+        let entries = node.children().filter(|child| {
+            matches!(
+                child.kind(),
+                SyntaxKind::PROPERTY_DEFINITION | SyntaxKind::KEY_CLAUSE
+            )
+        });
+        for (position, entry) in entries.enumerate() {
+            if entry.kind() != SyntaxKind::KEY_CLAUSE {
+                continue;
+            }
+            if !keyable {
+                self.add_diagnostic(
+                    "misplaced-key-clause: only a `type` record may declare a key",
+                    entry.span(),
+                );
+            } else if position != 0 || key.is_some() {
+                self.add_diagnostic(
+                    "misplaced-key-clause: the key clause must be the first line of the record body",
+                    entry.span(),
+                );
+            } else if node.has_error() {
+                // The parser reported the body already, and a clause it recovered (a name it
+                // invented, a field it read as the key's) would only add a key error that is not
+                // the author's. The record has no key until the body parses.
+                continue;
+            } else {
+                key = Some(KeyClause {
+                    fields: entry
+                        .children()
+                        .filter(|child| child.kind() == SyntaxKind::MARKUP_IDENTIFIER)
+                        .filter(|child| !child.text().trim().is_empty())
+                        .map(|field| KeyField {
+                            name: Name::new(field.text()),
+                            span: field.span(),
+                        })
+                        .collect(),
+                    span: entry.span(),
+                });
+            }
+        }
+        key
     }
 
     /// Lowers a discriminated union definition node.
@@ -2798,6 +2860,7 @@ impl LoweringContext {
             .into_iter()
             .map(UnionCaseField::from_record_field)
             .collect();
+        self.lower_key_clauses(node, false);
 
         UnionCaseDef {
             name,
@@ -6933,6 +6996,136 @@ type Mode = light | dark"#;
 
     fn field_names(fields: &[RecordField]) -> Vec<&str> {
         fields.iter().map(|field| field.name.as_str()).collect()
+    }
+
+    fn key_field_names(record: &RecordDef) -> Option<Vec<&str>> {
+        record
+            .key
+            .as_ref()
+            .map(|key| key.field_names().map(Name::as_str).collect())
+    }
+
+    #[test]
+    fn key_clauses_lower_with_their_fields_in_clause_order() {
+        let module = lower_source(
+            r#"
+            type Member = { key { workspace email } email: string workspace: string }
+            type Single = { key { email } email: string }
+            type Entry = { key id TItem: type id: string item: TItem }
+            type Pair = { key key key: string value: int }
+            type Plain = { key: string value: int }
+            "#,
+            "keys.nx",
+        );
+        assert!(
+            module.diagnostics().is_empty(),
+            "{:?}",
+            module.diagnostics()
+        );
+        assert_eq!(
+            key_field_names(find_record(&module, "Member")),
+            Some(vec!["workspace", "email"])
+        );
+        assert_eq!(
+            key_field_names(find_record(&module, "Single")),
+            Some(vec!["email"])
+        );
+        let entry = find_record(&module, "Entry");
+        assert_eq!(key_field_names(entry), Some(vec!["id"]));
+        assert_eq!(entry.type_params.len(), 1);
+        assert_eq!(
+            key_field_names(find_record(&module, "Pair")),
+            Some(vec!["key"])
+        );
+        assert_eq!(
+            field_names(&find_record(&module, "Pair").properties),
+            vec!["key", "value"]
+        );
+        assert_eq!(key_field_names(find_record(&module, "Plain")), None);
+        assert_eq!(
+            field_names(&find_record(&module, "Plain").properties),
+            vec!["key", "value"]
+        );
+    }
+
+    #[test]
+    fn a_keyed_record_adds_no_derived_declaration() {
+        let keyed = lower_source("type Member = { key email email: string }", "keyed.nx");
+        let plain = lower_source("type Member = { email: string }", "plain.nx");
+        let names = |module: &LoweredModule| {
+            module
+                .items()
+                .iter()
+                .map(|item| item.name().as_str().to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(&keyed), names(&plain));
+    }
+
+    #[test]
+    fn misplaced_key_clauses_are_reported() {
+        for (source, message) in [
+            (
+                "type Member = { name: string key email email: string }",
+                "the key clause must be the first line of the record body",
+            ),
+            (
+                "type Member = { key id key email id: string email: string }",
+                "the key clause must be the first line of the record body",
+            ),
+            (
+                "action Joined = { key id id: string }",
+                "only a `type` record may declare a key",
+            ),
+            (
+                "type Event = a { n: int } | b { key id id: string }",
+                "only a `type` record may declare a key",
+            ),
+        ] {
+            let module = lower_source(source, "misplaced.nx");
+            let diagnostics = module.diagnostics();
+            assert_eq!(diagnostics.len(), 1, "{source}: {diagnostics:?}");
+            assert_eq!(diagnostics[0].code(), "misplaced-key-clause", "{source}");
+            assert!(
+                diagnostics[0].message.contains(message),
+                "{source}: {diagnostics:?}"
+            );
+            let clause_start = source.rfind("key ").expect("clause");
+            assert_eq!(
+                u32::from(diagnostics[0].span.start()) as usize,
+                clause_start,
+                "{source}"
+            );
+        }
+
+        let module = lower_source("action Joined = { key id id: string }", "action.nx");
+        let joined = find_record(&module, "Joined");
+        assert!(joined.key.is_none());
+        assert_eq!(field_names(&joined.properties), vec!["id"]);
+    }
+
+    #[test]
+    fn a_loop_key_lowers_after_its_body() {
+        let module = lower_source(
+            "let f(ms: object*) = { for m in ms key { m.a m.b } { m } }",
+            "loop-key.nx",
+        );
+        let Some(Item::Function(function)) = module.find_item("f") else {
+            panic!("expected f");
+        };
+        let mut expr = module.expr(function.body);
+        if let Expr::Block {
+            expr: Some(inner), ..
+        } = expr
+        {
+            expr = module.expr(*inner);
+        }
+        let Expr::For { key, body, .. } = expr else {
+            panic!("expected a for loop, got {expr:?}");
+        };
+        let key = key.expect("loop key");
+        assert!(key.into_raw() > body.into_raw());
+        assert!(matches!(module.expr(key), Expr::Array { elements, .. } if elements.len() == 2));
     }
 
     #[test]

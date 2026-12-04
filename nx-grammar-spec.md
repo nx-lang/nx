@@ -33,6 +33,8 @@ Keywords
 - RAW ("raw")
 - VISUALIZER ("visualizer"; a keyword only as the first token of a module member, an IDENTIFIER elsewhere)
 - WHERE ("where"; a keyword only directly after a type, an IDENTIFIER elsewhere)
+- KEY ("key"; a keyword only as the first token of a record body entry or directly after a loop's
+  iterable, a MARKUP_IDENTIFIER or IDENTIFIER elsewhere)
 
 Primitive types (keywords)
 - STRING ("string")
@@ -235,8 +237,16 @@ TypeDefinition (AST: TypeDefinitionSyntax is a sum type)
 - TypeDefinition → TypeAliasDefinition (TypeAliasDefinitionSyntax)
 
 RecordDefinition (AST: RecordDefinitionSyntax)
-- RecordDefinition → VisibilityModifier? ABSTRACT? TYPE IDENTIFIER RecordExtendsClauseOpt EQ LBRACE RecordPropertyDefinition* RBRACE
-  - fields: visibility?: "private"|"export", isAbstract: boolean, name: string, base?: QualifiedNameSyntax, properties: RecordPropertyDefinitionSyntax[]
+- RecordDefinition → VisibilityModifier? ABSTRACT? TYPE IDENTIFIER RecordExtendsClauseOpt EQ LBRACE KeyClause? RecordPropertyDefinition* RBRACE
+  - fields: visibility?: "private"|"export", isAbstract: boolean, name: string, base?: QualifiedNameSyntax, key?: KeyClauseSyntax, properties: RecordPropertyDefinitionSyntax[]
+
+KeyClause (AST: KeyClauseSyntax)
+- KeyClause → KEY MARKUP_IDENTIFIER
+- KeyClause → KEY LBRACE MARKUP_IDENTIFIER+ RBRACE
+  - fields: fields: string[]
+  - note: the parser accepts a clause as any entry of a record, action or union case body; lowering
+    accepts only one, as the first entry of a TYPE record, and reports `misplaced-key-clause` for any
+    other.
 
 ActionDefinition (AST: ActionDefinitionSyntax)
 - ActionDefinition → VisibilityModifier? ABSTRACT? ACTION IDENTIFIER RecordExtendsClauseOpt EQ LBRACE RecordPropertyDefinition* RBRACE
@@ -618,11 +628,15 @@ ValueIfConditionElseOpt
   - fields (on ValueIfConditionListExpressionSyntax): elseExpr?: ExpressionSyntax | ValuesBracedExpressionSyntax
 
 ValueForExpression (AST: ValueForExpressionSyntax)
-- ValueForExpression → FOR IDENTIFIER ForIndexOpt IN ValueExpression ValuesBracedExpression
-  - fields: itemVar: string, indexVar?: string, iterable: ExpressionSyntax, body: ValuesBracedExpressionSyntax
+- ValueForExpression → FOR IDENTIFIER ForIndexOpt IN ValueExpression ForKeyOpt ValuesBracedExpression
+  - fields: itemVar: string, indexVar?: string, iterable: ExpressionSyntax, key?: ExpressionSyntax, body: ValuesBracedExpressionSyntax
 
 ForIndexOpt
 - ForIndexOpt → COMMA IDENTIFIER | ε
+
+ForKeyOpt
+- ForKeyOpt → KEY ValueExpression | KEY ValuesBracedExpression | ε
+  - note: the first LBRACE after KEY opens the key, a composite one, and the next opens the body.
   - fields (on ValueForExpressionSyntax/MarkupForExpressionSyntax): itemVar: string, indexVar?: string
 
 ElementsExpression (AST: MarkupListSyntax)
@@ -683,8 +697,8 @@ ElementsIfConditionElseOpt
   - fields (on MarkupIfConditionListExpressionSyntax): elseElements?: MarkupElementSyntax | ElementsBracedExpressionSyntax
 
 ElementsForExpression (AST: MarkupForExpressionSyntax)
-- ElementsForExpression → FOR IDENTIFIER ForIndexOpt IN ValueExpression ElementsBracedExpression
-  - fields: itemVar: string, indexVar?: string, iterable: ExpressionSyntax, body: ElementsBracedExpressionSyntax
+- ElementsForExpression → FOR IDENTIFIER ForIndexOpt IN ValueExpression ForKeyOpt ElementsBracedExpression
+  - fields: itemVar: string, indexVar?: string, iterable: ExpressionSyntax, key?: ExpressionSyntax, body: ElementsBracedExpressionSyntax
 
 Element (AST: MarkupElementSyntax is a sum type)
 - Element → LT ElementName ElementSuffix
@@ -838,7 +852,8 @@ This section lists the AST node types with fields for implementers.
 - LibraryPathSyntax: value: string
 - TypeDefinitionSyntax: TypeAliasDefinitionSyntax | RecordDefinitionSyntax | UnionDefinitionSyntax
 - TypeAliasDefinitionSyntax: visibility?: "private"|"export", name: string, type: TypeSyntax
-- RecordDefinitionSyntax: visibility?: "private"|"export", isAbstract: boolean, name: string, base?: QualifiedNameSyntax, properties: RecordPropertyDefinitionSyntax[]
+- RecordDefinitionSyntax: visibility?: "private"|"export", isAbstract: boolean, name: string, base?: QualifiedNameSyntax, key?: KeyClauseSyntax, properties: RecordPropertyDefinitionSyntax[]
+- KeyClauseSyntax: fields: string[]
 - UnionDefinitionSyntax: visibility?: "private"|"export", name: string, base?: QualifiedNameSyntax, cases: UnionCaseSyntax[]
 - UnionCaseSyntax: name: string, properties: PropertyDefinitionSyntax[]
 - ActionDefinitionSyntax: visibility?: "private"|"export", isAbstract: boolean, name: string, base?: QualifiedNameSyntax, properties: RecordPropertyDefinitionSyntax[]
@@ -872,7 +887,7 @@ This section lists the AST node types with fields for implementers.
 - ValueIfMatchArmSyntax: patterns: PatternSyntax[], expr: ExpressionSyntax
 - ValueIfConditionListExpressionSyntax: arms: ValueIfConditionArmSyntax[], elseExpr?: ExpressionSyntax
 - ValueIfConditionArmSyntax: condition: ExpressionSyntax, expr: ExpressionSyntax
-- ValueForExpressionSyntax: itemVar: string, indexVar?: string, iterable: ExpressionSyntax, body: ExpressionSyntax
+- ValueForExpressionSyntax: itemVar: string, indexVar?: string, iterable: ExpressionSyntax, key?: ExpressionSyntax, body: ExpressionSyntax
 - MarkupListSyntax: items: MarkupItemSyntax[]
 - MarkupItemSyntax: MarkupElementSyntax | MarkupIfSimpleExpressionSyntax | MarkupIfMatchExpressionSyntax | MarkupIfConditionListExpressionSyntax | MarkupForExpressionSyntax | ValuesBracedExpressionSyntax
 - ElementsBracedExpressionSyntax: items: MarkupItemSyntax[]
@@ -881,7 +896,7 @@ This section lists the AST node types with fields for implementers.
 - MarkupIfMatchArmSyntax: patterns: PatternSyntax[], elements: MarkupListSyntax
 - MarkupIfConditionListExpressionSyntax: arms: MarkupIfConditionArmSyntax[], elseElements?: MarkupListSyntax
 - MarkupIfConditionArmSyntax: condition: ExpressionSyntax, elements: MarkupListSyntax
-- MarkupForExpressionSyntax: itemVar: string, indexVar?: string, iterable: ExpressionSyntax, body: MarkupListSyntax
+- MarkupForExpressionSyntax: itemVar: string, indexVar?: string, iterable: ExpressionSyntax, key?: ExpressionSyntax, body: MarkupListSyntax
 - MarkupElementSyntax: name: QualifiedMarkupNameSyntax, props: PropertyListSyntax, children: MarkupListSyntax
 - TextElementSyntax: name: QualifiedMarkupNameSyntax, textType?: string, mode: "text"|"text-raw"|"embed"|"embed-raw", props: PropertyListSyntax, content: TextContentSyntax|EmbedTextContentSyntax|RawTextRunSyntax
 - PropertyListSyntax: items: PropertyListItemSyntax[]

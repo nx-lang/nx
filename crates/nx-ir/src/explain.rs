@@ -1122,8 +1122,26 @@ impl<'a> Explainer<'a> {
                     format!("for {binding} in "),
                     self.node(self.int_operand(entry, 5, "for")?)?,
                 );
+                // The key, where it has one, reads where the source writes it. A key of several
+                // lines sits below the header, deeper than the body, and `yield` returns to the
+                // header's depth, so the key's lines and the body's never share one.
+                let mut key = Vec::new();
+                if entry.len() > crate::image::FOR_KEY_CELL {
+                    key =
+                        self.node(self.int_operand(entry, crate::image::FOR_KEY_CELL, "for")?)?;
+                }
                 let last = lines.len() - 1;
-                lines[last].push_str(" yield");
+                match key.as_slice() {
+                    [] => lines[last].push_str(" yield"),
+                    [only] => {
+                        let _ = write!(lines[last], " key {only} yield");
+                    }
+                    _ => {
+                        lines[last].push_str(" key");
+                        lines.extend(indent(indent(key)));
+                        lines.push("yield".to_string());
+                    }
+                }
                 lines.extend(indent(self.node(self.int_operand(entry, 6, "for")?)?));
                 lines
             }

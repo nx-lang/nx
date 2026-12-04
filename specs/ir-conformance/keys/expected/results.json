@@ -1,0 +1,62 @@
+{
+  "app/main.nx::byIndex": [
+    0,
+    1
+  ],
+  "app/main.nx::capturedByKey": false,
+  "app/main.nx::composite": [
+    1,
+    2
+  ],
+  "app/main.nx::grants": [
+    "admin"
+  ],
+  "app/main.nx::imported": [
+    "Keys"
+  ],
+  "app/main.nx::inherited": [
+    "Grace",
+    "Edsger"
+  ],
+  "app/main.nx::notes": [
+    "one",
+    "two"
+  ],
+  "app/main.nx::present": "Ada",
+  "app/main.nx::root": {
+    "$type": "Roster",
+    "people": [
+      {
+        "$type": "Member",
+        "email": "ada@example.com",
+        "name": "Ada"
+      },
+      {
+        "$type": "Member",
+        "email": "alan@example.com",
+        "name": "Alan"
+      }
+    ]
+  },
+  "app/main.nx::shapes": [
+    "c",
+    "s"
+  ],
+  "app/main.nx::single": [
+    "Ada",
+    "Alan"
+  ],
+  "app/main.nx::stars": [
+    0,
+    1,
+    4
+  ],
+  "app/main.nx::writtenComposite": [
+    "Ada",
+    "Alan"
+  ],
+  "app/main.nx::writtenSingle": [
+    "ada@example.com",
+    "alan@example.com"
+  ]
+}

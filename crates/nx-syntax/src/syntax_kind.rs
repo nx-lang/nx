@@ -124,6 +124,7 @@ pub enum SyntaxKind {
     RANGE_PATTERN,
     COMPARISON_PATTERN,
     WHERE_CLAUSE,
+    KEY_CLAUSE,
 
     // === If Expression Parts ===
     VALUE_IF_SIMPLE_EXPRESSION,
@@ -183,6 +184,7 @@ pub enum SyntaxKind {
     WITH_KW,
     EMITS,
     STATE,
+    KEY_KW,
     TYPE_KW,
     FUNCTION_KW,
     IMPORT,
@@ -267,6 +269,7 @@ impl SyntaxKind {
                 | SyntaxKind::WITH_KW
                 | SyntaxKind::EMITS
                 | SyntaxKind::STATE
+                | SyntaxKind::KEY_KW
                 | SyntaxKind::TYPE_KW
                 | SyntaxKind::FUNCTION_KW
                 | SyntaxKind::IMPORT
@@ -348,6 +351,7 @@ impl SyntaxKind {
                 | SyntaxKind::WITH_KW
                 | SyntaxKind::EMITS
                 | SyntaxKind::STATE
+                | SyntaxKind::KEY_KW
                 | SyntaxKind::TYPE_KW
                 | SyntaxKind::FUNCTION_KW
                 | SyntaxKind::IMPORT
@@ -510,6 +514,7 @@ pub fn syntax_kind_from_str(kind: &str) -> SyntaxKind {
         "range_pattern" => SyntaxKind::RANGE_PATTERN,
         "comparison_pattern" => SyntaxKind::COMPARISON_PATTERN,
         "where_clause" => SyntaxKind::WHERE_CLAUSE,
+        "key_clause" => SyntaxKind::KEY_CLAUSE,
         "literal" => SyntaxKind::LITERAL,
         "string_literal" => SyntaxKind::STRING_LITERAL,
         "number_literal" => SyntaxKind::NUMBER_LITERAL,
@@ -543,6 +548,7 @@ pub fn syntax_kind_from_str(kind: &str) -> SyntaxKind {
         "with" => SyntaxKind::WITH_KW,
         "emits" => SyntaxKind::EMITS,
         "state" => SyntaxKind::STATE,
+        "key" => SyntaxKind::KEY_KW,
         // Note: "type" already matched earlier as TYPE
         "function" => SyntaxKind::FUNCTION_KW,
         "import" => SyntaxKind::IMPORT,

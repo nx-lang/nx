@@ -9,6 +9,7 @@ import {
   NX_IR_NONE,
   NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
   NX_IR_REQUIRED_FEATURE_RANGES_V1,
+  NX_IR_REQUIRED_FEATURE_KEYS_V1,
   NX_IR_RUNTIME_ABI,
   NX_IR_SCHEMA_VERSION,
   NX_PRELUDE_MODULE_IDENTITY,
@@ -1925,6 +1926,50 @@ test("a feature this runtime does not know is refused by name, and ranges-v1 is 
   if (!future.ok) {
     assertEqual(future.diagnostics[0]!.code, "nx-ir-required-feature");
     assertEqual(future.diagnostics[0]!.message, "Unsupported NX IR required feature 'ranges-v2'.");
+  }
+});
+
+// ------------------------------------------------------------------------------------------------
+// Loop keys
+// ------------------------------------------------------------------------------------------------
+
+/**
+ * `root` is `for item in 2..4 key item / 0 { item }` when `keyed`, and the same loop without a key
+ * otherwise. The key would fail for every item if it were evaluated.
+ */
+function keyedRangeLoop(keyed: boolean, features: readonly string[]): Uint8Array {
+  const b = new ArtifactBuilder("main.nx", [{ identity: NX_PRELUDE_MODULE_IDENTITY, version: NX_PRELUDE_VERSION, fingerprint: "1" }]);
+  const iterable = rangeNode(b, 2, 4, false);
+  const item = b.node([nodeKinds.slot, 0, b.str("item")]);
+  const cells = [nodeKinds.forRange, 0, b.str("item"), NX_IR_NONE, NX_IR_NONE, iterable, item];
+  if (keyed) {
+    const key = b.node([nodeKinds.binary, 3, b.node([nodeKinds.slot, 0, b.str("item")]), b.int(0)]);
+    cells.push(key);
+  }
+  b.fn("root", b.node(cells));
+  return b.build({ requiredFeatures: features });
+}
+
+test("a loop key changes no value and no count, and a key that would fail is not evaluated", () => {
+  const keyed = prepareNxIrProgram(
+    keyedRangeLoop(true, [NX_IR_REQUIRED_FEATURE_RANGES_V1, NX_IR_REQUIRED_FEATURE_KEYS_V1]),
+  );
+  const plain = prepareNxIrProgram(keyedRangeLoop(false, [NX_IR_REQUIRED_FEATURE_RANGES_V1]));
+  assertEqual(evaluateFunction(keyed, "root"), [2, 3]);
+  assertEqual(evaluateFunction(plain, "root"), [2, 3]);
+  const count = (program: NxPreparedProgram): number => {
+    const usage: { operations?: number } = {};
+    evaluateFunction(program, "root", [], { usage, maxOperations: 1e12 });
+    return usage.operations!;
+  };
+  assertEqual(count(keyed), count(plain));
+});
+
+test("a loop key without keys-v1 is refused as malformed", () => {
+  const refused = tryPrepareNxIrProgram(keyedRangeLoop(true, [NX_IR_REQUIRED_FEATURE_RANGES_V1]));
+  assertEqual(refused.ok, false);
+  if (!refused.ok) {
+    assertEqual(refused.diagnostics[0]!.message.includes("keys-v1"), true);
   }
 });
 

@@ -1958,3 +1958,17 @@ fn a_name_is_added_as_a_property_in_braces() {
         "{after}"
     );
 }
+
+/// `key` is a keyword only where a key clause or a loop key may start, so it stays out of
+/// `KEYWORDS` and a value named `key`, or a member named `key`, can still be written.
+#[test]
+fn an_edit_can_spell_a_value_named_key() {
+    assert_eq!(
+        token_line("a.body.padding.value", name("key"), "let a()"),
+        "let a() = <Box padding={key} />"
+    );
+    assert_eq!(
+        token_line("a.body.padding.value", name("env.space.key"), "let a()"),
+        "let a() = <Box padding={env.space.key} />"
+    );
+}

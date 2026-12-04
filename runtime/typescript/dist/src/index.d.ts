@@ -35,6 +35,11 @@ export declare const NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1 = "functi
 /** Iteration over a range: the `forRange` node. Building a range needs no feature. */
 export declare const NX_IR_REQUIRED_FEATURE_RANGES_V1 = "ranges-v1";
 /**
+ * A loop's key: the trailing node of a `for` or `forRange`. This runtime validates the key and walks
+ * it as a child, and evaluates a loop only for its value, which the key does not change.
+ */
+export declare const NX_IR_REQUIRED_FEATURE_KEYS_V1 = "keys-v1";
+/**
  * The presence operators — `exists`, `optionalMember` and `coalesce` nodes — and the `{}` match
  * pattern. A `seq` type alone needs no feature: it is a type kind, not a node.
  */

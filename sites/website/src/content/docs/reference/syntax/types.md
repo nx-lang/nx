@@ -684,6 +684,107 @@ let config = <ChatLinkConfig
 />
 ```
 
+## Keys
+A record may say which of its fields identify an item, with a **key clause** on the first line of
+its body:
+
+```nx
+type Member = {
+  key email
+
+  email: string
+  name: string
+}
+
+type Seat = {
+  key { row number }
+
+  row: string
+  number: int
+}
+```
+
+- `key email` names one field. `key { row number }` names several, in order, separated by spaces.
+- The clause comes first, before type parameters and fields. Anywhere else it is
+  `misplaced-key-clause`, and so is a second clause or one in an `action` or a union case.
+- Every field the clause names must be declared on the record or inherited from its base
+  (`unknown-key-field`), and named once (`duplicate-key-field`).
+- `key` is a keyword only at the start of a record body and after a loop's iterable. A field, a
+  value or an attribute may still be named `key`: `type Pair = { key key key: string value: int }`
+  is a record keyed by its field `key`.
+
+A [`for`](/reference/syntax/for#keyed-loops) over items of a keyed type takes the key as its own,
+unless the loop writes one, for a runtime that tells rows apart by key.
+
+### Key types
+A key field is required and single-valued, and its type is a **key type**: `string`, `int`,
+`int32`, `int64`, `boolean`, a constant union, or a record whose every field is of a key type.
+Aliases and constraints are looked through, so `type Email = string` is a key type too.
+
+```nx
+type MemberRef = { workspace: string email: string }
+
+type Grant = {
+  key ref
+
+  ref: MemberRef
+  role: string
+}
+```
+
+A record key compares by value, field by field, as `==` does. It must be concrete and not generic,
+have at least one field, and not contain itself. If its type has a key clause of its own, that
+clause plays no part: the whole record is the key. Where one field identifies an item, prefer it to
+a record.
+
+Floats, optional fields, sequences, unions with fields, `object`, function types and type
+parameters are not key types (`invalid-key-field-type`). The message names the nested field that
+fails, as `` `ref` can't be a key field: `MemberRef` has the optional field `note?: string` ``:
+
+```nx invalid
+type Point = {
+  key x
+
+  x: float64
+  y: float64
+}
+```
+
+### Inheritance
+A record inherits its base's key, and may not declare another (`redeclared-key`). A union that
+extends a keyed abstract record has that key too, so a loop over the base and a loop over a subtype
+agree on what identifies an item. A key may name inherited fields, so a subtype of a base without a
+key can declare one:
+
+```nx
+abstract type Entity = {
+  key id
+
+  id: string
+}
+
+type Person extends Entity = { name: string }
+type Shape extends Entity = circle { radius: int } | square { side: int }
+
+abstract type Named = { name: string }
+type Tag extends Named = { key name color: string }
+```
+
+### A key is a hint, not a type
+The clause tells loops, and later tools, which fields identify an item. It declares no type: there
+is no `Member.Key`, nothing constructs a key, and generated host types are the same with or without
+the clause. This follows SQL, where a table's primary key names its columns and no key object
+exists. A function that looks an item up by its key takes the fields, or a record declared for the
+purpose:
+
+```nx
+type Member = { key email email: string name: string }
+
+let find(members: Member+, email: string) = {
+  for m in members { if m.email == email { m } }
+}
+```
+
 ## Generic records
 A record whose fields hold values of a type the declaration does not fix declares a **type
 parameter**, with the same `Name:type` syntax a component signature uses and the same placement

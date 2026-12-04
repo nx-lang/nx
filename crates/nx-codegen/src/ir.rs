@@ -25,9 +25,10 @@ use nx_ir::{
     NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1, NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
     NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2, NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3,
     NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1, NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
-    NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1, NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1,
-    NX_IR_REQUIRED_FEATURE_RANGES_V1, NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1,
-    NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1, NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION,
+    NX_IR_REQUIRED_FEATURE_KEYS_V1, NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
+    NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1, NX_IR_REQUIRED_FEATURE_RANGES_V1,
+    NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1, NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1,
+    NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION,
 };
 use nx_program::{ProgramArtifact, ResolvedItemKind, RuntimeModuleId};
 use nx_types::{Primitive, Type};
@@ -444,6 +445,17 @@ fn required_features(module: &CodegenModule) -> Vec<String> {
     }) {
         features.push(NX_IR_REQUIRED_FEATURE_RANGES_V1.to_string());
     }
+    // A loop's key is a trailing operand a runtime that predates keys does not expect.
+    if module.declarations.iter().any(|declaration| {
+        declaration_contains(declaration, |expression| {
+            matches!(
+                expression.kind,
+                CodegenExpressionKind::For { key: Some(_), .. }
+            )
+        })
+    }) {
+        features.push(NX_IR_REQUIRED_FEATURE_KEYS_V1.to_string());
+    }
     // The presence operators and the `{}` pattern are nodes a runtime that predates them has
     // never seen. A `seq` type alone needs no feature: it is a type kind, not a node.
     if module.declarations.iter().any(|declaration| {
@@ -684,9 +696,17 @@ pub(crate) fn visit_expression(
             }
         }
         CodegenExpressionKind::Array(elements) => visit_expressions(elements, visit),
-        CodegenExpressionKind::For { iterable, body, .. } => {
+        CodegenExpressionKind::For {
+            iterable,
+            body,
+            key,
+            ..
+        } => {
             visit_expression(iterable, visit);
             visit_expression(body, visit);
+            if let Some(key) = key {
+                visit_expression(key, visit);
+            }
         }
         CodegenExpressionKind::Index { base, index } => {
             visit_expression(base, visit);
@@ -884,9 +904,17 @@ pub(crate) fn visit_expression_mut(
             }
         }
         CodegenExpressionKind::Array(elements) => visit_expressions_mut(elements, visit),
-        CodegenExpressionKind::For { iterable, body, .. } => {
+        CodegenExpressionKind::For {
+            iterable,
+            body,
+            key,
+            ..
+        } => {
             visit_expression_mut(iterable, visit);
             visit_expression_mut(body, visit);
+            if let Some(key) = key {
+                visit_expression_mut(key, visit);
+            }
         }
         CodegenExpressionKind::Index { base, index } => {
             visit_expression_mut(base, visit);
@@ -1926,6 +1954,7 @@ impl<'a> ModuleEmitter<'a> {
                 index,
                 iterable,
                 body,
+                key,
                 over_range,
             } => {
                 let iterable = self.expression(iterable);
@@ -1937,6 +1966,9 @@ impl<'a> ModuleEmitter<'a> {
                     None => (-1, -1),
                 };
                 let body = self.expression(body);
+                // The key reads the item and index slots, so it is built in the loop's frame, and
+                // after the body, so its nodes follow the body's.
+                let key = key.as_ref().map(|key| self.expression(key));
                 self.frame.pop();
                 // A range loop is its own kind, with a `for`'s layout: the format grows by a new
                 // kind behind a feature rather than by changing how a runtime reads an old one.
@@ -1945,9 +1977,11 @@ impl<'a> ModuleEmitter<'a> {
                 } else {
                     kinds::node::FOR
                 };
-                IrItem::ints([
+                let mut cells = vec![
                     kind, item_slot, item_name, index_slot, index_name, iterable, body,
-                ])
+                ];
+                cells.extend(key);
+                IrItem::ints(cells)
             }
             // NX has no syntax for an index expression, so nothing reaches here.
             CodegenExpressionKind::Index { .. } => {

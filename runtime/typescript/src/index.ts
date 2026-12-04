@@ -48,6 +48,11 @@ export const NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1 = "function-refer
 /** Iteration over a range: the `forRange` node. Building a range needs no feature. */
 export const NX_IR_REQUIRED_FEATURE_RANGES_V1 = "ranges-v1";
 /**
+ * A loop's key: the trailing node of a `for` or `forRange`. This runtime validates the key and walks
+ * it as a child, and evaluates a loop only for its value, which the key does not change.
+ */
+export const NX_IR_REQUIRED_FEATURE_KEYS_V1 = "keys-v1";
+/**
  * The presence operators — `exists`, `optionalMember` and `coalesce` nodes — and the `{}` match
  * pattern. A `seq` type alone needs no feature: it is a type kind, not a node.
  */
@@ -71,6 +76,8 @@ export const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2 = "environment-v2";
  * captures the overrides of the provides around it.
  */
 export const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3 = "environment-v3";
+/** The cell of a `for` or `forRange` entry that holds its key, when it has one. */
+const FOR_KEY_CELL = 7;
 /** The bit a flagged list's count cell sets when each element is followed by a flag cell. */
 const NX_IR_FLAGGED = 0x8000_0000;
 
@@ -85,6 +92,7 @@ const knownFeatures = new Set([
   NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
   NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1,
   NX_IR_REQUIRED_FEATURE_RANGES_V1,
+  NX_IR_REQUIRED_FEATURE_KEYS_V1,
   NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
   NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1,
   NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
@@ -1660,7 +1668,8 @@ const layouts: Record<NxIrTable, readonly (readonly Op[] | undefined)[]> = {
     ["node", "node", "optNode"],
     ["node", { list: ARM }, "optNode"],
     [{ list: NODES }],
-    ["int", "str", "optSlot", "optStr", "node", "node"],
+    // A loop's key, behind `keys-v1`, is left out when the loop has none.
+    ["int", "str", "optSlot", "optStr", "node", "node", { trailing: NODES }],
     ["node", "str"],
     ["ref", { list: PROPERTY }, { list: NODES }],
     ["ref", "str", { list: PROPERTY }, { list: NODES }],
@@ -1671,7 +1680,7 @@ const layouts: Record<NxIrTable, readonly (readonly Op[] | undefined)[]> = {
     ["node", "textType"],
     ["node", { list: PROPERTY }],
     // A range loop has a `for`'s layout; only what its iterable evaluates to differs.
-    ["int", "str", "optSlot", "optStr", "node", "node"],
+    ["int", "str", "optSlot", "optStr", "node", "node", { trailing: NODES }],
     ["node"],
     ["node", "str"],
     ["node", "node"],
@@ -1846,6 +1855,11 @@ class TableReader {
       if (kind === nodeKinds.standardColor) {
         if (!this.#image.requiredFeatures.includes("standard-color-v2")) this.#fail(`${what} requires standard-color-v2.`);
         if (entry[2] !== nxStandardColorArities[entry[1]!]) this.#fail(`${what} has wrong color arity.`);
+      }
+      if ((kind === nodeKinds.for || kind === nodeKinds.forRange) && entry.length > FOR_KEY_CELL) {
+        if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_KEYS_V1)) {
+          this.#fail(`${what} has a key, which requires keys-v1.`);
+        }
       }
       if (kind === nodeKinds.standardMath) {
         if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1)) {

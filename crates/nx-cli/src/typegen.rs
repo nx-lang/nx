@@ -254,6 +254,23 @@ mod tests {
         generate_types_with_warnings(&module, Path::new("types.nx"), &opts).unwrap()
     }
 
+    /// Spec: "A key changes no generated type". A key clause is a hint to tooling, not a type, so
+    /// a keyed record and its companions generate exactly what the record does without the clause.
+    #[test]
+    fn a_key_clause_changes_no_generated_file() {
+        let keyed = "export type Member = { key email email: string name: string }\n\
+                     export type Seat = {\n  key { row number }\n\n  row: string\n  number: int\n}\n";
+        let plain = "export type Member = { email: string name: string }\n\
+                     export type Seat = {\n  row: string\n  number: int\n}\n";
+        for language in [TargetLanguage::TypeScript, TargetLanguage::CSharp] {
+            assert_eq!(
+                generate_for(keyed, language),
+                generate_for(plain, language),
+                "{language:?}"
+            );
+        }
+    }
+
     /// `void` is no longer a primitive, so a user may declare a type with that name. The
     /// primitive-name-to-host-type maps must not intercept it: the reference has to resolve to the
     /// declaration, as it does for every other user type name.
