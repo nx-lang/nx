@@ -366,8 +366,9 @@ export interface DocumentSymbol {
 /**
  * What a source node is: a construct a reader recognizes rather than a grammar production.
  *
- * `binding` is a name a `for` binds; `matchArm` is an arm of an `is` expression or of a condition
- * list; `provide` is a `provide` block, its `env.` overrides as attributes; `unparsed` is a region the parser could not read.
+ * `keyClause` is a record's key clause, keyed `$key`, with a `reference` to each field it names,
+ * keyed `$key[0]`, `$key[1]`; `binding` is a name a `for` binds, and a loop's written key is its
+ * child in the slot `$key`; `matchArm` is an arm of an `is` expression or of a condition list; `provide` is a `provide` block, its `env.` overrides as attributes; `unparsed` is a region the parser could not read.
  */
 export type SourceRole =
   | "import"
@@ -377,6 +378,7 @@ export type SourceRole =
   | "field"
   | "unionCase"
   | "emit"
+  | "keyClause"
   | "typeReference"
   | "element"
   | "attribute"

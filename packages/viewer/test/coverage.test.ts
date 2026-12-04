@@ -89,6 +89,17 @@ describe("coverage", () => {
     assert.deepEqual(failures, [], `nodes not rendered exactly once:\n${failures.join("\n")}`);
   });
 
+  it("renders a key clause and a loop key as written, each a node of its own", async () => {
+    const keys = await fixture("keys");
+    const rendered = renderSource(document, indexTree(keys.tree, keys.text), []);
+    const clause = rendered.querySelector<HTMLElement>('[data-key="Seat.$key"]');
+    assert.equal(clause?.dataset["role"], "keyClause");
+    assert.match(clause?.textContent ?? "", /key\s*\{\s*row\s+number\s*\}/);
+    assert.equal(rendered.querySelector<HTMLElement>('[data-key="Pair.$key[0]"]')?.textContent, "key");
+    assert.equal(rendered.querySelector<HTMLElement>('[data-key="emails.body.$key"]')?.textContent, "m.email");
+    assert.match(rendered.querySelector<HTMLElement>('[data-key="emails.body"]')?.textContent ?? "", /members\s+key\s+m\.email/);
+  });
+
   it("reports how long the question-flow program takes to render", async () => {
     const path = "specs/ir-conformance/question-flow/main.nx";
     const { fixture } = (await repositoryTrees()).find((entry) => entry.path === path)!;
