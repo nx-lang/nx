@@ -1019,7 +1019,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 
 ## New Findings Discovered During 2026-12-04 06:30 Verification
 
-### 🟡 Fixed - RF44 A recursive call of the root function treats the provide at its body as a provide scope, so fuel is overcharged per level
+### ✅ Verified - RF44 A recursive call of the root function treats the provide at its body as a provide scope, so fuel is overcharged per level
 - **Severity:** Low
 - **Confidence:** High (reproduced)
 - **Location:** `session/engine.rs` `provide_scope` (`root_body == Some((cx.module, node))`), and
@@ -1036,6 +1036,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   clearing `root_body` once `invoke_by_name` has entered the body, or by matching on the call depth
   (`cx.depth == 0`) as well as the node. Add the probe to `fuel_counts_derived_runs_bodies_and_overrides`.
 - **Fix:** `provide_scope` treats the root function's body as a scope only at call depth 0, which is the root's own invocation; a call of the root function from a hole runs at depth 1 or more. The probe is in `fuel_counts_derived_runs_bodies_and_overrides`: `page(0)`, `page(1)` and `page(2)` spend 4, 8 and 12. No golden moved.
+- **Verification:** Checked at 014425fa. `provide_scope` now also requires `cx.depth == 0`. Only the root's own invocation runs its body at depth 0, since a call made from a hole runs at depth 1 or more, and forced fragments are never scopes. My probe is in `fuel_counts_derived_runs_bodies_and_overrides` and now gives 4, 8 and 12, which is the Meter table's count. `session_scripts` passes, and no golden changed.
 
 ## Verification Summary (2026-12-04 06:30, round 2)
 - Checked against commit `8042372b`. Targeted runs pass: `cargo test -p nx-ir-runtime --features
@@ -1043,3 +1044,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 - Verified: RF34, RF43.
 - Still open by decision: RF36.
 - New: RF44 (Low). A recursive root call's body is charged as a provide scope.
+
+## Verification Summary (2026-12-04 06:45, round 3)
+- Checked against commit `014425fa`: RF44 verified. No new findings. RF36 stays open by decision; every
+  other stage A finding (RF32-RF35, RF37-RF44) is verified.
