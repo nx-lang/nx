@@ -1,0 +1,84 @@
+{
+  "main.nx::page": {
+    "source": "session-updates/main.nx::page",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "start": {
+                    "int": "0"
+                  }
+                },
+                "record": "Counter"
+              },
+              {
+                "fields": {
+                  "start": {
+                    "int": "1"
+                  }
+                },
+                "record": "Counter"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "en"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          },
+          "title": {
+            "string": "page"
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::sized#two": {
+    "source": "session-updates/main.nx::sized#two",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "start": {
+                    "int": "0"
+                  }
+                },
+                "record": "Counter"
+              },
+              {
+                "fields": {
+                  "start": {
+                    "int": "1"
+                  }
+                },
+                "record": "Counter"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "en"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          },
+          "title": {
+            "string": "sized"
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  }
+}

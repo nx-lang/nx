@@ -29,12 +29,13 @@ const SWEPT_IMAGE_LIMIT: usize = 20 * 1024;
 
 /// The programs the sweep leaves out. A program that grows past the limit fails the test until
 /// it is named here, so that none leaves the sweep unnoticed.
-const LEFT_OUT_OF_THE_SWEEP: [&str; 5] = [
+const LEFT_OUT_OF_THE_SWEEP: [&str; 6] = [
     "color-library",
     "design-tokens",
     "design-tokens-theme",
     "large-catalog",
     "question-flow",
+    "session-updates",
 ];
 
 #[test]

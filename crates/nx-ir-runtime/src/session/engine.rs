@@ -1,17 +1,18 @@
-//! The template engine's build path: fragments, template instances, component instances and the
-//! ops of a first batch.
+//! The template engine: what a call of a session holds while it runs, and how a computation is
+//! run.
 //!
 //! <para>The engine runs the evaluator with itself attached. A construction that is the root of
 //! a stream template, or of an authored component, then yields a [`Fragment`] and evaluates
-//! nothing. Placing a fragment instantiates its template: each stream node's construction is
-//! evaluated one level deep, in the frame the fragment captured and the environment of the
-//! place, and each hole's value is read from the result and placed in turn. An authored component
-//! is replaced by what its body places. What is placed is written as symbolic ops, children
-//! before parents, which [`encode`](super::encode) turns into a batch.</para>
+//! nothing. Placing a fragment instantiates its template in the live tree
+//! ([`live`](super::live)): one computation for each hole, run in the frame of the scope that made
+//! the fragment and the environment of the place. An authored component is replaced by what its
+//! body places. What is placed is written as symbolic ops, children before parents, which
+//! [`encode`](super::encode) turns into a batch.</para>
 //!
-//! <para>This is the build only. Nothing here records what a hole read or keeps a scope after the
-//! call: the tracked tree, and the flush that updates it, are built on these instantiation
-//! rules.</para>
+//! <para>A run records what it read: the cells of the scopes around it, and the environment
+//! values and kept results, in the direct-input form. The build is in [`place`](super::place),
+//! the flush that runs marked computations again in [`flush`](super::flush), and a handler's run
+//! in [`dispatch`](super::dispatch).</para>
 
 use super::encode::SOp;
 use super::live::{BlockKind, Cell as LiveCell, CellRef, CompRef, FieldRef, Id, Kind, Live, ROOT};
