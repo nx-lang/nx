@@ -79,12 +79,12 @@
 - [x] 6.2 Hover (`crates/nx-language-service/src/hover.rs`): print the clause in `record_signature`,
   and field hover inside the clause. Completion: the effective fields not yet
   named inside a clause, and `key` after a loop's iterable. Tests for each scenario.
-- [ ] 6.3 Source tree: the `keyClause` role keyed `$key` with references keyed by position, and the
+- [x] 6.3 Source tree: the `keyClause` role keyed `$key` with references keyed by position, and the
   loop's key child in the slot `$key`. Add the role to `packages/language-protocol` and render it in
   `packages/viewer`. Coverage test over every `.nx` file, and a key-uniqueness test with a record
   keyed by its own field named `key`.
-- [ ] 6.4 `crates/nx-cli` typegen: a test that a key clause changes no generated file.
-- [ ] 6.5 Source edits: a test that an edit can spell a value named `key` (`source_edit.rs`), which
+- [x] 6.4 `crates/nx-cli` typegen: a test that a key clause changes no generated file.
+- [x] 6.5 Source edits: a test that an edit can spell a value named `key` (`source_edit.rs`), which
   stays out of `KEYWORDS`.
 
 ## 7. Corpus and docs
