@@ -584,3 +584,177 @@ allowed. Both are the owner's decisions and are not questioned here.
   across the checker rule, `for … key`, equality, the IR and the #92 list.
 - **Verification, 2026-12-03 (third pass):** RF17 to RF20 are verified against commit 00aecaa6. All 20
   findings are verified and none is open.
+
+## New Findings Discovered During 2026-12-04 01:30 Review
+
+An implementation review of `git diff origin/feature/template-runtime...HEAD` at 2a3beca2 against the
+proposal, design, deltas and tasks. Nothing was changed but this file.
+
+**Reviewed code:** `crates/nx-syntax` (`grammar.js`, `highlights.scm`, `syntax_kind.rs`, tests),
+`crates/nx-hir` (`lower.rs`, `records.rs`, `prepared.rs`, `scope.rs`, `components.rs`),
+`crates/nx-types` (`infer.rs`, `infer/keys.rs`, `check.rs`, `tests/type_keys.rs`),
+`crates/nx-codegen` (`builder.rs`, `ir.rs`, `emit.rs`, `formulas.rs`, `ir_tests.rs`), `crates/nx-ir`
+(`image.rs`, `explain.rs`), `crates/nx-ir-runtime/src/module.rs`, `runtime/typescript/src/index.ts`,
+`crates/nx-language-service` (`lib.rs`, `positions.rs`, `hover.rs`, `source_tree.rs`, tests),
+`src/vscode/syntaxes/nx.tmLanguage.json` and its tests, `packages/language-protocol`,
+`packages/viewer` tests, `specs/ir-conformance/keys`, and the docs.
+
+**What was checked, and holds:**
+
+- *Grammar.* `key` stays a name as a first, later, optional and defaulted field, a union case and
+  constant case name, a parameter, a `let`, an attribute, a `with` field, a loop binding and an
+  iterable (compiled with the CLI, no diagnostics). The clause forms, the misplaced forms and the
+  syntax errors the delta lists parse as it says. `cargo test -p nx-syntax` passes.
+- *Type rules.* Every diagnostic in Decision 9 was produced with the CLI, with the path for a nested
+  failure and for mutual recursion (`B` contains itself through `a.b`). A constrained float, a
+  generic record, `object` and a union with fields are refused. The default key was confirmed for an
+  alias, an applied generic, a union of a keyed base, and all of these imported through a namespace
+  from another module, where `redeclared-key` also names the imported base.
+- *IR.* Only `specs/ir-conformance/keys`, the manifest and the README change under `specs/`, so every
+  other image is byte-identical. The operand is `Op::Trailing(NODE)` in both readers, both refuse a
+  key without `keys-v1`, and both walk children from the layout (`Node::children`, `nodeChildren`),
+  so captures (`slots_read`), stored-value reachability and the templates builder see the key.
+  Nested keyed loops that reuse the item name read the right slot. `visit_expression` and
+  `visit_expression_mut` visit the key, so feature detection, the module table and `free_locals`
+  do too. The `with` rewrite's `for` is never keyed.
+- *TextMate.* Beyond the scenarios: a multi-line braced clause, a key after a string, a range or a
+  call, a nested keyed loop inside a keyed loop's body, `m.key` inside a key, a default value named
+  `key` in a record body, `{ a key b }` and `else key {` all scope correctly, and the full grammar
+  suite passes.
+- *Docs.* `types.md`, `for.md`, the style guide, both grammar files, `docs/nx-ir-format.md` and the
+  corpus README match the implementation, apart from RF28.
+
+### 🔴 Open - RF21 Completion right after a bare `key ` drops the next field and offers an empty item
+
+- **Severity:** Medium
+- **Confidence:** High (reproduced with a temporary test)
+- **Evidence:** With the cursor after `key ` and fields below it, the parser reads the next field's
+  name as the clause's field, and `key_clause_context` (`crates/nx-language-service/src/positions.rs:617`)
+  puts every name the clause holds into `named`, wherever it starts. So
+  `type Member = { key ⟨cursor⟩ email: string workspace: string }`, and the same on separate lines as
+  the style guide lays it out, offers `["", "workspace"]`: `email` is missing, and an item with an
+  empty label comes from the recovered `: string`. This is the first thing an author types, and the
+  delta says completion "SHALL offer the record's effective fields that the clause does not already
+  name". An unclosed brace, `key { ⟨cursor⟩` followed by fields, falls through to the general
+  keyword list. The tests cover only a closed brace (`key_tests.rs:103`, `:116`).
+- **Recommendation:** In an unbraced clause, don't count as named a name that starts after the
+  cursor (or on a later line than `key`). Drop properties with an empty name. Handle a clause the
+  parser recovered from (`key {` with no `}`), and add tests for `key ⟨cursor⟩` on one line and on
+  its own line.
+
+### 🔴 Open - RF22 A syntax error in a key clause also yields a false key diagnostic
+
+- **Severity:** Low
+- **Confidence:** High (reproduced with the CLI)
+- **Evidence:** `lower_key_clauses` (`crates/nx-hir/src/lower.rs:2774`) keeps a name the parser
+  invented, and `validate_local_record_keys` runs on records whose tree has errors. So
+  `type M = { key { } email: string }` reports the syntax error and then
+  `'' can't be a key field: record 'M' has no field ''; it has: email`. The likely slip
+  `type M = { key email: string }` (reading `key` as a modifier) reports `Expected markup_identifier
+  here` at the `:` and then `'email' can't be a key field: record 'M' has no field 'email'; it has: `
+  with an empty list, though the author wrote that field. `key team.id` does the same.
+- **Recommendation:** Skip empty (missing) names when lowering a clause, and don't check the key of a
+  record whose body holds a parse error. Leave out `; it has:` when the record has no fields.
+  Consider a hint for `key name:` that says the clause is `key name` on its own, followed by the
+  field.
+
+### 🔴 Open - RF23 `key` is offered as a keyword in markup prose, and not after some iterables
+
+- **Severity:** Low
+- **Confidence:** High for the false offer (reproduced), medium for the misses (read from the code)
+- **Evidence:** `follows_loop_iterable` (`crates/nx-language-service/src/lib.rs:3252`) reads only the
+  text before the cursor. `let <P /> = <p>wait for me in here ⟨cursor⟩</p>` offers `key` first in
+  the list. It also returns false for any iterable containing `<`, `>`, `=`, `{` or `}`, so
+  `for m in if c { a } else { b } ⟨cursor⟩` and an iterable with a comparison or an element argument
+  get no `key`. `completion_offers_key_nowhere_else` has no text case.
+- **Recommendation:** Use the position context to rule out markup text (and strings) before the text
+  test, and add a prose case to the test. The misses are acceptable if noted in the implementation
+  notes.
+
+### 🔴 Open - RF24 Nothing tests that a key's slots are captured, though the task and a comment say so
+
+- **Severity:** Low
+- **Confidence:** High that the test is missing; the behaviour itself reads correct
+- **Evidence:** The delta's scenario "The key is a child for static analysis" ends "the formula SHALL
+  capture the slots the key reads", and task 4.3 lists "a keyed loop inside a formula (the key's
+  slots are captured)". `a_key_is_a_child_for_static_analysis` (`crates/nx-codegen/src/ir_tests.rs:3405`)
+  asserts the features, the module table and the explained text, and says in a comment that the
+  runtime captures `weight`. No test in either runtime checks it. Since no runtime evaluates a key,
+  dropping the key from `Node::children` (`crates/nx-ir-runtime/src/module.rs:618`) or from
+  `nodeChildren` would fail no test, and #92 would meet an unbound slot.
+- **Recommendation:** Add one test per runtime in which only the key reads an outer local inside a
+  formula override (or an action handler) and assert the local is among the captured slots, or
+  assert directly that a keyed `for` node's children are its iterable, body and key.
+
+### 🔴 Open - RF25 `ir explain` prints a multi-line key at the body's indentation
+
+- **Severity:** Low
+- **Confidence:** High (reproduced with the CLI)
+- **Evidence:** `explain.rs:1125` appends the key's first line to the header and adds its other
+  lines unindented, then ` yield` to the last of them. `for s, i in items key if c { s } else { "x" } { s }`
+  prints `for s, i in items key if c then` / `    s` / `  else` / `    "x" yield` / `    s`: the
+  key's branches and the body sit at the same depth, and `yield` hangs off a branch. The corpus has
+  only one-line keys, so no golden shows it.
+- **Recommendation:** Indent a key's continuation lines one level deeper than the body, or print a
+  multi-line key on its own indented `key` block before `yield`. Add an explain test with an `if`
+  key.
+
+### 🔴 Open - RF26 Some `type-keys` scenarios have no checker test, against task 3.4
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** Task 3.4 says "Checker tests for every scenario in `specs/type-keys`".
+  `crates/nx-types/tests/type_keys.rs` analyzes single modules only. "A base in another module" is
+  covered by the corpus golden alone (`imported`, `key a.slug`), "A key over a range" by the corpus
+  alone, and the requirement's "a record imported through a namespace ... supply their key" by
+  nothing. All three behave correctly when compiled by hand (a namespace-imported record, alias,
+  applied generic, keyed base and union all supply their key, and `redeclared-key` fires across
+  modules).
+- **Recommendation:** Add a workspace test (the `artifact_from_workspace` helper in `ir_tests.rs`
+  already builds one) for a namespace-imported keyed record and base, including `redeclared-key`
+  across modules, and a checker case for `for i in 0..n key i`.
+
+### 🔴 Open - RF27 The viewer's `keys` fixture does not compile
+
+- **Severity:** Low
+- **Confidence:** High (compiled with the CLI)
+- **Evidence:** `packages/viewer/test/fixtures/sources.json` `keys` declares
+  `type Entity = { id: string }` and `type Member extends Entity`, and `Entity` is not abstract. The
+  compiler reports `only abstract records may be extended`, then `Member has no member 'email'` and
+  `'workspace'`. So the tree the coverage test renders has unresolved types and references in the
+  loop key it asserts on, and `Member` shows no key clause at all.
+- **Recommendation:** Make `Entity` abstract, and give it or `Member` a key clause so the fixture
+  shows an inherited key field.
+
+### 🔴 Open - RF28 The reference describes keyed loops as if a runtime used the key today
+
+- **Severity:** Low
+- **Confidence:** Medium (a wording judgement)
+- **Evidence:** `sites/website/src/content/docs/reference/syntax/for.md` *Keyed loops* says "A loop
+  has a key that tells its items apart" and "A list of keyed items must not repeat a key", and
+  `types.md` says a loop "uses the key to tell items apart". Until PR #92 no runtime evaluates a
+  key, nothing matches rows by it, and a repeated key is not an error. Only
+  `docs/nx-ir-format.md` and the runtime README say so. Task 7.3 asked for the "must not repeat"
+  sentence, so the text is as planned, but a reader of the reference alone will expect behaviour
+  that does not exist yet.
+- **Recommendation:** Add one sentence to *Keyed loops* saying that the key is recorded in the
+  compiled program for a runtime that keeps rows by key, that it changes no value, and that
+  repeated keys are not checked yet.
+
+## Questions
+
+- Should hover on a record that inherits its key show that key? Today hover on
+  `type Member extends Entity = { name: string }` lists `id` under "Inherited from `Entity`" but
+  shows no key, so the hover does not say `Member` is keyed. The delta asks only for "its key
+  clause", so this is not a finding.
+
+## Summary of the 2026-12-04 01:30 review
+
+- 8 new findings: RF21 is Medium, RF22 to RF28 are Low. None is in the compiler, the IR format or
+  either runtime: those match the deltas, including byte-identical unkeyed images, the `keys-v1`
+  refusal in both readers, and the key as a child of every static walk.
+- The findings are in the language service (RF21, RF23), in diagnostics after a syntax error
+  (RF22), in `ir explain` formatting (RF25), in tests and fixtures (RF24, RF26, RF27) and in the
+  reference wording (RF28).
+- Targeted runs: `cargo test -p nx-syntax`, `-p nx-types --test type_keys`, `-p nx-codegen key` and
+  the VS Code grammar suite pass. The full workspace suites were not run.
