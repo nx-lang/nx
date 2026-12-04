@@ -103,7 +103,7 @@
   must not repeat a key, and show `for m, i in ms key i` as the opt-out. Replace the line that says
   to use the index form for stable keys. Add the clause and the loop key to `nx-grammar.md` and
   `nx-grammar-spec.md`.
-- [ ] 7.4 Style guide (`reference/style-guide.md`): the key clause on its own first line of the body,
+- [x] 7.4 Style guide (`reference/style-guide.md`): the key clause on its own first line of the body,
   `key email` for one field and `key { a b }` for several, with no commas, and `for … key` on the
   loop header line.
 - [ ] 7.5 Run `cargo test`, the TypeScript runtime tests, the VS Code grammar tests and the website
