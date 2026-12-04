@@ -3894,3 +3894,81 @@ fn a_captured_state_field_renders_the_builder_and_a_handler_only_one_does_not() 
     placed_pass(&mut tree);
     assert!(renders(&tree, "root/box", "Label", "pagex"));
 }
+
+const PLACED_NESTED: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Sec extends Node depth:int content children?:Node+ /> = {
+  state { n:int = 0 }
+  <Stack>
+    <Label Text={\"n \" + n} />
+    {if depth > 0 {
+      <Sec depth={depth - 1}><Button Text={\"Tap \" + env.mode} onTapped=<State.Update n={n + 1} /> /></Sec>
+    } else {
+      <Box>{children}</Box>
+    }}
+  </Stack>
+}
+
+let root() = { <Sec depth=1 /> }
+";
+
+/// Review RF29: a component that nests itself hands markup through its inner instance; the
+/// handler in it runs against the outer instance, which built it.
+#[test]
+fn a_placed_handler_runs_against_the_node_that_built_it_not_one_of_its_type() {
+    let mut tree = open(PLACED_NESTED);
+    visit_child(&mut tree, "root/sec", "Sec", "root");
+    visit_child(&mut tree, "root/sec/box", "Box", "root/sec");
+    tap(&mut tree, "root/sec/box", "Tap page").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 0 }"#));
+}
+
+/// Review RF29: once the builder renders again, a handler from its earlier markup is refused.
+#[test]
+fn a_placed_handler_whose_builder_no_longer_holds_its_markup_is_refused() {
+    let mut tree = open(PLACED_NESTED);
+    visit_child(&mut tree, "root/sec", "Sec", "root");
+    visit_child(&mut tree, "root/sec/box", "Box", "root/sec");
+    tap(&mut tree, "root/sec/box", "Tap page").unwrap();
+    // The outer `Sec` rendered markup over `n = 1`; the inner one and the box still hold the old.
+    let error = tap(&mut tree, "root/sec/box", "Tap page").unwrap_err();
+    assert_eq!(error.diagnostics[0].code, "nx-ir-handler-token", "{error}");
+}
+
+const PLACED_UNOWNED: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+let tapper() = { <Button Text={\"Free \" + env.mode} onTapped=<Page.Saved mode={env.mode} /> /> }
+component <Page emits { Saved { mode: string } } /> = { <Box>{tapper()}</Box> }
+let held() = { <Box>{tapper()}</Box> }
+let root() = { <Page /> }
+";
+
+/// Review RF29: a handler written in a module-level function has no owning component; one a run
+/// makes still belongs to the node that built the markup, whose dispatch hands its action to the
+/// host.
+#[test]
+fn an_unowned_placed_handler_runs_at_the_builder_and_its_action_reaches_the_host() {
+    let mut tree = open(PLACED_UNOWNED);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    let effects = tap(&mut tree, "root/box", "Free page").unwrap();
+    assert_eq!(effects.len(), 1, "{effects:?}");
+    assert_eq!(effects[0].key, "root");
+    assert_eq!(type_of(&effects[0].action), Some("Page.Saved"));
+}
+
+/// Review RF29: markup the host hands a node it visits directly has no builder in the tree; the
+/// node it was handed to, the farthest holder, runs its handlers.
+#[test]
+fn a_host_supplied_placed_handler_runs_at_the_node_the_host_gave_it_to() {
+    let mut tree = linked(PLACED_UNOWNED);
+    let held = evaluated(&tree, "held");
+    tree.begin();
+    tree.visit("root", &held, None, &options()).unwrap();
+    tree.finish();
+    let effects = tap(&mut tree, "root", "Free page").unwrap();
+    assert_eq!(effects.len(), 1, "{effects:?}");
+    assert_eq!(effects[0].key, "root");
+}

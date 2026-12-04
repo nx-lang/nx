@@ -91,6 +91,9 @@ pub(crate) struct Handler {
     /// For a handler whose node reads the environment, the overrides of the provides around it
     /// when it was made, as a list of `$env` entries, outermost first; `None` for any other.
     pub environment: Option<Value>,
+    /// For a handler a markup formula's run made, that formula as it was captured: what the
+    /// instance tree finds the node that built the markup by.
+    pub content: Option<Value>,
 }
 
 impl Value {

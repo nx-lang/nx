@@ -72,6 +72,28 @@ impl<'p> Machine<'p> {
         }
     }
 
+    /// The formula running now, when a node other than the one this call renders captured it:
+    /// what a handler the run makes records. `None` outside a run and for a formula this call
+    /// captured itself.
+    pub(crate) fn running_elsewhere(&self) -> Option<Value> {
+        let running = self.running.borrow();
+        let formula = running.last()?;
+        let Value::Record(record) = formula else {
+            return None;
+        };
+        match record.get("locals") {
+            Some(Value::Record(locals))
+                if self
+                    .captured_here
+                    .borrow()
+                    .contains(&(Arc::as_ptr(locals) as usize)) =>
+            {
+                None
+            }
+            _ => Some(formula.clone()),
+        }
+    }
+
     /// The slots node `body` of `module` and the nodes beneath it read, in ascending order, each
     /// once, with whether only handler bodies read it.
     fn content_slots(&self, module: u32, body: u32) -> Vec<ContentSlot> {
@@ -143,7 +165,15 @@ impl<'p> Machine<'p> {
                 Arc::from("fingerprint"),
                 Value::Str(Arc::from(fingerprint.to_string())),
             ),
-            (Arc::from("locals"), Value::record(None, locals)),
+            (Arc::from("locals"), {
+                let locals = Value::record(None, locals);
+                if let Value::Record(record) = &locals {
+                    self.captured_here
+                        .borrow_mut()
+                        .insert(Arc::as_ptr(record) as usize);
+                }
+                locals
+            }),
         ];
         let around = self.captured_overrides();
         if !around.is_empty() {
@@ -238,9 +268,28 @@ impl<'p> Machine<'p> {
             Some(Value::Seq(items)) => Arc::clone(items),
             _ => Arc::from(Vec::new()),
         };
+        self.running
+            .borrow_mut()
+            .push(Value::Record(Arc::new(Record {
+                type_name: formula.type_name.clone(),
+                fields: formula
+                    .fields
+                    .iter()
+                    .filter(|(key, _)| {
+                        matches!(
+                            &**key,
+                            "module" | "declaration" | "node" | "fingerprint" | "locals"
+                        )
+                    })
+                    .cloned()
+                    .collect(),
+                origin: None,
+            })));
         let result = self.with_run_environment(run_cx, node, &stamps, around, || {
             self.eval(run_cx, &mut frame, body)
-        })?;
+        });
+        self.running.borrow_mut().pop();
+        let result = result?;
         self.stamp(run_cx, node, result, &stamps)
     }
 

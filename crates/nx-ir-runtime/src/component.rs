@@ -2013,6 +2013,7 @@ mod rebinding_tests {
             owner: Some(Arc::from("main::Page")),
             captured: Vec::new(),
             environment: None,
+            content: None,
         })
     }
 

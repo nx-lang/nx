@@ -285,6 +285,11 @@ pub(crate) struct Machine<'p> {
     render_frame: Cell<usize>,
     /// The render's record of its prop and state slots, while a body is being rendered.
     render_slots: RefCell<RenderSlots>,
+    /// The markup formulas running, innermost last: a handler made in a run records the run's.
+    pub(crate) running: RefCell<Vec<Value>>,
+    /// The `locals` allocation of each formula this call captured: a handler made by running
+    /// one of them belongs to the node the call renders, as one its own body made does.
+    pub(crate) captured_here: RefCell<std::collections::HashSet<usize>>,
 }
 
 /// Which of a rendered body's prop and state slots the render read.
@@ -314,6 +319,8 @@ impl<'p> Machine<'p> {
             session: None,
             render_frame: Cell::new(0),
             render_slots: RefCell::new(RenderSlots::default()),
+            running: RefCell::new(Vec::new()),
+            captured_here: RefCell::new(std::collections::HashSet::new()),
         }
     }
 
@@ -2006,6 +2013,7 @@ impl<'p> Machine<'p> {
             owner,
             captured,
             environment,
+            content: self.running_elsewhere(),
         })
     }
 

@@ -79,6 +79,9 @@ enum StoredValue {
         /// The list of overrides a handler that reads the environment captured.
         #[serde(default)]
         environment: Option<u32>,
+        /// The markup formula whose run made the handler.
+        #[serde(default)]
+        content: Option<u32>,
     },
 }
 
@@ -147,6 +150,7 @@ impl Writer {
                     .map(|slot| slot.as_ref().map(|value| self.value(value)))
                     .collect(),
                 environment: handler.environment.as_ref().map(|value| self.value(value)),
+                content: handler.content.as_ref().map(|value| self.value(value)),
             },
         };
         let index = self.values.len() as u32;
@@ -312,19 +316,18 @@ impl Reader<'_, '_> {
                 node,
                 captured,
                 environment,
+                content,
             } => {
                 let captured = captured
                     .into_iter()
                     .map(|slot| slot.map(|index| child(self, index)).transpose())
                     .collect::<Result<_>>()?;
                 let environment = environment.map(|index| child(self, index)).transpose()?;
-                Value::Handler(Arc::new(self.read_handler(
-                    &module,
-                    &declaration,
-                    node,
-                    captured,
-                    environment,
-                )?))
+                let content = content.map(|index| child(self, index)).transpose()?;
+                let mut handler =
+                    self.read_handler(&module, &declaration, node, captured, environment)?;
+                handler.content = content;
+                Value::Handler(Arc::new(handler))
             }
         };
         if extent.depth > MAX_STORED_DEPTH {

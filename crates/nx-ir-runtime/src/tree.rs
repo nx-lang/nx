@@ -1419,7 +1419,7 @@ impl InstanceTree {
                     .as_ref()
                     .is_some_and(|through| through.token_of(handler).is_some()) =>
             {
-                Ok(self.builder(key, token, node, handler))
+                self.builder(key, token, node, handler)
             }
             _ => fail(
                 "nx-ir-handler-token",
@@ -1432,27 +1432,48 @@ impl InstanceTree {
     }
 
     /// Where a handler found under `token` at the node at `key` runs: there, unless a markup run
-    /// at that node made it and its body was written in a component above, whose nearest node is
-    /// the one that built the markup. It runs against that node, with its state, as a handler of
-    /// the node's own would.
-    fn builder(&self, key: Arc<str>, token: String, node: &Node, handler: &Arc<Handler>) -> Routed {
-        let owns = |node: &Node| {
-            handler.owner.as_deref().is_none_or(|owner| {
-                *owner == *format!("{}::{}", self.program.data.entry.identity, node.component)
-            })
+    /// at that node made it from a formula another node built. It then runs against the node that
+    /// built the formula, with its state, as a handler of that node's own would: the farthest node
+    /// above whose rendered output holds the formula, since a node between them only handed it
+    /// on. A formula a node the host visited directly was given came from the host, and that
+    /// node, the farthest holder, runs it. Held by no builder, the token is refused as a retired
+    /// one is.
+    fn builder(
+        &self,
+        key: Arc<str>,
+        token: String,
+        node: &Node,
+        handler: &Arc<Handler>,
+    ) -> Result<Routed> {
+        let Some(Value::Record(formula)) = &handler.content else {
+            return Ok((key, token, None));
         };
-        if owns(node) {
-            return (key, token, None);
-        }
+        let mut found = None;
         let mut next = node.parent.as_deref();
         while let Some((above, parent)) = next.and_then(|key| self.nodes.get_key_value(key)) {
-            if owns(parent) {
-                let token = format!("{token}@{key}");
-                return (Arc::clone(above), token, Some(Arc::clone(handler)));
+            if holds_formula(&parent.rendered, formula) {
+                found = Some((Arc::clone(above), parent));
             }
             next = parent.parent.as_deref();
         }
-        (key, token, None)
+        match found {
+            // A holder that was handed the formula itself is not its builder: the builder has
+            // rendered other markup since, and a pass has not yet visited the nodes below it.
+            Some((above, holder)) if !holds_formula(&holder.descriptor, formula) => {
+                let token = format!("{token}@{key}");
+                Ok((above, token, Some(Arc::clone(handler))))
+            }
+            None if node.parent.is_none() && holds_formula(&node.descriptor, formula) => {
+                Ok((key, token, None))
+            }
+            _ => fail(
+                "nx-ir-handler-token",
+                format!(
+                    "The '{}' handler was made by markup whose builder no longer holds it: a pass has to visit the nodes that hold it before an event read from their earlier output can run.",
+                    handler.action_name
+                ),
+            ),
+        }
     }
 
     fn node(&self, key: &str) -> Result<(Arc<str>, &Node)> {
@@ -2002,5 +2023,68 @@ fn same(left: &NxValue, right: &NxValue, depth: u32, stack: &Stack) -> Result<bo
         // The same number, sign of zero included: a body can tell `-0.0` from `0.0`.
         (NxValue::Float(left), NxValue::Float(right)) => Ok(left.to_bits() == right.to_bits()),
         (left, right) => Ok(left == right),
+    }
+}
+
+/// Whether `host` holds, at any depth, the host form of `formula`: a `$content` record with its
+/// module, declaration, node, fingerprint and locals, whatever stamps it has gathered since.
+fn holds_formula(host: &NxValue, formula: &crate::value::Record) -> bool {
+    match host {
+        NxValue::Array(items) => items.iter().any(|item| holds_formula(item, formula)),
+        NxValue::Record {
+            type_name,
+            properties,
+        } => {
+            if type_name.as_deref() == Some(crate::content::CONTENT_TYPE)
+                && ["module", "declaration", "node", "fingerprint", "locals"]
+                    .iter()
+                    .all(|name| match (properties.get(*name), formula.get(name)) {
+                        (Some(host), Some(value)) => same_value(value, host),
+                        _ => false,
+                    })
+            {
+                return true;
+            }
+            properties
+                .values()
+                .any(|value| holds_formula(value, formula))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a runtime value and a host value are the same data. A handler or function value is
+/// never the same as a host value here.
+fn same_value(value: &Value, host: &NxValue) -> bool {
+    match (value, host) {
+        (Value::Bool(a), NxValue::Bool(b)) => a == b,
+        (Value::Int(a), NxValue::Int(b)) => a == b,
+        (Value::Int(a), NxValue::Int32(b)) => *a == i64::from(*b),
+        (Value::Float(a), NxValue::Float(b)) => a.to_bits() == b.to_bits(),
+        (Value::Str(a), NxValue::String(b)) => **a == **b,
+        (Value::Case(case), NxValue::String(b)) => *case.case == **b,
+        (Value::Seq(items), NxValue::Null) => items.is_empty(),
+        (Value::Seq(items), NxValue::Array(hosts)) => {
+            items.len() == hosts.len() && items.iter().zip(hosts).all(|(a, b)| same_value(a, b))
+        }
+        (Value::Seq(items), other) if items.len() == 1 => {
+            items.first().is_some_and(|item| same_value(item, other))
+        }
+        (
+            Value::Record(record),
+            NxValue::Record {
+                type_name,
+                properties,
+            },
+        ) => {
+            record.type_name.as_deref() == type_name.as_deref()
+                && record.fields.len() == properties.len()
+                && record.fields.iter().all(|(name, field)| {
+                    properties
+                        .get(&**name)
+                        .is_some_and(|host| same_value(field, host))
+                })
+        }
+        _ => false,
     }
 }
