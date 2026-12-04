@@ -190,22 +190,170 @@ let page() = <table>{for n in 1..=3 { row(n, n == 2) }}</table>
 }
 
 #[test]
-fn content_reads_the_environment_it_was_written_in_and_a_component_the_one_of_its_place() {
+fn markup_reads_the_environment_of_its_place() {
+    // `Box` places its content under its own provide. Every piece of markup `page` hands it reads
+    // "box" there, however it was written: between the tags, as a top-level `let`, as a helper
+    // function's result or in a record's field. A component reads its place as it always did.
     let program = program(
         r#"
 environment mode: string = "light"
+type Slot = { body: object }
 component <Leaf /> = { <i>{env.mode}</i> }
 component <Box content body:object+ /> = { <div>{provide env.mode="box" { body }}</div> }
+let named = <u>{env.mode}</u>
+let helper() = <s>{env.mode}</s>
+let slot() = <Slot body=<em>{env.mode}</em> />
 let page() = { provide env.mode="page" { <Box><b>{env.mode}</b><Leaf /></Box> } }
+let pieces() = { provide env.mode="page" { <Box>{named}{helper()}{slot().body}</Box> } }
+let text() = { provide env.mode="page" { <Box>{env.mode}<b>{env.mode}</b></Box> } }
+let choice() = {
+  provide env.mode="page" { <Box>{if env.mode == "page" { <b /> } else { <i /> }}</Box> }
+}
+"#,
+    );
+    let read = |tag: &str, mode: &str| serde_json::json!({ "$type": tag, "content": mode });
+    assert_eq!(
+        render(&program, "page", "{}"),
+        serde_json::json!({ "$type": "div", "content": [read("b", "box"), read("i", "box")] })
+    );
+    assert_eq!(
+        render(&program, "pieces", "{}"),
+        serde_json::json!({ "$type": "div", "content": [
+            read("u", "box"), read("s", "box"), read("em", "box")] })
+    );
+    // Text and a choice written in a component use's content are not markup: they are computed
+    // where the use is, and only the markup the choice yields is placed.
+    assert_eq!(
+        render(&program, "text", "{}"),
+        serde_json::json!({ "$type": "div", "content": ["page", read("b", "box")] })
+    );
+    assert_eq!(
+        render(&program, "choice", "{}"),
+        serde_json::json!({ "$type": "div", "content": { "$type": "b" } })
+    );
+}
+
+#[test]
+fn a_fragment_passes_through_the_overrides_of_every_body_on_its_way() {
+    // The environment of a place is the placing instance's, with the provide scopes around the
+    // position inside it: `Inner` is placed by `Outer` under "outer" and places its content
+    // under "inner", so the content reads "inner", and `tone`, which only `Outer` sets, "outer".
+    let program = program(
+        r#"
+environment mode: string = "light"
+environment tone: string = "plain"
+component <Inner content body:object+ /> = { <p>{provide env.mode="inner" { body }}</p> }
+component <Outer content body:object+ /> = {
+  provide env with { mode="outer" tone="outer" } { <Inner>{body}</Inner> }
+}
+let page() = { provide env.mode="page" { <Outer><b class={env.tone}>{env.mode}</b></Outer> } }
 "#,
     );
     assert_eq!(
         render(&program, "page", "{}"),
         expect(
-            r#"{ "$type": "div", "content": [
-                { "$type": "b", "content": "page" },
-                { "$type": "i", "content": "box" } ] }"#
+            r#"{ "$type": "p", "content":
+                { "$type": "b", "class": "outer", "content": "inner" } }"#
         )
+    );
+}
+
+#[test]
+fn a_record_that_holds_markup_is_data_computed_where_it_is_written() {
+    // A record is data: its own fields are computed where it is written, under "page", and only
+    // the markup it holds reads the place.
+    let program = program(
+        r#"
+environment mode: string = "light"
+type Tab = { title:string body:object }
+external component <Frame content children:object+ />
+let tab() = <Tab title={env.mode} body=<b>{env.mode}</b> />
+let inBox(tab: Tab) = { provide env.mode="box" { <Frame>{tab}</Frame> } }
+let page() = { provide env.mode="page" { inBox(tab()) } }
+"#,
+    );
+    assert_eq!(
+        render(&program, "page", "{}"),
+        expect(
+            r#"{ "$type": "Frame", "children": [
+                { "$type": "Tab", "title": "page", "body": { "$type": "b", "content": "box" } } ] }"#
+        )
+    );
+    assert_eq!(render(&program, "page", "{}"), evaluated(&program, "page"));
+}
+
+#[test]
+fn an_operation_that_reads_markup_runs_it_where_the_operation_is() {
+    // `==` runs the markup in the environment of the comparison; a pattern that tests no fields
+    // and a count answer from the markup as it is, so the failing hole never runs.
+    let program = program(
+        r#"
+environment mode: string = "light"
+external component <Label text:string />
+let same(piece: Label) = { provide env.mode="dark" { piece == <Label text="dark" /> } }
+let equal() = <p>{same(<Label text={env.mode} />)}</p>
+let failing(n: int) = <b class={env.mode} size={10 / n} />
+let present(piece?: object) = { if piece is { {} => "none" else => "some" } }
+let untested() = <p>{present(failing(0))}</p>
+"#,
+    );
+    let said = |content: serde_json::Value| serde_json::json!({ "$type": "p", "content": content });
+    assert_eq!(render(&program, "equal", "{}"), said(true.into()));
+    assert_eq!(render(&program, "untested", "{}"), said("some".into()));
+    for root in ["equal", "untested"] {
+        assert_eq!(render(&program, root, "{}"), evaluated(&program, root));
+    }
+}
+
+#[test]
+fn a_state_default_that_holds_markup_is_settled_where_the_component_starts() {
+    // State is data: markup in a state default reads the component's environment, not the place
+    // the body later puts it in.
+    let program = program(
+        r#"
+environment mode: string = "light"
+component <Keeper /> = {
+  state { kept:object = <b>{env.mode}</b> }
+  <div>{provide env.mode="later" { kept }}</div>
+}
+"#,
+    );
+    assert_eq!(
+        render(&program, "Keeper", "{}"),
+        expect(r#"{ "$type": "div", "content": { "$type": "b", "content": "light" } }"#)
+    );
+}
+
+#[test]
+fn a_markup_formula_a_host_supplies_is_placed_where_the_component_puts_it() {
+    // The bare lifecycle hands a component's content to a host as a `$content` record. A host
+    // that gives it back in a root's props gets it placed under the component's provide.
+    let program = program(
+        r#"
+environment mode: string = "light"
+component <Box content body:object+ /> = { <div>{provide env.mode="box" { body }}</div> }
+let boxed() = <Box><b>{env.mode}</b></Box>
+"#,
+    );
+    let descriptor = program
+        .evaluate_function("boxed", &[], &nx_ir_runtime::RuntimeOptions::default())
+        .expect("the function evaluates");
+    let NxValue::Record { properties, .. } = &descriptor else {
+        panic!("a descriptor: {descriptor:?}");
+    };
+    let held = as_json(&properties["body"]);
+    assert_eq!(held[0]["$type"], "$content", "{held}");
+    let rendered = program
+        .render_once(
+            "Box",
+            properties,
+            Environment::default(),
+            &SessionOptions::default(),
+        )
+        .expect("the root renders");
+    assert_eq!(
+        as_json(&rendered),
+        expect(r#"{ "$type": "div", "content": { "$type": "b", "content": "box" } }"#)
     );
 }
 
@@ -626,20 +774,24 @@ let page(n: int) = { provide env.mode="d" { <div>{if n > 0 { page(n - 1) }}</div
     // The root's body, the component, its body, the branch's instantiation, the hole, and the
     // default of `mode`: a derived run.
     assert_eq!(fuel("gated"), fuel("plain") + 4);
-    // The root's body, the override's value, the instantiation and the hole.
-    assert_eq!(fuel("provided"), 4);
+    // The root's body, the override's value, the capture of the markup, which reads the
+    // environment in a function and so is an `envContent` node, the instantiation and the hole.
+    assert_eq!(fuel("provided"), 5);
     // A provide that is a hole's expression is a provide scope: the instantiation, the hole, the
-    // override's value and the provide's body, with the root's body.
-    assert_eq!(fuel("inBlock"), 5);
-    // One inside an expression is evaluated as part of the hole: the root's body, the
-    // instantiation, the hole and the call, and nothing for the override.
-    assert_eq!(fuel("inExpression"), 4);
+    // override's value and the provide's body, with the root's body and the capture of the `p`.
+    assert_eq!(fuel("inBlock"), 6);
+    // One inside an expression is evaluated as part of the hole: the root's body, the capture,
+    // the instantiation, the hole and the call, and nothing for the override.
+    assert_eq!(fuel("inExpression"), 5);
     // An `env.Update` is a value like any other, and its overrides are no events.
     assert_eq!(fuel("updated"), fuel("inExpression"));
     // Capturing a formula in a provide scope is one event, and computing it is part of the
-    // hole that reads it, however often it is read: the root's body, the capture, the
-    // instantiation, two holes, and the default of `mode` the formula reads, a derived run.
-    assert_eq!(fuel("formula"), 6);
+    // hole that reads it, however often it is read: the root's body, the capture of the formula,
+    // the default of `mode` the formula reads, a derived run, and the `p` and the `b`, which are
+    // markup of their own. The `p` is its capture, its instantiation and two holes, the text
+    // and the one whose expression is the `b`'s `envContent` node; the `b` is its capture, its
+    // instantiation and its hole.
+    assert_eq!(fuel("formula"), 10);
     // A root function that calls itself from a hole: only the root's own invocation has a body
     // that is a computation and a provide scope. Each further level is the call, the branch, the
     // instantiation and the hole, and its provide is part of the hole that made the call.

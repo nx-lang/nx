@@ -14,7 +14,7 @@ use crate::component::{InstanceData, Render};
 use crate::error::{fail, Result};
 use crate::eval::{Cx, Machine};
 use crate::module::{DeclarationKind, Field, Node};
-use crate::value::{CaseValue, Fields, FunctionRef, Handler, Value};
+use crate::value::{CaseValue, Fields, FunctionRef, Handler, NodeRef, Value};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -62,6 +62,10 @@ enum StoredValue {
     Record {
         type_name: Option<Arc<str>>,
         fields: StoredFields,
+        /// For a markup formula, the runtime's note on it: the refusal entering found and the
+        /// instance-tree node that built it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<StoredNote>,
     },
     Case {
         union: Arc<str>,
@@ -79,7 +83,45 @@ enum StoredValue {
         /// The list of overrides a handler that reads the environment captured.
         #[serde(default)]
         environment: Option<u32>,
+        /// For a handler a markup formula's run made, the instance-tree node that built it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        builder: Option<StoredNode>,
     },
+}
+
+/// An instance-tree node, as [`NodeRef`] names it. It names a node of the tree that rendered the
+/// instance, so a tree the instance is restored into finds no such node and refuses a handler
+/// that runs against it.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct StoredNode {
+    tree: u64,
+    id: u64,
+}
+
+impl From<NodeRef> for StoredNode {
+    fn from(node: NodeRef) -> Self {
+        StoredNode {
+            tree: node.tree,
+            id: node.id,
+        }
+    }
+}
+
+impl From<StoredNode> for NodeRef {
+    fn from(node: StoredNode) -> Self {
+        NodeRef {
+            tree: node.tree,
+            id: node.id,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredNote {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refusal: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    builder: Option<StoredNode>,
 }
 
 /// What makes two values one entry: the allocation they share, or the scalar they are.
@@ -129,6 +171,15 @@ impl Writer {
             Value::Record(record) => StoredValue::Record {
                 type_name: record.type_name.clone(),
                 fields: self.fields(&record.fields),
+                // A token a host entered is resolved as it is entered, and is not kept.
+                note: record
+                    .note
+                    .as_ref()
+                    .filter(|note| note.refusal.is_some() || note.builder.is_some())
+                    .map(|note| StoredNote {
+                        refusal: note.refusal.clone(),
+                        builder: note.builder.map(StoredNode::from),
+                    }),
             },
             Value::Case(case) => StoredValue::Case {
                 union: Arc::clone(&case.union),
@@ -142,6 +193,7 @@ impl Writer {
             Value::Fragment(fragment) => StoredValue::Record {
                 type_name: Some(Arc::clone(&fragment.type_name)),
                 fields: Vec::new(),
+                note: None,
             },
             Value::Handler(handler) => StoredValue::Handler {
                 module: Arc::clone(&handler.module),
@@ -153,6 +205,7 @@ impl Writer {
                     .map(|slot| slot.as_ref().map(|value| self.value(value)))
                     .collect(),
                 environment: handler.environment.as_ref().map(|value| self.value(value)),
+                builder: handler.builder.map(StoredNode::from),
             },
         };
         let index = self.values.len() as u32;
@@ -235,6 +288,7 @@ impl Stored {
                 handlers: handlers(&mut self.handlers.iter().copied())?,
                 generation: self.generation,
                 reads: None,
+                formulas: Vec::new(),
             }),
         })
     }
@@ -297,13 +351,26 @@ impl Reader<'_, '_> {
                     .map(|index| child(self, index))
                     .collect::<Result<_>>()?,
             ),
-            StoredValue::Record { type_name, fields } => Value::record(
+            StoredValue::Record {
                 type_name,
-                fields
-                    .into_iter()
-                    .map(|(name, index)| Ok((name, child(self, index)?)))
-                    .collect::<Result<_>>()?,
-            ),
+                fields,
+                note,
+            } => {
+                let record = Value::record(
+                    type_name,
+                    fields
+                        .into_iter()
+                        .map(|(name, index)| Ok((name, child(self, index)?)))
+                        .collect::<Result<_>>()?,
+                );
+                match (note, &record) {
+                    (Some(note), Value::Record(written)) => written.noted(|kept| {
+                        kept.refusal = note.refusal;
+                        kept.builder = note.builder.map(NodeRef::from);
+                    }),
+                    _ => record,
+                }
+            }
             StoredValue::Case { union, case } => Value::Case(Arc::new(CaseValue { union, case })),
             StoredValue::Function { module, name } => {
                 let function = FunctionRef { module, name };
@@ -318,21 +385,32 @@ impl Reader<'_, '_> {
                 node,
                 captured,
                 environment,
+                builder,
             } => {
                 let captured = captured
                     .into_iter()
                     .map(|slot| slot.map(|index| child(self, index)).transpose())
                     .collect::<Result<_>>()?;
                 let environment = environment.map(|index| child(self, index)).transpose()?;
-                Value::Handler(Arc::new(self.read_handler(
-                    &module,
-                    &declaration,
-                    node,
-                    captured,
-                    environment,
-                )?))
+                let mut handler =
+                    self.read_handler(&module, &declaration, node, captured, environment)?;
+                handler.builder = builder.map(NodeRef::from);
+                Value::Handler(Arc::new(handler))
             }
         };
+        // A markup formula is checked as a handler is: of a module the program links, of its
+        // build, and a markup node its declaration reaches.
+        if let Value::Record(record) = &value {
+            if record.type_name() == Some(crate::content::CONTENT_TYPE) {
+                let (module, declaration, node, _) =
+                    self.machine.locate_content(record).or_else(refuse)?;
+                if !self.reaches(module, declaration, node) {
+                    return refuse(format_args!(
+                        "markup node {node} is not one its declaration reaches"
+                    ));
+                }
+            }
+        }
         if extent.depth > MAX_STORED_DEPTH {
             return refuse(format_args!(
                 "a value nests more than {MAX_STORED_DEPTH} levels deep"

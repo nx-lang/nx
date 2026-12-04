@@ -154,7 +154,7 @@ module.exports = grammar({
       )),
       '=',
       '{',
-      repeat(field('properties', $.property_definition)),
+      repeat($._record_body_entry),
       '}',
     ),
 
@@ -169,8 +169,31 @@ module.exports = grammar({
       )),
       '=',
       '{',
-      repeat(field('properties', $.property_definition)),
+      repeat($._record_body_entry),
       '}',
+    ),
+
+    // A record body entry. The key clause parses as any entry, so that lowering can report one
+    // that is not first (or that sits in an `action` or union case body) as `misplaced-key-clause`
+    // rather than leaving a bare parse error.
+    _record_body_entry: $ => choice(
+      field('properties', $.property_definition),
+      field('key', $.key_clause),
+    ),
+
+    // `key email` or `key { workspace email }`: the fields that form the type's default key. `key`
+    // is a keyword only as the first token of a record body entry and after a loop's iterable;
+    // `_property_name` aliases it so a field named `key` keeps working.
+    key_clause: $ => seq(
+      'key',
+      choice(
+        field('fields', $._property_name),
+        seq(
+          '{',
+          repeat1(field('fields', $._property_name)),
+          '}',
+        ),
+      ),
     ),
 
     type_definition: $ => seq(
@@ -216,7 +239,7 @@ module.exports = grammar({
       field('name', $.identifier),
       optional(seq(
         '{',
-        repeat(field('properties', $.property_definition)),
+        repeat($._record_body_entry),
         '}',
       )),
     ),
@@ -606,6 +629,7 @@ module.exports = grammar({
       $.markup_identifier,
       alias($.identifier, $.markup_identifier),
       alias('where', $.markup_identifier),
+      alias('key', $.markup_identifier),
     ),
 
     // `name?:type` marks a property optional: it may be omitted at construction and reads as a
@@ -923,6 +947,10 @@ module.exports = grammar({
       optional(seq(',', field('index', $.identifier))),
       'in',
       field('iterable', $.value_expression),
+      optional(seq(
+        'key',
+        field('key', choice($.value_expression, $.values_braced_expression)),
+      )),
       field('body', $.values_braced_expression),
     ),
 
@@ -1032,6 +1060,10 @@ module.exports = grammar({
       optional(seq(',', field('index', $.identifier))),
       'in',
       field('iterable', $.value_expression),
+      optional(seq(
+        'key',
+        field('key', choice($.value_expression, $.values_braced_expression)),
+      )),
       field('body', $.elements_braced_expression),
     ),
 

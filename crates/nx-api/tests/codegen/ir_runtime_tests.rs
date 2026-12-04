@@ -5111,3 +5111,413 @@ component <Rows items?:string+ /> = {
         "{small} bytes for 10 rows, {large} for 1,000"
     );
 }
+
+// ------------------------------------------------------------------------------------------------
+// Loop keys
+// ------------------------------------------------------------------------------------------------
+
+const KEYED: &str = "type Member = { key email email: string name: string }\n\
+                     let members(): Member+ = { <Member email=\"a\" name=\"A\" /> <Member email=\"b\" name=\"B\" /> }\n";
+
+/// The value and operation count of `root` in a program.
+fn value_and_count(source: &str) -> (Option<u64>, NxValue) {
+    let program = program(source);
+    let (count, result) = reported(|options| program.evaluate_function("root", &[], options));
+    (count, result.expect("evaluates"))
+}
+
+#[test]
+fn a_key_changes_no_value_and_no_count() {
+    let keyed = value_and_count(&format!(
+        "{KEYED}let root() = {{ for m in members() {{ m.name }} }}"
+    ));
+    let written = value_and_count(&format!(
+        "{KEYED}let root() = {{ for m, i in members() key {{ m.email i }} {{ m.name }} }}"
+    ));
+    let unkeyed = value_and_count(
+        "type Member = { email: string name: string }\n\
+         let members(): Member+ = { <Member email=\"a\" name=\"A\" /> <Member email=\"b\" name=\"B\" /> }\n\
+         let root() = { for m in members() { m.name } }",
+    );
+    assert_same(&unkeyed.1, r#"["A", "B"]"#);
+    assert_eq!(keyed, unkeyed);
+    assert_eq!(written, unkeyed);
+}
+
+/// A key is a child for every walk but evaluation, so a handler whose only read of a local is in
+/// a loop's key captures that local: two handlers made with different values of it differ.
+#[test]
+fn a_handler_captures_the_slots_a_key_reads() {
+    let source = |key: &str| {
+        format!(
+            "external component <Button label: string emits {{ Tapped {{ }} }} />\n\
+             action Ping = {{ n: int }}\n\
+             let xs: int+ = {{ 1 2 }}\n\
+             let size(items: int+): int = {{ 1 }}\n\
+             let pinger(w: int) = {{ <Button label=\"P\" onTapped=<Ping n={{size(for x in xs key {key} {{ x }})}} /> /> }}\n\
+             let root() = {{ pinger(1) == pinger(2) }}"
+        )
+    };
+    let (_, captured) = value_and_count(&source("w"));
+    assert_same(&captured, "false");
+    let (_, uncaptured) = value_and_count(&source("x"));
+    assert_same(&uncaptured, "true");
+}
+
+#[test]
+fn a_key_that_would_fail_is_not_evaluated() {
+    let source = "let checked(n: int where > 5): int = { n }\n\
+                  let fails(n: int) = { checked(n) }\n\
+                  let root() = { for i in 0..3 key checked(i) { i * 2 } }";
+    // The key's call fails for every item, as a call outside a key does.
+    assert!(program(source)
+        .evaluate_function("fails", &[NxValue::Int(1)], &options())
+        .is_err());
+    let (_, value) = value_and_count(source);
+    assert_same(&value, "[0, 2, 4]");
+}
+
+#[test]
+fn a_key_without_the_feature_is_refused_by_the_runtime() {
+    let artifact = artifact(&format!(
+        "{KEYED}let root() = {{ for m in members() {{ m.name }} }}"
+    ));
+    let image = emit_nx_ir(&artifact, &NxIrEmitOptions::entry_only())
+        .expect("nx ir")
+        .remove(0);
+    let mut model = nx_ir::NxIrImage::open(&image.bytes)
+        .expect("a keyed image")
+        .to_artifact();
+    model
+        .required_features
+        .retain(|feature| feature != nx_ir::NX_IR_REQUIRED_FEATURE_KEYS_V1);
+    let bytes = nx_ir::write_nx_ir_image(&model).expect("written");
+    let error = PreparedModule::prepare(bytes).expect_err("refused");
+    assert!(error.to_string().contains("keys-v1"), "{error}");
+}
+
+const PLACED_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+environment surface: string = "light"
+component <Box content body:object+ /> = { <Panel>{body}</Panel> }
+let unrendered() = { <Box><b tone={env.surface} /></Box> }
+let failing(n: int) = { <b tone={env.surface} size={10 / n} /> }
+let ignore(piece: object) = { "unused" }
+let inDark(piece: object) = { provide env.surface="dark" { <Panel>{piece}</Panel> } }
+let neverPlaced() = { ignore(failing(0)) }
+let placedFailing() = { inDark(failing(0)) }
+"#;
+
+#[test]
+fn markup_handed_to_a_child_runs_in_the_childs_environment_and_a_stale_one_is_refused() {
+    let program = program(PLACED_SOURCE);
+    let box_ = program
+        .evaluate_function("unrendered", &[], &options())
+        .unwrap();
+    let NxValue::Record { properties, .. } = &box_ else {
+        panic!("{box_:?}");
+    };
+    let body = properties["body"].clone();
+    let text = body.to_json_string().unwrap();
+    assert!(text.contains("\"$content\""), "{text}");
+    let render = |body: NxValue, surface: &str| {
+        let options = RuntimeOptions {
+            environment: nx_ir_runtime::Environment::root([(
+                "surface",
+                NxValue::String(surface.to_string()),
+            )]),
+            ..RuntimeOptions::default()
+        };
+        let props = BTreeMap::from([("body".to_string(), body)]);
+        program
+            .initialize_component("Box", &props, &ComponentInit::default(), &options)
+            .map(|initialized| initialized.rendered.to_json_string().unwrap())
+    };
+    let carried = NxValue::from_json_str(&text).unwrap();
+    assert_eq!(
+        render(carried.clone(), "dim").unwrap(),
+        r#"{"$type":"Panel","children":[{"$type":"b","tone":"dim"}]}"#
+    );
+    let stale =
+        NxValue::from_json_str(&text.replacen("\"fingerprint\":\"", "\"fingerprint\":\"1", 1))
+            .unwrap();
+    let error = render(stale, "dim").unwrap_err();
+    assert_eq!(error.diagnostics[0].code, "nx-ir-boundary-type", "{error}");
+}
+
+#[test]
+fn an_error_in_markup_is_raised_where_it_is_placed_and_never_when_it_is_not() {
+    let program = program(PLACED_SOURCE);
+    assert_eq!(
+        program
+            .evaluate_function("neverPlaced", &[], &options())
+            .unwrap(),
+        NxValue::String("unused".to_string())
+    );
+    assert!(program
+        .evaluate_function("placedFailing", &[], &options())
+        .is_err());
+}
+
+const MISTYPED_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+environment surface: string = "light"
+component <Heading text:string /> = { <h1>{text}</h1> }
+component <Logo tone:string /> = { <i tone={tone} /> }
+component <Holder content body:Logo /> = { <Panel>{body}</Panel> }
+component <Card content body:Heading /> = { <Panel>{body}</Panel> }
+component <Shelf content body:object /> = { <Panel /> }
+component <Relay content body:Heading /> = { <Shelf>{body}</Shelf> }
+let held() = { <Holder><Logo tone={env.surface} /></Holder> }
+"#;
+
+#[test]
+fn a_host_supplied_formula_of_the_wrong_type_is_refused_when_it_first_runs() {
+    let program = program(MISTYPED_SOURCE);
+    let held = program.evaluate_function("held", &[], &options()).unwrap();
+    let NxValue::Record { properties, .. } = &held else {
+        panic!("{held:?}");
+    };
+    let body = properties["body"].clone();
+    let init = |component: &str| {
+        let props = BTreeMap::from([("body".to_string(), body.clone())]);
+        program.initialize_component(component, &props, &ComponentInit::default(), &options())
+    };
+    // In a prop typed `Logo` it runs; in one typed `Heading` entering succeeds and the run fails.
+    assert_eq!(
+        init("Holder").unwrap().rendered.to_json_string().unwrap(),
+        r#"{"$type":"Panel","children":[{"$type":"Logo","tone":"light"}]}"#
+    );
+    let error = init("Card").unwrap_err();
+    assert_eq!(error.diagnostics[0].code, "nx-ir-boundary-type", "{error}");
+    assert!(error.to_string().contains("'Logo'"), "{error}");
+    // Review RF35: the verdict is the runtime's own note, not a field. `Relay` hands the formula
+    // on unrun: neither its stored instance nor its output carries the verdict, the output holds
+    // the formula exactly as the host gave it, and `Shelf`, whose prop takes any markup, enters it.
+    let relay = init("Relay").unwrap();
+    let stored = serde_json::to_string(&relay.instance).unwrap();
+    assert!(
+        stored.contains("$content") && !stored.contains("mismatch"),
+        "{stored}"
+    );
+    let relayed = relay.rendered;
+    let text = relayed.to_json_string().unwrap();
+    assert!(!text.contains("mismatch"), "{text}");
+    let NxValue::Record { properties, .. } = &relayed else {
+        panic!("{relayed:?}");
+    };
+    assert_eq!(properties["body"], body);
+    let props = BTreeMap::from([("body".to_string(), properties["body"].clone())]);
+    program
+        .initialize_component("Shelf", &props, &ComponentInit::default(), &options())
+        .unwrap();
+}
+
+#[test]
+fn a_restored_instance_keeps_its_markup_and_refuses_a_stale_one_when_restored() {
+    let source = artifact(PLACED_SOURCE);
+    let first = link(&source, false);
+    let box_ = first
+        .evaluate_function("unrendered", &[], &options())
+        .unwrap();
+    let NxValue::Record { properties, .. } = &box_ else {
+        panic!("{box_:?}");
+    };
+    let props = BTreeMap::from([("body".to_string(), properties["body"].clone())]);
+    let initialized = first
+        .initialize_component("Box", &props, &ComponentInit::default(), &options())
+        .unwrap();
+    let stored = serde_json::to_string(&initialized.instance).unwrap();
+    assert!(stored.contains("$content"), "{stored}");
+    // A later process: the same images, prepared and linked again.
+    let second = link(&source, false);
+    let restored = second
+        .restore_component_instance(&mut serde_json::Deserializer::from_str(&stored))
+        .unwrap();
+    let rendered = second
+        .dispatch_component_actions(&restored, &[], &options())
+        .unwrap()
+        .rendered;
+    assert_eq!(rendered, initialized.rendered);
+    // A formula of another build is refused when the instance is restored, as a handler is
+    // (review RF36), with the same diagnostic as for any instance of another program.
+    let fingerprint = match &properties["body"] {
+        NxValue::Array(items) => match &items[0] {
+            NxValue::Record { properties, .. } => properties["fingerprint"].clone(),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    };
+    let NxValue::String(fingerprint) = fingerprint else {
+        panic!("{fingerprint:?}");
+    };
+    let stale = stored.replacen(&format!("\"{fingerprint}\""), "\"1\"", 1);
+    assert_ne!(stale, stored);
+    let error = second
+        .restore_component_instance(&mut serde_json::Deserializer::from_str(&stale))
+        .unwrap_err();
+    assert_eq!(error.diagnostics[0].code, "nx-ir-component", "{error}");
+    assert!(error.to_string().contains("another build"), "{error}");
+}
+
+const KEPT_MARKUP_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+environment surface: string = "light"
+let badge = <em tone={env.surface} />
+let shown() = { <Panel>{badge}</Panel> }
+let both(piece: object) = {
+  provide env.surface="dark" { <Panel>{piece}</Panel> }
+  provide env.surface="dim" { <Panel>{piece}</Panel> }
+}
+let twice() = { both(badge) }
+"#;
+
+#[test]
+fn a_kept_top_level_value_holding_markup_runs_it_at_each_place_and_in_each_call() {
+    let program = program(KEPT_MARKUP_SOURCE);
+    let run = |function: &str, surface: &str| {
+        let options = RuntimeOptions {
+            environment: nx_ir_runtime::Environment::root([(
+                "surface",
+                NxValue::String(surface.to_string()),
+            )]),
+            ..RuntimeOptions::default()
+        };
+        program
+            .evaluate_function(function, &[], &options)
+            .unwrap()
+            .to_json_string()
+            .unwrap()
+    };
+    // The value is kept, its formula's run is not: each call places it in its own environment.
+    assert!(run("shown", "a").contains(r#""tone":"a""#));
+    assert!(run("shown", "b").contains(r#""tone":"b""#));
+    // Within one call, each place runs it again.
+    let twice = run("twice", "a");
+    assert!(
+        twice.contains(r#""tone":"dark""#) && twice.contains(r#""tone":"dim""#),
+        "{twice}"
+    );
+}
+
+const OVERRIDE_MARKUP_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+environment size: string = "s"
+environment icon: object = <i />
+component <Box /> = { <Panel>{env.icon}</Panel> }
+let glyph = <b size={env.size} />
+let wrap(piece: object) = { provide env.icon={piece} { <Box /> } }
+let given() = { wrap(<b size={env.size} />) }
+let placed() = { provide env.size="L" { provide env.icon={glyph} { <Panel>{env.icon}</Panel> } } }
+"#;
+
+#[test]
+fn a_formula_in_an_overrides_value_is_written_in_host_form_and_runs_where_it_is_read() {
+    let program = program(OVERRIDE_MARKUP_SOURCE);
+    // The `$env` entry's value is a formula, in host form.
+    let given = program.evaluate_function("given", &[], &options()).unwrap();
+    let text = given.to_json_string().unwrap();
+    assert!(
+        text.contains(r#""$env""#) && text.contains(r#""$content""#),
+        "{text}"
+    );
+    // The child reads it from its environment and places it under its own reads.
+    let options = RuntimeOptions {
+        environment: nx_ir_runtime::Environment::root([("size", NxValue::String("M".to_string()))])
+            .enter(&given)
+            .unwrap(),
+        ..RuntimeOptions::default()
+    };
+    let rendered = program
+        .initialize_component("Box", &BTreeMap::new(), &ComponentInit::default(), &options)
+        .unwrap()
+        .rendered
+        .to_json_string()
+        .unwrap();
+    assert_eq!(
+        rendered,
+        r#"{"$type":"Panel","children":[{"$type":"b","size":"M"}]}"#
+    );
+    let placed = program
+        .evaluate_function("placed", &[], &self::options())
+        .unwrap();
+    assert!(placed.to_json_string().unwrap().contains(r#""size":"L""#));
+}
+
+const SETTLED_STATE_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+environment surface: string = "light"
+component <Box content body:object+ /> = { <Panel>{body}</Panel> }
+component <Keeper /> = {
+  state { seed:object = <b tone={env.surface} /> given?:object }
+  <Panel>
+    {provide env.surface="later" { <Panel>{seed}</Panel> }}
+    {provide env.surface="later" { <Panel>{given}</Panel> }}
+  </Panel>
+}
+let unrendered() = { <Box><b tone={env.surface} /></Box> }
+"#;
+
+/// Review RF30: state holds no formula. A default that is markup, and markup the host supplies as
+/// initial state, are settled where the component starts, not where the state is later shown.
+#[test]
+fn a_state_default_and_host_initial_state_that_hold_markup_are_settled() {
+    let program = program(SETTLED_STATE_SOURCE);
+    let NxValue::Record { properties, .. } = program
+        .evaluate_function("unrendered", &[], &options())
+        .unwrap()
+    else {
+        panic!("a Box");
+    };
+    let state = BTreeMap::from([
+        ("seed".to_string(), properties["body"].clone()),
+        ("given".to_string(), properties["body"].clone()),
+    ]);
+    let options = RuntimeOptions {
+        environment: nx_ir_runtime::Environment::root([(
+            "surface",
+            NxValue::String("start".to_string()),
+        )]),
+        ..RuntimeOptions::default()
+    };
+    let init = ComponentInit {
+        parent: None,
+        state: Some(&state),
+    };
+    let initialized = program
+        .initialize_component("Keeper", &BTreeMap::new(), &init, &options)
+        .unwrap();
+    let rendered = initialized.rendered.to_json_string().unwrap();
+    assert!(
+        !rendered.contains("later") && !rendered.contains("$content"),
+        "{rendered}"
+    );
+    assert_eq!(
+        rendered.matches(r#""tone":"start""#).count(),
+        2,
+        "{rendered}"
+    );
+    let stored = NxValue::Record {
+        type_name: None,
+        properties: initialized.state.clone(),
+    }
+    .to_json_string()
+    .unwrap();
+    assert!(!stored.contains("$content"), "{stored}");
+    // Without host state, the default is settled alike.
+    let defaulted = program
+        .initialize_component(
+            "Keeper",
+            &BTreeMap::new(),
+            &ComponentInit::default(),
+            &options,
+        )
+        .unwrap()
+        .rendered
+        .to_json_string()
+        .unwrap();
+    assert!(
+        defaulted.contains(r#""tone":"start""#) && !defaulted.contains("later"),
+        "{defaulted}"
+    );
+}

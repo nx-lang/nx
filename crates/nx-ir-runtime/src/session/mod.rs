@@ -282,6 +282,36 @@ mod tests {
         }
     }
 
+    /// A handler in markup that another body places sees the overrides where it was written:
+    /// `Page` writes a `Button` with a handler under no provide and hands it to `onPage`, which
+    /// places it under `surface="page"`. The button's label reads "page", which the runtime
+    /// golden of this root pins, and the handler captures no override.
+    #[test]
+    fn a_handler_in_placed_markup_captures_the_overrides_where_it_was_written() {
+        let image = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../specs/ir-conformance/environment-placed-handlers/expected/main.nx.nxir");
+        let program =
+            Program::prepare(std::fs::read(image).expect("the image")).expect("the program");
+        let options = SessionOptions::default();
+        let runtime = options.runtime(crate::Environment::default());
+        let engine = Engine::new(&program.data, &options, 0).expect("the engine");
+        let machine = Machine::for_engine(&program.data, &runtime, &engine);
+        machine.begin_environment().expect("the environment");
+        engine
+            .root(&machine, "Page", &BTreeMap::new())
+            .expect("the root builds");
+        let handlers = engine.handlers.borrow();
+        assert_eq!(handlers.len(), 2);
+        for handler in handlers.iter() {
+            match &handler.environment {
+                Some(crate::value::Value::Seq(captured)) => {
+                    assert!(captured.is_empty(), "{captured:?}")
+                }
+                other => panic!("a handler that reads the environment captures a list: {other:?}"),
+            }
+        }
+    }
+
     #[test]
     fn the_evaluator_reports_calls_and_iterations_to_the_engines_meter() {
         let program = evaluation_cost();

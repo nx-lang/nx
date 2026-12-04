@@ -854,12 +854,13 @@ no prelude declaration SHALL be byte-for-byte what it was before the prelude exi
 
 ### Requirement: NX IR encodes iteration over a range as its own node behind a required feature
 A `for` whose iterable is a `Range` SHALL be encoded as a `forRange` node, kind `22`, with the
-layout of a `for` node — item slot and name, optional index slot and name, iterable, body — whose
-iterable evaluates to a `Range` record. A `for` whose iterable is a sequence SHALL be encoded as
-before. A module that contains a `forRange` node SHALL list the required feature `ranges-v1`, and a
-module that contains none SHALL NOT, whether or not it constructs a range. The `explain` text of a
-`forRange` node SHALL read as a `for` over a range. Adding the node kind and the feature SHALL NOT
-change the IR schema version.
+layout of a `for` node — item slot and name, optional index slot and name, iterable, body, and the
+optional trailing key that "NX IR encodes a loop's key as a trailing operand behind `keys-v1`"
+defines — whose iterable evaluates to a `Range` record. A `for` whose iterable is a sequence SHALL be
+encoded as before. A module that contains a `forRange` node SHALL list the required feature
+`ranges-v1`, and a module that contains none SHALL NOT, whether or not it constructs a range. The
+`explain` text of a `forRange` node SHALL read as a `for` over a range. Adding the node kind and the
+feature SHALL NOT change the IR schema version.
 
 #### Scenario: A range loop is a `forRange` node
 - **WHEN** NX source contains `let squares() = { for i, n in 0..4 { i * i + n } }`
@@ -2139,4 +2140,261 @@ and operation counts:
 - **WHEN** both runtimes dispatch a handler that reads `env.gap` twice and captured the formula
   `env.space * 2`
 - **THEN** both SHALL charge the formula's nodes once, and nothing for applying the captured override
+
+### Requirement: NX IR encodes a loop's key as a trailing operand behind `keys-v1`
+NX IR SHALL encode a `for` or `forRange` node of a loop that has a key, written or taken from its
+item type, with one trailing node operand after its body, the *key*:
+`[13, slot, str, slot?, str?, node, node, node]`, and the same for kind `22`. Any other `for` or
+`forRange` node SHALL be encoded as before, with no trailing cell, and so SHALL every `for` node the
+compiler writes for a binding that is not a loop, such as the one the `with` rewrite makes. A loop
+over an optional, which yields its body's value rather than a list, SHALL carry its key like any
+other loop. The key node SHALL be evaluated in the loop's frame with the item slot, and the index
+slot when there is one, bound to an item and its position. It SHALL read those slots only through
+ordinary `slot` nodes, and SHALL yield the loop's key value:
+
+- for a type's key of one field, the node `[14, s, f]`: a `member` node (never `optionalMember`)
+  reading the field's name `f` from `s`, a `slot` node `[4, item slot, item name]`;
+- for a type's key of several fields, an `array` node of those `member` nodes in clause order, each
+  over its own `slot` node;
+- for a written key, the written expression, and for a written one-item brace, that item.
+
+The nodes of the key SHALL follow the nodes of the body in the node table, and precede the `for`
+node, as every child does. The debug span of every node of a key taken from the item type SHALL be
+the span of the whole loop, and the nodes of a written key SHALL carry their own spans.
+
+The key SHALL be a child of its node for every analysis but evaluation: the required features a
+module lists, the module table and the declarations a module references, the slots and overrides a
+formula or an action handler captures, the templates section, the debug section and every walk a
+runtime makes over a node's children. A construction inside a key SHALL be the root of a template
+like any other.
+
+A module that contains a `for` or `forRange` node with a key SHALL list the required feature
+`keys-v1`, and a module that contains none SHALL NOT. The reader SHALL validate the key operand like
+any node operand, and SHALL refuse, as malformed, a module that holds a key without listing
+`keys-v1`, as it refuses a `standardMath` node without `standard-math-v1`, so every runtime and
+`ir explain` refuse it alike. The `explain` text SHALL print a key after the iterable, as
+`for <item>[, <index>] in <iterable> key <key> yield`. Adding the operand and the feature SHALL NOT
+change the IR schema version or the runtime ABI.
+
+#### Scenario: A loop over keyed items carries the key
+- **WHEN** NX source declares `type Member = { key email email: string name: string }` and
+  `let names(members: Member*) = { for m in members { m.name } }`
+- **THEN** the body of `names` SHALL be a `for` node whose trailing operand is a `member` node
+  reading `email` from a `slot` node of the item slot
+- **AND** the module SHALL list `keys-v1`
+- **AND** `ir explain` SHALL print the loop as `for m in members key m.email yield`
+
+#### Scenario: A composite key is an array of field reads
+- **WHEN** a loop iterates items whose type declares `key { workspace email }`
+- **THEN** its key operand SHALL be an `array` node of two `member` nodes, reading `workspace` and
+  then `email` from the item slot
+
+#### Scenario: A written key on a range
+- **WHEN** NX source contains `let stars(count: int) = { for i in 0..count key i { i } }`
+- **THEN** the body SHALL be a `forRange` node whose trailing operand is a `slot` node of the item
+  slot, and the module SHALL list both `ranges-v1` and `keys-v1`
+
+#### Scenario: A loop with no key is emitted as before
+- **WHEN** NX source contains `let squares = { for i in 0..4 { i * i } }` and no loop with a key
+- **THEN** the `forRange` node SHALL have no trailing cell, the module SHALL NOT list `keys-v1`, and
+  the image SHALL be the one emitted before this change
+
+#### Scenario: A key without the feature is refused
+- **WHEN** an image holds a `for` node that has a key operand and its module does not list `keys-v1`
+- **THEN** opening it SHALL fail with the malformed-image diagnostic naming `keys-v1`, in both
+  runtimes and in `ir explain`
+
+#### Scenario: A loop over an optional keyed item carries the key
+- **WHEN** NX source contains `let name(m: Member?) = { for x in m { x.name } }` and `Member`'s key is
+  `email`
+- **THEN** the `for` node SHALL carry the key `x.email`, and its value SHALL be what it is without one
+
+#### Scenario: The key is a child for static analysis
+- **WHEN** a loop's written key is `key lib.slug(m.title ?? "")`, where `lib` is another module, and
+  the loop sits inside a formula override that captures locals
+- **THEN** the module SHALL list `occurrence-v1` and `keys-v1`, its module table SHALL name `lib`'s
+  module, and the formula SHALL capture the slots the key reads
+
+### Requirement: A runtime that does not match rows by key does not evaluate the key
+A runtime SHALL accept `keys-v1` and, when it prepares an image, validate the key operand. A
+runtime that evaluates a `for` or `forRange` node only for its value, as both IR runtimes do until
+one keeps rows by key, SHALL NOT evaluate the key. The value of the node, and the operations its
+evaluation counts, SHALL be what they are for the same node without a key. A runtime that keeps rows
+by key SHALL define when it evaluates the key and what that costs.
+
+#### Scenario: A key changes no value and no count
+- **WHEN** both IR runtimes evaluate a corpus entrypoint whose loop has a key, and the same loop
+  compiled without one
+- **THEN** both SHALL give the same value and count the same operations for each
+
+#### Scenario: A key that would fail is not evaluated
+- **WHEN** a loop's written key calls a function that fails for one of the items
+- **THEN** evaluating the loop's value SHALL NOT fail on the key
+
+### Requirement: The conformance corpus holds keyed loops
+The conformance corpus SHALL hold a program, `keys`, with entrypoints that iterate: items of a
+record with a key of one field; items of a record with a composite key; items of a record that
+inherits its key, from a base in the same module and from a base in another module of the program,
+and of a union that extends a keyed abstract record; items with a written key that overrides the
+type's, of one field and composite; a written key that reads the index; a range with a written key;
+a keyed loop in element position inside a component, so the templates section holds a keyed items
+hole; items of a record whose key field is a record of key types, so a key value is a record; and
+items of a record with no key. Its images, explained text, values and operation
+counts SHALL be recorded like any corpus program's, and the images of every other corpus program
+SHALL be unchanged.
+
+#### Scenario: The keys program is in the corpus
+- **WHEN** the corpus tests run
+- **THEN** both IR runtimes SHALL prepare and evaluate the `keys` program's images, refuse every
+  truncation of them and survive every cell overwrite, and match its recorded values and counts
+
+### Requirement: Deferred markup is an `envContent` node behind `environment-v4`
+NX IR SHALL encode a deferred markup node, as `environment-values` defines it, as an `envContent`
+node, kind `33`, `[33, body]`, whose `body` is the `element` or `component` node, in the place the
+markup node would take. Every other node SHALL be encoded as before. A module that holds an
+`envContent` node SHALL list the required feature `environment-v4`, and a module that holds none
+SHALL NOT, and SHALL be the IR emitted before this change. A runtime SHALL refuse, as malformed, a
+module that holds an `envContent` node without listing `environment-v4`, and an `envContent` node
+whose body is not an `element` or `component` node. The `explain` text SHALL print the node as
+`content { … }`. Adding the node kind and the feature SHALL NOT change the IR schema version.
+
+#### Scenario: Markup in content that reads the environment is wrapped
+- **WHEN** a component's body renders `<Box><b>{env.mode}</b><Leaf /></Box>`, where `Box` is an
+  authored component
+- **THEN** the `component` node of `Box` SHALL NOT be wrapped, since it is in output position
+- **AND** its first content item SHALL be an `envContent` node whose body builds the `b`, and its
+  second the `Leaf` component node, not wrapped
+- **AND** the module SHALL list `environment-v4`
+
+#### Scenario: Markup a function returns is wrapped
+- **WHEN** a module declares `let badge() = <b>{env.mode}</b>`
+- **THEN** the function's body SHALL be an `envContent` node whose body builds the `b`
+
+#### Scenario: Markup in a component's own output is emitted as before
+- **WHEN** a component's body renders `<div class={env.mode}><span>{env.mode}</span></div>`
+- **THEN** the module SHALL hold no `envContent` node for it
+
+#### Scenario: A choice in content is not wrapped
+- **WHEN** a component's body renders `<Card>{if env.surface is { dark => <LogoDark /> light => <LogoLight /> }}</Card>`
+- **THEN** the module SHALL hold no `envContent` node for it, since neither logo reads the environment
+
+#### Scenario: A body that is not markup is refused
+- **WHEN** a runtime prepares an image whose `envContent` node's body is a `record` node
+- **THEN** preparing SHALL fail with the malformed-image diagnostic
+
+#### Scenario: A node without its feature is refused
+- **WHEN** a runtime prepares an image that holds an `envContent` node and whose module does not
+  list `environment-v4`
+- **THEN** preparing SHALL fail with the malformed-image diagnostic naming `environment-v4`
+
+### Requirement: A markup formula is captured, stamped and placed
+A runtime that evaluates an `envContent` node SHALL NOT evaluate its body. It SHALL capture a formula
+holding the module, the declaration, the node, the module's fingerprint, the values of the
+locals the node and the nodes beneath it read, found from the image as a handler's slots are, and,
+as `around`, the `$env` entries of the `envProvide` nodes being evaluated around it, outermost first.
+The `envProvide` walk that adds overrides to component descriptors SHALL also stop at each formula
+and add the overrides in front of any it holds. A runtime SHALL place the output of each
+component render and the result of each entrypoint call: a walk through sequences, records, and the
+fields and content of elements that are not authored component descriptors, which SHALL stop at
+each authored component descriptor, and SHALL run each formula it reaches in the environment of the
+output's place, replacing the formula with its result and placing that
+in turn. Every run of a formula, to place it, for an operation or to settle it, SHALL evaluate its
+body as an `envProvide` of its stamps would: the stamps SHALL be layers of the run's environment,
+the last nearest, and SHALL then be added, in front of any already there, to every authored component
+descriptor and formula the result reaches, by the walk an `envProvide` uses. While a formula runs,
+the `$env` entries a handler or a nested `envContent` node captures SHALL start from the formula's
+`around`, followed by the `envProvide` nodes evaluated inside the run, and SHALL NOT include the
+stamps or the place. A markup formula's result SHALL NOT be checked against a type again, since the
+formula was checked by the type its node names where it was bound.
+
+#### Scenario: A stamp reaches a markup formula through a plain element
+- **WHEN** `Box`'s body evaluates to `<div env.mode="box">{body}</div>`, where `body` holds a markup
+  formula
+- **THEN** the formula in the result SHALL hold one stamp, of `mode`, with the value `"box"`
+- **AND** placing `Box`'s output SHALL run it with `mode` equal to `"box"`
+
+#### Scenario: A formula in a child's props is not placed by the parent
+- **WHEN** `Page`'s output holds a `Box` descriptor whose `body` prop holds a markup formula
+- **THEN** placing `Page`'s output SHALL NOT run it
+- **AND** placing `Box`'s output, which holds it, SHALL run it
+
+#### Scenario: A run stamps the components it builds
+- **WHEN** a markup formula `<p class={env.surface}><Icon /></p>` holds the stamp `surface` `dark`
+  and is placed
+- **THEN** the `Icon` descriptor in the run's result SHALL hold `$env` with the `dark` entry
+- **AND** settling the same formula into state SHALL give an `Icon` descriptor with that entry too
+
+#### Scenario: A nested formula built during a run keeps the builder's overrides
+- **WHEN** a formula captured inside `provide env.mode="page"` runs at a place inside
+  `provide env.mode="box"`, and its run builds a nested markup formula that holds a handler
+- **THEN** the nested formula's `around` SHALL hold the `"page"` entry and not the `"box"` one
+
+### Requirement: A markup formula in a descriptor has a host form
+A runtime SHALL write a formula that a host value holds inside an authored component descriptor's
+props, in the value of an `$env` entry, or in a handler's captured slots or captured overrides, as
+`{ "$type": "$content", "module", "declaration", "node", "fingerprint", "locals", "$env"?,
+"around"? }`, with `fingerprint` in the lossless form the program fingerprints use, `locals` in
+canonical form, handlers among them as tokens, and `$env` and `around` as lists of `$env` entries,
+each left out when empty. A formula an instance tree's render built SHALL also carry `token`, which
+names it in that render's output for the node below, as the component-instance-tree spec says; it
+is not one of the formula's fields, and SHALL take no part in equality. Entering such a value SHALL check only its shape. A formula whose
+module is not in the program, whose fingerprint differs from the module's, or whose node is not an
+`envContent` node SHALL be refused with `nx-ir-boundary-type` when it is run. When a formula a host
+supplied first runs, the type its node names SHALL
+be checked against the declared type of the prop or position it was entered in, and a mismatch SHALL
+be refused with `nx-ir-boundary-type`. A host value SHALL hold a formula nowhere else, since an
+output or a result is placed before it is converted and state, actions and effects are settled.
+
+#### Scenario: A bare lifecycle hands markup to the child
+- **WHEN** a host initializes `Page`, whose output holds a `Box` descriptor with a markup formula in
+  `body`, and initializes `Box` from that descriptor, passing `Page`'s instance
+- **THEN** `Page`'s rendered output SHALL hold `body` as a `$content` record
+- **AND** `Box`'s rendered output SHALL hold the formula's run, placed under `Box`'s overrides
+
+#### Scenario: A host-supplied formula of the wrong type is refused
+- **WHEN** a host enters a `Card` descriptor whose `body` prop, typed `Heading`, holds a `$content`
+  record whose node builds a `Logo`
+- **THEN** entering SHALL succeed, and placing it SHALL fail with `nx-ir-boundary-type`
+
+#### Scenario: A formula in an override's value is written in host form
+- **WHEN** a body declares `let g = <Glyph>{env.size}</Glyph>` and renders
+  `provide env.icon={g} { <Box /> }`, and the result is converted for a host
+- **THEN** the `Box` descriptor's `$env` entry for `icon` SHALL hold `to` as a `$content` record
+
+#### Scenario: A stale markup formula is refused when it runs
+- **WHEN** a host stores a descriptor holding a `$content` record, the module is rebuilt with a new
+  fingerprint, and the host initializes the child from the stored descriptor
+- **THEN** entering the descriptor SHALL succeed
+- **AND** placing the markup in the child's output SHALL fail with `nx-ir-boundary-type`
+
+### Requirement: Deferred markup has a defined cost
+The format's documentation SHALL state the cost of deferred markup, and the Rust and TypeScript IR
+runtimes SHALL count it alike. Evaluating an `envContent` node SHALL cost one operation, with nothing
+for finding its locals or capturing `around`. Adding an `envProvide`'s overrides to one markup
+formula SHALL cost one operation, as for one descriptor, and so SHALL adding a run's stamps to one
+descriptor or formula its result reaches. The placement walk SHALL cost nothing.
+Running a markup formula, to place it, for an operation that reads it, or to settle it, SHALL cost its
+body's nodes each time, and a run that fails SHALL be charged up to the node that fails, as any
+evaluation is. Comparing two markup formulas by computation SHALL cost one operation for the pair,
+then their captured locals in ascending slot index, then their stamps and their `around` as two lists
+of values each, stopping at the first difference. Writing a markup formula's host form SHALL cost one
+operation and then its locals and entries as values are written. The conformance corpus SHALL hold a
+program, `environment-placed-content`, with its results and operation counts, covering: markup in a
+component's content placed under the placing component's provide; a component inside themed markup
+(`<Card><p class={env.surface}><Icon /></p></Card>`); markup that reads forwarded markup; a choice
+written in content and the same choice inside `<Logo />`; a `let`-bound piece, a helper
+function's result and an element in a record field, each placed under a provide; a wrapper that maps
+its children before handing them on; markup placed twice; markup never placed; a member read of
+deferred markup; a formula override on the use read in the markup; a handler made by a run, tapped
+twice and placed twice; a value settled into state; data in content computed where written; and a
+bare lifecycle that hands a `$content` record to the child.
+
+#### Scenario: A capture costs one operation
+- **WHEN** both runtimes evaluate a function that builds `<Box><b>{env.mode}</b></Box>`, where `Box`
+  never places its content
+- **THEN** both SHALL count one operation for the `envContent` node and none for the `b`
+
+#### Scenario: Markup placed twice is charged twice
+- **WHEN** both runtimes render a component that places one markup formula in two places
+- **THEN** both SHALL charge the formula's body nodes twice
 

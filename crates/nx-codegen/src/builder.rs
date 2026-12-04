@@ -84,6 +84,7 @@ pub fn build_codegen_program(artifact: &ProgramArtifact) -> Result<CodegenProgra
     component_entrypoints.sort_by(|lhs, rhs| lhs.name.cmp(&rhs.name));
 
     crate::formulas::mark_formulas(&mut modules);
+    crate::formulas::mark_markup_formulas(&mut modules);
     diagnostics.extend(crate::environment_cycles::environment_cycle_diagnostics(
         &modules,
     ));
@@ -340,6 +341,41 @@ fn flattened_expr_name(lowered_module: &LoweredModule, expr_id: ExprId) -> Optio
             Some(Name::new(&format!("{}.{}", base.as_str(), member.as_str())))
         }
         _ => None,
+    }
+}
+
+/// A loop's key taken from its item type: a `member` read of the key field from the item, or an
+/// array of them in clause order for several fields.
+///
+/// <para>The reads have no source text of their own, so each takes the span of the whole loop, the
+/// one span the loop records.</para>
+fn default_loop_key(
+    expr_id: ExprId,
+    span: TextSpan,
+    item: &str,
+    fields: &[Name],
+) -> CodegenExpression {
+    let expression = |kind| CodegenExpression {
+        expr_id: expr_id.into_raw().into_u32(),
+        span,
+        ty: None,
+        kind,
+    };
+    let read = |field: &Name| {
+        expression(CodegenExpressionKind::Member {
+            base: Box::new(expression(CodegenExpressionKind::Identifier {
+                name: item.to_string(),
+                reference: None,
+            })),
+            member: field.as_str().to_string(),
+            reference: None,
+        })
+    };
+    match fields {
+        [field] => read(field),
+        fields => expression(CodegenExpressionKind::Array(
+            fields.iter().map(read).collect(),
+        )),
     }
 }
 
@@ -2131,6 +2167,7 @@ fn build_expression(
             item,
             index,
             iterable,
+            key: written_key,
             body,
             ..
         } => {
@@ -2159,8 +2196,35 @@ fn build_expression(
                 scope,
                 diagnostics,
             );
+            // The key the checker recorded: the one the loop writes, built with the item and
+            // index in scope like the body, or the item type's key as member reads of the item.
+            let loop_key = module_artifact_for(artifact, resolved_module)
+                .and_then(|module| module.loop_keys.get(&expr_id).cloned());
+            let key = match (loop_key, written_key) {
+                (Some(nx_types::LoopKey::Written(_)), Some(written_key)) => Some(build_expression(
+                    artifact,
+                    resolved_module,
+                    prepared_cache,
+                    lowered_module,
+                    type_env,
+                    *written_key,
+                    scope,
+                    diagnostics,
+                )),
+                (Some(nx_types::LoopKey::Fields(fields)), None) => Some(Some(default_loop_key(
+                    expr_id,
+                    span,
+                    item.as_str(),
+                    &fields,
+                ))),
+                _ => None,
+            };
             scope.pop();
             let body = body?;
+            let key = match key {
+                Some(key) => Some(Box::new(key?)),
+                None => None,
+            };
             // Whether this loop counts over a range is the checker's answer, carried in the
             // module's analysis: below the checker the iterable is a record construction like any
             // other.
@@ -2171,6 +2235,7 @@ fn build_expression(
                 index: index.as_ref().map(|name| name.as_str().to_string()),
                 iterable: Box::new(iterable),
                 body: Box::new(body),
+                key,
                 over_range,
             }
         }
@@ -2839,6 +2904,7 @@ fn build_binding_bag(
             tag: "$bindings".into(),
             properties,
             content: Vec::new(),
+            deferred: false,
         }),
     })
 }
@@ -3200,6 +3266,7 @@ fn build_component_descriptor_expression(
             properties,
             content_field,
             content,
+            deferred: false,
         },
     ))
 }

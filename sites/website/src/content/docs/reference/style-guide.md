@@ -126,6 +126,28 @@ export external mix(
 If a declaration's initializer needs a separate line, indent it by 2 spaces. Indent any further
 nesting relative to that line.
 
+## Keys
+
+Put a record's key clause on its own line, the first line of the body, and follow it with a blank
+line before the fields. Write `key email` for one field and `key { workspace email }` for several,
+separated by spaces, with no commas. A record that fits on one line may keep its clause there, first.
+
+Write a loop's `key` on the loop's header line, after the iterable and before the body's brace.
+
+```nx
+type Member = {
+  key { workspace email }
+
+  workspace: string
+  email: string
+  name: string
+}
+
+type Tag = { key name name: string color: string }
+
+let names(members: Member+) = { for m in members key m.email { m.name } }
+```
+
 ## Union declarations
 
 Omit the leading `|` for a single-line union with multiple cases. When the case list spans

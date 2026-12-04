@@ -1,0 +1,6 @@
+// A keyed base another module extends. Nothing here iterates, so this module needs no feature.
+export abstract type Keyed = {
+  key slug
+
+  slug: string
+}

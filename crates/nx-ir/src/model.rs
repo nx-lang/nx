@@ -34,6 +34,10 @@ pub const NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1: &str = "function-values-v1"
 /// by name rather than failing on an unknown node.
 pub const NX_IR_REQUIRED_FEATURE_RANGES_V1: &str = "ranges-v1";
 
+/// Required by a module holding a `for` or `forRange` node with a key, the trailing node a runtime
+/// that keeps rows by key evaluates, so a runtime that predates keys refuses the module by name.
+pub const NX_IR_REQUIRED_FEATURE_KEYS_V1: &str = "keys-v1";
+
 /// The feature a module lists when its nodes use a presence operator (`x?`, `x?.m`, `x ?? y`) or
 /// a match arm carries the `{}` pattern, so a runtime that predates them refuses it by name.
 pub const NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1: &str = "occurrence-v1";
@@ -61,6 +65,11 @@ pub const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2: &str = "environment-v2";
 /// flagged so that it captures the overrides of the provides around it, so a runtime that runs
 /// every handler in its component's environment refuses the module by name.
 pub const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3: &str = "environment-v3";
+
+/// Required as well by a module that holds an `envContent` node, a markup formula run where its
+/// value is placed, so a runtime that computes every markup node where it is written refuses the
+/// module by name.
+pub const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4: &str = "environment-v4";
 
 /// The kind numbers of schema 5. A number, once assigned, is never reused for anything else.
 pub mod kinds {
@@ -114,6 +123,10 @@ pub mod kinds {
         pub const ENV_PROVIDE: i64 = 31;
         /// An `env.Update` bundle, `[32, overrides]`: the overrides, evaluated, as one value.
         pub const ENV_UPDATE: i64 = 32;
+        /// A markup formula, `[33, body]`: the `element` or `component` body, captured where it is
+        /// written with the locals it reads, and run in the environment of the place its value
+        /// ends up in.
+        pub const ENV_CONTENT: i64 = 33;
 
         pub const NAMES: &[(i64, &str)] = &[
             (BOOL, "bool"),
@@ -148,6 +161,7 @@ pub mod kinds {
             (ENV_READ, "envRead"),
             (ENV_PROVIDE, "envProvide"),
             (ENV_UPDATE, "envUpdate"),
+            (ENV_CONTENT, "envContent"),
         ];
     }
 

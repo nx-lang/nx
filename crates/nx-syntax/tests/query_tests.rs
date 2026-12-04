@@ -181,3 +181,34 @@ fn highlights_keep_member_access_dots_beside_a_range() {
     assert!(has("operator", ".."), "{captures:?}");
     assert!(has("punctuation.delimiter", "."), "{captures:?}");
 }
+
+#[test]
+fn highlights_capture_a_key_clause_and_a_loop_key() {
+    let captures = highlight_captures(
+        "type Member = { key { workspace email } email: string workspace: string }\n\
+         let f(ms: Member*) = { for m in ms key m.email { m } }",
+    );
+    let keyword_keys = captures
+        .iter()
+        .filter(|(name, text)| name == "keyword" && text == "key")
+        .count();
+    assert_eq!(keyword_keys, 2, "{captures:?}");
+    let has = |name: &str, text: &str| captures.iter().any(|(n, t)| n == name && t == text);
+    assert!(has("property", "workspace"), "{captures:?}");
+    assert!(has("property", "email"), "{captures:?}");
+}
+
+#[test]
+fn highlights_do_not_treat_a_name_key_as_a_keyword() {
+    let captures = highlight_captures(
+        "type Pair = { key: string value: int }\nlet k(p: Pair) = { p.key }\n\
+         let r = <Row key={item.id} />\nlet l(key: int*) = { for k in key { k } }\n\
+         let b(keys: int*) = { for key in keys { key } }",
+    );
+    assert!(
+        !captures
+            .iter()
+            .any(|(name, text)| name == "keyword" && text == "key"),
+        "{captures:?}"
+    );
+}

@@ -1,0 +1,190 @@
+{
+  "main.nx::choice": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "LogoLight"
+      }
+    ]
+  },
+  "main.nx::data": {
+    "$type": "Panel",
+    "children": [
+      "on light"
+    ]
+  },
+  "main.nx::equal": true,
+  "main.nx::forwarded": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "div",
+        "content": {
+          "$type": "b",
+          "tone": "dark"
+        },
+        "tone": "dark"
+      }
+    ]
+  },
+  "main.nx::iconGiven": {
+    "$env": [
+      {
+        "path": [],
+        "to": {
+          "$type": "$content",
+          "declaration": "iconGiven",
+          "fingerprint": "10166832050236846973",
+          "locals": {},
+          "module": "main.nx",
+          "node": 160
+        },
+        "value": "main.nx::icon"
+      }
+    ],
+    "$type": "IconBox"
+  },
+  "main.nx::inLogo": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$env": [
+          {
+            "path": [],
+            "to": "dark",
+            "value": "main.nx::surface"
+          }
+        ],
+        "$type": "Logo"
+      }
+    ]
+  },
+  "main.nx::mapped": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "li",
+        "content": {
+          "$type": "li",
+          "content": {
+            "$type": "b",
+            "tone": "dark"
+          },
+          "tone": "dark"
+        }
+      }
+    ]
+  },
+  "main.nx::never": "unused",
+  "main.nx::otherLocals": false,
+  "main.nx::otherMarkup": false,
+  "main.nx::sameBoxes": true,
+  "main.nx::stamped": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "p",
+        "content": {
+          "$env": [
+            {
+              "path": [],
+              "to": "dark",
+              "value": "main.nx::surface"
+            }
+          ],
+          "$type": "Icon"
+        },
+        "tone": "dark"
+      }
+    ]
+  },
+  "main.nx::twice": [
+    {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "b",
+          "tone": "dark"
+        }
+      ]
+    },
+    {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "b",
+          "tone": "dim"
+        }
+      ]
+    }
+  ],
+  "main.nx::typeOnly": "some",
+  "main.nx::unrendered": {
+    "$type": "Box",
+    "body": [
+      {
+        "$type": "$content",
+        "declaration": "unrendered",
+        "fingerprint": "10166832050236846973",
+        "locals": {},
+        "module": "main.nx",
+        "node": 102
+      }
+    ]
+  },
+  "main.nx::viaArgument": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "b",
+        "tone": "dark"
+      }
+    ]
+  },
+  "main.nx::viaFunction": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "b",
+        "tone": "dark"
+      }
+    ]
+  },
+  "main.nx::viaList": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "li",
+        "content": {
+          "$type": "b",
+          "tone": "dark"
+        }
+      },
+      {
+        "$type": "li",
+        "content": {
+          "$type": "em",
+          "tone": "dark"
+        }
+      }
+    ]
+  },
+  "main.nx::viaRecord": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "b",
+        "tone": "dark"
+      }
+    ]
+  },
+  "main.nx::viaValue": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "em",
+        "tone": "dark"
+      }
+    ]
+  }
+}

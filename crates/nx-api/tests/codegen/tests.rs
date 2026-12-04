@@ -4096,3 +4096,95 @@ fn generated_code_evaluates_a_default_once_in_one_environment() {
     assert_eq!(actual["again"]["evaluations"], 2);
     assert_eq!(actual["thrice"]["value"], ir_reuse_result("thrice"));
 }
+
+const PLACED_MARKUP_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+
+environment surface: string = "light"
+
+component <Box content body:object+ /> = { provide env.surface="box" { <Panel>{body}</Panel> } }
+
+let unrendered() = { <Box><b tone={env.surface} /></Box> }
+
+let inDark(piece: object) = { provide env.surface="dark" { <Panel>{piece}</Panel> } }
+
+let placed() = { inDark(<b tone={env.surface} />) }
+"#;
+
+#[test]
+fn generated_markup_is_placed_and_refuses_to_serialize_naming_its_holder() {
+    let artifact = artifact_from_source(PLACED_MARKUP_SOURCE);
+    let output = execute_generated_javascript_artifact_script(
+        &artifact,
+        r#"let message = "none";
+           try { JSON.stringify(m.unrendered()); } catch (error) { message = error.message; }
+           console.log(JSON.stringify({ placed: m.placed(), message }));"#,
+    );
+    let actual: Value = serde_json::from_str(&output).expect("json output");
+    assert_eq!(
+        actual["placed"],
+        serde_json::json!({ "$type": "Panel", "children": [{ "$type": "b", "tone": "dark" }] })
+    );
+    let message = actual["message"].as_str().expect("message");
+    assert!(
+        message.contains("'body'") && message.contains("'Box'"),
+        "{message}"
+    );
+}
+
+#[test]
+fn generated_markup_typescript_type_checks() {
+    assert_generated_typescript_artifact_type_checks(&artifact_from_source(PLACED_MARKUP_SOURCE));
+}
+
+const RENDERED_MARKUP_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+environment surface: string = "light"
+component <Box content body:object+ /> = { provide env.surface="box" { <Panel>{body}</Panel> } }
+component <Keeper /> = {
+  state { seed:object = <b tone={env.surface} /> given?:object }
+  <Panel>
+    {provide env.surface="later" { <Panel>{seed}</Panel> }}
+    {provide env.surface="later" { <Panel>{given}</Panel> }}
+  </Panel>
+}
+let unrendered() = { <Box><b tone={env.surface} /></Box> }
+let boxed(tone: string) = { <Box><b tone={env.surface} size={tone} /></Box> }
+"#;
+
+/// Review RF33: a render function places its output, as an entrypoint does, so the content a
+/// host hands `Box` reads `Box`'s provide; and state holds no formula, so a default's markup and
+/// the markup a host's state holds are settled where the state starts and where it is read.
+#[test]
+fn generated_render_functions_place_markup_and_state_is_settled() {
+    let artifact = artifact_from_source(RENDERED_MARKUP_SOURCE);
+    let output = execute_generated_javascript_artifact_script(
+        &artifact,
+        r#"const body = m.unrendered().body;
+           const { state } = m.KeeperSchema.initializeJson({});
+           console.log(JSON.stringify({
+             box: m.BoxSchema.evaluateJson({ body }),
+             seed: state.seed,
+             keeper: m.KeeperSchema.evaluateJson({}, { seed: state.seed, given: body }),
+           }));"#,
+    );
+    let actual: Value = serde_json::from_str(&output).expect("json output");
+    let b = |tone: &str| serde_json::json!({ "$type": "b", "tone": tone });
+    assert_eq!(
+        actual["box"],
+        serde_json::json!({ "$type": "Panel", "children": [b("box")] })
+    );
+    assert_eq!(actual["seed"], b("light"));
+    assert_eq!(
+        actual["keeper"],
+        serde_json::json!({ "$type": "Panel", "children": [
+            { "$type": "Panel", "children": [b("light")] },
+            { "$type": "Panel", "children": [b("light")] },
+        ] })
+    );
+}
+
+#[test]
+fn generated_rendered_markup_typescript_type_checks() {
+    assert_generated_typescript_artifact_type_checks(&artifact_from_source(RENDERED_MARKUP_SOURCE));
+}

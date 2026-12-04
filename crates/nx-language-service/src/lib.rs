@@ -4,6 +4,8 @@ mod environment;
 #[cfg(test)]
 mod environment_tests;
 mod hover;
+#[cfg(test)]
+mod key_tests;
 mod positions;
 mod source_edit;
 #[cfg(test)]
@@ -767,6 +769,20 @@ impl WorkspaceSnapshot {
                 );
                 Some(hover::with_doc(content, doc.as_deref()))
             }
+            // A field a key clause names is the record's own field or one it inherits, and is
+            // reported as hover on that field's declaration reports it.
+            positions::PositionContext::KeyField { record, name, .. } => {
+                let name = name.as_deref()?;
+                let record = scope.visible.get(record)?;
+                let (owner, field) = scope.workspace.field_declaration(&record.origin, name)?;
+                let content = hover::fenced(hover::property(
+                    Some(&owner.name),
+                    &field.name,
+                    field.optional,
+                    &field.display_type,
+                ));
+                Some(hover::with_doc(content, field.doc.as_deref()))
+            }
             positions::PositionContext::Comment { .. } | positions::PositionContext::Unresolved => {
                 None
             }
@@ -844,6 +860,14 @@ impl WorkspaceSnapshot {
             content.push_str(&format!(
                 "\n\nInherited from {bases}:\n\n{}",
                 hover::fenced(properties)
+            ));
+        }
+        // A key the declaration inherits is not written in its signature, which can't declare one,
+        // but it is what loops over the declaration's items take: the base's clause as written.
+        if let Some((base, key)) = inherited_key(scope, declaration) {
+            content.push_str(&format!(
+                "\n\nKeyed by `{base}`:\n\n{}",
+                hover::fenced(hover::key_clause_text(&key))
             ));
         }
         if let Some(note) = environment::reads_note(scope, declaration) {
@@ -1119,12 +1143,66 @@ impl WorkspaceSnapshot {
                 }
             }
             positions::PositionContext::TypeAnnotation { .. } => type_completion_items(scope),
+            // A key clause names fields of its record and nothing else, each at most once.
+            positions::PositionContext::KeyField {
+                record,
+                named,
+                displaced,
+                ..
+            } => match scope.visible.get(record) {
+                Some(declaration) => {
+                    // A field the parser invented to recover has no name to offer.
+                    let mut items = property_completion_items(PropertyCompletionContext {
+                        properties: declaration
+                            .properties
+                            .iter()
+                            .filter(|property| !property.name.is_empty())
+                            .cloned()
+                            .collect(),
+                        supplied: named.clone(),
+                    });
+                    // A field the clause being typed took is still a field the author wrote.
+                    for name in displaced {
+                        if !named.contains(name) && items.iter().all(|item| &item.label != name) {
+                            items.push(CompletionItem {
+                                label: name.clone(),
+                                kind: CompletionItemKind::Property,
+                                detail: None,
+                                documentation: None,
+                            });
+                        }
+                    }
+                    items
+                }
+                None => Vec::new(),
+            },
             // Nothing in a comment is code, so only a doc link being written is offered anything.
             positions::PositionContext::Comment { doc_link } => match doc_link {
                 Some(link) => self.doc_link_completion_items(&resolved, link),
                 None => Vec::new(),
             },
-            _ => general_completion_items(scope),
+            _ => {
+                let mut items = general_completion_items(scope);
+                // `key` is a keyword only after a loop's iterable, so it is offered only there.
+                // Markup prose and strings can spell a loop header too, and are not code.
+                let source = resolved.document.source();
+                if follows_loop_iterable(source, resolved.offset)
+                    && !parse_str(source, resolved.document.identity.as_str())
+                        .tree
+                        .is_some_and(|tree| positions::in_text(&tree, resolved.offset))
+                {
+                    items.insert(
+                        0,
+                        CompletionItem {
+                            label: "key".to_string(),
+                            kind: CompletionItemKind::Keyword,
+                            detail: None,
+                            documentation: None,
+                        },
+                    );
+                }
+                items
+            }
         };
 
         Ok(CompletionList {
@@ -2147,6 +2225,34 @@ impl WorkspaceDeclarations {
         inherited_from.extend(base_ancestors);
         flattened.insert(origin.clone(), (properties.clone(), inherited_from.clone()));
         (properties, inherited_from)
+    }
+
+    /// The declaration that writes the field `name` of the declaration at `origin`, and the field:
+    /// the declaration itself, or the nearest base that declares it.
+    fn field_declaration(
+        &self,
+        origin: &DeclarationOrigin,
+        name: &str,
+    ) -> Option<(&Declaration, &PropertyDeclaration)> {
+        let mut origin = origin.clone();
+        let mut seen = Vec::new();
+        loop {
+            let declaration = self.by_origin.get(&origin)?;
+            if let Some(field) = declaration.properties[..declaration.own_properties]
+                .iter()
+                .find(|field| field.name == name)
+            {
+                return Some((declaration, field));
+            }
+            // A cycle is a declaration error the compiler reports; here it just ends the search.
+            if seen.contains(&origin) {
+                return None;
+            }
+            let base = declaration.base.as_deref()?;
+            let next = self.base_origin(&origin, base, declaration.kind)?;
+            seen.push(origin);
+            origin = next;
+        }
     }
 
     /// The declaration the base name written by the declaration at `origin` denotes: the same kind
@@ -3172,6 +3278,114 @@ fn type_completion_items(scope: &DocumentScope) -> Vec<CompletionItem> {
     );
 
     dedupe_completions(items)
+}
+
+/// The key a record or union inherits, and the base that declares it, where the declaration
+/// declares none of its own.
+fn inherited_key(
+    scope: &DocumentScope,
+    declaration: &Declaration,
+) -> Option<(String, nx_hir::KeyClause)> {
+    // A union keeps its base on its item: the projection records only a record's.
+    let mut base = match scope.item(declaration)? {
+        Item::Record(record) if record.key.is_none() => record.base.clone()?,
+        Item::Union(union_def) => union_def.base.clone()?,
+        _ => return None,
+    };
+    let mut origin = declaration.origin.clone();
+    let mut seen = vec![origin.clone()];
+    loop {
+        // The base is a name the declaring module wrote, so it resolves among that module's.
+        let next = scope
+            .workspace
+            .visible_bindings
+            .get(&origin.0)?
+            .iter()
+            .filter(|(name, _)| name == base.as_str())
+            .map(|(_, target)| target)
+            .find(|target| {
+                scope
+                    .workspace
+                    .by_origin
+                    .get(*target)
+                    .is_some_and(|candidate| candidate.kind == DocumentSymbolKind::Record)
+            })?
+            .clone();
+        if seen.contains(&next) {
+            return None;
+        }
+        let Item::Record(record) = scope.item(scope.workspace.by_origin.get(&next)?)? else {
+            return None;
+        };
+        if let Some(key) = &record.key {
+            return Some((record.name.as_str().to_string(), key.clone()));
+        }
+        base = record.base.clone()?;
+        seen.push(next.clone());
+        origin = next;
+    }
+}
+
+/// Whether the word at `offset` is written where a loop key may start: after a `for` loop's
+/// complete iterable and whitespace, on the loop's header, before its body or a key.
+///
+/// <para>The header being typed rarely parses, so this reads the text: the word being typed, the
+/// whitespace before it, and before that an iterable that ends in a complete operand and follows
+/// `for name in` or `for name, index in` with no brace, tag or `key` between.</para>
+fn follows_loop_iterable(source: &str, offset: usize) -> bool {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let Some(before) = source.get(..offset) else {
+        return false;
+    };
+    let header = before.trim_end_matches(is_word);
+    if !header.ends_with(char::is_whitespace) {
+        return false;
+    }
+    let header = header.trim_end();
+    if !header
+        .chars()
+        .next_back()
+        .is_some_and(|c| is_word(c) || matches!(c, ')' | ']' | '"' | '\''))
+    {
+        return false;
+    }
+    // The last `for` written as a word.
+    let Some(for_at) = header
+        .rmatch_indices("for")
+        .map(|(at, _)| at)
+        .find(|&at| !header[..at].ends_with(is_word) && !header[at + 3..].starts_with(is_word))
+    else {
+        return false;
+    };
+    let rest = header[for_at + 3..].trim_start();
+    let Some(rest) = skip_word(rest) else {
+        return false;
+    };
+    let rest = rest.trim_start();
+    let rest = match rest.strip_prefix(',') {
+        Some(index) => match skip_word(index.trim_start()) {
+            Some(rest) => rest.trim_start(),
+            None => return false,
+        },
+        None => rest,
+    };
+    let Some(iterable) = rest
+        .strip_prefix("in")
+        .filter(|iterable| iterable.starts_with(char::is_whitespace))
+    else {
+        return false;
+    };
+    !iterable.trim().is_empty()
+        && !iterable.contains(['{', '}', '<', '>', '=', ';'])
+        && !iterable
+            .split(|c: char| !is_word(c))
+            .any(|word| word == "key")
+}
+
+/// The text after the name `text` starts with, or nothing where it does not start with one.
+fn skip_word(text: &str) -> Option<&str> {
+    let rest = text.trim_start_matches(|c: char| c.is_alphanumeric() || c == '_');
+    (rest.len() < text.len()).then_some(rest)
 }
 
 fn general_completion_items(scope: &DocumentScope) -> Vec<CompletionItem> {

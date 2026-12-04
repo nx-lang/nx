@@ -778,6 +778,10 @@ export function nxValuesEqual(left: unknown, right: unknown): boolean {
   if (nxIsEmpty(left) || nxIsEmpty(right)) {
     return nxIsEmpty(left) && nxIsEmpty(right);
   }
+  // Markup formulas, which an authored descriptor's props keep, compare by computation.
+  if (nxIsContent(left) || nxIsContent(right)) {
+    return nxIsContent(left) && nxIsContent(right) && nxContentEqual(left, right);
+  }
   if (Array.isArray(left) && Array.isArray(right)) {
     return (
       left.length === right.length &&
@@ -1392,6 +1396,10 @@ export function nxChangedFields(update, order) {
 export function nxValuesEqual(left, right) {
   if (nxIsEmpty(left) || nxIsEmpty(right)) {
     return nxIsEmpty(left) && nxIsEmpty(right);
+  }
+  // Markup formulas, which an authored descriptor's props keep, compare by computation.
+  if (nxIsContent(left) || nxIsContent(right)) {
+    return nxIsContent(left) && nxIsContent(right) && nxContentEqual(left, right);
   }
   if (Array.isArray(left) && Array.isArray(right)) {
     return (

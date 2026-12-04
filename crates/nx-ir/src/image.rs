@@ -32,6 +32,10 @@ pub const NONE: u32 = u32::MAX;
 /// The bit a [`Op::FlaggedList`]'s count cell sets when its elements are followed by a flag cell.
 pub const FLAGGED: u32 = 1 << 31;
 
+/// The cell of a `for` or `forRange` entry that holds its key, when it has one: after the kind,
+/// the item slot and name, the index slot and name, the iterable and the body.
+pub const FOR_KEY_CELL: usize = 7;
+
 /// Section kinds, as listed in the directory. A kind, once assigned, is never reused.
 pub mod section {
     pub const STRINGS: u32 = 0;
@@ -243,7 +247,8 @@ impl Table {
                 node::IF_IS => &[Op::Node, Op::List(ARM), Op::OptNode],
                 node::ARRAY => &[Op::List(NODES)],
                 // A range loop has a `for`'s layout; only the kind, and so what a runtime does
-                // with the iterable, differs.
+                // with the iterable, differs. The key, behind `keys-v1`, is left out when the loop
+                // has none.
                 node::FOR | node::FOR_RANGE => &[
                     Op::Int,
                     Op::Str,
@@ -251,6 +256,7 @@ impl Table {
                     Op::OptStr,
                     Op::Node,
                     Op::Node,
+                    Op::Trailing(NODE),
                 ],
                 node::MEMBER | node::OPTIONAL_MEMBER => &[Op::Node, Op::Str],
                 node::EXISTS => &[Op::Node],
@@ -274,6 +280,7 @@ impl Table {
                 node::ENV_PROVIDE => &[Op::FlaggedList(OVERRIDE), Op::Node],
                 // The base, the bundle whose entries come first, is left out when there is none.
                 node::ENV_UPDATE => &[Op::FlaggedList(OVERRIDE), Op::Trailing(NODE)],
+                node::ENV_CONTENT => &[Op::Node],
                 _ => return None,
             },
             Table::Declarations => match kind {
@@ -835,6 +842,24 @@ impl<'a> NxIrImage<'a> {
             })
         {
             return Err(malformed("standardMath requires standard-math-v1"));
+        }
+        // A loop's key is its eighth cell; a `for` or `forRange` without one has seven.
+        let has_key = (0..tables[2].offsets.count).any(|i| {
+            let (start, end) = tables[2].offsets.range(i).unwrap();
+            tables[2].pool.slice(start, end).is_some_and(|entry| {
+                matches!(
+                    entry.get(0).map(i64::from),
+                    Some(kinds::node::FOR | kinds::node::FOR_RANGE)
+                ) && entry.len() == FOR_KEY_CELL + 1
+            })
+        });
+        if has_key
+            && !module.features.iter().any(|i| {
+                let (start, end) = strings.offsets.range(i as usize).unwrap();
+                &strings.blob[start..end] == crate::NX_IR_REQUIRED_FEATURE_KEYS_V1.as_bytes()
+            })
+        {
+            return Err(malformed("a for key requires keys-v1"));
         }
         let debug = directory
             .debug

@@ -4,8 +4,8 @@
 //! <para>The engine runs the evaluator with itself attached. A construction that is the root of
 //! a stream template, or of an authored component, then yields a [`Fragment`] and evaluates
 //! nothing. Placing a fragment instantiates its template: each stream node's construction is
-//! evaluated one level deep, in the frame the fragment captured and the environment it was made
-//! in, and each hole's value is read from the result and placed in turn. An authored component
+//! evaluated one level deep, in the frame the fragment captured and the environment of the
+//! place, and each hole's value is read from the result and placed in turn. An authored component
 //! is replaced by what its body places. What is placed is written as symbolic ops, children
 //! before parents, which [`encode`](super::encode) turns into a batch.</para>
 //!
@@ -495,11 +495,18 @@ pub(crate) struct Engine<'p> {
     /// The environment of the component instance whose output is being placed: its `$env`
     /// entries, outermost first.
     place: RefCell<Value>,
+    /// The environment of the computation running, as `$env` entries, outermost first, and how
+    /// many entries of what a handler would capture now were captured before it started. A
+    /// fragment that is data takes its environment from the two.
+    scope: RefCell<(Value, usize)>,
     /// The body of the root entrypoint, when it is a function: its module and node.
     root_body: Cell<Option<(u32, u32)>>,
     instance_depth: Cell<u32>,
     component_depth: Cell<u32>,
     out: RefCell<Output>,
+    /// The handlers the build placed, in the order it placed them.
+    #[cfg(test)]
+    pub(crate) handlers: RefCell<Vec<Arc<crate::value::Handler>>>,
 }
 
 fn internal<T>(message: impl Into<String>) -> Result<T> {
@@ -530,6 +537,7 @@ impl<'p> Engine<'p> {
             key_ns: Cell::new(namespace::HTML),
             counts: RefCell::new(Vec::new()),
             place: RefCell::new(Value::empty()),
+            scope: RefCell::new((Value::empty(), 0)),
             root_body: Cell::new(None),
             instance_depth: Cell::new(0),
             component_depth: Cell::new(0),
@@ -537,6 +545,8 @@ impl<'p> Engine<'p> {
                 next_node,
                 ..Output::default()
             }),
+            #[cfg(test)]
+            handlers: RefCell::new(Vec::new()),
         })
     }
 
@@ -645,7 +655,8 @@ impl<'p> Engine<'p> {
     }
 
     /// The fragment a lazy node yields: what it constructs, the slots its nodes read as they
-    /// stand, and the environment around it.
+    /// stand, and the overrides written around it. A fragment that is data, a record or a union
+    /// case, also takes the whole environment it is made in.
     fn fragment(
         &self,
         machine: &Machine<'p>,
@@ -655,15 +666,21 @@ impl<'p> Engine<'p> {
         template: u32,
         tnode: u32,
     ) -> Result<Value> {
-        let type_name: Arc<str> = match machine.node(cx, index)? {
-            Node::Element(element) => Arc::clone(&element.tag),
-            Node::Record(construct) | Node::Component(construct) => {
-                Arc::clone(&construct.target.name)
-            }
-            Node::UnionCase(construct) => {
-                Arc::from(format!("{}.{}", construct.union.name, construct.case))
-            }
+        let (type_name, is_data): (Arc<str>, bool) = match machine.node(cx, index)? {
+            Node::Element(element) => (Arc::clone(&element.tag), false),
+            Node::Component(construct) => (Arc::clone(&construct.target.name), false),
+            Node::Record(construct) => (Arc::clone(&construct.target.name), true),
+            Node::UnionCase(construct) => (
+                Arc::from(format!("{}.{}", construct.union.name, construct.case)),
+                true,
+            ),
             _ => return internal("A template node is not a construction."),
+        };
+        let around = machine.captured_overrides();
+        let environment = if is_data {
+            self.made_in(&around)
+        } else {
+            Value::empty()
         };
         let slots = self.slots(machine, cx.module, index);
         let mut captured: Frame = Vec::new();
@@ -682,10 +699,109 @@ impl<'p> Engine<'p> {
             tnode,
             type_name,
             frame: captured,
-            environment: machine.captured_overrides(),
+            around,
+            environment,
             stamps: Vec::new(),
             ns: (tnode != 0).then(|| self.key_ns.get()),
         })))
+    }
+
+    /// The whole environment of the evaluation, as `$env` entries: the running computation's,
+    /// then the provides it is evaluating, which are the entries of `around` it did not start
+    /// with.
+    fn made_in(&self, around: &Value) -> Value {
+        let scope = self.scope.borrow();
+        let inner: &[Value] = match around {
+            Value::Seq(items) => items.get(scope.1..).unwrap_or_default(),
+            _ => &[],
+        };
+        if inner.is_empty() {
+            return scope.0.clone();
+        }
+        let mut entries: Vec<Value> = match &scope.0 {
+            Value::Seq(items) => items.to_vec(),
+            _ => Vec::new(),
+        };
+        entries.extend(inner.iter().cloned());
+        Value::seq(entries)
+    }
+
+    /// Runs `work` as a computation whose environment is `environment` and no other, with
+    /// `around` as what a handler it makes captures before the provides it evaluates itself.
+    fn run_in<T>(
+        &self,
+        machine: &Machine<'p>,
+        cx: Cx,
+        node: u32,
+        environment: &Value,
+        around: &Value,
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        let captured = match around {
+            Value::Seq(items) => items.len(),
+            _ => 0,
+        };
+        let outer = self.scope.replace((environment.clone(), captured));
+        let result = machine.in_environment(cx, node, environment, around, work);
+        self.scope.replace(outer);
+        result
+    }
+
+    /// The environment of a position in the output being placed: the placing instance's, then
+    /// `stamps`, the provide scopes around the position.
+    fn environment_at(&self, stamps: &[Value]) -> Value {
+        let place = self.place.borrow();
+        if stamps.is_empty() {
+            return place.clone();
+        }
+        let mut entries: Vec<Value> = match &*place {
+            Value::Seq(items) => items.to_vec(),
+            _ => Vec::new(),
+        };
+        entries.extend(stamps.iter().cloned());
+        Value::seq(entries)
+    }
+
+    /// The environment a fragment's holes run in: its place's for markup, and the one it was made
+    /// in for data.
+    fn environment_of(&self, machine: &Machine<'p>, fragment: &Fragment) -> Result<Value> {
+        let is_data = matches!(
+            machine.node(fragment_cx(fragment), fragment.node)?,
+            Node::Record(_) | Node::UnionCase(_)
+        );
+        Ok(if is_data {
+            fragment.environment.clone()
+        } else {
+            self.environment_at(&fragment.stamps)
+        })
+    }
+
+    /// An `envContent` node: one hole run at the node's own site, and then its body, which is the
+    /// root of a template of its own and so yields a fragment. Inside a forced fragment it is
+    /// what ordinary evaluation makes of it, a markup formula, and no event.
+    pub(crate) fn content(
+        &self,
+        machine: &Machine<'p>,
+        cx: Cx,
+        frame: &mut Frame,
+        node: u32,
+        body: u32,
+    ) -> Result<Value> {
+        if self.forcing.get() > 0 {
+            return machine.capture_content(cx, frame, node, body);
+        }
+        let site = Site::new(cx.module, SiteKind::Node, node);
+        machine.metered(cx, Some(node), |meter| meter.hole_run(site))?;
+        machine.eval(cx, frame, body)
+    }
+
+    /// Runs `work` with every construction it evaluates evaluated as ordinary evaluation
+    /// evaluates it.
+    pub(crate) fn forcing<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        self.forcing.set(self.forcing.get().saturating_add(1));
+        let result = work();
+        self.forcing.set(self.forcing.get().saturating_sub(1));
+        result
     }
 
     fn slots(&self, machine: &Machine<'p>, module: u32, node: u32) -> Arc<[u32]> {
@@ -706,20 +822,40 @@ impl<'p> Engine<'p> {
         slots
     }
 
-    /// A fragment evaluated as ordinary evaluation evaluates its construction, in the environment
-    /// it was made in, with the overrides stamped on it since stamped on the result. Any other
-    /// value is itself.
+    /// A fragment evaluated as ordinary evaluation evaluates its construction. Markup is
+    /// evaluated in the environment of the operation that forces it, with the overrides stamped
+    /// on it since inside, as a markup formula is run; data is evaluated in the environment it
+    /// was made in. Either way the stamps go on the result, and a handler made on the way
+    /// captures the overrides the fragment was made under. Any other value is itself.
     pub(crate) fn forced(&self, machine: &Machine<'p>, value: Value) -> Result<Value> {
         let Value::Fragment(fragment) = value else {
             return Ok(value);
         };
         let cx = fragment_cx(&fragment);
         let mut frame = fragment.frame.clone();
-        self.forcing.set(self.forcing.get().saturating_add(1));
-        let result = machine.in_environment(cx, fragment.node, &fragment.environment, || {
-            machine.eval_plain(cx, &mut frame, fragment.node)
+        let is_data = matches!(
+            machine.node(cx, fragment.node)?,
+            Node::Record(_) | Node::UnionCase(_)
+        );
+        let result = self.forcing(|| {
+            if is_data {
+                machine.in_environment(
+                    cx,
+                    fragment.node,
+                    &fragment.environment,
+                    &fragment.around,
+                    || machine.eval_plain(cx, &mut frame, fragment.node),
+                )
+            } else {
+                let around: Arc<[Value]> = match &fragment.around {
+                    Value::Seq(items) => Arc::clone(items),
+                    _ => Arc::from(Vec::new()),
+                };
+                machine.with_run_environment(cx, fragment.node, &fragment.stamps, around, || {
+                    machine.eval_plain(cx, &mut frame, fragment.node)
+                })
+            }
         });
-        self.forcing.set(self.forcing.get().saturating_sub(1));
         machine.stamp(cx, fragment.node, result?, &fragment.stamps)
     }
 
@@ -849,6 +985,8 @@ impl<'p> Engine<'p> {
                 name: Arc::clone(&function.name),
             },
             Value::Handler(handler) => {
+                #[cfg(test)]
+                self.handlers.borrow_mut().push(Arc::clone(handler));
                 let action = self
                     .schema
                     .borrow()
@@ -865,10 +1003,11 @@ impl<'p> Engine<'p> {
             }
             Value::Fragment(fragment) => self.instantiate(machine, fragment, ns)?,
             Value::Record(record) => {
-                let authored = record
-                    .type_name()
-                    .is_some_and(|name| self.program.is_component_name(name));
-                if authored {
+                let name = record.type_name();
+                let authored = name.is_some_and(|name| self.program.is_component_name(name));
+                if name == Some(crate::content::CONTENT_TYPE) {
+                    self.formula(machine, record, hint, ns)?
+                } else if authored {
                     self.descriptor(machine, record, &[], ns, false)?
                 } else {
                     self.data(machine, record, hint, ns)?
@@ -893,6 +1032,26 @@ impl<'p> Engine<'p> {
             other => out.push(other),
         }
         Ok(())
+    }
+
+    /// Places a markup formula, which only a host's value or forced data holds: its markup is
+    /// built as a fragment in the environment of the position, with its stamps on the result, and
+    /// the result is placed. Building it is no event; its template's instantiation and holes are.
+    fn formula(
+        &self,
+        machine: &Machine<'p>,
+        formula: &Record,
+        hint: Declared,
+        ns: u32,
+    ) -> Result<Sv> {
+        let mut run = machine.open_content(None, None, formula)?;
+        let environment = self.environment_at(&run.stamps);
+        let around = Value::Seq(Arc::clone(&run.around));
+        let value = self.run_in(machine, run.cx, run.node, &environment, &around, || {
+            machine.eval(run.cx, &mut run.frame, run.body)
+        })?;
+        let value = machine.stamp(run.cx, run.node, value, &run.stamps)?;
+        self.place(machine, &value, hint, ns)
     }
 
     fn table(&self, key: TypeKey) -> Rc<TypeTable> {
@@ -1073,26 +1232,36 @@ impl<'p> Engine<'p> {
         let mut frame = fragment.frame.clone();
         let mut records: Vec<Arc<Record>> = Vec::with_capacity(info.nodes.len());
         let mut counts: Vec<Vec<(u32, usize)>> = Vec::with_capacity(info.nodes.len());
-        machine.in_environment(cx, fragment.node, &fragment.environment, || {
-            self.within(key.3, || {
-                for (node, upfront) in info.nodes.iter().zip(&info.upfront) {
-                    for hole in upfront {
-                        let site = Site::hole(fragment.module, fragment.template, *hole);
-                        machine.metered(cx, Some(*node), |meter| meter.hole_run(site))?;
+        // Markup reads the environment of its place: the placing instance's, with the provide
+        // scopes around the position, which are the fragment's stamps, inside it.
+        let environment = self.environment_of(machine, fragment)?;
+        self.run_in(
+            machine,
+            cx,
+            fragment.node,
+            &environment,
+            &fragment.around,
+            || {
+                self.within(key.3, || {
+                    for (node, upfront) in info.nodes.iter().zip(&info.upfront) {
+                        for hole in upfront {
+                            let site = Site::hole(fragment.module, fragment.template, *hole);
+                            machine.metered(cx, Some(*node), |meter| meter.hole_run(site))?;
+                        }
+                        self.counts.borrow_mut().push(Vec::new());
+                        let outer = self.metering.enter(site);
+                        let value = machine.eval_plain(cx, &mut frame, *node);
+                        self.metering.enter(outer);
+                        counts.push(self.counts.borrow_mut().pop().unwrap_or_default());
+                        match value? {
+                            Value::Record(record) => records.push(record),
+                            _ => return internal("A stream node's construction gave no record."),
+                        }
                     }
-                    self.counts.borrow_mut().push(Vec::new());
-                    let outer = self.metering.enter(site);
-                    let value = machine.eval_plain(cx, &mut frame, *node);
-                    self.metering.enter(outer);
-                    counts.push(self.counts.borrow_mut().pop().unwrap_or_default());
-                    match value? {
-                        Value::Record(record) => records.push(record),
-                        _ => return internal("A stream node's construction gave no record."),
-                    }
-                }
-                Ok(())
-            })
-        })?;
+                    Ok(())
+                })
+            },
+        )?;
         let mut values = Vec::with_capacity(info.holes.len());
         for (hole, shape) in info.template.holes.iter().zip(&info.holes) {
             let (Some(record), Some(counted), Some(child_ns)) = (
@@ -1211,10 +1380,15 @@ impl<'p> Engine<'p> {
     ) -> Result<Sv> {
         let cx = placed_cx(fragment);
         let mut frame = fragment.frame.clone();
-        let descriptor =
-            machine.in_environment(cx, fragment.node, &fragment.environment, || {
-                self.within(key_ns, || machine.eval_plain(cx, &mut frame, fragment.node))
-            })?;
+        let environment = self.environment_at(&fragment.stamps);
+        let descriptor = self.run_in(
+            machine,
+            cx,
+            fragment.node,
+            &environment,
+            &fragment.around,
+            || self.within(key_ns, || machine.eval_plain(cx, &mut frame, fragment.node)),
+        )?;
         match descriptor {
             Value::Record(record) => self.descriptor(machine, &record, &fragment.stamps, ns, true),
             _ => internal("A component's construction gave no descriptor."),
@@ -1241,6 +1415,10 @@ impl<'p> Engine<'p> {
 
     /// Renders the component a descriptor names, with the descriptor's fields as its props, in
     /// the environment of its place with the descriptor's `$env` entries and `stamps` inside it.
+    ///
+    /// <para>A fragment that is an authored component is built in the environment of its place,
+    /// as the holes of any markup are run, so `stamps` are layers of the build and of the
+    /// instance alike.</para>
     ///
     /// <para>A descriptor the engine has just built from its construction is `built`: its props
     /// are normalized already. Any other may be a host's (one from forced data is normalized a
@@ -1303,7 +1481,7 @@ impl<'p> Engine<'p> {
             // descriptor placed as data has none.
             let supplied = machine.without_handler_records(supplied, &path)?;
             let (props, _) = machine.split_handler_properties(module, index, supplied, &path)?;
-            machine.in_environment(cx, node, &environment, || {
+            self.run_in(machine, cx, node, &environment, &Value::empty(), || {
                 machine.normalize_fields(
                     cx,
                     &component.props,
@@ -1367,7 +1545,9 @@ impl<'p> Engine<'p> {
         let site = Site::new(module, SiteKind::Component, index);
         machine.metered(cx, None, |meter| meter.component(site))?;
         let outer_site = self.metering.enter(site);
-        let value = machine.in_environment(cx, body, &environment, || {
+        // A handler the body makes captures the provides the body writes around it, and nothing
+        // of the instance's place.
+        let value = self.run_in(machine, cx, body, &environment, &Value::empty(), || {
             let state_path = Labeled(name, " state");
             machine.normalize_fields(
                 cx,
@@ -1377,6 +1557,15 @@ impl<'p> Engine<'p> {
                 &Path::Root(&state_path),
                 false,
             )?;
+            // State is data: every fragment and markup formula a state default holds is
+            // evaluated here, in the component's environment, and never at a later place.
+            let first = component.props.len();
+            let state = frame.iter_mut().skip(first).take(component.state.len());
+            for value in state.flatten() {
+                machine.force_deep(value)?;
+                let held = std::mem::replace(value, Value::empty());
+                *value = machine.forcing(|| machine.settle(cx, held))?;
+            }
             // The body is one computation, at its node's own site.
             let body_site = Site::new(module, SiteKind::Node, body);
             machine.metered(cx, Some(body), |meter| meter.hole_run(body_site))?;

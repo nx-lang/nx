@@ -196,6 +196,7 @@ fn punctuation(role: SourceRole) -> &'static [&'static str] {
         }
         SourceRole::UnionCase => &["|", "{", "}"],
         SourceRole::Emit => &["extends", "{", "}"],
+        SourceRole::KeyClause => &["key", "{", "}"],
         SourceRole::Element => &["<", ">", "/", ":", "raw", "{", "}", "(", ")"],
         SourceRole::Attribute => &["=", "{", "}", "(", ")"],
         SourceRole::Embed => &["@{", "}", "{", "(", ")"],
@@ -209,7 +210,7 @@ fn punctuation(role: SourceRole) -> &'static [&'static str] {
         SourceRole::Condition => &["if", "else", "=>", "{", "}", "(", ")", ","],
         SourceRole::Match => &["if", "is", "else", "=>", "{", "}", "(", ")", ","],
         SourceRole::MatchArm => &["=>", ",", "{", "}", "(", ")"],
-        SourceRole::Loop => &["for", "in", ",", "{", "}", "(", ")"],
+        SourceRole::Loop => &["for", "in", "key", ",", "{", "}", "(", ")"],
         SourceRole::Provide => &["provide", "{", "}", "(", ")"],
         // `as` renames an imported name.
         SourceRole::Reference => &["as"],
@@ -880,6 +881,80 @@ fn a_loop_holds_its_bindings_iterable_and_body() {
     assert_eq!(keyed(&tree, "a.value.i").role, SourceRole::Binding);
     assert_eq!(keyed(&tree, "a.value.in").name.as_deref(), Some("xs"));
     assert_eq!(keyed(&tree, "a.value[0]").name.as_deref(), Some("x"));
+}
+
+/// Spec: "A loop's written key".
+#[test]
+fn a_loop_holds_its_written_key_between_iterable_and_body() {
+    let source = "type Member = { email: string }\n\
+        let <MemberRow member: Member /> = <p />\n\
+        let f(members: Member+) = { for m in members key m.email { <MemberRow member={m} /> } }";
+    let tree = tree_for(source);
+    let looped = keyed(&tree, "f.body");
+    assert_eq!(looped.role, SourceRole::Loop);
+    let key = keyed(&tree, "f.body.$key");
+    assert_eq!(key.role, SourceRole::Member);
+    assert_eq!(key.name.as_deref(), Some("email"));
+    let object = children(&tree, key);
+    assert_eq!(object.len(), 1);
+    assert_eq!(object[0].role, SourceRole::Reference);
+    assert_eq!(object[0].name.as_deref(), Some("m"));
+    let order = children(&tree, looped)
+        .into_iter()
+        .map(|child| child.key.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(order, ["f.body.m", "f.body.in", "f.body.$key", "f.body[0]"]);
+}
+
+#[test]
+fn a_loop_without_a_key_has_no_key_slot() {
+    let tree = tree_for("let xs = { 1 2 }\nlet a = { for x in xs { x } }");
+    assert!(tree.nodes.iter().all(|node| !node.key.contains("$key")));
+}
+
+/// Spec: "A key clause".
+#[test]
+fn a_key_clause_refers_to_its_fields_by_position() {
+    let source = "type Member = { key { workspace email } email: string workspace: string }";
+    let tree = tree_for(source);
+    let clause = keyed(&tree, "Member.$key");
+    assert_eq!(clause.role, SourceRole::KeyClause);
+    assert_eq!(text(source, clause), "key { workspace email }");
+    let fields = children(&tree, clause);
+    let spelled = fields
+        .iter()
+        .map(|field| (field.key.as_str(), field.role, field.name.as_deref()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        spelled,
+        [
+            ("Member.$key[0]", SourceRole::Reference, Some("workspace")),
+            ("Member.$key[1]", SourceRole::Reference, Some("email")),
+        ]
+    );
+    for field in fields {
+        assert_eq!(declaration(&tree, field).name, "Member");
+    }
+}
+
+#[test]
+fn an_inherited_key_field_refers_to_the_base_that_declares_it() {
+    let source =
+        "type Entity = { id: string }\ntype Member extends Entity = { key id name: string }";
+    let tree = tree_for(source);
+    let field = keyed(&tree, "Member.$key[0]");
+    assert_eq!(field.name.as_deref(), Some("id"));
+    assert_eq!(declaration(&tree, field).name, "Entity");
+}
+
+/// Spec: "A record keyed by a field named key".
+#[test]
+fn a_record_keyed_by_a_field_named_key_shares_no_key() {
+    let tree = tree_for("type Pair = { key key key: string value: int }");
+    assert_eq!(keyed(&tree, "Pair.$key").role, SourceRole::KeyClause);
+    assert_eq!(keyed(&tree, "Pair.$key[0]").name.as_deref(), Some("key"));
+    assert_eq!(keyed(&tree, "Pair.key").role, SourceRole::Field);
+    assert!(tree.nodes.iter().all(|node| !node.key.contains('#')));
 }
 
 #[test]

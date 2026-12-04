@@ -22,6 +22,13 @@ const FUNCTION_ROOTS: &[(&str, &str, &str)] = &[
     ("components", "main.nx", "root"),
     ("environment-handlers", "main.nx", "root"),
     ("design-tokens-theme", "main.nx", "root"),
+    // Markup placed under another body's provide: an argument, a run that builds a component, a
+    // component that follows its place, an authored component's content and an override's value.
+    ("environment-placed-content", "main.nx", "viaArgument"),
+    ("environment-placed-content", "main.nx", "stamped"),
+    ("environment-placed-content", "main.nx", "inLogo"),
+    ("environment-placed-content", "main.nx", "unrendered"),
+    ("environment-placed-content", "main.nx", "iconGiven"),
 ];
 
 fn runtime_root() -> PathBuf {

@@ -145,7 +145,7 @@ reader that evaluates by index never needs to look ahead and no node reaches its
 | 10 | if | `[10, node, node, node?]` | Condition, then-branch, else-branch. An `if` with no else yields the empty value, `[]`, when the condition is false. |
 | 11 | ifIs | `[11, node, [[[node...], node]...], node?]` | Scrutinee, arms (each a pattern list and a body), else-branch. The `{}` pattern, which matches the empty value, is an empty `array` node, `[12, []]`, in an arm's pattern list; a module with one requires `occurrence-v1`. |
 | 12 | array | `[12, [node...]]` | A list literal. With no elements it is the empty value, `{}` in source, and `ir explain` prints it as `{}`. |
-| 13 | for | `[13, slot, str, slot?, str?, node, node]` | Item slot and name, index slot and name (both absent when there is no index), iterable, body. Yields the list of body values. |
+| 13 | for | `[13, slot, str, slot?, str?, node, node, node?]` | Item slot and name, index slot and name (both absent when there is no index), iterable, body, and the loop's *key* when it has one. Yields the list of body values. The key is a trailing node operand, present only for a loop over items that have a key, written after the iterable as `key …` or taken from the item type's key clause, and only in a module that lists `keys-v1`. It is evaluated, when a runtime evaluates it, in the loop's frame with the item and index slots bound, and yields the item's key: for a type's key of one field a `member` node reading that field from a `slot` node of the item, for several an `array` of such nodes in clause order, and for a written key the written expression. A key taken from the item type carries the whole loop's debug span. The key is a child for every analysis but evaluation; see *Evaluation cost*. A `for` the compiler writes for a binding that is not a loop, as the `with` rewrite does, never has one. |
 | 14 | member | `[14, node, str]` | Reads the named member of the base object. |
 | 15 | record | `[15, ref, [[str, node]...], [node...]]` | Constructs the record the reference names from named properties and content children. Defaults, required fields, the content field and whether the record is an update record all come from the declaration. |
 | 16 | unionCase | `[16, ref, str, [[str, node]...], [node...]]` | Constructs a case of the union the reference names. The string is the case name. A constant case evaluates to its bare name. |
@@ -154,7 +154,7 @@ reader that evaluates by index never needs to look ahead and no node reaches its
 | 19 | actionHandler | `[19, ref, str, ref, slot, ref?, node, 1?]` | An action handler, `onTapped=<State.Update count={count + 1} />`: the component and the name of the emit it answers, the action record it accepts, the slot of its `action` binding, the owner component whose body bound it (absent at the root), the body, and an optional environment flag `1`, present when the body can read an environment value. Evaluating the node captures the slots the node and the nodes beneath it read, and a flagged node also the overrides of the `envProvide` nodes around it; the body runs when a host dispatches the action. A flag requires `environment-v3`, and a flag cell other than `1` is malformed. See *Action handlers*. |
 | 20 | text | `[20, node, str]` | The canonical text form of a primitive value: the operand, and the name of its static type, one of `int`, `int32`, `int64`, `float32`, `float64` or `boolean`. See *Text conversion*. |
 | 21 | namedCall | `[21, node, [[str, node]...]]` | A call of a function-typed value by name, `<Row Item={c} Index={i} />` where `Row` is a parameter, a prop or a `let`: the callee, which evaluates to a function value, then each argument as a name and a node, in source order like any property list. The runtime binds the arguments to the callee's own parameters by name — a name the declaration lacks is dropped, a parameter it declares must be present. See *Function values*. |
-| 22 | forRange | `[22, slot, str, slot?, str?, node, node]` | A `for` whose iterable evaluates to a `Range` record, with the layout of a `for`. The body runs once per integer from the range's `start` upward, stopping before `end` or after it when `endInclusive` is true, with the item bound to that integer and the index, when present, to its position from zero. An empty or reversed range runs the body no times. Yields the list of body values. Requires `ranges-v1`. |
+| 22 | forRange | `[22, slot, str, slot?, str?, node, node, node?]` | A `for` whose iterable evaluates to a `Range` record, with the layout of a `for`, its optional trailing key included. The body runs once per integer from the range's `start` upward, stopping before `end` or after it when `endInclusive` is true, with the item bound to that integer and the index, when present, to its position from zero. An empty or reversed range runs the body no times. Yields the list of body values. Requires `ranges-v1`. |
 | 23 | exists | `[23, node]` | `x?`: `true` when the operand holds at least one item, `false` when it is the empty value. Requires `occurrence-v1`. |
 | 24 | optionalMember | `[24, node, str]` | `x?.m`: the named member of the base when the base holds a value, and the empty value when the base is empty. Requires `occurrence-v1`. |
 | 25 | coalesce | `[25, node, node]` | `x ?? y`: the left operand when it holds at least one item, otherwise the right, which is evaluated only when the left is empty. Requires `occurrence-v1`. |
@@ -165,6 +165,7 @@ reader that evaluates by index never needs to look ahead and no node reaches its
 | 30 | envRead | `[30, ref]` | `env.name`: the value the environment gives the `environment` declaration the reference names. A field read after it is an ordinary `member`. Requires `environment-v1`; see *Environment values*. |
 | 31 | envProvide | `[31, [override...], node]` | A `provide` block, or an element written with `env.` attributes: the overrides, each `[ref?, [str...], node, formula?]` naming an `environment` declaration, a field path that may be empty and the value, evaluated in order outside the block, and the body, evaluated inside them. An override with no reference is a bundle: its value is an `env.Update`, applied entry by entry (`provide env with b { … }`). An override with the formula flag `1` is a formula: its value is captured where it is written and computed at each read that reaches it. Requires `environment-v1`; a bundle or formula override requires `environment-v2`. |
 | 32 | envUpdate | `[32, [override...], base?]` | An `<env.Update>` bundle, or the bundle a `with` field list makes: the overrides, in the layout of `envProvide`, and an optional base bundle node whose entries come first, so `b with { x=1 }` is `b`'s entries then `x`. Requires `environment-v1`; a base, a bundle override or a formula requires `environment-v2`. |
+| 33 | envContent | `[33, node]` | Deferred markup: an `element` or `component` node whose own reads include the environment, written where its place in the output is not known (a call argument, a function's result, a top-level value, a record field, an authored component's content). Evaluating it does not evaluate the body: it captures a *markup formula*, which runs where its value is placed. The body is an `element` or `component` node, or the image is malformed. Requires `environment-v4`. See *Markup formulas*. |
 
 A `{ expression }` block in NX source is its expression; it has no node of its own. NX has no
 syntax for a local `let` binding or an index expression, so neither has a node kind. A function
@@ -818,7 +819,8 @@ callee, or which contains a `namedCall` lists `function-values-v1`; one whose ty
 function reference type (kind `6`) lists `function-reference-type-v1`, so that a runtime that
 predates the kind refuses the module by name rather than as malformed, and lists
 `function-values-v1` too only on that feature's own terms; one that contains a `forRange`
-lists `ranges-v1`; one that contains an `exists`, `optionalMember` or `coalesce` node, or an `ifIs`
+lists `ranges-v1`; one that contains a `for` or `forRange` node with a key lists `keys-v1`, and a
+reader refuses as malformed a module that holds a key without listing it; one that contains an `exists`, `optionalMember` or `coalesce` node, or an `ifIs`
 arm with the `{}` pattern, lists `occurrence-v1`; one that contains a `standardMath` node lists
 `standard-math-v1`; a `standardColor` node lists `standard-color-v2`; one whose type table holds a
 `constrained` entry, or whose nodes hold a `check` or an `interval`, lists `constraints-v1`; one that
@@ -828,7 +830,9 @@ bundle override in an `envProvide`, or an `envUpdate` with a base lists `environ
 a runtime refuses such a module that does not list it, rather than evaluating a formula where it is
 written. One that holds an `actionHandler` with the environment flag lists `environment-v3`; a
 runtime refuses such a module that does not list it, rather than running the handler without the
-overrides around it. Constructing a range needs no feature: that is an
+overrides around it. One that holds an `envContent` node lists `environment-v4`, and a runtime
+refuses as malformed a module that holds one without listing it, rather than evaluating the markup
+where it is written. Constructing a range needs no feature: that is an
 ordinary record construction, and only iterating one is a node a runtime may not know. A `seq` type
 needs none either: it is a type kind, not a node, so a module that declares `string?` fields and
 never tests, steps through or falls back from one lists nothing. A runtime that does not know a
@@ -1090,6 +1094,68 @@ descriptor costs one operation. The lookup itself costs nothing beyond the nodes
 A handler's captured overrides cost nothing to capture or to push when it runs; its reads are
 charged as any other reads (*Action handlers*).
 
+### Markup formulas
+
+Markup reads the environment of the place it ends up in the output. Markup in a component's own
+output is already at its place and is emitted as before. Markup written anywhere else whose own
+reads include the environment (its properties' and content's reads, through the functions and
+values it names, leaving out handler bodies, formula override values and nested markup) is an
+`envContent` node, and evaluating it captures a markup formula instead of building the markup.
+
+**The formula.** A formula holds the module, the declaration and the node, the module's
+fingerprint, the values of the locals the node and the nodes beneath it read in ascending slot
+order, found from the image as a handler's slots are, and, as `around`, the `$env` entries of the
+`envProvide` nodes being evaluated around it, outermost first. It passes through locals, arguments,
+lists, records and props unrun, as one item of the type its node names, never empty.
+
+**Stamps.** The `envProvide` walk that adds overrides to component descriptors also stops at each
+formula and adds the overrides in front of any it holds: its *stamps*.
+
+**Placing.** A runtime places the output of each component render and the result of each
+entrypoint call: a walk through sequences, records, and the fields and content of elements, which
+stops at each descriptor of a component declared with a body (its props are the child's to place),
+runs each formula it reaches in the environment of the evaluation, and places the result in turn.
+
+**Running.** Every run, to place a formula, for an operation or to settle it, evaluates the body
+with the captured locals bound, as an `envProvide` of the stamps would: the stamps are layers of the
+run's environment, the last nearest, and are then added in front of any already there to every
+component descriptor and formula the result reaches. While a formula runs, a handler or a nested
+`envContent` node captures the formula's `around` followed by the `envProvide` nodes evaluated
+inside the run, never the stamps or the place.
+
+**Operations.** A `member` or `optionalMember` read, an `ifIs` pattern and text conversion run a
+formula they read, and `eq` and `ne` place both operands first, in the environment of the
+operation. Sequence operations (counting, indexing, iterating) never run one. A value written to
+state, emitted in an action or returned by a handler is *settled*: every formula it holds, at any
+depth, authored descriptors' props included, is run in the handler's environment.
+
+**Host form.** A formula a host value holds inside an authored component descriptor's props, in the
+value of an `$env` entry, or in a handler's captured slots or overrides is written
+`{ "$type": "$content", "module", "declaration", "node", "fingerprint", "locals", "$env"?,
+"around"? }`, with `fingerprint` as a decimal string, `locals` a record by local name in canonical
+form, and `$env` (the stamps) and `around` as lists of `$env` entries, each left out when empty.
+A formula an instance tree's render built also carries `token`, `c<generation>-<number>`, which
+names it in that render's output as a handler token names a handler: the node below takes the
+formula's builder from it as it enters its props, and a token that names no formula of the render
+above is refused with `nx-ir-handler-token`. The token is not a field of the formula and takes no
+part in equality. Hand a formula back as it was written.
+Entering one checks only its shape. A formula whose module is not in the program, whose fingerprint
+is not that module's or whose node is not an `envContent` node is refused with
+`nx-ir-boundary-type` when it runs. A host value holds a formula nowhere else, since outputs and
+results are placed before they are converted.
+
+**Cost.**
+
+| Event | Cost |
+| --- | --- |
+| Evaluating an `envContent` node | one operation; finding its locals and capturing `around` cost nothing |
+| Adding an `envProvide`'s overrides to one formula | one operation, as for one descriptor |
+| Adding a run's stamps to one descriptor or formula its result reaches | one operation |
+| The placement and settling walks | nothing |
+| Running a formula (placing, an operation, settling) | its body's nodes, each time; a failing run up to the node that fails |
+| Comparing two formulas by computation | one operation for the pair, then their locals in slot order (a state field only handler bodies beneath the markup read left out), then their stamps and `around`, stopping at the first difference |
+| Writing a formula's host form | one operation, then its locals and entries as values are written |
+
 ### Reusing derived results
 
 Within one call, a runtime keeps the last result of each *derived result* it evaluates and reuses
@@ -1313,6 +1379,12 @@ Worked counts, which both runtimes' tests and the corpus pin:
 | `let ignore(content c:object): int = { 1 }` | a list of 100 integers, held as `xs:object` and passed as `ignore(xs)` | 106 for the call: the `call`, its callee and its `slot` argument, 100 items bound, the list checked as one value, the literal, and the result checked |
 | `let passObject(o:object): object = { o }` | `{ "a": null, "b": [null, null], "c": [] }` | 9: the argument and the result checked, the `slot`, and six values written, the record, the empty value under `a`, the list under `b` and its two empty items, and the empty list under `c` |
 | `a == b` for two host objects at `object` | `{ "a": 1, "b": 2 }` and `{ "a": 1, "c": 2 }` | 4 for the comparison: the two records, the pair under `a`, and one for each of `b` and `c`, which only one holds |
+
+A loop's key (`for` and `forRange`, behind `keys-v1`) costs nothing. Neither runtime keeps rows by
+key yet, so neither evaluates the key: a keyed loop's value, and every operation its evaluation
+counts, are what the same loop gives without a key, and a key that would fail does not fail the
+loop. A runtime that comes to match rows by key will define when it evaluates the key and what that
+costs.
 
 ### Input size
 

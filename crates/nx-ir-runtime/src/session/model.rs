@@ -184,6 +184,15 @@ impl Model<'_> {
                 }
                 NxValue::Array(out)
             }
+            // A markup formula left in a value sits in an authored descriptor's props, which the
+            // child's render places: it goes to the lifecycle as it is.
+            NxValue::Record {
+                type_name: Some(name),
+                properties,
+            } if name == crate::content::CONTENT_TYPE => NxValue::Record {
+                type_name: Some(name),
+                properties,
+            },
             NxValue::Record {
                 type_name,
                 properties,
@@ -240,6 +249,37 @@ fn reference(program: &Program, value: &NxValue) -> std::result::Result<serde_js
     let mut mirror = HostMirror::new();
     mirror.apply(&batch).map_err(|error| error.to_string())?;
     Ok(mirror.read_tagged())
+}
+
+/// A tagged read-back without the fields that hold the empty value. An items hole always has a
+/// value, so an instance whose content gave no items holds its content field empty, where the
+/// reference producer, which sends a record field by field, leaves the field out. The two are one
+/// NX value.
+fn without_empty(value: serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Array(items) => {
+            serde_json::Value::Array(items.into_iter().map(without_empty).collect())
+        }
+        serde_json::Value::Object(entries) => serde_json::Value::Object(
+            entries
+                .into_iter()
+                .map(|(name, entry)| match entry {
+                    serde_json::Value::Object(fields) if name == "fields" => (
+                        name,
+                        serde_json::Value::Object(
+                            fields
+                                .into_iter()
+                                .filter(|(_, field)| *field != serde_json::json!({ "empty": true }))
+                                .map(|(field, held)| (field, without_empty(held)))
+                                .collect(),
+                        ),
+                    ),
+                    other => (name, without_empty(other)),
+                })
+                .collect(),
+        ),
+        other => other,
+    }
 }
 
 fn code(error: &crate::NxIrRuntimeError) -> String {
@@ -331,7 +371,7 @@ pub(crate) fn compare(
         let expected = reference(program, model).map_err(|error| {
             format!("the reference producer refuses the model's value: {error}")
         })?;
-        let found = mirror.read_tagged();
+        let (expected, found) = (without_empty(expected), without_empty(mirror.read_tagged()));
         if expected != found {
             return Err(format!("mirror\n  {found}\nmodel\n  {expected}"));
         }

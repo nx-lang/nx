@@ -365,6 +365,11 @@ pub(crate) fn same_written(
             true
         }
         (Value::Record(left), Value::Record(right)) => {
+            if let Some(equal) = crate::value::formulas_equal(left, right, meter, |left, right| {
+                same_written(left, right, origins, meter, stack)
+            })? {
+                return Ok(equal);
+            }
             if left.type_name != right.type_name || left.fields.len() != right.fields.len() {
                 return Ok(false);
             }

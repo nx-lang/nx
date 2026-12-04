@@ -1,0 +1,77 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 21,
+    "liveNodes": 7,
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "page"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": ""
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "keep"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "children": {
+                  "empty": true
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "element": "b",
+                      "fields": {
+                        "tone": {
+                          "string": "light"
+                        }
+                      },
+                      "ns": 0
+                    }
+                  ]
+                }
+              },
+              "record": "Panel"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": []
+}

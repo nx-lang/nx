@@ -18,7 +18,7 @@ use nx_ir::{
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
-const KNOWN_FEATURES: [&str; 15] = [
+const KNOWN_FEATURES: [&str; 17] = [
     nx_ir::NX_IR_REQUIRED_FEATURE_CONDITIONAL_PROPERTIES_V1,
     "standard-color-v2",
     nx_ir::NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1,
@@ -29,11 +29,13 @@ const KNOWN_FEATURES: [&str; 15] = [
     NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
     NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1,
     NX_IR_REQUIRED_FEATURE_RANGES_V1,
+    nx_ir::NX_IR_REQUIRED_FEATURE_KEYS_V1,
     NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
     NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1,
     nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
     nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2,
     nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3,
+    nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4,
 ];
 
 /// How deeply one type may nest others. A type is a tree of shared nodes that is dropped
@@ -463,6 +465,9 @@ pub(crate) struct ForNode {
     pub index_slot: Option<u32>,
     pub iterable: u32,
     pub body: u32,
+    /// The loop's key, when it has one. It is a child for every walk but evaluation: this
+    /// runtime evaluates a `for` only for its value, which the key does not change.
+    pub key: Option<u32>,
 }
 
 /// One node of the node table, decoded. A child is an index into the same table.
@@ -554,6 +559,9 @@ pub(crate) enum Node {
         overrides: Box<[Override]>,
         base: Option<u32>,
     },
+    /// `[33, body]`: a markup formula, the `element` or `component` node `body`, captured where it
+    /// is written and run where its value is placed.
+    EnvContent(u32),
 }
 
 impl Node {
@@ -614,6 +622,7 @@ impl Node {
             Node::For(node) => {
                 visit(node.iterable);
                 visit(node.body);
+                node.key.iter().for_each(|node| visit(*node));
             }
             Node::Record(construct) | Node::Component(construct) => {
                 properties(&construct.properties, visit);
@@ -639,6 +648,7 @@ impl Node {
                 }
                 overrides.iter().for_each(|entry| visit(entry.value));
             }
+            Node::EnvContent(body) => visit(*body),
         }
     }
 }
@@ -659,6 +669,8 @@ pub(crate) struct ModuleData {
     /// A hash of the image's bytes: what ties a stored component instance to the very images
     /// that rendered it, since its handlers name nodes and slots by index.
     pub image_hash: u64,
+    /// Whether the module lists `environment-v4`, so it can make markup formulas.
+    pub has_content: bool,
     /// The module table; slot `0` is this module.
     pub table: Vec<TableEntry>,
     pub declarations: Vec<Declaration>,
@@ -974,6 +986,11 @@ impl<'a> Decoder<'a> {
                     index_slot,
                     iterable: reader.next()?,
                     body: reader.next()?,
+                    key: if reader.finished() {
+                        None
+                    } else {
+                        Some(reader.next()?)
+                    },
                 })
             }
             node::MEMBER | node::OPTIONAL_MEMBER => Node::Member {
@@ -1045,6 +1062,7 @@ impl<'a> Decoder<'a> {
                 };
                 Node::EnvUpdate { overrides, base }
             }
+            node::ENV_CONTENT => Node::EnvContent(reader.next()?),
             other => return Err(format!("unknown node kind {other}")),
         })
     }
@@ -1396,6 +1414,7 @@ impl PreparedModule {
         check_environment_entries(&image, &mut diagnostics);
         check_environment_v2_entries(&image, &mut diagnostics);
         check_environment_v3_entries(&image, &mut diagnostics);
+        check_environment_v4_entries(&image, &mut diagnostics);
 
         let strings: Vec<OnceLock<Arc<str>>> =
             (0..image.string_count()).map(|_| OnceLock::new()).collect();
@@ -1497,6 +1516,9 @@ impl PreparedModule {
 
         let shapes = index_shapes(&declarations);
         let image_hash = fnv1a(buffer.bytes());
+        let has_content = image
+            .required_features()
+            .any(|feature| feature == nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4);
         let nodes = (0..image.entry_count(Table::Nodes))
             .map(|_| OnceLock::new())
             .collect();
@@ -1507,6 +1529,7 @@ impl PreparedModule {
                 version,
                 fingerprint,
                 image_hash,
+                has_content,
                 table,
                 declarations,
                 by_name,
@@ -1833,6 +1856,44 @@ fn check_environment_v3_entries(image: &NxIrImage<'_>, diagnostics: &mut Vec<Dia
         diagnostics.push(malformed(format!(
             "the module holds an action handler that reads the environment, which requires the feature '{}' the module does not list",
             nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3
+        )));
+    }
+}
+
+/// An `envContent` node needs `environment-v4`, and its body is an `element` or `component` node,
+/// so a module that breaks either is refused rather than run with markup computed where written.
+fn check_environment_v4_entries(image: &NxIrImage<'_>, diagnostics: &mut Vec<Diagnostic>) {
+    use kinds::node;
+    let kind_of = |index: u32| {
+        image
+            .entry(Table::Nodes, index)
+            .and_then(|entry| entry.get(0))
+            .map(i64::from)
+    };
+    let mut found = false;
+    for index in 0..image.entry_count(Table::Nodes) as u32 {
+        let Some(entry) = image.entry(Table::Nodes, index) else {
+            continue;
+        };
+        if entry.get(0).map(i64::from) != Some(node::ENV_CONTENT) {
+            continue;
+        }
+        found = true;
+        let body = entry.get(1);
+        if !body.is_some_and(|body| matches!(kind_of(body), Some(node::ELEMENT | node::COMPONENT)))
+        {
+            diagnostics.push(malformed(format!(
+                "node {index} is an envContent node whose body is not an element or component node"
+            )));
+        }
+    }
+    let listed = image
+        .required_features()
+        .any(|feature| feature == nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4);
+    if found && !listed {
+        diagnostics.push(malformed(format!(
+            "the module holds a markup formula, which requires the feature '{}' the module does not list",
+            nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4
         )));
     }
 }

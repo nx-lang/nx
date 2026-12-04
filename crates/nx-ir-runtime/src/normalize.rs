@@ -405,6 +405,18 @@ impl<'p> Machine<'p> {
             }
             DeclarationKind::Component(component) => {
                 let object = require_record(&value, path)?;
+                // A markup formula is checked by the type its node builds. Entering checks only
+                // its shape; a formula built for another type is refused when it first runs.
+                if object.type_name() == Some(crate::content::CONTENT_TYPE) {
+                    return Ok(match self.content_builds(object) {
+                        Some(built) if !component.is_abstract && built != *display => {
+                            crate::content::mismatched(object, &format!(
+                                "Expected {path} to be a {display}, got markup that builds a '{built}'."
+                            ))
+                        }
+                        _ => value,
+                    });
+                }
                 // Existing cross-type component compatibility remains unchanged; when the value
                 // names this declaration, its nested props must obey this declaration's schema.
                 if object.type_name().is_some_and(|name| name != &**display) {

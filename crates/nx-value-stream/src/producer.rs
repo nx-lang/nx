@@ -409,7 +409,11 @@ impl ReferenceProducer {
         let Some(name) = type_name else {
             return self.type_open(None, properties, ns);
         };
-        let key = self.schema.resolve_type(name, hint);
+        let key = if name == crate::schema::CONTENT_TYPE {
+            Some(self.schema.content_type())
+        } else {
+            self.schema.resolve_type(name, hint)
+        };
         if key.is_none() {
             if name == "Function" {
                 if let (Some(NxValue::String(module)), Some(NxValue::String(fname)), 2) = (

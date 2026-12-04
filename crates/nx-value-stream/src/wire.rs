@@ -54,6 +54,8 @@ pub mod type_kind {
     pub const EXTERNAL_COMPONENT: u32 = 3;
     pub const AUTHORED_COMPONENT: u32 = 4;
     pub const ELEMENT: u32 = 5;
+    /// The reserved `$content` type of a deferred markup formula.
+    pub const CONTENT: u32 = 6;
 }
 
 /// Bit 0 of a type entry's flags: the type is an update record.
@@ -1100,7 +1102,7 @@ fn nested(place: Place) -> Place {
 fn read_type(reader: &mut Reader<'_>) -> Result<TypeEntry> {
     let id = reader.id("a type id")?;
     let kind = reader.cell("a type kind")?;
-    if kind > type_kind::ELEMENT {
+    if kind > type_kind::CONTENT {
         return err(format!("type {id} has unknown kind {kind}"));
     }
     let flags = reader.cell("a type's flags")?;
@@ -1113,9 +1115,10 @@ fn read_type(reader: &mut Reader<'_>) -> Result<TypeEntry> {
     if ns > namespace::MATHML || (kind != type_kind::ELEMENT && ns != namespace::HTML) {
         return err(format!("type {id} has namespace {ns}"));
     }
-    if (kind == type_kind::ELEMENT) != module.is_none() {
+    if matches!(kind, type_kind::ELEMENT | type_kind::CONTENT) != module.is_none() {
         return err(format!(
-            "type {id}: an element has module none, and every other kind has a module"
+            "type {id}: an element or the content type has module none, and every other kind has a \
+             module"
         ));
     }
     let union = reader.opt("a type's union")?;

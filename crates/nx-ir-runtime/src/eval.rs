@@ -13,7 +13,7 @@ use crate::update;
 use crate::usage::Usage;
 use crate::value::{
     get_field, holds_fragment, set_field, to_host_reporting, values_equal, CaseValue, Fields,
-    FunctionRef, Handler, Record, Tokens, Value,
+    FunctionRef, Handler, NodeRef, Record, Tokens, Value,
 };
 pub(crate) use meter::Meter;
 
@@ -292,6 +292,11 @@ pub(crate) struct Machine<'p> {
     /// The engine, in a call it makes: a construction that yields a node is then a fragment
     /// until it is placed or forced.
     pub(crate) engine: Option<&'p crate::session::engine::Engine<'p>>,
+    /// The node that built each markup formula running, innermost last: a formula captured in a
+    /// run and a handler a run makes inherit it.
+    pub(crate) running: RefCell<Vec<Option<NodeRef>>>,
+    /// The instance-tree node this call renders, in a call the tree makes for one.
+    pub(crate) building: Cell<Option<NodeRef>>,
 }
 
 /// Which of a rendered body's prop and state slots the render read.
@@ -323,6 +328,8 @@ impl<'p> Machine<'p> {
             render_slots: RefCell::new(RenderSlots::default()),
             metering: None,
             engine: None,
+            running: RefCell::new(Vec::new()),
+            building: Cell::new(None),
         }
     }
 
@@ -814,7 +821,7 @@ impl<'p> Machine<'p> {
         if self.is_limited() {
             Meter::charged(self, cx, node)
         } else {
-            Meter::free()
+            Meter::uncharged(self.program)
         }
     }
 
@@ -892,6 +899,16 @@ impl<'p> Machine<'p> {
             *value = engine.forced(self, held)?;
         }
         Ok(())
+    }
+
+    /// Runs `work` as part of an operation that reads what markup holds: in a call the engine
+    /// makes, every construction `work` evaluates is evaluated as ordinary evaluation evaluates
+    /// it, so a markup formula it runs gives its element and no fragment.
+    pub(crate) fn forcing<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        match self.engine {
+            Some(engine) => engine.forcing(work),
+            None => work(),
+        }
     }
 
     /// Evaluates every fragment `value` holds, at any depth, as an operation that compares whole
@@ -1099,6 +1116,10 @@ impl<'p> Machine<'p> {
             Node::EnvUpdate { overrides, base } => {
                 self.eval_bundle(cx, frame, index, overrides, *base)
             }
+            Node::EnvContent(body) => match self.engine {
+                Some(engine) => engine.content(self, cx, frame, index, *body),
+                None => self.capture_content(cx, frame, index, *body),
+            },
         }
     }
 
@@ -1160,6 +1181,7 @@ impl<'p> Machine<'p> {
         ty: TextType,
     ) -> Result<Value> {
         let operand = self.eval(cx, frame, operand)?;
+        let operand = self.run_if_content(cx, index, operand)?;
         self.text(cx, index, &operand, ty)
     }
 
@@ -1199,12 +1221,29 @@ impl<'p> Machine<'p> {
         arms: &[crate::module::Arm],
         otherwise: Option<u32>,
     ) -> Result<Option<u32>> {
-        // A pattern needs what a fragment holds.
+        let scrutinee_node = scrutinee;
         let mut scrutinee = self.eval(cx, frame, scrutinee)?;
-        self.force(&mut scrutinee)?;
+        // A pattern that tests fields tests the markup a formula's run gives, so the formula runs
+        // when the first such pattern is reached, and so is a fragment forced. Any other pattern,
+        // a literal, a constant case, an interval or `{}`, is answered by the formula or the
+        // fragment as it is: a markup value it never equals, and one item, never empty.
+        let mut ran = false;
         for arm in arms {
             for pattern in arm.patterns.iter() {
                 let node = *pattern;
+                if !ran
+                    && matches!(
+                        self.node(cx, node)?,
+                        Node::Record(_)
+                            | Node::Component(_)
+                            | Node::UnionCase(_)
+                            | Node::Element(_)
+                    )
+                {
+                    ran = true;
+                    self.force(&mut scrutinee)?;
+                    scrutinee = self.run_if_content(cx, scrutinee_node, scrutinee)?;
+                }
                 // An interval pattern costs what a literal does: the pattern, then the one
                 // comparison. It never matches the empty value or `NaN`.
                 if let Node::Interval(ty) = self.node(cx, node)? {
@@ -1230,7 +1269,10 @@ impl<'p> Machine<'p> {
                 let mut pattern = self.eval_pattern(cx, frame, node)?;
                 // Where the pattern is compared by equality, the comparison reads every level.
                 if !pattern.is_empty() && !is_typed_record(&pattern) {
-                    self.force_deep(&mut scrutinee)?;
+                    // A fragment is one element, which no such pattern equals: it stays as it is.
+                    if !matches!(scrutinee, Value::Fragment(_)) {
+                        self.force_deep(&mut scrutinee)?;
+                    }
                     self.force_deep(&mut pattern)?;
                 }
                 if pattern_matches(
@@ -1276,16 +1318,21 @@ impl<'p> Machine<'p> {
         base: u32,
         name: &str,
     ) -> Result<Value> {
-        // A member read needs what a fragment holds.
         let mut base = self.eval(cx, frame, base)?;
+        // A member read needs what a fragment holds, and a member read of a markup formula reads
+        // the element its run gives.
         self.force(&mut base)?;
         if !optional {
+            let base = self.run_if_content(cx, index, base)?;
             return self.read_member(cx, index, &base, name);
         }
         // `x?.m`: the receiver is evaluated once; when it is empty so is the result.
         match optional_item(&base) {
             None => Ok(Value::empty()),
-            Some(receiver) => self.read_member(cx, index, receiver, name),
+            Some(receiver) => {
+                let receiver = self.run_if_content(cx, index, receiver.clone())?;
+                self.read_member(cx, index, &receiver, name)
+            }
         }
     }
 
@@ -1470,6 +1517,10 @@ impl<'p> Machine<'p> {
     ) -> Result<Value> {
         self.force_deep(&mut left)?;
         self.force_deep(&mut right)?;
+        // Equality compares what placing would give: the formulas placing would run are run, in
+        // the environment of the comparison.
+        let (left, right) =
+            self.forcing(|| Ok((self.place_output(cx, left)?, self.place_output(cx, right)?)))?;
         let equal = values_equal(&left, &right, &self.meter(cx, Some(node)), &self.stack)?;
         Ok(Value::Bool(equal == (op == BinaryOp::Eq)))
     }
@@ -2304,6 +2355,7 @@ impl<'p> Machine<'p> {
             owner,
             captured,
             environment,
+            builder: self.running_elsewhere(),
         })
     }
 
@@ -2665,16 +2717,40 @@ mod meter {
     /// is charged to, or nobody, for an evaluation with none and for the helpers a host calls on
     /// values it holds.
     #[derive(Clone, Copy)]
-    pub(crate) struct Meter<'m, 'p>(Option<(&'m Machine<'p>, Cx, Option<u32>)>);
+    pub(crate) struct Meter<'m, 'p> {
+        charge: Option<(&'m Machine<'p>, Cx, Option<u32>)>,
+        /// The program the walk's values belong to, which compares two markup formulas by what
+        /// they compute. A walk without one compares them as records.
+        program: Option<&'p crate::program::ProgramData>,
+    }
 
     impl<'m, 'p> Meter<'m, 'p> {
         pub(super) fn charged(machine: &'m Machine<'p>, cx: Cx, node: Option<u32>) -> Self {
-            Self(Some((machine, cx, node)))
+            Self {
+                charge: Some((machine, cx, node)),
+                program: Some(machine.program),
+            }
         }
 
         /// The meter of a walk nobody pays for.
         pub(crate) fn free() -> Meter<'m, 'p> {
-            Meter(None)
+            Meter {
+                charge: None,
+                program: None,
+            }
+        }
+
+        /// The meter of a walk nobody pays for over values of `program`.
+        pub(crate) fn uncharged(program: &'p crate::program::ProgramData) -> Meter<'m, 'p> {
+            Meter {
+                charge: None,
+                program: Some(program),
+            }
+        }
+
+        /// The program the walk's values belong to, when it is known.
+        pub(crate) fn program(&self) -> Option<&'p crate::program::ProgramData> {
+            self.program
         }
 
         /// Whether a budget pays for the walk. A walk nobody pays for skips whatever only a count
@@ -2682,13 +2758,13 @@ mod meter {
         /// that differs.
         /// It never does anything that could change the walk's result.
         pub(crate) fn is_charged(&self) -> bool {
-            self.0.is_some()
+            self.charge.is_some()
         }
 
         /// Charges `amount` operations for values the walk is about to visit.
         #[inline]
         pub(crate) fn charge(&self, amount: u64) -> Result<()> {
-            match self.0 {
+            match self.charge {
                 Some((machine, cx, node)) => machine.charge(cx, node, amount),
                 None => Ok(()),
             }
@@ -2729,6 +2805,32 @@ mod tests {
                 "{file}: {error}"
             );
         }
+    }
+
+    /// A module that holds an `envContent` node and does not list `environment-v4` is refused.
+    #[test]
+    fn a_markup_formula_image_without_its_feature_is_refused() {
+        let image = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../specs/ir-conformance/environment-placed-content/expected/main.nx.nxir");
+        let mut bytes = std::fs::read(image).unwrap();
+        let (feature, other) = (b"environment-v4", b"environment-v1");
+        let at: Vec<usize> = bytes
+            .windows(feature.len())
+            .enumerate()
+            .filter(|(_, window)| window == feature)
+            .map(|(index, _)| index)
+            .collect();
+        assert!(!at.is_empty(), "the image lists no environment-v4");
+        for index in at {
+            bytes[index..index + other.len()].copy_from_slice(other);
+        }
+        let error = PreparedModule::prepare(bytes).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("requires the feature 'environment-v4' the module does not list"),
+            "{error}"
+        );
     }
 
     /// The nesting bound, checked where an unoptimized build can reach it. Such a build's frames

@@ -1,0 +1,216 @@
+{
+  "app/main.nx::byIndex": {
+    "source": "keys/app/main.nx::byIndex",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::capturedByKey": {
+    "source": "keys/app/main.nx::capturedByKey",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "app/main.nx::composite": {
+    "source": "keys/app/main.nx::composite",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "1"
+          },
+          {
+            "int": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::grants": {
+    "source": "keys/app/main.nx::grants",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "admin"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::imported": {
+    "source": "keys/app/main.nx::imported",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "Keys"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::inherited": {
+    "source": "keys/app/main.nx::inherited",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "Grace"
+          },
+          {
+            "string": "Edsger"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::notes": {
+    "source": "keys/app/main.nx::notes",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "one"
+          },
+          {
+            "string": "two"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::present": {
+    "source": "keys/app/main.nx::present",
+    "values": [
+      {
+        "string": "Ada"
+      }
+    ]
+  },
+  "app/main.nx::root": {
+    "source": "keys/app/main.nx::root",
+    "values": [
+      {
+        "fields": {
+          "people": {
+            "list": [
+              {
+                "fields": {
+                  "email": {
+                    "string": "ada@example.com"
+                  },
+                  "name": {
+                    "string": "Ada"
+                  }
+                },
+                "record": "Member"
+              },
+              {
+                "fields": {
+                  "email": {
+                    "string": "alan@example.com"
+                  },
+                  "name": {
+                    "string": "Alan"
+                  }
+                },
+                "record": "Member"
+              }
+            ]
+          }
+        },
+        "record": "Roster"
+      }
+    ]
+  },
+  "app/main.nx::shapes": {
+    "source": "keys/app/main.nx::shapes",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "c"
+          },
+          {
+            "string": "s"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::single": {
+    "source": "keys/app/main.nx::single",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "Ada"
+          },
+          {
+            "string": "Alan"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::stars": {
+    "source": "keys/app/main.nx::stars",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          },
+          {
+            "int": "4"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::writtenComposite": {
+    "source": "keys/app/main.nx::writtenComposite",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "Ada"
+          },
+          {
+            "string": "Alan"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::writtenSingle": {
+    "source": "keys/app/main.nx::writtenSingle",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "ada@example.com"
+          },
+          {
+            "string": "alan@example.com"
+          }
+        ]
+      }
+    ]
+  }
+}

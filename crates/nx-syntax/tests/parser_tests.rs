@@ -5085,3 +5085,168 @@ fn test_three_slashes_in_text_content_are_not_a_comment() {
     assert_eq!(comment_tokens("let t = <p>a /// b</p>\n"), vec![]);
     assert_eq!(comment_tokens("let s = \"a /// b\"\n"), vec![]);
 }
+
+/// The field names of the first key clause in the tree, separated by spaces.
+fn key_clause_fields(root: &nx_syntax::SyntaxNode<'_>) -> Option<String> {
+    let clause = find_first_kind(root, SyntaxKind::KEY_CLAUSE)?;
+    Some(
+        clause
+            .children()
+            .filter(|child| child.kind() == SyntaxKind::MARKUP_IDENTIFIER)
+            .map(|child| child.text().to_string())
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
+#[test]
+fn test_parse_key_clause_forms() {
+    for (source, fields) in [
+        (
+            "type Member = { key email name: string email: string }",
+            "email",
+        ),
+        (
+            "type Member = { key { workspace email } email: string workspace: string }",
+            "workspace email",
+        ),
+        ("type Member = { key { email } email: string }", "email"),
+        (
+            "type Entry = { key id TItem: type id: string item: TItem }",
+            "id",
+        ),
+        ("type Pair = { key key key: string value: int }", "key"),
+        (
+            "type Member = {\n  key email\n\n  email: string\n}",
+            "email",
+        ),
+    ] {
+        let result = parse_str(source, "keys.nx");
+        assert!(result.is_ok(), "{source}: {:?}", result.errors);
+        let root = result.root().expect("root");
+        assert_eq!(
+            key_clause_fields(&root).as_deref(),
+            Some(fields),
+            "{source}"
+        );
+        let record = find_first_kind(&root, SyntaxKind::RECORD_DEFINITION).expect("record");
+        let clause = record.child_by_field("key").expect("key field");
+        assert_eq!(clause.kind(), SyntaxKind::KEY_CLAUSE, "{source}");
+    }
+}
+
+#[test]
+fn test_parse_misplaced_key_clauses_parse_for_lowering_to_report() {
+    for source in [
+        "type Member = { name: string key email email: string }",
+        "type Member = { key id key email id: string email: string }",
+        "action Joined = { key id id: string }",
+        "type Event = a { n: int } | b { key id id: string }",
+        "type Event = | b { key id id: string }",
+    ] {
+        let result = parse_str(source, "keys.nx");
+        assert!(result.is_ok(), "{source}: {:?}", result.errors);
+        let root = result.root().expect("root");
+        assert!(
+            contains_kind(&root, SyntaxKind::KEY_CLAUSE),
+            "{source} should hold a key clause"
+        );
+    }
+}
+
+#[test]
+fn test_parse_key_clause_syntax_errors() {
+    for source in [
+        "type Member = { key { } email: string }",
+        "type Member = { key { team.id } team: Team }",
+        "type Member = { key team.id team: Team }",
+        "component <Row key id id: string /> = { <p /> }",
+        "component <Row /> = { state { key id id: string } <p /> }",
+    ] {
+        let result = parse_str(source, "keys.nx");
+        assert!(!result.is_ok(), "{source} should not parse");
+    }
+}
+
+#[test]
+fn test_parse_for_loop_keys() {
+    for (source, key_kind) in [
+        (
+            "let f(ms: Member*) = { for m in ms key m.email { m.name } }",
+            SyntaxKind::VALUE_EXPRESSION,
+        ),
+        (
+            "let f(ms: Member*) = { for m in ms key { m.email } { m.name } }",
+            SyntaxKind::VALUES_BRACED_EXPRESSION,
+        ),
+        (
+            "let f(ms: Member*) = { for m in ms key { m.workspace m.email } { m.name } }",
+            SyntaxKind::VALUES_BRACED_EXPRESSION,
+        ),
+        (
+            "let f(ms: Member*) = { for m in ms key {} { m.name } }",
+            SyntaxKind::VALUES_BRACED_EXPRESSION,
+        ),
+        (
+            "let f(ms: Member*) = { for m, i in ms key i { m.name } }",
+            SyntaxKind::VALUE_EXPRESSION,
+        ),
+        (
+            "let f(ms: Member*) = {\n  for m in ms\n    key m.email\n  {\n    m.name\n  }\n}",
+            SyntaxKind::VALUE_EXPRESSION,
+        ),
+        (
+            "component <L ms: Member* /> = { <ul>for m in ms key m.email { <li /> }</ul> }",
+            SyntaxKind::VALUE_EXPRESSION,
+        ),
+        (
+            "component <L ms: Member* /> = { <ul>for m in ms key { m.a m.b } { <li /> }</ul> }",
+            SyntaxKind::VALUES_BRACED_EXPRESSION,
+        ),
+        (
+            "let stars(count: int) = { for i in 0..count key i { i } }",
+            SyntaxKind::VALUE_EXPRESSION,
+        ),
+    ] {
+        let result = parse_str(source, "keys.nx");
+        assert!(result.is_ok(), "{source}: {:?}", result.errors);
+        let root = result.root().expect("root");
+        let mut loops = Vec::new();
+        collect_kinds(&root, SyntaxKind::VALUE_FOR_EXPRESSION, &mut loops);
+        collect_kinds(&root, SyntaxKind::ELEMENTS_FOR_EXPRESSION, &mut loops);
+        assert_eq!(loops.len(), 1, "{source}");
+        let key = loops[0].child_by_field("key").expect("loop key");
+        assert_eq!(key.kind(), key_kind, "{source}");
+        assert!(loops[0].child_by_field("body").is_some(), "{source}");
+    }
+}
+
+#[test]
+fn test_parse_key_remains_a_name_elsewhere() {
+    let source = r#"
+        type Pair = { TKey:type TValue:type key:TKey value:TValue }
+        type First = { key: string value: int }
+        type Opt = { key?: string }
+        let k(p: First) = { p.key }
+        let row = <Row key={item.id} />
+        let it(key: int*) = { for k in key { k } }
+        let bind(keys: int*) = { for key in keys { key } }
+        let member(pair: First*) = { for m in pair.key { m } }
+        let coalesce(xs: int*, key: int*) = { for m in xs ?? key { m } }
+        let param(key: string) = { key }
+    "#;
+    let result = parse_str(source, "key-names.nx");
+    assert!(result.is_ok(), "{:?}", result.errors);
+    let root = result.root().expect("root");
+    assert!(!contains_kind(&root, SyntaxKind::KEY_CLAUSE));
+    let mut loops = Vec::new();
+    collect_kinds(&root, SyntaxKind::VALUE_FOR_EXPRESSION, &mut loops);
+    assert_eq!(loops.len(), 4);
+    for for_loop in loops {
+        assert!(
+            for_loop.child_by_field("key").is_none(),
+            "{}",
+            for_loop.text()
+        );
+    }
+}

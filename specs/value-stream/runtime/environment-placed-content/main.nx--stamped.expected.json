@@ -1,0 +1,35 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 11,
+    "liveNodes": 3,
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "element": "p",
+              "fields": {
+                "content": {
+                  "element": "i",
+                  "fields": {
+                    "tone": {
+                      "string": "dark"
+                    }
+                  },
+                  "ns": 0
+                },
+                "tone": {
+                  "string": "dark"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": []
+}

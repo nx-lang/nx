@@ -3775,3 +3775,529 @@ fn a_provide_whose_value_changes_makes_new_handlers_and_keeps_children_whose_han
     tap(&mut tree, "root/frame1", "Read").unwrap();
     assert!(renders(&tree, "root", "Label", "b b"));
 }
+
+// ------------------------------------------------------------------------------------------------
+// Markup reads the environment of its place
+// ------------------------------------------------------------------------------------------------
+
+/// `Box` places its content inside an override of its own. The `Page` hands it a label that reads
+/// `env.mode`, a label a helper function builds, a label in a record field, an icon component and
+/// a button whose handler reads `env.mode`.
+const PLACED: &str = "
+environment mode: string = \"page\"
+type Slot = { body: Node }
+component <Box extends Node content children?:Node+ /> = {
+  <Stack>{ provide env.mode=\"box\" { children } }</Stack>
+}
+component <Icon extends Node /> = { <Label Text={\"icon \" + env.mode} /> }
+let made() = { <Label Text={\"made \" + env.mode} /> }
+let slot() = { <Slot body=<Label Text={\"slot \" + env.mode} /> /> }
+component <Page /> = {
+  state { last:string = \"\" }
+  <Box>
+    <Label Text={env.mode} />
+    {made()}
+    {slot().body}
+    <Icon />
+    <Button Text={\"tap \" + env.mode} onTapped=<State.Update last={env.mode} /> />
+    <Label Text={\"last \" + last} />
+  </Box>
+}
+let root() = { <Page /> }
+";
+
+#[test]
+fn markup_handed_to_a_component_reads_the_environment_of_its_place() {
+    let mut tree = open(PLACED);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    assert!(
+        renders(&tree, "root/box", "Label", "box"),
+        "{:?}",
+        rendered(&tree, "root/box")
+    );
+    assert!(renders(&tree, "root/box", "Label", "made box"));
+    assert!(renders(&tree, "root/box", "Label", "slot box"));
+    assert!(renders(&tree, "root/box", "Button", "tap box"));
+    // A component in that markup renders under the override too.
+    visit_child(&mut tree, "root/box/icon", "Icon", "root/box");
+    assert!(renders(&tree, "root/box/icon", "Label", "icon box"));
+}
+
+#[test]
+fn a_handler_in_placed_markup_reads_the_environment_where_it_was_written() {
+    let mut tree = open(PLACED);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    tap(&mut tree, "root/box", "tap box").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "last": "page" }"#));
+    // Tapped again after the page renders again and the box is visited again.
+    let root = evaluated(&tree, "root");
+    tree.begin();
+    tree.visit("root", &root, None, &options()).unwrap();
+    visit_child(&mut tree, "root/box", "Box", "root");
+    tree.finish();
+    assert!(renders(&tree, "root/box", "Label", "last page"));
+    tap(&mut tree, "root/box", "tap box").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "last": "page" }"#));
+}
+
+const PLACED_REACTIVE: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Page /> = {
+  state { label:string = \"\" taps:int = 0 }
+  <Stack>
+    <Button Text=\"Set\" onTapped=<State.Update label=\"x\" /> />
+    <Box>
+      <Label Text={env.mode + label} />
+      <Button Text={\"Tap \" + env.mode} onTapped=<State.Update taps={taps + 1} /> />
+    </Box>
+  </Stack>
+}
+let root() = { <Page /> }
+";
+
+fn placed_pass(tree: &mut InstanceTree) {
+    let root = evaluated(tree, "root");
+    tree.begin();
+    tree.visit("root", &root, None, &options()).unwrap();
+    visit_child(tree, "root/box", "Box", "root");
+    tree.finish();
+}
+
+#[test]
+fn a_change_at_the_place_renders_the_placing_node_and_not_the_builder() {
+    let mut tree = open(PLACED_REACTIVE);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    assert!(renders(&tree, "root/box", "Label", "page"));
+    let page = rendered(&tree, "root");
+    tree.set_environment(
+        nx_ir_runtime::Environment::root([("mode", NxValue::String("night".to_string()))]),
+        &options(),
+    )
+    .unwrap();
+    assert!(renders(&tree, "root/box", "Label", "night"));
+    assert!(Arc::ptr_eq(&page, &rendered(&tree, "root")));
+}
+
+#[test]
+fn a_captured_state_field_renders_the_builder_and_a_handler_only_one_does_not() {
+    let mut tree = open(PLACED_REACTIVE);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    // Only the handler beneath the markup reads `taps`: the page keeps its render.
+    let page = rendered(&tree, "root");
+    tap(&mut tree, "root/box", "Tap page").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "label": "", "taps": 1 }"#));
+    assert!(Arc::ptr_eq(&page, &rendered(&tree, "root")));
+    // The markup captures `label`: the page renders again, and so does the box it hands it to.
+    tap(&mut tree, "root", "Set").unwrap();
+    assert!(!Arc::ptr_eq(&page, &rendered(&tree, "root")));
+    placed_pass(&mut tree);
+    assert!(renders(&tree, "root/box", "Label", "pagex"));
+}
+
+const PLACED_HANDLER_ONLY: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Page /> = {
+  state { count:int = 0 taps:int = 0 }
+  <Stack>
+    <Button Text={\"More \" + count} onTapped=<State.Update count={count + 1} /> />
+    <Box>
+      <Label Text={env.mode} />
+      <Button Text={\"Tap \" + env.mode} onTapped=<State.Update taps={taps + 1} /> />
+    </Box>
+  </Stack>
+}
+let root() = { <Page /> }
+";
+
+/// Review RF34: formulas compare by computation, leaving out a state field only a handler beneath
+/// the markup reads. The page renders again for `count`, and its new markup captures another
+/// `taps`, yet the box keeps its render; the handler it holds still reads the current `taps`.
+#[test]
+fn a_formula_that_differs_only_in_a_handler_only_field_does_not_render_its_holder_again() {
+    let mut tree = open(PLACED_HANDLER_ONLY);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    tap(&mut tree, "root/box", "Tap page").unwrap();
+    let page = rendered(&tree, "root");
+    let boxed = rendered(&tree, "root/box");
+    tap(&mut tree, "root", "More 0").unwrap();
+    placed_pass(&mut tree);
+    assert!(!Arc::ptr_eq(&page, &rendered(&tree, "root")));
+    assert!(renders(&tree, "root", "Button", "More 1"));
+    assert!(Arc::ptr_eq(&boxed, &rendered(&tree, "root/box")));
+    tap(&mut tree, "root/box", "Tap page").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "count": 1, "taps": 2 }"#));
+}
+
+const PLACED_NESTED: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Sec extends Node depth:int content children?:Node+ /> = {
+  state { n:int = 0 }
+  <Stack>
+    <Label Text={\"n \" + n} />
+    {if depth > 0 {
+      <Sec depth={depth - 1}><Button Text={\"Tap \" + env.mode} onTapped=<State.Update n={n + 1} /> /></Sec>
+    } else {
+      <Box>{children}</Box>
+    }}
+  </Stack>
+}
+
+let root() = { <Sec depth=1 /> }
+";
+
+/// Review RF29: a component that nests itself hands markup through its inner instance; the
+/// handler in it runs against the outer instance, which built it.
+#[test]
+fn a_placed_handler_runs_against_the_node_that_built_it_not_one_of_its_type() {
+    let mut tree = open(PLACED_NESTED);
+    visit_child(&mut tree, "root/sec", "Sec", "root");
+    visit_child(&mut tree, "root/sec/box", "Box", "root/sec");
+    tap(&mut tree, "root/sec/box", "Tap page").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 0 }"#));
+}
+
+/// `PLACED_NESTED` with markup that shows `n`, so `n` is part of what the markup computes.
+const PLACED_STALE: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Sec extends Node depth:int content children?:Node+ /> = {
+  state { n:int = 0 }
+  <Stack>
+    {if depth > 0 {
+      <Sec depth={depth - 1}><Button Text={\"Tap \" + env.mode + n} onTapped=<State.Update n={n + 1} /> /></Sec>
+    } else {
+      <Box>{children}</Box>
+    }}
+  </Stack>
+}
+
+let root() = { <Sec depth=1 /> }
+";
+
+/// Review RF29: a placed handler runs against the node whose render built its markup, which the
+/// markup recorded, however that node's output has changed since. Two taps without a pass both
+/// reach it, and so does one after a pass.
+#[test]
+fn a_placed_handler_runs_at_its_builder_after_the_builders_output_changes() {
+    let mut tree = open(PLACED_STALE);
+    visit_child(&mut tree, "root/sec", "Sec", "root");
+    visit_child(&mut tree, "root/sec/box", "Box", "root/sec");
+    tap(&mut tree, "root/sec/box", "Tap page0").unwrap();
+    // The outer `Sec` rendered markup over `n = 1`; the inner one and the box still hold the old.
+    tap(&mut tree, "root/sec/box", "Tap page0").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 2 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 0 }"#));
+    let root = evaluated(&tree, "root");
+    tree.begin();
+    tree.visit("root", &root, None, &options()).unwrap();
+    visit_child(&mut tree, "root/sec", "Sec", "root");
+    visit_child(&mut tree, "root/sec/box", "Box", "root/sec");
+    tree.finish();
+    tap(&mut tree, "root/sec/box", "Tap page2").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 3 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 0 }"#));
+}
+
+/// Review RF29: the builder is the node whose render captured the markup, not the farthest node
+/// of its type above the holder. With three `Sec`s the middle one builds the button.
+#[test]
+fn a_placed_handler_runs_at_the_middle_builder_of_three() {
+    let source = PLACED_NESTED.replace("<Sec depth=1 />", "<Sec depth=2 />");
+    let mut tree = open(&source);
+    visit_child(&mut tree, "root/sec", "Sec", "root");
+    visit_child(&mut tree, "root/sec/sec", "Sec", "root/sec");
+    visit_child(&mut tree, "root/sec/sec/box", "Box", "root/sec/sec");
+    tap(&mut tree, "root/sec/sec/box", "Tap page").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 0 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec/sec"), json(r#"{ "n": 0 }"#));
+}
+
+/// `PLACED_NESTED` where each nested `Sec` hands on the children it was given beside a button of
+/// its own: the `Box` holds two equal buttons, built by two different `Sec`s.
+const PLACED_TWO_BUILDERS: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Sec extends Node depth:int content children?:Node+ /> = {
+  state { n:int = 0 }
+  <Stack>
+    <Label Text={\"n \" + n} />
+    {if depth > 0 {
+      <Sec depth={depth - 1}>{children}<Button Text={\"Tap \" + env.mode} onTapped=<State.Update n={n + 1} /> /></Sec>
+    } else {
+      <Box>{children}</Box>
+    }}
+  </Stack>
+}
+
+let root() = { <Sec depth=2 /> }
+";
+
+/// The tokens of the buttons in the `Box` at `key`, in output order.
+fn button_tokens(tree: &InstanceTree, key: &str) -> Vec<String> {
+    fn walk(value: &NxValue, found: &mut Vec<String>) {
+        match value {
+            NxValue::Array(items) => items.iter().for_each(|item| walk(item, found)),
+            NxValue::Record {
+                type_name,
+                properties,
+            } => {
+                if type_name.as_deref() == Some("Button") {
+                    if let Some(NxValue::Record { properties, .. }) = properties.get("onTapped") {
+                        if let Some(NxValue::String(token)) = properties.get("token") {
+                            found.push(token.clone());
+                        }
+                    }
+                }
+                properties.values().for_each(|value| walk(value, found));
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    walk(&rendered(tree, key), &mut found);
+    found
+}
+
+/// Review RF40: two equal formulas of different builders in one output each run their handlers
+/// at their own builder. The first button in the `Box` is the outer `Sec`'s, the second the
+/// middle one's.
+#[test]
+fn two_equal_placed_formulas_of_different_builders_each_run_at_their_own() {
+    let mut tree = open(PLACED_TWO_BUILDERS);
+    visit_child(&mut tree, "root/sec", "Sec", "root");
+    visit_child(&mut tree, "root/sec/sec", "Sec", "root/sec");
+    visit_child(&mut tree, "root/sec/sec/box", "Box", "root/sec/sec");
+    let tokens = button_tokens(&tree, "root/sec/sec/box");
+    assert_eq!(tokens.len(), 2, "{tokens:?}");
+    tree.dispatch("root/sec/sec/box", &tokens[1], tapped(), &options())
+        .unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 0 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 1 }"#));
+    tree.dispatch("root/sec/sec/box", &tokens[0], tapped(), &options())
+        .unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec/sec"), json(r#"{ "n": 0 }"#));
+}
+
+/// A `Sec` that renders a nested `Sec` holding a button of its own and, beside it, a `Box` holding
+/// the children it was given: the `Box`es under the outer and the middle `Sec` hold equal buttons
+/// that different `Sec`s built. `{first}` and `{second}` order the two siblings.
+const PLACED_SIBLINGS: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Sec extends Node depth:int content children?:Node+ /> = {
+  state { n:int = 0 }
+  <Stack>
+    {if depth > 0 {
+      <Stack>{first}{second}</Stack>
+    } else {
+      <Box>{children}</Box>
+    }}
+  </Stack>
+}
+
+let root() = { <Sec depth=2 /> }
+";
+
+fn placed_siblings(box_first: bool) -> String {
+    let sec = "<Sec depth={depth - 1}><Button Text={\"Tap \" + env.mode} onTapped=<State.Update n={n + 1} /> /></Sec>";
+    let boxed = "<Box>{children}</Box>";
+    let (first, second) = if box_first {
+        (boxed, sec)
+    } else {
+        (sec, boxed)
+    };
+    PLACED_SIBLINGS
+        .replace("{first}", first)
+        .replace("{second}", second)
+}
+
+/// Visits the `PLACED_SIBLINGS` tree, each nested `Sec` before the `Box` beside it.
+fn visit_siblings(tree: &mut InstanceTree) {
+    visit_child(tree, "root/sec", "Sec", "root");
+    visit_child(tree, "root/sec/sec", "Sec", "root/sec");
+    visit_child(tree, "root/sec/sec/box", "Box", "root/sec/sec");
+    visit_child(tree, "root/sec/box", "Box", "root/sec");
+    visit_child(tree, "root/box", "Box", "root");
+}
+
+/// Review RF42: the `Box` beside the inner `Sec` holds the outer `Sec`'s button, and the inner
+/// `Sec`'s `Box` the middle one's; each tap runs at its own builder, also after an environment
+/// change renders the boxes again and nothing else.
+#[test]
+fn equal_placed_formulas_in_sibling_descriptors_keep_their_builders_after_an_environment_change() {
+    let source = placed_siblings(false);
+    let mut tree = open(&source);
+    visit_siblings(&mut tree);
+    tree.set_environment(
+        nx_ir_runtime::Environment::root([("mode", NxValue::String("night".to_string()))]),
+        &options(),
+    )
+    .unwrap();
+    assert!(renders(&tree, "root/sec/box", "Button", "Tap night"));
+    tap(&mut tree, "root/sec/box", "Tap night").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 0 }"#));
+    tap(&mut tree, "root/sec/sec/box", "Tap night").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 1 }"#));
+}
+
+/// Review RF42: with the `Box` written before the nested `Sec` and visited after it, each tap
+/// still runs at its own builder: the builder does not depend on the order of the visits.
+#[test]
+fn equal_placed_formulas_in_sibling_descriptors_keep_their_builders_whatever_the_visit_order() {
+    let source = placed_siblings(true);
+    let mut tree = open(&source);
+    visit_siblings(&mut tree);
+    tap(&mut tree, "root/sec/box", "Tap page").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 0 }"#));
+    tap(&mut tree, "root/sec/sec/box", "Tap page").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 1 }"#));
+}
+
+/// The token a placed formula carries names it in one render of the node above: a token that
+/// names none, as one from another render does, is refused as a handler's token is.
+#[test]
+fn a_placed_formulas_token_that_names_no_formula_of_the_render_above_is_refused() {
+    let source = placed_siblings(false);
+    let mut tree = open(&source);
+    visit_siblings(&mut tree);
+    let descriptor = find(&rendered(&tree, "root/sec"), "Box", None)
+        .unwrap()
+        .clone();
+    let text = serde_json::to_string(&descriptor).unwrap();
+    let token = text
+        .split("\"token\":\"")
+        .find(|part| part.starts_with('c'))
+        .and_then(|part| part.split('"').next())
+        .unwrap_or_else(|| panic!("no formula token: {text}"))
+        .to_string();
+    let stale: NxValue =
+        serde_json::from_str(&text.replace(&token, &format!("c999{}", &token[1..]))).unwrap();
+    // A new node at the place enters the descriptor.
+    assert!(tree.remove("root/sec/box"));
+    let error = tree
+        .visit("root/sec/box", &stale, Some("root/sec"), &options())
+        .unwrap_err();
+    assert_eq!(error.diagnostics[0].code, "nx-ir-handler-token", "{error}");
+    // The descriptor as rendered enters.
+    tree.visit("root/sec/box", &descriptor, Some("root/sec"), &options())
+        .unwrap();
+}
+
+/// A counter whose button, placed in a `Box`, reads the environment, so the button is a markup
+/// formula the counter builds and the box runs.
+const PLACED_COUNTER: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Counter /> = {
+  state { n:int = 0 }
+  <Box><Button Text={env.mode + \" \" + n} onTapped=<State.Update n={n + 1} /> /></Box>
+}
+let root() = { <Counter /> }
+";
+
+/// Review RF39: markup that shows the builder's state changes with every tap, and the holder
+/// keeps the earlier markup until a pass. Each tap still runs at the builder.
+#[test]
+fn a_placed_counter_that_shows_its_count_takes_two_taps_without_a_pass() {
+    let mut tree = open(PLACED_COUNTER);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    tap(&mut tree, "root/box", "page 0").unwrap();
+    tap(&mut tree, "root/box", "page 0").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 2 }"#));
+    let root = evaluated(&tree, "root");
+    tree.begin();
+    tree.visit("root", &root, None, &options()).unwrap();
+    visit_child(&mut tree, "root/box", "Box", "root");
+    tree.finish();
+    assert!(renders(&tree, "root/box", "Button", "page 2"));
+    tap(&mut tree, "root/box", "page 2").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 3 }"#));
+}
+
+/// Review RF29: the node a formula and a handler record stays out of the host form, and a
+/// stored instance keeps it.
+#[test]
+fn a_recorded_builder_stays_out_of_the_host_form_and_is_kept_when_stored() {
+    let mut tree = open(PLACED_COUNTER);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    for key in ["root", "root/box"] {
+        let text = rendered(&tree, key).to_json_string().unwrap();
+        assert!(
+            !text.contains("builder") && !text.contains("note"),
+            "{text}"
+        );
+    }
+    let instance = tree.instance("root/box").unwrap();
+    let stored = serde_json::to_string(instance).unwrap();
+    assert!(stored.contains("\"builder\""), "{stored}");
+    let restored = tree
+        .program()
+        .restore_component_instance(&mut serde_json::Deserializer::from_str(&stored))
+        .unwrap();
+    let again = serde_json::to_string(&restored).unwrap();
+    assert_eq!(again, stored);
+}
+
+const PLACED_UNOWNED: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+let tapper() = { <Button Text={\"Free \" + env.mode} onTapped=<Page.Saved mode={env.mode} /> /> }
+component <Page emits { Saved { mode: string } } /> = { <Box>{tapper()}</Box> }
+let held() = { <Box>{tapper()}</Box> }
+component <Outer extends Node content children?:Node+ /> = { <Box>{children}</Box> }
+let outer() = { <Outer>{tapper()}</Outer> }
+let root() = { <Page /> }
+";
+
+/// Review RF29: a handler written in a module-level function has no owning component; one a run
+/// makes still belongs to the node that built the markup, whose dispatch hands its action to the
+/// host.
+#[test]
+fn an_unowned_placed_handler_runs_at_the_builder_and_its_action_reaches_the_host() {
+    let mut tree = open(PLACED_UNOWNED);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    let effects = tap(&mut tree, "root/box", "Free page").unwrap();
+    assert_eq!(effects.len(), 1, "{effects:?}");
+    assert_eq!(effects[0].key, "root");
+    assert_eq!(type_of(&effects[0].action), Some("Page.Saved"));
+}
+
+/// Review RF29: markup the host hands a node it visits directly has no builder in the tree; the
+/// node it was handed to, the farthest holder, runs its handlers.
+#[test]
+fn a_host_supplied_placed_handler_runs_at_the_node_the_host_gave_it_to() {
+    let mut tree = linked(PLACED_UNOWNED);
+    let held = evaluated(&tree, "held");
+    tree.begin();
+    tree.visit("root", &held, None, &options()).unwrap();
+    tree.finish();
+    let effects = tap(&mut tree, "root", "Free page").unwrap();
+    assert_eq!(effects.len(), 1, "{effects:?}");
+    assert_eq!(effects[0].key, "root");
+}
+
+/// Review RF29: markup the host hands a node that hands it on runs its handlers at that node, the
+/// farthest holder, not at the node that places it.
+#[test]
+fn a_host_supplied_placed_handler_handed_on_runs_at_the_farthest_holder() {
+    let mut tree = linked(PLACED_UNOWNED);
+    let outer = evaluated(&tree, "outer");
+    tree.begin();
+    tree.visit("root", &outer, None, &options()).unwrap();
+    visit_child(&mut tree, "root/box", "Box", "root");
+    tree.finish();
+    let effects = tap(&mut tree, "root/box", "Free page").unwrap();
+    assert_eq!(effects.len(), 1, "{effects:?}");
+    assert_eq!(effects[0].key, "root");
+}

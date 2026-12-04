@@ -126,6 +126,11 @@ and it is green 500 with dark text, on the dark theme's background. The theme fo
 because it is evaluated where it is read. A host usually sets the mode for the whole program from
 the system setting, as a root value of `env.colorMode`.
 
+The same holds when the dark section is a component of your own: a `DarkPanel` whose body writes
+`<Box env.colorMode=dark …>{children}</Box>` themes the buttons you pass into it, because markup
+reads tokens where it ends up in the output, as with React context (see
+[Environment values](/reference/syntax/environment#which-value-a-read-sees)).
+
 ## 5) Check it
 
 - Paste the whole file into the [playground](/play): it runs as you type and shows what `root`

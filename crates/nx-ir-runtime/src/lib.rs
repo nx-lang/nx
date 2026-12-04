@@ -28,6 +28,7 @@
 )]
 
 mod component;
+mod content;
 mod environment;
 mod error;
 mod eval;

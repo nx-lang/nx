@@ -15,7 +15,7 @@ use crate::normalize::Path;
 use crate::program::ProgramData;
 use crate::reuse::{Derived, ReadInfo, Track, TrackKind};
 use crate::update;
-use crate::value::{from_host, set_field, Record, Value};
+use crate::value::{from_host, set_field, Value};
 use nx_value::NxValue;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -1131,11 +1131,7 @@ impl<'p> Machine<'p> {
         };
         let mut fields = record.fields.clone();
         set_field(&mut fields, Arc::clone(field), next);
-        Ok(Value::Record(Arc::new(Record {
-            type_name: record.type_name.clone(),
-            fields,
-            origin: record.origin.clone(),
-        })))
+        Ok(Value::rebuilt(record, fields))
     }
 
     /// The value `key` gets from the entry module's provides before `below`, or else from its
@@ -1665,17 +1661,18 @@ impl<'p> Machine<'p> {
     }
 
     /// Runs `work` in the environment `environment` names and no other: the host's layers, then
-    /// the entries of `environment`, which is a list as [`captured_overrides`] gives one. The
-    /// layers of the provides being evaluated around the call are set aside for the length of it.
-    /// The engine evaluates a fragment's holes this way, in the environment the fragment was made
-    /// in, wherever it is placed.
-    ///
-    /// [`captured_overrides`]: Self::captured_overrides
+    /// the entries of `environment`, a list of `$env` entries, outermost first. The layers of the
+    /// provides being evaluated around the call are set aside for the length of it, and a handler
+    /// made by `work` captures `around`, then the provides `work` evaluates around it, and nothing
+    /// of `environment`. The engine evaluates a template instance's holes this way, in the
+    /// environment of the instance's place, with the overrides its fragment was made under as
+    /// `around`.
     pub(crate) fn in_environment<T>(
         &self,
         cx: Cx,
         node: u32,
         environment: &Value,
+        around: &Value,
         work: impl FnOnce() -> Result<T>,
     ) -> Result<T> {
         let (base, layers, ids, provided) = {
@@ -1685,12 +1682,62 @@ impl<'p> Machine<'p> {
             let ids = state.ids.split_off(base);
             (base, layers, ids, std::mem::take(&mut state.provided))
         };
-        let result = self.with_captured_overrides(cx, node, Some(environment), work);
+        let entries: &[Value] = match environment {
+            Value::Seq(items) => items,
+            _ => &[],
+        };
+        let around: Arc<[Value]> = match around {
+            Value::Seq(items) => Arc::clone(items),
+            _ => Arc::from(Vec::new()),
+        };
+        let result = self.with_run_environment(cx, node, entries, around, work);
         let mut state = self.env.borrow_mut();
         state.truncate(base);
         state.layers.extend(layers);
         state.ids.extend(ids);
         state.provided = provided;
+        result
+    }
+
+    /// Runs `work` as a markup formula's run: its stamps, `$env` entries outermost first, are layers
+    /// for the run's reads, as the overrides of `envProvide` nodes around it would be, and its
+    /// `around` is the whole list a handler made during the run captures, so the stamps and the
+    /// place never reach a handler. Applying them costs nothing.
+    pub(crate) fn with_run_environment<T>(
+        &self,
+        cx: Cx,
+        node: u32,
+        stamps: &[Value],
+        around: Arc<[Value]>,
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        let mut layers = Vec::with_capacity(stamps.len());
+        for item in stamps.iter() {
+            let bundle = field(item, "bundle").is_some();
+            let mut entries = Vec::new();
+            self.entries_of(cx, node, std::slice::from_ref(item), &mut entries)?;
+            for (key, path, source) in entries {
+                layers.push(Layer::Set {
+                    key,
+                    path,
+                    source,
+                    bundle,
+                });
+            }
+        }
+        let depth = {
+            let mut state = self.env.borrow_mut();
+            let depth = state.layers.len();
+            state.provided.push(Provided::new(around, true));
+            for layer in layers {
+                state.push(layer);
+            }
+            depth
+        };
+        let result = work();
+        let mut state = self.env.borrow_mut();
+        state.truncate(depth);
+        state.provided.pop();
         result
     }
 
@@ -1770,9 +1817,9 @@ impl<'p> Machine<'p> {
         )
     }
 
-    /// `value` with `entries` in front of the `$env` of every component descriptor it reaches,
-    /// walking sequences and the fields of every other record. Each descriptor costs one
-    /// operation.
+    /// `value` with `entries` in front of the `$env` of every component descriptor and markup
+    /// formula it reaches, and in front of the stamps of every fragment, walking sequences and
+    /// the fields of every other record. Each descriptor or formula costs one operation.
     pub(crate) fn stamp(
         &self,
         cx: Cx,
@@ -1804,9 +1851,10 @@ impl<'p> Machine<'p> {
                 Ok(Value::seq(out))
             }
             Value::Record(record) => {
-                let is_descriptor = record
-                    .type_name()
-                    .is_some_and(|name| self.program.is_component_name(name));
+                // A markup formula is stamped as a descriptor is: its run applies the entries.
+                let is_descriptor = record.type_name().is_some_and(|name| {
+                    name == crate::content::CONTENT_TYPE || self.program.is_component_name(name)
+                });
                 let mut fields = record.fields.clone();
                 if is_descriptor {
                     self.charge(cx, Some(node), 1)?;
@@ -1821,11 +1869,7 @@ impl<'p> Machine<'p> {
                         *field = self.stamp(cx, node, taken, entries)?;
                     }
                 }
-                Ok(Value::Record(Arc::new(Record {
-                    type_name: record.type_name.clone(),
-                    fields,
-                    origin: record.origin.clone(),
-                })))
+                Ok(Value::rebuilt(&record, fields))
             }
             other => Ok(other),
         }

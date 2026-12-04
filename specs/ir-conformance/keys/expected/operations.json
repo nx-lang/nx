@@ -1,0 +1,18 @@
+{
+  "counts": {
+    "app/main.nx::byIndex": 29,
+    "app/main.nx::capturedByKey": 22,
+    "app/main.nx::composite": 31,
+    "app/main.nx::grants": 23,
+    "app/main.nx::imported": 15,
+    "app/main.nx::inherited": 30,
+    "app/main.nx::notes": 24,
+    "app/main.nx::present": 15,
+    "app/main.nx::root": 36,
+    "app/main.nx::shapes": 30,
+    "app/main.nx::single": 31,
+    "app/main.nx::stars": 24,
+    "app/main.nx::writtenComposite": 31,
+    "app/main.nx::writtenSingle": 31
+  }
+}

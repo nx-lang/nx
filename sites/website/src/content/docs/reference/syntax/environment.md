@@ -208,103 +208,80 @@ left's, so a bundle can be built from another and passed around as a value.
 
 ## Which value a read sees
 
-A read finds the value from the first of these that sets it:
-
-1. the nearest override around the read: an `env.` attribute, a `provide` block or a bundle's
-   entry, nearest first;
-2. the host's root value;
-3. the main module's provides, a later one before an earlier one;
-4. the declaration's default.
-
-An override that sets one field takes the rest of the value from the sources after it.
-
-A component's body runs in the environment of the place its use ends up in the output. Content a
-caller builds, placed by another component inside an override, sees that override. An override
-written on the use itself is nearer, so it wins.
-
-A default, and the value of a main-module provide, is evaluated each time a read uses it, in the
-environment of the read. So a default that reads another value follows its overrides:
+Environment values work like React context, SwiftUI's environment and Compose's
+`CompositionLocal`: markup reads a value from where it ends up in the UI. A `Card` that provides
+`env.surface` themes the content passed into it:
 
 ```nx
-type ColorMode = light | dark
-type Palette = { accent: string surface: string }
+type Surface = light | dark
+environment surface: Surface = light
 
-environment colorMode: ColorMode = light
-environment color: Palette = {
-  if env.colorMode is {
-    light => <Palette accent="#2563eb" surface="#ffffff" />
-    dark => <Palette accent="#60a5fa" surface="#0b1220" />
-  }
+component <Card content body: Element+ /> = {
+  <section class="card">{ provide env.surface=dark { body } }</section>
 }
 
-let darkSurface() = { provide env.colorMode=dark { env.color.surface } }
+// The `p` ends up inside Card's provide, so its class is "dark".
+let saved() = { <Card><p class={env.surface}>Saved</p></Card> }
 ```
 
-A default that can read its own value, through other defaults or the functions it calls, never
-finishes, so it is rejected with `environment-cycle`, naming the values on the way. An override, a
-bundle entry or a main-module provide that reads the value it sets is fine: it sees the sources
-after it. One of `V` that reads a `W` whose default reads `V` is `environment-cycle` at the
-override: under it, a read of `W` would evaluate `W`'s default, then the override, then `W` again
-with nothing left to give it. An override placed by another body can still close such a path while
-the program runs, and the read then fails with the runtime error `nx-ir-environment-cycle`.
+Two things are also the same as on those platforms:
+
+- A handler is the author's code. It sees the state and environment where it is written, as a React
+  callback closes over its parent's scope (see [In an action handler](#in-an-action-handler)).
+- A condition or loop written in content runs where it is written, as in JSX and SwiftUI view
+  builders. A choice that must follow the place goes in a component:
+
+```nx fragment
+// Picks by the caller's surface: the `if` runs where it is written.
+let callers() = { <Card>{ if env.surface is { dark => <LogoDark /> light => <LogoLight /> } }</Card> }
+
+// Picks by the surface Card places it under: the choice is inside `Logo`.
+component <Logo /> = { if env.surface is { dark => <LogoDark /> light => <LogoLight /> } }
+let placed() = { <Card><Logo /></Card> }
+```
+
+What differs is short. There is no `useContext` or `@Environment` declaration: any `env.x` inside
+markup reads at the place. And the rule holds however markup travels: through a `let`, a helper
+function's result or a record field, it still reads where it is finally placed.
+
+When nothing around the place sets a value, a read takes the host's root value, then the main
+module's provides (a later one first), then the declaration's default. An override that sets one
+field takes the rest of the value from those.
 
 ## In an action handler
 
-An action handler reads the environment where it is written: the overrides around it, the
-component's place and the host's root values, as a read in the same spot of the body would.
+A handler reads the environment where it is written, not where it is placed:
 
 ```nx
 environment mode: string = "outer"
 
 component <Page /> = {
   state { last: string = "" }
-  <Stack>
-    { provide env.mode="block" { <Button label="Block" onTapped=<State.Update last={env.mode} /> /> } }
-    <Button env.mode="attr" label="Attr" onTapped=<State.Update last={env.mode} /> />
-  </Stack>
+  <Button env.mode="attr" label="Attr" onTapped=<State.Update last={env.mode} /> />
 }
 ```
 
-A tap on *Block* sets `last` to `"block"`, and one on *Attr* to `"attr"`. An override whose value
-reads the environment is still computed at the read, when the handler runs, in the environment of
-that moment.
+A tap sets `last` to `"attr"`. A handler written in a parent and passed to a child doesn't see the
+overrides inside the child. A child that wants its parent to know a value of its environment puts
+it in a field of the action it emits, as `<LocaleList.Picked item={item} locale={env.locale} />`.
 
-A handler sees where it is written, not where it is placed. A handler written in a parent's body
-and passed to a child as content or as an `on…` property doesn't see the overrides inside the
-child. A child that wants its parent to know a value of its environment passes it in a field of
-the action it emits:
+### Details
 
-```nx
-environment locale: string = "en-US"
-
-component <LocaleList items?: string+ emits { Picked { item: string locale: string } } /> = {
-  <Stack>
-    {
-      for item in items {
-        <Button label={item} onTapped=<LocaleList.Picked item={item} locale={env.locale} /> />
-      }
-    }
-  </Stack>
-}
-
-// Puts its content inside an override of its own.
-component <Section content children: Element+ /> = {
-  <Stack>{ provide env.locale="fr-FR" { children } }</Stack>
-}
-
-component <Chooser /> = {
-  state { picked: string = "" }
-  <Section>
-    <LocaleList items={"a"} onPicked=<State.Update picked={action.locale + " " + env.locale} /> />
-  </Section>
-}
-```
-
-A tap on the row sets `picked` to `"fr-FR en-US"`. `LocaleList`'s body runs where `Section`
-placed it, so its handler reads `"fr-FR"` and puts it in the action. The parent's handler was
-written in `Chooser`'s body, outside `Section`'s override, so its own `env.locale` is `"en-US"`.
-`action.locale` is a plain string, computed when the child's handler built the action: an action's
-fields are ordinary values, not overrides computed at a later read.
+- **Operations that run markup.** A member read, a field pattern, `==`, `!=` and text interpolation
+  of markup run it in the environment of the operation, so `<Card>{ a == b }</Card>` compares what
+  `a` and `b` give at the comparison. Counting, indexing and other sequence operations don't run it.
+- **Settling into state.** Markup written to state, put in an emitted action or returned by a
+  handler is run there, in the handler's environment, and stored as its result.
+- **Errors at the place.** An error in placed markup, such as a failed read or an override cycle, is
+  reported when the markup runs at its place, not where it is written. Markup that is never placed
+  never runs.
+- **A component's own output.** Markup a component returns as its result is already at its place
+  and runs as it is evaluated; only markup passed elsewhere waits for its place.
+- **Defaults.** A default, and the value of a main-module provide, is evaluated each time a read uses
+  it, in the environment of the read, so a default that reads another value follows its overrides. A
+  default that can read its own value is rejected with `environment-cycle`. An override that reads
+  the value it sets is fine: it sees the sources after it. A cycle an override placed by another body
+  closes while the program runs fails with the runtime error `nx-ir-environment-cycle`.
 
 ## Root values from the host
 
