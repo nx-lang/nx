@@ -786,3 +786,157 @@ Verified against `6b92a9a4`. `OPENSPEC_TELEMETRY=0 openspec validate place-scope
   more images move than Decision 11 lists. Task 1.8 would show it.
 
 All 28 findings are verified. Nothing is open.
+
+## New Findings Discovered During 2026-12-04 09:10 Review
+
+Implementation review at `b5c3ffb5` against `origin/feature/template-runtime` (110 files): compiler
+marking (`crates/nx-codegen/src/formulas.rs`, `ir.rs`), both IR runtimes
+(`crates/nx-ir-runtime/src/content.rs`, `eval.rs`, `component.rs`, `tree.rs`, `normalize.rs`;
+`runtime/typescript/src/index.ts`), generated JavaScript (`emit.rs`, `runtime/environment.ts`,
+`runtime.rs`), the value stream (kind 6), corpus and goldens, and the website page. RF29 and RF30
+were confirmed with temporary tests in `ir_instance_tree_tests.rs`, since reverted; the rest are
+from reading the code.
+
+Looked correct: node kind 33 and the `environment-v4` checks, stamping of run results, placement at
+entrypoints and renders in both IR runtimes, settling of handler results, the `has_content` fast
+path, the value-stream `$content` type and producer golden, the moved-golden list (the three
+Decision 11 names), and the website page (short, led by the React/SwiftUI/Compose comparison).
+
+### 🔴 Open - RF29 A handler in placed markup is routed by component type, not to the node that built the formula
+
+- **Severity**: High
+- **Confidence**: High (reproduced)
+- **Location**: `crates/nx-ir-runtime/src/tree.rs` `builder()`; the TypeScript tree mirrors it
+- **Evidence**: The spec says a handler made by a run runs against the node the formula records.
+  `builder()` instead walks up from the placing node to the first ancestor whose component equals
+  the handler's owner. With a component that nests itself
+  (`Sec depth=1` renders `<Sec depth=0><Button onTapped=<State.Update n={n + 1} /> /></Sec>`, and
+  the inner `Sec` passes `children` to `Box`), a tap on the button in `Box` left the outer `Sec`
+  (the author) at `n = 0` and set the inner `Sec` to `n = 1`. Further: a handler with no owner
+  (markup built in a module-level function) runs at the placing node; when no ancestor matches, the
+  fallback is the placing node rather than `nx-ir-handler-token`; and nothing implements the
+  farthest-holder rule for a host-supplied formula.
+- **Recommendation**: Record the builder's node on the formula (or on the captured handler) and
+  route by it; fail with `nx-ir-handler-token` when that node is gone. Add the nested-same-component
+  case to `environment-placed-handlers`.
+
+### 🔴 Open - RF30 A state default that holds markup is not settled
+
+- **Severity**: Medium
+- **Confidence**: High (reproduced)
+- **Location**: `crates/nx-ir-runtime/src/component.rs` `normalize_fields` (about 1411-1428);
+  `formulas.rs` marks state defaults with `output = false`; same in `runtime/typescript/src/index.ts`
+- **Evidence**: `state { saved: Node = <Label Text={"s " + env.mode} /> }` leaves a `$content`
+  record in state, and `provide env.mode="later" { saved }` then renders `"s later"`. The spec
+  settles at state writes, the state default included, so state should hold the `Label` with
+  `"s page"`. Host-supplied initial state is not settled either. `settle` is called only on handler
+  results.
+- **Recommendation**: Settle each state default and host-supplied state value in the component's
+  environment, in both runtimes, and add a corpus case.
+
+### 🔴 Open - RF31 A type-only pattern runs the formula
+
+- **Severity**: Medium
+- **Confidence**: Medium
+- **Location**: `crates/nx-ir-runtime/src/eval.rs` about 929-931; `ifIs` in
+  `runtime/typescript/src/index.ts`
+- **Evidence**: `run_if_content` is applied to every `ifIs` scrutinee before any arm is looked at.
+  The spec says a type check and a type-only pattern SHALL NOT run a formula, and the compiler's read
+  set agrees (`Match` counts only with a record, union-case, descriptor or element pattern). So
+  markup around such a match stays eager while the runtime runs the scrutinee's formula there: it
+  reads where written, is charged, and its errors surface for markup that may never be placed.
+- **Recommendation**: Run the scrutinee only when an arm that is reached needs its fields; answer a
+  type-only pattern from the formula's node type.
+
+### 🔴 Open - RF32 The compiler's own read set leaves out text conversion and external-function arguments
+
+- **Severity**: Medium
+- **Confidence**: Medium
+- **Location**: `crates/nx-codegen/src/formulas.rs` `node_reads`
+- **Evidence**: Decision 1b counts member read, field pattern, `==`/`!=`, text and external-function
+  argument on a possible-markup operand. `node_reads` handles the first three only. Both runtimes do
+  run a formula for text, so `<Card><Label Text={"" + item} /></Card>` with `item` a formula is built
+  eagerly and `item` is run where written, not under `Card`'s provide.
+- **Recommendation**: Count `ToText`/`Concat` and external call arguments whose operand may be
+  markup, with a compiler test per operation.
+
+### 🔴 Open - RF33 Generated JavaScript does not meet the parity requirement
+
+- **Severity**: Medium
+- **Confidence**: Medium
+- **Location**: `crates/nx-codegen/src/emit.rs` (`emit_normal_component_render_function`, member
+  read and `==` emission), `crates/nx-codegen/src/runtime/environment.ts`, `runtime.rs`
+  `nxValuesEqual`
+- **Evidence**: (a) Component render functions return the body unplaced; only entrypoints call
+  `nxPlaceOutput`, so a component rendered by a host returns closures in its output. (b)
+  `nxValuesEqual` compares functions with `===`, so two formulas inside descriptor props are never
+  equal, where the spec's `one("a") == one("a")` is true. (c) A member read wraps its receiver in
+  `nxPlaceOutput`, which deep-copies a record and runs every formula nested in it, not just the
+  receiver. (d) Text and field patterns do not run a formula, and nothing settles at state writes or
+  emitted actions. (e) `nxRunContent` does not carry `around` for handlers. The one test
+  (`tests.rs`) does not render `Box` through its render function.
+- **Recommendation**: Place in render functions, run only the receiver on a member read, compare
+  formulas by computation, add the text/pattern/settle sites, and run the placed corpus cases against
+  generated JavaScript.
+
+### 🔴 Open - RF34 Formula comparison includes handler-only state locals and uses record cost
+
+- **Severity**: Low
+- **Confidence**: Medium
+- **Location**: `crates/nx-ir-runtime/src/eval.rs` (`values_equal` after `place_output`), tree prop
+  comparison, TypeScript equivalents
+- **Evidence**: A formula nested in a descriptor's props is compared as a plain record, so every
+  captured local counts, including state read only by handlers, which the spec leaves out of the
+  comparison. A child holding such content re-renders on every such state write. The cost charged is
+  the record-compare cost, not the specified one for the pair, then locals, stamps and `around`.
+- **Recommendation**: Compare formulas by a dedicated rule that skips handler-only slots and charges
+  as specified; the slot flag is already noted at capture.
+
+### 🔴 Open - RF35 The host-formula type check covers only concrete component props, and marks by adding a field
+
+- **Severity**: Low
+- **Confidence**: Medium
+- **Location**: `crates/nx-ir-runtime/src/normalize.rs` (component branch), `content.rs`
+  `run_content` (`$mismatch`)
+- **Evidence**: The check compares the built node's name with the declared name and is skipped for
+  an abstract declared type, so a host formula of an unrelated type passes an abstract-typed prop,
+  and a formula building a subtype may be refused. The result is kept as an extra `$mismatch` field
+  on the record, which then takes part in equality and in the host form and value stream.
+- **Recommendation**: Check assignability as other values are checked, for abstract types too, and
+  keep the verdict out of the value.
+
+### 🔴 Open - RF36 Restoring a stored instance does not check its formulas
+
+- **Severity**: Low
+- **Confidence**: Medium
+- **Location**: `crates/nx-ir-runtime/src/stored.rs`, `kept.rs` (unchanged by the diff)
+- **Evidence**: The spec has a restore check formulas as captured overrides are checked. A stale
+  fingerprint or unknown node is found only when the formula runs.
+- **Recommendation**: Check module, declaration, node and fingerprint at restore, or amend the spec
+  to say the refusal comes at the run.
+
+### 🔴 Open - RF37 The Rust runtime recomputes a formula's slots on every capture and run
+
+- **Severity**: Low
+- **Confidence**: High
+- **Location**: `crates/nx-ir-runtime/src/content.rs` `content_slots`
+- **Evidence**: The node subtree is walked with a fresh `HashSet` each time; the TypeScript runtime
+  caches the result per node (`contentSlotsCache`). Cost in fuel is equal, wall time is not, and it
+  grows with content size in lists.
+- **Recommendation**: Cache per node on the program.
+
+### 🔴 Open - RF38 A type alias to an element type is treated as never markup
+
+- **Severity**: Low
+- **Confidence**: Low
+- **Location**: `crates/nx-codegen/src/formulas.rs` `Declared`
+- **Evidence**: An alias resolves to an empty set, so an operand typed by `type Row = Label` is not
+  possible markup and a member read or `==` on it does not enter the read set.
+- **Recommendation**: Resolve aliases to their target before the markup test; add a test.
+
+## Summary (2026-12-04 09:10 implementation review)
+
+- New: RF29 to RF38 (1 High, 4 Medium, 5 Low). RF1 to RF28 stay verified.
+- Tasks: 40 of 41 ticked. 3.x (settling), 5.x (handler routing) and 6.x (generated JavaScript) are
+  ticked but incomplete per RF29, RF30 and RF33.
+- Website page: no finding.
