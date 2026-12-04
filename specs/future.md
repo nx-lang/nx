@@ -2421,6 +2421,35 @@ functions out, so the corpus does not cover them.
 the order of operations and any intermediate `float32` rounding of a channel, make them agree,
 then do the same for `toOklch`. Then add both functions back to `operations()`.
 
+## Placed Markup: What `place-scoped-environment` Left For Later
+
+### Reusing a run
+
+**Observed.** A markup formula is run each time it is placed or read by an operation, and each run
+is charged its body's nodes, even when the same formula is placed again in an environment whose
+reads give the same values.
+
+**Why it was left.** Handlers a run makes have identity, so a reused run would have to decide which
+instance its handlers dispatch to. The reactive template runtime (`add-reactive-template-runtime`)
+reuses per template hole, which covers the common case of a render that changes nothing the
+markup reads.
+
+**What would settle it.** Once that runtime lands, measure how often a formula is run again with
+unchanged reads outside a hole it already reuses. Reuse would key a run on the formula's
+computation and the revisions of the environment values its body reads, as kept results do.
+
+### External components that run markup themselves
+
+**Observed.** An external component's props are placed by its parent, so markup handed to an
+external component reads the environment around the external component's use, not any override
+the host applies inside it.
+
+**Why it was left.** A host cannot run NX code: a formula in host form is data the host hands back,
+never something it evaluates. Letting an external component opt in would need a host API to ask
+the program to run a formula in an environment the host describes.
+
+**What would settle it.** A host that needs it, and an API for it beside `Environment::enter`.
+
 ## Environment Values, Design Tokens, Color And Named Values
 
 These follow-ups live in [`env-future.md`](env-future.md): what `add-environment-values`,

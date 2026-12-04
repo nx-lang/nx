@@ -165,6 +165,7 @@ reader that evaluates by index never needs to look ahead and no node reaches its
 | 30 | envRead | `[30, ref]` | `env.name`: the value the environment gives the `environment` declaration the reference names. A field read after it is an ordinary `member`. Requires `environment-v1`; see *Environment values*. |
 | 31 | envProvide | `[31, [override...], node]` | A `provide` block, or an element written with `env.` attributes: the overrides, each `[ref?, [str...], node, formula?]` naming an `environment` declaration, a field path that may be empty and the value, evaluated in order outside the block, and the body, evaluated inside them. An override with no reference is a bundle: its value is an `env.Update`, applied entry by entry (`provide env with b { … }`). An override with the formula flag `1` is a formula: its value is captured where it is written and computed at each read that reaches it. Requires `environment-v1`; a bundle or formula override requires `environment-v2`. |
 | 32 | envUpdate | `[32, [override...], base?]` | An `<env.Update>` bundle, or the bundle a `with` field list makes: the overrides, in the layout of `envProvide`, and an optional base bundle node whose entries come first, so `b with { x=1 }` is `b`'s entries then `x`. Requires `environment-v1`; a base, a bundle override or a formula requires `environment-v2`. |
+| 33 | envContent | `[33, node]` | Deferred markup: an `element` or `component` node whose own reads include the environment, written where its place in the output is not known (a call argument, a function's result, a top-level value, a record field, an authored component's content). Evaluating it does not evaluate the body: it captures a *markup formula*, which runs where its value is placed. The body is an `element` or `component` node, or the image is malformed. Requires `environment-v4`. See *Markup formulas*. |
 
 A `{ expression }` block in NX source is its expression; it has no node of its own. NX has no
 syntax for a local `let` binding or an index expression, so neither has a node kind. A function
@@ -820,7 +821,9 @@ bundle override in an `envProvide`, or an `envUpdate` with a base lists `environ
 a runtime refuses such a module that does not list it, rather than evaluating a formula where it is
 written. One that holds an `actionHandler` with the environment flag lists `environment-v3`; a
 runtime refuses such a module that does not list it, rather than running the handler without the
-overrides around it. Constructing a range needs no feature: that is an
+overrides around it. One that holds an `envContent` node lists `environment-v4`, and a runtime
+refuses as malformed a module that holds one without listing it, rather than evaluating the markup
+where it is written. Constructing a range needs no feature: that is an
 ordinary record construction, and only iterating one is a node a runtime may not know. A `seq` type
 needs none either: it is a type kind, not a node, so a module that declares `string?` fields and
 never tests, steps through or falls back from one lists nothing. A runtime that does not know a
@@ -1081,6 +1084,63 @@ override values and body are charged as any other children. Adding the overrides
 descriptor costs one operation. The lookup itself costs nothing beyond the nodes it evaluates.
 A handler's captured overrides cost nothing to capture or to push when it runs; its reads are
 charged as any other reads (*Action handlers*).
+
+### Markup formulas
+
+Markup reads the environment of the place it ends up in the output. Markup in a component's own
+output is already at its place and is emitted as before. Markup written anywhere else whose own
+reads include the environment (its properties' and content's reads, through the functions and
+values it names, leaving out handler bodies, formula override values and nested markup) is an
+`envContent` node, and evaluating it captures a markup formula instead of building the markup.
+
+**The formula.** A formula holds the module, the declaration and the node, the module's
+fingerprint, the values of the locals the node and the nodes beneath it read in ascending slot
+order, found from the image as a handler's slots are, and, as `around`, the `$env` entries of the
+`envProvide` nodes being evaluated around it, outermost first. It passes through locals, arguments,
+lists, records and props unrun, as one item of the type its node names, never empty.
+
+**Stamps.** The `envProvide` walk that adds overrides to component descriptors also stops at each
+formula and adds the overrides in front of any it holds: its *stamps*.
+
+**Placing.** A runtime places the output of each component render and the result of each
+entrypoint call: a walk through sequences, records, and the fields and content of elements, which
+stops at each descriptor of a component declared with a body (its props are the child's to place),
+runs each formula it reaches in the environment of the evaluation, and places the result in turn.
+
+**Running.** Every run, to place a formula, for an operation or to settle it, evaluates the body
+with the captured locals bound, as an `envProvide` of the stamps would: the stamps are layers of the
+run's environment, the last nearest, and are then added in front of any already there to every
+component descriptor and formula the result reaches. While a formula runs, a handler or a nested
+`envContent` node captures the formula's `around` followed by the `envProvide` nodes evaluated
+inside the run, never the stamps or the place.
+
+**Operations.** A `member` or `optionalMember` read, an `ifIs` pattern and text conversion run a
+formula they read, and `eq` and `ne` place both operands first, in the environment of the
+operation. Sequence operations (counting, indexing, iterating) never run one. A value written to
+state, emitted in an action or returned by a handler is *settled*: every formula it holds, at any
+depth, authored descriptors' props included, is run in the handler's environment.
+
+**Host form.** A formula a host value holds inside an authored component descriptor's props, in the
+value of an `$env` entry, or in a handler's captured slots or overrides is written
+`{ "$type": "$content", "module", "declaration", "node", "fingerprint", "locals", "$env"?,
+"around"? }`, with `fingerprint` as a decimal string, `locals` a record by local name in canonical
+form, and `$env` (the stamps) and `around` as lists of `$env` entries, each left out when empty.
+Entering one checks only its shape. A formula whose module is not in the program, whose fingerprint
+is not that module's or whose node is not an `envContent` node is refused with
+`nx-ir-boundary-type` when it runs. A host value holds a formula nowhere else, since outputs and
+results are placed before they are converted.
+
+**Cost.**
+
+| Event | Cost |
+| --- | --- |
+| Evaluating an `envContent` node | one operation; finding its locals and capturing `around` cost nothing |
+| Adding an `envProvide`'s overrides to one formula | one operation, as for one descriptor |
+| Adding a run's stamps to one descriptor or formula its result reaches | one operation |
+| The placement and settling walks | nothing |
+| Running a formula (placing, an operation, settling) | its body's nodes, each time; a failing run up to the node that fails |
+| Comparing two formulas by computation | one operation for the pair, then their locals in slot order, then their stamps and `around`, stopping at the first difference |
+| Writing a formula's host form | one operation, then its locals and entries as values are written |
 
 ### Reusing derived results
 
