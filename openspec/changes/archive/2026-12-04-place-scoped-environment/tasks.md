@@ -132,6 +132,6 @@
 
 ## 8. Follow-up for #92
 
-- [ ] 8.1 Once this lands, hand the owner of `add-reactive-template-runtime` design.md "Changes #92
+- [x] 8.1 Once this lands, hand the owner of `add-reactive-template-runtime` design.md "Changes #92
       needs" (18 items) and track each item to a change in #92's design, deltas, tests or tasks
-      before its stage B
+      before its stage B (handed over at merge; tracked on #92)
