@@ -178,7 +178,7 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
 
 ## 6. Stage B: stream rules
 
-- [ ] 6.1 Change the node allocator to runs per length in `nx-value-stream`; update
+- [x] 6.1 Change the node allocator to runs per length in `nx-value-stream`; update
       `docs/nx-value-stream.md`; test that existing goldens are unchanged, and count comparisons in
       the fragmentation case
 - [ ] 6.2 Count string holders and write the freed section; test the counter and select-a-row cases

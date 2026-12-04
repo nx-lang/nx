@@ -8,11 +8,11 @@
 //!
 //! <para>Phase 3's runtime replaces this producer, not the format.</para>
 
-use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use nx_value::NxValue;
 
+use crate::alloc::NodeRuns;
 use crate::mirror::TYPE_ENTRY;
 use crate::schema::{Declared, Schema, TypeIds, TypeKey};
 use crate::wire::{
@@ -221,8 +221,7 @@ pub struct ReferenceProducer {
     held_actions: HashMap<u32, TypeKey>,
     // Node ids.
     live: HashSet<u32>,
-    free_heap: BinaryHeap<Reverse<u32>>,
-    next_fresh: u32,
+    runs: NodeRuns,
     freed_pending: Vec<u32>,
     // The current value.
     current: Option<Tv>,
@@ -291,8 +290,7 @@ impl ReferenceProducer {
             held: HashMap::new(),
             held_actions: HashMap::new(),
             live: HashSet::new(),
-            free_heap: BinaryHeap::new(),
-            next_fresh: 0,
+            runs: NodeRuns::new(),
             freed_pending: Vec::new(),
             current: None,
             current_source: None,
@@ -538,18 +536,10 @@ impl ReferenceProducer {
     // ------------------------------------------------------------------------------- nodes
 
     fn alloc(&mut self) -> u32 {
-        let id = match self.free_heap.peek() {
-            Some(Reverse(free)) if *free < self.next_fresh => {
-                let id = *free;
-                self.free_heap.pop();
-                id
-            }
-            _ => {
-                let id = self.next_fresh;
-                self.next_fresh += 1;
-                id
-            }
-        };
+        let id = self
+            .runs
+            .allocate(1)
+            .expect("a session allocates fewer than 2^32 nodes");
         self.live.insert(id);
         id
     }
@@ -925,7 +915,7 @@ impl ReferenceProducer {
         self.reset_next = false;
         self.sequence += 1;
         for id in self.freed_pending.drain(..) {
-            self.free_heap.push(Reverse(id));
+            self.runs.release(id, 1);
         }
         self.held.clear();
         self.held_actions.clear();

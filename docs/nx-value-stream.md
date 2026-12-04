@@ -234,9 +234,12 @@ does not fit, the same value always encodes to the same bytes.
 Ids are plain u32 numbers, in a cell of their own or in a packed cell's operand, never pointers or
 offsets, so a batch means the same thing in another process or across a socket.
 
-- **Nodes.** A new node takes the lowest free id, and an `INSTANCE` takes the lowest run of free
-  ids that fits. An id freed in a batch becomes free from the next batch, so within one batch an id
-  always names one node.
+- **Nodes.** Ids are allocated and freed in runs: a `CREATE` takes a run of one, and an `INSTANCE`
+  a run of its addressable tnodes. A run of `n` takes the lowest-starting free run that was
+  allocated as a run of exactly `n`, and the `n` ids after the highest id the session has ever
+  allocated when there is none. A freed run becomes free whole, and is never split or joined with
+  another, so an allocation never searches the free runs of another length. A run freed in a batch
+  becomes free from the next batch, so within one batch an id always names one node.
 - **Strings, types and templates.** These are numbered from `0` in order of first use as the
   encoder writes the ops: depth-first and left to right, with a type after the types it names and
   its strings in entry order. They are never reused within a session.

@@ -8,10 +8,12 @@
 //!
 //! <para>This crate holds the wire model with its encoder and structural decoder ([`wire`]), the
 //! schema built from linked IR modules ([`schema`]), the host mirror that validates semantics and
-//! reads values back ([`mirror`]), the positional reference producer ([`producer`]), the
-//! host-side dispatch encoder ([`dispatch`]) and the stream-template derivation ([`templates`]).
+//! reads values back ([`mirror`]), the positional reference producer ([`producer`]), the node id
+//! allocator ([`alloc`]), the host-side dispatch encoder ([`dispatch`]) and the stream-template
+//! derivation ([`templates`]).
 //! </para>
 
+pub mod alloc;
 pub mod dispatch;
 pub mod mirror;
 pub mod producer;
@@ -19,6 +21,7 @@ pub mod schema;
 pub mod templates;
 pub mod wire;
 
+pub use alloc::NodeRuns;
 pub use dispatch::{encode_dispatch, HostValue};
 pub use mirror::HostMirror;
 pub use producer::{diff_values, DispatchOutcome, ReferenceProducer};
