@@ -25,7 +25,7 @@ Each leaves the workspace green.
 - [x] 1.3 Test that corpus images and value-stream goldens are byte-identical after 1.2
 - [x] 1.4 Add the link-time checks with `nx-ir-templates-link`, and tests under
       `allow_version_mismatch` for each assumption `ir-templates` lists
-- [ ] 1.5 Refuse a session over an image with no templates section (`nx-ir-templates`)
+- [x] 1.5 Refuse a session over an image with no templates section (`nx-ir-templates`)
 
 ## 2. Stage A: Meter and guards
 
@@ -39,36 +39,40 @@ Each leaves the workspace green.
 
 ## 3. Stage A: build path
 
-- [ ] 3.1 Add the arena, scopes, cells and owners
-- [ ] 3.2 Make template roots yield fragments in the engine: captures, stamps, type checks without
-      forcing, forcing, fragment equality
-- [ ] 3.3 Derive stream templates per module and namespace at first use, with field-index tables
-- [ ] 3.4 Instantiate templates: hole computations in hole order, spread and default holes, static
+- [x] 3.2 Make template roots yield fragments in the engine: captures, stamps, type checks without
+      forcing, forcing
+- [x] 3.3 Derive stream templates per module and namespace at first use, with field-index tables
+- [x] 3.4 Instantiate templates: hole computations in hole order, spread and default holes, static
       props, content cells
-- [ ] 3.5 Create component instances: prop cells, state defaults, emit table, body at a block
-      position, component depth
-- [ ] 3.6 Build blocks without updates: if, for by position, provide scopes, sequences, leaves
-- [ ] 3.7 Resolve environments by position: provide scopes, stamps, place chain; inline `envProvide`
+- [x] 3.5 Create component instances: props, state defaults, body at a block position, component
+      depth
+- [x] 3.6 Build blocks without updates: if, for by position, provide scopes, sequences, leaves
+- [x] 3.7 Resolve environments by position: provide scopes, stamps, place chain; inline `envProvide`
       stamping
-- [ ] 3.8 Write the first batch: creation order, `INSTANCE`, a data encoder from the runtime's `Value`
+- [x] 3.8 Write the first batch: creation order, `INSTANCE`, a data encoder from the runtime's `Value`
       with per-type field-index tables (no `NxValue`, no call into the reference producer), `ROOT`,
       types, templates and strings in first-use order; place component instances for descriptors
       inside forced data
-- [ ] 3.9 Add `Session::start` (build only) and `Program::render_once`, which keeps derived results
+- [x] 3.9 Add `Session::start` (build only) and `Program::render_once`, which keeps derived results
       for the call; add a compile-time `Send` assertion for `Session`
-- [ ] 3.10 Write the build model (value evaluation and the bare lifecycle at initial state) and test
+- [x] 3.10 Write the build model (value evaluation and the bare lifecycle at initial state) and test
       every corpus entrypoint and lifecycle start: mirror value equals the model; `render_once`
       equals the first batch's read-back, in value, meter counts and fuel
-- [ ] 3.11 Define the session script format and its runner; document it in
+- [x] 3.11 Define the session script format and its runner; document it in
       `specs/value-stream/README.md`; add build goldens under `specs/value-stream/runtime/` and run
       both mirrors over them
-- [ ] 3.12 Write the `rows` corpus program (`specs/ir-conformance/rows/`, `RowView` an authored
+- [x] 3.12 Write the `rows` corpus program (`specs/ir-conformance/rows/`, `RowView` an authored
       component) and `rows-function` (`RowView` a function)
-- [ ] 3.13 Measure the stack budget from the start of the session call; test the self-rendering
-      function on `wasm32-wasip1` with a small stack
+- [x] 3.13 Measure the stack budget from the start of the session call; test the self-rendering
+      function on a thread with a small stack
 
 ## 4. Stage B: tracking and flush
 
+- [ ] 3.1 Add the arena, scopes, cells and owners; hold a component instance's props as cells and
+      its emit table; add the same-fragment test the engine uses wherever it compares cells
+      (moved from stage A, with the cell and emit-table parts of 3.5 and the fragment equality of
+      3.2: a build that updates nothing has no reader for them; see design.md, Implementation
+      notes)
 - [ ] 4.1 Record reads per computation in the direct-input form; reverse indexes from cells, root
       values, override cells and kept results
 - [ ] 4.2 Move kept derived results from the tree to the session (variants, revisions, validity
@@ -168,6 +172,9 @@ Each leaves the workspace green.
       and test a counter end to end from C-shaped calls
 - [ ] 10.2 Add the session exports to the wasm module and the `Session` wrapper to
       `@nx-lang/sdk-wasm`; raise the ABI version; report the module's size change
+- [ ] 10.2a Test the self-rendering function through the wasm module on `wasm32-wasip1` with a
+      small stack: it fails naming `maxStackBytes` (moved from 3.13, which has no wasm host to
+      run a session in before 10.2)
 - [ ] 10.3 Test in the SDK's suite: build a counter, apply batches with `DomApplier`, dispatch, flush
 
 ## 11. Documentation

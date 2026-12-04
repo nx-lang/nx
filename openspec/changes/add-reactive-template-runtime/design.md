@@ -583,43 +583,123 @@ Keyed rows land in B when `add-type-keys` is merged, and otherwise as a follow-u
 
 ## Open Questions
 
-Each has a recommendation; none blocks review of the rest.
+All decided. The owner approved the change with each question's recommended answer, so each is
+recorded below as decided with that answer.
 
-1. **Is `key` a prerequisite change, and must it land before this change is archived?** Recommended:
+1. **Is `key` a prerequisite change, and must it land before this change is archived?** Decided, as recommended:
    yes to both. `add-type-keys` is a prerequisite of archive; if it will be late, the keyed text moves
    into it before archive (Decision 6).
-2. **Is it acceptable that an unplaced fragment's failure is not raised?** Recommended: yes. It is
+2. **Is it acceptable that an unplaced fragment's failure is not raised?** Decided, as recommended: yes. It is
    inherent in lazy templates, and both engines will agree.
-3. **Should a failed flush discard every input since the last flush?** Recommended: yes (Decision 10).
+3. **Should a failed flush discard every input since the last flush?** Decided, as recommended: yes (Decision 10).
 4. **Guard defaults:** fuel 10,000,000, instance depth 500, live nodes 1,000,000, batch cells
-   16,777,216. Recommended: start here and adjust from the corpus's metered counts.
-5. **Wasm exposure through the SDK module or a runtime-only module?** Recommended: the SDK module, and
+   16,777,216. Decided, as recommended: start here and adjust from the corpus's metered counts.
+5. **Wasm exposure through the SDK module or a runtime-only module?** Decided, as recommended: the SDK module, and
    report its size change in stage C.
 6. **Should the value-evaluation APIs move to fuel, or sessions also honor an operation budget?**
-   Recommended: neither now; decide in phase 6 with measurements.
+   Decided, as recommended: neither now; decide in phase 6 with measurements.
 7. **A value hole is written whole with `SET`.** A long list in a single-valued field is re-sent when
-   one item changes. Recommended: accept; such fields are untyped element properties, and list
+   one item changes. Decided, as recommended: accept; such fields are untyped element properties, and list
    content uses items holes.
-8. **Strings are freed at the end of the batch that drops them.** Recommended: accept, and revisit if
+8. **Strings are freed at the end of the batch that drops them.** Decided, as recommended: accept, and revisit if
    the harness shows churn.
-9. **Emits run depth-first, in result order.** `InstanceTree` batched them per node. Recommended:
+9. **Emits run depth-first, in result order.** `InstanceTree` batched them per node. Decided, as recommended:
    depth-first; it needs no batching rule, and tokens no longer retire on render.
-10. **`fiddle-nx-rust-language` still says "instance tree".** Recommended: leave it until the player
+10. **`fiddle-nx-rust-language` still says "instance tree".** Decided, as recommended: leave it until the player
     moves in phase 5, since it describes a host that pins a released runtime.
-11. **Should `nx-value-stream` become a published crate?** Recommended: yes, as the fourth runtime
+11. **Should `nx-value-stream` become a published crate?** Decided, as recommended: yes, as the fourth runtime
     crate, in stage A (Decision 1). The alternative keeps the session out of the published runtime.
-12. **Which environment does a handler see between a dispatch and the next flush?** Recommended: what
+12. **Which environment does a handler see between a dispatch and the next flush?** Decided, as recommended: what
     the last flush computed for override cells, props and captures, with state and root values live
     (Decision 10).
 13. **`component-instance-tree` is kept as a one-requirement tombstone**, because OpenSpec cannot
-    archive a spec left with no requirements. Recommended: keep it; delete the folder by hand later
+    archive a spec left with no requirements. Decided, as recommended: keep it; delete the folder by hand later
     if the pointer is not wanted. A delta cannot change a spec's Purpose, so the archive step edits
     it (task 11.5).
 14. **Does a component inside a data record that is placed whole keep its state when another field of
-    the record changes?** Recommended: no. Data is replaced whole and takes what it holds with it; it
+    the record changes?** Decided, as recommended: no. Data is replaced whole and takes what it holds with it; it
     is kept, with what it holds, only while it is equal as data (Decision 12). This is about a record
     built from values (inline derivation) and placed as one item. A record written with its element
     inline is a node of a template and keeps state, and so does a body that places `{tab.body}`.
     The other choice keeps
     instances by position inside the data, which is kinder to state and costs a second matching rule
     that both runtimes must share. It can be added later, but it would change recorded streams.
+
+## Implementation notes
+
+What stage A built, where it reads the design one way out of several, and what it left for stage B.
+
+### Stage A
+
+- **The resolver has four implementations of its module interface**, not two: image cells
+  (`ImageSource`), the artifact model (`ArtifactSource`, for `ir explain` and the tests), the
+  compiler's model (`CodegenSource`) and the stream schema (`SchemaSource`). The table-driven test
+  runs the fixture, and every corpus program that builds as a plain workspace, through the first
+  three. A record or union the stream
+  schema does not hold derives as a foreign construction, as it did before.
+- **The link checks reuse the reader's validation** over the linked images: `check_linked_templates`
+  resolves each field reference, hole and default against the declaration the program links, and
+  a failure is `nx-ir-templates-link`.
+- **A fragment is checked against a declared type by its root's type name.** Where that does not
+  settle it (a primitive, a sequence type, an update record), the fragment is forced and the value
+  is checked as ordinary evaluation checks it.
+- **A stream node's holes are run by evaluating its construction one level deep.** Placing a
+  fragment evaluates each stream node's construction node with the ordinary evaluator, in the frame
+  the fragment captured, with every child node of the template and every authored component left
+  as a fragment. Each hole's value is then read from the resulting record by the field's name
+  (resolved to the stream field once, when the template is derived), and an items hole's items are
+  its slice of the content list, found from the item counts of the entries before it. Spreads,
+  conditional defaults, merged sources and normalization are therefore exactly the evaluator's.
+  The tracked engine of stage B replaces this with one computation per hole; the values, the op
+  order and the bytes are meant to stay.
+- **Hole runs are counted from a static class of each node**, built once per program from the
+  derivations in the HTML namespace: a value or items hole's expression is one hole run at the
+  hole's site; a spread or default hole is one hole run when its stream node is evaluated, whether
+  or not a spread set the field; a branch of an `if` or `ifIs`, a loop body, a sequence element and
+  a provide body nested in a hole, and an inline record that holds a hole, are one hole run each at
+  the node's own site. An instantiation, a component instance, a call and a loop iteration are one
+  event each. These counts are the same for `render_once` and `start`, which is all stage A
+  compares; stage C records them in the goldens, after stage B has made each a computation.
+- **A fragment captures every slot its nodes read**, as they stand, and not only the slots a call
+  or a loop bound: with nothing tracked there is no live scope to refer to. Stage B narrows the
+  capture to the design's rule.
+- **A placed fragment's holes run at call depth 0.** The call that made the fragment has returned,
+  so `let Tree(n: int) = <div>{ Tree(n + 1) }</div>` ends at the instance depth, the fuel or the
+  stack budget, as the spec says, and not at `maxCallDepth`. A forced fragment is evaluated at the
+  depth it was made at.
+- **Environment by position** is three rules. A fragment holds the environment it was made in (the
+  `$env` entries of the provides around it), and its own holes run in that environment wherever it
+  is placed. The overrides stamped on it since reach the fragments and descriptors its holes yield,
+  and none of its own holes. A component instance's body runs in the environment of the instance
+  whose output it is placed in, with the overrides stamped on it inside. This is what ordinary
+  evaluation followed by the lifecycle gives, which the build model checks.
+- **`render_once` reads its value from a mirror** that it applies the first batch to. It runs the
+  same build as `start` and keeps nothing; a direct conversion can replace the mirror later
+  without changing the value.
+- **Template ids are given in the order `INSTANCE` ops are written**, children before parents, and
+  a type gets its id after the types its entry names. A handler value gets a new token each time
+  it is encoded.
+- **A union case is sent as a `Case` only where the field's declared type is its union**, as the
+  reference producer does; elsewhere it is its name as a string.
+- **The build model cannot express two corpus roots**: `handlers` `root`, whose value holds a
+  descriptor with a handler and no parent instance to resolve it through, and
+  `design-tokens-theme` `root`, whose components are a linked module's, which the lifecycle renders
+  only as an entry module's and so without the entry's provides. For both the test checks that the
+  session builds and that `render_once` agrees with it. The other 418 roots are compared: 389 build
+  what the model builds and 29 fail as it does.
+- **Session scripts have no steps yet.** The format defines them, and every corpus lifecycle has a
+  script that starts its component with the lifecycle's props. Converting each lifecycle batch to
+  a `dispatch` step followed by `flush` needs the session's dispatch, so it is stage B's (task
+  6.x), and it will add steps to these files.
+
+### Moved out of stage A
+
+- **3.1, the arena, scopes, cells and owners**, with the prop cells and emit table of 3.5 and the
+  same-fragment test of 3.2. A build that updates nothing has no reader for a cell, an owner or an
+  emit table, and a fragment is compared only where cells are. The build runs over the evaluator's
+  frames and the fragment's captures instead, and stage B adds the arena under the same
+  instantiation rules. The task is now the first of section 4.
+- **The `wasm32-wasip1` run of 3.13.** The stack budget is measured from the start of the session
+  call, and the self-rendering function is tested on a native thread with a small stack, where it
+  fails naming `maxStackBytes`. A run on `wasm32-wasip1` needs a wasm host that can start a
+  session, which the module gets in stage C (task 10.2a).
