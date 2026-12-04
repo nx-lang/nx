@@ -270,9 +270,26 @@ The engine reads each image's templates section, so a program with an image that
 refused with `nx-ir-templates`, naming the module; the value-evaluation methods still run it. In
 the engine a construction that yields a node is not evaluated where it is written. It is a
 *fragment* until it is placed in the output, where its template is instantiated and its holes run,
-or until an operation needs what it holds (a member read, `==`, a pattern), which evaluates it as
-the value-evaluation methods do. A fragment that is neither placed nor read is never evaluated, so
-a failure only its holes would raise is not raised.
+or until an operation needs what it holds (a member read, `==`, a pattern that tests fields), which
+evaluates it as the value-evaluation methods do. A fragment that is neither placed nor read is
+never evaluated, so a failure only its holes would raise is not raised.
+
+Markup reads the environment where it is placed, in a session as in the value-evaluation methods.
+A fragment's holes run in the environment of its place: the placing component's, with the
+`provide`s around the position inside it. So in
+
+```nx
+environment mode: string = "light"
+
+component <Box content body: object+ /> = { <div>{provide env.mode="box" { body }}</div> }
+
+let page() = { provide env.mode="page" { <Box><b>{env.mode}</b></Box> } }
+```
+
+the `b` holds `"box"`. A record is data and is computed where it is written, and so is text or an
+`if` written directly between a component's tags; a handler sees the overrides where it was
+written. A component's state holds no markup that still waits for a place: a state default that
+builds markup reads the environment the component starts in.
 
 The first batch creates the output children before parents, one `INSTANCE` op for each template
 instance, and defines types, templates and strings in order of first use
@@ -281,7 +298,8 @@ instance, and defines types, templates and strings in order of first use
 
 A session and `render_once` run under `SessionOptions`. They count *fuel* in place of operations:
 one for each template instantiated, each hole and nested block run, each component instance, each
-function call and each loop iteration.
+function call and each loop iteration, and one for each piece of markup deferred to its place (an
+`envContent` node).
 
 | Limit | Default | Set by | Name in a diagnostic |
 | --- | --- | --- | --- |

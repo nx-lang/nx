@@ -1399,6 +1399,8 @@ let shape() = <Shape.square side=2 />
 let round(): Shape = { Shape.circle }
 let button(s: Size) = <Button label="go" size={s}><b /><i /></Button>
 let card() = <Card title="t"><p x=1 /></Card>
+environment tone: string = "plain"
+let deferred() = <Card title="t"><p x={env.tone} /></Card>
 "#,
     ),
 ];
@@ -1619,6 +1621,40 @@ fn a_linked_content_field_that_moved_or_admits_many_is_refused_at_link() {
     ] {
         assert_templates_link_refused(app, ui, other, "Stack");
     }
+}
+
+#[test]
+fn deferred_markup_is_checked_at_link_like_any_template() {
+    // The `a` reads the environment in a function, so it is an `envContent` node's body and the
+    // root of a template of its own, inside the content of a linked component.
+    let app = "import \"./ui.nx\"\nenvironment tone: string = \"plain\"\n\
+               let root() = <Stack gap=1><a x={env.tone} /></Stack>\n";
+    let ui = "export external component <Stack gap: int content child: object />\n";
+    let images = program_images(app, ui);
+    let image = NxIrImage::open(&images["app.nx"]).expect("an image that opens");
+    let artifact = image.to_artifact();
+    assert!(
+        artifact.nodes.iter().any(|node| {
+            node.as_list()
+                .and_then(|cells| cells.first())
+                .and_then(IrItem::as_int)
+                == Some(nx_ir::kinds::node::ENV_CONTENT)
+        }),
+        "the fixture holds no envContent node"
+    );
+    link_against(
+        app,
+        ui,
+        "export external component <Stack gap: int content child: object />\n\
+         export type Other = { x: int }\n",
+    )
+    .expect("the program links");
+    assert_templates_link_refused(
+        app,
+        ui,
+        "export external component <Stack gap: int content child: object+ />\n",
+        "Stack",
+    );
 }
 
 #[test]
