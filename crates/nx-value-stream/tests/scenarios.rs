@@ -409,6 +409,34 @@ fn a_data_record_is_inline() {
 }
 
 #[test]
+fn a_markup_formula_is_a_node_of_the_content_type() {
+    // A `$content` host value is a node of the reserved type of kind 6, with module none, and the
+    // mirror reads it back as the host form, its locals an open record.
+    let formula = json!({
+        "$type": "$content",
+        "module": "main.nx",
+        "declaration": "root",
+        "node": 7,
+        "fingerprint": "12",
+        "locals": { "label": "a" }
+    });
+    let mut producer = ReferenceProducer::new(Schema::new());
+    let bytes = producer.update(&value(json!([formula.clone()]))).unwrap();
+    let batch = decode_batch(&bytes).unwrap();
+    let content = batch
+        .types
+        .iter()
+        .find(|ty| ty.kind == type_kind::CONTENT)
+        .expect("the content type is sent");
+    assert_eq!(content.module, None);
+    assert_eq!(content.ns, namespace::HTML);
+    assert_eq!(string_of(&bytes, content.name), "$content");
+    assert!(matches!(&batch.ops[0], Op::Create { .. }), "{:?}", batch.ops);
+    let mirror = applied(&[bytes]);
+    assert_eq!(mirror.read_value(), value(json!([formula])));
+}
+
+#[test]
 fn an_untyped_record_is_an_open_record() {
     let mut producer = ReferenceProducer::new(Schema::new());
     let bytes = producer
