@@ -1,0 +1,19 @@
+{
+  "app/main.nx::byIndex": [],
+  "app/main.nx::composite": [],
+  "app/main.nx::grants": [],
+  "app/main.nx::imported": [],
+  "app/main.nx::inherited": [],
+  "app/main.nx::notes": [],
+  "app/main.nx::present": [],
+  "app/main.nx::root": [
+    {"path": "", "module": "app/main.nx", "start": 2332, "end": 2361},
+    {"path": "/people/0", "module": "app/main.nx", "start": 866, "end": 911},
+    {"path": "/people/1", "module": "app/main.nx", "start": 914, "end": 961}
+  ],
+  "app/main.nx::shapes": [],
+  "app/main.nx::single": [],
+  "app/main.nx::stars": [],
+  "app/main.nx::writtenComposite": [],
+  "app/main.nx::writtenSingle": []
+}

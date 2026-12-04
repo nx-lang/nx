@@ -1,0 +1,22 @@
+{
+  "entry": "app/main.nx",
+  "emit": [
+    "app/main.nx",
+    "shared/model.nx"
+  ],
+  "entrypoints": [
+    { "module": "app/main.nx", "function": "single" },
+    { "module": "app/main.nx", "function": "composite" },
+    { "module": "app/main.nx", "function": "inherited" },
+    { "module": "app/main.nx", "function": "imported" },
+    { "module": "app/main.nx", "function": "shapes" },
+    { "module": "app/main.nx", "function": "writtenSingle" },
+    { "module": "app/main.nx", "function": "writtenComposite" },
+    { "module": "app/main.nx", "function": "byIndex" },
+    { "module": "app/main.nx", "function": "stars" },
+    { "module": "app/main.nx", "function": "grants" },
+    { "module": "app/main.nx", "function": "notes" },
+    { "module": "app/main.nx", "function": "present" },
+    { "module": "app/main.nx", "function": "root" }
+  ]
+}

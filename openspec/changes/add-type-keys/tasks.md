@@ -89,7 +89,7 @@
 
 ## 7. Corpus and docs
 
-- [ ] 7.1 Add `specs/ir-conformance/keys` (`program.json`, sources and `expected/`) with the
+- [x] 7.1 Add `specs/ir-conformance/keys` (`program.json`, sources and `expected/`) with the
   entrypoints the `nx-ir-format` delta lists (a base in another module of the program, a written
   composite key, a key reading the index, a keyed loop in element position in a component, and a
   key field whose type is a record), register it in `manifest.json`, describe it in the

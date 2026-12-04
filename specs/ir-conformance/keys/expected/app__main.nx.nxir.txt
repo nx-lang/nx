@@ -1,0 +1,203 @@
+module app/main.nx fingerprint 5242222216207360085
+links shared/model.nx version "" fingerprint 9254826075120637681
+links @nx/prelude.nx version "1" fingerprint 3805895034114390176
+requires ranges-v1 keys-v1
+entrypoints functions [members seats single composite inherited imported shapes writtenSingle writtenComposite byIndex stars grants notes optional present root] components [Item List Roster]
+
+record Member @5:1-10:2
+  email: string required
+  name: string required
+
+record Seat @12:1-17:2
+  row: string required
+  number: int required
+
+record Entity abstract @19:1-23:2
+  id: string required
+
+record Person extends Entity @25:1-25:46
+  id: string required
+  name: string required
+
+record Article extends shared/model.nx:Keyed @27:1-27:47
+  slug: string required
+  title: string required
+
+union Shape extends Entity @29:1-29:74
+  case circle
+    id: string required
+    radius: int required
+  case square
+    id: string required
+    side: int required
+
+record Owner @31:1-31:48
+  workspace: string required
+  user: string required
+
+record Grant @33:1-38:2
+  owner: Owner required
+  role: string required
+
+record Note @40:1-40:29
+  text: string required
+
+component Item external @42:1-42:48
+  props
+    text: string required
+
+component List external @43:1-43:57
+  props
+    content items: Item*
+
+function members(): Member+ @45:1-48:2 =
+  [<Member email="ada@example.com" name="Ada" />, <Member email="alan@example.com" name="Alan" />]
+
+function seats(): Seat+ @50:1-53:2 =
+  [<Seat row="A" number=1 />, <Seat row="B" number=2 />]
+
+function single() @55:1-55:49 =
+  for m in members() key m.email yield
+    m.name
+
+function composite() @56:1-56:52 =
+  for s in seats() key [s.row, s.number] yield
+    s.number
+
+value people: Person+ @57:1-57:91 =
+  [<Person id="p1" name="Grace" />, <Person id="p2" name="Edsger" />]
+
+value articles: Article+ @58:1-58:66 =
+  <Article slug="keys" title="Keys" />
+
+value shapeList: Shape+ @59:1-59:92 =
+  [<Shape.circle id="c" radius=2 />, <Shape.square id="s" side=3 />]
+
+function inherited() @61:1-61:49 =
+  for p in people key p.id yield
+    p.name
+
+function imported() @62:1-62:51 =
+  for a in articles key a.slug yield
+    a.title
+
+function shapes() @63:1-63:55 =
+  for shape in shapeList key shape.id yield
+    shape.id
+
+function writtenSingle() @64:1-64:68 =
+  for m in members() key m.name yield
+    m.email
+
+function writtenComposite() @65:1-65:82 =
+  for m in members() key [m.name, m.email] yield
+    m.name
+
+function byIndex() @66:1-66:54 =
+  for m, i in members() key i yield
+    i
+
+function stars() @67:1-67:48 =
+  for i in <@nx/prelude.nx:Range start=0 end=3 endInclusive=false /> key i yield
+    (i mul i)
+
+value grantList: Grant+ @68:1-68:92 =
+  <Grant owner=<Owner workspace="w" user="ada" /> role="admin" />
+
+value noteList: Note+ @69:1-69:66 =
+  [<Note text="one" />, <Note text="two" />]
+
+function grants() @71:1-71:49 =
+  for g in grantList key g.owner yield
+    g.role
+
+function notes() @72:1-72:47 =
+  for n in noteList yield
+    n.text
+
+function optional(m?: Member) (optional result) @73:1-73:53 =
+  for x in m key x.email yield
+    x.name
+
+function present() (optional result) @74:1-74:76 =
+  optional(<Member email="ada@example.com" name="Ada" />)
+
+component Roster @76:1-82:2
+  props
+    people: Member+ required
+  body =
+    <List>
+      for m in people key m.email yield
+        <Item text=m.name />
+    </List>
+
+function root() @84:1-84:47 =
+  <Roster people=members() />
+
+templates
+  template @2 in members
+    <Member> @2
+      email="ada@example.com"
+      name="Ada"
+  template @5 in members
+    <Member> @5
+      email="alan@example.com"
+      name="Alan"
+  template @9 in seats
+    <Seat> @9
+      row="A"
+      number=1
+  template @12 in seats
+    <Seat> @12
+      row="B"
+      number=2
+  template @33 in people
+    <Person> @33
+      id="p1"
+      name="Grace"
+  template @36 in people
+    <Person> @36
+      id="p2"
+      name="Edsger"
+  template @40 in articles
+    <Article> @40
+      slug="keys"
+      title="Keys"
+  template @43 in shapeList
+    <Shape.circle> @43
+      id="c"
+      radius=2
+  template @46 in shapeList
+    <Shape.square> @46
+      id="s"
+      side=3
+  template @91 in stars
+    <@nx/prelude.nx:Range> @91
+      #0=0
+      #1=3
+      #2=false
+  template @101 in grantList
+    <Grant> @101
+      owner=<Owner> @99
+        workspace="w"
+        user="ada"
+      role="admin"
+  template @103 in noteList
+    <Note> @103
+      text="one"
+  template @105 in noteList
+    <Note> @105
+      text="two"
+  template @126 in present
+    <Member> @126
+      email="ada@example.com"
+      name="Ada"
+  template @131 in Roster
+    <Item> @131
+      text={hole 0: value @130}
+  template @135 in Roster
+    <List> @135
+      items[0]={hole 0: items @134}
+  template @138 in root
+    <Roster> @138
+      people={hole 0: value @137}
