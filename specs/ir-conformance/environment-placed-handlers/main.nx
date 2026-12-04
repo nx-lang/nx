@@ -21,3 +21,18 @@ component <Page /> = {
     {provide env.surface="later" { <Panel>{seed}</Panel> }}
   </Panel>
 }
+
+component <Box content body:object /> = { <Panel>{provide env.surface="box" { body }}</Panel> }
+
+// Markup that holds a handler, written under the builder's provide and placed under `Box`'s. The
+// run sees the place, so the label reads "box"; the handler captures the override it was written
+// under and reads "page".
+component <Framed /> = {
+  state { saved:string = "" }
+  <Panel>
+    {provide env.surface="page" {
+      <Box><Button label={env.surface} onTapped=<State.Update saved={env.surface} /> /></Box>
+    }}
+    <Button label={saved} />
+  </Panel>
+}

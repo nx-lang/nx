@@ -1,0 +1,47 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 16,
+    "liveNodes": 4,
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "box"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 0,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": ""
+                }
+              },
+              "record": "Button"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": []
+}

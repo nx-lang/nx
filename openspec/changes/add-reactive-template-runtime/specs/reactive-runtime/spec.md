@@ -129,7 +129,9 @@ whose derivation is inline SHALL be evaluated as ordinary evaluation evaluates i
 An `envContent` node (`nx-ir-format`, "Deferred markup is an `envContent` node behind
 `environment-v4`") SHALL yield the fragment of its body, which is the root of a template of its own
 (`ir-templates`, "An `envContent` node is a hole"). It SHALL NOT be a computation: it is evaluated
-inside the computation that reaches it. The engine therefore defers every construction that roots a
+inside the computation that reaches it. Where it is a branch, a loop body, a sequence element or a
+provide body at a block position it SHALL NOT be a block either, as the construction it wraps is
+not. The engine therefore defers every construction that roots a
 template, whether or not the compiler wrapped it, where ordinary evaluation defers only the wrapped
 ones. The two SHALL give the same values, because markup the compiler does not wrap reads no
 environment or is placed where it is written (`environment-values`, "Markup is computed where it is
@@ -144,7 +146,13 @@ These are the operations that run a markup formula (`environment-values`, "An op
 deferred markup computes it where the operation runs"), and the two lists SHALL stay the same. A
 fragment is one item of the type its root constructs, so iteration over a list that holds it,
 counting, indexing, splicing, the presence operators and a pattern that tests no fields SHALL NOT
-force it. Every value a
+force it. A record intrinsic (`apply`, `merge`, `diff`, `changed`) and a pattern compared by
+equality read whole values and run no markup formula. They SHALL force, at every depth, the
+fragments of constructions the compiler did not wrap, which ordinary evaluation evaluates where they
+are written, and SHALL leave the fragment an `envContent` node yielded as it is: `apply` and `merge`
+copy it, and `diff` and such a pattern compare it as markup formulas compare (`value-equality`), by
+computation. Two such fragments SHALL be equal when they are the same construction with equal
+captures, equal stamps and an equal around, and nothing of either SHALL run. Every value a
 handler returns SHALL be forced at every depth before it is used: a state patch before it is written
 to a state cell, an emitted action before the parent's handler runs, and a host effect before it is
 returned. A state default SHALL be forced the same way when its component instance is created. This
@@ -198,6 +206,19 @@ not raised.
   `<b tone={env.surface} size={10 / n} />` and `present(piece?: object)` is
   `if piece is { {} => "none" else => "some" }`
 - **THEN** the hole's value SHALL be `"some"` and the division SHALL NOT run
+
+#### Scenario: A record intrinsic copies deferred markup without running it
+- **WHEN** `tab()` is `<Tab title="t" body={<b>{env.mode}</b>} />`, and a body places
+  `apply(tab(), <Tab.Update title="u" />).body` under `provide env.mode="inner"` from inside
+  `provide env.mode="outer"`
+- **THEN** the `b` SHALL hold `"inner"`, as it does when `tab().body` is placed there
+- **AND** `diff` of two records whose `body` is the same deferred construction with equal captures
+  SHALL report no change, and a hole of that construction that would fail SHALL NOT run
+
+#### Scenario: A literal pattern runs no deferred markup
+- **WHEN** a list holds `<b tone={env.mode} size={10 / 0} />` and is the scrutinee of
+  `if items is { "a" => "a" else => "other" }`
+- **THEN** the result SHALL be `"other"` and the build SHALL NOT fail
 
 #### Scenario: Equality forces markup where the comparison is
 - **WHEN** `same(piece: Label)` is `provide env.mode="dark" { piece == <Label text="dark" /> }` and a

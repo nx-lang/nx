@@ -278,6 +278,11 @@ fn blocks(module: &crate::module::ModuleData, node: u32, table: &mut [Class]) {
             _ => {}
         }
         for child in nested {
+            // Deferred markup is no computation of its own: it is evaluated inside the one that
+            // reaches it, as the construction it wraps was, and costs its capture alone.
+            if matches!(module.node(child), Ok(Node::EnvContent(_))) {
+                continue;
+            }
             set_class(table, child, Class::Block);
             stack.push(child);
         }
@@ -703,6 +708,7 @@ impl<'p> Engine<'p> {
             environment,
             stamps: Vec::new(),
             ns: (tnode != 0).then(|| self.key_ns.get()),
+            deferred: false,
         })))
     }
 
@@ -792,7 +798,12 @@ impl<'p> Engine<'p> {
         }
         let site = Site::new(cx.module, SiteKind::Node, node);
         machine.metered(cx, Some(node), |meter| meter.hole_run(site))?;
-        machine.eval(cx, frame, body)
+        let mut value = machine.eval(cx, frame, body)?;
+        // The fragment stands for the formula ordinary evaluation captures here.
+        if let Value::Fragment(fragment) = &mut value {
+            Arc::make_mut(fragment).deferred = true;
+        }
+        Ok(value)
     }
 
     /// Runs `work` with every construction it evaluates evaluated as ordinary evaluation

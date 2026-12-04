@@ -312,6 +312,34 @@ mod tests {
         }
     }
 
+    /// `Framed` writes a `Button` with a handler under `surface="page"` and gives it to `Box`,
+    /// which places it under `surface="box"`. The handler captures the one override it was
+    /// written under and nothing of its place.
+    #[test]
+    fn a_handler_keeps_the_override_it_was_written_under_when_another_body_places_it() {
+        let image = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../specs/ir-conformance/environment-placed-handlers/expected/main.nx.nxir");
+        let program =
+            Program::prepare(std::fs::read(image).expect("the image")).expect("the program");
+        let options = SessionOptions::default();
+        let runtime = options.runtime(crate::Environment::default());
+        let engine = Engine::new(&program.data, &options, 0).expect("the engine");
+        let machine = Machine::for_engine(&program.data, &runtime, &engine);
+        machine.begin_environment().expect("the environment");
+        engine
+            .root(&machine, "Framed", &BTreeMap::new())
+            .expect("the root builds");
+        let handlers = engine.handlers.borrow();
+        assert_eq!(handlers.len(), 1);
+        let Some(crate::value::Value::Seq(captured)) = &handlers[0].environment else {
+            panic!("a handler that reads the environment captures a list");
+        };
+        let written = format!("{captured:?}");
+        assert_eq!(captured.len(), 1, "{written}");
+        assert!(written.contains("\"page\""), "{written}");
+        assert!(!written.contains("\"box\""), "{written}");
+    }
+
     #[test]
     fn the_evaluator_reports_calls_and_iterations_to_the_engines_meter() {
         let program = evaluation_cost();

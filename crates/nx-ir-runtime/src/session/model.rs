@@ -6,6 +6,7 @@
 use super::*;
 use crate::{ComponentInit, ComponentInstance, LinkOptions, PreparedModule, RuntimeOptions};
 use nx_value_stream::ReferenceProducer;
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 fn value(json: &serde_json::Value) -> NxValue {
@@ -251,33 +252,59 @@ fn reference(program: &Program, value: &NxValue) -> std::result::Result<serde_js
     Ok(mirror.read_tagged())
 }
 
-/// A tagged read-back without the fields that hold the empty value. An items hole always has a
-/// value, so an instance whose content gave no items holds its content field empty, where the
-/// reference producer, which sends a record field by field, leaves the field out. The two are one
-/// NX value.
-fn without_empty(value: serde_json::Value) -> serde_json::Value {
-    match value {
-        serde_json::Value::Array(items) => {
-            serde_json::Value::Array(items.into_iter().map(without_empty).collect())
+/// The content fields of the record types a mirror holds, as `(type, field)` names. An element's
+/// content is left out: a mirror already reads an element's empty content back as absent.
+fn content_fields(mirror: &HostMirror) -> HashSet<(String, String)> {
+    let mut fields = HashSet::new();
+    for ty in mirror.types() {
+        if ty.kind == nx_value_stream::wire::type_kind::ELEMENT {
+            continue;
         }
-        serde_json::Value::Object(entries) => serde_json::Value::Object(
-            entries
+        for field in &ty.fields {
+            if field.flags & nx_value_stream::wire::FIELD_FLAG_CONTENT != 0 {
+                fields.insert((ty.name.clone(), field.name.clone()));
+            }
+        }
+    }
+    fields
+}
+
+/// A tagged read-back without the content fields, those named in `content`, that hold the empty
+/// value. An items hole always has a value, so an instance whose content gave no items holds its
+/// content field empty, where the reference producer, which sends a record field by field,
+/// leaves the field out. Every other field that is empty on one side and absent on the other is
+/// a difference.
+fn without_empty_content(
+    value: serde_json::Value,
+    content: &HashSet<(String, String)>,
+) -> serde_json::Value {
+    match value {
+        serde_json::Value::Array(items) => serde_json::Value::Array(
+            items
                 .into_iter()
-                .map(|(name, entry)| match entry {
-                    serde_json::Value::Object(fields) if name == "fields" => (
-                        name,
-                        serde_json::Value::Object(
-                            fields
-                                .into_iter()
-                                .filter(|(_, field)| *field != serde_json::json!({ "empty": true }))
-                                .map(|(field, held)| (field, without_empty(held)))
-                                .collect(),
-                        ),
-                    ),
-                    other => (name, without_empty(other)),
-                })
+                .map(|item| without_empty_content(item, content))
                 .collect(),
         ),
+        serde_json::Value::Object(mut entries) => {
+            let record = match entries.get("record") {
+                Some(serde_json::Value::String(name)) => Some(name.clone()),
+                _ => None,
+            };
+            if let (Some(record), Some(serde_json::Value::Object(fields))) =
+                (record, entries.get_mut("fields"))
+            {
+                fields.retain(|name, field| {
+                    *field != serde_json::json!({ "empty": true })
+                        || !content.contains(&(record.clone(), name.clone()))
+                });
+            }
+            serde_json::Value::Object(
+                entries
+                    .into_iter()
+                    .map(|(name, entry)| (name, without_empty_content(entry, content)))
+                    .collect(),
+            )
+        }
         other => other,
     }
 }
@@ -371,7 +398,9 @@ pub(crate) fn compare(
         let expected = reference(program, model).map_err(|error| {
             format!("the reference producer refuses the model's value: {error}")
         })?;
-        let (expected, found) = (without_empty(expected), without_empty(mirror.read_tagged()));
+        let content = content_fields(&mirror);
+        let expected = without_empty_content(expected, &content);
+        let found = without_empty_content(mirror.read_tagged(), &content);
         if expected != found {
             return Err(format!("mirror\n  {found}\nmodel\n  {expected}"));
         }

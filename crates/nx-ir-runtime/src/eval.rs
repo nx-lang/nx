@@ -911,20 +911,32 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// Evaluates every fragment `value` holds, at any depth, as an operation that compares whole
-    /// values requires: `==`, a pattern compared by equality, and the record intrinsics. Outside
-    /// the engine no value holds one.
+    /// Evaluates every fragment `value` holds, at any depth, as an operation that runs the markup
+    /// it meets requires: `==`, and settling what is written to state. Outside the engine no
+    /// value holds one.
     #[inline(always)]
     pub(crate) fn force_deep(&self, value: &mut Value) -> Result<()> {
         if self.engine.is_some() {
-            return self.force_held(value);
+            return self.force_held(value, true);
+        }
+        Ok(())
+    }
+
+    /// Evaluates every fragment `value` holds, at any depth, that ordinary evaluation would have
+    /// evaluated where it was written, for an operation that reads whole values and runs no
+    /// markup formula: a record intrinsic, and a pattern compared by equality. A fragment an
+    /// `envContent` node yielded stays as it is, as the formula it stands for would.
+    #[inline(always)]
+    pub(crate) fn force_written(&self, value: &mut Value) -> Result<()> {
+        if self.engine.is_some() {
+            return self.force_held(value, false);
         }
         Ok(())
     }
 
     #[cold]
     #[inline(never)]
-    fn force_held(&self, value: &mut Value) -> Result<()> {
+    fn force_held(&self, value: &mut Value, deferred: bool) -> Result<()> {
         if !holds_fragment(value) {
             return Ok(());
         }
@@ -932,15 +944,18 @@ impl<'p> Machine<'p> {
             return self.stack.value_too_deep();
         }
         match value {
-            Value::Fragment(_) => {
+            Value::Fragment(fragment) => {
+                if fragment.deferred && !deferred {
+                    return Ok(());
+                }
                 self.force_fragment(value)?;
                 // What a forced construction captured may itself be a fragment.
-                self.force_held(value)
+                self.force_held(value, deferred)
             }
             Value::Seq(items) => {
                 let mut forced = items.to_vec();
                 for item in &mut forced {
-                    self.force_held(item)?;
+                    self.force_held(item, deferred)?;
                 }
                 *value = Value::seq(forced);
                 Ok(())
@@ -948,7 +963,7 @@ impl<'p> Machine<'p> {
             Value::Record(record) => {
                 let mut forced = (**record).clone();
                 for (_, field) in &mut forced.fields {
-                    self.force_held(field)?;
+                    self.force_held(field, deferred)?;
                 }
                 *value = Value::Record(Arc::new(forced));
                 Ok(())
@@ -1270,10 +1285,11 @@ impl<'p> Machine<'p> {
                 // Where the pattern is compared by equality, the comparison reads every level.
                 if !pattern.is_empty() && !is_typed_record(&pattern) {
                     // A fragment is one element, which no such pattern equals: it stays as it is.
+                    // Markup it holds that is deferred is no more run than a formula would be.
                     if !matches!(scrutinee, Value::Fragment(_)) {
-                        self.force_deep(&mut scrutinee)?;
+                        self.force_written(&mut scrutinee)?;
                     }
-                    self.force_deep(&mut pattern)?;
+                    self.force_written(&mut pattern)?;
                 }
                 if pattern_matches(
                     &scrutinee,
@@ -2372,8 +2388,9 @@ impl<'p> Machine<'p> {
         let mut values = Vec::with_capacity(args.len());
         for arg in args {
             let mut value = self.eval(cx, frame, *arg)?;
-            // A record intrinsic reads its arguments' fields, and `diff` compares them.
-            self.force_deep(&mut value)?;
+            // A record intrinsic reads its arguments' fields, and `diff` compares them. Deferred
+            // markup they hold is copied and compared as the formula it stands for.
+            self.force_written(&mut value)?;
             values.push(value);
         }
         let name = intrinsic.name();

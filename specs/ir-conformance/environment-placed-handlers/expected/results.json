@@ -1,4 +1,41 @@
 {
+  "main.nx::Framed": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$env": [
+            {
+              "path": [],
+              "to": "page",
+              "value": "main.nx::surface"
+            }
+          ],
+          "$type": "Box",
+          "body": {
+            "$type": "$content",
+            "around": [
+              {
+                "path": [],
+                "to": "page",
+                "value": "main.nx::surface"
+              }
+            ],
+            "declaration": "Framed",
+            "fingerprint": "3679557291449649651",
+            "locals": {},
+            "module": "main.nx",
+            "node": 45
+          }
+        },
+        {
+          "$type": "Button",
+          "label": ""
+        }
+      ]
+    }
+  },
   "main.nx::Page": {
     "batches": [
       {

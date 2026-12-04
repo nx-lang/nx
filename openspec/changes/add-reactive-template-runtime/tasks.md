@@ -181,7 +181,10 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
 - [ ] 6.3 Convert each corpus lifecycle to a session script; add update goldens for them and for the
       `rows` program (create, select, update every tenth, swap, append, clear). The
       `environment-placed-handlers` lifecycle and the `environment-placed-content` scripts get
-      steps with the others (#95 item 17)
+      steps with the others (#95 item 17), and the `Framed` script gets a tap whose `saved` reads
+      `"page"`. Decide in `value-stream` whether a session leaves out a component's empty content
+      field, as an element's `content` reads back absent, and then drop `without_empty_content`
+      from the model comparison (review RF47)
 
 ## 7. Stage B: keyed rows (`add-type-keys` is merged, #94)
 

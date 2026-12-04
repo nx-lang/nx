@@ -35,6 +35,11 @@
           }
         ]
       ]
+    },
+    {
+      "module": "main.nx",
+      "component": "Framed",
+      "batches": []
     }
   ]
 }

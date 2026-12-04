@@ -306,6 +306,63 @@ let untested() = <p>{present(failing(0))}</p>
 }
 
 #[test]
+fn a_record_intrinsic_copies_and_compares_deferred_markup_without_running_it() {
+    // `apply` copies the markup a record holds as it is, so it still reads the place it is put
+    // in; `diff` compares two pieces by computation, so the failing hole never runs.
+    let program = program(
+        r#"
+environment mode: string = "light"
+type Tab = { title:string body:object }
+let piece(): object = <b>{env.mode}</b>
+let tab(): Tab = <Tab title="t" body={piece()} />
+let renamed(t: Tab): Tab = { apply(t, <Tab.Update title="u" />) }
+let inner(piece: object) = <i>{provide env.mode="inner" { piece }}</i>
+let plain() = <p>{provide env.mode="outer" { inner(tab().body) }}</p>
+let viaApply() = <p>{provide env.mode="outer" { inner(renamed(tab()).body) }}</p>
+let failing(n: int): object = <b class={env.mode} size={10 / n} />
+let failingTab(n: int): Tab = <Tab title="t" body={failing(n)} />
+let alike() = <p>{changed(diff(failingTab(0), failingTab(0)))}</p>
+let unlike() = <p>{changed(diff(failingTab(0), failingTab(1)))}</p>
+"#,
+    );
+    let placed = expect(
+        r#"{ "$type": "p", "content": { "$type": "i", "content": { "$type": "b", "content": "inner" } } }"#,
+    );
+    assert_eq!(render(&program, "plain", "{}"), placed);
+    assert_eq!(render(&program, "viaApply", "{}"), placed);
+    assert_eq!(
+        render(&program, "alike", "{}"),
+        serde_json::json!({ "$type": "p" })
+    );
+    assert_eq!(
+        render(&program, "unlike", "{}"),
+        serde_json::json!({ "$type": "p", "content": "body" })
+    );
+    for root in ["plain", "viaApply", "alike", "unlike"] {
+        assert_eq!(render(&program, root, "{}"), evaluated(&program, root));
+    }
+}
+
+#[test]
+fn a_pattern_compared_by_equality_runs_no_deferred_markup() {
+    // A literal pattern is compared with the list as it stands. Markup the list holds is no
+    // more run than ordinary evaluation runs a formula, so its failing hole never fails.
+    let program = program(
+        r#"
+environment mode: string = "light"
+let failing(n: int) = <b class={env.mode} size={10 / n} />
+let check(items: object+) = { if items is { "a" => "a" else => "other" } }
+let page() = <p>{check({ failing(0) failing(1) })}</p>
+"#,
+    );
+    assert_eq!(
+        render(&program, "page", "{}"),
+        serde_json::json!({ "$type": "p", "content": "other" })
+    );
+    assert_eq!(render(&program, "page", "{}"), evaluated(&program, "page"));
+}
+
+#[test]
 fn a_state_default_that_holds_markup_is_settled_where_the_component_starts() {
     // State is data: markup in a state default reads the component's environment, not the place
     // the body later puts it in.

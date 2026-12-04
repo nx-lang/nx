@@ -69,7 +69,9 @@ components; markup in an override's value, whose `$env` entry holds the formula 
 that reads it; and a `Card` whose content is typed `Heading`, which refuses `Box`'s formula when a
 host enters it there and the formula first runs. `environment-placed-handlers` dispatches a `Page` whose placed markup holds a handler,
 which reads the environment where it was written while the markup reads its place, and a handler
-that writes markup to state, which is settled in the handler's environment.
+that writes markup to state, which is settled in the handler's environment. Its `Framed` writes
+a button with a handler under one provide and gives it to a `Box` that places it under another,
+for the session test that the handler keeps the override it was written under.
 `templates` holds constructions whose templates are easy to get wrong: element and record content
 with `{}` items, which yield no item and so are items holes, one item on a many-valued content
 field, literals that normalization would change, and numbers at `float32` fields and in a `float32`

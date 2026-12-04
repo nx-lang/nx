@@ -81,6 +81,10 @@ pub(crate) struct Fragment {
     /// For a node of a template that is not its root, the namespace context the template around
     /// it was instantiated in; `None` for a template root, which takes the context of its place.
     pub ns: Option<u32>,
+    /// Whether an `envContent` node yielded it: markup that ordinary evaluation keeps as a markup
+    /// formula. Only an operation that runs a markup formula forces it; a record intrinsic and a
+    /// pattern compared by equality leave it as it is.
+    pub deferred: bool,
 }
 
 pub(crate) type Fields = Vec<(Arc<str>, Value)>;
@@ -359,6 +363,9 @@ pub(crate) fn values_equal(
         }
         (Value::Function(left), Value::Function(right)) => left == right,
         (Value::Handler(left), Value::Handler(right)) => handlers_equal(left, right, meter, stack)?,
+        (Value::Fragment(left), Value::Fragment(right)) => {
+            fragments_equal(left, right, meter, stack)?
+        }
         (Value::Record(left), Value::Record(right)) => {
             match formulas_equal(left, right, meter, |left, right| {
                 values_equal(left, right, meter, stack)
@@ -375,6 +382,51 @@ pub(crate) fn values_equal(
             _ => false,
         },
     })
+}
+
+/// Two fragments that stand for markup formulas compare as the formulas do, by computation: the
+/// same construction, with equal captures, equal overrides stamped on them and equal overrides
+/// written around them. Nothing of either is run. Any other fragment is forced before it is
+/// compared, so a pair with one is unequal.
+fn fragments_equal(
+    left: &Arc<Fragment>,
+    right: &Arc<Fragment>,
+    meter: &Meter<'_, '_>,
+    stack: &Stack,
+) -> Result<bool> {
+    if !(left.deferred && right.deferred) {
+        return Ok(false);
+    }
+    if Arc::ptr_eq(left, right) {
+        return Ok(true);
+    }
+    let same = left.module == right.module
+        && left.declaration == right.declaration
+        && left.node == right.node
+        && left.template == right.template
+        && left.tnode == right.tnode
+        && left.ns == right.ns
+        && left.frame.len() == right.frame.len()
+        && left.stamps.len() == right.stamps.len();
+    if !same {
+        return Ok(false);
+    }
+    for pair in left.frame.iter().zip(right.frame.iter()) {
+        let equal = match pair {
+            (Some(left), Some(right)) => values_equal(left, right, meter, stack)?,
+            (None, None) => true,
+            _ => false,
+        };
+        if !equal {
+            return Ok(false);
+        }
+    }
+    for (left, right) in left.stamps.iter().zip(right.stamps.iter()) {
+        if !values_equal(left, right, meter, stack)? {
+            return Ok(false);
+        }
+    }
+    values_equal(&left.around, &right.around, meter, stack)
 }
 
 /// Two markup formulas of the walk's program compare by computation, with `equal` for their
@@ -533,7 +585,10 @@ pub(crate) fn handlers_equal(
 
 /// Whether a value can hold other values, so that a walk over it goes a level deeper.
 fn holds_values(value: &Value) -> bool {
-    matches!(value, Value::Seq(_) | Value::Record(_) | Value::Handler(_))
+    matches!(
+        value,
+        Value::Seq(_) | Value::Record(_) | Value::Handler(_) | Value::Fragment(_)
+    )
 }
 
 /// Whether a value is a fragment or holds one in a sequence or a record's fields, at any depth.
