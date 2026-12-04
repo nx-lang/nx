@@ -775,7 +775,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 - **Fix:** `==`, `!=`, a pattern compared by equality and the record intrinsics now force every fragment their operands hold, at any depth (`eval.rs` `force_deep`). Regression test `equality_reads_the_elements_a_list_or_a_record_holds` covers a list and a record, equal and unequal, against `evaluate_function`.
 - **Verification:** Checked. `force_deep` forces fragments at any depth of lists and records, for `==` and `!=`, for patterns compared by equality (a typed record pattern still matches by its type alone) and for the record intrinsics. `equality_reads_the_elements_a_list_or_a_record_holds` passes. A handler's capture is compared as it stands, which matches the spec's deep-forcing of handler results being stage B's.
 
-### 🟡 Fixed - RF34 A host-supplied component descriptor is rendered without normalizing its props
+### ✅ Verified - RF34 A host-supplied component descriptor is rendered without normalizing its props
 - **Severity:** Medium
 - **Confidence:** High (reproduced)
 - **Location:** `session/engine.rs:1230-1270` `descriptor()` (props read by name, missing ones become
@@ -794,6 +794,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 - **Fix:** `descriptor()` normalizes the props of every descriptor the engine did not just build from its construction: unknown fields refused, props checked, defaults evaluated in the instance's environment, handler properties split off, and `$env` entries checked with `check_captured_overrides`. Regression test `a_descriptor_a_host_supplies_is_normalized_as_props_are` holds both probes, an unknown field and a foreign `$env` entry.
 - **Verification:** Incomplete. The props are now checked with `normalize_fields`, `split_handler_properties` and `check_captured_overrides`, and the two original probes are tests. But the boundary (`normalize_props`) also runs `resolve_parent_handlers`, and `descriptor()` does not. That step refuses an `ActionHandler` record under no parent instance with `nx-ir-boundary-field`. Probe (not committed): `component <Card x:object />`, where a root function places a host-supplied `{ "$type": "Card", "x": { "$type": "ActionHandler", "action": "Card", "token": "h1-1" } }`. The engine renders the handler record as data, an open record typed `ActionHandler`, so a host-shaped fake handler reaches the output. With the same props, `initialize_component` and a `Card` root session both refuse. The fix should run `resolve_parent_handlers` with no parent on the supplied fields (or an equivalent check), and add this probe to `a_descriptor_a_host_supplies_is_normalized_as_props_are`. A smaller point: a descriptor from forced data, which ordinary construction already normalized, is now normalized a second time. That is harmless, but the doc comment says otherwise.
 - **Fix (round 2):** `descriptor()` now runs the boundary's `resolve_parent_handlers` with no parent on the supplied fields (`without_handler_records`), before the handler properties are split off, so an `ActionHandler` record at any depth is refused with `nx-ir-boundary-field`. The reviewer's probe is in `a_descriptor_a_host_supplies_is_normalized_as_props_are`, with the same props given to a component root. The doc comment and the implementation note now say a descriptor from forced data is normalized a second time.
+- **Verification (round 2):** Checked at 8042372b. `without_handler_records` runs the boundary's own `resolve_parent_handlers` with no parent on the supplied props before handler properties are split off, so the descriptor path now applies every rule of `normalize_props`, the parent lookup included. My probe is in `a_descriptor_a_host_supplies_is_normalized_as_props_are` and fails with `nx-ir-boundary-field`, as the component root does. I also confirmed that an `ActionHandler` record passed directly as a function root's argument and placed as data renders the same in `evaluate_function` and in the engine, so no rule differs there. The doc comment now names the second normalization of forced data.
 
 ### ✅ Verified - RF35 The build reads hole values by field name from a stream node built as a record, against "The reactive path addresses fields by index", and no stage B task replaces it
 - **Severity:** Medium
@@ -979,7 +980,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 
 ## New Findings Discovered During 2026-12-04 06:00 Verification
 
-### 🟡 Fixed - RF43 Fuel charges every override value and every formula evaluation, which the Meter table does not define, and the goldens now pin it
+### ✅ Verified - RF43 Fuel charges every override value and every formula evaluation, which the Meter table does not define, and the goldens now pin it
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** `environment.rs` `eval_overrides` (`node_run` around every value and bundle override
@@ -1002,6 +1003,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   implementation note to the rule as implemented. Add `fuel` tests for a provide inside an expression,
   for `envUpdate` and for a formula read twice, then regenerate the goldens.
 - **Fix (round 2):** Overrides are charged only for a provide scope: an `envProvide` classed as a hole expression or a block position, or one that is the body of a component or of the root entrypoint, outside any forced fragment (`Engine::provide_scope`). There each override is one hole run at its value's node, including the capture of a formula. Any other `envProvide`, every `envUpdate` and every formula evaluation is no event. `fuel_counts_derived_runs_bodies_and_overrides` now covers a provide that is a hole's expression, one inside an expression, a bundle provide inside an expression and a formula read twice. Four goldens changed, in `fuel` only; no `.nxcs` byte changed. The implementation note states the rule.
+- **Verification (round 2):** Checked at 8042372b for what the finding named. Formula evaluation is no event, and a formula's capture is charged in a provide scope. `envUpdate` and a provide inside an expression charge nothing, and forced fragments never count as scopes. The new `fuel` cases pass, and four goldens change in `fuel` only. `session_scripts` and the corpus model test under `metered` pass. One part of the new scope test is too broad: see RF44.
 
 ## Verification Summary (2026-12-04 06:00, stage A fixes)
 - Checked against commit `21304ca6`. Targeted runs pass: `cargo test -p nx-ir-runtime --features
@@ -1014,3 +1016,29 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   under no parent instance (reproduced).
 - Still open by decision: RF36.
 - New: RF43 (Low). The new override and formula fuel charges do not follow the spec's Meter table.
+
+## New Findings Discovered During 2026-12-04 06:30 Verification
+
+### 🔴 Open - RF44 A recursive call of the root function treats the provide at its body as a provide scope, so fuel is overcharged per level
+- **Severity:** Low
+- **Confidence:** High (reproduced)
+- **Location:** `session/engine.rs` `provide_scope` (`root_body == Some((cx.module, node))`), and
+  `root()` (`root_body` set once for the whole build)
+- **Evidence:** `provide_scope` treats an `envProvide` as a scope when its node is the root function's
+  body node. It checks the node only, not whether this evaluation is the root call. When the root
+  function calls itself from a hole, the nested call's body is part of that hole's computation and is
+  no event under the Meter table, but it is still charged. Probe (not committed):
+  `let page(n: int) = { provide env.mode="d" { <div>{if n > 0 { page(n - 1) }}</div> } }` spends fuel
+  4, 9 and 14 for `n` = 0, 1 and 2. Each level costs the call, the branch, the instantiation and the
+  hole, which is 4, and the extra unit is the nested provide's override. A component's body has no
+  such problem, because a component body is only ever evaluated as an instance's body.
+- **Recommendation:** treat the root body as a scope only for the root invocation, for example by
+  clearing `root_body` once `invoke_by_name` has entered the body, or by matching on the call depth
+  (`cx.depth == 0`) as well as the node. Add the probe to `fuel_counts_derived_runs_bodies_and_overrides`.
+
+## Verification Summary (2026-12-04 06:30, round 2)
+- Checked against commit `8042372b`. Targeted runs pass: `cargo test -p nx-ir-runtime --features
+  metered --lib session`, `--test session_scripts`, and the 21 `ir_session_tests` in `nx-api`.
+- Verified: RF34, RF43.
+- Still open by decision: RF36.
+- New: RF44 (Low). A recursive root call's body is charged as a provide scope.
