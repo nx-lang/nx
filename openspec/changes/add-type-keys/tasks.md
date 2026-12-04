@@ -59,11 +59,11 @@
 
 ## 5. Runtimes
 
-- [ ] 5.1 `crates/nx-ir-runtime/src/module.rs`: know `keys-v1`, read the key operand, add it to
+- [x] 5.1 `crates/nx-ir-runtime/src/module.rs`: know `keys-v1`, read the key operand, add it to
   `Node::children` (and so to stored-value reachability and the environment capture walk in
   `environment.rs`), and don't evaluate it. Test that a keyed and an unkeyed loop give the same value and count, and that a
   key without the feature is refused.
-- [ ] 5.2 `runtime/typescript/src/index.ts`: add `NX_IR_REQUIRED_FEATURE_KEYS_V1` to
+- [x] 5.2 `runtime/typescript/src/index.ts`: add `NX_IR_REQUIRED_FEATURE_KEYS_V1` to
   `knownFeatures`, validate the trailing operand and the feature, include it in every child walk,
   and skip it in evaluation. List `keys-v1` in `runtime/typescript/README.md`. Same tests, and
   rebuild `dist`.

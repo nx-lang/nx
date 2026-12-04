@@ -5111,3 +5111,67 @@ component <Rows items?:string+ /> = {
         "{small} bytes for 10 rows, {large} for 1,000"
     );
 }
+
+// ------------------------------------------------------------------------------------------------
+// Loop keys
+// ------------------------------------------------------------------------------------------------
+
+const KEYED: &str = "type Member = { key email email: string name: string }\n\
+                     let members(): Member+ = { <Member email=\"a\" name=\"A\" /> <Member email=\"b\" name=\"B\" /> }\n";
+
+/// The value and operation count of `root` in a program.
+fn value_and_count(source: &str) -> (Option<u64>, NxValue) {
+    let program = program(source);
+    let (count, result) = reported(|options| program.evaluate_function("root", &[], options));
+    (count, result.expect("evaluates"))
+}
+
+#[test]
+fn a_key_changes_no_value_and_no_count() {
+    let keyed = value_and_count(&format!(
+        "{KEYED}let root() = {{ for m in members() {{ m.name }} }}"
+    ));
+    let written = value_and_count(&format!(
+        "{KEYED}let root() = {{ for m, i in members() key {{ m.email i }} {{ m.name }} }}"
+    ));
+    let unkeyed = value_and_count(
+        "type Member = { email: string name: string }\n\
+         let members(): Member+ = { <Member email=\"a\" name=\"A\" /> <Member email=\"b\" name=\"B\" /> }\n\
+         let root() = { for m in members() { m.name } }",
+    );
+    assert_same(&unkeyed.1, r#"["A", "B"]"#);
+    assert_eq!(keyed, unkeyed);
+    assert_eq!(written, unkeyed);
+}
+
+#[test]
+fn a_key_that_would_fail_is_not_evaluated() {
+    let source = "let checked(n: int where > 5): int = { n }\n\
+                  let fails(n: int) = { checked(n) }\n\
+                  let root() = { for i in 0..3 key checked(i) { i * 2 } }";
+    // The key's call fails for every item, as a call outside a key does.
+    assert!(program(source)
+        .evaluate_function("fails", &[NxValue::Int(1)], &options())
+        .is_err());
+    let (_, value) = value_and_count(source);
+    assert_same(&value, "[0, 2, 4]");
+}
+
+#[test]
+fn a_key_without_the_feature_is_refused_by_the_runtime() {
+    let artifact = artifact(&format!(
+        "{KEYED}let root() = {{ for m in members() {{ m.name }} }}"
+    ));
+    let image = emit_nx_ir(&artifact, &NxIrEmitOptions::entry_only())
+        .expect("nx ir")
+        .remove(0);
+    let mut model = nx_ir::NxIrImage::open(&image.bytes)
+        .expect("a keyed image")
+        .to_artifact();
+    model
+        .required_features
+        .retain(|feature| feature != nx_ir::NX_IR_REQUIRED_FEATURE_KEYS_V1);
+    let bytes = nx_ir::write_nx_ir_image(&model).expect("written");
+    let error = PreparedModule::prepare(bytes).expect_err("refused");
+    assert!(error.to_string().contains("keys-v1"), "{error}");
+}

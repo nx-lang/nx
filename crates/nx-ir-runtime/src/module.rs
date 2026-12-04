@@ -18,7 +18,7 @@ use nx_ir::{
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
-const KNOWN_FEATURES: [&str; 15] = [
+const KNOWN_FEATURES: [&str; 16] = [
     nx_ir::NX_IR_REQUIRED_FEATURE_CONDITIONAL_PROPERTIES_V1,
     "standard-color-v2",
     nx_ir::NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1,
@@ -29,6 +29,7 @@ const KNOWN_FEATURES: [&str; 15] = [
     NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
     NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1,
     NX_IR_REQUIRED_FEATURE_RANGES_V1,
+    nx_ir::NX_IR_REQUIRED_FEATURE_KEYS_V1,
     NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
     NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1,
     nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
@@ -463,6 +464,9 @@ pub(crate) struct ForNode {
     pub index_slot: Option<u32>,
     pub iterable: u32,
     pub body: u32,
+    /// The loop's key, when it has one. It is a child for every walk but evaluation: this
+    /// runtime evaluates a `for` only for its value, which the key does not change.
+    pub key: Option<u32>,
 }
 
 /// One node of the node table, decoded. A child is an index into the same table.
@@ -614,6 +618,7 @@ impl Node {
             Node::For(node) => {
                 visit(node.iterable);
                 visit(node.body);
+                node.key.iter().for_each(|node| visit(*node));
             }
             Node::Record(construct) | Node::Component(construct) => {
                 properties(&construct.properties, visit);
@@ -974,6 +979,11 @@ impl<'a> Decoder<'a> {
                     index_slot,
                     iterable: reader.next()?,
                     body: reader.next()?,
+                    key: if reader.finished() {
+                        None
+                    } else {
+                        Some(reader.next()?)
+                    },
                 })
             }
             node::MEMBER | node::OPTIONAL_MEMBER => Node::Member {
