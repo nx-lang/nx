@@ -66,6 +66,11 @@ pub const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2: &str = "environment-v2";
 /// every handler in its component's environment refuses the module by name.
 pub const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3: &str = "environment-v3";
 
+/// Required as well by a module that holds an `envContent` node, a markup formula run where its
+/// value is placed, so a runtime that computes every markup node where it is written refuses the
+/// module by name.
+pub const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4: &str = "environment-v4";
+
 /// The kind numbers of schema 5. A number, once assigned, is never reused for anything else.
 pub mod kinds {
     /// Node kinds: the first element of every `nodes` entry.
@@ -118,6 +123,10 @@ pub mod kinds {
         pub const ENV_PROVIDE: i64 = 31;
         /// An `env.Update` bundle, `[32, overrides]`: the overrides, evaluated, as one value.
         pub const ENV_UPDATE: i64 = 32;
+        /// A markup formula, `[33, body]`: the `element` or `component` body, captured where it is
+        /// written with the locals it reads, and run in the environment of the place its value
+        /// ends up in.
+        pub const ENV_CONTENT: i64 = 33;
 
         pub const NAMES: &[(i64, &str)] = &[
             (BOOL, "bool"),
@@ -152,6 +161,7 @@ pub mod kinds {
             (ENV_READ, "envRead"),
             (ENV_PROVIDE, "envProvide"),
             (ENV_UPDATE, "envUpdate"),
+            (ENV_CONTENT, "envContent"),
         ];
     }
 

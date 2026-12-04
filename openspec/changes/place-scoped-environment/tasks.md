@@ -1,26 +1,26 @@
 ## 1. Compiler and IR
 
-- [ ] 1.1 Add the own read set beside the formula analysis in `crates/nx-codegen/src/formulas.rs`:
+- [x] 1.1 Add the own read set beside the formula analysis in `crates/nx-codegen/src/formulas.rs`:
       the static read set of a markup node's properties and content, with handler bodies, formula
       override values, formula bundle entries and nested deferred markup left out, transitively
       through the functions and values it names
-- [ ] 1.2 Count in the own read set the operations that run a markup formula: a member read or field
+- [x] 1.2 Count in the own read set the operations that run a markup formula: a member read or field
       pattern whose operand's type is or can be markup, and `==`/`!=`, text and an external argument
       whose operand's type can be or hold markup. Take each operand's static type from the type
       checker's result on the codegen model (`CodegenExpression::ty`, filled from `nx-types`
       inference); an operand with no type counts as one that can be markup
-- [ ] 1.3 Compute output position for markup in component bodies (through `provide`, `if`, `if … is`,
+- [x] 1.3 Compute output position for markup in component bodies (through `provide`, `if`, `if … is`,
       `for`, braced sequences and plain or external elements; not through authored component uses)
-- [ ] 1.4 Wrap each markup node whose own read set is not empty and whose place is not known in an
+- [x] 1.4 Wrap each markup node whose own read set is not empty and whose place is not known in an
       `envContent` node (kind `33`), list `environment-v4` exactly when a module holds one, and print
       `content { … }` in `explain`
-- [ ] 1.5 Treat `envContent` as a hole in the templates section (`ir_templates.rs`), its body the root
+- [x] 1.5 Treat `envContent` as a hole in the templates section (`ir_templates.rs`), its body the root
       of its own template
-- [ ] 1.6 Reader validation in `crates/nx-ir` and both runtimes: refuse `envContent` without
+- [x] 1.6 Reader validation in `crates/nx-ir` and both runtimes: refuse `envContent` without
       `environment-v4`, and one whose body is not an `element` or `component` node
-- [ ] 1.7 Emitter tests: output position, `let`, function results, record fields, iterated children,
+- [x] 1.7 Emitter tests: output position, `let`, function results, record fields, iterated children,
       handler-only reads, prop defaults, nested markup
-- [ ] 1.8 Regenerate the corpus images and confirm that exactly the images Decision 11 lists change
+- [x] 1.8 Regenerate the corpus images and confirm that exactly the images Decision 11 lists change
       (`environment`, `design-tokens-theme`, `environment-values-at-read`), and that their results do
       not; update the design if the compiler finds another
 

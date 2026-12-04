@@ -280,6 +280,7 @@ impl Table {
                 node::ENV_PROVIDE => &[Op::FlaggedList(OVERRIDE), Op::Node],
                 // The base, the bundle whose entries come first, is left out when there is none.
                 node::ENV_UPDATE => &[Op::FlaggedList(OVERRIDE), Op::Trailing(NODE)],
+                node::ENV_CONTENT => &[Op::Node],
                 _ => return None,
             },
             Table::Declarations => match kind {

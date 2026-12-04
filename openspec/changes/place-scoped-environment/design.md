@@ -558,14 +558,16 @@ No compatibility is kept (AGENTS.md). Land this change on `feature/template-runt
 
 ## Open Questions
 
+All four are decided with their recommendations (owner approval, 2026-12-04).
+
 1. **Should text, or a choice of markup, written directly in a component use's content follow the
-   place?** *Recommendation:* no (Decision 1c). Text is data the component computes with, and a
+   place?** *Decided:* no (Decision 1c). Text is data the component computes with, and a
    choice deferred as a unit yields an unknown number of items, which breaks the one-element rule
    that keeps sequences, occurrence and defaults simple. Put the choice in a component or an element.
 2. **Should a run be reused when the same formula is placed or read again in an environment whose
-   reads are unchanged?** *Recommendation:* not in this change. Handlers made by a run have identity,
+   reads are unchanged?** *Decided:* not in this change. Handlers made by a run have identity,
    and #92 gives per-hole reuse anyway.
 3. **Should state be able to hold a formula**, so markup a component keeps in state follows a later
-   place? *Recommendation:* no; state is data, and #92 forces handler results already.
-4. **Should external components be able to opt in to running formulas host-side?** *Recommendation:*
+   place? *Decided:* no; state is data, and #92 forces handler results already.
+4. **Should external components be able to opt in to running formulas host-side?** *Decided:*
    no; a host cannot run NX code. Record it in `specs/future.md`.
