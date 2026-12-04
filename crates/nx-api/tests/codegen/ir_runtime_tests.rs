@@ -5195,3 +5195,66 @@ fn a_key_without_the_feature_is_refused_by_the_runtime() {
     let error = PreparedModule::prepare(bytes).expect_err("refused");
     assert!(error.to_string().contains("keys-v1"), "{error}");
 }
+
+const PLACED_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+environment surface: string = "light"
+component <Box content body:object+ /> = { <Panel>{body}</Panel> }
+let unrendered() = { <Box><b tone={env.surface} /></Box> }
+let failing(n: int) = { <b tone={env.surface} size={10 / n} /> }
+let ignore(piece: object) = { "unused" }
+let inDark(piece: object) = { provide env.surface="dark" { <Panel>{piece}</Panel> } }
+let neverPlaced() = { ignore(failing(0)) }
+let placedFailing() = { inDark(failing(0)) }
+"#;
+
+#[test]
+fn markup_handed_to_a_child_runs_in_the_childs_environment_and_a_stale_one_is_refused() {
+    let program = program(PLACED_SOURCE);
+    let box_ = program
+        .evaluate_function("unrendered", &[], &options())
+        .unwrap();
+    let NxValue::Record { properties, .. } = &box_ else {
+        panic!("{box_:?}");
+    };
+    let body = properties["body"].clone();
+    let text = body.to_json_string().unwrap();
+    assert!(text.contains("\"$content\""), "{text}");
+    let render = |body: NxValue, surface: &str| {
+        let options = RuntimeOptions {
+            environment: nx_ir_runtime::Environment::root([(
+                "surface",
+                NxValue::String(surface.to_string()),
+            )]),
+            ..RuntimeOptions::default()
+        };
+        let props = BTreeMap::from([("body".to_string(), body)]);
+        program
+            .initialize_component("Box", &props, &ComponentInit::default(), &options)
+            .map(|initialized| initialized.rendered.to_json_string().unwrap())
+    };
+    let carried = NxValue::from_json_str(&text).unwrap();
+    assert_eq!(
+        render(carried.clone(), "dim").unwrap(),
+        r#"{"$type":"Panel","children":[{"$type":"b","tone":"dim"}]}"#
+    );
+    let stale =
+        NxValue::from_json_str(&text.replacen("\"fingerprint\":\"", "\"fingerprint\":\"1", 1))
+            .unwrap();
+    let error = render(stale, "dim").unwrap_err();
+    assert_eq!(error.diagnostics[0].code, "nx-ir-boundary-type", "{error}");
+}
+
+#[test]
+fn an_error_in_markup_is_raised_where_it_is_placed_and_never_when_it_is_not() {
+    let program = program(PLACED_SOURCE);
+    assert_eq!(
+        program
+            .evaluate_function("neverPlaced", &[], &options())
+            .unwrap(),
+        NxValue::String("unused".to_string())
+    );
+    assert!(program
+        .evaluate_function("placedFailing", &[], &options())
+        .is_err());
+}

@@ -431,7 +431,11 @@ fn a_markup_formula_is_a_node_of_the_content_type() {
     assert_eq!(content.module, None);
     assert_eq!(content.ns, namespace::HTML);
     assert_eq!(string_of(&bytes, content.name), "$content");
-    assert!(matches!(&batch.ops[0], Op::Create { .. }), "{:?}", batch.ops);
+    assert!(
+        matches!(&batch.ops[0], Op::Create { .. }),
+        "{:?}",
+        batch.ops
+    );
     let mirror = applied(&[bytes]);
     assert_eq!(mirror.read_value(), value(json!([formula])));
 }
