@@ -895,7 +895,7 @@ entrypoints and renders in both IR runtimes, settling of handler results, the `h
 path, the value-stream `$content` type and producer golden, the moved-golden list (the three
 Decision 11 names), and the website page (short, led by the React/SwiftUI/Compose comparison).
 
-### 🟡 Fixed - RF29 A handler in placed markup is routed by component type, not to the node that built the formula
+### ✅ Verified - RF29 A handler in placed markup is routed by component type, not to the node that built the formula
 
 - **Severity**: High
 - **Confidence**: High (reproduced)
@@ -959,6 +959,13 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   a holder in one tree, since its holders go with it, so that refusal is tested on the routing
   itself. The existing nested, unowned and host-supplied tests and RF34's handler-only test pass.
   design.md says how the node is recorded and carried. The TypeScript runtime has no instance tree.
+- **Verification:** Verified at `5ebd9b93`. A formula now records its building node
+  (`Record.note.builder`), a handler a run makes takes it, and `builder()` routes by node identity.
+  `a_placed_handler_runs_at_the_middle_builder_of_three` is my `Sec depth=2` case and passes: the
+  middle `Sec` reaches `n = 1`, the outer and inner stay at 0. The note stays out of equality and
+  the host form, and a stored instance keeps it. The re-match after the host form is right when the
+  formulas in the output above differ; when two are exactly equal with different builders the first
+  match is wrong, which is RF40.
 
 ### ✅ Verified - RF30 A state default that holds markup is not settled
 
@@ -1182,7 +1189,7 @@ Verified against `9ddc0919`. `cargo test -p nx-ir-runtime -p nx-codegen -p nx-va
 `nx-api` `codegen_parity` target pass (431 tests there). The whole workspace and the TypeScript
 package tests were not run: the volume was full.
 
-### 🟡 Fixed - RF39 A placed handler is refused once its builder renders again, until a pass
+### ✅ Verified - RF39 A placed handler is refused once its builder renders again, until a pass
 
 - **Severity**: Medium
 - **Confidence**: Medium
@@ -1205,6 +1212,10 @@ package tests were not run: the volume was full.
   `"page 0"` without a pass reach `n = 2`, and after a pass the box shows `"page 2"` and a tap
   reaches `n = 3`. (The button reads the environment so that it is a placed formula; markup that
   reads none is an element whose handler is the builder's own, and is handed down as before.)
+- **Verification:** Verified at `5ebd9b93`. Routing no longer reads the builder's output: two taps
+  on `"page 0"` without a pass reach `n = 2`, and a tap after a pass reaches 3
+  (`a_placed_counter_that_shows_its_count_takes_two_taps_without_a_pass`, and the `PLACED_STALE`
+  test). Refusal is left for a node that is gone or of another tree.
 
 ## Summary (2026-12-04 10:30 verification)
 
@@ -1212,3 +1223,45 @@ package tests were not run: the volume was full.
 - Reopened: RF29 (a three-level self-nesting component is still routed to the wrong instance).
 - New: RF39 (Medium).
 - Open now: RF29, RF39. Recording the building node on the formula closes both.
+
+## New Findings Discovered During 2026-12-04 12:40 Verification
+
+Verified against `5ebd9b93`. `cargo test --workspace` passes with no failure. The TypeScript package
+tests were not run; the fix does not touch them.
+
+### 🔴 Open - RF40 Two equal formulas of different builders in one output are both routed to the first
+
+- **Severity**: Medium
+- **Confidence**: High
+- **Location**: `crates/nx-ir-runtime/src/content.rs` `note_value()` (the loop over `known`)
+- **Evidence**: A node entering its props finds each formula's builder by exact equality among the
+  formulas the node above rendered, and the first equal one wins. Two formulas of one markup node
+  with equal locals are exactly equal whoever built them, so the second takes the first's builder.
+  Reproduced with a temporary test, since reverted: `PLACED_NESTED` with the nested branch written
+  `<Sec depth={depth - 1}>{children}<Button Text={"Tap " + env.mode} onTapped=<State.Update n={n + 1} /> /></Sec>`
+  and `<Sec depth=2 />`. The `Box` shows two buttons, the first built by the outer `Sec` and the
+  second by the middle one. Tapping the first set the outer to `n = 1`; tapping the second set the
+  outer to `n = 2` and left the middle at 0. The spec has the handler run against the node that
+  built the formula. Any component that hands on its children beside the same markup of its own
+  (a nested section that adds a button at each level) updates the wrong instance, with no error.
+- **Recommendation**: Match by position, not by value: walk the descriptor being entered and the
+  rendered output above in step, or keep `Render.formulas` in output order and take each entry at
+  most once, in order. Add the case above as a test.
+
+### 🔴 Open - RF41 Re-matching entered formulas is quadratic and uncharged
+
+- **Severity**: Low
+- **Confidence**: Medium
+- **Location**: `crates/nx-ir-runtime/src/content.rs` `note_value()`, `formulas_built()`
+- **Evidence**: Each formula in a node's props is compared with `values_equal` under `Meter::free()`
+  against every formula the node above rendered, until one matches. A list of N placed items (one
+  markup node, differing locals) handed to a child costs about N*N/2 deep comparisons that no budget
+  pays for, on every render of the child that enters its props. Not measured; read from the code.
+- **Recommendation**: The positional match RF40 recommends is linear. Otherwise charge the walk.
+
+## Summary (2026-12-04 12:40 verification)
+
+- Verified: RF29, RF39 (2).
+- Reopened: none.
+- New: RF40 (Medium), RF41 (Low).
+- Open now: RF40, RF41.
