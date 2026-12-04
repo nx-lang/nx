@@ -173,10 +173,17 @@ struct Change {
 }
 
 /// A handler waiting to be dispatched against the node whose body created it.
+/// Where a handler runs: the node's key, the token it is dispatched under, and the handler itself
+/// when the node does not hold it.
+type Routed = (Arc<str>, String, Option<Arc<Handler>>);
+
 struct Pending {
     key: Arc<str>,
     token: String,
     action: NxValue,
+    /// A handler the node at `key` does not hold, run against it under `token`: one a placed
+    /// markup run made in a node below.
+    handler: Option<Arc<Handler>>,
 }
 
 /// The instances behind the output of one linked program.
@@ -444,6 +451,7 @@ impl InstanceTree {
                 },
                 &node_options,
                 TreeCall {
+                    foreign: &[],
                     session: &session,
                     spent: check.pending.unwrap_or(0),
                     seed: &[],
@@ -882,6 +890,7 @@ impl InstanceTree {
             },
             &self.options_for(&environment, options),
             TreeCall {
+                foreign: &[],
                 session: &session,
                 spent,
                 seed: &[],
@@ -1002,6 +1011,7 @@ impl InstanceTree {
             now,
             &self.options_for(environment, options),
             TreeCall {
+                foreign: &[],
                 session: &session,
                 spent: pending.take().unwrap_or(0),
                 seed: &[],
@@ -1261,8 +1271,13 @@ impl InstanceTree {
                 ),
             );
         };
-        let (key, token) = self.creator(Some(&source), &handler)?;
-        let mut pending = vec![Pending { key, token, action }];
+        let (key, token, handler) = self.creator(Some(&source), &handler)?;
+        let mut pending = vec![Pending {
+            key,
+            token,
+            action,
+            handler,
+        }];
         let mut effects = Vec::new();
         while let Some(deepest) = pending
             .iter()
@@ -1273,6 +1288,13 @@ impl InstanceTree {
             let (batch, rest): (Vec<Pending>, Vec<Pending>) =
                 pending.into_iter().partition(|entry| entry.key == deepest);
             pending = rest;
+            let foreign: Vec<(String, Arc<Handler>)> = batch
+                .iter()
+                .filter_map(|entry| {
+                    let handler = entry.handler.as_ref()?;
+                    Some((entry.token.clone(), Arc::clone(handler)))
+                })
+                .collect();
             let batch: Vec<NxValue> = batch.into_iter().map(invocation).collect();
             let (_, node) = self.node(&deepest)?;
             let node = node.clone();
@@ -1285,6 +1307,7 @@ impl InstanceTree {
                 !check.holds,
                 &node_options,
                 TreeCall {
+                    foreign: &foreign,
                     session: &session,
                     spent: check.pending.unwrap_or(0),
                     seed: &node.props_record,
@@ -1315,7 +1338,12 @@ impl InstanceTree {
             };
             for action in result.effects {
                 match self.route(&node, &action)? {
-                    Some((key, token)) => pending.push(Pending { key, token, action }),
+                    Some((key, token, handler)) => pending.push(Pending {
+                        key,
+                        token,
+                        action,
+                        handler,
+                    }),
                     None => effects.push(HostEffect {
                         key: deepest.to_string(),
                         component: node.component.to_string(),
@@ -1339,7 +1367,7 @@ impl InstanceTree {
     /// Where an effect of `node`'s dispatch goes: to the handler the parent bound for the emit,
     /// against the node that created that handler, or to the host (`None`) when the component
     /// does not emit the action or nothing bound a handler for it.
-    fn route(&self, node: &Node, effect: &NxValue) -> Result<Option<(Arc<str>, String)>> {
+    fn route(&self, node: &Node, effect: &NxValue) -> Result<Option<Routed>> {
         let NxValue::Record {
             type_name: Some(action),
             ..
@@ -1375,7 +1403,7 @@ impl InstanceTree {
     /// holding the handler too; and a handler the parent bound may have no holder at all.
     /// Running it anywhere would patch the wrong instance or hand the host an action a parent
     /// bound a handler for, so both fail as a retired token does.</para>
-    fn creator(&self, from: Option<&str>, handler: &Arc<Handler>) -> Result<(Arc<str>, String)> {
+    fn creator(&self, from: Option<&str>, handler: &Arc<Handler>) -> Result<Routed> {
         let mut found = None;
         let mut next = from;
         while let Some((key, node)) = next.and_then(|key| self.nodes.get_key_value(key)) {
@@ -1391,7 +1419,7 @@ impl InstanceTree {
                     .as_ref()
                     .is_some_and(|through| through.token_of(handler).is_some()) =>
             {
-                Ok((key, token))
+                Ok(self.builder(key, token, node, handler))
             }
             _ => fail(
                 "nx-ir-handler-token",
@@ -1401,6 +1429,30 @@ impl InstanceTree {
                 ),
             ),
         }
+    }
+
+    /// Where a handler found under `token` at the node at `key` runs: there, unless a markup run
+    /// at that node made it and its body was written in a component above, whose nearest node is
+    /// the one that built the markup. It runs against that node, with its state, as a handler of
+    /// the node's own would.
+    fn builder(&self, key: Arc<str>, token: String, node: &Node, handler: &Arc<Handler>) -> Routed {
+        let owns = |node: &Node| {
+            handler.owner.as_deref().is_none_or(|owner| {
+                *owner == *format!("{}::{}", self.program.data.entry.identity, node.component)
+            })
+        };
+        if owns(node) {
+            return (key, token, None);
+        }
+        let mut next = node.parent.as_deref();
+        while let Some((above, parent)) = next.and_then(|key| self.nodes.get_key_value(key)) {
+            if owns(parent) {
+                let token = format!("{token}@{key}");
+                return (Arc::clone(above), token, Some(Arc::clone(handler)));
+            }
+            next = parent.parent.as_deref();
+        }
+        (key, token, None)
     }
 
     fn node(&self, key: &str) -> Result<(Arc<str>, &Node)> {

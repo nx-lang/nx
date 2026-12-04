@@ -2909,6 +2909,12 @@ test("markup handed to an authored component runs where the child places it, and
     "another build"
   );
   assertEqual(error.diagnostics[0]!.code, "nx-ir-boundary-type");
+  // A formula that builds a `b`, entered where a `Heading` is declared, fails on its first run.
+  const mistyped = assertThrows(
+    () => initializeComponent(program, "Card", { body: carried } as NxHostRecord),
+    "builds a 'b'"
+  );
+  assertEqual(mistyped.diagnostics[0]!.code, "nx-ir-boundary-type");
 });
 
 test("markup is placed twice, never, under a stamp, and run by an equality where each happens", () => {

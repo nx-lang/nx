@@ -1,6 +1,6 @@
-module main.nx fingerprint 1265731280278475967
+module main.nx fingerprint 1078553322983992690
 requires environment-v1 environment-v4
-entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo]
+entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card]
 
 component Node abstract external
 
@@ -231,6 +231,22 @@ component Logo
 function inLogo() =
   inDark(<Logo />)
 
+component Heading
+  props
+    text: string required
+  body =
+    <h1>
+      text
+    </h1>
+
+component Card
+  props
+    content body: Heading required
+  body =
+    <Panel>
+      body
+    </Panel>
+
 templates
   template @2 in Icon
     <i> @2
@@ -326,3 +342,9 @@ templates
     <LogoLight> @140
   template @143 in inLogo
     <Logo> @143
+  template @146 in Heading
+    <h1> @146
+      content[0]={hole 0: items @145}
+  template @148 in Card
+    <Panel> @148
+      children[0]={hole 0: items @147}

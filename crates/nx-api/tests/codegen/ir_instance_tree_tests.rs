@@ -3824,7 +3824,6 @@ fn markup_handed_to_a_component_reads_the_environment_of_its_place() {
 }
 
 #[test]
-#[ignore = "task 2.11: the instance tree routes a handler a run makes to the placing node, not to the building one"]
 fn a_handler_in_placed_markup_reads_the_environment_where_it_was_written() {
     let mut tree = open(PLACED);
     visit_child(&mut tree, "root/box", "Box", "root");

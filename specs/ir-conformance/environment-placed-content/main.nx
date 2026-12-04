@@ -84,3 +84,9 @@ let choice() = { inDark(if env.surface == "dark" { <LogoDark /> } else { <LogoLi
 component <Logo extends Node /> = { if env.surface == "dark" { <LogoDark /> } else { <LogoLight /> } }
 
 let inLogo() = { inDark(<Logo />) }
+
+// A host that hands `Box`'s formula, which builds a `b`, to `Card`, whose content is typed
+// `Heading`, enters it and fails when `Card` places it.
+component <Heading extends Node text:string /> = { <h1>{text}</h1> }
+
+component <Card extends Node content body:Heading /> = { <Panel>{body}</Panel> }

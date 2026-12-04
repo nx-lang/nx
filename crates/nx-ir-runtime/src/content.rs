@@ -27,11 +27,51 @@ pub(crate) fn is_content(value: &Value) -> bool {
     matches!(value, Value::Record(record) if record.type_name() == Some(CONTENT_TYPE))
 }
 
+/// The field a host-supplied formula carries once entering found it builds another type than the
+/// position it was entered in: the refusal its first run reports.
+pub(crate) const MISMATCH_FIELD: &str = "$mismatch";
+
+/// `formula` with the refusal its first run reports.
+pub(crate) fn mismatched(formula: &Record, message: &str) -> Value {
+    let mut fields = formula.fields.clone();
+    crate::value::set_field(&mut fields, Arc::from(MISMATCH_FIELD), Value::str(message));
+    Value::Record(Arc::new(Record {
+        type_name: formula.type_name.clone(),
+        fields,
+        origin: formula.origin.clone(),
+    }))
+}
+
 /// One slot a formula's markup reads: its index, its name, and whether only handler bodies
 /// beneath the markup read it.
 type ContentSlot = (u32, Arc<str>, bool);
 
 impl<'p> Machine<'p> {
+    /// The name of the type a formula's markup builds: its component's declaration or its
+    /// element's tag. `None` when the formula is not one of this program's, which its run refuses.
+    pub(crate) fn content_builds(&self, formula: &Record) -> Option<Arc<str>> {
+        let Some(Value::Str(identity)) = formula.get("module") else {
+            return None;
+        };
+        let Some(Value::Int(node)) = formula.get("node") else {
+            return None;
+        };
+        let module = self.program.by_identity.get(identity).copied()?;
+        let linked = self.program.linked(module)?;
+        let Ok(Node::EnvContent(body)) = linked.module.node(u32::try_from(*node).ok()?) else {
+            return None;
+        };
+        match linked.module.node(*body).ok()? {
+            Node::Component(construct) => self
+                .program
+                .resolve(module, &construct.target)
+                .ok()
+                .map(|(_, _, declaration)| Arc::clone(&declaration.name)),
+            Node::Element(element) => Some(Arc::clone(&element.tag)),
+            _ => None,
+        }
+    }
+
     /// The slots node `body` of `module` and the nodes beneath it read, in ascending order, each
     /// once, with whether only handler bodies read it.
     fn content_slots(&self, module: u32, body: u32) -> Vec<ContentSlot> {
@@ -145,6 +185,9 @@ impl<'p> Machine<'p> {
                 "it is not {module, declaration, node, fingerprint, locals}".to_string(),
             );
         };
+        if let Some(Value::Str(message)) = formula.get(MISMATCH_FIELD) {
+            return Err(self.error(Some(cx), at, "nx-ir-boundary-type", message.to_string()));
+        }
         let Some(module) = self.program.by_identity.get(identity).copied() else {
             return refuse(format!("module '{identity}' is not in the program"));
         };

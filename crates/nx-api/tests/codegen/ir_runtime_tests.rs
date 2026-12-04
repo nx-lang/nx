@@ -5258,3 +5258,35 @@ fn an_error_in_markup_is_raised_where_it_is_placed_and_never_when_it_is_not() {
         .evaluate_function("placedFailing", &[], &options())
         .is_err());
 }
+
+const MISTYPED_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+environment surface: string = "light"
+component <Heading text:string /> = { <h1>{text}</h1> }
+component <Logo tone:string /> = { <i tone={tone} /> }
+component <Holder content body:Logo /> = { <Panel>{body}</Panel> }
+component <Card content body:Heading /> = { <Panel>{body}</Panel> }
+let held() = { <Holder><Logo tone={env.surface} /></Holder> }
+"#;
+
+#[test]
+fn a_host_supplied_formula_of_the_wrong_type_is_refused_when_it_first_runs() {
+    let program = program(MISTYPED_SOURCE);
+    let held = program.evaluate_function("held", &[], &options()).unwrap();
+    let NxValue::Record { properties, .. } = &held else {
+        panic!("{held:?}");
+    };
+    let body = properties["body"].clone();
+    let init = |component: &str| {
+        let props = BTreeMap::from([("body".to_string(), body.clone())]);
+        program.initialize_component(component, &props, &ComponentInit::default(), &options())
+    };
+    // In a prop typed `Logo` it runs; in one typed `Heading` entering succeeds and the run fails.
+    assert_eq!(
+        init("Holder").unwrap().rendered.to_json_string().unwrap(),
+        r#"{"$type":"Panel","children":[{"$type":"Logo","tone":"light"}]}"#
+    );
+    let error = init("Card").unwrap_err();
+    assert_eq!(error.diagnostics[0].code, "nx-ir-boundary-type", "{error}");
+    assert!(error.to_string().contains("'Logo'"), "{error}");
+}

@@ -558,6 +558,9 @@ pub(crate) struct TreeCall<'a, 's> {
     /// The direct inputs of normalizing the props the call starts from, when it does not
     /// normalize them itself.
     pub seed: &'a [Input],
+    /// Handlers the call may dispatch beside the instance's own, by token: a handler a placed
+    /// markup run made in a node below, which runs against the node that built the markup.
+    pub foreign: &'a [(String, Arc<Handler>)],
 }
 
 /// A render's record in a call the instance tree makes: its direct inputs in the order it read
@@ -1332,6 +1335,7 @@ impl Program {
     ) -> Result<(ComponentInitResult, RenderRecord)> {
         let tree = match props {
             InitProps::Normalized(normalized) => TreeCall {
+                foreign: &[],
                 seed: &normalized.record,
                 ..tree
             },
@@ -1649,7 +1653,13 @@ impl Program {
                         ),
                             );
                         };
-                        let Some(handler) = instance.handler(token) else {
+                        let foreign = tree.and_then(|(_, tree)| {
+                            tree.foreign
+                                .iter()
+                                .find(|(known, _)| known == token)
+                                .map(|(_, handler)| handler)
+                        });
+                        let Some(handler) = instance.handler(token).or(foreign) else {
                             return fail(
                                 "nx-ir-handler-token",
                                 format!(

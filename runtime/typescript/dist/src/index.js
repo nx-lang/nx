@@ -4526,8 +4526,37 @@ function captureContent(context, nodeIndex, body) {
  * front of every descriptor and formula the result holds. A formula that is not one of this
  * program's is refused with `nx-ir-boundary-type`.
  */
+/** The field a host-supplied formula carries once entering found it builds another type: the refusal its first run reports. */
+const mismatchField = "$mismatch";
+/** The type a formula's markup builds: its component's name or its element's tag; `undefined` when it is not one of this program's. */
+function contentBuilds(program, formula) {
+    const { module: identity, node } = formula;
+    if (typeof identity !== "string" || typeof node !== "number") {
+        return undefined;
+    }
+    const linked = program.modulesByIdentity.get(identity) ?? (program.entry.module.identity === identity ? program.entry : undefined);
+    const image = linked?.module.artifact;
+    if (linked === undefined || image === undefined || !Number.isInteger(node) || node < 0 || node >= image.entryCount("nodes")) {
+        return undefined;
+    }
+    const entry = image.entry("nodes", node);
+    if (entry[0] !== nodeKinds.envContent) {
+        return undefined;
+    }
+    const body = image.entry("nodes", entry[1]);
+    if (body[0] === nodeKinds.element) {
+        return image.string(body[2]);
+    }
+    if (body[0] === nodeKinds.component) {
+        return resolveReference(linked, body[1], image.string(body[2])).declaration.name;
+    }
+    return undefined;
+}
 function runContent(context, nodeIndex, formula) {
     const refuse = (reason) => fail("nx-ir-boundary-type", `A markup formula is not one of this program's: ${reason}.`, context, nodeIndex);
+    if (typeof formula[mismatchField] === "string") {
+        fail("nx-ir-boundary-type", formula[mismatchField], context, nodeIndex);
+    }
     const { module: identity, declaration: declarationName, node, fingerprint } = formula;
     if (typeof identity !== "string" || typeof declarationName !== "string" || typeof node !== "number" || typeof fingerprint !== "string") {
         return refuse("it is not {module, declaration, node, fingerprint, locals}");
@@ -5590,6 +5619,14 @@ function normalizeNominalValue(context, ty, value, path) {
     }
     if (kind.tag === "component") {
         const object = requireObject(value, path);
+        // A markup formula is checked by the type its node builds. Entering checks only its shape; a
+        // formula built for another type is refused when it first runs.
+        if (object.$type === contentTypeName) {
+            const built = contentBuilds(context.program, object);
+            return built !== undefined && !kind.isAbstract && built !== display
+                ? { ...object, [mismatchField]: `Expected ${path} to be a ${display}, got markup that builds a '${built}'.` }
+                : value;
+        }
         if (object.$type !== undefined && object.$type !== display) {
             return value;
         }
