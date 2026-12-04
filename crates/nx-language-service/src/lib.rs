@@ -862,6 +862,14 @@ impl WorkspaceSnapshot {
                 hover::fenced(properties)
             ));
         }
+        // A key the declaration inherits is not written in its signature, which can't declare one,
+        // but it is what loops over the declaration's items take: the base's clause as written.
+        if let Some((base, key)) = inherited_key(scope, declaration) {
+            content.push_str(&format!(
+                "\n\nKeyed by `{base}`: {}",
+                hover::fenced(hover::key_clause_text(&key))
+            ));
+        }
         if let Some(note) = environment::reads_note(scope, declaration) {
             content.push_str(&format!("\n\n{note}"));
         }
@@ -1136,15 +1144,38 @@ impl WorkspaceSnapshot {
             }
             positions::PositionContext::TypeAnnotation { .. } => type_completion_items(scope),
             // A key clause names fields of its record and nothing else, each at most once.
-            positions::PositionContext::KeyField { record, named, .. } => {
-                match scope.visible.get(record) {
-                    Some(declaration) => property_completion_items(PropertyCompletionContext {
-                        properties: declaration.properties.clone(),
+            positions::PositionContext::KeyField {
+                record,
+                named,
+                displaced,
+                ..
+            } => match scope.visible.get(record) {
+                Some(declaration) => {
+                    // A field the parser invented to recover has no name to offer.
+                    let mut items = property_completion_items(PropertyCompletionContext {
+                        properties: declaration
+                            .properties
+                            .iter()
+                            .filter(|property| !property.name.is_empty())
+                            .cloned()
+                            .collect(),
                         supplied: named.clone(),
-                    }),
-                    None => Vec::new(),
+                    });
+                    // A field the clause being typed took is still a field the author wrote.
+                    for name in displaced {
+                        if !named.contains(name) && items.iter().all(|item| &item.label != name) {
+                            items.push(CompletionItem {
+                                label: name.clone(),
+                                kind: CompletionItemKind::Property,
+                                detail: None,
+                                documentation: None,
+                            });
+                        }
+                    }
+                    items
                 }
-            }
+                None => Vec::new(),
+            },
             // Nothing in a comment is code, so only a doc link being written is offered anything.
             positions::PositionContext::Comment { doc_link } => match doc_link {
                 Some(link) => self.doc_link_completion_items(&resolved, link),
@@ -1153,7 +1184,13 @@ impl WorkspaceSnapshot {
             _ => {
                 let mut items = general_completion_items(scope);
                 // `key` is a keyword only after a loop's iterable, so it is offered only there.
-                if follows_loop_iterable(resolved.document.source(), resolved.offset) {
+                // Markup prose and strings can spell a loop header too, and are not code.
+                let source = resolved.document.source();
+                if follows_loop_iterable(source, resolved.offset)
+                    && !parse_str(source, resolved.document.identity.as_str())
+                        .tree
+                        .is_some_and(|tree| positions::in_text(&tree, resolved.offset))
+                {
                     items.insert(
                         0,
                         CompletionItem {
@@ -3241,6 +3278,52 @@ fn type_completion_items(scope: &DocumentScope) -> Vec<CompletionItem> {
     );
 
     dedupe_completions(items)
+}
+
+/// The key a record or union inherits, and the base that declares it, where the declaration
+/// declares none of its own.
+fn inherited_key(
+    scope: &DocumentScope,
+    declaration: &Declaration,
+) -> Option<(String, nx_hir::KeyClause)> {
+    // A union keeps its base on its item: the projection records only a record's.
+    let mut base = match scope.item(declaration)? {
+        Item::Record(record) if record.key.is_none() => record.base.clone()?,
+        Item::Union(union_def) => union_def.base.clone()?,
+        _ => return None,
+    };
+    let mut origin = declaration.origin.clone();
+    let mut seen = vec![origin.clone()];
+    loop {
+        // The base is a name the declaring module wrote, so it resolves among that module's.
+        let next = scope
+            .workspace
+            .visible_bindings
+            .get(&origin.0)?
+            .iter()
+            .filter(|(name, _)| name == base.as_str())
+            .map(|(_, target)| target)
+            .find(|target| {
+                scope
+                    .workspace
+                    .by_origin
+                    .get(*target)
+                    .is_some_and(|candidate| candidate.kind == DocumentSymbolKind::Record)
+            })?
+            .clone();
+        if seen.contains(&next) {
+            return None;
+        }
+        let Item::Record(record) = scope.item(scope.workspace.by_origin.get(&next)?)? else {
+            return None;
+        };
+        if let Some(key) = &record.key {
+            return Some((record.name.as_str().to_string(), key.clone()));
+        }
+        base = record.base.clone()?;
+        seen.push(next.clone());
+        origin = next;
+    }
 }
 
 /// Whether the word at `offset` is written where a loop key may start: after a `for` loop's

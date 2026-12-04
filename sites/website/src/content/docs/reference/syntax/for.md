@@ -104,6 +104,10 @@ let stars(count: int) = { for i in 0..count key i { i } }
 - A key does not change what the loop yields: `names` above gives the same list with or without
   `Member`'s key clause.
 
+The key is recorded in the compiled program for a runtime that keeps a loop's rows by key, so that
+an item that moves keeps its row. No runtime does that yet: today the key changes no value and costs
+nothing, and a repeated key is not reported.
+
 ## Filtering While Iterating
 Because `if` is also an expression, you can yield optional values inside the loop. Returning nothing from a branch omits that item.
 

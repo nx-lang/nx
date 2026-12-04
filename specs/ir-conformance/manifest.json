@@ -63,6 +63,7 @@
         "function-values",
         "geometry-library",
         "host-values",
+        "keys",
         "occurrence-lifting",
         "question-flow",
         "ranges"
@@ -505,6 +506,7 @@
         "handlers",
         "held-records",
         "host-values",
+        "keys",
         "question-flow",
         "two-module"
       ],

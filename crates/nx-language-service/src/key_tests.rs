@@ -72,6 +72,23 @@ fn hover_on_a_record_spells_a_single_field_key_without_braces() {
     );
 }
 
+/// A record or union that inherits its key can't write one, so hover names the key and the base
+/// that declares it below the signature.
+#[test]
+fn hover_on_a_record_that_inherits_its_key_shows_the_key() {
+    let base = "abstract type Entity = { key id id: string }\n";
+    for marked in [
+        format!("{base}type Mem⟨cursor⟩ber extends Entity = {{ name: string }}\n"),
+        format!("{base}type Sha⟨cursor⟩pe extends Entity = circle {{ r: int }} | square {{ side: int }}\n"),
+    ] {
+        let contents = hover(&marked).expect("hover");
+        assert!(contents.contains("Keyed by `Entity`"), "{contents}");
+        assert!(contents.contains("key id"), "{contents}");
+    }
+    let own = hover("type Mem⟨cursor⟩ber = { key email email: string }\n").expect("hover");
+    assert!(!own.contains("Keyed by"), "{own}");
+}
+
 /// Spec: "Hover on a key field".
 #[test]
 fn hover_on_an_inherited_key_field_reports_the_base_field() {
@@ -119,6 +136,29 @@ fn completion_at_an_empty_slot_in_a_key_clause_offers_the_remaining_fields() {
     assert_eq!(labels(&items), ["workspace"]);
 }
 
+/// A bare `key ` being typed takes the next field as its own; that field is still offered, and the
+/// field the parser invented to recover is not.
+#[test]
+fn completion_after_a_bare_key_offers_every_field() {
+    for marked in [
+        "type Member = { key ⟨cursor⟩ email: string workspace: string }\n",
+        "type Member = {\n  key ⟨cursor⟩\n\n  email: string\n  workspace: string\n}\n",
+        "type Member = { key {⟨cursor⟩ email: string workspace: string }\n",
+        "type Member = {\n  key { ⟨cursor⟩\n\n  email: string\n  workspace: string\n}\n",
+        "type Member = {\n  key { workspace ⟨cursor⟩\n\n  email: string\n  workspace: string\n}\n",
+    ] {
+        let items = completions(marked);
+        let mut offered = labels(&items);
+        offered.sort_unstable();
+        let expected: &[&str] = if marked.contains("{ workspace ") {
+            &["email"]
+        } else {
+            &["email", "workspace"]
+        };
+        assert_eq!(offered, expected, "{marked}");
+    }
+}
+
 /// Spec: "After a `for` loop's iterable, completion SHALL offer `key` among its keywords".
 #[test]
 fn completion_after_a_loops_iterable_offers_key() {
@@ -127,6 +167,7 @@ fn completion_after_a_loops_iterable_offers_key() {
         "let f(ms: int+) = { for m in ms k⟨cursor⟩ }\n",
         "let f(ms: int+) = { for m, i in ms ⟨cursor⟩ }\n",
         "let f(ms: int+) = { for m in f(ms) ⟨cursor⟩ }\n",
+        "let <P ms: int+ /> = <p>@{ for m in ms ⟨cursor⟩ }</p>\n",
     ] {
         let items = completions(marked);
         let key = items.iter().find(|item| item.label == "key");
@@ -151,6 +192,8 @@ fn completion_offers_key_nowhere_else() {
         "let f(ms: int+) = { for m in ms.⟨cursor⟩ }\n",
         "let f(ms: int+) = { for m in ms { m ⟨cursor⟩ } }\n",
         "let f(ms: int+) = { forx m in ms ⟨cursor⟩ }\n",
+        "let <P /> = <p>wait for me in here ⟨cursor⟩</p>\n",
+        "let s = \"for me in here ⟨cursor⟩\"\n",
     ] {
         let items = completions(marked);
         assert!(

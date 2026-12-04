@@ -126,6 +126,32 @@ fn an_unknown_key_field() {
 }
 
 #[test]
+fn an_unknown_key_field_of_a_record_with_no_fields_lists_none() {
+    let errors = codes("type Marker = { key id }");
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0].0, "unknown-key-field");
+    assert!(!errors[0].1.contains("it has"), "{}", errors[0].1);
+}
+
+/// A clause the parser had to recover reports the syntax error alone, not a key error for a name
+/// the parser invented or a field it read as the key's.
+#[test]
+fn a_syntax_error_in_a_key_clause_adds_no_key_error() {
+    for source in [
+        "type M = { key { } email: string }",
+        "type M = { key email: string }",
+        "type M = { key team.id team: string }",
+    ] {
+        let errors = codes(source);
+        assert!(!errors.is_empty(), "{source}: expected a syntax error");
+        assert!(
+            errors.iter().all(|(code, _)| !code.contains("key")),
+            "{source}: {errors:?}"
+        );
+    }
+}
+
+#[test]
 fn a_field_named_twice() {
     let source = "type Member = { key { email email } email: string }";
     let artifact = analyze(source);

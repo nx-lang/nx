@@ -14,6 +14,14 @@
       }
     ]
   },
+  "app/main.nx::capturedByKey": {
+    "source": "keys/app/main.nx::capturedByKey",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
   "app/main.nx::composite": {
     "source": "keys/app/main.nx::composite",
     "values": [

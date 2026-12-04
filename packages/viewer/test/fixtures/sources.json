@@ -128,6 +128,6 @@
     "visualizers": []
   },
   "keys": {
-    "source": "type Entity = { id: string }\n\ntype Member extends Entity = {\n  email: string\n  workspace: string\n}\n\ntype Pair = { key key key: string value: int }\n\ntype Seat = {\n  key { row number }\n\n  row: string\n  number: int\n}\n\nlet <MemberRow member: Member /> = <p>{member.email}</p>\n\nlet <Members members: Member+ /> = <ul>\n  for m, i in members key { m.workspace i } {\n    <MemberRow member={m} />\n  }\n</ul>\n\nlet emails(members: Member+) = { for m in members key m.email { m.email } }\n"
+    "source": "abstract type Entity = {\n  key id\n\n  id: string\n}\n\ntype Member extends Entity = {\n  email: string\n  workspace: string\n}\n\ntype Pair = { key key key: string value: int }\n\ntype Seat = {\n  key { row number }\n\n  row: string\n  number: int\n}\n\nlet <MemberRow member: Member /> = <p>{member.email}</p>\n\nlet <Members members: Member+ /> = <ul>\n  for m, i in members key { m.workspace i } {\n    <MemberRow member={m} />\n  }\n</ul>\n\nlet emails(members: Member+) = { for m in members key m.email { m.email } }\n"
   }
 }

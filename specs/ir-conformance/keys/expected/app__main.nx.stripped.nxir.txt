@@ -1,8 +1,8 @@
-module app/main.nx fingerprint 5242222216207360085
+module app/main.nx fingerprint 6668791425512924462
 links shared/model.nx version "" fingerprint 9254826075120637681
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
-requires ranges-v1 keys-v1
-entrypoints functions [members seats single composite inherited imported shapes writtenSingle writtenComposite byIndex stars grants notes optional present root] components [Item List Roster]
+requires action-handlers-v1 ranges-v1 keys-v1
+entrypoints functions [members seats single composite inherited imported shapes writtenSingle writtenComposite byIndex stars grants notes optional present root size pinger capturedByKey] components [Item List Roster Button]
 
 record Member
   email: string required
@@ -134,6 +134,36 @@ component Roster
 function root() =
   <Roster people=members() />
 
+component Button external
+  props
+    label: string required
+  emits
+    Tapped = Button.Tapped
+
+record Button.Tapped
+
+record Ping
+  n: int required
+
+function size(items: string+): int =
+  1
+
+function pinger(w: int) =
+  <Button label="P"
+    onTapped=handler Button.Tapped action@1:Button.Tapped =>
+      <Ping
+        n=size(
+          for m in members() key w yield
+            m.name
+        )
+      >
+      </Ping>
+  >
+  </Button>
+
+function capturedByKey() =
+  (pinger(1) eq pinger(2))
+
 templates
   template @2 in members
     <Member> @2
@@ -201,3 +231,10 @@ templates
   template @138 in root
     <Roster> @138
       people={hole 0: value @137}
+  template @149 in pinger handler @150
+    <Ping> @149
+      n={hole 0: value @148}
+  template @151 in pinger
+    <Button> @151
+      label="P"
+      onTapped={hole 0: value @150}

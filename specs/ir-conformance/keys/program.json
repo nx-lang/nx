@@ -17,6 +17,7 @@
     { "module": "app/main.nx", "function": "grants" },
     { "module": "app/main.nx", "function": "notes" },
     { "module": "app/main.nx", "function": "present" },
-    { "module": "app/main.nx", "function": "root" }
+    { "module": "app/main.nx", "function": "root" },
+    { "module": "app/main.nx", "function": "capturedByKey" }
   ]
 }

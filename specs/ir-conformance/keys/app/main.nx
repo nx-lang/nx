@@ -82,3 +82,11 @@ export component <Roster people: Member+ /> = {
 }
 
 let root() = { <Roster people={members()} /> }
+
+// A handler whose only read of `w` is a loop's key captures `w`, since the key is a child for every
+// walk but evaluation: two handlers made with different values of it are not equal.
+export external component <Button label: string emits { Tapped { } } />
+action Ping = { n: int }
+let size(items: string+): int = { 1 }
+let pinger(w: int) = { <Button label="P" onTapped=<Ping n={size(for m in members() key w { m.name })} /> /> }
+let capturedByKey() = { pinger(1) == pinger(2) }

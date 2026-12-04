@@ -5144,6 +5144,26 @@ fn a_key_changes_no_value_and_no_count() {
     assert_eq!(written, unkeyed);
 }
 
+/// A key is a child for every walk but evaluation, so a handler whose only read of a local is in
+/// a loop's key captures that local: two handlers made with different values of it differ.
+#[test]
+fn a_handler_captures_the_slots_a_key_reads() {
+    let source = |key: &str| {
+        format!(
+            "external component <Button label: string emits {{ Tapped {{ }} }} />\n\
+             action Ping = {{ n: int }}\n\
+             let xs: int+ = {{ 1 2 }}\n\
+             let size(items: int+): int = {{ 1 }}\n\
+             let pinger(w: int) = {{ <Button label=\"P\" onTapped=<Ping n={{size(for x in xs key {key} {{ x }})}} /> /> }}\n\
+             let root() = {{ pinger(1) == pinger(2) }}"
+        )
+    };
+    let (_, captured) = value_and_count(&source("w"));
+    assert_same(&captured, "false");
+    let (_, uncaptured) = value_and_count(&source("x"));
+    assert_same(&uncaptured, "true");
+}
+
 #[test]
 fn a_key_that_would_fail_is_not_evaluated() {
     let source = "let checked(n: int where > 5): int = { n }\n\

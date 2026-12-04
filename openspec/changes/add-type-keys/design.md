@@ -397,7 +397,25 @@ Readings taken where the spec left room, during implementation:
   declaration reports.
 - **Completion of `key` after an iterable** reads the text before the cursor, because a loop header
   being typed rarely parses: it offers `key` after a `for name[, index] in` header whose iterable
-  ends in a complete operand and whitespace, and nowhere else.
+  ends in a complete operand and whitespace, and nowhere else. Markup text and strings are ruled
+  out from the syntax tree first, so prose that reads like a loop header is not offered `key`. An
+  iterable that holds `<`, `>`, `=`, `{`, `}` or `;` (an `if` expression, a comparison, an element
+  argument) is not offered `key` either: the text test can't tell where such an iterable ends, and
+  missing the offer is the conservative failure.
+- **Completion in a clause being typed.** A bare `key ` takes the next field's name, even on a later
+  line, as the clause's own, so in an unbraced clause only a name at or before the cursor counts as
+  named, and the field the clause took is still offered. A braced clause with no `}` yet does not
+  parse as a clause; it is recognized from the body's text (`key {` and names up to the cursor), and
+  the fields after the cursor are read from the text, since recovery may swallow one.
+- **A record whose body holds a syntax error has no key.** The parser reports the error, and a
+  clause it recovered would add a key error for a name it invented or a field it read as the key's.
+  `unknown-key-field` lists the record's fields only when it has some. A hint for `key name:`
+  (writing the clause and the field as one) is left out: the syntax error already points at the
+  `:`, and lowering has no reliable way to tell that slip from other recoveries.
+- **Hover on a record or union that inherits its key** (the review's question, decided here): yes.
+  Its signature can't declare a key, so hover adds `Keyed by `Base`:` and the base's clause as
+  written below it. The base is followed where its name resolves among the module's own bindings;
+  where it does not, no line is added rather than a guessed one.
 - **A key clause in an `action` or a union case.** The source tree gives it a `keyClause` node like
   a record's, so the tree stays lossless while lowering reports the clause as misplaced.
 - **Corpus iterables are named values.** A braced list is not a `for` iterable in the grammar, so the

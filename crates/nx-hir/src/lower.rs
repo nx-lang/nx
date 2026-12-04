@@ -2797,11 +2797,17 @@ impl LoweringContext {
                     "misplaced-key-clause: the key clause must be the first line of the record body",
                     entry.span(),
                 );
+            } else if node.has_error() {
+                // The parser reported the body already, and a clause it recovered (a name it
+                // invented, a field it read as the key's) would only add a key error that is not
+                // the author's. The record has no key until the body parses.
+                continue;
             } else {
                 key = Some(KeyClause {
                     fields: entry
                         .children()
                         .filter(|child| child.kind() == SyntaxKind::MARKUP_IDENTIFIER)
+                        .filter(|child| !child.text().trim().is_empty())
                         .map(|field| KeyField {
                             name: Name::new(field.text()),
                             span: field.span(),

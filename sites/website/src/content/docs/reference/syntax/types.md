@@ -713,8 +713,8 @@ type Seat = {
   value or an attribute may still be named `key`: `type Pair = { key key key: string value: int }`
   is a record keyed by its field `key`.
 
-A [`for`](/reference/syntax/for#keyed-loops) over items of a keyed type uses the key to tell items
-apart, unless the loop writes its own.
+A [`for`](/reference/syntax/for#keyed-loops) over items of a keyed type takes the key as its own,
+unless the loop writes one, for a runtime that tells rows apart by key.
 
 ### Key types
 A key field is required and single-valued, and its type is a **key type**: `string`, `int`,

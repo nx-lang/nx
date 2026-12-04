@@ -97,11 +97,16 @@ impl InferenceContext<'_> {
                         .map(|field| field.name.as_str())
                         .collect::<Vec<_>>()
                         .join(", ");
+                    let listed = if known.is_empty() {
+                        String::new()
+                    } else {
+                        format!("; it has: {known}")
+                    };
                     self.error(
                         "unknown-key-field",
                         format!(
-                            "'{}' can't be a key field: record '{}' has no field '{}'; it has: {}",
-                            key_field.name, record_def.name, key_field.name, known
+                            "'{}' can't be a key field: record '{}' has no field '{}'{}",
+                            key_field.name, record_def.name, key_field.name, listed
                         ),
                         key_field.span,
                     );

@@ -94,6 +94,9 @@ pub(crate) enum PositionContext {
         record: String,
         name: Option<String>,
         named: FxHashSet<String>,
+        /// Names the parser read into an unbraced clause from after the cursor: a bare `key `
+        /// being typed takes the next field's name, so that field is in no property list.
+        displaced: Vec<String>,
         span: TextRange,
     },
     /// A type annotation, whether or not a type has been written yet.
@@ -275,6 +278,35 @@ pub(crate) fn resolve(tree: &SyntaxTree, offset: usize) -> PositionContext {
     }
 
     PositionContext::Unresolved
+}
+
+/// Whether `offset` is in markup text or a string, where nothing is code, rather than in an
+/// expression embedded in one.
+pub(crate) fn in_text(tree: &SyntaxTree, offset: usize) -> bool {
+    let chain = ancestor_chain(tree.root(), offset);
+    let text = chain.iter().rposition(|node| {
+        matches!(
+            node.kind(),
+            SyntaxKind::TEXT_CONTENT
+                | SyntaxKind::EMBED_TEXT_CONTENT
+                | SyntaxKind::TEXT_RUN
+                | SyntaxKind::EMBED_TEXT_RUN
+                | SyntaxKind::RAW_TEXT_RUN
+                | SyntaxKind::TEXT_CHUNK
+                | SyntaxKind::EMBED_TEXT_CHUNK
+                | SyntaxKind::RAW_TEXT_CHUNK
+                | SyntaxKind::STRING_LITERAL
+                | SyntaxKind::STRING_EXPRESSION
+        )
+    });
+    let embedded = chain
+        .iter()
+        .rposition(|node| node.kind() == SyntaxKind::EMBED_BRACED_EXPRESSION);
+    match (text, embedded) {
+        (Some(text), Some(embedded)) => text > embedded,
+        (Some(_), None) => true,
+        (None, _) => false,
+    }
 }
 
 /// The path from the root to the innermost node covering `offset`, tokens included.
@@ -620,18 +652,18 @@ fn member_access_context(chain: &[SyntaxNode<'_>]) -> Option<PositionContext> {
 /// rather than name by name: hover reads the field at the position, and completion the fields the
 /// clause has not named yet.</para>
 fn key_clause_context(chain: &[SyntaxNode<'_>], offset: usize) -> Option<PositionContext> {
-    let clause_index = chain
+    let Some(clause_index) = chain
         .iter()
-        .rposition(|node| node.kind() == SyntaxKind::KEY_CLAUSE)?;
+        .rposition(|node| node.kind() == SyntaxKind::KEY_CLAUSE)
+    else {
+        return recovered_key_clause_context(chain, offset);
+    };
     let clause = chain[clause_index];
     let definition = chain[..clause_index].last()?;
     if definition.kind() != SyntaxKind::RECORD_DEFINITION {
         return None;
     }
-    let record = definition_name_node(*definition)?.text().trim().to_string();
-    if record.is_empty() {
-        return None;
-    }
+    let record = record_name(*definition)?;
     // The keyword is not a field, and the cursor before it is not in the clause.
     let keyword = clause
         .children_with_tokens()
@@ -639,10 +671,16 @@ fn key_clause_context(chain: &[SyntaxNode<'_>], offset: usize) -> Option<Positio
     if offset <= keyword.end_byte() {
         return None;
     }
-    let fields = clause
+    let braced = clause
+        .children_with_tokens()
+        .any(|child| child.text() == "{");
+    // A bare `key ` being typed takes the next field's name, even on a later line, as its own, so
+    // in an unbraced clause only a name the cursor is in or after is the clause's.
+    let (fields, displaced): (Vec<_>, Vec<_>) = clause
         .children_with_tokens()
         .filter(|child| child.kind() == SyntaxKind::MARKUP_IDENTIFIER)
-        .collect::<Vec<_>>();
+        .filter(|child| !child.text().trim().is_empty())
+        .partition(|child| braced || child.start_byte() <= offset);
     let named = fields
         .iter()
         .map(|field| field.text().trim().to_string())
@@ -655,8 +693,89 @@ fn key_clause_context(chain: &[SyntaxNode<'_>], offset: usize) -> Option<Positio
         record,
         name: at.map(|field| field.text().trim().to_string()),
         named,
+        displaced: displaced
+            .iter()
+            .map(|field| field.text().trim().to_string())
+            .collect(),
         span: at.map_or(TextRange::empty(offset), |field| field.span()),
     })
+}
+
+/// The cursor in a braced key clause the parser could not read, as `key {` with no `}` yet: the
+/// record body's text up to the cursor is `key {` and names, and nothing else.
+fn recovered_key_clause_context(
+    chain: &[SyntaxNode<'_>],
+    offset: usize,
+) -> Option<PositionContext> {
+    let definition = chain
+        .iter()
+        .rev()
+        .find(|node| node.kind() == SyntaxKind::RECORD_DEFINITION)?;
+    let record = record_name(*definition)?;
+    let open = definition
+        .children_with_tokens()
+        .find(|child| child.text() == "{")?;
+    if offset < open.end_byte() {
+        return None;
+    }
+    let written = definition
+        .text()
+        .get(open.end_byte() - definition.start_byte()..offset - definition.start_byte())?;
+    let names = written
+        .trim_start()
+        .strip_prefix("key")?
+        .trim_start()
+        .strip_prefix('{')?;
+    let is_name = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
+    if !names.chars().all(|c| is_name(c) || c.is_whitespace()) {
+        return None;
+    }
+    let mut named = names
+        .split_whitespace()
+        .map(str::to_string)
+        .collect::<FxHashSet<_>>();
+    // Recovery reads the keyword as a field named `key` and may swallow the field after the
+    // cursor, so the fields after it are read from the text: each name followed by `:` or `?:`.
+    let rest = definition.text().get(offset - definition.start_byte()..)?;
+    let displaced = written_field_names(rest);
+    if !displaced.iter().any(|field| field == "key") {
+        named.insert("key".to_string());
+    }
+    let typed = names.len() - names.trim_end_matches(is_name).len();
+    let name = (typed > 0).then(|| names[names.len() - typed..].to_string());
+    Some(PositionContext::KeyField {
+        record,
+        name,
+        named,
+        displaced,
+        span: TextRange::new(
+            text_size::TextSize::from((offset - typed) as u32),
+            text_size::TextSize::from(offset as u32),
+        ),
+    })
+}
+
+/// The names `text` declares as fields: each name followed by `:` or `?:`.
+fn written_field_names(text: &str) -> Vec<String> {
+    let is_name = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
+    let mut names = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(is_name) {
+        let after = &rest[start..];
+        let end = after.find(|c: char| !is_name(c)).unwrap_or(after.len());
+        let next = after[end..].trim_start();
+        if next.starts_with(':') || next.starts_with("?:") {
+            names.push(after[..end].to_string());
+        }
+        rest = &after[end..];
+    }
+    names
+}
+
+/// The name a record declares, where it has one.
+fn record_name(definition: SyntaxNode<'_>) -> Option<String> {
+    let record = definition_name_node(definition)?.text().trim().to_string();
+    (!record.is_empty()).then_some(record)
 }
 
 /// The cursor on the name of a declaration written inside another declaration.

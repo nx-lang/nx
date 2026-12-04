@@ -263,7 +263,7 @@ fn record_signature(record: &RecordDef) -> String {
 }
 
 /// A key clause as the style guide writes it: `key email`, or `key { workspace email }`.
-fn key_clause_text(key: &nx_hir::KeyClause) -> String {
+pub(crate) fn key_clause_text(key: &nx_hir::KeyClause) -> String {
     match key.fields.as_slice() {
         [field] => format!("key {}", field.name.as_str()),
         fields => format!(

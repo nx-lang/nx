@@ -3444,6 +3444,84 @@ fn a_key_is_a_child_for_static_analysis() {
     assert_contains(&text, "key [lib.nx:slug((p.title ?? \"\")), weight] yield");
 }
 
+/// A key travels with its record across modules: a record imported through a namespace and a base
+/// in another module supply their key, and a subtype there can't declare another. A range loop
+/// takes a written key.
+#[test]
+fn keys_cross_modules_and_ranges_take_a_written_key() {
+    let model = (
+        "model.nx",
+        "export abstract type Entity = { key id id: string }\n\
+         export type Tag = { key name name: string color: string }",
+    );
+    let main = "import \"./model.nx\" as model\n\
+                type Member extends model.Entity = { name: string }\n\
+                let a(ms: Member+) = { for m in ms { m.name } }\n\
+                let b(tags: model.Tag+) = { for t in tags { t.color } }\n\
+                let c(n: int) = { for i in 0..n key i { i } }";
+    let entry = entry_artifact(&artifact_from_workspace(
+        &[model, ("main.nx", main)],
+        "main.nx",
+    ));
+    let text = explain(&entry);
+    assert_contains(&text, "for m in ms key m.id yield");
+    assert_contains(&text, "for t in tags key t.name yield");
+    assert_contains(&text, " key i yield");
+
+    let modules = [
+        model,
+        (
+            "main.nx",
+            "import \"./model.nx\" as model\n\
+                    type Member extends model.Entity = { key name name: string }",
+        ),
+    ]
+    .iter()
+    .map(|(identity, source)| {
+        NxWorkspaceModule::from_source(*identity, *source).expect("workspace module")
+    })
+    .collect::<Vec<_>>();
+    let workspace = NxWorkspace::new(modules).expect("workspace");
+    let diagnostics =
+        build_workspace_program_artifact(&workspace, "main.nx", &ProgramBuildContext::empty())
+            .expect_err("a second key below a keyed base");
+    assert!(
+        diagnostics.iter().any(
+            |diagnostic| diagnostic.code.as_deref() == Some("redeclared-key")
+                && diagnostic.message.contains("Entity")
+        ),
+        "{diagnostics:?}"
+    );
+}
+
+/// A key of several lines is explained below the loop's header, deeper than the body, with `yield`
+/// back at the header's depth.
+#[test]
+fn a_multi_line_key_is_explained_below_the_header() {
+    let entry = entry_artifact(&artifact_from_source(
+        "let f(items: string+, c: boolean) = { for s, i in items key if c { s } else { \"x\" } { s } }",
+    ));
+    let text = explain(&entry);
+    let at = text.find("for s, i in items key").expect(&text);
+    let lines = text[at..].lines().take(7).collect::<Vec<_>>();
+    let header = &text[text[..at].rfind('\n').map_or(0, |n| n + 1)..at];
+    let depth = header.len();
+    let indent = |n: usize| " ".repeat(depth + n);
+    assert_eq!(
+        lines,
+        [
+            "for s, i in items key".to_string(),
+            format!("{}if c then", indent(4)),
+            format!("{}s", indent(6)),
+            format!("{}else", indent(4)),
+            format!("{}\"x\"", indent(6)),
+            format!("{}yield", indent(0)),
+            format!("{}s", indent(2)),
+        ],
+        "{text}"
+    );
+}
+
 #[test]
 fn a_construction_inside_a_key_is_a_template_root() {
     let entry = entry_artifact(&artifact_from_source(

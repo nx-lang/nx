@@ -3,6 +3,7 @@
     0,
     1
   ],
+  "app/main.nx::capturedByKey": false,
   "app/main.nx::composite": [
     1,
     2
