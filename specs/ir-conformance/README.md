@@ -59,7 +59,9 @@ builds an `Icon` inside a `p` and stamps it; markup placed twice and never place
 runs the markup where the comparison is; a choice written in an argument, evaluated where it is
 written, beside the same choice inside `Logo`, which follows the place; and an authored `Box` whose
 content stays a `$content` formula in the result, since a result does not render authored
-components. `environment-placed-handlers` dispatches a `Page` whose placed markup holds a handler,
+components; markup in an override's value, whose `$env` entry holds the formula for the child
+that reads it; and a `Card` whose content is typed `Heading`, which refuses `Box`'s formula when a
+host enters it there and the formula first runs. `environment-placed-handlers` dispatches a `Page` whose placed markup holds a handler,
 which reads the environment where it was written while the markup reads its place, and a handler
 that writes markup to state, which is settled in the handler's environment.
 `templates` holds constructions whose templates are easy to get wrong: element and record content

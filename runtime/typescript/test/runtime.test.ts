@@ -2917,6 +2917,14 @@ test("markup handed to an authored component runs where the child places it, and
   assertEqual(mistyped.diagnostics[0]!.code, "nx-ir-boundary-type");
 });
 
+test("markup in an override's value is a formula in the $env entry, placed where the child reads it", () => {
+  const program = corpusProgram("environment-placed-content", "main.nx", [], true);
+  const given = JSON.parse(JSON.stringify(evaluateFunction(program, "iconGiven", []))) as NxHostValue;
+  assertEqual(JSON.stringify(given).includes('"to":{"$type":"$content"'), true);
+  const rendered = initializeComponent(program, "IconBox", {}, { environment: environment({ surface: "dim" }).enter(given) }).rendered;
+  assertEqual(rendered, { $type: "Panel", children: [{ $type: "b", tone: "dim" }] });
+});
+
 test("markup is placed twice, never, under a stamp, and run by an equality where each happens", () => {
   const program = corpusProgram("environment-placed-content", "main.nx", [], true);
   const tones = (name: string) => JSON.stringify(evaluateFunction(program, name, [])).match(/"tone":"[a-z]+"/g);

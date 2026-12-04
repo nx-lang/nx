@@ -63,6 +63,10 @@
     {
       "module": "main.nx",
       "function": "inLogo"
+    },
+    {
+      "module": "main.nx",
+      "function": "iconGiven"
     }
   ]
 }

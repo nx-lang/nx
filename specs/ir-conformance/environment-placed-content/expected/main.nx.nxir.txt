@@ -1,6 +1,6 @@
-module main.nx fingerprint 1078553322983992690
+module main.nx fingerprint 6835423888702159008
 requires environment-v1 environment-v4
-entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card]
+entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo wrapIcon iconGiven] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card IconBox]
 
 component Node abstract external @6:1-6:37
 
@@ -247,6 +247,27 @@ component Card @92:1-92:81
       body
     </Panel>
 
+environment icon: object @96:1-96:33 =
+  <i />
+
+component IconBox @98:1-98:67
+  body =
+    <Panel>
+      env.icon
+    </Panel>
+
+function wrapIcon(piece: object) @100:1-100:75 =
+  provide env.icon=piece {
+    <IconBox />
+  }
+
+function iconGiven() @102:1-102:57 =
+  wrapIcon(
+    content {
+      <b tone=env.surface />
+    }
+  )
+
 templates
   template @2 in Icon
     <i> @2
@@ -348,3 +369,13 @@ templates
   template @148 in Card
     <Panel> @148
       children[0]={hole 0: items @147}
+  template @149 in env.icon
+    <i> @149
+  template @151 in IconBox
+    <Panel> @151
+      children[0]={hole 0: items @150}
+  template @153 in wrapIcon
+    <IconBox> @153
+  template @157 in iconGiven
+    <b> @157
+      tone={hole 0: value @156}

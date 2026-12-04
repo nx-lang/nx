@@ -90,3 +90,13 @@ let inLogo() = { inDark(<Logo />) }
 component <Heading extends Node text:string /> = { <h1>{text}</h1> }
 
 component <Card extends Node content body:Heading /> = { <Panel>{body}</Panel> }
+
+// Markup in an override's value: the `$env` entry holds the formula, and the child that reads
+// `env.icon` places it under its own environment.
+environment icon: object = <i />
+
+component <IconBox extends Node /> = { <Panel>{env.icon}</Panel> }
+
+let wrapIcon(piece: object) = { provide env.icon={piece} { <IconBox /> } }
+
+let iconGiven() = { wrapIcon(<b tone={env.surface} />) }

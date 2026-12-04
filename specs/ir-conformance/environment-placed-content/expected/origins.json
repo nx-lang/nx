@@ -12,6 +12,10 @@
     {"path": "/children/0", "module": "main.nx", "start": 2914, "end": 2951},
     {"path": "/children/0/content", "module": "main.nx", "start": 2988, "end": 3012}
   ],
+  "main.nx::iconGiven": [
+    {"path": "", "module": "main.nx", "start": 4312, "end": 4323},
+    {"path": "/$env/0/to", "module": "main.nx", "start": 4358, "end": 4382}
+  ],
   "main.nx::inLogo": [
     {"path": "", "module": "main.nx", "start": 1143, "end": 1165},
     {"path": "/children/0", "module": "main.nx", "start": 3691, "end": 3699}

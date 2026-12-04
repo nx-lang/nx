@@ -3839,3 +3839,58 @@ fn a_handler_in_placed_markup_reads_the_environment_where_it_was_written() {
     tap(&mut tree, "root/box", "tap box").unwrap();
     assert_eq!(state(&tree, "root"), json(r#"{ "last": "page" }"#));
 }
+
+const PLACED_REACTIVE: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Page /> = {
+  state { label:string = \"\" taps:int = 0 }
+  <Stack>
+    <Button Text=\"Set\" onTapped=<State.Update label=\"x\" /> />
+    <Box>
+      <Label Text={env.mode + label} />
+      <Button Text={\"Tap \" + env.mode} onTapped=<State.Update taps={taps + 1} /> />
+    </Box>
+  </Stack>
+}
+let root() = { <Page /> }
+";
+
+fn placed_pass(tree: &mut InstanceTree) {
+    let root = evaluated(tree, "root");
+    tree.begin();
+    tree.visit("root", &root, None, &options()).unwrap();
+    visit_child(tree, "root/box", "Box", "root");
+    tree.finish();
+}
+
+#[test]
+fn a_change_at_the_place_renders_the_placing_node_and_not_the_builder() {
+    let mut tree = open(PLACED_REACTIVE);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    assert!(renders(&tree, "root/box", "Label", "page"));
+    let page = rendered(&tree, "root");
+    tree.set_environment(
+        nx_ir_runtime::Environment::root([("mode", NxValue::String("night".to_string()))]),
+        &options(),
+    )
+    .unwrap();
+    assert!(renders(&tree, "root/box", "Label", "night"));
+    assert!(Arc::ptr_eq(&page, &rendered(&tree, "root")));
+}
+
+#[test]
+fn a_captured_state_field_renders_the_builder_and_a_handler_only_one_does_not() {
+    let mut tree = open(PLACED_REACTIVE);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    // Only the handler beneath the markup reads `taps`: the page keeps its render.
+    let page = rendered(&tree, "root");
+    tap(&mut tree, "root/box", "Tap page").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "label": "", "taps": 1 }"#));
+    assert!(Arc::ptr_eq(&page, &rendered(&tree, "root")));
+    // The markup captures `label`: the page renders again, and so does the box it hands it to.
+    tap(&mut tree, "root", "Set").unwrap();
+    assert!(!Arc::ptr_eq(&page, &rendered(&tree, "root")));
+    placed_pass(&mut tree);
+    assert!(renders(&tree, "root/box", "Label", "pagex"));
+}

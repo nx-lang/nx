@@ -27,6 +27,23 @@
       }
     ]
   },
+  "main.nx::iconGiven": {
+    "$env": [
+      {
+        "path": [],
+        "to": {
+          "$type": "$content",
+          "declaration": "iconGiven",
+          "fingerprint": "6835423888702159008",
+          "locals": {},
+          "module": "main.nx",
+          "node": 158
+        },
+        "value": "main.nx::icon"
+      }
+    ],
+    "$type": "IconBox"
+  },
   "main.nx::inLogo": {
     "$type": "Panel",
     "children": [
@@ -104,7 +121,7 @@
       {
         "$type": "$content",
         "declaration": "unrendered",
-        "fingerprint": "1078553322983992690",
+        "fingerprint": "6835423888702159008",
         "locals": {},
         "module": "main.nx",
         "node": 102

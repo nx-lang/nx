@@ -74,6 +74,50 @@
       }
     ]
   },
+  "main.nx::iconGiven": {
+    "source": "environment-placed-content/main.nx::iconGiven",
+    "values": [
+      {
+        "fields": {
+          "$env": {
+            "list": [
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "fields": {
+                      "declaration": {
+                        "string": "iconGiven"
+                      },
+                      "fingerprint": {
+                        "string": "6835423888702159008"
+                      },
+                      "locals": {
+                        "open": {}
+                      },
+                      "module": {
+                        "string": "main.nx"
+                      },
+                      "node": {
+                        "int": "158"
+                      }
+                    },
+                    "record": "$content"
+                  },
+                  "value": {
+                    "string": "main.nx::icon"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "record": "IconBox"
+      }
+    ]
+  },
   "main.nx::inLogo": {
     "source": "environment-placed-content/main.nx::inLogo",
     "values": [
@@ -259,7 +303,7 @@
                     "string": "unrendered"
                   },
                   "fingerprint": {
-                    "string": "1078553322983992690"
+                    "string": "6835423888702159008"
                   },
                   "locals": {
                     "open": {}

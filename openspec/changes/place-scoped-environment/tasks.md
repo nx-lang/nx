@@ -44,37 +44,39 @@
       arguments, at every depth
 - [x] 2.8 Handlers made during a run: capture `around` and the provides inside the run; take slots from
       the formula's locals; read state live against the owner
-- [ ] 2.9 Host form: write and read `$content` in descriptors' props, `$env` entry values and handler
+- [x] 2.9 Host form: write and read `$content` in descriptors' props, `$env` entry values and handler
       captures (`to_host`, `from_host`), resolve handler tokens in locals through the parent instance,
       refuse stale formulas and, on a host-supplied formula's first run, a type mismatch with the prop
       it was entered in, with `nx-ir-boundary-type`
 - [x] 2.10 Equality: run what placement would run, compare formulas in authored descriptors' props by
       computation
-- [ ] 2.11 Instance tree (`tree.rs`, `component.rs`), as much as keeps its tests and the specs passing
+- [x] 2.11 Instance tree (`tree.rs`, `component.rs`), as much as keeps its tests and the specs passing
       until #92 retires it: record a run's reads on the placing node and in the reader index; count
       captures as reads of the builder except handler-only state; compare formulas by computation for
       prop skips and the cutoff; record the building node on each formula and route a run's handler to it
       (a host-supplied formula: the farthest holder); handlers from module-level functions run there
       for their environment and give host effects
-- [ ] 2.12 `kept.rs` and `reuse.rs`: a kept top-level value that holds a formula does not record the
+- [x] 2.12 `kept.rs` and `reuse.rs`: a kept top-level value that holds a formula does not record the
       formula's reads, and no run is kept
-- [ ] 2.13 Stored instances (`stored.rs`) and rebinding: write, check and restore formulas in props;
+- [x] 2.13 Stored instances (`stored.rs`) and rebinding: write, check and restore formulas in props;
       replace handlers in their locals
 - [x] 2.14 Charge every event of the cost table (design Decision 11)
-- [ ] 2.15 Rust tests, one per scenario group of the `environment-values`, `nx-ir-format`,
+- [x] 2.15 Rust tests, one per scenario group of the `environment-values`, `nx-ir-format`,
       `component-action-handlers`, `component-instance-tree`, `reactivity` and `value-equality` deltas:
       placement through `let`, functions, records and iteration; data in content; output position;
       twice and never; errors at the place; a component inside themed markup (stamped run
       results); markup that reads forwarded markup; a choice in content (reads where written) and the same choice inside `<Logo />` or a `span`
       (reads the place);
       a host-supplied formula of the wrong type; a formula in an override's value; member read; settling; handlers made by a run, tapped
-      twice and placed twice; equality; host form and stale formulas; stored instances
+      twice and placed twice; equality; host form and stale formulas; stored instances. The
+      member-read group has no test: the type checker refuses a member read on a markup type
+      (`object` or a component type), so no checked program reaches one (design Decision 1b)
 
 ## 3. TypeScript IR runtime
 
-- [ ] 3.1 Mirror 2.1–2.10 and 2.14 in `runtime/typescript/src/index.ts`, including the bare lifecycle's
+- [x] 3.1 Mirror 2.1–2.10 and 2.14 in `runtime/typescript/src/index.ts`, including the bare lifecycle's
       host form and dispatch of a run's handlers as effects
-- [ ] 3.2 TypeScript tests for the same scenario groups as 2.15
+- [x] 3.2 TypeScript tests for the same scenario groups as 2.15
 
 ## 4. JavaScript code generation
 
@@ -126,7 +128,7 @@
       in a component's own output) to a brief "Details" subsection at the end.
 - [x] 7.5 Update the design-tokens tutorial and the design library reference where they describe
       markup reading the caller's environment
-- [x] 7.6 `specs/future.md`: run reuse (Open Question 2) and external components (Open Question 4)
+- [x] 7.6 `specs/env-future.md` (the environment follow-ups, by repo convention): run reuse (Open Question 2) and external components (Open Question 4)
 
 ## 8. Follow-up for #92
 

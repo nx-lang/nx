@@ -4,6 +4,7 @@
     "main.nx::data": 17,
     "main.nx::equal": 18,
     "main.nx::forwarded": 30,
+    "main.nx::iconGiven": 20,
     "main.nx::inLogo": 19,
     "main.nx::mapped": 39,
     "main.nx::never": 7,

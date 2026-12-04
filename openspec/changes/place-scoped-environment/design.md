@@ -154,6 +154,12 @@ Decision 4). So they are environment reads of whatever holds them, and the own r
 - `==`, `!=`, text conversion and an external argument whose operand's static type can be or hold
   markup at any depth, since they walk into what a value holds.
 
+*Implementation note:* the type checker refuses a member read on a markup type (on `object` and
+on component types), so the member-read case cannot arise in a checked program today. The
+compiler and both runtimes still handle it (a member read runs a formula it reads), but no test
+reaches it; equality is tested. NX has no external functions yet, so the
+external-argument case has nothing to apply to either.
+
 The static type is the one the type checker gives each expression (`CodegenExpression::ty`); an
 expression with no type counts as one that can be markup. In
 

@@ -5290,3 +5290,135 @@ fn a_host_supplied_formula_of_the_wrong_type_is_refused_when_it_first_runs() {
     assert_eq!(error.diagnostics[0].code, "nx-ir-boundary-type", "{error}");
     assert!(error.to_string().contains("'Logo'"), "{error}");
 }
+
+#[test]
+fn a_restored_instance_keeps_its_markup_and_refuses_a_stale_one_when_it_renders() {
+    let source = artifact(PLACED_SOURCE);
+    let first = link(&source, false);
+    let box_ = first
+        .evaluate_function("unrendered", &[], &options())
+        .unwrap();
+    let NxValue::Record { properties, .. } = &box_ else {
+        panic!("{box_:?}");
+    };
+    let props = BTreeMap::from([("body".to_string(), properties["body"].clone())]);
+    let initialized = first
+        .initialize_component("Box", &props, &ComponentInit::default(), &options())
+        .unwrap();
+    let stored = serde_json::to_string(&initialized.instance).unwrap();
+    assert!(stored.contains("$content"), "{stored}");
+    // A later process: the same images, prepared and linked again.
+    let second = link(&source, false);
+    let restored = second
+        .restore_component_instance(&mut serde_json::Deserializer::from_str(&stored))
+        .unwrap();
+    let rendered = second
+        .dispatch_component_actions(&restored, &[], &options())
+        .unwrap()
+        .rendered;
+    assert_eq!(rendered, initialized.rendered);
+    // A formula of another build is entered and refused when the restored instance renders it.
+    let fingerprint = match &properties["body"] {
+        NxValue::Array(items) => match &items[0] {
+            NxValue::Record { properties, .. } => properties["fingerprint"].clone(),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    };
+    let NxValue::String(fingerprint) = fingerprint else {
+        panic!("{fingerprint:?}");
+    };
+    let stale = stored.replacen(&format!("\"{fingerprint}\""), "\"1\"", 1);
+    assert_ne!(stale, stored);
+    let restored = second
+        .restore_component_instance(&mut serde_json::Deserializer::from_str(&stale))
+        .unwrap();
+    let error = second
+        .dispatch_component_actions(&restored, &[], &options())
+        .unwrap_err();
+    assert_eq!(error.diagnostics[0].code, "nx-ir-boundary-type", "{error}");
+}
+
+const KEPT_MARKUP_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+environment surface: string = "light"
+let badge = <em tone={env.surface} />
+let shown() = { <Panel>{badge}</Panel> }
+let both(piece: object) = {
+  provide env.surface="dark" { <Panel>{piece}</Panel> }
+  provide env.surface="dim" { <Panel>{piece}</Panel> }
+}
+let twice() = { both(badge) }
+"#;
+
+#[test]
+fn a_kept_top_level_value_holding_markup_runs_it_at_each_place_and_in_each_call() {
+    let program = program(KEPT_MARKUP_SOURCE);
+    let run = |function: &str, surface: &str| {
+        let options = RuntimeOptions {
+            environment: nx_ir_runtime::Environment::root([(
+                "surface",
+                NxValue::String(surface.to_string()),
+            )]),
+            ..RuntimeOptions::default()
+        };
+        program
+            .evaluate_function(function, &[], &options)
+            .unwrap()
+            .to_json_string()
+            .unwrap()
+    };
+    // The value is kept, its formula's run is not: each call places it in its own environment.
+    assert!(run("shown", "a").contains(r#""tone":"a""#));
+    assert!(run("shown", "b").contains(r#""tone":"b""#));
+    // Within one call, each place runs it again.
+    let twice = run("twice", "a");
+    assert!(
+        twice.contains(r#""tone":"dark""#) && twice.contains(r#""tone":"dim""#),
+        "{twice}"
+    );
+}
+
+const OVERRIDE_MARKUP_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+environment size: string = "s"
+environment icon: object = <i />
+component <Box /> = { <Panel>{env.icon}</Panel> }
+let glyph = <b size={env.size} />
+let wrap(piece: object) = { provide env.icon={piece} { <Box /> } }
+let given() = { wrap(<b size={env.size} />) }
+let placed() = { provide env.size="L" { provide env.icon={glyph} { <Panel>{env.icon}</Panel> } } }
+"#;
+
+#[test]
+fn a_formula_in_an_overrides_value_is_written_in_host_form_and_runs_where_it_is_read() {
+    let program = program(OVERRIDE_MARKUP_SOURCE);
+    // The `$env` entry's value is a formula, in host form.
+    let given = program.evaluate_function("given", &[], &options()).unwrap();
+    let text = given.to_json_string().unwrap();
+    assert!(
+        text.contains(r#""$env""#) && text.contains(r#""$content""#),
+        "{text}"
+    );
+    // The child reads it from its environment and places it under its own reads.
+    let options = RuntimeOptions {
+        environment: nx_ir_runtime::Environment::root([("size", NxValue::String("M".to_string()))])
+            .enter(&given)
+            .unwrap(),
+        ..RuntimeOptions::default()
+    };
+    let rendered = program
+        .initialize_component("Box", &BTreeMap::new(), &ComponentInit::default(), &options)
+        .unwrap()
+        .rendered
+        .to_json_string()
+        .unwrap();
+    assert_eq!(
+        rendered,
+        r#"{"$type":"Panel","children":[{"$type":"b","size":"M"}]}"#
+    );
+    let placed = program
+        .evaluate_function("placed", &[], &self::options())
+        .unwrap();
+    assert!(placed.to_json_string().unwrap().contains(r#""size":"L""#));
+}
