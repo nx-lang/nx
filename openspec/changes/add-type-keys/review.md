@@ -624,7 +624,7 @@ proposal, design, deltas and tasks. Nothing was changed but this file.
 - *Docs.* `types.md`, `for.md`, the style guide, both grammar files, `docs/nx-ir-format.md` and the
   corpus README match the implementation, apart from RF28.
 
-### 🟡 Fixed - RF21 Completion right after a bare `key ` drops the next field and offers an empty item
+### ✅ Verified - RF21 Completion right after a bare `key ` drops the next field and offers an empty item
 
 - **Severity:** Medium
 - **Confidence:** High (reproduced with a temporary test)
@@ -642,8 +642,9 @@ proposal, design, deltas and tasks. Nothing was changed but this file.
   parser recovered from (`key {` with no `}`), and add tests for `key ⟨cursor⟩` on one line and on
   its own line.
 - **Fix:** `key_clause_context` counts as named, in an unbraced clause, only names at or before the cursor, and still offers the field a bare `key ` took (`displaced`); properties with an empty name are dropped; a braced clause with no `}` is recognized from the body's text (`recovered_key_clause_context`). Tests: `completion_after_a_bare_key_offers_every_field` (one line, own line, unclosed brace on one line and on its own line, unclosed brace after a named field).
+- **Verification:** Verified at d3384e27. A temporary test gave `[workspace, email]` for `key ⟨cursor⟩` on one line, and `[workspace, id, email]` with an inherited `id` for `key ⟨cursor⟩` and for an unclosed `key { ⟨cursor⟩` on their own lines; no empty item is offered. `key em⟨cursor⟩` still offers both fields, and a type annotation after a field named `key` still gets type completions. `completion_after_a_bare_key_offers_every_field` passes.
 
-### 🟡 Fixed - RF22 A syntax error in a key clause also yields a false key diagnostic
+### ✅ Verified - RF22 A syntax error in a key clause also yields a false key diagnostic
 
 - **Severity:** Low
 - **Confidence:** High (reproduced with the CLI)
@@ -659,8 +660,9 @@ proposal, design, deltas and tasks. Nothing was changed but this file.
   Consider a hint for `key name:` that says the clause is `key name` on its own, followed by the
   field.
 - **Fix:** Lowering skips empty names and gives a record whose body holds a parse error no key, so only the syntax error is reported; `unknown-key-field` leaves out `; it has:` when the record has no fields. The `key name:` hint is left out and noted in design.md. Tests: `a_syntax_error_in_a_key_clause_adds_no_key_error`, `an_unknown_key_field_of_a_record_with_no_fields_lists_none`.
+- **Verification:** Verified. The CLI now reports only the syntax error for `key { }` and `key email: string`, and `type Marker = { key id }` reports `has no field 'id'` with no `; it has:`. Both new tests pass. A record whose body holds a parse error has no key, which design.md records; leaving out the `key name:` hint is accepted.
 
-### 🟡 Fixed - RF23 `key` is offered as a keyword in markup prose, and not after some iterables
+### ✅ Verified - RF23 `key` is offered as a keyword in markup prose, and not after some iterables
 
 - **Severity:** Low
 - **Confidence:** High for the false offer (reproduced), medium for the misses (read from the code)
@@ -673,8 +675,9 @@ proposal, design, deltas and tasks. Nothing was changed but this file.
   test, and add a prose case to the test. The misses are acceptable if noted in the implementation
   notes.
 - **Fix:** Completion rules out markup text and strings from the syntax tree (`positions::in_text`) before the text test; prose and string cases added to `completion_offers_key_nowhere_else`, and an embedded `@{ for … }` case to the offer test. The iterable misses are noted in design.md.
+- **Verification:** Verified. Prose and string cases no longer offer `key` (`completion_offers_key_nowhere_else` passes). A temporary test confirmed `key` is still offered for a loop written directly in element content, on one line, on its own line, with a body after it and inside a component body, so `in_text` does not swallow element-position loops. The misses are noted in design.md.
 
-### 🟡 Fixed - RF24 Nothing tests that a key's slots are captured, though the task and a comment say so
+### ✅ Verified - RF24 Nothing tests that a key's slots are captured, though the task and a comment say so
 
 - **Severity:** Low
 - **Confidence:** High that the test is missing; the behaviour itself reads correct
@@ -689,8 +692,9 @@ proposal, design, deltas and tasks. Nothing was changed but this file.
   formula override (or an action handler) and assert the local is among the captured slots, or
   assert directly that a keyed `for` node's children are its iterable, body and key.
 - **Fix:** `a_handler_captures_the_slots_a_key_reads` (Rust runtime) and the corpus entrypoint `keys::capturedByKey` (both runtimes) compare two handlers whose only read of `w` is a loop key; they differ only if the key's slots are captured. Checked: removing the key from `Node::children`, or from `nodeChildren` in TypeScript, fails them.
+- **Verification:** Verified. `a_handler_captures_the_slots_a_key_reads` passes, and fails when the key is removed from `Node::children` (checked by mutation, then reverted). The corpus entrypoint `capturedByKey` passes in the Rust corpus test and in `runtime/typescript/test/corpus.test.mjs`. The corpus README does not describe the new entrypoint: RF30.
 
-### 🟡 Fixed - RF25 `ir explain` prints a multi-line key at the body's indentation
+### ✅ Verified - RF25 `ir explain` prints a multi-line key at the body's indentation
 
 - **Severity:** Low
 - **Confidence:** High (reproduced with the CLI)
@@ -703,8 +707,9 @@ proposal, design, deltas and tasks. Nothing was changed but this file.
   multi-line key on its own indented `key` block before `yield`. Add an explain test with an `if`
   key.
 - **Fix:** A key of several lines is explained below the header (`for … key`), two levels deeper than the header, with `yield` back at the header's depth and the body one level in; one-line keys are unchanged. Test: `a_multi_line_key_is_explained_below_the_header`.
+- **Verification:** Verified. The CLI prints `for s, i in items key`, the key two levels in, `yield` at the header's depth and the body one level in; one-line keys print as before, and the `keys` goldens' existing loops are unchanged. `a_multi_line_key_is_explained_below_the_header` passes.
 
-### 🟡 Fixed - RF26 Some `type-keys` scenarios have no checker test, against task 3.4
+### ✅ Verified - RF26 Some `type-keys` scenarios have no checker test, against task 3.4
 
 - **Severity:** Low
 - **Confidence:** High
@@ -719,8 +724,9 @@ proposal, design, deltas and tasks. Nothing was changed but this file.
   already builds one) for a namespace-imported keyed record and base, including `redeclared-key`
   across modules, and a checker case for `for i in 0..n key i`.
 - **Fix:** `keys_cross_modules_and_ranges_take_a_written_key` (nx-codegen, a workspace build): a base in another module and a record imported through a namespace supply their key, a range loop takes `key i`, and `redeclared-key` fires across modules.
+- **Verification:** Verified. `keys_cross_modules_and_ranges_take_a_written_key` covers a base in another module, a namespace-imported record, a range key and `redeclared-key` across modules, and passes. It sits in nx-codegen and not in the checker tests, which is fine: it runs the checker over a workspace.
 
-### 🟡 Fixed - RF27 The viewer's `keys` fixture does not compile
+### ✅ Verified - RF27 The viewer's `keys` fixture does not compile
 
 - **Severity:** Low
 - **Confidence:** High (compiled with the CLI)
@@ -732,8 +738,9 @@ proposal, design, deltas and tasks. Nothing was changed but this file.
 - **Recommendation:** Make `Entity` abstract, and give it or `Member` a key clause so the fixture
   shows an inherited key field.
 - **Fix:** `Entity` is now abstract and keyed (`key id`), so the fixture compiles and `Member` shows an inherited key; checked with the code-block checker, and the viewer suite passes against a rebuilt sdk-wasm.
+- **Verification:** Verified. The fixture source compiles with the CLI with no diagnostics, lists `keys-v1`, and `Member` inherits `key id` from the abstract `Entity`. The viewer suite was not rerun here.
 
-### 🟡 Fixed - RF28 The reference describes keyed loops as if a runtime used the key today
+### ✅ Verified - RF28 The reference describes keyed loops as if a runtime used the key today
 
 - **Severity:** Low
 - **Confidence:** Medium (a wording judgement)
@@ -748,6 +755,7 @@ proposal, design, deltas and tasks. Nothing was changed but this file.
   compiled program for a runtime that keeps rows by key, that it changes no value, and that
   repeated keys are not checked yet.
 - **Fix:** `for.md` *Keyed loops* now says the key is recorded for a runtime that keeps rows by key, that none does yet, that it changes no value and costs nothing, and that a repeated key is not reported; `types.md` no longer says a loop uses the key to tell items apart.
+- **Verification:** Verified. `for.md` says no runtime keeps rows by key yet, that the key changes no value and costs nothing, and that a repeated key is not reported; `types.md` no longer claims the loop uses the key today.
 
 ## Questions
 
@@ -768,3 +776,44 @@ proposal, design, deltas and tasks. Nothing was changed but this file.
   reference wording (RF28).
 - Targeted runs: `cargo test -p nx-syntax`, `-p nx-types --test type_keys`, `-p nx-codegen key` and
   the VS Code grammar suite pass. The full workspace suites were not run.
+
+## New Findings Discovered During 2026-12-04 02:30 Verification
+
+A verification of commit d3384e27 against RF21 to RF28. The hover answer recorded in design.md
+(hover on a record or union that inherits its key adds `Keyed by `Base`:` and the base's clause) is
+implemented and tested (`hover_on_a_record_that_inherits_its_key_shows_the_key`), and works through
+two levels of bases. It has the formatting defect in RF29.
+
+### 🔴 Open - RF29 The inherited-key hover opens its code fence on the same line as its label
+
+- **Severity:** Low
+- **Confidence:** High (hover text printed by a temporary test)
+- **Evidence:** `crates/nx-language-service/src/lib.rs:867` formats
+  `"\n\nKeyed by `{base}`: {}"` with `hover::fenced(...)`, so the hover ends
+  ``Keyed by `E`: ```nx`` / `key id` / ```` ``` ````. A fenced block must start on its own line; here
+  the fence follows text, so Markdown renders it as inline code or literal backticks. The section
+  above it does this correctly: ``Inherited from `E`:``, a blank line, then the fence. The test only
+  checks that the hover contains `Keyed by `Entity`` and `key id`.
+- **Recommendation:** Write `"\n\nKeyed by `{base}`:\n\n{}"`, as the inherited-fields section
+  does, and assert the exact text in the test.
+
+### 🔴 Open - RF30 The corpus README does not describe the `capturedByKey` entrypoint
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** The RF24 fix adds `Button`, `Ping`, `size`, `pinger` and the entrypoint
+  `capturedByKey` to `specs/ir-conformance/keys`, and the module now lists `action-handlers-v1`.
+  `specs/ir-conformance/README.md` still lists the program's contents without them, and its last
+  sentence, "each value and count is what the same loop gives without one", is no longer the whole
+  story: `capturedByKey` is `false` only because the key is a child for capture.
+- **Recommendation:** Add a clause to the `keys` paragraph: a handler whose only read of a local is
+  a loop's key, which captures it, so two such handlers differ.
+
+## Summary of the 2026-12-04 02:30 verification
+
+- RF21 to RF28 are verified against d3384e27. None was reopened.
+- 2 new findings, both Low: RF29 (hover Markdown) and RF30 (corpus README).
+- Targeted runs: `nx-types --test type_keys`, `nx-codegen key`, `nx-language-service key`,
+  `nx-hir key`, `nx-api a_handler_captures` and `corpus`, `nx-ir-runtime --test corpus`, and the
+  TypeScript `corpus.test.mjs` pass. The full suites, the viewer suite and the website build were
+  not run.
