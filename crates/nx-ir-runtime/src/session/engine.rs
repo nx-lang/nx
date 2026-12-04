@@ -13,7 +13,7 @@
 //! call: the tracked tree, and the flush that updates it, are built on these instantiation
 //! rules.</para>
 
-use super::encode::{resolve_case, resolve_type, SOp, Sv};
+use super::encode::{SOp, Sv};
 use super::meter::{Meter as _, Metering, Site, SiteKind};
 use super::options::{SessionOptions, MAX_INSTANCE_DEPTH, MAX_LIVE_NODES};
 use crate::environment::ENV_FIELD;
@@ -22,7 +22,7 @@ use crate::eval::{bind, Caller, Cx, Frame, Machine};
 use crate::module::{ComponentDecl, DeclarationKind, Node};
 use crate::normalize::{Labeled, Path};
 use crate::program::ProgramData;
-use crate::value::{fields_from_host, get_field, Fragment, Record, Value};
+use crate::value::{fields_from_host, get_field, Fields, Fragment, Record, Value};
 use nx_ir::kinds::template::{DEFAULT, ITEMS, SPREAD, VALUE};
 use nx_ir::{NxIrArtifact, NxIrTemplate, NONE};
 use nx_value::NxValue;
@@ -63,6 +63,9 @@ pub(crate) struct Statics {
     artifacts: Vec<NxIrArtifact>,
     schema: Schema,
     classes: Vec<Vec<Class>>,
+    /// Every template of the program derived in the HTML namespace, which every call shares. A
+    /// call derives for itself only the templates it meets in another namespace.
+    streams: HashMap<Key, Arc<Stream>>,
 }
 
 fn template_error(module: &str, message: impl std::fmt::Display) -> NxIrRuntimeError {
@@ -90,7 +93,8 @@ impl Statics {
         let mut schema = Schema::from_modules(&refs)
             .map_err(|error| NxIrRuntimeError::new(TEMPLATES, error.0))?;
         let mut classes = Vec::with_capacity(artifacts.len());
-        for (linked, artifact) in program.modules.iter().zip(&artifacts) {
+        let mut streams = HashMap::new();
+        for (module, (linked, artifact)) in program.modules.iter().zip(&artifacts).enumerate() {
             let identity = &linked.module.identity;
             let mut table = vec![Class::Plain; linked.module.node_count()];
             let templates = artifact
@@ -105,6 +109,10 @@ impl Statics {
                 let derived = derive(&mut schema, artifact, template, namespace::HTML)
                     .map_err(|error| template_error(identity, error.0))?;
                 classify(&derived, 0, index as u32, template, &mut table, &mut holes);
+                let at = (module as u32, index as u32, namespace::HTML);
+                register(&mut streams, &schema, at, template, derived, 0).ok_or_else(|| {
+                    template_error(identity, "a derived template names a node out of range")
+                })?;
             }
             for (node, class) in holes {
                 set_class(&mut table, node, class);
@@ -118,6 +126,7 @@ impl Statics {
             artifacts,
             schema,
             classes,
+            streams,
         })
     }
 
@@ -471,7 +480,7 @@ pub(crate) struct Engine<'p> {
     metering: Metering,
     schema: RefCell<Schema>,
     /// The derivations made so far, and the templates and namespaces they were made for.
-    streams: RefCell<HashMap<Key, Rc<Stream>>>,
+    streams: RefCell<HashMap<Key, Arc<Stream>>>,
     derived: RefCell<HashSet<(u32, u32, u32)>>,
     tables: RefCell<HashMap<TypeKey, Rc<TypeTable>>>,
     /// The slots each lazy node reads, in ascending order.
@@ -684,65 +693,37 @@ impl<'p> Engine<'p> {
     // ---------------------------------------------------------------------------- derivations
 
     /// What the node `(template, tnode)` of `module` derives to in the namespace context `ns`.
-    fn stream(&self, module: u32, template: u32, tnode: u32, ns: u32) -> Result<Rc<Stream>> {
+    fn stream(&self, module: u32, template: u32, tnode: u32, ns: u32) -> Result<Arc<Stream>> {
         let key = (module, template, tnode, ns);
-        if let Some(stream) = self.streams.borrow().get(&key) {
-            return Ok(Rc::clone(stream));
+        if let Some(stream) = self.statics.streams.get(&key) {
+            return Ok(Arc::clone(stream));
         }
-        if self.derived.borrow_mut().insert((module, template, ns)) {
+        if let Some(stream) = self.streams.borrow().get(&key) {
+            return Ok(Arc::clone(stream));
+        }
+        if ns != namespace::HTML && self.derived.borrow_mut().insert((module, template, ns)) {
             let identity = self.program.identity(module);
             let Some((artifact, ir)) = self.statics.template(module, template) else {
                 return Err(template_error(&identity, "a fragment names no template"));
             };
             let derived = derive(&mut self.schema.borrow_mut(), artifact, ir, ns)
                 .map_err(|error| template_error(&identity, error.0))?;
-            self.register(module, template, ns, ir, derived, 0)
-                .ok_or_else(|| {
-                    template_error(&identity, "a derived template names a node out of range")
-                })?;
+            register(
+                &mut self.streams.borrow_mut(),
+                &self.schema.borrow(),
+                (module, template, ns),
+                ir,
+                derived,
+                0,
+            )
+            .ok_or_else(|| {
+                template_error(&identity, "a derived template names a node out of range")
+            })?;
         }
         match self.streams.borrow().get(&key) {
-            Some(stream) => Ok(Rc::clone(stream)),
+            Some(stream) => Ok(Arc::clone(stream)),
             None => internal("A fragment was placed whose node derives to no stream template."),
         }
-    }
-
-    fn register(
-        &self,
-        module: u32,
-        template: u32,
-        ns: u32,
-        ir: &NxIrTemplate,
-        derived: Derived,
-        tnode: usize,
-    ) -> Option<()> {
-        let stream = match derived.root {
-            Derivation::Template(stream) => {
-                let mut components = Vec::new();
-                for hole in &stream.holes {
-                    component_sources(&hole.source, &mut components);
-                }
-                for component in components {
-                    self.streams.borrow_mut().insert(
-                        (module, template, component as u32, ns),
-                        Rc::new(Stream::Component),
-                    );
-                }
-                let info = StreamInfo::new(&self.schema.borrow(), ir, stream)?;
-                Some(Stream::Template(info))
-            }
-            Derivation::ComponentBody { .. } => Some(Stream::Component),
-            Derivation::Inline => None,
-        };
-        if let Some(stream) = stream {
-            self.streams
-                .borrow_mut()
-                .insert((module, template, tnode as u32, ns), Rc::new(stream));
-        }
-        for (tnode, content) in derived.content {
-            self.register(module, template, ns, ir, content, tnode)?;
-        }
-        Some(())
     }
 
     // ------------------------------------------------------------------------------- placing
@@ -811,16 +792,14 @@ impl<'p> Engine<'p> {
             Value::Bool(value) => Sv::Bool(*value),
             Value::Int(value) => Sv::Int(*value),
             Value::Float(value) => Sv::Float(float_bits(*value)),
-            Value::Str(text) => match resolve_case(&self.schema.borrow(), None, text, hint) {
+            Value::Str(text) => match self.schema.borrow().resolve_case(text, hint) {
                 Some((union, index)) => Sv::Case(union, index),
                 None => Sv::Str(Arc::clone(text)),
             },
-            Value::Case(case) => {
-                match resolve_case(&self.schema.borrow(), None, &case.case, hint) {
-                    Some((union, index)) => Sv::Case(union, index),
-                    None => Sv::Str(Arc::clone(&case.case)),
-                }
-            }
+            Value::Case(case) => match self.schema.borrow().resolve_case(&case.case, hint) {
+                Some((union, index)) => Sv::Case(union, index),
+                None => Sv::Str(Arc::clone(&case.case)),
+            },
             Value::Seq(items) => {
                 let mut placed = Vec::with_capacity(items.len());
                 for item in items.iter() {
@@ -837,8 +816,10 @@ impl<'p> Engine<'p> {
                 name: Arc::clone(&function.name),
             },
             Value::Handler(handler) => {
-                let action =
-                    resolve_type(&self.schema.borrow(), &handler.action_name, Declared::Any);
+                let action = self
+                    .schema
+                    .borrow()
+                    .resolve_type(&handler.action_name, Declared::Any);
                 match action {
                     Some(action) => Sv::Handler { action },
                     None => {
@@ -855,7 +836,7 @@ impl<'p> Engine<'p> {
                     .type_name()
                     .is_some_and(|name| self.program.is_component_name(name));
                 if authored {
-                    self.descriptor(machine, record, &[], ns)?
+                    self.descriptor(machine, record, &[], ns, false)?
                 } else {
                     self.data(machine, record, hint, ns)?
                 }
@@ -907,7 +888,7 @@ impl<'p> Engine<'p> {
         let Some(name) = record.type_name() else {
             return self.open(machine, None, record, ns);
         };
-        let key = resolve_type(&self.schema.borrow(), name, hint);
+        let key = self.schema.borrow().resolve_type(name, hint);
         let Some(key) = key else {
             if self.schema.borrow().is_element_tag(name) {
                 return self.element(machine, name, record, ns);
@@ -1048,7 +1029,7 @@ impl<'p> Engine<'p> {
         machine: &Machine<'p>,
         fragment: &Fragment,
         key: Key,
-        stream: &Rc<Stream>,
+        stream: &Arc<Stream>,
         info: &StreamInfo,
     ) -> Result<Sv> {
         let cx = placed_cx(fragment);
@@ -1130,7 +1111,7 @@ impl<'p> Engine<'p> {
         self.out.borrow_mut().ops.push(SOp::Instance {
             base,
             key,
-            stream: Rc::clone(stream),
+            stream: Arc::clone(stream),
             values,
         });
         Ok(Sv::Node(base))
@@ -1202,7 +1183,7 @@ impl<'p> Engine<'p> {
                 self.within(key_ns, || machine.eval_plain(cx, &mut frame, fragment.node))
             })?;
         match descriptor {
-            Value::Record(record) => self.descriptor(machine, &record, &fragment.stamps, ns),
+            Value::Record(record) => self.descriptor(machine, &record, &fragment.stamps, ns, true),
             _ => internal("A component's construction gave no descriptor."),
         }
     }
@@ -1227,12 +1208,19 @@ impl<'p> Engine<'p> {
 
     /// Renders the component a descriptor names, with the descriptor's fields as its props, in
     /// the environment of its place with the descriptor's `$env` entries and `stamps` inside it.
+    ///
+    /// <para>A descriptor the engine has just built from its construction is `built`: its props
+    /// are normalized already. Any other may be a host's, so its props are normalized as a
+    /// component's props are at the boundary (unknown fields refused, each prop checked, defaults
+    /// evaluated, handler properties split off) and its `$env` entries are checked to be this
+    /// program's.</para>
     fn descriptor(
         &self,
         machine: &Machine<'p>,
         record: &Record,
         stamps: &[Value],
         ns: u32,
+        built: bool,
     ) -> Result<Sv> {
         let name = record.type_name().unwrap_or_default();
         let Some((module, index, component)) = self.component_named(name) else {
@@ -1251,12 +1239,43 @@ impl<'p> Engine<'p> {
         }
         let mut frame: Frame =
             Vec::with_capacity(component.props.len().saturating_add(component.state.len()));
-        for field in component.props.iter() {
-            frame.push(Some(
-                get_field(&record.fields, &field.name)
-                    .cloned()
-                    .unwrap_or_else(Value::empty),
-            ));
+        let environment = Value::seq(environment);
+        if built {
+            for field in component.props.iter() {
+                frame.push(Some(
+                    get_field(&record.fields, &field.name)
+                        .cloned()
+                        .unwrap_or_else(Value::empty),
+                ));
+            }
+        } else {
+            let cx = Cx {
+                module,
+                declaration: index,
+                depth: 0,
+            };
+            let node = component.body.unwrap_or(0);
+            if let Some(carried) = record.get(ENV_FIELD) {
+                machine.check_captured_overrides(cx, node, carried)?;
+            }
+            let path = Labeled(name, " props");
+            let supplied: Fields = record
+                .fields
+                .iter()
+                .filter(|(field, _)| &**field != ENV_FIELD)
+                .cloned()
+                .collect();
+            let (props, _) = machine.split_handler_properties(module, index, supplied, &path)?;
+            machine.in_environment(cx, node, &environment, || {
+                machine.normalize_fields(
+                    cx,
+                    &component.props,
+                    &props,
+                    &mut frame,
+                    &Path::Root(&path),
+                    false,
+                )
+            })?;
         }
         self.component(
             machine,
@@ -1264,7 +1283,7 @@ impl<'p> Engine<'p> {
             name,
             component,
             frame,
-            Value::seq(environment),
+            environment,
             ns,
         )
     }
@@ -1321,6 +1340,10 @@ impl<'p> Engine<'p> {
                 &Path::Root(&state_path),
                 false,
             )?;
+            // The body is one computation, at its node's own site.
+            let body_site = Site::new(module, SiteKind::Node, body);
+            machine.metered(cx, Some(body), |meter| meter.hole_run(body_site))?;
+            self.metering.enter(body_site);
             machine.eval(cx, &mut frame, body)
         });
         self.metering.enter(outer_site);
@@ -1348,6 +1371,17 @@ impl<'p> Engine<'p> {
             let site = Site::new(0, SiteKind::Function, index);
             let outer = self.metering.enter(site);
             let arguments = fields_from_host(arguments, &machine.stack)?;
+            // The root entrypoint's body is one computation, at its node's own site. The loops it
+            // runs are the function's.
+            let body = machine.function(0, index)?.1.body;
+            let cx = Cx {
+                module: 0,
+                declaration: index,
+                depth: 0,
+            };
+            machine.metered(cx, Some(body), |meter| {
+                meter.hole_run(Site::new(0, SiteKind::Node, body))
+            })?;
             let value = machine.invoke_by_name(0, index, &arguments, 0, Caller::Host);
             self.metering.enter(outer);
             self.place(machine, &value?, Declared::Any, namespace::HTML)?
@@ -1396,6 +1430,41 @@ fn placed_cx(fragment: &Fragment) -> Cx {
         declaration: fragment.declaration,
         depth: 0,
     }
+}
+
+/// Records what each node of one derivation of template `(module, template)` in `ns` derives to.
+fn register(
+    streams: &mut HashMap<Key, Arc<Stream>>,
+    schema: &Schema,
+    (module, template, ns): (u32, u32, u32),
+    ir: &NxIrTemplate,
+    derived: Derived,
+    tnode: usize,
+) -> Option<()> {
+    let stream = match derived.root {
+        Derivation::Template(stream) => {
+            let mut components = Vec::new();
+            for hole in &stream.holes {
+                component_sources(&hole.source, &mut components);
+            }
+            for component in components {
+                streams.insert(
+                    (module, template, component as u32, ns),
+                    Arc::new(Stream::Component),
+                );
+            }
+            Some(Stream::Template(StreamInfo::new(schema, ir, stream)?))
+        }
+        Derivation::ComponentBody { .. } => Some(Stream::Component),
+        Derivation::Inline => None,
+    };
+    if let Some(stream) = stream {
+        streams.insert((module, template, tnode as u32, ns), Arc::new(stream));
+    }
+    for (tnode, content) in derived.content {
+        register(streams, schema, (module, template, ns), ir, content, tnode)?;
+    }
+    Some(())
 }
 
 fn component_sources(source: &HoleSource, out: &mut Vec<usize>) {

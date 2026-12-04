@@ -738,7 +738,7 @@ sound: nothing in a build reads a cell or compares two fragments. Moving the `wa
 10.2a is sound too: no wasm host can start a session before 10.2, and the native small-stack test
 covers the budget's measurement. RF35 asks for one task that the moves leave out.
 
-### 🔴 Open - RF32 A top-level value that is a fragment is reused across environments, so it renders the wrong environment
+### 🟡 Fixed - RF32 A top-level value that is a fragment is reused across environments, so it renders the wrong environment
 - **Severity:** High
 - **Confidence:** High (reproduced)
 - **Location:** `crates/nx-ir-runtime/src/eval.rs:1343` (`DeclarationKind::Value` goes through
@@ -755,8 +755,9 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   environment it captured differs. Either do not keep it, or count the captured environment as a read
   of every layer it holds. Add the probe as a build test, and add a top-level element read under two
   provides to a corpus program so the model checks it.
+- **Fix:** A kept derived result that is, or holds, a fragment is no longer kept under the engine (`reuse.rs` `derived`, `value.rs` `holds_fragment`), so each use evaluates the value in its own environment. Regression test `a_top_level_element_reads_the_environment_of_each_place_it_is_read_in` runs both probes against `evaluate_function`. No corpus program was changed: the existing goldens must stay, so the model does not cover this case and the source test does.
 
-### 🔴 Open - RF33 `==` forces only its two operands, so lists or records that hold fragments compare unequal
+### 🟡 Fixed - RF33 `==` forces only its two operands, so lists or records that hold fragments compare unequal
 - **Severity:** High
 - **Confidence:** High (reproduced)
 - **Location:** `eval.rs` `eval_equality` (forces `left` and `right` only); `value.rs` `values_equal`
@@ -770,8 +771,9 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 - **Recommendation:** force fragments as `values_equal` and `records_equal` meet them (at any depth),
   or deep-force both operands before comparing. Apply the same rule wherever `values_equal` is reached
   (patterns, `update.rs`). Add a build test for a list and a record that hold elements.
+- **Fix:** `==`, `!=`, a pattern compared by equality and the record intrinsics now force every fragment their operands hold, at any depth (`eval.rs` `force_deep`). Regression test `equality_reads_the_elements_a_list_or_a_record_holds` covers a list and a record, equal and unequal, against `evaluate_function`.
 
-### 🔴 Open - RF34 A host-supplied component descriptor is rendered without normalizing its props
+### 🟡 Fixed - RF34 A host-supplied component descriptor is rendered without normalizing its props
 - **Severity:** Medium
 - **Confidence:** High (reproduced)
 - **Location:** `session/engine.rs:1230-1270` `descriptor()` (props read by name, missing ones become
@@ -787,8 +789,9 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   defaults, handler props split off) whenever the descriptor did not come from a construction the
   engine evaluated, or always. Check `$env` entries as `check_captured_overrides` does. Add the two
   probes as build tests.
+- **Fix:** `descriptor()` normalizes the props of every descriptor the engine did not just build from its construction: unknown fields refused, props checked, defaults evaluated in the instance's environment, handler properties split off, and `$env` entries checked with `check_captured_overrides`. Regression test `a_descriptor_a_host_supplies_is_normalized_as_props_are` holds both probes, an unknown field and a foreign `$env` entry.
 
-### 🔴 Open - RF35 The build reads hole values by field name from a stream node built as a record, against "The reactive path addresses fields by index", and no stage B task replaces it
+### 🟡 Fixed - RF35 The build reads hole values by field name from a stream node built as a record, against "The reactive path addresses fields by index", and no stage B task replaces it
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** `session/engine.rs:1046-1135` `instance()` (`eval_plain` of each stream node's
@@ -810,6 +813,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   reads". State in the implementation note that "The reactive path addresses fields by index" is not
   met in stage A. Keep `TypeTable` as an index table keyed by the name's interned id, or note it as
   deferred under Decision 16.
+- **Fix:** Added stage B task 4.0 (one computation per hole by stream field index; delete the one-level evaluation, the by-name reads and `TypeTable::index`). The implementation note now says the requirement is not met in stage A and names the one visible difference. The build was not reworked.
 
 ### 🔴 Open - RF36 The environment rule in the implementation notes contradicts the spec for content a parent builds and a child places
 - **Severity:** Medium
@@ -832,8 +836,9 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   component bodies (the implementation), rewrite the layer list, line 481 and Decision 8, and add a
   scenario with a plain element in content. Otherwise change the engine, the test and the model's
   expectation.
+- **Status:** Left open on purpose. Which rule holds is the owner's decision; nothing in the engine, the test or the spec text was changed for it.
 
-### 🔴 Open - RF37 Fuel leaves out events the Meter table defines, and the goldens pin the incomplete count
+### 🟡 Fixed - RF37 Fuel leaves out events the Meter table defines, and the goldens pin the incomplete count
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** `session/meter.rs` (`derived_run` is never called anywhere); `engine.rs`
@@ -853,8 +858,9 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   when metered, and charge the body hole run in `component()` and `root()` at the body's node site
   (entering that site for iterations). Add a corpus fuel test that counts each event kind. Otherwise,
   drop `fuel` from the goldens until stage C and say so in the implementation note.
+- **Fix:** The build now charges a derived run for each top-level value, default and entry-module provide evaluated (`evaluate_derived`), a hole run at the `node` site of a component's body and of the root entrypoint's body, and a hole run at the `node` site of an override's value and of a formula. Loops in a component body are charged to the body's node site. The goldens were regenerated: only `fuel` changed in the 19 `.expected.json` files, and no `.nxcs` byte. Test `fuel_counts_derived_runs_bodies_and_overrides` counts each kind; the implementation note lists them.
 
-### 🔴 Open - RF38 Placed holes at call depth 0 make the engine succeed where the build model fails, which the spec's comparison rule does not allow
+### 🟡 Fixed - RF38 Placed holes at call depth 0 make the engine succeed where the build model fails, which the spec's comparison rule does not allow
 - **Severity:** Low
 - **Confidence:** High (reproduced)
 - **Location:** `engine.rs` `placed_cx`; design.md "Implementation notes" ("A placed fragment's holes
@@ -868,8 +874,9 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 - **Recommendation:** state in the requirement that the model's call-depth failures are not compared
   where the engine runs holes as separate computations. Teach `compare()` that rule, and add the
   probe as a test.
+- **Fix:** The requirement now says a build model that fails naming `maxCallDepth` is not compared. `compare()` accepts that failure from the model alone (`Compared::ModelNestsCalls`) and nothing else. Test `output_nested_through_calls_is_bounded_by_the_instance_depth_and_not_the_call_depth` holds the probe (110 levels, since `serde_json` reads at most 128).
 
-### 🔴 Open - RF39 The engine's encoder copies the reference producer's value rules instead of sharing them
+### 🟡 Fixed - RF39 The engine's encoder copies the reference producer's value rules instead of sharing them
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** `session/encode.rs` `resolve_type`, `resolve_case`, `type_static`, `Encoder::ty`,
@@ -883,8 +890,9 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   `nx-value-stream` as functions over `Schema`, and use them from both. Alternatively, add a test that
   the session's first batch equals the reference producer's bytes for the corpus roots where the
   order of first use is the same.
+- **Fix:** `resolve_type`, `resolve_case`, the type-numbering walk and the type entry moved to `nx-value-stream` as `Schema::resolve_type`, `Schema::resolve_case`, `Schema::send_type` and `Schema::type_entry` over a small `TypeIds` trait. The session's encoder and the reference producer both call them and neither keeps a copy. All goldens are byte-identical.
 
-### 🔴 Open - RF40 The two roots the model "cannot express" are checked only against the engine itself, by matching error text
+### 🟡 Fixed - RF40 The two roots the model "cannot express" are checked only against the engine itself, by matching error text
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** `session/model.rs:80-88` (`inexpressible` matches `contains(UNPARENTED_HANDLER)`),
@@ -900,8 +908,9 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   express both roots: drop handler records under no parent (a root's handlers are effects) and
   render a linked component with the entry's root environment. Alternatively, pin both roots'
   values in a hand-checked test.
+- **Fix:** The model now finds both cases itself before it calls the lifecycle and reports each with a code of its own (`model-unparented-handler`, `model-linked-component`); no message text is read. The corpus test names exactly the two roots, and `the_roots_the_model_cannot_express_build_these_values` pins each root's value against the source (`handlers`) and the corpus's recorded results (`design-tokens-theme`). The model was not extended to express them.
 
-### 🔴 Open - RF41 Root environment values are not measured against `max_input_size`
+### 🟡 Fixed - RF41 Root environment values are not measured against `max_input_size`
 - **Severity:** Low
 - **Confidence:** Medium
 - **Location:** `session/mod.rs:39-43` (measures `arguments` only); `SessionOptions::max_input_size`
@@ -912,8 +921,9 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 - **Recommendation:** measure the environment's host values in `build()` (and later in
   `set_environment`), or narrow the requirement and the doc. Add `maxInputSize` to the script option
   names.
+- **Fix:** `build()` measures the root environment's host values with the arguments, as one input. `maxInputSize` is a script option name (runner and README). Test `root_environment_values_count_against_the_input_limit`.
 
-### 🔴 Open - RF42 Every call re-derives its templates and clones the program's schema
+### 🟡 Fixed - RF42 Every call re-derives its templates and clones the program's schema
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** `engine.rs` `Engine::new` (`statics.schema.clone()`, empty `streams`, `tables`,
@@ -926,6 +936,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 - **Recommendation:** keep the HTML derivations and `StreamInfo`s from `Statics` and share them
   (`Arc`). Derive only element types added per call into an overlay, or note the per-call cost in the
   implementation notes.
+- **Fix:** `Statics` now holds every template's HTML derivation and `StreamInfo` (`Arc`), shared by every call; a call derives only what it meets in another namespace. The per-call schema copy and type tables remain and are noted in the implementation notes.
 
 ## Questions (2026-12-04 review)
 - RF36: which environment does a plain element in content read when another component places it, the
@@ -934,6 +945,11 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 - Element field indexes come from the order in which the engine first types an element's fields (see
   `element()`). Is that order specified anywhere a second runtime can follow, since the goldens pin
   it?
+  - **Answer:** yes for everything the goldens pin. An element type starts with the tag's merged
+    shape, which `value-stream` specifies from the images (modules in link order, each module's
+    shape as its templates section lists it). `element()` appends only a property outside that
+    shape, in the order the record holds its properties, as the reference producer does. See
+    design.md, Implementation notes.
 
 ## Summary (2026-12-04 review)
 - Stage A is substantial and mostly sound: packaging for four crates, the cached resolver (linear

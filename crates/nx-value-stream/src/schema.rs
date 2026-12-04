@@ -7,11 +7,14 @@
 //! <para>Element types merge the element shapes of every module in link order. A module's element
 //! shapes are read from its `nx-ir` templates section (`ir-templates`).</para>
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use nx_ir::{kinds, IrItem, NxIrArtifact};
 
-use crate::wire::{namespace, occurrence, type_kind, value_kind};
+use crate::wire::{
+    namespace, occurrence, type_kind, value_kind, FieldEntry, TypeEntry, FIELD_FLAG_CONTENT,
+    TYPE_FLAG_UPDATE,
+};
 
 /// An element shape: a tag and the property names used on it.
 pub type Shape = (String, Vec<String>);
@@ -204,6 +207,134 @@ pub fn link_order(modules: &[NxIrArtifact], entry: &str) -> Vec<usize> {
         }
     }
     order
+}
+
+/// The ids a producer has given out, as [`Schema::send_type`] reads and gives them.
+pub trait TypeIds {
+    /// The wire id of a type the producer has sent or is sending.
+    fn sent(&self, key: TypeKey) -> Option<u32>;
+    /// Gives a type the next wire id. `fields` is how many fields its entry lists.
+    fn assign(&mut self, key: TypeKey, fields: usize) -> u32;
+    /// The id of a string, given in order of first use.
+    fn string(&mut self, text: &str) -> u32;
+}
+
+/// The value rules every producer shares: which type a named record has, which union a constant
+/// case belongs to, and the order types and their strings get ids in.
+impl Schema {
+    /// The type a record named `name` has: the hinted one when it has that name, or the first
+    /// declared record, case or component of that name.
+    pub fn resolve_type(&self, name: &str, hint: Declared) -> Option<TypeKey> {
+        if let Declared::Nominal(key) = hint {
+            let ty = self.get(key);
+            if ty.name == name && ty.kind != type_kind::UNION {
+                return Some(key);
+            }
+        }
+        self.by_name(name)
+            .iter()
+            .copied()
+            .find(|key| self.get(*key).kind != type_kind::UNION)
+    }
+
+    /// The union a constant case named `case` belongs to, and the case's index, where the
+    /// field's declared type is that union. Anywhere else a case is its name as a string.
+    pub fn resolve_case(&self, case: &str, hint: Declared) -> Option<(TypeKey, u32)> {
+        let Declared::Nominal(key) = hint else {
+            return None;
+        };
+        let ty = self.get(key);
+        if ty.kind != type_kind::UNION {
+            return None;
+        }
+        let index = ty.cases.iter().position(|candidate| candidate == case)?;
+        ty.constant_cases
+            .get(index)
+            .copied()
+            .unwrap_or(false)
+            .then_some((key, u32::try_from(index).unwrap_or(u32::MAX)))
+    }
+
+    /// Gives `key` its wire id, if it has none, and appends its entry to `entries`.
+    ///
+    /// <para>A type gets its id after the types its entry names: its union, then the action type
+    /// of each field in field order. The entry's strings then get theirs: the module, the name,
+    /// each field's name and each case. `in_progress` holds the types being sent; a type that
+    /// names itself through its union or an action type has no order and is refused.</para>
+    pub fn send_type(
+        &self,
+        key: TypeKey,
+        ids: &mut dyn TypeIds,
+        in_progress: &mut HashSet<TypeKey>,
+        entries: &mut Vec<TypeEntry>,
+    ) -> Result<u32, SchemaError> {
+        if let Some(id) = ids.sent(key) {
+            return Ok(id);
+        }
+        let ty = self.get(key);
+        if !in_progress.insert(key) {
+            return malformed(format!(
+                "type {} names itself through its union or an action type",
+                ty.name
+            ));
+        }
+        if let Some(union) = ty.union {
+            self.send_type(union, ids, in_progress, entries)?;
+        }
+        for field in &ty.fields {
+            if let Some(action) = field.action {
+                self.send_type(action, ids, in_progress, entries)?;
+            }
+        }
+        let id = ids.assign(key, ty.fields.len());
+        entries.push(self.type_entry(key, id, ids)?);
+        in_progress.remove(&key);
+        Ok(id)
+    }
+
+    /// The entry of a type that has the wire id `id`, with every field the type now has. The
+    /// types it names must have ids already.
+    pub fn type_entry(
+        &self,
+        key: TypeKey,
+        id: u32,
+        ids: &mut dyn TypeIds,
+    ) -> Result<TypeEntry, SchemaError> {
+        let ty = self.get(key);
+        let sent = |ids: &dyn TypeIds, named: TypeKey| match ids.sent(named) {
+            Some(id) => Ok(id),
+            None => malformed(format!(
+                "type {} is named before it was sent",
+                self.get(named).name
+            )),
+        };
+        let module = ty.module.as_deref().map(|module| ids.string(module));
+        let name = ids.string(&ty.name);
+        let mut fields = Vec::with_capacity(ty.fields.len());
+        for field in &ty.fields {
+            let name = ids.string(&field.name);
+            fields.push(FieldEntry {
+                name,
+                value_kind: field.value_kind,
+                occurrence: field.occurrence,
+                flags: if field.content { FIELD_FLAG_CONTENT } else { 0 },
+                action_type: field.action.map(|action| sent(ids, action)).transpose()?,
+            });
+        }
+        let cases = ty.cases.iter().map(|case| ids.string(case)).collect();
+        Ok(TypeEntry {
+            id,
+            kind: ty.kind,
+            flags: if ty.update { TYPE_FLAG_UPDATE } else { 0 },
+            module,
+            name,
+            ns: ty.ns,
+            union: ty.union.map(|union| sent(ids, union)).transpose()?,
+            case: ty.case,
+            fields,
+            cases,
+        })
+    }
 }
 
 impl Schema {

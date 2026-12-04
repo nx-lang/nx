@@ -73,6 +73,11 @@ Each leaves the workspace green.
       (moved from stage A, with the cell and emit-table parts of 3.5 and the fragment equality of
       3.2: a build that updates nothing has no reader for them; see design.md, Implementation
       notes)
+- [ ] 4.0 Instantiate by one computation per hole, each hole addressed by its stream field index;
+      delete the one-level evaluation of a stream node's construction, the reads of hole values by
+      field name and the name search in a data type's table (`instance()`, `TypeTable::index`),
+      so "The reactive path addresses fields by index" holds; keep the values, the op order and
+      the bytes of the build goldens
 - [ ] 4.1 Record reads per computation in the direct-input form; reverse indexes from cells, root
       values, override cells and kept results
 - [ ] 4.2 Move kept derived results from the tree to the session (variants, revisions, validity

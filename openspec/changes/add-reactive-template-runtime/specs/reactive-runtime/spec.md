@@ -1001,7 +1001,10 @@ The repository's tests SHALL check the engine against two models that keep no ca
 model* SHALL evaluate a root through the value-evaluation APIs and replace every authored component
 by what the bare component lifecycle renders for its props, its initial state and the environment of
 its place. It needs no identity and evaluates no key, and it SHALL be compared with every first batch
-and every `render_once` that does not fail with `nx-ir-duplicate-key`. The *rebuild model* SHALL hold only the source cells and a state for each component
+and every `render_once` that does not fail with `nx-ir-duplicate-key`. A build model that fails naming
+`maxCallDepth` SHALL NOT be compared: it evaluates a root as one evaluation, so its calls nest through
+every level of output, where the engine runs each hole as a computation of its own and bounds the
+nesting by the instance depth. The *rebuild model* SHALL hold only the source cells and a state for each component
 *identity path*. It SHALL build the whole output again at the start, at each `flush` step and at each
 `reset` step, and at no other step, with tracking off and no kept result, reconciliation or cell
 carried over, taking each component's state from its path and forgetting the paths the build did not

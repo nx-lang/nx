@@ -67,6 +67,7 @@ fn options(script: &Json) -> SessionOptions {
             "maxComponentDepth" => options.max_component_depth = value as u32,
             "maxRangeLength" => options.max_range_length = value,
             "maxStackBytes" => options.max_stack_bytes = value as usize,
+            "maxInputSize" => options.max_input_size = Some(value),
             other => panic!("a script names no option '{other}'"),
         }
     }

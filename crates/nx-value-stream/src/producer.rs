@@ -14,10 +14,10 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 use nx_value::NxValue;
 
 use crate::mirror::TYPE_ENTRY;
-use crate::schema::{Declared, Schema, TypeKey};
+use crate::schema::{Declared, Schema, TypeIds, TypeKey};
 use crate::wire::{
-    decode_dispatch, namespace, type_kind, Batch, Direction, FieldEntry, Header, Op, Result,
-    StreamError, StringSection, TypeEntry, Value, FIELD_FLAG_CONTENT, NONE, TYPE_FLAG_UPDATE,
+    decode_dispatch, namespace, type_kind, Batch, Direction, Header, Op, Result, StreamError,
+    StringSection, TypeEntry, Value, NONE,
 };
 
 fn err<T>(message: impl Into<String>) -> Result<T> {
@@ -229,6 +229,41 @@ pub struct ReferenceProducer {
     current_source: Option<NxValue>,
 }
 
+/// The producer's id tables, borrowed apart from its schema while a type is sent.
+struct Ids<'a> {
+    type_ids: &'a mut HashMap<TypeKey, u32>,
+    types_by_id: &'a mut Vec<TypeKey>,
+    sent_fields: &'a mut Vec<usize>,
+    strings: &'a mut HashMap<String, u32>,
+    next_string: &'a mut u32,
+    new_strings: &'a mut Vec<String>,
+}
+
+impl TypeIds for Ids<'_> {
+    fn sent(&self, key: TypeKey) -> Option<u32> {
+        self.type_ids.get(&key).copied()
+    }
+
+    fn assign(&mut self, key: TypeKey, fields: usize) -> u32 {
+        let id = self.types_by_id.len() as u32;
+        self.type_ids.insert(key, id);
+        self.types_by_id.push(key);
+        self.sent_fields.push(fields);
+        id
+    }
+
+    fn string(&mut self, text: &str) -> u32 {
+        if let Some(id) = self.strings.get(text) {
+            return *id;
+        }
+        let id = *self.next_string;
+        *self.next_string += 1;
+        self.strings.insert(text.to_string(), id);
+        self.new_strings.push(text.to_string());
+        id
+    }
+}
+
 /// One batch being built.
 #[derive(Default)]
 struct Pending {
@@ -338,17 +373,9 @@ impl ReferenceProducer {
             NxValue::Int(v) => Tv::Int(*v),
             NxValue::Float32(v) => Tv::Float(crate::wire::float_bits(f64::from(*v))),
             NxValue::Float(v) => Tv::Float(crate::wire::float_bits(*v)),
-            NxValue::String(s) => match hint {
-                Declared::Nominal(key) => {
-                    let ty = self.schema.get(key);
-                    match ty.cases.iter().position(|c| c == s) {
-                        Some(index) if ty.kind == type_kind::UNION && ty.constant_cases[index] => {
-                            Tv::Case(key, index as u32)
-                        }
-                        _ => Tv::Str(s.clone()),
-                    }
-                }
-                _ => Tv::Str(s.clone()),
+            NxValue::String(s) => match self.schema.resolve_case(s, hint) {
+                Some((key, index)) => Tv::Case(key, index),
+                None => Tv::Str(s.clone()),
             },
             NxValue::Array(items) => {
                 if items.is_empty() {
@@ -372,20 +399,6 @@ impl ReferenceProducer {
         })
     }
 
-    fn resolve_type(&self, name: &str, hint: Declared) -> Option<TypeKey> {
-        if let Declared::Nominal(key) = hint {
-            let ty = self.schema.get(key);
-            if ty.name == name && ty.kind != type_kind::UNION {
-                return Some(key);
-            }
-        }
-        self.schema
-            .by_name(name)
-            .iter()
-            .copied()
-            .find(|key| self.schema.get(*key).kind != type_kind::UNION)
-    }
-
     fn type_record(
         &mut self,
         type_name: Option<&str>,
@@ -396,7 +409,7 @@ impl ReferenceProducer {
         let Some(name) = type_name else {
             return self.type_open(None, properties, ns);
         };
-        let key = self.resolve_type(name, hint);
+        let key = self.schema.resolve_type(name, hint);
         if key.is_none() {
             if name == "Function" {
                 if let (Some(NxValue::String(module)), Some(NxValue::String(fname)), 2) = (
@@ -414,7 +427,7 @@ impl ReferenceProducer {
                 if let (Some(NxValue::String(action)), Some(NxValue::String(token))) =
                     (properties.get("action"), properties.get("token"))
                 {
-                    let Some(action) = self.resolve_type(action, Declared::Any) else {
+                    let Some(action) = self.schema.resolve_type(action, Declared::Any) else {
                         return err(format!(
                             "a handler names action {action}, which is not a type"
                         ));
@@ -872,7 +885,10 @@ impl ReferenceProducer {
         for id in 0..self.types_by_id.len() {
             let key = self.types_by_id[id];
             if self.schema.get(key).fields.len() > self.sent_fields[id] {
-                let entry = self.type_entry(key, id as u32, &mut encoder)?;
+                let (schema, mut ids) = self.ids(&mut encoder);
+                let entry = schema
+                    .type_entry(key, id as u32, &mut ids)
+                    .map_err(|error| StreamError::new(error.0))?;
                 self.sent_fields[id] = self.schema.get(key).fields.len();
                 encoder.types.push(entry);
             }
@@ -926,95 +942,37 @@ impl ReferenceProducer {
         Ok(batch.encode())
     }
 
-    fn meet_string(&mut self, s: &str, encoder: &mut Encoder) -> u32 {
-        if let Some(id) = self.strings.get(s) {
-            return *id;
-        }
-        let id = self.next_string;
-        self.next_string += 1;
-        self.strings.insert(s.to_string(), id);
-        encoder.new_strings.push(s.to_string());
-        id
+    fn ids<'a>(&'a mut self, encoder: &'a mut Encoder) -> (&'a Schema, Ids<'a>) {
+        (
+            &self.schema,
+            Ids {
+                type_ids: &mut self.type_ids,
+                types_by_id: &mut self.types_by_id,
+                sent_fields: &mut self.sent_fields,
+                strings: &mut self.strings,
+                next_string: &mut self.next_string,
+                new_strings: &mut encoder.new_strings,
+            },
+        )
     }
 
+    fn meet_string(&mut self, s: &str, encoder: &mut Encoder) -> u32 {
+        self.ids(encoder).1.string(s)
+    }
+
+    /// The wire id of a type, sent first if it was not: the order is the schema's, which every
+    /// producer shares.
     fn meet_type(&mut self, key: TypeKey, encoder: &mut Encoder) -> Result<u32> {
         if let Some(id) = self.type_ids.get(&key) {
             return Ok(*id);
         }
-        if !encoder.in_progress.insert(key) {
-            // A type gets its id after the types its entry names, so such a cycle has no order.
-            return err(format!(
-                "type {} names itself through its union or an action type",
-                self.schema.get(key).name
-            ));
-        }
-        let ty = self.schema.get(key).clone();
-        if let Some(union) = ty.union {
-            self.meet_type(union, encoder)?;
-        }
-        for field in &ty.fields {
-            if let Some(action) = field.action {
-                self.meet_type(action, encoder)?;
-            }
-        }
-        let id = self.assign_type_id(key);
-        let entry = self.type_entry(key, id, encoder)?;
-        encoder.types.push(entry);
-        encoder.in_progress.remove(&key);
-        Ok(id)
-    }
-
-    /// The wire id of a type an entry names, which must have been sent before it.
-    fn sent_type(&self, key: TypeKey) -> Result<u32> {
-        self.type_ids.get(&key).copied().ok_or_else(|| {
-            StreamError::new(format!(
-                "type {} is named before it was sent",
-                self.schema.get(key).name
-            ))
-        })
-    }
-
-    fn assign_type_id(&mut self, key: TypeKey) -> u32 {
-        let id = self.types_by_id.len() as u32;
-        self.type_ids.insert(key, id);
-        self.types_by_id.push(key);
-        self.sent_fields.push(self.schema.get(key).fields.len());
-        id
-    }
-
-    fn type_entry(&mut self, key: TypeKey, id: u32, encoder: &mut Encoder) -> Result<TypeEntry> {
-        let ty = self.schema.get(key).clone();
-        let module = ty.module.as_ref().map(|m| self.meet_string(m, encoder));
-        let name = self.meet_string(&ty.name, encoder);
-        let mut fields = Vec::with_capacity(ty.fields.len());
-        for field in &ty.fields {
-            let name = self.meet_string(&field.name, encoder);
-            let action_type = field.action.map(|a| self.sent_type(a)).transpose()?;
-            fields.push(FieldEntry {
-                name,
-                value_kind: field.value_kind,
-                occurrence: field.occurrence,
-                flags: if field.content { FIELD_FLAG_CONTENT } else { 0 },
-                action_type,
-            });
-        }
-        let cases = ty
-            .cases
-            .iter()
-            .map(|c| self.meet_string(c, encoder))
-            .collect();
-        Ok(TypeEntry {
-            id,
-            kind: ty.kind,
-            flags: if ty.update { TYPE_FLAG_UPDATE } else { 0 },
-            module,
-            name,
-            ns: ty.ns,
-            union: ty.union.map(|u| self.sent_type(u)).transpose()?,
-            case: ty.case,
-            fields,
-            cases,
-        })
+        let mut in_progress = std::mem::take(&mut encoder.in_progress);
+        let mut types = std::mem::take(&mut encoder.types);
+        let (schema, mut ids) = self.ids(encoder);
+        let sent = schema.send_type(key, &mut ids, &mut in_progress, &mut types);
+        encoder.in_progress = in_progress;
+        encoder.types = types;
+        sent.map_err(|error| StreamError::new(error.0))
     }
 
     fn wire_value(&mut self, value: &Sv, encoder: &mut Encoder) -> Result<Value> {

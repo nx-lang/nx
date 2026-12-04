@@ -11,14 +11,13 @@ use super::engine::{Key, Stream};
 use nx_value::NxValue;
 use nx_value_stream::mirror::TYPE_ENTRY;
 use nx_value_stream::schema::Declared;
+use nx_value_stream::schema::TypeIds;
 use nx_value_stream::wire::{
-    float_bits, type_kind, Batch, Direction, FieldEntry, Header, Hole, Op, StaticEntry,
-    StringSection, TemplateEntry, Tnode, TypeEntry, Value as Wire, FIELD_FLAG_CONTENT,
-    TYPE_FLAG_UPDATE,
+    float_bits, Batch, Direction, Header, Hole, Op, StaticEntry, StringSection, TemplateEntry,
+    Tnode, TypeEntry, Value as Wire,
 };
 use nx_value_stream::{Schema, TypeKey};
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 use std::sync::Arc;
 
 /// A value of an op, before its strings, types and tokens have ids.
@@ -74,7 +73,7 @@ pub(crate) enum SOp {
     Instance {
         base: u32,
         key: Key,
-        stream: Rc<Stream>,
+        stream: Arc<Stream>,
         values: Vec<Sv>,
     },
 }
@@ -107,7 +106,24 @@ struct Encoder<'a> {
 /// before it writes an op, so this is an engine fault and not a program's.
 pub(crate) type Unencodable = String;
 
-impl Encoder<'_> {
+/// The session's id tables, as the schema's shared type order reads and gives them.
+struct Ids<'a> {
+    sent: &'a mut Sent,
+    first_string: u32,
+    strings: &'a mut Vec<String>,
+}
+
+impl TypeIds for Ids<'_> {
+    fn sent(&self, key: TypeKey) -> Option<u32> {
+        self.sent.types.get(&key).copied()
+    }
+
+    fn assign(&mut self, key: TypeKey, _fields: usize) -> u32 {
+        let id = u32::try_from(self.sent.types.len()).unwrap_or(u32::MAX);
+        self.sent.types.insert(key, id);
+        id
+    }
+
     fn string(&mut self, text: &str) -> u32 {
         if let Some(id) = self.sent.strings.get(text) {
             return *id;
@@ -119,55 +135,35 @@ impl Encoder<'_> {
         self.strings.push(text.to_string());
         id
     }
+}
 
+impl Encoder<'_> {
+    fn ids(&mut self) -> Ids<'_> {
+        Ids {
+            sent: self.sent,
+            first_string: self.first_string,
+            strings: &mut self.strings,
+        }
+    }
+
+    fn string(&mut self, text: &str) -> u32 {
+        self.ids().string(text)
+    }
+
+    /// The wire id of a type, sent first if it was not, in the order the reference producer
+    /// sends types in: the schema's.
     fn ty(&mut self, key: TypeKey) -> Result<u32, Unencodable> {
         if let Some(id) = self.sent.types.get(&key) {
             return Ok(*id);
         }
-        if !self.in_progress.insert(key) {
-            return Err(format!(
-                "type {} names itself through its union or an action type",
-                self.schema.get(key).name
-            ));
-        }
-        // A type gets its id after the types its entry names.
-        let ty = self.schema.get(key).clone();
-        let union = ty.union.map(|union| self.ty(union)).transpose()?;
-        let mut actions = Vec::with_capacity(ty.fields.len());
-        for field in &ty.fields {
-            actions.push(field.action.map(|action| self.ty(action)).transpose()?);
-        }
-        let id = u32::try_from(self.sent.types.len()).unwrap_or(u32::MAX);
-        self.sent.types.insert(key, id);
-        let module = ty.module.as_deref().map(|module| self.string(module));
-        let name = self.string(&ty.name);
-        let fields = ty
-            .fields
-            .iter()
-            .zip(actions)
-            .map(|(field, action_type)| FieldEntry {
-                name: self.string(&field.name),
-                value_kind: field.value_kind,
-                occurrence: field.occurrence,
-                flags: if field.content { FIELD_FLAG_CONTENT } else { 0 },
-                action_type,
-            })
-            .collect();
-        let cases = ty.cases.iter().map(|case| self.string(case)).collect();
-        self.types.push(TypeEntry {
-            id,
-            kind: ty.kind,
-            flags: if ty.update { TYPE_FLAG_UPDATE } else { 0 },
-            module,
-            name,
-            ns: ty.ns,
-            union,
-            case: ty.case,
-            fields,
-            cases,
-        });
-        self.in_progress.remove(&key);
-        Ok(id)
+        let mut ids = Ids {
+            sent: self.sent,
+            first_string: self.first_string,
+            strings: &mut self.strings,
+        };
+        self.schema
+            .send_type(key, &mut ids, &mut self.in_progress, &mut self.types)
+            .map_err(|error| error.0)
     }
 
     fn value(&mut self, value: &Sv) -> Result<Wire, Unencodable> {
@@ -319,50 +315,6 @@ impl Encoder<'_> {
     }
 }
 
-/// The type a record named `name` has in the schema: the hinted one when it has that name, or
-/// the first declared record, case or component of that name.
-pub(crate) fn resolve_type(schema: &Schema, name: &str, hint: Declared) -> Option<TypeKey> {
-    if let Declared::Nominal(key) = hint {
-        let ty = schema.get(key);
-        if ty.name == name && ty.kind != type_kind::UNION {
-            return Some(key);
-        }
-    }
-    schema
-        .by_name(name)
-        .iter()
-        .copied()
-        .find(|key| schema.get(*key).kind != type_kind::UNION)
-}
-
-/// The union a constant case named `case` belongs to, and the case's index: the hinted union
-/// when it has the case, or the first union named `union` that has it.
-pub(crate) fn resolve_case(
-    schema: &Schema,
-    union: Option<&str>,
-    case: &str,
-    hint: Declared,
-) -> Option<(TypeKey, u32)> {
-    let constant = |key: TypeKey| {
-        let ty = schema.get(key);
-        if ty.kind != type_kind::UNION {
-            return None;
-        }
-        let index = ty.cases.iter().position(|candidate| candidate == case)?;
-        ty.constant_cases
-            .get(index)
-            .copied()
-            .unwrap_or(false)
-            .then_some((key, u32::try_from(index).unwrap_or(u32::MAX)))
-    };
-    if let Declared::Nominal(key) = hint {
-        if let Some(found) = constant(key) {
-            return Some(found);
-        }
-    }
-    union.and_then(|union| schema.by_name(union).iter().copied().find_map(constant))
-}
-
 /// A static entry as a symbolic value. A static is a literal, a constant case or an inline
 /// record with no hole, so it holds no node.
 fn type_static(schema: &Schema, value: &NxValue, hint: Declared) -> Result<Sv, Unencodable> {
@@ -373,7 +325,7 @@ fn type_static(schema: &Schema, value: &NxValue, hint: Declared) -> Result<Sv, U
         NxValue::Int(value) => Sv::Int(*value),
         NxValue::Float32(value) => Sv::Float(float_bits(f64::from(*value))),
         NxValue::Float(value) => Sv::Float(float_bits(*value)),
-        NxValue::String(text) => match resolve_case(schema, None, text, hint) {
+        NxValue::String(text) => match schema.resolve_case(text, hint) {
             Some((key, index)) => Sv::Case(key, index),
             None => Sv::Str(Arc::from(text.as_str())),
         },
@@ -390,7 +342,7 @@ fn type_static(schema: &Schema, value: &NxValue, hint: Declared) -> Result<Sv, U
         } => {
             let key = type_name
                 .as_deref()
-                .and_then(|name| resolve_type(schema, name, hint));
+                .and_then(|name| schema.resolve_type(name, hint));
             match key {
                 Some(key) => {
                     let ty = schema.get(key);

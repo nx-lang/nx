@@ -916,7 +916,9 @@ impl<'p> Machine<'p> {
                 }
             }
         }
-        self.eval(formula_cx, &mut frame, formula.node)
+        self.node_run(formula_cx, formula.node, || {
+            self.eval(formula_cx, &mut frame, formula.node)
+        })
     }
 
     /// The slots node `root` of `module` and the nodes beneath it read, with their names.
@@ -1238,16 +1240,18 @@ impl<'p> Machine<'p> {
                     declaration: index,
                     depth,
                 };
-                let result = self.eval(declared, &mut Vec::new(), *value)?;
-                match ty {
-                    None => Ok(result),
-                    Some(ty) => self.normalize(
-                        declared,
-                        ty,
-                        result,
-                        &Path::Root(&Quoted("value '", name, "'")),
-                    ),
-                }
+                self.derived_run(declared, || {
+                    let result = self.eval(declared, &mut Vec::new(), *value)?;
+                    match ty {
+                        None => Ok(result),
+                        Some(ty) => self.normalize(
+                            declared,
+                            ty,
+                            result,
+                            &Path::Root(&Quoted("value '", name, "'")),
+                        ),
+                    }
+                })
             }
             Derived::Default(key) => {
                 let (default, ty) = self.environment_declaration(key)?;
@@ -1256,16 +1260,18 @@ impl<'p> Machine<'p> {
                     declaration: key.1,
                     depth,
                 };
-                let value = self.capped(key, Below::Exhausted, || {
-                    self.eval(declared, &mut Vec::new(), default)
-                })?;
-                let name = self.environment_index().qualified(key);
-                self.normalize(
-                    declared,
-                    ty,
-                    value,
-                    &Path::Root(&Quoted("environment value '", &name, "'")),
-                )
+                self.derived_run(declared, || {
+                    let value = self.capped(key, Below::Exhausted, || {
+                        self.eval(declared, &mut Vec::new(), default)
+                    })?;
+                    let name = self.environment_index().qualified(key);
+                    self.normalize(
+                        declared,
+                        ty,
+                        value,
+                        &Path::Root(&Quoted("environment value '", &name, "'")),
+                    )
+                })
             }
             Derived::Provide(index) | Derived::Bundle(index, _) => {
                 let Some((declaration, provide)) = self
@@ -1298,8 +1304,10 @@ impl<'p> Machine<'p> {
                         ))
                     }
                 };
-                self.capped(key, Below::Provide(index), || {
-                    self.eval(provides_cx, &mut Vec::new(), provide.value)
+                self.derived_run(provides_cx, || {
+                    self.capped(key, Below::Provide(index), || {
+                        self.eval(provides_cx, &mut Vec::new(), provide.value)
+                    })
                 })
             }
             Derived::Formula(_) => Err(NxIrRuntimeError::new(
@@ -1440,7 +1448,8 @@ impl<'p> Machine<'p> {
         let mut out = Vec::with_capacity(overrides.len());
         for entry in overrides {
             let Some(target) = &entry.target else {
-                let bundle = self.eval(cx, frame, entry.value)?;
+                let bundle =
+                    self.node_run(cx, entry.value, || self.eval(cx, frame, entry.value))?;
                 let items = self.bundle_items(cx, node, &bundle)?;
                 let mut entries = Vec::with_capacity(items.len());
                 self.entries_of(cx, node, &items, &mut entries)?;
@@ -1467,7 +1476,7 @@ impl<'p> Machine<'p> {
                     entry.value,
                 )?))
             } else {
-                Source::Value(self.eval(cx, frame, entry.value)?)
+                Source::Value(self.node_run(cx, entry.value, || self.eval(cx, frame, entry.value))?)
             };
             out.push(Evaluated::Set((
                 (module, index),

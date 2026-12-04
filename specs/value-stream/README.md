@@ -86,7 +86,7 @@ A script is one JSON object:
 | `root` | A function or component entrypoint of that module. |
 | `arguments` | The root's arguments by name, as canonical NX values. |
 | `environment` | The root environment values by name, as canonical NX values. |
-| `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`. |
+| `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`, `maxInputSize`. |
 | `steps` | What the host does after the start, in order. |
 
 A step is an object with one member:

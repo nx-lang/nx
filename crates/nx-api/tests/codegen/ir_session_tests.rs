@@ -421,3 +421,209 @@ fn an_image_without_templates_is_refused() {
     assert_eq!(error.diagnostics[0].code, "nx-ir-templates");
     assert!(error.to_string().contains("main.nx"), "{error}");
 }
+
+/// What ordinary evaluation gives for a function with no arguments.
+fn evaluated(program: &Program, function: &str) -> serde_json::Value {
+    as_json(
+        &program
+            .evaluate_function(function, &[], &nx_ir_runtime::RuntimeOptions::default())
+            .expect("the function evaluates"),
+    )
+}
+
+#[test]
+fn a_top_level_element_reads_the_environment_of_each_place_it_is_read_in() {
+    let program = program(
+        r#"
+environment mode: string = "light"
+let label = <span>{env.mode}</span>
+let twice() = <div>{provide env.mode="a" { label }}{provide env.mode="b" { label }}</div>
+let mixed() = <div>{label}{provide env.mode="b" { label }}</div>
+"#,
+    );
+    let spans = |first: &str, second: &str| {
+        serde_json::json!({ "$type": "div", "content": [
+            { "$type": "span", "content": first },
+            { "$type": "span", "content": second } ] })
+    };
+    assert_eq!(render(&program, "twice", "{}"), spans("a", "b"));
+    assert_eq!(render(&program, "mixed", "{}"), spans("light", "b"));
+    for root in ["twice", "mixed"] {
+        assert_eq!(render(&program, root, "{}"), evaluated(&program, root));
+    }
+}
+
+#[test]
+fn equality_reads_the_elements_a_list_or_a_record_holds() {
+    let program = program(
+        r#"
+type Box = { item:object label:string }
+let pair() = { <b /> <i /> }
+let other() = { <b /> <u /> }
+let boxed(label: string) = <Box item=<b class={label} /> label="x" />
+let sameList() = <p>{pair() == pair()}</p>
+let otherList() = <p>{pair() == other()}</p>
+let sameRecord() = <p>{boxed("a") == boxed("a")}</p>
+let otherRecord() = <p>{boxed("a") != boxed("b")}</p>
+"#,
+    );
+    let said = |content: serde_json::Value| serde_json::json!({ "$type": "p", "content": content });
+    assert_eq!(render(&program, "sameList", "{}"), said(true.into()));
+    assert_eq!(render(&program, "otherList", "{}"), said(false.into()));
+    assert_eq!(render(&program, "sameRecord", "{}"), said(true.into()));
+    assert_eq!(render(&program, "otherRecord", "{}"), said(true.into()));
+    for root in ["sameList", "otherList", "sameRecord", "otherRecord"] {
+        assert_eq!(render(&program, root, "{}"), evaluated(&program, root));
+    }
+}
+
+#[test]
+fn a_descriptor_a_host_supplies_is_normalized_as_props_are() {
+    let program = program(
+        r#"
+component <Card title:string = "dflt" /> = { <div>{title}</div> }
+let host(x: object) = <section>{x}</section>
+"#,
+    );
+    let card = |title: &str| serde_json::json!({ "$type": "section", "content": { "$type": "div", "content": title } });
+    // A prop the descriptor leaves out takes its default, as the lifecycle gives it.
+    assert_eq!(
+        render(&program, "host", r#"{ "x": { "$type": "Card" } }"#),
+        card("dflt")
+    );
+    assert_eq!(
+        render(
+            &program,
+            "host",
+            r#"{ "x": { "$type": "Card", "title": "Hi" } }"#
+        ),
+        card("Hi")
+    );
+    // A prop of the wrong type and a field the component does not declare are refused.
+    let refused = |args: &str| {
+        render_under(&program, "host", args, &SessionOptions::default())
+            .expect_err("the descriptor is refused")
+            .diagnostics[0]
+            .code
+            .to_string()
+    };
+    assert_eq!(
+        refused(r#"{ "x": { "$type": "Card", "title": 5 } }"#),
+        "nx-ir-boundary-type"
+    );
+    assert_eq!(
+        refused(r#"{ "x": { "$type": "Card", "subtitle": "no" } }"#),
+        "nx-ir-boundary-field"
+    );
+    assert_eq!(
+        refused(
+            r#"{ "x": { "$type": "Card", "$env": [{ "value": "nowhere::mode", "path": [], "to": 1 }] } }"#
+        ),
+        "nx-ir-environment-name"
+    );
+}
+
+/// A hole of a placed fragment is a computation of its own: the call that made the fragment has
+/// returned, so its calls nest in nothing. Ordinary evaluation nests one call for each level of
+/// output and ends at `maxCallDepth`; the engine bounds the nesting by the instance depth.
+#[test]
+fn output_nested_through_calls_is_bounded_by_the_instance_depth_and_not_the_call_depth() {
+    let (built, error) = std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(|| {
+            let program = program(
+                "let deep(n: int) = { if n > 0 { <div>{deep(n - 1)}</div> } else { <i /> } }",
+            );
+            let roomy = SessionOptions {
+                max_stack_bytes: 128 << 20,
+                ..SessionOptions::default()
+            };
+            let built = render_under(&program, "deep", r#"{ "n": 110 }"#, &roomy);
+            let evaluated = program
+                .evaluate_function(
+                    "deep",
+                    &[json("110")],
+                    &nx_ir_runtime::RuntimeOptions {
+                        max_stack_bytes: 128 << 20,
+                        ..nx_ir_runtime::RuntimeOptions::default()
+                    },
+                )
+                .expect_err("ordinary evaluation nests 110 calls");
+            (built, evaluated)
+        })
+        .expect("a thread")
+        .join()
+        .expect("the build ends");
+    assert_eq!(limit(&error).name, "maxCallDepth");
+    let mut value = &built.expect("the engine builds 110 levels");
+    for _ in 0..110 {
+        assert_eq!(value["$type"], "div");
+        value = &value["content"];
+    }
+    assert_eq!(value["$type"], "i");
+}
+
+#[test]
+fn fuel_counts_derived_runs_bodies_and_overrides() {
+    let program = program(
+        r#"
+environment mode: string = "light"
+let items = { 1 2 3 }
+component <Gate open:boolean /> = { if open { <b>{env.mode}</b> } }
+let plain() = <p />
+let derived() = <p>{items}</p>
+let gated() = <Gate open=true />
+let provided() = { provide env.mode="dark" { <p>{env.mode}</p> } }
+"#,
+    );
+    let fuel = |root: &str| {
+        program
+            .render_once_reported(
+                root,
+                &BTreeMap::new(),
+                Environment::default(),
+                &SessionOptions::default(),
+            )
+            .expect("the root renders")
+            .fuel
+    };
+    // The root's body and one instantiation.
+    assert_eq!(fuel("plain"), 2);
+    // And the hole, and the top-level value it reads: a derived run.
+    assert_eq!(fuel("derived"), 4);
+    // The root's body, the component, its body, the branch's instantiation, the hole, and the
+    // default of `mode`: a derived run.
+    assert_eq!(fuel("gated"), fuel("plain") + 4);
+    // The root's body, the override's value, the instantiation and the hole.
+    assert_eq!(fuel("provided"), 4);
+}
+
+#[test]
+fn root_environment_values_count_against_the_input_limit() {
+    let program = program(
+        r#"
+environment mode: string = "light"
+let page() = <p>{env.mode}</p>
+"#,
+    );
+    let long = "m".repeat(64 * 200);
+    let environment = || Environment::root([("mode".to_string(), NxValue::String(long.clone()))]);
+    let limited = SessionOptions {
+        max_input_size: Some(100),
+        ..SessionOptions::default()
+    };
+    for options in [&limited, &SessionOptions::default()] {
+        let once = program.render_once("page", &BTreeMap::new(), environment(), options);
+        let started = Session::start(&program, "page", &BTreeMap::new(), environment(), options);
+        if options.max_input_size.is_some() {
+            assert_eq!(limit(&once.expect_err("too large")).name, "maxInputSize");
+            assert_eq!(
+                limit(&started.map(|_| ()).expect_err("too large")).name,
+                "maxInputSize"
+            );
+        } else {
+            assert_eq!(as_json(&once.expect("it renders"))["content"], long);
+            started.expect("it starts");
+        }
+    }
+}

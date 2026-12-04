@@ -650,23 +650,78 @@ What stage A built, where it reads the design one way out of several, and what i
   (resolved to the stream field once, when the template is derived), and an items hole's items are
   its slice of the content list, found from the item counts of the entries before it. Spreads,
   conditional defaults, merged sources and normalization are therefore exactly the evaluator's.
-  The tracked engine of stage B replaces this with one computation per hole; the values, the op
-  order and the bytes are meant to stay.
+  The tracked engine of stage B replaces this with one computation per hole (task 4.0); the
+  values, the op order and the bytes are meant to stay. Until then the requirement "The reactive
+  path addresses fields by index" is **not met**: a stream node is built as a record value, a
+  hole's value is read from it by name, and a data record's field is found in its type's table by
+  a name search (`TypeTable::index`). One difference is visible before stage B: every hole of a
+  stream node runs before any of them is placed, so when a later hole of a node fails, an earlier
+  hole's content has not been instantiated, where the per-hole engine will have instantiated it.
+  A failed build writes no batch, so no golden pins this.
 - **Hole runs are counted from a static class of each node**, built once per program from the
   derivations in the HTML namespace: a value or items hole's expression is one hole run at the
   hole's site; a spread or default hole is one hole run when its stream node is evaluated, whether
   or not a spread set the field; a branch of an `if` or `ifIs`, a loop body, a sequence element and
   a provide body nested in a hole, and an inline record that holds a hole, are one hole run each at
   the node's own site. An instantiation, a component instance, a call and a loop iteration are one
-  event each. These counts are the same for `render_once` and `start`, which is all stage A
-  compares; stage C records them in the goldens, after stage B has made each a computation.
+  event each. The rest of the Meter table's build events are charged too: a derived run at the
+  declaration's site each time a top-level value, an environment default or an entry-module
+  provide is evaluated (a kept result that is reused is no event); a hole run at the `node` site
+  of a component's body and of the root entrypoint's body; and a hole run at the `node` site of an
+  override's value, when a provide evaluates it, and of a formula, each time it is computed. A
+  loop in a component's body is charged to the body's node site, one in a state default to the
+  component's site, and one in a function to the function. The goldens record the fuel of each
+  build, so they pin these counts; the counts by site are compared between `render_once` and
+  `start`, and stage C records them.
+- **A kept top-level result that holds a fragment is not reused.** A fragment holds the
+  environment it was made in, which is no read the kept result records, so a result that is or
+  holds a fragment (at any depth of lists and records) is evaluated again at each use, and each
+  evaluation is a derived run. Stage B's override cells make the capture a read, and the result
+  can be kept again.
+- **Equality forces every fragment its operands hold.** `==`, `!=`, a pattern compared by
+  equality and the record intrinsics (`changed`, `apply`, `merge`, `diff`) evaluate the fragments
+  inside lists and records, at any depth, before they compare, so the answer is ordinary
+  evaluation's. A handler's capture is compared as it stands.
+- **A descriptor the engine did not just build is normalized before it is rendered.** A
+  descriptor that reaches a place as a record (a host's root argument, or one inside forced data)
+  has its props checked as the boundary checks them: unknown fields refused, each prop checked
+  against its type, defaults evaluated in the instance's environment, handler properties split
+  off, and its `$env` entries checked to name this program's environment values. A descriptor
+  built from a component construction the engine evaluates itself is normalized by that
+  construction and is not checked twice.
+- **Root environment values count against `maxInputSize`** together with the root arguments, as
+  one input.
+- **Element field indexes follow the stream format's rule, plus first use for a property no
+  module writes.** An element type starts with the tag's merged shape: modules in link order,
+  each module's element shape as its templates section lists it (`value-stream`, "An element type
+  SHALL be one per `(namespace, tag)`"). A second runtime can follow that from the images alone.
+  The engine adds to that only for an element record placed as data that carries a property
+  outside the shape, which a host-supplied record can. The property is appended to the type when
+  the build first places such a record: the record's properties are taken in the order the
+  record holds them (ascending UTF-8 order of the names for a host's record), and each gets its
+  index before the value it holds is placed. The reference producer appends in the same order,
+  and the goldens hold no such record, so every index they pin comes from the merged shapes.
+- **The type order and the value rules are shared with the reference producer.**
+  `Schema::resolve_type`, `Schema::resolve_case`, `Schema::send_type` and `Schema::type_entry` in
+  `nx-value-stream` decide which type a named record has, where a case is sent as a `Case`, and
+  the order types and their strings get ids in. The session's encoder and the reference producer
+  both call them; neither has a copy.
+- **A program's templates are derived once.** The statics of a program hold every template's
+  derivation in the HTML namespace with what the engine reads of it, and every call shares them.
+  A call derives for itself only a template it meets in another namespace (SVG, MathML). Each
+  call still copies the program's schema, because placing a host-supplied element or deriving in
+  another namespace can add an element type or field, and builds its data type tables at first
+  use. An overlay for those additions would remove the copy; it is left for the profiling of
+  stage C.
 - **A fragment captures every slot its nodes read**, as they stand, and not only the slots a call
   or a loop bound: with nothing tracked there is no live scope to refer to. Stage B narrows the
   capture to the design's rule.
 - **A placed fragment's holes run at call depth 0.** The call that made the fragment has returned,
   so `let Tree(n: int) = <div>{ Tree(n + 1) }</div>` ends at the instance depth, the fuel or the
   stack budget, as the spec says, and not at `maxCallDepth`. A forced fragment is evaluated at the
-  depth it was made at.
+  depth it was made at. The build model evaluates a root as one evaluation, so it ends at
+  `maxCallDepth` where output nests through more calls than that; the validation requirement now
+  excepts that failure, and the model test accepts it and nothing else from the model alone.
 - **Environment by position** is three rules. A fragment holds the environment it was made in (the
   `$env` entries of the provides around it), and its own holes run in that environment wherever it
   is placed. The overrides stamped on it since reach the fragments and descriptors its holes yield,
@@ -684,9 +739,13 @@ What stage A built, where it reads the design one way out of several, and what i
 - **The build model cannot express two corpus roots**: `handlers` `root`, whose value holds a
   descriptor with a handler and no parent instance to resolve it through, and
   `design-tokens-theme` `root`, whose components are a linked module's, which the lifecycle renders
-  only as an entry module's and so without the entry's provides. For both the test checks that the
-  session builds and that `render_once` agrees with it. The other 418 roots are compared: 389 build
-  what the model builds and 29 fail as it does.
+  only as an entry module's and so without the entry's provides. The model finds both cases itself,
+  before it calls the lifecycle, and reports each with a code of its own; no diagnostic's text is
+  read. The test names exactly these two roots, and a second test pins the value each builds
+  against something the engine did not produce: the source for `handlers`, and for
+  `design-tokens-theme` the corpus's recorded results for the environment values its boxes and
+  buttons read in each mode. The other 418 roots are compared: 389 build what the model builds and
+  29 fail as it does.
 - **Session scripts have no steps yet.** The format defines them, and every corpus lifecycle has a
   script that starts its component with the lifecycle's props. Converting each lifecycle batch to
   a `dispatch` step followed by `flush` needs the session's dispatch, so it is stage B's (task

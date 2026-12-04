@@ -12,8 +12,8 @@ use crate::text::{float32_text, float64_text};
 use crate::update;
 use crate::usage::Usage;
 use crate::value::{
-    get_field, set_field, to_host_reporting, values_equal, CaseValue, Fields, FunctionRef, Handler,
-    Record, Tokens, Value,
+    get_field, holds_fragment, set_field, to_host_reporting, values_equal, CaseValue, Fields,
+    FunctionRef, Handler, Record, Tokens, Value,
 };
 pub(crate) use meter::Meter;
 
@@ -430,6 +430,56 @@ impl<'p> Machine<'p> {
         }
     }
 
+    /// Runs `work` as one computation of the engine: one event at `site`, which is the site of the
+    /// loop iterations the computation runs outside any function. With no meter it is `work`.
+    fn costed<T>(
+        &self,
+        cx: Cx,
+        node: Option<u32>,
+        site: crate::session::Site,
+        event: fn(
+            &mut crate::session::ActiveMeter,
+            crate::session::Site,
+        ) -> std::result::Result<(), Limit>,
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        let Some(metering) = self.metering else {
+            return work();
+        };
+        self.metered(cx, node, |meter| event(meter, site))?;
+        let outer = metering.enter(site);
+        let result = work();
+        metering.enter(outer);
+        result
+    }
+
+    /// A top-level value, a default or an entry-module provide evaluated for the engine: one
+    /// derived run at the declaration's site.
+    pub(crate) fn derived_run<T>(&self, cx: Cx, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        use crate::session::{Meter as _, Site, SiteKind};
+        let site = Site::new(cx.module, SiteKind::Value, cx.declaration);
+        self.costed(cx, None, site, |meter, site| meter.derived_run(site), work)
+    }
+
+    /// A computation the engine names by its node, run for the engine: one hole run at the node's
+    /// own site. An override's value and a formula are computations of this kind.
+    pub(crate) fn node_run<T>(
+        &self,
+        cx: Cx,
+        node: u32,
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        use crate::session::{Meter as _, Site, SiteKind};
+        let site = Site::new(cx.module, SiteKind::Node, node);
+        self.costed(
+            cx,
+            Some(node),
+            site,
+            |meter, site| meter.hole_run(site),
+            work,
+        )
+    }
+
     /// One `iteration` event for a loop body the evaluator runs, at the enclosing site.
     #[inline]
     fn metered_iteration(&self, cx: Cx, node: u32) -> Result<()> {
@@ -844,6 +894,52 @@ impl<'p> Machine<'p> {
         Ok(())
     }
 
+    /// Evaluates every fragment `value` holds, at any depth, as an operation that compares whole
+    /// values requires: `==`, a pattern compared by equality, and the record intrinsics. Outside
+    /// the engine no value holds one.
+    #[inline(always)]
+    pub(crate) fn force_deep(&self, value: &mut Value) -> Result<()> {
+        if self.engine.is_some() {
+            return self.force_held(value);
+        }
+        Ok(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn force_held(&self, value: &mut Value) -> Result<()> {
+        if !holds_fragment(value) {
+            return Ok(());
+        }
+        if !self.stack.within() {
+            return self.stack.value_too_deep();
+        }
+        match value {
+            Value::Fragment(_) => {
+                self.force_fragment(value)?;
+                // What a forced construction captured may itself be a fragment.
+                self.force_held(value)
+            }
+            Value::Seq(items) => {
+                let mut forced = items.to_vec();
+                for item in &mut forced {
+                    self.force_held(item)?;
+                }
+                *value = Value::seq(forced);
+                Ok(())
+            }
+            Value::Record(record) => {
+                let mut forced = (**record).clone();
+                for (_, field) in &mut forced.fields {
+                    self.force_held(field)?;
+                }
+                *value = Value::Record(Arc::new(forced));
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Fails with an `nx-ir-resource-limit` diagnostic in the declaration of `cx`, at node `node`
     /// when the limit was met at one, that carries `limit`.
     pub(crate) fn fail_limit<T>(
@@ -1131,7 +1227,12 @@ impl<'p> Machine<'p> {
                     }
                     continue;
                 }
-                let pattern = self.eval_pattern(cx, frame, node)?;
+                let mut pattern = self.eval_pattern(cx, frame, node)?;
+                // Where the pattern is compared by equality, the comparison reads every level.
+                if !pattern.is_empty() && !is_typed_record(&pattern) {
+                    self.force_deep(&mut scrutinee)?;
+                    self.force_deep(&mut pattern)?;
+                }
                 if pattern_matches(
                     &scrutinee,
                     &pattern,
@@ -1367,8 +1468,8 @@ impl<'p> Machine<'p> {
         mut left: Value,
         mut right: Value,
     ) -> Result<Value> {
-        self.force(&mut left)?;
-        self.force(&mut right)?;
+        self.force_deep(&mut left)?;
+        self.force_deep(&mut right)?;
         let equal = values_equal(&left, &right, &self.meter(cx, Some(node)), &self.stack)?;
         Ok(Value::Bool(equal == (op == BinaryOp::Eq)))
     }
@@ -2218,7 +2319,10 @@ impl<'p> Machine<'p> {
     ) -> Result<Value> {
         let mut values = Vec::with_capacity(args.len());
         for arg in args {
-            values.push(self.eval(cx, frame, *arg)?);
+            let mut value = self.eval(cx, frame, *arg)?;
+            // A record intrinsic reads its arguments' fields, and `diff` compares them.
+            self.force_deep(&mut value)?;
+            values.push(value);
         }
         let name = intrinsic.name();
         let arity = if intrinsic == Intrinsic::Changed {
@@ -2314,6 +2418,11 @@ fn number_text(value: &Value) -> String {
         Value::Float(number) => crate::text::float64_text(*number),
         _ => "that is not a number".to_string(),
     }
+}
+
+/// Whether a pattern is a record that names a type, which matches by the type alone.
+fn is_typed_record(pattern: &Value) -> bool {
+    matches!(pattern, Value::Record(record) if record.type_name.is_some())
 }
 
 fn pattern_matches(

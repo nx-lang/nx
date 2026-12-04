@@ -442,6 +442,17 @@ fn holds_values(value: &Value) -> bool {
     matches!(value, Value::Seq(_) | Value::Record(_) | Value::Handler(_))
 }
 
+/// Whether a value is a fragment or holds one in a sequence or a record's fields, at any depth.
+/// A handler's capture is not read: a handler is compared by what it captured as it stands.
+pub(crate) fn holds_fragment(value: &Value) -> bool {
+    match value {
+        Value::Fragment(_) => true,
+        Value::Seq(items) => items.iter().any(holds_fragment),
+        Value::Record(record) => record.fields.iter().any(|(_, field)| holds_fragment(field)),
+        _ => false,
+    }
+}
+
 pub(crate) fn too_deep<T>() -> Result<T> {
     fail_limit(
         Limit {

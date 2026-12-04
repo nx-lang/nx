@@ -39,6 +39,9 @@ fn build(
     if let Some(limit) = options.max_input_size {
         let mut measure = crate::input::Measure::new(Some(limit));
         measure.record(arguments);
+        for (_, value) in environment.roots() {
+            measure.value(value);
+        }
         measure.finish()?;
     }
     let runtime = options.runtime(environment);
@@ -284,14 +287,16 @@ mod tests {
         let program = evaluation_cost();
         // `for i in 0..5 { i * i }`: five iterations.
         assert_eq!(fuel(&program, "forRange", 100), Ok(5));
-        // `for n in numbers { n + 1 }` over three numbers.
-        assert_eq!(fuel(&program, "forItems", 100), Ok(3));
+        // `for n in numbers { n + 1 }` over three numbers, and the top-level value `numbers`
+        // evaluated once: a derived run.
+        assert_eq!(fuel(&program, "forItems", 100), Ok(4));
         // `one()`: one call. The host's own call of the entrypoint is no event.
         assert_eq!(fuel(&program, "directCall", 100), Ok(1));
         // `through(triple)` calls `through`, which calls the function it was passed.
         assert_eq!(fuel(&program, "valueCall", 100), Ok(2));
-        // An expression with no call and no loop costs nothing.
-        assert_eq!(fuel(&program, "concat", 100), Ok(0));
+        // `accents + accents` has no call and no loop: its one event is the derived run of the
+        // top-level value `accents`, which the second read reuses.
+        assert_eq!(fuel(&program, "concat", 100), Ok(1));
     }
 
     #[test]

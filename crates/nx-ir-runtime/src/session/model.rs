@@ -74,18 +74,23 @@ struct Model<'a> {
     instances: std::cell::Cell<u32>,
 }
 
-/// The failure of a descriptor that holds a handler and is rendered under no instance: a root
-/// function's value. The lifecycle resolves a handler record through a parent instance only, so
-/// the model cannot express such a root.
-const UNPARENTED_HANDLER: &str = "names a handler only through a parent instance";
+/// The model's own failure for a descriptor that holds a handler and is rendered under no
+/// instance: a root function's value. The lifecycle resolves a handler record through a parent
+/// instance only, so the model cannot express such a root.
+const UNPARENTED_HANDLER: &str = "model-unparented-handler";
 /// The model's own failure for an authored component of a linked module, which the lifecycle
 /// does not render.
 const LINKED_COMPONENT: &str = "model-linked-component";
 
-/// Whether the model failed because the value-evaluation APIs cannot express the root, and not
-/// because the root fails.
+/// Whether the model stopped because the value-evaluation APIs cannot express the root, and not
+/// because the root fails. Both codes are the model's own, raised before it calls the lifecycle.
 fn inexpressible(error: &crate::NxIrRuntimeError) -> bool {
-    error.diagnostics[0].code == LINKED_COMPONENT || error.to_string().contains(UNPARENTED_HANDLER)
+    let code = error.diagnostics[0].code;
+    code == LINKED_COMPONENT || code == UNPARENTED_HANDLER
+}
+
+fn is_handler_record(value: &NxValue) -> bool {
+    matches!(value, NxValue::Record { type_name: Some(name), .. } if name == "ActionHandler")
 }
 
 impl Model<'_> {
@@ -141,6 +146,9 @@ impl Model<'_> {
             .is_none()
         {
             return crate::error::fail(LINKED_COMPONENT, component.to_string());
+        }
+        if parent.is_none() && props.values().any(is_handler_record) {
+            return crate::error::fail(UNPARENTED_HANDLER, component.to_string());
         }
         let program = self.program;
         let init = ComponentInit {
@@ -250,6 +258,10 @@ pub(crate) enum Compared {
     FailedAlike,
     /// The session built, `render_once` agrees with it, and the model cannot express the root.
     Inexpressible,
+    /// The session built, `render_once` agrees with it, and the model ended at `maxCallDepth`:
+    /// its calls nest through the output, where the engine's holes are computations of their
+    /// own.
+    ModelNestsCalls,
 }
 
 /// Compares one root: the session's first batch as a mirror reads it against the model, and
@@ -290,7 +302,11 @@ pub(crate) fn compare(
             return Err(format!("only the session fails: {} {found}", code(&found)))
         }
         (Err(expected), Ok(started)) => {
-            if !inexpressible(expected) {
+            // The model evaluates the whole root as one evaluation, so its calls nest through
+            // every level of output. The engine runs each hole as a computation of its own, whose
+            // calls nest in nothing, and bounds how deeply output nests by the instance depth.
+            let nests_calls = code(expected) == "nx-ir-resource-limit:maxCallDepth";
+            if !inexpressible(expected) && !nests_calls {
                 return Err(format!(
                     "only the model fails: {} {expected}",
                     code(expected)
@@ -338,10 +354,10 @@ pub(crate) fn compare(
             return Err("render_once and start count differently".to_string());
         }
     }
-    Ok(if model.is_ok() {
-        Compared::Built
-    } else {
-        Compared::Inexpressible
+    Ok(match &model {
+        Ok(_) => Compared::Built,
+        Err(error) if inexpressible(error) => Compared::Inexpressible,
+        Err(_) => Compared::ModelNestsCalls,
     })
 }
 
@@ -391,7 +407,7 @@ fn build_the_corpus() {
             runs += 1;
             match compare(&program, function, &arguments, &environment) {
                 Ok(Compared::Built) => built += 1,
-                Ok(Compared::FailedAlike) => {}
+                Ok(Compared::FailedAlike | Compared::ModelNestsCalls) => {}
                 Ok(Compared::Inexpressible) => inexpressible.push(format!("{name} {function}")),
                 Err(message) => failures.push(format!("{name} {module}::{function}: {message}")),
             }
@@ -410,7 +426,7 @@ fn build_the_corpus() {
             runs += 1;
             match compare(&program, component, &props, &Environment::default()) {
                 Ok(Compared::Built) => built += 1,
-                Ok(Compared::FailedAlike) => {}
+                Ok(Compared::FailedAlike | Compared::ModelNestsCalls) => {}
                 Ok(Compared::Inexpressible) => inexpressible.push(format!("{name} <{component}>")),
                 Err(message) => failures.push(format!("{name} {module} <{component}>: {message}")),
             }
@@ -429,8 +445,81 @@ fn build_the_corpus() {
         failures.join("\n")
     );
     assert!(built > 300, "only {built} roots built");
-    assert!(
-        inexpressible.len() <= 2,
-        "the model expresses fewer roots than it did: {inexpressible:?}"
+    // Both are pinned by value in `the_roots_the_model_cannot_express_build_these_values`.
+    assert_eq!(
+        inexpressible,
+        ["design-tokens-theme root", "handlers root"],
+        "the roots the model cannot express"
+    );
+}
+
+fn rendered(program: &str, root: &str) -> serde_json::Value {
+    let (_, modules) = corpus(program);
+    let linked = link(&modules, "main.nx");
+    let value = linked
+        .render_once(
+            root,
+            &BTreeMap::new(),
+            Environment::default(),
+            &SessionOptions::default(),
+        )
+        .expect("the root renders");
+    serde_json::from_str(&value.to_json_string().expect("json")).expect("json")
+}
+
+/// The two roots the model cannot express are checked against values that do not come from
+/// the engine: what the source says for `handlers`, and for `design-tokens-theme` the corpus's
+/// own results for the environment values each button and box reads, which ordinary evaluation
+/// produced in the light and the dark mode.
+#[test]
+fn the_roots_the_model_cannot_express_build_these_values() {
+    // `root` is a `SearchBox` with its default placeholder and a handler nothing renders.
+    assert_eq!(
+        rendered("handlers", "root"),
+        serde_json::json!({ "$type": "TextInput", "value": "Find" })
+    );
+
+    let results: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(corpus_root().join("design-tokens-theme/expected/results.json"))
+            .expect("results.json"),
+    )
+    .expect("results.json");
+    let result = |name: &str| {
+        let found = &results[format!("main.nx::{name}")];
+        assert!(!found.is_null(), "no result {name}");
+        found.clone()
+    };
+    let label = serde_json::json!({
+        "$type": "TextStyle", "family": "sans-serif", "lineHeight": 1.4, "size": 14.0, "weight": 500
+    });
+    let button = |mode: &str| {
+        serde_json::json!({
+            "$type": "Box",
+            "fill": result(&format!("buttonFill{mode}")),
+            "radius": result("buttonRadius"),
+            "paddingX": 16.0,
+            "paddingY": 8.0,
+            "Children": [{
+                "$type": "Text", "value": "Save", "color": result(&format!("buttonText{mode}")),
+                "style": label
+            }]
+        })
+    };
+    assert_eq!(
+        rendered("design-tokens-theme", "root"),
+        serde_json::json!({
+            "$type": "Box",
+            "fill": result("background"),
+            "radius": 0.0, "paddingX": 0.0, "paddingY": 0.0,
+            "Children": [
+                button(""),
+                {
+                    "$type": "Box",
+                    "fill": result("background#rootDark"),
+                    "radius": 0.0, "paddingX": 0.0, "paddingY": 0.0,
+                    "Children": [button("#rootDark")]
+                }
+            ]
+        })
     );
 }
