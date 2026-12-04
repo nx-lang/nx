@@ -1,0 +1,33 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 5,
+    "liveNodes": 2,
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "More"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            }
+          ]
+        },
+        "title": {
+          "string": "count 3"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": []
+}

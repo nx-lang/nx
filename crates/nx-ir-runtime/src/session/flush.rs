@@ -503,6 +503,9 @@ impl<'p> Engine<'p> {
             block.listed = listed;
         }
         let delta = (insert.len() as i64).saturating_sub(i64::from(removed));
+        if let Some(block) = self.live.borrow_mut().block_mut(id) {
+            block.len = i64::from(block.len).saturating_add(delta).max(0) as u32;
+        }
         self.adjust(id, delta);
         if removed > 0 || !insert.is_empty() {
             self.changed(
@@ -690,7 +693,7 @@ impl<'p> Engine<'p> {
                 items.push(was);
                 continue;
             }
-            let placed = self.place_item(machine, id, &value, ctx.hint, ctx.ns)?;
+            let placed = self.place_item(machine, id, items.len(), &value, ctx.hint, ctx.ns)?;
             let (removed, added) = (self.placed_len(&was.placed), self.placed_len(&placed));
             if removed == 1 && added == 1 {
                 changes.push(Change::Set {
@@ -717,7 +720,7 @@ impl<'p> Engine<'p> {
         }
         let mut insert = Vec::new();
         for value in values {
-            let placed = self.place_item(machine, id, &value, ctx.hint, ctx.ns)?;
+            let placed = self.place_item(machine, id, items.len(), &value, ctx.hint, ctx.ns)?;
             self.refs_into(&placed, &mut insert);
             items.push(Item { value, placed });
         }
@@ -1153,13 +1156,36 @@ impl<'p> Engine<'p> {
         &self,
         machine: &Machine<'p>,
         owner: Id,
+        index: usize,
         value: &Value,
         hint: nx_value_stream::schema::Declared,
         ns: u32,
     ) -> Result<Placed> {
-        let placed = self.place(machine, owner, value, hint, ns)?;
+        self.placing.borrow_mut().push(super::identity::Placing {
+            leaf: owner,
+            index: index as u32,
+            value: value.clone(),
+            next: 0,
+        });
+        let placed = self.place(machine, owner, value, hint, ns);
+        self.placing.borrow_mut().pop();
+        let placed = placed?;
         self.hold_placed(&placed);
         Ok(placed)
+    }
+
+    /// Numbers an instance just made among the instances the item being placed under `owner`
+    /// has placed.
+    pub(crate) fn number(&self, id: Id, owner: Id) {
+        let mut placing = self.placing.borrow_mut();
+        let Some(entry) = placing.last_mut().filter(|entry| entry.leaf == owner) else {
+            return;
+        };
+        let ordinal = entry.next;
+        entry.next = ordinal.saturating_add(1);
+        if let Some(slot) = self.live.borrow_mut().get_mut(id) {
+            slot.ordinal = ordinal;
+        }
     }
 
     /// Counts every string occurrence in the values of an item a live node now holds.

@@ -752,6 +752,8 @@ pub(crate) struct Framed {
 pub(crate) struct Reads {
     pub(crate) cells: Vec<CellRef>,
     pub(crate) inputs: Arc<[Input]>,
+    /// Whether a read met an override of the environment of the place, which no input stands for.
+    pub(crate) overridden: bool,
 }
 
 /// What a call leaves: the live tree, the caches, the ops it wrote, the id runs it let go of and
@@ -795,6 +797,11 @@ pub(crate) struct Engine<'p> {
     /// The records the call replaced or dropped: the computation, the inputs its record held
     /// and the inputs it holds now, for the reverse indexes of the kept results.
     pub(crate) links: RefCell<Vec<Link>>,
+    /// The items of leaves being placed, innermost last.
+    pub(crate) placing: RefCell<Vec<super::identity::Placing>>,
+    /// For a build of the rebuild model: the state each component instance starts with, by its
+    /// identity path, in place of its defaults.
+    pub(crate) seed: RefCell<Option<HashMap<Vec<super::identity::Step>, Vec<Value>>>>,
     /// The environment of the computation running, as `$env` entries, outermost first, and how
     /// many entries of what a handler would capture now were captured before it started. A
     /// fragment that is data takes its environment from the two.
@@ -850,6 +857,8 @@ impl<'p> Engine<'p> {
             released: RefCell::new(Vec::new()),
             current: RefCell::new(None),
             links: RefCell::new(Vec::new()),
+            placing: RefCell::new(Vec::new()),
+            seed: RefCell::new(None),
             scope: RefCell::new((Value::empty(), 0)),
             #[cfg(test)]
             handlers: RefCell::new(Vec::new()),
@@ -1564,6 +1573,7 @@ impl<'p> Engine<'p> {
         machine.begin_frame(&frame, framed.state);
         let result = machine.in_environment(cx, node, environment, around, || work(&mut frame));
         let (read, inputs) = machine.end_render();
+        let overridden = machine.render_overridden.replace(false);
         self.scope.replace(outer_scope);
         self.key_ns.set(outer_ns);
         if let Some(outer_site) = outer_site {
@@ -1593,6 +1603,7 @@ impl<'p> Engine<'p> {
                 inputs: inputs
                     .map(Arc::from)
                     .unwrap_or_else(|| Arc::from(Vec::new())),
+                overridden,
             },
         ))
     }

@@ -5,6 +5,7 @@ mod dispatch;
 mod encode;
 pub(crate) mod engine;
 mod flush;
+mod identity;
 mod live;
 pub(crate) mod meter;
 mod options;
@@ -490,6 +491,30 @@ impl Session {
         self.inputs.push(DiscardedInput::Dispatch(sequence));
         outcome.effects = effects;
         Ok(outcome)
+    }
+
+    /// Builds the output again from the session's source cells alone: the root arguments, the
+    /// root environment values and the state of each component instance, with every cache
+    /// dropped. Returns the first batch of that build, whose value is the value a host's
+    /// mirror reads after a flush. The tests check a session with it; the session is not
+    /// changed.
+    pub fn rebuild(&self) -> Result<Vec<u8>> {
+        let seed = self.now.live.states();
+        let (root, arguments) = (self.root.clone(), self.now.arguments.clone());
+        let ((), mut finished) = call(
+            &self.program.data,
+            self.now.environment.clone(),
+            &self.options,
+            Engine::caches(&self.program.data)?,
+            Live::default(),
+            false,
+            |engine, machine| {
+                engine.seed.replace(Some(seed));
+                engine.root(machine, &root, &arguments)
+            },
+        )?;
+        let ops = std::mem::take(&mut finished.ops);
+        Ok(batch(&mut finished, &ops, false, 0, &self.options)?.unwrap_or_default())
     }
 
     /// Restores the session to what it held after its last successful flush, and reports the

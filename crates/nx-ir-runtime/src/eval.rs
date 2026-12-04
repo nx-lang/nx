@@ -283,6 +283,8 @@ pub(crate) struct Machine<'p> {
     pub(crate) session: Option<&'p crate::kept::Session<'p>>,
     /// The address of the frame of the body being rendered, while one is; zero otherwise.
     render_frame: Cell<usize>,
+    /// Whether the render that ended last read a value through a layer the call pushed itself.
+    pub(crate) render_overridden: Cell<bool>,
     /// The render's record of its prop and state slots, while a body is being rendered.
     render_slots: RefCell<RenderSlots>,
     /// The engine's meter, in a call the engine makes: the evaluator then reports each function
@@ -326,6 +328,7 @@ impl<'p> Machine<'p> {
             handler_slots: RefCell::new(std::collections::HashMap::new()),
             session: None,
             render_frame: Cell::new(0),
+            render_overridden: Cell::new(false),
             render_slots: RefCell::new(RenderSlots::default()),
             metering: None,
             engine: None,
@@ -637,6 +640,11 @@ impl<'p> Machine<'p> {
             return (slots.read, None);
         }
         let track = self.env.borrow_mut().tracks.pop();
+        self.render_overridden.set(
+            track
+                .as_ref()
+                .is_some_and(crate::reuse::Track::met_own_layer),
+        );
         let inputs = track
             .map(crate::reuse::Track::into_inputs)
             .unwrap_or_default();

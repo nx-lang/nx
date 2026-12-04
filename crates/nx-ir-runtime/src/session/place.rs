@@ -458,7 +458,7 @@ impl<'p> Engine<'p> {
                 .push((at, old, Arc::clone(&reads.inputs)));
         }
         let revision = live.kept.revision;
-        live.record(at, reads.cells, reads.inputs);
+        live.record(at, reads.cells, reads.inputs, reads.overridden);
         if let Some(comp) = live.comp_mut(at) {
             comp.verified = revision;
         }
@@ -648,7 +648,7 @@ impl<'p> Engine<'p> {
         let mut items = Vec::with_capacity(values.len());
         let mut len: u32 = 0;
         for value in values {
-            let placed = self.place_item(machine, id, &value, ctx.hint, ctx.ns)?;
+            let placed = self.place_item(machine, id, items.len(), &value, ctx.hint, ctx.ns)?;
             len = len.saturating_add(self.placed_len(&placed));
             items.push(Item { value, placed });
         }
@@ -1166,6 +1166,7 @@ impl<'p> Engine<'p> {
                 holes: Vec::new(),
             })),
         );
+        self.number(id, owner);
         if let Some(instance) = self.live.borrow_mut().instance_mut(id) {
             instance.plain = (0..info.plain.len())
                 .map(|_| Plain {
@@ -1668,7 +1669,7 @@ impl<'p> Engine<'p> {
                 ),
             );
         }
-        Ok(self.live.borrow_mut().insert(
+        let id = self.live.borrow_mut().insert(
             Some(owner),
             Kind::Component(Box::new(Component {
                 made,
@@ -1683,7 +1684,9 @@ impl<'p> Engine<'p> {
                 carried: Vec::new(),
                 body: None,
             })),
-        ))
+        );
+        self.number(id, owner);
+        Ok(id)
     }
 
     /// A fragment that is an authored component: a component instance whose props its
@@ -1906,6 +1909,15 @@ impl<'p> Engine<'p> {
                 Ok(state)
             },
         )?;
+        // A build of the rebuild model starts an instance from the state its path held.
+        let seeded = self.seed.borrow().as_ref().and_then(|seed| {
+            let path = self.live.borrow().path_of(id, &self.placing.borrow());
+            seed.get(&path).cloned()
+        });
+        let state = match seeded {
+            Some(seeded) if seeded.len() == state.len() => seeded,
+            _ => state,
+        };
         if let Some(component) = self.live.borrow_mut().component_mut(id) {
             component.state = state.into_iter().map(Cell::new).collect();
         }

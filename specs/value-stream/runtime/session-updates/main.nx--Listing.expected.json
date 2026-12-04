@@ -1,0 +1,270 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 67,
+    "liveNodes": 23,
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Add"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Drop"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Rotate"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 2,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Swap"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 3,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "More"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 4,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "count 1"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "More"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 5,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "count 2"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "More"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 6,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "count 3"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "More"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 7,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "count 1"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "More"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 8,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "count 2"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "More"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 9,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "count 3"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "entry 1"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "-"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "entry 2"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "-"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "entry 3"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "-"
+                }
+              },
+              "record": "Label"
+            }
+          ]
+        },
+        "title": {
+          "string": "list"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": []
+}

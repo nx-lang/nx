@@ -1,0 +1,127 @@
+// Session updates: bodies whose output changes shape when a host taps a handler, sets a root
+// argument or sets a root environment value. A branch that switches and drops what it held, rows
+// that are added, dropped and moved by key and by position, an override computed from state, data
+// that holds a component, an emit a parent binds, and a root function with arguments.
+abstract external component <Node />
+external component <Label extends Node text:string />
+external component <Button extends Node label:string emits { Tapped { } } />
+external component <Panel extends Node title:string content children?:Node+ />
+
+type Entry = {
+  key id
+
+  id:int
+  name:string
+}
+type Model = { entries?:Entry+ }
+type Tab = { title:string body:Node }
+external component <TabView extends Node tab:Tab />
+
+environment mode: string = "light"
+environment locale: string = "en"
+
+let entry(i:int): Entry = <Entry id={i} name={"entry " + i} />
+let first(entries?:Entry+): Entry* = { for e, i in entries { if i == 0 { e } } }
+let rest(entries?:Entry+): Entry* = { for e, i in entries { if i > 0 { e } } }
+let swapped(entries?:Entry+): Entry* = {
+  for e, i in entries { if i == 0 { for other, j in entries { if j == 1 { other } } } else { if i == 1 { first(entries) } else { e } } }
+}
+
+component <Counter extends Node start:int = 0 emits { Changed { value:int } } /> = {
+  state { count:int = {start} }
+  <Panel title={"count " + count}>
+    <Button label="More" onTapped={<State.Update count={count + 1} /> <Counter.Changed value={count + 1} />} />
+  </Panel>
+}
+
+// A branch that switches: each side holds its own counter, which starts again when its side
+// comes back. The second branch has no other side.
+component <Toggle extends Node /> = {
+  state { on:boolean = true shown:int = 0 }
+  <Panel title={if on { "on" } else { "off" }}>
+    <Button label="Flip" onTapped=<State.Update on={on == false} /> />
+    {if on { <Counter start=1 /> } else { <Counter start=10 /> }}
+    {if shown > 0 { <Label text={"shown " + shown} /> }}
+    <Button label="Show" onTapped=<State.Update shown={shown + 1} /> />
+  </Panel>
+}
+
+// Rows by the key of their type, rows by position, and rows of two items each.
+component <Listing extends Node /> = {
+  state { model:Model = <Model entries={entry(1) entry(2) entry(3)} /> next:int = 4 }
+  <Panel title="list">
+    <Button label="Add" onTapped=<State.Update model=<Model entries={model.entries entry(next)} /> next={next + 1} /> />
+    <Button label="Drop" onTapped=<State.Update model=<Model entries={rest(model.entries)} /> /> />
+    <Button label="Rotate" onTapped=<State.Update model=<Model entries={rest(model.entries) first(model.entries)} /> /> />
+    <Button label="Swap" onTapped=<State.Update model=<Model entries={swapped(model.entries)} /> /> />
+    {for e in model.entries { <Counter start={e.id} /> }}
+    {for e, i in model.entries key i { <Counter start={e.id} /> }}
+    {for e in model.entries { <Label text={e.name} /> <Label text="-" /> }}
+  </Panel>
+}
+
+component <Swatch extends Node /> = { <Label text={env.mode + " " + env.locale} /> }
+
+// An override computed from state: the swatch inside it follows, the one outside does not, and
+// a handler between two flushes reads what the last flush computed.
+component <Themed extends Node /> = {
+  state { dark:boolean = false seen:string = "" }
+  <Panel title="theme">
+    {
+      provide env.mode={if dark { "dark" } else { "light" }} {
+        <Swatch />
+        <Button label="Read" onTapped=<State.Update seen={env.mode} /> />
+      }
+    }
+    <Button label="Dark" onTapped=<State.Update dark={dark == false} /> />
+    <Label text={seen} />
+    <Swatch />
+  </Panel>
+}
+
+let tab(title:string, start:int): Tab = <Tab title={title} body=<Counter start={start} /> />
+
+// Data that holds a component. The body placed by itself keeps its counter when the title
+// changes; the record placed whole is other data then, and its counter starts again; the record
+// that does not change keeps its counter.
+component <Tabs extends Node /> = {
+  state { note:string = "n" }
+  <Panel title={note}>
+    <Button label="Note" onTapped=<State.Update note={note + "!"} /> />
+    {tab(note, 5).body}
+    <TabView tab={tab(note, 7)} />
+    <TabView tab={tab("fixed", 9)} />
+  </Panel>
+}
+
+// An emit the parent binds, and one it does not.
+component <Tally extends Node /> = {
+  state { last:int = 0 }
+  <Panel title={"last " + last}>
+    <Counter onChanged=<State.Update last={action.value} /> />
+    <Counter start=100 />
+  </Panel>
+}
+
+// Intrinsic content between static children: rows from a range, a branch and text.
+component <Mixed /> = {
+  state { n:int = 1 }
+  <ul class={"n" + n}>
+    <li>first</li>
+    {for i in 0..n { <li>{i}</li> }}
+    <li>middle</li>
+    {if n % 2 == 0 { <li>even</li> }}
+    <Button label="Grow" onTapped=<State.Update n={n + 1} /> />
+    <Button label="Shrink" onTapped=<State.Update n={if n > 0 { n - 1 } else { 0 }} /> />
+    {n}
+  </ul>
+}
+
+let sized(count:int, label:string = "sized") = {
+  <Panel title={label}>
+    {for i in 0..count { <Counter start={i} /> }}
+    <Label text={env.locale} />
+  </Panel>
+}
+
+let page() = { sized(2, "page") }

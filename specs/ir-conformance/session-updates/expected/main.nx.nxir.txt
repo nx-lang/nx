@@ -1,0 +1,510 @@
+module main.nx fingerprint 8190658975749252918
+links @nx/prelude.nx version "1" fingerprint 3805895034114390176
+requires update-records-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 environment-v3 environment-v4
+entrypoints functions [entry first rest swapped tab sized page] components [Node Label Button Panel TabView Counter Toggle Listing Swatch Themed Tabs Tally Mixed]
+
+component Node abstract external @5:1-5:37
+
+component Label external @6:1-6:54
+  props
+    text: string required
+
+component Button external @7:1-7:77
+  props
+    label: string required
+  emits
+    Tapped = Button.Tapped
+
+record Button.Tapped @7:62-7:72
+
+component Panel external @8:1-8:79
+  props
+    title: string required
+    content children: Node*
+
+record Entry @10:1-15:2
+  id: int required
+  name: string required
+
+record Model @16:1-16:33
+  entries: Entry*
+
+record Tab @17:1-17:38
+  title: string required
+  body: Node required
+
+component TabView external @18:1-18:52
+  props
+    tab: Tab required
+
+environment mode: string @20:1-20:35 =
+  "light"
+
+environment locale: string @21:1-21:34 =
+  "en"
+
+function entry(i: int): Entry @23:1-23:63 =
+  <Entry id=i name=("entry " concat text<int>(i)) />
+
+function first(entries?: Entry+): Entry* @24:1-24:81 =
+  for e, i in entries key e.id yield
+    if (i eq 0) then
+      e
+
+function rest(entries?: Entry+): Entry* @25:1-25:79 =
+  for e, i in entries key e.id yield
+    if (i gt 0) then
+      e
+
+function swapped(entries?: Entry+): Entry* @26:1-28:2 =
+  for e, i in entries key e.id yield
+    if (i eq 0) then
+      for other, j in entries key other.id yield
+        if (j eq 1) then
+          other
+    else
+      if (i eq 1) then
+        first(entries)
+      else
+        [e]
+
+component Counter state Counter.State @30:1-35:2
+  props
+    start: int = 0
+  state
+    count: int = start
+  emits
+    Changed = Counter.Changed
+  body =
+    <Panel title=("count " concat text<int>(count))>
+      <Button label="More"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Counter =>
+          [<Counter.State.Update count=(count add 1) />, <Counter.Changed value=(count add 1) />]
+      >
+      </Button>
+    </Panel>
+
+record Counter.Changed @30:55-30:76
+  value: int required
+
+component Toggle state Toggle.State @39:1-47:2
+  state
+    on: boolean = true
+    shown: int = 0
+  body =
+    <Panel
+      title=if on then
+        "on"
+      else
+        "off"
+    >
+      <Button label="Flip"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Toggle =>
+          <Toggle.State.Update on=(on eq false) />
+      >
+      </Button>
+      if on then
+        <Counter start=1 />
+      else
+        <Counter start=10 />
+      if (shown gt 0) then
+        <Label text=("shown " concat text<int>(shown)) />
+      <Button label="Show"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner Toggle =>
+          <Toggle.State.Update shown=(shown add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Listing state Listing.State @50:1-61:2
+  state
+    model: Model = <Model entries=[entry(1), entry(2), entry(3)] />
+    next: int = 4
+  body =
+    <Panel title="list">
+      <Button label="Add"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Listing =>
+          <Listing.State.Update model=<Model entries=[model.entries, entry(next)] /> next=(next add 1) />
+      >
+      </Button>
+      <Button label="Drop"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner Listing =>
+          <Listing.State.Update model=<Model entries=rest(model.entries) /> />
+      >
+      </Button>
+      <Button label="Rotate"
+        onTapped=handler Button.Tapped action@4:Button.Tapped owner Listing =>
+          <Listing.State.Update model=<Model entries=[rest(model.entries), first(model.entries)] /> />
+      >
+      </Button>
+      <Button label="Swap"
+        onTapped=handler Button.Tapped action@5:Button.Tapped owner Listing =>
+          <Listing.State.Update model=<Model entries=swapped(model.entries) /> />
+      >
+      </Button>
+      for e in model.entries key e.id yield
+        <Counter start=e.id />
+      for e, i in model.entries key i yield
+        <Counter start=e.id />
+      for e in model.entries key e.id yield
+        [<Label text=e.name />, <Label text="-" />]
+    </Panel>
+
+component Swatch @63:1-63:85
+  body =
+    <Label text=((env.mode concat " ") concat env.locale) />
+
+component Themed state Themed.State @67:1-80:2
+  state
+    dark: boolean = false
+    seen: string = ""
+  body =
+    <Panel title="theme">
+      provide env.mode=if dark then
+        "dark"
+      else
+        "light" {
+        [
+          <Swatch />
+          <Button label="Read"
+            onTapped=handler Button.Tapped action@2:Button.Tapped owner Themed reads env =>
+              <Themed.State.Update seen=env.mode />
+          >
+          </Button>
+        ]
+      }
+      <Button label="Dark"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner Themed =>
+          <Themed.State.Update dark=(dark eq false) />
+      >
+      </Button>
+      <Label text=seen />
+      <Swatch />
+    </Panel>
+
+function tab(title: string, start: int): Tab @82:1-82:93 =
+  <Tab title=title body=<Counter start=start /> />
+
+component Tabs state Tabs.State @87:1-95:2
+  state
+    note: string = "n"
+  body =
+    <Panel title=note>
+      <Button label="Note"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Tabs =>
+          <Tabs.State.Update note=(note concat "!") />
+      >
+      </Button>
+      tab(note, 5).body
+      <TabView tab=tab(note, 7) />
+      <TabView tab=tab("fixed", 9) />
+    </Panel>
+
+component Tally state Tally.State @98:1-104:2
+  state
+    last: int = 0
+  body =
+    <Panel title=("last " concat text<int>(last))>
+      <Counter
+        onChanged=handler Counter.Changed action@1:Counter.Changed owner Tally =>
+          <Tally.State.Update last=action.value />
+      >
+      </Counter>
+      <Counter start=100 />
+    </Panel>
+
+component Mixed state Mixed.State @107:1-118:2
+  state
+    n: int = 1
+  body =
+    <ul class=("n" concat text<int>(n))>
+      <li>
+        "first"
+      </li>
+      for i in <@nx/prelude.nx:Range start=0 end=n endInclusive=false /> yield
+        <li>
+          i
+        </li>
+      <li>
+        "middle"
+      </li>
+      if ((n imod 2) eq 0) then
+        <li>
+          "even"
+        </li>
+      <Button label="Grow"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Mixed =>
+          <Mixed.State.Update n=(n add 1) />
+      >
+      </Button>
+      <Button label="Shrink"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner Mixed =>
+          <Mixed.State.Update
+            n=if (n gt 0) then
+              (n sub 1)
+            else
+              0
+          >
+          </Mixed.State.Update>
+      >
+      </Button>
+      n
+    </ul>
+
+function sized(count: int, label: string = "sized") @120:1-125:2 =
+  <Panel title=label>
+    for i in <@nx/prelude.nx:Range start=0 end=count endInclusive=false /> yield
+      <Counter start=i />
+    content {
+      <Label text=env.locale />
+    }
+  </Panel>
+
+function page() @127:1-127:34 =
+  sized(2, "page")
+
+record Counter.State @30:1-35:2
+  count: int required
+
+record Counter.State.Update update of Counter.State @30:1-35:2
+  count: int
+
+record Toggle.State @39:1-47:2
+  on: boolean required
+  shown: int required
+
+record Toggle.State.Update update of Toggle.State @39:1-47:2
+  on: boolean
+  shown: int
+
+record Listing.State @50:1-61:2
+  model: Model required
+  next: int required
+
+record Listing.State.Update update of Listing.State @50:1-61:2
+  model: Model
+  next: int
+
+record Themed.State @67:1-80:2
+  dark: boolean required
+  seen: string required
+
+record Themed.State.Update update of Themed.State @67:1-80:2
+  dark: boolean
+  seen: string
+
+record Tabs.State @87:1-95:2
+  note: string required
+
+record Tabs.State.Update update of Tabs.State @87:1-95:2
+  note: string
+
+record Tally.State @98:1-104:2
+  last: int required
+
+record Tally.State.Update update of Tally.State @98:1-104:2
+  last: int
+
+record Mixed.State @107:1-118:2
+  n: int required
+
+record Mixed.State.Update update of Mixed.State @107:1-118:2
+  n: int
+
+templates
+  template @7 in entry
+    <Entry> @7
+      id={hole 0: value @2}
+      name={hole 1: value @6}
+  template @62 in Counter handler @68
+    <Counter.State.Update> @62
+      count={hole 0: value @61}
+  template @66 in Counter handler @68
+    <Counter.Changed> @66
+      value={hole 0: value @65}
+  template @70 in Counter
+    <Panel> @70
+      title={hole 0: value @57}
+      children[0]=<Button> @69
+        label="More"
+        onTapped={hole 1: value @68}
+  template @81 in Toggle handler @82
+    <Toggle.State.Update> @81
+      on={hole 0: value @80}
+  template @86 in Toggle
+    <Counter> @86
+      start=1
+  template @88 in Toggle
+    <Counter> @88
+      start=10
+  template @97 in Toggle
+    <Label> @97
+      text={hole 0: value @96}
+  template @103 in Toggle handler @104
+    <Toggle.State.Update> @103
+      shown={hole 0: value @102}
+  template @106 in Toggle
+    <Panel> @106
+      title={hole 0: value @76}
+      children[0]=<Button> @83
+        label="Flip"
+        onTapped={hole 3: value @82}
+      children[1]={hole 1: items @89}
+      children[2]={hole 2: items @98}
+      children[3]=<Button> @105
+        label="Show"
+        onTapped={hole 4: value @104}
+  template @117 in Listing
+    <Model> @117
+      entries={hole 0: value @116}
+  template @131 in Listing handler @132
+    <Listing.State.Update> @131
+      model=<Model> @127
+        entries={hole 1: value @126}
+      next={hole 0: value @130}
+  template @140 in Listing handler @141
+    <Listing.State.Update> @140
+      model=<Model> @139
+        entries={hole 0: value @138}
+  template @154 in Listing handler @155
+    <Listing.State.Update> @154
+      model=<Model> @153
+        entries={hole 0: value @152}
+  template @163 in Listing handler @164
+    <Listing.State.Update> @163
+      model=<Model> @162
+        entries={hole 0: value @161}
+  template @170 in Listing
+    <Counter> @170
+      start={hole 0: value @169}
+  template @178 in Listing
+    <Counter> @178
+      start={hole 0: value @177}
+  template @185 in Listing
+    <Label> @185
+      text={hole 0: value @184}
+  template @187 in Listing
+    <Label> @187
+      text="-"
+  template @192 in Listing
+    <Panel> @192
+      title="list"
+      children[0]=<Button> @133
+        label="Add"
+        onTapped={hole 3: value @132}
+      children[1]=<Button> @142
+        label="Drop"
+        onTapped={hole 4: value @141}
+      children[2]=<Button> @156
+        label="Rotate"
+        onTapped={hole 5: value @155}
+      children[3]=<Button> @165
+        label="Swap"
+        onTapped={hole 6: value @164}
+      children[4]={hole 0: items @173}
+      children[5]={hole 1: items @180}
+      children[6]={hole 2: items @191}
+  template @198 in Swatch
+    <Label> @198
+      text={hole 0: value @197}
+  template @206 in Themed
+    <Swatch> @206
+  template @209 in Themed handler @210
+    <Themed.State.Update> @209
+      seen={hole 0: value @208}
+  template @211 in Themed
+    <Button> @211
+      label="Read"
+      onTapped={hole 0: value @210}
+  template @218 in Themed handler @219
+    <Themed.State.Update> @218
+      dark={hole 0: value @217}
+  template @224 in Themed
+    <Panel> @224
+      title="theme"
+      children[0]={hole 0: items @213}
+      children[1]=<Button> @220
+        label="Dark"
+        onTapped={hole 1: value @219}
+      children[2]=<Label> @222
+        text={hole 2: value @221}
+      children[3]=<Swatch> @223
+  template @228 in tab
+    <Tab> @228
+      title={hole 0: value @225}
+      body=<Counter> @227
+        start={hole 1: value @226}
+  template @235 in Tabs handler @236
+    <Tabs.State.Update> @235
+      note={hole 0: value @234}
+  template @253 in Tabs
+    <Panel> @253
+      title={hole 0: value @230}
+      children[0]=<Button> @237
+        label="Note"
+        onTapped={hole 2: value @236}
+      children[1]={hole 1: items @242}
+      children[2]=<TabView> @247
+        tab={hole 3: value @246}
+      children[3]=<TabView> @252
+        tab={hole 4: value @251}
+  template @261 in Tally handler @262
+    <Tally.State.Update> @261
+      last={hole 0: value @260}
+  template @266 in Tally
+    <Panel> @266
+      title={hole 0: value @258}
+      children[0]=<Counter> @263
+        onChanged={hole 1: value @262}
+        start=0
+      children[1]=<Counter> @265
+        start=100
+  template @277 in Mixed
+    <@nx/prelude.nx:Range> @277
+      #0=0
+      #1={hole 0: value @275}
+      #2=false
+  template @279 in Mixed
+    <li> @279
+      content[0]={hole 0: items @278}
+  template @289 in Mixed
+    <li> @289
+      content[0]="even"
+  template @295 in Mixed handler @296
+    <Mixed.State.Update> @295
+      n={hole 0: value @294}
+  template @307 in Mixed handler @308
+    <Mixed.State.Update> @307
+      n={hole 0: value @306}
+  template @311 in Mixed
+    <ul> @311
+      class={hole 0: value @271}
+      content[0]=<li> @273
+        content[0]="first"
+      content[1]={hole 1: items @280}
+      content[2]=<li> @282
+        content[0]="middle"
+      content[3]={hole 2: items @290}
+      content[4]=<Button> @297
+        label="Grow"
+        onTapped={hole 4: value @296}
+      content[5]=<Button> @309
+        label="Shrink"
+        onTapped={hole 5: value @308}
+      content[6]={hole 3: items @310}
+  template @317 in sized
+    <@nx/prelude.nx:Range> @317
+      #0=0
+      #1={hole 0: value @315}
+      #2=false
+  template @319 in sized
+    <Counter> @319
+      start={hole 0: value @318}
+  template @322 in sized
+    <Label> @322
+      text={hole 0: value @321}
+  template @324 in sized
+    <Panel> @324
+      title={hole 0: value @313}
+      children[0]={hole 1: items @320}
+      children[1]={hole 2: items @323}

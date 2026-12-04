@@ -165,6 +165,23 @@ fn wrote(
     })
 }
 
+/// Checks the mirror against the rebuild model: the output built again from the session's
+/// arguments, root values and component state.
+fn rebuilt(at: &str, session: &Session, mirror: &HostMirror) {
+    let batch = session
+        .rebuild()
+        .unwrap_or_else(|error| panic!("{at}: the rebuild fails: {error}"));
+    let mut model = HostMirror::new();
+    model
+        .apply(&batch)
+        .unwrap_or_else(|error| panic!("{at}: the mirror refuses the rebuild: {error}"));
+    let (read, built) = (mirror.read_tagged(), model.read_tagged());
+    assert!(
+        read == built,
+        "{at}: the mirror reads another value than the rebuild model:\n{read}\n{built}"
+    );
+}
+
 fn discarded(inputs: &[DiscardedInput]) -> Json {
     Json::Array(
         inputs
@@ -249,8 +266,15 @@ fn step(
             }
         }
         "flush" => match session.flush() {
-            Ok(Some(batch)) => wrote(at, session, mirror, &batch, stream),
-            Ok(None) => json!({ "batch": false }),
+            Ok(Some(batch)) => {
+                let recorded = wrote(at, session, mirror, &batch, stream);
+                rebuilt(at, session, mirror);
+                recorded
+            }
+            Ok(None) => {
+                rebuilt(at, session, mirror);
+                json!({ "batch": false })
+            }
             Err(failure) => json!({
                 "batch": false,
                 "failure": code(&failure.error),
@@ -260,7 +284,9 @@ fn step(
         "reset" => match session.reset() {
             Ok(batch) => {
                 *mirror = HostMirror::new();
-                wrote(at, session, mirror, &batch, stream)
+                let recorded = wrote(at, session, mirror, &batch, stream);
+                rebuilt(at, session, mirror);
+                recorded
             }
             Err(failure) => json!({
                 "batch": false,

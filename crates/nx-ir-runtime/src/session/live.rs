@@ -80,6 +80,8 @@ pub(crate) struct Comp {
     pub inputs: Arc<[Input]>,
     /// The revision of the kept results its inputs were recorded or last checked at.
     pub verified: u64,
+    /// Whether it read a value through an override of its place, which its inputs do not hold.
+    pub overridden: bool,
 }
 
 /// What a fragment's place holds of it: where it was made and what it carried there.
@@ -282,6 +284,9 @@ pub(crate) struct Slot {
     /// Whether a computation of the slot is marked, and whether one below it is.
     pub marked: bool,
     pub below: bool,
+    /// For an instance a leaf's item placed: which of the instances placed for the item it is,
+    /// in the order they were placed.
+    pub ordinal: u32,
     pub kind: Kind,
 }
 
@@ -348,6 +353,7 @@ impl Default for Live {
                 parent: None,
                 marked: false,
                 below: false,
+                ordinal: 0,
                 kind: Kind::Root(Root::default()),
             }))],
             generations: Arc::new(vec![0]),
@@ -381,6 +387,7 @@ impl Live {
             parent,
             marked: false,
             below: false,
+            ordinal: 0,
             kind,
         }));
         match Arc::make_mut(&mut self.free).pop() {
@@ -397,6 +404,15 @@ impl Live {
                 id
             }
         }
+    }
+
+    /// The ids of the slots the arena holds.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = Id> + '_ {
+        self.slots
+            .iter()
+            .enumerate()
+            .filter(|(_, slot)| slot.is_some())
+            .map(|(id, _)| id as Id)
     }
 
     /// Removes a slot and returns what it held.
@@ -614,7 +630,13 @@ impl Live {
     }
 
     /// Replaces what a computation read, moving it between the readers of the cells.
-    pub(crate) fn record(&mut self, at: CompRef, cells: Vec<CellRef>, inputs: Arc<[Input]>) {
+    pub(crate) fn record(
+        &mut self,
+        at: CompRef,
+        cells: Vec<CellRef>,
+        inputs: Arc<[Input]>,
+        overridden: bool,
+    ) {
         let old = match self.comp(at) {
             Some(comp) => comp.cells.clone(),
             None => return,
@@ -633,7 +655,7 @@ impl Live {
                 }
             }
         }
-        let reads_environment = !inputs.is_empty();
+        let reads_environment = overridden || !inputs.is_empty();
         if reads_environment != self.environment_readers.contains(&at) {
             let readers = Arc::make_mut(&mut self.environment_readers);
             if reads_environment {
@@ -645,6 +667,7 @@ impl Live {
         if let Some(comp) = self.comp_mut(at) {
             comp.cells = cells;
             comp.inputs = inputs;
+            comp.overridden = overridden;
             comp.mark = Mark::Clean;
         }
     }
@@ -656,7 +679,7 @@ impl Live {
                 cell.readers.remove(&at);
             }
         }
-        if !comp.inputs.is_empty() {
+        if comp.overridden || !comp.inputs.is_empty() {
             Arc::make_mut(&mut self.environment_readers).remove(&at);
         }
     }
@@ -665,7 +688,8 @@ impl Live {
     pub(crate) fn mark_environment(&mut self) {
         let readers: Vec<CompRef> = self.environment_readers.iter().copied().collect();
         for reader in readers {
-            self.mark(reader, Mark::Check);
+            let overridden = self.comp(reader).is_some_and(|comp| comp.overridden);
+            self.mark(reader, if overridden { Mark::Run } else { Mark::Check });
         }
     }
 }

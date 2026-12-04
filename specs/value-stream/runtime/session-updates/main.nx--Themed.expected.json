@@ -1,0 +1,143 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 18,
+    "liveNodes": 6,
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "text": {
+                  "string": "light en"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Read"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Dark"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": ""
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "light en"
+                }
+              },
+              "record": "Label"
+            }
+          ]
+        },
+        "title": {
+          "string": "theme"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 2,
+      "liveNodes": 6,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "text": {
+                    "string": "dark en"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Read"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Dark"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": ""
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "light en"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          },
+          "title": {
+            "string": "theme"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}
