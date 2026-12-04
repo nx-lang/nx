@@ -29,7 +29,10 @@ No code is written until the owner accepts it.
   never sent.
 - **Precise rules for holes that run alone**: the environment of a position, `provide` blocks as
   scopes of override cells, formulas computed by the hole that reads them, and handlers made by a
-  computation that reads exactly what the handler captures.
+  computation that reads exactly what the handler captures. Markup reads the environment where it
+  is placed, as `place-scoped-environment` (#95) decided for ordinary evaluation: a fragment's
+  instance uses the environment of its position, a record is data computed where it is written,
+  and a handler sees the overrides where it is written.
 - **Dispatch, then flush, then stream.** Inputs change source cells only. A flush is one pre-order
   pass and one batch, in a fixed op order, so phase 4 can require byte-identical streams.
 - **A cost model.** One `Meter` trait specializes the engine at build time. Guards are always on:
@@ -58,17 +61,22 @@ constant folding and precomputed static values (phase 6).
 
 ### Modified Capabilities
 
-- `component-instance-tree`: all 18 requirements are removed and one is added that says the tree is
+- `component-instance-tree`: all 19 requirements are removed, the one `place-scoped-environment`
+  added among them, and one is added that says the tree is
   retired and points to `reactive-runtime`. OpenSpec cannot archive a spec with no requirements, so
   the capability stays as that pointer.
 - `reactivity`: a tracked computation is a hole, block, leaf or override, not a node's render; the
-  per-node record and dispatch rules are replaced by per-computation ones.
+  per-node record and dispatch rules are replaced by per-computation ones; deferred markup is a
+  fragment whose holes are computations under the scopes around its place.
 - `rust-ir-runtime`: exports the session and no instance tree; new limit names; the value-stream
-  crate joins the dependency closure and the WebAssembly builds.
-- `nx-ir-format`: operation counts apply to the value-evaluation APIs only.
+  crate joins the dependency closure and the WebAssembly builds; a session places markup as
+  ordinary evaluation does.
+- `nx-ir-format`: operation counts apply to the value-evaluation APIs only; the `token` on a markup
+  formula's host form is ignored once the tree is gone.
 - `ir-templates`: linked-declaration checks move into linking (`nx-ir-templates-link`), and one shared
-  resolver says what a node constructs.
-- `value-stream`: run-based node id allocation, runtime goldens, and the session's batch grouping.
+  resolver says what a node constructs, with an `envContent` node as a hole.
+- `value-stream`: run-based node id allocation, runtime goldens, and the session's batch grouping;
+  a session sends no `$content` node, and the mirrors still accept the type kind.
 - `sdk-wasm`: runs a reactive session over a built program, which is the only execution it offers.
 - `component-action-handlers`: what a flagged handler captures in a session.
 - `package-release-automation`: `nx-value-stream` becomes the fourth published runtime crate.
@@ -81,7 +89,7 @@ constant folding and precomputed static values (phase 6).
   `bindings/wasm`.
 - **Release:** `scripts/runtime-crates.mjs`, the release and publish workflows and the deployment
   docs gain the fourth crate.
-- **Prerequisite:** `add-type-keys` must be merged before this change is archived.
+- **Prerequisites:** `add-type-keys` (#94) and `place-scoped-environment` (#95), both merged.
 - **Tests:** `ir_instance_tree_tests.rs` and `ir_instance_tree_stress_tests.rs` are rewritten as
   session scripts and `ir_session_stress`; `.github/workflows/thorough.yml` follows. New runtime
   goldens under `specs/value-stream/runtime/`.

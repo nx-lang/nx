@@ -66,10 +66,44 @@ Each leaves the workspace green.
 - [x] 3.13 Measure the stack budget from the start of the session call; test the self-rendering
       function on a thread with a small stack
 
+## 3b. Stage A: the place rule of `place-scoped-environment` (#95)
+
+Each task names the items of that change's "Changes #92 needs" it covers; design.md, "Changes from
+`place-scoped-environment`", has the whole list.
+
+- [x] 3.14 Merge `feature/template-runtime` with #94 and #95, keeping the engine's hooks beside the
+      markup formulas in the evaluator
+- [x] 3.15 Run a fragment's holes in the environment of its place (the placing instance's, with the
+      fragment's stamps inside), keep `around` on the fragment for its handlers, and start a
+      component body's handler captures empty (item 1); keep the environment a record or union
+      case fragment was made in for its own holes (item 14)
+- [x] 3.16 Yield the body's fragment for an `envContent` node, as one hole run at the node's site,
+      and capture a markup formula inside a forced fragment (items 11, 13); test the resolver over
+      a fixture and corpus programs with deferred markup, and the link checks over a template that
+      holds one
+- [x] 3.17 Force for a member read, a pattern that tests fields and `==`, and not for a pattern
+      that tests no fields; force markup in the environment of the operation, with its stamps
+      (item 15)
+- [x] 3.18 Settle state defaults when a component instance is created (item 8, the build's part);
+      place a markup formula that a host's value or forced data holds as the fragment of its
+      markup, and accept `$content` records in a host-supplied descriptor's props (item 3)
+- [x] 3.19 Pass `$content` records through the build model unchanged, and compare an empty content
+      field with a missing one as one value (item 3)
+- [x] 3.20 Replace the test of content that read where it was written by
+      `markup_reads_the_environment_of_its_place`, with a top-level value, a helper function's
+      result and a record's field placed under `Box`'s provide (item 2), and add tests for a
+      fragment through two bodies, a record as data, text and a choice in content (item 16),
+      forcing, a state default, and a host-supplied formula; pin the handler's captured overrides
+      in the `environment-placed-handlers` build
+- [x] 3.21 Regenerate the runtime goldens: `design-tokens-theme` `root` in fuel only, and new
+      scripts for `environment-placed-handlers` and five roots of `environment-placed-content`
+      (item 17)
+
 ## 4. Stage B: tracking and flush
 
 - [ ] 3.1 Add the arena, scopes, cells and owners; hold a component instance's props as cells and
-      its emit table; add the same-fragment test the engine uses wherever it compares cells
+      its emit table; add the same-fragment test the engine uses wherever it compares cells:
+      template, creating scope, captures, stamps and `around` (#95 item 6)
       (moved from stage A, with the cell and emit-table parts of 3.5 and the fragment equality of
       3.2: a build that updates nothing has no reader for them; see design.md, Implementation
       notes)
@@ -81,7 +115,10 @@ Each leaves the workspace green.
 - [ ] 4.1 Record reads per computation in the direct-input form; reverse indexes from cells, root
       values, override cells and kept results
 - [ ] 4.2 Move kept derived results from the tree to the session (variants, revisions, validity
-      check, cutoff)
+      check, cutoff). Keep a result that holds a fragment again, with the fragment's `around` and a
+      data fragment's environment among its recorded reads; it holds the fragment and never an
+      instance, so each place instantiates it (#95 item 10). Test a top-level value placed under
+      two overrides across a flush
 - [ ] 4.3 Implement `flush`: mark through cells and kept-result edges, pre-order pass with
       dirty-subtree flags, record check before a run
 - [ ] 4.4 Reconcile leaves by position; if blocks by selected branch; drop content (instances, state,
@@ -91,13 +128,22 @@ Each leaves the workspace green.
       if block's one splice; data replaced whole; whole-value `SET` and `ROOT` with kept nodes placed
       again; `FREE` last. Add a golden for each case
 - [ ] 4.7 Override cells for provide scopes and stamps; formula capture computations; readers marked
-      through cells
+      through cells. A hole of a fragment placed by another instance is a reader under the scope
+      around its place: an override change in the placing component marks it, and one around the
+      position where the fragment was made does not (#95 items 1 and 12). A data fragment's holes
+      read the cells of the environment it was made in (item 14). An expression in a component
+      use's content is a hole of the scope that wrote the use (item 16). Test each: `Box`'s
+      override changes and only the placed `b`'s hole runs; `Page`'s override changes and it does
+      not; a record's `title` follows `Page`'s override while its `b` follows `Box`'s
 - [ ] 4.8 `set_arguments` and `set_environment` with boundary checks and the equality cutoff
 - [ ] 4.9 Write the rebuild model: identity paths (block steps, a leaf item's template and creating
       scope, a data item by value with steps inside it, the component's declaration last), a build at
       the start, at `flush` and at `reset` only, and a test-only hook that sets component state by
       path. Add the identity tests (branch switch, keyed reorder, positional shift, a leaf position
-      that changes component) and the rebuilt-session test
+      that changes component) and the rebuilt-session test. A fragment made in one scope and placed
+      by another instance takes its steps from the placing instance (#95 item 9): test that a
+      stateful component in content keeps its state while the placing component keeps the item and
+      loses it when the placing component is replaced
 - [ ] 4.10 Data equality with fragments inside, and replacing data with what it holds. Add as model
       tests and goldens: the two scenarios of a record built by a function from its arguments (a
       sibling field changes, the record stays equal); the record written with its element inline,
@@ -107,11 +153,17 @@ Each leaves the workspace green.
 ## 5. Stage B: handlers, dispatch and failure
 
 - [ ] 5.1 Handler computations: reads of captured cells, written overrides for flagged nodes, equality
-      and token keep or replace
+      and token keep or replace. A handler made by a hole of a fragment another instance placed
+      captures the fragment's `around` and the provides inside the fragment, and its owner is the
+      owner of the scope that made the fragment (#95 items 2 and 6)
 - [ ] 5.2 `dispatch`: whole-batch decode, owner lookup, live state, the environment rule between
       flushes (flush-computed cells as left, sources live, nothing kept), deep forcing of every
-      returned value, result routing in order, emits depth-first, effects, stale for retired and
-      unknown tokens alike
+      returned value, which is the settling of `environment-values` and runs the formulas a forced
+      value holds, in the handler's environment (#95 item 8), result routing in order, emits
+      depth-first, effects, stale for retired and unknown tokens alike. Test, as dispatches: a
+      handler in markup `Box` places still reads `"page"`; a tap in placed markup patches the
+      builder and leaves `Box`'s state alone; markup a handler writes to state reads the handler's
+      environment where it is later shown (the `environment-placed-handlers` lifecycle)
 - [ ] 5.3 State cells with the equality cutoff on patch
 - [ ] 5.4 Undo journal for cells, arena, records, kept results, outbound stream tables and counts;
       failed dispatch and failed flush restore; buffered batch; the inbound dispatch sequence is not
@@ -127,9 +179,11 @@ Each leaves the workspace green.
       the fragmentation case
 - [ ] 6.2 Count string holders and write the freed section; test the counter and select-a-row cases
 - [ ] 6.3 Convert each corpus lifecycle to a session script; add update goldens for them and for the
-      `rows` program (create, select, update every tenth, swap, append, clear)
+      `rows` program (create, select, update every tenth, swap, append, clear). The
+      `environment-placed-handlers` lifecycle and the `environment-placed-content` scripts get
+      steps with the others (#95 item 17)
 
-## 7. Stage B: keyed rows (needs `add-type-keys`, which must be merged before this change is archived)
+## 7. Stage B: keyed rows (`add-type-keys` is merged, #94)
 
 - [ ] 7.1 Read the `for` node's key operand, which `add-type-keys` already links, captures and
       feature-lists (emit nothing new); evaluate each item's key once per run, with the item and index
@@ -140,8 +194,9 @@ Each leaves the workspace green.
 - [ ] 7.3 Tests: append, swap (two moves), rotate (one move), reverse, a moved row of several items,
       component state kept across a reorder, `key i` matching as position does; goldens for each
 - [ ] 7.4 Add keyed rows to the stress program
-- [ ] 7.5 If `add-type-keys` will not be merged before archive, move the keyed requirement text and
-      scenarios out of this change into it
+- [x] 7.5 If `add-type-keys` will not be merged before archive, move the keyed requirement text and
+      scenarios out of this change into it (not needed: it is merged, and its `keys` corpus program
+      builds in stage A by position)
 - [ ] 7.6 Tests: duplicate scalar, composite and record keys, written and from a type's clause; the
       `key` event's fuel for each kind of key; a keyed image without `keys-v1` refused by `start`; the
       `keys` corpus program's `operations.json` unchanged
@@ -152,9 +207,17 @@ Each leaves the workspace green.
 
 - [ ] 8.1 Delete `tree.rs`, its exports, the tree-only lifecycle entries and options, and
       `renders_at_every_check`; rewrite the `max_component_depth` docs in `eval.rs` for the session;
-      assert `Session: Send` where `lib.rs` asserted `InstanceTree`
+      assert `Session: Send` where `lib.rs` asserted `InstanceTree`. Delete what #95 added for the
+      tree alone: the builder node noted on a formula and on a handler (`Note::builder`,
+      `Handler::builder`, `Machine::running` and `building`), the formula tokens a tree render
+      numbers and resolves, and the rebinding of handlers held in a formula's locals. The host form
+      keeps its optional `token`, which is then ignored (#95 item 6)
 - [ ] 8.2 Rewrite `ir_instance_tree_tests.rs` as session scripts against the model; drop tests of keys,
-      visits, passes and rebinding
+      visits, passes and rebinding. Of the tests #95 added there, keep as session tests: markup
+      handed to a component reads its place; a handler in placed markup reads where it was written
+      and runs against its builder; a change at the place runs the placed hole and not the builder.
+      Drop the tests of formula tokens and of equal markup of two builders, which a creating scope
+      settles
 - [ ] 8.3 Rewrite the stress test as `ir_session_stress` against the rebuild model, with
       `NX_SESSION_STRESS_*`, random failures and the no-op-op check; include runs of taps and
       environment changes with no flush between them, leaves whose item changes component, and
@@ -167,7 +230,8 @@ Each leaves the workspace green.
 - [ ] 9.1 Add `SiteMeter` and the meter report, sorted by module, kind and index, with `hole` and
       `node` sites as the spec assigns them
 - [ ] 9.2 Record reports in the runtime goldens for every script and for `render_once` of every corpus
-      entrypoint; build and test with `--features metered` in CI
+      entrypoint; build and test with `--features metered` in CI. The reports show each
+      `envContent` node as a hole run at its `node` site (#95 item 13)
 - [ ] 9.3 Add the rows page and a corpus build as workloads of the performance harness
 - [ ] 9.4 Add the test counter for name lookups and `NxValue` conversions in a flush
 
@@ -181,12 +245,18 @@ Each leaves the workspace green.
       small stack: it fails naming `maxStackBytes` (moved from 3.13, which has no wasm host to
       run a session in before 10.2)
 - [ ] 10.3 Test in the SDK's suite: build a counter, apply batches with `DomApplier`, dispatch, flush
+- [ ] 10.4 Test that a session started through `nx-ffi` and through the SDK enters a root argument
+      that holds a `$content` record and places it, and that the Rust and TypeScript mirrors and
+      `DomApplier` read a reference-producer stream with a type of kind `6` beside a session's
+      stream, which holds none (#95 item 18)
 
 ## 11. Documentation
 
 - [ ] 11.1 Rewrite the runtime crate README's tree sections for the session, with a compiled example
 - [ ] 11.2 Update `docs/nx-ir-format.md` (cost, handlers, environment, Rust runtime) and
-      `docs/nx-value-stream.md` (allocator, string frees, session op order, runtime goldens)
+      `docs/nx-value-stream.md` (allocator, string frees, session op order, runtime goldens). Say
+      there that a session reads the environment by place as ordinary evaluation does, what an
+      `envContent` node costs in fuel, and that a session's stream holds no `$content` node
 - [ ] 11.3 Update `specs/future.md`, `specs/value-stream/README.md` and the wasm SDK README
 - [ ] 11.4 Run `openspec validate add-reactive-template-runtime --strict`
 - [ ] 11.5 As part of the archive step, in the same commit, edit by hand what a delta cannot: the

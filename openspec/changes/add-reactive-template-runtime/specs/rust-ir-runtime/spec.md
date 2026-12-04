@@ -99,6 +99,33 @@ larger than what is free where it calls the runtime, or a larger stack at link t
 - **AND** it SHALL give the measured stack use on a WebAssembly target and the option that lowers
   the budget
 
+### Requirement: Rust runtime places markup formulas
+The Rust IR runtime SHALL accept modules that require `environment-v4`, SHALL evaluate `envContent`
+nodes, stamp, place, run, settle and compare markup formulas, write and read their host form, and run
+the handlers they make, as `nx-ir-format`, `environment-values` and `component-action-handlers`
+define, with the same results and operation counts as the TypeScript runtime. Every API that returns
+a component's rendered output or an entrypoint's result SHALL place it. A stored instance SHALL write
+a formula held in its props, in an `$env` entry's value or in a handler's captured slots or captured
+overrides in host form, and restoring SHALL check it as captured overrides
+are checked, failing with a diagnostic, not a panic. A session SHALL place markup as `reactive-runtime`
+defines: an `envContent` node yields the fragment of its body, a fragment's instance reads the
+environment of its place, and a markup formula that a host's value or forced data holds is placed as
+the fragment of its markup. A session sends no formula, since it renders every authored component.
+
+#### Scenario: Operation counts match the TypeScript runtime
+- **WHEN** both runtimes evaluate and dispatch the `environment-placed-content` corpus program
+- **THEN** their results, rendered outputs, effects and operation counts SHALL be the same
+
+#### Scenario: A restored instance keeps its markup
+- **WHEN** a host serializes a `Box` instance whose `body` prop holds a markup formula and restores
+  it in a process that has prepared the same images
+- **THEN** rendering the restored instance SHALL give the output the original gave
+
+#### Scenario: A session places what ordinary evaluation places
+- **WHEN** the `environment-placed-content` corpus program's roots are built by a session and by
+  ordinary evaluation followed by the bare lifecycle
+- **THEN** a mirror of each first batch SHALL read the value the lifecycle gives
+
 ## ADDED Requirements
 
 ### Requirement: Rust runtime exports the session and no instance tree

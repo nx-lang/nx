@@ -62,7 +62,12 @@ The first batch and each flush's batch SHALL be returned as a `Uint8Array` the c
 out of the module's memory before the result is released, and a flush that writes no batch SHALL
 return `undefined`. `dispatch` SHALL take the bytes `@nx-lang/value-stream` encodes and SHALL return
 the effects and the stale tokens. A failed call SHALL throw the SDK's diagnostics error and SHALL
-leave the session usable. The module SHALL be built with the guard meter. Adding the exports SHALL
+leave the session usable. A root argument or a dispatch value in the SDK's value form MAY hold a
+markup formula in host form (`{ "$type": "$content", … }`, `nx-ir-format`), which the session SHALL
+enter as the Rust runtime enters one and place where the program puts it. The batches hold none, and
+the mirror and `DomApplier` of `@nx-lang/value-stream` and `@nx-lang/web` that a page applies them
+with SHALL accept the content type kind `6` all the same, as `value-stream` requires. The module
+SHALL be built with the guard meter. Adding the exports SHALL
 raise the ABI version, and the SDK SHALL still expose no `evaluateNx()`.
 
 #### Scenario: A browser host drives a counter end to end

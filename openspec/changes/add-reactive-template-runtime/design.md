@@ -10,6 +10,13 @@
     IR templates by a fixed rule, a positional reference producer, two mirrors and `DomApplier`.
   - `reactivity` (#78): tracked reads, revisions, the equality cutoff and kept derived results with
     variants. Today they serve `InstanceTree`, whose unit of work is a whole component render.
+  - `type-keys` (#94): `key` clauses and `for … key …`, with the loop's key as a trailing operand
+    behind `keys-v1`. It is merged, so Decision 6's prerequisite is met.
+  - `place-scoped-environment` (#95): markup reads the environment where it is placed. A markup
+    node that reads the environment where its place is not known is wrapped in an `envContent` node
+    (kind `33`, behind `environment-v4`) and captured as a *markup formula*, which ordinary
+    evaluation runs where its value ends up. That change lists what this one has to change;
+    "Changes from `place-scoped-environment`" below says where each item landed.
 - **What is wrong with today's shape.** A host walks output, chooses a key per place, visits each
   descriptor and diffs the nodes `take_changes` lists. A changed prop renders a whole body. No host
   in this repository uses `InstanceTree`.
@@ -76,8 +83,17 @@ match before phase 4, so the value-evaluation APIs stay untouched.
 ### 2. Fragments: a construction is lazy until placed
 
 In the engine, a construction node that is the root of a stream template or of an authored component
-yields a *fragment*: the template, the scope it was made in, a few captured slots and the overrides
-stamped on it. None of its holes run. Placing it instantiates the template.
+yields a *fragment*: the template, the scope it was made in, a few captured slots, the overrides
+written around it (`around`, for its handlers) and the overrides stamped on it. None of its holes
+run. Placing it instantiates the template, in the environment of the place (Decision 8).
+
+This is the engine's form of the rule `place-scoped-environment` set for ordinary evaluation, and it
+is wider on purpose. Ordinary evaluation defers only markup the compiler wrapped in `envContent`:
+markup that reads the environment where its place is not known. The engine defers every construction
+that roots a template, wrapped or not, because per-hole reactivity needs it. The two agree, since
+markup the compiler does not wrap either reads no environment or is placed where it is written. An
+`envContent` node is therefore nothing special to the engine: it yields the fragment of its body,
+which roots a template of its own, and it is no computation.
 
 This one rule gives per-hole reactivity everywhere:
 
@@ -86,10 +102,18 @@ This one rule gives per-hole reactivity everywhere:
 - `RowView(row, selected)` in a loop body returns a fragment of the `tr` template. When the call runs
   again it returns a fragment of the same template, so the instance is kept and only the captures
   that differ are written.
-- Content a parent builds and a child places keeps reading the parent's cells.
+- Content a parent builds and a child places keeps reading the parent's cells for its slots, and
+  reads the child's overrides for its environment.
 
-Anything that needs a fragment's contents forces it (member read, `==`, iteration, an effect), which
-evaluates it as today. Inline records are never fragments. They are data and evaluate eagerly.
+Anything that needs a fragment's contents forces it: a member read, a pattern that tests fields,
+`==`, text, an external function's argument, and every value a handler returns or a state default
+gives. That is the list of operations that run a markup formula, and the two stay the same. A
+fragment is one item of a known type, so iteration over a list that holds it, counting, the presence
+operators and a pattern that tests no fields do not force it. Forcing markup evaluates it in the
+environment of the forcing computation, with its stamps nearer. Inline records are never fragments.
+They are data and evaluate eagerly, where they are written. A record that roots a template is a
+fragment, and still data: its own holes run in the environment it was made in, and only the markup
+it holds reads the place.
 
 *Cost of the rule.* A fragment that is never placed or forced is never evaluated, so a failure only its
 holes would raise is not raised. Ordinary evaluation raises it. The spec states this, and the model in
@@ -229,6 +253,26 @@ The environment of a computation is a chain of layers, nearest first:
 4. the environment of the place the fragment was put, and so on up;
 5. root values, entry-module provides, defaults.
 
+The list is by *position*, never by where the fragment was made. A fragment made in `Page`'s scope
+and placed by `Box` under `provide env.mode="box"` reads `"box"`, and its slots still read `Page`'s
+cells. That is the owner's decision of 2026-12-04, made in `place-scoped-environment` for ordinary
+evaluation, and it closes review finding RF36. It matches SwiftUI's environment, Compose's
+`CompositionLocal` and React context. What a fragment keeps from where it was made is only `around`,
+the overrides its author wrote around it, for the handlers its holes make (Decision 9). Layers 2
+and 3 are the same thing seen from two sides: a provide scope around a position stamps the fragments
+that pass through it, and the stamps are what the instance reads.
+
+Two things are not markup and stay where they are written:
+
+- **Data.** A record or union case that roots a template is a fragment whose holes run in the
+  environment it was made in. `<Tab title={env.mode} body=<b>{env.mode}</b> />` built under `"page"`
+  and placed under `"box"` has `title` `"page"` and a `b` that holds `"box"`.
+- **Expressions in a component use's content.** An `if`, a `for`, a call or text written between a
+  use's tags is a hole of the scope that wrote the use, evaluated at the use's own position. Only the
+  fragments it yields read the place they end up in. So
+  `<Card>{if env.surface is { dark => <LogoDark /> light => <LogoLight /> }}</Card>` picks by the
+  caller's surface, and a choice that must follow the place goes inside a component or an element.
+
 Three facts keep this simple:
 
 - **An `envProvide` always splits a template.** It is never a construction node, so it is always a
@@ -272,6 +316,14 @@ that computation depends on:
 
 State is read live at dispatch, so a tap that changes `taps` does not make
 `<State.Update taps={taps + 1} />` again and the button keeps its token.
+
+A handler in a fragment that another instance places is still its author's code. It captures the
+fragment's `around` and the provides inside the fragment, never the stamps or the place, and it runs
+against the owner of the scope that made the fragment, reading that owner's state live. The instance
+tree needed a recorded builder node and a `token` on each formula to find that owner
+(`place-scoped-environment`, Decision 7). A session does not: an instance holds its fragment's
+creating scope. So a session writes no token on a formula, and it sends no formula at all, because
+it renders every authored component and forces what a handler returns.
 
 "Written overrides" replaces "the `envProvide` nodes being evaluated around the node", which assumed
 one render call per body. It is the same set: the provide scopes and stamps around the handler that the
@@ -442,6 +494,13 @@ pub trait Meter {
 One implementation, chosen at build time by a type alias, so the evaluator is not made generic and is
 compiled once.
 
+Deferred markup costs one event where it is made and the usual events where it is placed: evaluating
+an `envContent` node is one hole run at the node's own site (the capture `nx-ir-format` charges one
+operation for), and the fragment's instantiation and holes are charged at each place. A hole whose
+expression is an `envContent` node is charged its own run as well, as any hole is. A second counter
+for captures would be one more thing for phase 4 to match; the node site already tells them apart in
+the metered report.
+
 **Fuel is not operations.** The value-evaluation APIs keep their per-node operation budget, which the
 TypeScript runtime matches today. A session takes no operation budget: it counts fuel at coarse
 points (hole run, instantiation, call, iteration, key, handler, derived result). Fuel is always on, with a
@@ -518,7 +577,9 @@ at each flush and at each reset, and nowhere else: a handler between flushes see
 computed (Decision 10), so the model runs taps against the handlers of its last build, with state and
 root values live. An identity path names everything the session's keep rule tests: block steps, a
 leaf item's template and creating scope, a data item by its value with steps inside it, and the
-component's declaration at the end. A state is reused only when the whole path matches, so `<B />`
+component's declaration at the end. A fragment made in one scope and placed by another instance
+hangs from the placing instance, since that is where it lives in the output: its steps follow the
+placing instance's path, and the creating scope appears only inside the item's own step. A state is reused only when the whole path matches, so `<B />`
 where `<A />` was never gets `A`'s state. It
 shares the instantiation code with the engine, which the build model covers, and none of the cells,
 records, reconciliation, kept results or rollback, which are what can go stale. The identity path is
@@ -625,6 +686,48 @@ recorded below as decided with that answer.
     instances by position inside the data, which is kinder to state and costs a second matching rule
     that both runtimes must share. It can be added later, but it would change recorded streams.
 
+## Changes from `place-scoped-environment`
+
+`place-scoped-environment` (#95) set the rule for ordinary evaluation: markup reads the environment
+where it is placed, handlers see the overrides where they are written, and data is computed where it
+is written. Its design lists eighteen things this change has to change ("Changes #92 needs"). Each
+is recorded here with where it landed. "Spec" is the `reactive-runtime` delta unless another is
+named. Stage A code is in `crates/nx-ir-runtime/src/session/engine.rs` unless another file is named,
+and its tests are in `crates/nx-api/tests/codegen/ir_session_tests.rs`.
+
+| # | Item | Where it landed |
+| --- | --- | --- |
+| 1 | A fragment instance uses the environment of its position; the fragment keeps `around`; slots still read the builder's scope | Decisions 2 and 8. Spec: "A construction that yields a node is a fragment…" (around) and "Every position has an environment…" (the position rule). Stage A code: `instance()`, `component_fragment()`, `environment_at()`, `Fragment::around`, `Machine::in_environment`. Stage B: task 4.7 |
+| 2 | The test becomes `markup_reads_the_environment_of_its_place`, with a `let`-bound piece, a helper's result, a record field, and a handler that still reads `"page"` | Stage A tests: `markup_reads_the_environment_of_its_place`, `a_fragment_passes_through_the_overrides_of_every_body_on_its_way`, and `a_handler_in_placed_markup_captures_the_overrides_where_it_was_written` (`session/mod.rs`), which pins the capture. A build cannot tap, so the handler that reads `"page"` when dispatched is task 5.2 |
+| 3 | The build model's values come out placed; the model and the descriptor normalization accept `$content` records | Spec: "The session is validated against ordinary evaluation". Stage A code: `session/model.rs` passes `$content` through; `descriptor()` normalizes props that hold one and `formula()` places it. Test: `a_markup_formula_a_host_supplies_is_placed_where_the_component_puts_it`; the model test over 455 roots |
+| 4 | Rewrite the note "Environment by position"; close RF36 | Implementation notes, stage A. review.md: RF36 Fixed |
+| 5 | Spec text: the instance's environment is its position's even when its slots are another scope's; scenarios for a plain element in content and a `let`-bound piece; refer to `environment-values` | Spec: "Every position has an environment…", scenarios "A plain element in content reads the placing component's provide" and "A piece held by a top-level value reads each place it is put" |
+| 6 | The instance tree is retired: remove or rehome what #95 added for it; a handler made by a fragment's hole runs against the builder's scope's owner; two fragments compare by template, captures, stamps and `around` | Deltas: `component-instance-tree` removes "A handler made by deferred markup runs against the instance that built it"; `reactivity` modifies "Deferred markup belongs to the render that places it" for a session; `rust-ir-runtime` modifies "Rust runtime places markup formulas" (no rebinding); `nx-ir-format` and `value-stream` modify the host form's `token` text. Spec: "A handler is made by a computation…" and the same-fragment test. Decision 9. Stage B: tasks 3.1, 5.1, 8.1, 8.2 |
+| 7 | A type check does not force a fragment; keep the two texts in step | Spec: "A construction that yields a node is a fragment…" now says a fragment is one item, never empty, and never takes a default, citing `environment-values`. No code change (`fragment_fits` in `normalize.rs`) |
+| 8 | Forcing what handlers return is the settling of #95 | Spec: the same requirement cites "Values written to state, actions and effects are settled" and adds state defaults. Stage A code: `component()` settles state defaults; test `a_state_default_that_holds_markup_is_settled_where_the_component_starts`. Stage B: task 5.2 |
+| 9 | Which scope a placed fragment's identity hangs from | Decision 20. Spec: "The session is validated against ordinary evaluation" (the placing instance). Stage B: task 4.9 |
+| 10 | A kept top-level value that holds a fragment keeps no instance across environments | Spec: "The session keeps derived results across flushes", with a scenario. Stage A: such a result is not reused at all (Implementation notes), tested by `a_top_level_element_reads_the_environment_of_each_place_it_is_read_in`. Stage B: task 4.2 |
+| 11 | The resolver, the template reader and the link checks accept node kind `33`; a hole whose node is `envContent` yields a fragment of its body's template | Delta `ir-templates`: "One helper says what a node constructs". Stage A code: `Engine::content`. Tests: the resolver fixture and corpus (`ir_templates_tests.rs`), `deferred_markup_is_checked_at_link_like_any_template` |
+| 12 | Reader marking: a hole of a fragment placed by another instance is a reader under the scope around its place | Spec: "Every position has an environment…" (override cells). Stage B: task 4.7 |
+| 13 | The meter table adds the `envContent` capture as one event and charges a fragment's holes at its place | Decision 15. Spec: "The engine is specialized at build time over one Meter" (a hole run at the node's site), with a scenario. Stage A code: `Engine::content`; test `fuel_counts_derived_runs_bodies_and_overrides`. Stage C: task 9.2 |
+| 14 | A fragment rooted at a record or union case keeps the environment it was made in | Decisions 2 and 8. Spec: "Every position has an environment…", scenario "A record is computed where it is written…". Stage A code: `Fragment::environment`, `made_in()`, `environment_of()`; test `a_record_that_holds_markup_is_data_computed_where_it_is_written`. Stage B: task 4.7 |
+| 15 | The force list loses iteration and type-only patterns | Decision 2. Spec: "A construction that yields a node is a fragment…". Stage A code: `taken_arm` and `eval_equality` in `eval.rs`, `forced()`; test `an_operation_that_reads_markup_runs_it_where_the_operation_is` |
+| 16 | An expression in a component use's content stays a hole of the builder's scope | Decision 8. Spec: "Every position has an environment…", scenario "A choice written in a use's content is the builder's". Stage A: no code of its own (the use's content is evaluated with the use); the `text` and `choice` cases of `markup_reads_the_environment_of_its_place`. Stage B: task 4.7 |
+| 17 | This change's goldens move | Stage A: `design-tokens-theme` `root` spends 104 fuel where it spent 101, one for each of three `envContent` nodes, with the same bytes; no other runtime golden moved, since no other scripted root has deferred markup. New scripts: `environment-placed-handlers` `Page` and five roots of `environment-placed-content`. Stage B: task 6.3 |
+| 18 | The mirrors and the `value-stream` and `sdk-wasm` deltas accept the content type kind `6` and `$content` nodes | Deltas: `value-stream` modifies "A formula is sent as a node of the reserved content type" (a session sends none; the mirrors and `DomApplier` accept it); `sdk-wasm`: "The wasm SDK runs a reactive session over a built program". The Rust and TypeScript mirrors accept the kind since #95. Stage C: task 10.4 |
+
+Three things in this list are choices, not transcriptions:
+
+- **The capture is a hole run, not a new kind of event** (item 13). See Decision 15.
+- **A session sends no `$content` node** (item 18). The reference producer sends authored
+  descriptors unrendered, so it sends the formulas in their props. A session renders every authored
+  component and forces what handlers return, so nothing it sends can hold one. The type kind stays
+  in the format for the reference producer and for hosts that compose instances by hand.
+- **The `token` on a formula's host form is ignored once the tree is gone** (item 6). It named a
+  formula in a tree render's output so the node below could find the builder. No other runtime
+  writes one. The field stays in the format, so a stream or a stored value that carries one still
+  reads.
+
 ## Implementation notes
 
 What stage A built, where it reads the design one way out of several, and what it left for stage B.
@@ -674,20 +777,28 @@ What stage A built, where it reads the design one way out of several, and what i
   component or of the root entrypoint's own invocation (a call of the root function from inside
   a hole is part of that hole). An `envProvide` anywhere else, every `envUpdate`, and
   every node of a forced fragment are evaluated inside their computation and are no events, and
-  computing a formula is part of the computation that reads it. A
+  computing a formula is part of the computation that reads it. An `envContent` node evaluated
+  outside a forced fragment is one hole run at its `node` site, beside the hole run of a hole whose
+  expression it is; placing a markup formula that data holds is no event of its own. A
   loop in a component's body is charged to the body's node site, one in a state default to the
   component's site, and one in a function to the function. The goldens record the fuel of each
   build, so they pin these counts; the counts by site are compared between `render_once` and
   `start`, and stage C records them.
-- **A kept top-level result that holds a fragment is not reused.** A fragment holds the
-  environment it was made in, which is no read the kept result records, so a result that is or
-  holds a fragment (at any depth of lists and records) is evaluated again at each use, and each
-  evaluation is a derived run. Stage B's override cells make the capture a read, and the result
-  can be kept again.
+- **A kept top-level result that holds a fragment is not reused.** A fragment holds `around`,
+  and one that is data holds the environment it was made in; neither is a read the kept result
+  records. So a result that is or holds a fragment (at any depth of lists and records) is
+  evaluated again at each use, and each evaluation is a derived run. Either way a kept value never
+  holds an instance: each place the fragment reaches instantiates it in that place's environment.
+  Stage B's override cells make what the fragment holds a read, and the result can be kept again
+  (task 4.2).
 - **Equality forces every fragment its operands hold.** `==`, `!=`, a pattern compared by
   equality and the record intrinsics (`changed`, `apply`, `merge`, `diff`) evaluate the fragments
   inside lists and records, at any depth, before they compare, so the answer is ordinary
-  evaluation's. A handler's capture is compared as it stands.
+  evaluation's. `==` and `!=` then run the markup formulas that placing the forced operands would
+  run, in the environment of the comparison, and a formula in an authored descriptor's props is
+  compared by computation, both as `value-equality` defines. A fragment that is itself the
+  scrutinee of a pattern compared by equality is not forced: it is one element, which no literal
+  or constant case equals. A handler's capture is compared as it stands.
 - **A descriptor the engine did not just build is normalized before it is rendered.** A
   descriptor that reaches a place as a record (a host's root argument, or one inside forced data)
   has its props checked as the boundary checks them: unknown fields refused, each prop checked
@@ -731,12 +842,46 @@ What stage A built, where it reads the design one way out of several, and what i
   depth it was made at. The build model evaluates a root as one evaluation, so it ends at
   `maxCallDepth` where output nests through more calls than that; the validation requirement now
   excepts that failure, and the model test accepts it and nothing else from the model alone.
-- **Environment by position** is three rules. A fragment holds the environment it was made in (the
-  `$env` entries of the provides around it), and its own holes run in that environment wherever it
-  is placed. The overrides stamped on it since reach the fragments and descriptors its holes yield,
-  and none of its own holes. A component instance's body runs in the environment of the instance
-  whose output it is placed in, with the overrides stamped on it inside. This is what ordinary
-  evaluation followed by the lifecycle gives, which the build model checks.
+- **Environment by position** is one rule for markup. A fragment whose root is an element or a
+  component runs its holes in the environment of its place: the environment of the component
+  instance whose output is being placed, with the fragment's stamps inside it. The stamps are the
+  provide scopes around the position, in the placing body and in every body the fragment passed
+  through, since each `envProvide` stamps what its result holds and each instance stamps what its
+  holes yield. They are layers of the instance and they reach the fragments and descriptors its
+  holes yield. A component instance's body runs in the same environment, with its descriptor's own
+  `$env` entries innermost. The fragment keeps `around`, the `$env` entries of the provides being
+  evaluated around it where it was made, and a handler its holes make captures that list and the
+  provides inside the fragment, never the stamps or the place; a component's body starts with an
+  empty list, so its handlers capture only the provides the body writes. This is what ordinary
+  evaluation followed by the lifecycle gives since `place-scoped-environment`, which the build model
+  checks, and it closes RF36. Stage A has no cells, so the environment is the list of entries
+  itself; stage B's override cells (task 4.7) take its place without changing a value.
+- **A fragment that is data keeps the environment it was made in.** A fragment whose root is a
+  record or a union case takes, when it is made, the whole environment of the computation that
+  makes it: the entries of the instance running, then the provides being evaluated. Its holes run
+  there wherever it is placed, and forcing it evaluates it there. Markup it holds that reads the
+  environment is an `envContent` node, so a template of its own, and reads its place.
+- **An `envContent` node is its body's fragment.** With the engine attached the node charges one
+  hole run at its own site and evaluates its body, which is a template's root and so a fragment.
+  Inside a forced fragment it captures a markup formula, as ordinary evaluation does, and is no
+  event.
+- **A markup formula that reaches a place is placed as a fragment.** Only a host's value and forced
+  data hold one: a root argument that is or holds a `$content` record (the bare lifecycle hands
+  them out in descriptors), or the fields of a forced element. The engine binds the formula's
+  locals, evaluates its body in the environment of the position with the formula's stamps inside,
+  which yields a fragment, puts the stamps on it and places it. A formula that is not this
+  program's is refused with `nx-ir-boundary-type`, as ordinary evaluation refuses it. A `token` on
+  the host form is ignored.
+- **Forcing follows the operations that run a markup formula.** A member read and the first pattern
+  of an `if … is` that tests fields force a fragment and run a formula. A literal, a constant case,
+  an interval and `{}` are answered by the fragment as it is. Forced markup is evaluated in the
+  environment of the operation, with its stamps as layers and its `around` as what handlers
+  capture, and the stamps then go on the result, exactly as `run_content` runs a formula.
+- **A state default is settled when its component instance is created.** Every fragment it holds
+  is forced, and every formula the forced values hold is run, in the instance's environment. State
+  then holds no fragment, which the corpus program `environment-placed-handlers` pins: `seed` reads
+  `"light"` where it is shown under `"later"`. The same forcing of what a handler returns is stage
+  B's (task 5.2).
 - **`render_once` reads its value from a mirror** that it applies the first batch to. It runs the
   same build as `start` and keeps nothing; a direct conversion can replace the mirror later
   without changing the value.
@@ -753,8 +898,15 @@ What stage A built, where it reads the design one way out of several, and what i
   read. The test names exactly these two roots, and a second test pins the value each builds
   against something the engine did not produce: the source for `handlers`, and for
   `design-tokens-theme` the corpus's recorded results for the environment values its boxes and
-  buttons read in each mode. The other 418 roots are compared: 389 build what the model builds and
-  29 fail as it does.
+  buttons read in each mode. The other 453 roots are compared, the `keys`,
+  `environment-placed-content` and `environment-placed-handlers` programs among them: 424 build
+  what the model builds and 29 fail as it does.
+- **The model comparison takes an empty content field and a missing one as one value.** An items
+  hole always has a value, so a `Panel` whose content gave no items is an instance whose `children`
+  is `empty`, where the model's record, which the reference producer sends field by field, has no
+  `children` at all. The corpus first met this in `environment-placed-handlers` (`<Panel>{kept}</Panel>`
+  with `kept` unset). The two are one NX value, and the comparison drops fields that read back
+  empty from both sides. `render_once` is compared with the first batch's read-back as before.
 - **Session scripts have no steps yet.** The format defines them, and every corpus lifecycle has a
   script that starts its component with the lifecycle's props. Converting each lifecycle batch to
   a `dispatch` step followed by `flush` needs the session's dispatch, so it is stage B's (task

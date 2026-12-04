@@ -102,12 +102,26 @@ module is not yet an image and whose linked declarations come from the checked p
 The link-time checks SHALL be the resolver's answers for the linked module compared with the
 template's.
 
+An `envContent` node (kind `33`, behind `environment-v4`) constructs nothing. The resolver SHALL
+answer for it as for any node that is no construction, and every consumer SHALL take it as the
+format defines it: a hole's node whose body is the root of a template of its own ("An `envContent`
+node is a hole"). The reader's validation and the link-time checks SHALL accept it under that rule,
+the stream-template derivation SHALL derive its body's template like any other, and the engine SHALL
+yield the fragment of that template where the node is evaluated, with no computation for the node
+itself.
+
 #### Scenario: A rule changed in one place changes every consumer
 - **WHEN** one table-driven test runs a set of fixture modules through the resolver over the
   compiler's model and over the same modules' images
 - **THEN** both SHALL give the same answer for every construction node and field
 - **AND** a search of the six consumers SHALL find no other code that reads a construction's
   declaration, content field or defaults
+
+#### Scenario: Deferred markup resolves alike in every consumer
+- **WHEN** the table-driven test runs a fixture module, and the `environment-placed-content` corpus
+  program, whose markup is wrapped in `envContent` nodes
+- **THEN** the resolver SHALL give the same answers over the compiler's model, the images and their
+  decoded models, and a session over the images SHALL start
 
 #### Scenario: The image is unchanged
 - **WHEN** the corpus images are regenerated after the consumers move to the resolver

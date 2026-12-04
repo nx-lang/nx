@@ -102,3 +102,11 @@ walks output, chooses keys and visits descriptors; it applies a value stream.
 **Reason**: `InstanceTree` is replaced outright by the reactive template runtime. A host no longer
 walks output, chooses keys and visits descriptors; it applies a value stream.
 **Migration**: `reactive-runtime`: "A handler is made by a computation that reads exactly what the handler captures" and "A dispatch runs each handler against its owner and routes what it returns".
+
+### Requirement: A handler made by deferred markup runs against the instance that built it
+**Reason**: `InstanceTree` is replaced outright by the reactive template runtime. `place-scoped-environment`
+added this requirement for the tree: the recorded builder node, the formula `token` a tree render
+wrote and resolved, and the rule for a formula a host supplied. A session has none of them. Deferred
+markup is a fragment, a fragment's instance holds the scope that made it, and a session sends no
+formula.
+**Migration**: `reactive-runtime`: "A handler is made by a computation that reads exactly what the handler captures" (a handler made by a hole of a fragment another instance placed belongs to the scope that made the fragment, and a dispatch runs it against that scope's owner) and "A dispatch runs each handler against its owner and routes what it returns". The scenarios "A tap in placed markup patches the builder" and "A handler does not capture the place another body gave it" replace this requirement's.

@@ -105,6 +105,50 @@ SHALL do so alike.
 - **WHEN** a host makes the same call twice
 - **THEN** both calls SHALL count the same operations
 
+### Requirement: Deferred markup belongs to the render that places it
+Running a markup formula where it is placed SHALL be part of the placing render, in the
+value-evaluation APIs and the bare component lifecycle: the render whose output holds the formula
+when the output is placed. Every read the run makes SHALL be a read of that render, as any read of the
+render's own body is. A markup formula SHALL NOT be a tracked computation of its own, and its run's
+result SHALL NOT be kept within a call or across calls. A top-level value, default or entry-module
+provide that holds a markup formula SHALL NOT count the reads of the formula's body as its own.
+
+In a session (`reactive-runtime`) deferred markup SHALL be a fragment, and what places it SHALL be
+the instance of its template at the position it is placed. Each hole of that instance SHALL be a
+tracked computation under the scopes around its place: a read of an environment value SHALL be
+recorded through the override cells around the place, up through the placing instance, and a read of
+a slot SHALL be a read of a cell of the scope that made the fragment. Making the fragment SHALL read
+nothing its holes read. It SHALL read only the cells of the captures it copies, as
+`reactive-runtime` defines them; a slot of a live scope is referenced and is a read of the hole that
+reads it, and a state field only a handler body beneath the markup reads SHALL be no read at all,
+since the handler reads it live. Two fragments in a prop cell SHALL be compared by the same-fragment
+test of `reactive-runtime`: one template, one creating scope, equal captures, equal stamps and equal
+around, without forcing either.
+
+#### Scenario: A change at the place runs the hole that read it
+- **WHEN** `Page` renders `<Box><b>{env.mode}</b></Box>`, `Box` places its content without an
+  override of `mode`, and a host changes the root value of `mode`
+- **THEN** the `b`'s hole SHALL run again and the batch SHALL set the new `mode`
+- **AND** no computation of `Page`'s body and no other computation of `Box`'s SHALL run
+
+#### Scenario: A captured state field runs only the hole that reads it
+- **WHEN** `Page` keeps state `label` and renders `<Box><b class={env.mode}>{label}</b></Box>`, and a
+  dispatch patches `label`
+- **THEN** the hole that reads `label` SHALL run again, in `Page`'s scope
+- **AND** the `class` hole, the fragment's maker and every computation of `Box` SHALL NOT run
+
+#### Scenario: A state field only a handler in the markup reads runs nothing
+- **WHEN** `Page` keeps state `taps` and renders
+  `<Box><div class={env.mode}><Button onTapped=<State.Update taps={taps + 1} /> /></div></Box>`, and a
+  dispatch patches only `taps`
+- **THEN** no computation SHALL run and the button SHALL keep its token
+
+#### Scenario: A value that holds markup does not read what the markup reads
+- **WHEN** a module declares `let header = <h1>{env.tone}</h1>` and one call places `header` under
+  `provide env.tone="a"` and under `provide env.tone="b"`
+- **THEN** `header` SHALL be evaluated once in the call, and the two placements SHALL read `"a"` and
+  `"b"`
+
 ## ADDED Requirements
 
 ### Requirement: A session computation's record holds direct inputs

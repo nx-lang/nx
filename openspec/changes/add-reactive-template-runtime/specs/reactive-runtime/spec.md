@@ -117,25 +117,57 @@ In the engine, a construction node SHALL yield a *fragment*, and SHALL NOT evalu
 the root of an IR template whose derivation (`value-stream`) is a stream template or an authored
 component. A fragment SHALL hold the template, the scope it was made in,
 the values of the slots the template's nodes read that a function call or a loop outside a block
-position bound (its *captures*, in ascending slot index), and the overrides stamped on it. A fragment
+position bound (its *captures*, in ascending slot index), the overrides written around it where it
+was made (its *around*: the `$env` entries of the provides being evaluated around its node, which
+the handlers its holes make capture), and the overrides stamped on it. A fragment
 SHALL be *placed* when it reaches the result of a computation at a block position, a field of a node
-the session creates, or the root. Placing it SHALL instantiate its template there. A construction
+the session creates, or the root. Placing it SHALL instantiate its template there, in the environment
+of that position, whichever scope made the fragment. A construction
 whose derivation is inline SHALL be evaluated as ordinary evaluation evaluates it, and its value is
 *data*.
 
-Any operation that needs what a fragment holds SHALL *force* it first: a member read, a comparison by
-`==` or a pattern, iteration, text conversion and passing it to an external function. Every value a
+An `envContent` node (`nx-ir-format`, "Deferred markup is an `envContent` node behind
+`environment-v4`") SHALL yield the fragment of its body, which is the root of a template of its own
+(`ir-templates`, "An `envContent` node is a hole"). It SHALL NOT be a computation: it is evaluated
+inside the computation that reaches it. The engine therefore defers every construction that roots a
+template, whether or not the compiler wrapped it, where ordinary evaluation defers only the wrapped
+ones. The two SHALL give the same values, because markup the compiler does not wrap reads no
+environment or is placed where it is written (`environment-values`, "Markup is computed where it is
+placed"). Inside a forced fragment an `envContent` node SHALL capture a markup formula, as ordinary
+evaluation does. A markup formula that data holds, as a host's root argument or forced data can,
+SHALL be placed as the fragment of its markup: its captured locals are the captures, its `$env`
+entries the stamps and its `around` the around.
+
+Any operation that needs what a fragment holds SHALL *force* it first: a member read, a pattern that
+tests fields, a comparison by `==` or `!=`, text conversion and passing it to an external function.
+These are the operations that run a markup formula (`environment-values`, "An operation that reads
+deferred markup computes it where the operation runs"), and the two lists SHALL stay the same. A
+fragment is one item of the type its root constructs, so iteration over a list that holds it,
+counting, indexing, splicing, the presence operators and a pattern that tests no fields SHALL NOT
+force it. Every value a
 handler returns SHALL be forced at every depth before it is used: a state patch before it is written
 to a state cell, an emitted action before the parent's handler runs, and a host effect before it is
-returned. Forcing SHALL evaluate the construction as ordinary evaluation does, in the forcing
-computation or handler run, and a computation's record SHALL take its reads. A forced value is data,
+returned. A state default SHALL be forced the same way when its component instance is created. This
+is the settling `environment-values` requires ("Values written to state, actions and effects are
+settled"), so state, actions and effects hold no fragment and no markup formula. Forcing SHALL
+evaluate the construction as ordinary evaluation does, in the forcing
+computation or handler run, and a computation's record SHALL take its reads. Markup SHALL be forced
+in the environment of the forcing computation, with the fragment's stamps nearer, and the stamps
+SHALL then be put on every fragment and descriptor the result holds, as a run of a markup formula
+applies its stamps. A fragment whose root is a record or a union case SHALL be forced in the
+environment it was made in. A handler made while a fragment is forced SHALL capture the fragment's
+around, as one made by its placed instance does. A forced value is data,
 and a snapshot: it SHALL NOT change when a cell its construction read changes later. Data that holds
 an authored component's descriptor, when it is placed, SHALL place a component instance there, with
 the descriptor's fields as props that never change and its `$env` entries as stamps. A check of a fragment against a
-declared type SHALL use the type its root constructs and SHALL NOT force it. Two fragments SHALL be
+declared type SHALL use the type its root constructs and SHALL NOT force it. A fragment SHALL count
+as one item, SHALL never be empty and SHALL never take a prop's default, which is what
+`environment-values` says of a markup formula ("Markup is computed where it is placed"). Two
+fragments SHALL be
 *the same fragment* when they have the same template of the same module, the same creating scope,
-equal captures compared in ascending slot index, and equal stamped overrides compared as two
-sequences; the engine SHALL use that test, and never forcing, wherever it compares cells. A fragment
+equal captures compared in ascending slot index, and equal stamped overrides and equal around, each
+compared as two sequences; the engine SHALL use that test, and never forcing, wherever it compares
+cells. A fragment
 that is never placed or forced SHALL never be evaluated, so a failure only its holes would raise is
 not raised.
 
@@ -160,6 +192,22 @@ not raised.
 - **WHEN** a hole evaluates `if false { <Item size={1 / zero} /> }`, or builds an `Item` whose `size`
   hole would fail and returns another value
 - **THEN** the hole SHALL succeed
+
+#### Scenario: A pattern that tests no fields does not force
+- **WHEN** a hole evaluates `present(failing(0))`, where `failing(n)` is
+  `<b tone={env.surface} size={10 / n} />` and `present(piece?: object)` is
+  `if piece is { {} => "none" else => "some" }`
+- **THEN** the hole's value SHALL be `"some"` and the division SHALL NOT run
+
+#### Scenario: Equality forces markup where the comparison is
+- **WHEN** `same(piece: Label)` is `provide env.mode="dark" { piece == <Label text="dark" /> }` and a
+  hole evaluates `same(<Label text={env.mode} />)` where `env.mode` is `"light"`
+- **THEN** the hole's value SHALL be `true`
+
+#### Scenario: A state default that holds markup is forced where the component starts
+- **WHEN** a component declares `state { kept:object = <b>{env.mode}</b> }`, is created where
+  `env.mode` is `"light"`, and its body places `kept` inside `provide env.mode="later"`
+- **THEN** the `b` SHALL hold `"light"`
 
 ### Requirement: Every hole is a tracked computation with an equality cutoff
 Each hole of a template instance SHALL be a tracked computation (`reactivity`) that evaluates the
@@ -411,7 +459,8 @@ the requirement on batches defines, with the nodes of kept rows placed again and
 Placing a fragment whose root is an authored component SHALL create a *component instance*: a scope
 whose prop cells are written by the prop computations of the template that holds it, in the creator's
 scope, and by its own default holes; state cells initialized by the state defaults, evaluated once in
-the instance's scope when it is created, with nothing they read recorded; and a body, which is a block
+the instance's scope and environment when it is created and forced at every depth, with nothing they
+read recorded; and a body, which is a block
 position in the instance's scope and environment. The body's content SHALL be placed where the
 fragment was placed, and a body that yields several items or none in a single-valued field SHALL be
 written as a list or as `empty`. The content prop SHALL hold the template's content entries in order:
@@ -456,6 +505,21 @@ declarations' defaults. A read SHALL find its value by the precedence `environme
 with these layers in place of the descriptor chain. All holes of one instance SHALL run in the
 instance's environment, since an `envProvide` is always a hole's node.
 
+A template instance's environment SHALL be its position's whichever scope made its fragment: markup
+reads the environment where it is placed, as `environment-values` requires of ordinary evaluation
+("Markup is computed where it is placed"), and this requirement is that rule for a session. Every
+slot the instance reads SHALL still come from the scope that made the fragment, so a change of the
+maker's state marks only the holes that read it. This is one rule for every fragment whose root is
+an element or a component, however it reached its place: written between a use's tags, held by a
+top-level value, returned by a function, kept in a list or in a record's field, forwarded or
+iterated. A fragment whose root is a record or a union case is data, which is computed where it is
+written: its holes SHALL run in the environment the fragment was made in, wherever it is placed, and
+only the fragments its fields hold SHALL take the environment of the positions they are placed at.
+An expression written in a component use's content or attributes (an `if`, an `if … is`, a `for`, a
+call, a read, text) SHALL be a hole of the scope that wrote the use, evaluated in the environment of
+the use's own position; only the fragments it yields SHALL take the environment of the positions
+they are placed at. No other kind of hole is needed for it.
+
 An `envProvide` at a block position SHALL be a *provide scope*. Each of its overrides SHALL be an
 *override cell* written by a computation of its own that runs outside the scope, in the environment
 and scope of the scope's position, in written order:
@@ -468,7 +532,11 @@ and scope of the scope's position, in written order:
 
 An override cell SHALL change only when the new value, capture or bundle is not the same as the one
 held. A change SHALL mark only the computations under the scope whose last run found a value through
-that cell. The scope's body SHALL NOT be evaluated again because an override changed. An element
+that cell. A hole of a fragment that another scope made and that is placed under this scope is such
+a computation: it is a reader under the scope around its place, so an override that changes in the
+placing component SHALL mark it, and an override around the position where the fragment was made
+SHALL NOT, since the hole never found a value through that cell. The scope's body SHALL NOT be
+evaluated again because an override changed. An element
 written with `env.` attributes SHALL be a provide scope around the element, as `environment-values`
 defines it.
 
@@ -500,6 +568,32 @@ from the parent's scope.
 - **THEN** `Label` SHALL read `dark`
 - **AND** a new `title` in `Page` SHALL run the `text` prop hole in `Page`'s scope and nothing of
   `Card`
+
+#### Scenario: A plain element in content reads the placing component's provide
+- **WHEN** `component <Box content body: Element+ /> = { <div>{provide env.mode="box" { body }}</div> }`
+  and `Page` renders `provide env.mode="page" { <Box><b>{env.mode}</b><Leaf /></Box> }`, where
+  `Leaf`'s body is `<i>{env.mode}</i>`
+- **THEN** the `b` and the `i` SHALL both hold `"box"`
+- **AND** a change of an override of `mode` that `Box` wrote SHALL mark the `b`'s hole, and a change
+  of `Page`'s override SHALL NOT
+
+#### Scenario: A piece held by a top-level value reads each place it is put
+- **WHEN** a module declares `let header = <h1>{env.tone}</h1>` and a body renders
+  `<div>{provide env.tone="a" { header }}{provide env.tone="b" { header }}</div>`
+- **THEN** the two `h1` instances SHALL hold `"a"` and `"b"`
+
+#### Scenario: A record is computed where it is written, and the markup it holds where it is placed
+- **WHEN** `let tab() = <Tab title={env.mode} body=<b>{env.mode}</b> />` is called under
+  `provide env.mode="page"` and its result is placed under `provide env.mode="box"`
+- **THEN** the record's `title` SHALL be `"page"` and its `b` SHALL hold `"box"`
+
+#### Scenario: A choice written in a use's content is the builder's
+- **WHEN** `Page` renders, where `env.mode` is `"page"`,
+  `<Box>{if env.mode == "page" { <b /> } else { <i /> }}</Box>`, and `Box` places its content under
+  `provide env.mode="box"`
+- **THEN** the content SHALL be the `b`
+- **AND** the `if` SHALL be a hole of `Page`'s scope, which runs again when `Page`'s `mode` changes
+  and not when `Box`'s does
 
 #### Scenario: An override written on the use is nearer than the place
 - **WHEN** `Page` renders `<Card><Label env.colorMode=light /></Card>` and `Card` renders its content
@@ -565,6 +659,16 @@ neither the overrides around the place where another body put it, nor those arou
 place, nor the host's root values. A handler whose node does not carry the flag SHALL capture no
 override and read no override cell.
 
+A handler made by a hole of a fragment that another instance placed SHALL belong to the scope that
+made the fragment. Its written overrides SHALL be the fragment's around, then the `envProvide` nodes
+inside the fragment that are around the handler, and SHALL hold neither the fragment's stamps nor
+anything of the placing instance (`component-action-handlers`, "A handler made by deferred markup
+captures the overrides where the markup was written"). Its owner SHALL be the owner of the scope
+that made the fragment: a dispatch SHALL run it against that owner, and it SHALL read that owner's
+state live. An instance holds its fragment's creating scope, so a session needs neither the recorded
+builder node nor the formula tokens the instance tree used for this, and writes no token on a
+formula.
+
 When the computation runs again, the new handler SHALL be compared with the one it made before by the
 equality `component-action-handlers` defines. An equal handler SHALL keep its identity and its token,
 and no op SHALL be written. Any other SHALL replace it: in a field of an external component by a `SET`
@@ -595,6 +699,14 @@ op. The old token SHALL be retired when the batch is written.
 - **WHEN** the same body binds `<State.Update count={count + 1} />` inside that provide scope, and
   `label` changes
 - **THEN** the handler's computation SHALL NOT run
+
+#### Scenario: A tap in placed markup patches the builder
+- **WHEN** `Page` renders
+  `<Box><div class={env.mode}><Button onTapped=<State.Update taps={taps + 1} /> /></div></Box>`,
+  `Box` places its content under `provide env.mode="box"`, and the button is tapped twice with a
+  flush between
+- **THEN** `Page`'s `taps` SHALL be `2`, the `div` SHALL hold `class` `"box"`, and `Box`'s own state
+  SHALL be unchanged
 
 #### Scenario: A handler does not capture the place another body gave it
 - **WHEN** `Page` renders `provide env.mode="page" { <Box><Button onTapped=<State.Update last={env.mode} /> /></Box> }`,
@@ -819,10 +931,22 @@ count as an input that does not hold. A result evaluated again SHALL be compared
 replaces, and when the two are the same as a host would see them written, the session SHALL keep the
 old value and its revision. A variant SHALL be dropped when no record references it.
 
+A kept result that holds a fragment SHALL hold the fragment and never an instance of it. Every
+position the fragment reaches SHALL instantiate it there, in that position's environment, and what
+its holes read SHALL be reads of those instances' computations and not of the kept result
+(`reactivity`, "Deferred markup belongs to the render that places it"). What the fragment itself
+holds of the environment, its around and, for a fragment that is data, the environment it was made
+in, SHALL be among the result's recorded reads.
+
 #### Scenario: Light and dark sections keep a variant each
 - **WHEN** one `Card` is built inside `<div env.colorMode=light>` and another inside
   `<div env.colorMode=dark>`, both read `env.color`, and a later flush runs a hole of each
 - **THEN** the later flush SHALL reuse a `color` variant for each without evaluating either default
+
+#### Scenario: A kept value that holds markup is instantiated at each place
+- **WHEN** a module declares `let label = <span>{env.mode}</span>` and a body renders
+  `<div>{label}{provide env.mode="b" { label }}</div>` where `env.mode` is `"light"`
+- **THEN** the two `span` instances SHALL hold `"light"` and `"b"`
 
 #### Scenario: A root change makes the results that read it stale
 - **WHEN** a host changes the root value of `colorMode` and flushes
@@ -881,7 +1005,7 @@ hook, so both builds run the same engine code. The events SHALL be:
 | Event | When | Site |
 | --- | --- | --- |
 | instantiation | a template instance is built | the template |
-| hole run | a hole's, block's, leaf's or override's computation runs | the hole, or the node |
+| hole run | a hole's, block's, leaf's or override's computation runs, or an `envContent` node is evaluated | the hole, or the node |
 | derived run | a top-level value, default or entry-module provide is evaluated | the declaration |
 | component | a component instance is created | the component |
 | call | a `call` or `namedCall` node calls a function | the function |
@@ -899,10 +1023,24 @@ row body or a sequence, the body of a component or of the root entrypoint, an in
 whole, and an override, by its value's node. A check of a record that does
 not run its computation SHALL be no event.
 
+Evaluating an `envContent` node outside a forced fragment SHALL be one hole run at the `node` site of
+that node. It is the capture that `nx-ir-format` charges one operation for ("Deferred markup has a
+defined cost"); it is not a computation, and it is charged beside the hole run of a hole whose
+expression the node is. A fragment's instantiation and its holes SHALL be charged when it is placed,
+at their own sites, once for each place, and never where the fragment is made. Placing a markup
+formula that data holds SHALL be no event beyond those. Every node of a forced fragment SHALL be no
+event, an `envContent` node among them.
+
 #### Scenario: A component body that is an `if` has a node site
 - **WHEN** `component <Gate open:boolean /> = { if open { <Panel /> } }` is metered while `open`
   changes
 - **THEN** the report SHALL hold one hole run at the `node` site of the `if` node in `Gate`'s module
+
+#### Scenario: Deferred markup is charged where it is made and where it is placed
+- **WHEN** `let provided() = { provide env.mode="dark" { <p>{env.mode}</p> } }` is the root, so the
+  `p` is an `envContent` node's body
+- **THEN** the build SHALL spend 5 fuel: the root's body, the override's value, the `envContent`
+  node, the `p`'s instantiation and its hole
 
 #### Scenario: The default build pays for no attribution
 - **WHEN** the crate is built without `metered`
@@ -1000,7 +1138,13 @@ environment values, effects, diagnostics and `render_once`'s result.
 The repository's tests SHALL check the engine against two models that keep no cache. The *build
 model* SHALL evaluate a root through the value-evaluation APIs and replace every authored component
 by what the bare component lifecycle renders for its props, its initial state and the environment of
-its place. It needs no identity and evaluates no key, and it SHALL be compared with every first batch
+its place. Ordinary evaluation and the lifecycle place markup formulas (`nx-ir-format`, "A markup
+formula is captured, stamped and placed"), so the model's values read the environment of each place
+with no rule of its own. The lifecycle hands a child the markup in its props as `$content` records,
+which the model SHALL pass to the child's initialization unchanged. Where an instance's content gives
+no items, the model's record has no content field and the session's instance holds the field empty;
+the comparison SHALL take the two as one value. It needs no identity and evaluates no key, and it
+SHALL be compared with every first batch
 and every `render_once` that does not fail with `nx-ir-duplicate-key`. A build model that fails naming
 `maxCallDepth` SHALL NOT be compared: it evaluates a root as one evaluation, so its calls nest through
 every level of output, where the engine runs each hole as a computation of its own and bounds the
@@ -1029,6 +1173,13 @@ declaration: its module's identity and its name. The steps SHALL be:
 - inside a data item, the field index of a record and the element position of a list, down to the
   fragment or descriptor placed there.
 
+A fragment made in one scope and placed by another instance SHALL take its steps from its place: its
+path is the placing instance's path followed by the steps to the position, and the path of its
+creating scope is part of the item's own step only. A component instance inside such a fragment
+therefore hangs from the placing instance, where it lives in the output: it is dropped with the
+placing instance, and it keeps its state while the placing instance keeps the item, whatever
+happens to other output of the scope that made it.
+
 The model SHALL reuse a state only when every step of its path equals, step for step, a path of its
 previous build, and SHALL otherwise start the component from its initial state. That is the session's
 own rule for which instance is kept, stated once. The tests SHALL include:
@@ -1044,8 +1195,15 @@ own rule for which instance is kept, stated once. The tests SHALL include:
   state when a sibling scalar field changes and keeps it while the record stays equal as data; a
   record written with its element inline keeps the component's state when a sibling field changes; a
   component body that places a record's element field (`{tab.body}`) keeps the state inside it when
-  a sibling field changes, and one that places the whole record (`{tab}`) drops it; and a
-  handler run between two flushes reads the override the last build computed;
+  a sibling field changes, and one that places the whole record (`{tab}`) drops it; a
+  handler run between two flushes reads the override the last build computed; and a stateful
+  component in content that another component places keeps its state while that component keeps
+  the item and loses it when that component is replaced;
+- tests of markup placed under another body's provide: a plain element between a use's tags, a
+  piece held by a top-level value, a helper function's result and an element in a record's field
+  each read the placing body's override; a record's own fields, and text and a choice written in a
+  use's content, read where they are written; and a handler in that markup reads the overrides
+  where it was written and runs against the component that wrote it;
 - a seeded differential stress test, `ir_session_stress`, in place of the instance tree's: random
   sequences of root arguments, root environment changes, taps and flushes, with runs of two or more
   taps and environment changes that have no flush between them, over a program that mixes provide

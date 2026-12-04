@@ -277,3 +277,44 @@ last three carry no span.
   `palette` is a top-level value that reads no environment value
 - **THEN** both SHALL charge `palette`'s initializer and its type check once, and one operation for
   each `reference` node
+
+### Requirement: A markup formula in a descriptor has a host form
+A runtime SHALL write a formula that a host value holds inside an authored component descriptor's
+props, in the value of an `$env` entry, or in a handler's captured slots or captured overrides, as
+`{ "$type": "$content", "module", "declaration", "node", "fingerprint", "locals", "$env"?,
+"around"? }`, with `fingerprint` in the lossless form the program fingerprints use, `locals` in
+canonical form, handlers among them as tokens, and `$env` and `around` as lists of `$env` entries,
+each left out when empty. A host form MAY also carry `token`, a string that names the formula in the
+output it was written in; it is not one of the formula's fields, and SHALL take no part in equality.
+The instance tree wrote one on each formula its renders built and resolved it for the node below.
+With the tree retired (`component-instance-tree`) no Rust or TypeScript runtime writes a token: the
+bare lifecycle writes none, and a session sends no formula and finds a fragment's builder from its
+creating scope (`reactive-runtime`). A runtime SHALL accept a host form that carries a token and
+SHALL ignore it. Entering such a value SHALL check only its shape. A formula whose module is not in
+the program, whose fingerprint differs from the module's, or whose node is not an `envContent` node
+SHALL be refused with `nx-ir-boundary-type` when it is run. When a formula a host supplied first
+runs, the type its node names SHALL be checked against the declared type of the prop or position it
+was entered in, and a mismatch SHALL be refused with `nx-ir-boundary-type`. A host value SHALL hold a formula nowhere else, since an
+output or a result is placed before it is converted and state, actions and effects are settled.
+
+#### Scenario: A bare lifecycle hands markup to the child
+- **WHEN** a host initializes `Page`, whose output holds a `Box` descriptor with a markup formula in
+  `body`, and initializes `Box` from that descriptor, passing `Page`'s instance
+- **THEN** `Page`'s rendered output SHALL hold `body` as a `$content` record
+- **AND** `Box`'s rendered output SHALL hold the formula's run, placed under `Box`'s overrides
+
+#### Scenario: A host-supplied formula of the wrong type is refused
+- **WHEN** a host enters a `Card` descriptor whose `body` prop, typed `Heading`, holds a `$content`
+  record whose node builds a `Logo`
+- **THEN** entering SHALL succeed, and placing it SHALL fail with `nx-ir-boundary-type`
+
+#### Scenario: A formula in an override's value is written in host form
+- **WHEN** a body declares `let g = <Glyph>{env.size}</Glyph>` and renders
+  `provide env.icon={g} { <Box /> }`, and the result is converted for a host
+- **THEN** the `Box` descriptor's `$env` entry for `icon` SHALL hold `to` as a `$content` record
+
+#### Scenario: A stale markup formula is refused when it runs
+- **WHEN** a host stores a descriptor holding a `$content` record, the module is rebuilt with a new
+  fingerprint, and the host initializes the child from the stored descriptor
+- **THEN** entering the descriptor SHALL succeed
+- **AND** placing the markup in the child's output SHALL fail with `nx-ir-boundary-type`

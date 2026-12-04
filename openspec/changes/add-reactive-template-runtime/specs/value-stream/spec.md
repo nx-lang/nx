@@ -86,6 +86,41 @@ every golden back to its expected values.
 - **THEN** after each batch it SHALL read back the recorded value, in which every authored component
   is replaced by its rendered output
 
+### Requirement: A formula is sent as a node of the reserved content type
+A program that can hold a markup formula in a value the stream sends SHALL send one type of
+kind `6`, named `$content`, before or in the batch of its first use, whose fields are, in order:
+`module` (string), `declaration` (string), `node` (int), `fingerprint` (string), `locals` (any, an
+open record by local name), `$env` (record, `*`), `around` (record, `*`) and `token` (string, `?`,
+the token a host form carries, which no runtime writes once the instance tree is retired). A formula SHALL be a
+node of that type, sent with `CREATE` like any node, wherever a field's value kind is node, record or
+any, an authored component's typed content and prop fields included. A mirror SHALL read such a node
+back as the host form `{ "$type": "$content", … }`. A host SHALL NOT run it, and SHALL hand it back
+unchanged, in a dispatch value or when it initializes the child. Its fields SHALL NOT change once
+created; a new formula SHALL be a new node. The reference producer SHALL write it, and the goldens
+SHALL hold a producer golden whose result holds an authored descriptor with a formula in a prop. A session of
+`reactive-runtime` SHALL send no node of this type and SHALL NOT send the type: it renders every
+authored component, places the markup in its props, and forces what a handler returns. Both mirrors
+and `DomApplier` SHALL still accept the type kind `6` and `$content` nodes, in prop fields and as
+values in the open records of `$env` entries and `locals`, so one mirror reads the reference
+producer's streams and a session's.
+
+#### Scenario: An unrendered descriptor carries its markup
+- **WHEN** the reference producer encodes `let root() = { <Box><b>{env.mode}</b></Box> }`, where `Box`
+  is an authored component with `content body: Element+`
+- **THEN** the `Box` node's `body` field SHALL hold one node of the `$content` type
+- **AND** the mirror SHALL read the result back equal to the result, with `body` holding the host
+  form
+
+#### Scenario: Both mirrors read the content type
+- **WHEN** the Rust and JavaScript mirrors apply that golden
+- **THEN** both SHALL read back the recorded values
+
+#### Scenario: A session's stream holds no formula
+- **WHEN** a session builds `let root() = { <Box><b>{env.mode}</b></Box> }`, where `Box` is an
+  authored component that places its content
+- **THEN** the first batch SHALL hold the `b` as an element node under `Box`'s output, no type of
+  kind `6` and no `$content` node
+
 ### Requirement: Streams are deterministic
 Given the same program, schema, inputs and changes, a producer SHALL write byte-identical batches,
 including ids, type and template order, string ids, tokens, string frees and op order. A session of
