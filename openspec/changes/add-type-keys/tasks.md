@@ -106,5 +106,5 @@
 - [x] 7.4 Style guide (`reference/style-guide.md`): the key clause on its own first line of the body,
   `key email` for one field and `key { a b }` for several, with no commas, and `for … key` on the
   loop header line.
-- [ ] 7.5 Run `cargo test`, the TypeScript runtime tests, the VS Code grammar tests and the website
+- [x] 7.5 Run `cargo test`, the TypeScript runtime tests, the VS Code grammar tests and the website
   build.
