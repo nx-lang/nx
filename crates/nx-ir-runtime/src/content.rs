@@ -227,6 +227,9 @@ impl<'p> Machine<'p> {
 
     /// The placement or settling walk: `None` when nothing beneath `value` changed.
     fn place_walk(&self, cx: Cx, value: &Value, settle: bool) -> Result<Option<Value>> {
+        if !self.program.has_content {
+            return Ok(None);
+        }
         if !self.stack.within() {
             return self.stack.value_too_deep();
         }

@@ -4827,6 +4827,8 @@ interface EnvironmentIndex {
     | undefined;
   /** The value nodes of each module's formula overrides, the only nodes a formula may name. */
   readonly formulas: ReadonlyMap<LinkedModule, ReadonlySet<number>>;
+  /** Whether any module can make markup formulas: without one, nothing is placed or settled. */
+  readonly hasContent: boolean;
 }
 
 const environmentIndexes = new WeakMap<NxPreparedProgram, EnvironmentIndex>();
@@ -4868,7 +4870,10 @@ function environmentIndex(program: NxPreparedProgram): EnvironmentIndex {
     providesDeclaration?.kind.tag === "provides"
       ? { linked: program.entry, declaration: providesDeclaration, list: providesDeclaration.kind.provides }
       : undefined;
-  const index: EnvironmentIndex = { qualified, simple, componentNames, provides, formulas };
+  const hasContent = [...modules].some((linked) =>
+    linked.module.artifact.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4)
+  );
+  const index: EnvironmentIndex = { qualified, simple, componentNames, provides, formulas, hasContent };
   environmentIndexes.set(program, index);
   return index;
 }
@@ -6038,7 +6043,8 @@ function runIfContent(context: EvalContext, nodeIndex: number, value: NxCanonica
  * result, which is placed in turn. The walk itself costs nothing.
  */
 function placeOutput(context: EvalContext, value: NxCanonicalValue): NxCanonicalValue {
-  return placeWalk(context, value, false, environmentIndex(context.program).componentNames);
+  const index = environmentIndex(context.program);
+  return index.hasContent ? placeWalk(context, value, false, index.componentNames) : value;
 }
 
 /**
@@ -6047,7 +6053,8 @@ function placeOutput(context: EvalContext, value: NxCanonicalValue): NxCanonical
  * and replaced by its result.
  */
 function settleValue(context: EvalContext, value: NxCanonicalValue): NxCanonicalValue {
-  return placeWalk(context, value, true, environmentIndex(context.program).componentNames);
+  const index = environmentIndex(context.program);
+  return index.hasContent ? placeWalk(context, value, true, index.componentNames) : value;
 }
 
 function placeWalk(context: EvalContext, value: NxCanonicalValue, settle: boolean, componentNames: ReadonlySet<string>): NxCanonicalValue {

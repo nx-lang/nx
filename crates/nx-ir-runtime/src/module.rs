@@ -669,6 +669,8 @@ pub(crate) struct ModuleData {
     /// A hash of the image's bytes: what ties a stored component instance to the very images
     /// that rendered it, since its handlers name nodes and slots by index.
     pub image_hash: u64,
+    /// Whether the module lists `environment-v4`, so it can make markup formulas.
+    pub has_content: bool,
     /// The module table; slot `0` is this module.
     pub table: Vec<TableEntry>,
     pub declarations: Vec<Declaration>,
@@ -1514,6 +1516,9 @@ impl PreparedModule {
 
         let shapes = index_shapes(&declarations);
         let image_hash = fnv1a(buffer.bytes());
+        let has_content = image
+            .required_features()
+            .any(|feature| feature == nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4);
         let nodes = (0..image.entry_count(Table::Nodes))
             .map(|_| OnceLock::new())
             .collect();
@@ -1524,6 +1529,7 @@ impl PreparedModule {
                 version,
                 fingerprint,
                 image_hash,
+                has_content,
                 table,
                 declarations,
                 by_name,

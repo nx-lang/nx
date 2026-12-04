@@ -3680,7 +3680,8 @@ function environmentIndex(program) {
     const provides = providesDeclaration?.kind.tag === "provides"
         ? { linked: program.entry, declaration: providesDeclaration, list: providesDeclaration.kind.provides }
         : undefined;
-    const index = { qualified, simple, componentNames, provides, formulas };
+    const hasContent = [...modules].some((linked) => linked.module.artifact.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4));
+    const index = { qualified, simple, componentNames, provides, formulas, hasContent };
     environmentIndexes.set(program, index);
     return index;
 }
@@ -4602,7 +4603,8 @@ function runIfContent(context, nodeIndex, value) {
  * result, which is placed in turn. The walk itself costs nothing.
  */
 function placeOutput(context, value) {
-    return placeWalk(context, value, false, environmentIndex(context.program).componentNames);
+    const index = environmentIndex(context.program);
+    return index.hasContent ? placeWalk(context, value, false, index.componentNames) : value;
 }
 /**
  * Settles a value written to state, emitted or returned as an effect: every markup formula it
@@ -4610,7 +4612,8 @@ function placeOutput(context, value) {
  * and replaced by its result.
  */
 function settleValue(context, value) {
-    return placeWalk(context, value, true, environmentIndex(context.program).componentNames);
+    const index = environmentIndex(context.program);
+    return index.hasContent ? placeWalk(context, value, true, index.componentNames) : value;
 }
 function placeWalk(context, value, settle, componentNames) {
     if (Array.isArray(value)) {
