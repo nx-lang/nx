@@ -63,6 +63,8 @@ const JS_PROGRAM_MODULE_RESERVED_RUNTIME_NAMES: &[&str] = &[
     "nxContent",
     "nxHeld",
     "nxPlaceOutput",
+    "nxRunIfContent",
+    "nxSettle",
     "nxFloat32Text",
     "nxIntDiv",
     "nxItems",
@@ -661,6 +663,13 @@ impl EmitContext {
             .is_some_and(|declared| declared.may_hold_markup(ty))
     }
 
+    /// Whether a value of the declared `ty` may hold a markup formula.
+    fn type_ref_may_hold_content(&self, ty: &CodegenTypeRef) -> bool {
+        self.markup_types
+            .as_ref()
+            .is_some_and(|declared| declared.type_ref_may_hold_markup(ty))
+    }
+
     fn module(&self, module_id: RuntimeModuleId) -> Option<&CodegenModule> {
         self.modules.get(&module_id)
     }
@@ -991,6 +1000,8 @@ fn emit_module(
         runtime_helpers.push("nxContent");
         runtime_helpers.push("nxHeld");
         runtime_helpers.push("nxPlaceOutput");
+        runtime_helpers.push("nxRunIfContent");
+        runtime_helpers.push("nxSettle");
     }
     runtime_helpers.sort_unstable();
     runtime_helpers.dedup();
@@ -1233,6 +1244,8 @@ fn emit_js_program_module_source(
         runtime_helpers.push("nxContent");
         runtime_helpers.push("nxHeld");
         runtime_helpers.push("nxPlaceOutput");
+        runtime_helpers.push("nxRunIfContent");
+        runtime_helpers.push("nxSettle");
     }
     runtime_helpers.sort_unstable();
     runtime_helpers.dedup();
@@ -2524,6 +2537,12 @@ fn emit_normal_component_render_function(
         } else {
             format!("state{}", member_access(&field.name))
         };
+        // State holds no markup formula: one the host's state holds is settled where it is read.
+        let read = if context.type_ref_may_hold_content(&field.resolved_ty) {
+            format!("nxSettle({read})")
+        } else {
+            read
+        };
         if predeclared.contains(&local_name) {
             out.push_str(&format!("  {} = {};\n", local_name, read));
         } else {
@@ -2531,6 +2550,14 @@ fn emit_normal_component_render_function(
         }
     }
     match component.body.as_ref() {
+        // A render's output is placed: every markup formula it holds outside authored descriptors
+        // runs in the environment of the render, with the stamps of the provides it passed.
+        Some(body) if context.markup_types.is_some() => {
+            out.push_str(&format!(
+                "  return nxPlaceOutput({});\n",
+                emit_expression(module.id, body, context)
+            ));
+        }
         Some(body) => {
             out.push_str(&format!(
                 "  return {};\n",
@@ -2945,10 +2972,18 @@ fn emit_initial_state_field_initializers(
 ) {
     for (index, field) in component.state.iter().enumerate() {
         let field_name = format!("__nx_field_{}", index);
+        // State holds no markup formula: a default's is settled as the state starts.
         let fallback = field
             .default
             .as_ref()
-            .map(|default| emit_expression(current_module_id, default, context))
+            .map(|default| {
+                let value = emit_expression(current_module_id, default, context);
+                if context.may_hold_content(default.ty.as_ref()) {
+                    format!("nxSettle({value})")
+                } else {
+                    value
+                }
+            })
             // Optional state starts empty, and `nxEmpty` is typed as both the empty `T?` and the
             // empty `T*`.
             .or_else(|| field.optional.then(|| "nxEmpty".to_string()))
@@ -3849,6 +3884,23 @@ fn emit_expression(
         ),
         CodegenExpressionKind::Match { scrutinee, arms, else_branch } => {
             let mut code = format!("(() => {{ const __nx$match = {}; ", emit_expression(current_module_id, scrutinee, context));
+            // A pattern that tests fields tests the markup a formula's run gives, so the formula
+            // runs, once, when the first such pattern is reached; any other pattern answers from
+            // the formula as it is.
+            let tests_fields = |pattern: &CodegenExpression| {
+                matches!(
+                    pattern.kind,
+                    CodegenExpressionKind::Record { .. }
+                        | CodegenExpressionKind::UnionCase { .. }
+                        | CodegenExpressionKind::ComponentDescriptor(_)
+                        | CodegenExpressionKind::Element(_)
+                )
+            };
+            let runs_formula = context.may_be_content(scrutinee.ty.as_ref())
+                && arms.iter().flat_map(|arm| &arm.patterns).any(tests_fields);
+            if runs_formula {
+                code.push_str(if context.target.is_typescript() { "let __nx$fields: any; " } else { "let __nx$fields; " });
+            }
             for arm in arms {
                 let tests = arm.patterns.iter().map(|pattern| {
                     // Union payload patterns compare just the case, without constructing its
@@ -3869,7 +3921,11 @@ fn emit_expression(
                             format!("({{ {} }})", context.type_tag_entry(&format!("{}.{}", union_reference.name, case_name))),
                         _ => emit_expression(current_module_id, pattern, context),
                     };
-                    format!("nxPatternMatches(__nx$match, {pattern_value})")
+                    if runs_formula && tests_fields(pattern) {
+                        format!("nxPatternMatches(__nx$fields ??= nxRunIfContent(__nx$match), {pattern_value})")
+                    } else {
+                        format!("nxPatternMatches(__nx$match, {pattern_value})")
+                    }
                 }).collect::<Vec<_>>().join(" || ");
                 let narrowing = if context.target.is_typescript() {
                     if let CodegenExpressionKind::Identifier { .. } = &scrutinee.kind {
@@ -4027,10 +4083,11 @@ fn emit_expression(
                 }
             })
             .unwrap_or_else(|| {
-                // A member read of a markup formula reads the element its run gives.
+                // A member read of a markup formula reads the element its run gives; only the
+                // receiver runs, and the formulas the element holds stay as they are.
                 let receiver = emit_expression(current_module_id, base, context);
                 let receiver = if context.may_be_content(base.ty.as_ref()) {
-                    format!("nxPlaceOutput({receiver})")
+                    format!("nxRunIfContent({receiver})")
                 } else {
                     receiver
                 };
@@ -4043,11 +4100,15 @@ fn emit_expression(
                     access
                 }
             }),
-        CodegenExpressionKind::OptionalMember { base, member } => format!(
-            "nxStep({}, {})",
-            emit_expression(current_module_id, base, context),
-            js_string(member)
-        ),
+        CodegenExpressionKind::OptionalMember { base, member } => {
+            let receiver = emit_expression(current_module_id, base, context);
+            let receiver = if context.may_be_content(base.ty.as_ref()) {
+                format!("nxRunIfContent({receiver})")
+            } else {
+                receiver
+            };
+            format!("nxStep({receiver}, {})", js_string(member))
+        }
         CodegenExpressionKind::Exists { operand } => format!(
             "nxExists({})",
             emit_expression(current_module_id, operand, context)
@@ -4763,8 +4824,9 @@ fn emit_block(
     out
 }
 
-/// A markup formula: `nxContent(() => markup, module, { local: value, … })`, a function of no
-/// arguments closing over its locals, run where its value is placed.
+/// A markup formula: `nxContent(() => markup, module, site, { local: value, … })`, a function of
+/// no arguments closing over its locals, run where its value is placed. `site` names the markup
+/// within its module, so two formulas compare by computation.
 fn emit_content(
     current_module_id: RuntimeModuleId,
     expression: &CodegenExpression,
@@ -4797,8 +4859,9 @@ fn emit_content(
         .collect::<Vec<_>>()
         .join(", ");
     format!(
-        "nxContent(() => {markup}, {}, {{ {locals} }})",
-        js_string(&module)
+        "nxContent(() => {markup}, {}, {}, {{ {locals} }})",
+        js_string(&module),
+        expression.expr_id
     )
 }
 

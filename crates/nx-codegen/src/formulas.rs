@@ -244,12 +244,15 @@ pub(crate) struct Declared {
     by_key: FxHashMap<Key, Option<Vec<CodegenTypeRef>>>,
     /// The keys declared under each name, for a type that names its declaration only by name.
     by_name: FxHashMap<String, Vec<Key>>,
+    /// Each type alias's target, which the markup tests follow.
+    aliases: FxHashMap<Key, nx_hir::ast::TypeRef>,
 }
 
 impl Declared {
     pub(crate) fn new(modules: &[CodegenModule]) -> Self {
         let mut by_key = FxHashMap::default();
         let mut by_name: FxHashMap<String, Vec<Key>> = FxHashMap::default();
+        let mut aliases = FxHashMap::default();
         for declaration in modules.iter().flat_map(|module| &module.declarations) {
             let entry = match &declaration.kind {
                 CodegenDeclarationKind::Record { fields, .. } => Some(
@@ -266,7 +269,10 @@ impl Declared {
                         .collect(),
                 ),
                 CodegenDeclarationKind::Component(_) => None,
-                CodegenDeclarationKind::TypeAlias { .. } => Some(Vec::new()),
+                CodegenDeclarationKind::TypeAlias { target } => {
+                    aliases.insert(key(&declaration.reference), target.clone());
+                    Some(Vec::new())
+                }
                 _ => continue,
             };
             let key = key(&declaration.reference);
@@ -276,7 +282,11 @@ impl Declared {
                 .or_default()
                 .push(key);
         }
-        Declared { by_key, by_name }
+        Declared {
+            by_key,
+            by_name,
+            aliases,
+        }
     }
 
     /// Whether a value of `ty` is, or may be, markup itself: an element or component type,
@@ -299,15 +309,52 @@ impl Declared {
     }
 
     fn name_may_be_markup(&self, name: &str) -> bool {
+        self.name_is_markup(name, &mut FxHashSet::default())
+    }
+
+    fn name_is_markup(&self, name: &str, seen: &mut FxHashSet<Key>) -> bool {
         if matches!(name, "Element" | "object") {
             return true;
+        }
+        if is_data_primitive(name) {
+            return false;
         }
         match self.by_name.get(name) {
             // A component, or an element tag no declaration has.
             None => true,
-            Some(keys) => keys
-                .iter()
-                .any(|key| matches!(self.by_key.get(key), Some(None))),
+            Some(keys) => keys.iter().any(|key| match self.aliases.get(key) {
+                // An alias is markup when its target is.
+                Some(target) => seen.insert(*key) && self.alias_is_markup(target, seen),
+                None => matches!(self.by_key.get(key), Some(None)),
+            }),
+        }
+    }
+
+    fn alias_is_markup(&self, target: &nx_hir::ast::TypeRef, seen: &mut FxHashSet<Key>) -> bool {
+        match target {
+            nx_hir::ast::TypeRef::Name(name) => self.name_is_markup(name.as_str(), seen),
+            nx_hir::ast::TypeRef::Seq { inner, .. } => self.alias_is_markup(inner, seen),
+            nx_hir::ast::TypeRef::Applied { .. } | nx_hir::ast::TypeRef::Function { .. } => false,
+            _ => true,
+        }
+    }
+
+    /// Whether an alias's target may be or hold markup at any depth.
+    fn alias_holds_markup(&self, target: &nx_hir::ast::TypeRef, seen: &mut FxHashSet<Key>) -> bool {
+        match target {
+            nx_hir::ast::TypeRef::Name(name) => {
+                let name = name.as_str();
+                self.name_is_markup(name, &mut seen.clone())
+                    || self
+                        .by_name
+                        .get(name)
+                        .into_iter()
+                        .flatten()
+                        .any(|key| self.key_holds_markup(*key, seen))
+            }
+            nx_hir::ast::TypeRef::Seq { inner, .. } => self.alias_holds_markup(inner, seen),
+            nx_hir::ast::TypeRef::Function { .. } => false,
+            _ => true,
         }
     }
 
@@ -339,9 +386,17 @@ impl Declared {
         }
     }
 
+    /// Whether a value of the declared `ty` may be or hold markup at any depth.
+    pub(crate) fn type_ref_may_hold_markup(&self, ty: &CodegenTypeRef) -> bool {
+        self.type_ref_holds_markup(ty, &mut FxHashSet::default())
+    }
+
     fn key_holds_markup(&self, key: Key, seen: &mut FxHashSet<Key>) -> bool {
         if !seen.insert(key) {
             return false;
+        }
+        if let Some(target) = self.aliases.get(&key) {
+            return self.alias_holds_markup(target, seen);
         }
         match self.by_key.get(&key) {
             None | Some(None) => true,
@@ -351,8 +406,9 @@ impl Declared {
 
     fn type_ref_holds_markup(&self, ty: &CodegenTypeRef, seen: &mut FxHashSet<Key>) -> bool {
         match ty {
-            CodegenTypeRef::Primitive { .. }
-            | CodegenTypeRef::Constrained { .. }
+            // `object` is any value, markup included.
+            CodegenTypeRef::Primitive { name } => name == "object",
+            CodegenTypeRef::Constrained { .. }
             | CodegenTypeRef::Function { .. }
             | CodegenTypeRef::AnyFunction { .. } => false,
             CodegenTypeRef::Seq { item, .. } => self.type_ref_holds_markup(item, seen),
@@ -1006,4 +1062,12 @@ pub(crate) fn is_deferred(expression: &CodegenExpression) -> bool {
         CodegenExpressionKind::ComponentDescriptor(descriptor) => descriptor.deferred,
         _ => false,
     }
+}
+
+/// Whether `name` is a primitive type other than `object`, whose values are never markup.
+fn is_data_primitive(name: &str) -> bool {
+    matches!(
+        name,
+        "int" | "int32" | "int64" | "float" | "float32" | "float64" | "string" | "boolean" | "void"
+    )
 }

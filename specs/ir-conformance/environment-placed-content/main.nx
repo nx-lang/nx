@@ -108,3 +108,13 @@ let failing(n: int) = { <b tone={env.surface} size={10 / n} /> }
 let present(piece?: object) = { if piece is { {} => "none" else => "some" } }
 
 let typeOnly() = { present(failing(0)) }
+
+// The markup an authored component's props keep compares by computation, and is not run: the same
+// markup over equal locals is equal, other markup is not.
+let boxed(tone: string) = { <Box><b tone={env.surface} size={tone} /></Box> }
+
+let sameBoxes() = { boxed("a") == boxed("a") }
+
+let otherLocals() = { boxed("a") == boxed("b") }
+
+let otherMarkup() = { boxed("a") == <Box><b tone={env.surface} size="a" /></Box> }

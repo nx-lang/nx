@@ -1,6 +1,6 @@
-module main.nx fingerprint 5357384992603958905
+module main.nx fingerprint 943278841155801358
 requires occurrence-v1 environment-v1 environment-v4
-entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo wrapIcon iconGiven failing present typeOnly] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card IconBox]
+entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo wrapIcon iconGiven failing present typeOnly boxed sameBoxes otherLocals otherMarkup] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card IconBox]
 
 component Node abstract external @6:1-6:37
 
@@ -283,6 +283,30 @@ function present(piece?: object) @108:1-108:78 =
 function typeOnly() @110:1-110:41 =
   present(failing(0))
 
+function boxed(tone: string) @114:1-114:78 =
+  <Box>
+    content {
+      <b tone=env.surface size=tone />
+    }
+  </Box>
+
+function sameBoxes() @116:1-116:47 =
+  (boxed("a") eq boxed("a"))
+
+function otherLocals() @118:1-118:49 =
+  (boxed("a") eq boxed("b"))
+
+function otherMarkup() @120:1-120:83 =
+  (
+    boxed("a")
+    eq
+    <Box>
+      content {
+        <b tone=env.surface size="a" />
+      }
+    </Box>
+  )
+
 templates
   template @2 in Icon
     <i> @2
@@ -398,3 +422,17 @@ templates
     <b> @164
       tone={hole 0: value @160}
       size={hole 1: value @163}
+  template @178 in boxed
+    <b> @178
+      tone={hole 0: value @176}
+      size={hole 1: value @177}
+  template @180 in boxed
+    <Box> @180
+      body[0]={hole 0: items @179}
+  template @200 in otherMarkup
+    <b> @200
+      tone={hole 0: value @198}
+      size="a"
+  template @202 in otherMarkup
+    <Box> @202
+      body[0]={hole 0: items @201}

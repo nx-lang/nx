@@ -27,6 +27,9 @@
     {"path": "/children/0/content/content", "module": "main.nx", "start": 3243, "end": 3267}
   ],
   "main.nx::never": [],
+  "main.nx::otherLocals": [],
+  "main.nx::otherMarkup": [],
+  "main.nx::sameBoxes": [],
   "main.nx::stamped": [
     {"path": "", "module": "main.nx", "start": 1143, "end": 1165},
     {"path": "/children/0", "module": "main.nx", "start": 1997, "end": 2031},

@@ -71,6 +71,18 @@
     {
       "module": "main.nx",
       "function": "typeOnly"
+    },
+    {
+      "module": "main.nx",
+      "function": "sameBoxes"
+    },
+    {
+      "module": "main.nx",
+      "function": "otherLocals"
+    },
+    {
+      "module": "main.nx",
+      "function": "otherMarkup"
     }
   ]
 }

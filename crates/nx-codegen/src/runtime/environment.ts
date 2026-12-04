@@ -738,7 +738,7 @@ function nxStampEnvironment(value: unknown, entries: readonly unknown[]): unknow
   }
   // A markup formula is stamped as a descriptor is: its run applies the entries.
   if (nxIsContent(value)) {
-    const stamped = nxContent(value.evaluate, value.module, value.locals, [...entries, ...value.stamps]);
+    const stamped = nxContent(value.evaluate, value.module, value.site, value.locals, [...entries, ...value.stamps]);
     const holder = nxContentHolders.get(value);
     if (holder !== undefined) {
       nxContentHolders.set(stamped, holder);
@@ -762,6 +762,8 @@ function nxStampEnvironment(value: unknown, entries: readonly unknown[]): unknow
 /** A markup formula of generated code: markup run where its value is placed. */
 export type NxContent = (() => any) & {
   readonly module: string;
+  /** The markup the formula computes, within `module`: two formulas compare by these and their locals. */
+  readonly site: number;
   readonly locals: Readonly<Record<string, unknown>>;
   readonly stamps: readonly unknown[];
   readonly evaluate: () => any;
@@ -770,13 +772,15 @@ export type NxContent = (() => any) & {
 
 /**
  * A markup formula: markup whose evaluation reads the environment, captured where it is written
- * as a function of no arguments over `locals`, and run where its value is placed. `stamps` are the
+ * as a function of no arguments over `locals`, and run where its value is placed. `site` names the
+ * markup within `module`. `stamps` are the
  * `$env` entries of the provides its value passed through, outermost first. Calling it runs it in
  * the environment of the call. Serializing one throws rather than drop it.
  */
-export function nxContent(evaluate: () => any, module: string, locals: Readonly<Record<string, unknown>>, stamps: readonly unknown[] = []): any {
+export function nxContent(evaluate: () => any, module: string, site: number, locals: Readonly<Record<string, unknown>>, stamps: readonly unknown[] = []): any {
   const formula: NxContent = Object.assign(() => nxRunContent(formula), {
     module,
+    site,
     locals: Object.freeze({ ...locals }),
     stamps,
     evaluate,
@@ -812,7 +816,7 @@ function nxContentSerializeMessage(formula: object, key: string): string {
   return `A markup formula of generated code${where} cannot be serialized.`;
 }
 
-function nxIsContent(value: unknown): value is NxContent {
+export function nxIsContent(value: unknown): value is NxContent {
   return typeof value === "function" && (value as { $nxContent?: unknown }).$nxContent === true;
 }
 
@@ -841,25 +845,54 @@ function nxRunContent(formula: NxContent): unknown {
  * the environment of the call and replaced by its result, which is placed in turn.
  */
 export function nxPlaceOutput<T>(value: T): T {
-  return nxPlaceValue(value) as T;
+  return nxPlaceValue(value, false) as T;
 }
 
-function nxPlaceValue(value: unknown): unknown {
+function nxPlaceValue(value: unknown, settle: boolean): unknown {
   if (nxIsContent(value)) {
-    return nxPlaceValue(nxRunContent(value));
+    return nxPlaceValue(nxRunContent(value), settle);
   }
   if (Array.isArray(value)) {
-    return value.map(nxPlaceValue);
+    return value.map((item) => nxPlaceValue(item, settle));
   }
   if (!nxIsRecordValue(value) || Object.getPrototypeOf(value) !== Object.prototype) {
     return value;
   }
-  if (typeof value.$type === "string" && nxEnvironmentComponents.has(value.$type)) {
+  if (!settle && typeof value.$type === "string" && nxEnvironmentComponents.has(value.$type)) {
     return value;
   }
   const output: Record<string, unknown> = {};
   for (const [key, field] of Object.entries(value)) {
-    output[key] = key === "$env" ? field : nxPlaceValue(field);
+    output[key] = key === "$env" ? field : nxPlaceValue(field, settle);
   }
   return output;
+}
+
+/**
+ * Two markup formulas compare by computation: the same markup of the same module over equal
+ * locals, with equal stamps. Neither is run.
+ */
+export function nxContentEqual(left: NxContent, right: NxContent): boolean {
+  if (left.module !== right.module || left.site !== right.site) {
+    return false;
+  }
+  const keys = Object.keys(left.locals);
+  return (
+    keys.length === Object.keys(right.locals).length &&
+    keys.every((key) => key in right.locals && nxValuesEqual(left.locals[key] ?? null, right.locals[key] ?? null)) &&
+    nxValuesEqual([...left.stamps], [...right.stamps])
+  );
+}
+
+/** An operation that reads a markup value's fields reads the markup its run gives; any other value is itself. */
+export function nxRunIfContent<T>(value: T): T {
+  return (nxIsContent(value) ? nxRunContent(value) : value) as T;
+}
+
+/**
+ * Settles a value a state starts with: every markup formula it holds, at any depth, authored
+ * descriptors' props included, is run in the environment of the call and replaced by its result.
+ */
+export function nxSettle<T>(value: T): T {
+  return nxPlaceValue(value, true) as T;
 }

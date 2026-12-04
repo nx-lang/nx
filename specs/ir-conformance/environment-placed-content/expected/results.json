@@ -34,7 +34,7 @@
         "to": {
           "$type": "$content",
           "declaration": "iconGiven",
-          "fingerprint": "5357384992603958905",
+          "fingerprint": "943278841155801358",
           "locals": {},
           "module": "main.nx",
           "node": 158
@@ -76,6 +76,9 @@
     ]
   },
   "main.nx::never": "unused",
+  "main.nx::otherLocals": false,
+  "main.nx::otherMarkup": false,
+  "main.nx::sameBoxes": true,
   "main.nx::stamped": {
     "$type": "Panel",
     "children": [
@@ -122,7 +125,7 @@
       {
         "$type": "$content",
         "declaration": "unrendered",
-        "fingerprint": "5357384992603958905",
+        "fingerprint": "943278841155801358",
         "locals": {},
         "module": "main.nx",
         "node": 102

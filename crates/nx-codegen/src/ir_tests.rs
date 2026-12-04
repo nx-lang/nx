@@ -3747,3 +3747,30 @@ fn markup_has_no_text_form_and_no_external_function_takes_it() {
     let error = crate::build_codegen_program(&artifact).expect_err("no such external function");
     assert!(format!("{error:?}").contains("No runtime implementation is registered"));
 }
+
+/// Review RF38: an alias of a markup type is markup, so `==` on a value of it is a read.
+#[test]
+fn an_alias_of_a_markup_type_is_markup() {
+    let text = markup_text(
+        r#"type Shown = Icon
+type Holder = { shown: Shown }
+let same(piece: Shown) = { <b ok={piece == <Icon />} /> }
+let held(holder: Holder) = { <b ok={holder == <Holder shown=<Icon /> />} /> }"#,
+    );
+    for header in ["function same", "function held"] {
+        assert!(
+            declaration_text(&text, header).contains("content {"),
+            "{header}: {text}"
+        );
+    }
+}
+
+/// A record field typed `object` may hold markup, so `==` on the record is a read.
+#[test]
+fn a_record_with_an_object_field_may_hold_markup() {
+    let text = markup_text(r#"let same(slot: Slot) = { <b ok={slot == <Slot body=<i /> />} /> }"#);
+    assert!(
+        declaration_text(&text, "function same").contains("content {"),
+        "{text}"
+    );
+}
