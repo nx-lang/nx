@@ -4498,6 +4498,7 @@ fn build_interface_item(
                 .iter()
                 .map(record_field_to_interface_field)
                 .collect(),
+            key: record_def.key.clone(),
             span: record_def.span,
         },
     };

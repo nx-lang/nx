@@ -17,13 +17,13 @@
 
 ## 2. Lowering and HIR
 
-- [ ] 2.1 `crates/nx-hir`: add the key clause (field names with spans) to `RecordDef`, and an optional
+- [x] 2.1 `crates/nx-hir`: add the key clause (field names with spans) to `RecordDef`, and an optional
   `key: ExprId` to `Expr::For`. Lower both, and report `misplaced-key-clause`.
-- [ ] 2.2 Carry the key in the module interface (`InterfaceItemKind::Record`) so another module's
+- [x] 2.2 Carry the key in the module interface (`InterfaceItemKind::Record`) so another module's
   records and loops see it.
-- [ ] 2.3 Make scope resolution (`scope.rs`) bind the item and index for the key expression as for
+- [x] 2.3 Make scope resolution (`scope.rs`) bind the item and index for the key expression as for
   the body. Update the other `Expr::For` walkers (`components.rs`, `lower.rs`) to visit the key.
-- [ ] 2.4 HIR tests: the clause in the HIR with its fields in clause order, `misplaced-key-clause`,
+- [x] 2.4 HIR tests: the clause in the HIR with its fields in clause order, `misplaced-key-clause`,
   and no derived declaration added for a keyed record.
 
 ## 3. Type rules
