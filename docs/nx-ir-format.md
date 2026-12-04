@@ -145,7 +145,7 @@ reader that evaluates by index never needs to look ahead and no node reaches its
 | 10 | if | `[10, node, node, node?]` | Condition, then-branch, else-branch. An `if` with no else yields the empty value, `[]`, when the condition is false. |
 | 11 | ifIs | `[11, node, [[[node...], node]...], node?]` | Scrutinee, arms (each a pattern list and a body), else-branch. The `{}` pattern, which matches the empty value, is an empty `array` node, `[12, []]`, in an arm's pattern list; a module with one requires `occurrence-v1`. |
 | 12 | array | `[12, [node...]]` | A list literal. With no elements it is the empty value, `{}` in source, and `ir explain` prints it as `{}`. |
-| 13 | for | `[13, slot, str, slot?, str?, node, node]` | Item slot and name, index slot and name (both absent when there is no index), iterable, body. Yields the list of body values. |
+| 13 | for | `[13, slot, str, slot?, str?, node, node, node?]` | Item slot and name, index slot and name (both absent when there is no index), iterable, body, and the loop's *key* when it has one. Yields the list of body values. The key is a trailing node operand, present only for a loop over items that have a key, written after the iterable as `key …` or taken from the item type's key clause, and only in a module that lists `keys-v1`. It is evaluated, when a runtime evaluates it, in the loop's frame with the item and index slots bound, and yields the item's key: for a type's key of one field a `member` node reading that field from a `slot` node of the item, for several an `array` of such nodes in clause order, and for a written key the written expression. A key taken from the item type carries the whole loop's debug span. The key is a child for every analysis but evaluation; see *Evaluation cost*. A `for` the compiler writes for a binding that is not a loop, as the `with` rewrite does, never has one. |
 | 14 | member | `[14, node, str]` | Reads the named member of the base object. |
 | 15 | record | `[15, ref, [[str, node]...], [node...]]` | Constructs the record the reference names from named properties and content children. Defaults, required fields, the content field and whether the record is an update record all come from the declaration. |
 | 16 | unionCase | `[16, ref, str, [[str, node]...], [node...]]` | Constructs a case of the union the reference names. The string is the case name. A constant case evaluates to its bare name. |
@@ -154,7 +154,7 @@ reader that evaluates by index never needs to look ahead and no node reaches its
 | 19 | actionHandler | `[19, ref, str, ref, slot, ref?, node, 1?]` | An action handler, `onTapped=<State.Update count={count + 1} />`: the component and the name of the emit it answers, the action record it accepts, the slot of its `action` binding, the owner component whose body bound it (absent at the root), the body, and an optional environment flag `1`, present when the body can read an environment value. Evaluating the node captures the slots the node and the nodes beneath it read, and a flagged node also the overrides of the `envProvide` nodes around it; the body runs when a host dispatches the action. A flag requires `environment-v3`, and a flag cell other than `1` is malformed. See *Action handlers*. |
 | 20 | text | `[20, node, str]` | The canonical text form of a primitive value: the operand, and the name of its static type, one of `int`, `int32`, `int64`, `float32`, `float64` or `boolean`. See *Text conversion*. |
 | 21 | namedCall | `[21, node, [[str, node]...]]` | A call of a function-typed value by name, `<Row Item={c} Index={i} />` where `Row` is a parameter, a prop or a `let`: the callee, which evaluates to a function value, then each argument as a name and a node, in source order like any property list. The runtime binds the arguments to the callee's own parameters by name — a name the declaration lacks is dropped, a parameter it declares must be present. See *Function values*. |
-| 22 | forRange | `[22, slot, str, slot?, str?, node, node]` | A `for` whose iterable evaluates to a `Range` record, with the layout of a `for`. The body runs once per integer from the range's `start` upward, stopping before `end` or after it when `endInclusive` is true, with the item bound to that integer and the index, when present, to its position from zero. An empty or reversed range runs the body no times. Yields the list of body values. Requires `ranges-v1`. |
+| 22 | forRange | `[22, slot, str, slot?, str?, node, node, node?]` | A `for` whose iterable evaluates to a `Range` record, with the layout of a `for`, its optional trailing key included. The body runs once per integer from the range's `start` upward, stopping before `end` or after it when `endInclusive` is true, with the item bound to that integer and the index, when present, to its position from zero. An empty or reversed range runs the body no times. Yields the list of body values. Requires `ranges-v1`. |
 | 23 | exists | `[23, node]` | `x?`: `true` when the operand holds at least one item, `false` when it is the empty value. Requires `occurrence-v1`. |
 | 24 | optionalMember | `[24, node, str]` | `x?.m`: the named member of the base when the base holds a value, and the empty value when the base is empty. Requires `occurrence-v1`. |
 | 25 | coalesce | `[25, node, node]` | `x ?? y`: the left operand when it holds at least one item, otherwise the right, which is evaluated only when the left is empty. Requires `occurrence-v1`. |
@@ -809,7 +809,8 @@ callee, or which contains a `namedCall` lists `function-values-v1`; one whose ty
 function reference type (kind `6`) lists `function-reference-type-v1`, so that a runtime that
 predates the kind refuses the module by name rather than as malformed, and lists
 `function-values-v1` too only on that feature's own terms; one that contains a `forRange`
-lists `ranges-v1`; one that contains an `exists`, `optionalMember` or `coalesce` node, or an `ifIs`
+lists `ranges-v1`; one that contains a `for` or `forRange` node with a key lists `keys-v1`, and a
+reader refuses as malformed a module that holds a key without listing it; one that contains an `exists`, `optionalMember` or `coalesce` node, or an `ifIs`
 arm with the `{}` pattern, lists `occurrence-v1`; one that contains a `standardMath` node lists
 `standard-math-v1`; a `standardColor` node lists `standard-color-v2`; one whose type table holds a
 `constrained` entry, or whose nodes hold a `check` or an `interval`, lists `constraints-v1`; one that
@@ -1304,6 +1305,12 @@ Worked counts, which both runtimes' tests and the corpus pin:
 | `let ignore(content c:object): int = { 1 }` | a list of 100 integers, held as `xs:object` and passed as `ignore(xs)` | 106 for the call: the `call`, its callee and its `slot` argument, 100 items bound, the list checked as one value, the literal, and the result checked |
 | `let passObject(o:object): object = { o }` | `{ "a": null, "b": [null, null], "c": [] }` | 9: the argument and the result checked, the `slot`, and six values written, the record, the empty value under `a`, the list under `b` and its two empty items, and the empty list under `c` |
 | `a == b` for two host objects at `object` | `{ "a": 1, "b": 2 }` and `{ "a": 1, "c": 2 }` | 4 for the comparison: the two records, the pair under `a`, and one for each of `b` and `c`, which only one holds |
+
+A loop's key (`for` and `forRange`, behind `keys-v1`) costs nothing. Neither runtime keeps rows by
+key yet, so neither evaluates the key: a keyed loop's value, and every operation its evaluation
+counts, are what the same loop gives without a key, and a key that would fail does not fail the
+loop. A runtime that comes to match rows by key will define when it evaluates the key and what that
+costs.
 
 ### Input size
 
