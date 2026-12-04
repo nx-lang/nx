@@ -363,14 +363,42 @@ section 7 (keyed rows). #92 then reads the operand this change defines.
 
 ## Open Questions
 
-1. **May a subtype redeclare its base's key?** Recommended: no (`redeclared-key`). Alternative: a
-   subtype's key overrides the base's for loops over the subtype. That makes a loop over the base
-   and one over the subtype disagree about the same items.
-2. **Does the clause go before or after type parameters?** Recommended: before, as the owner's "first
-   line" says. Alternative: after the type parameters and before the fields, which reads as
-   "parameters, then identity, then fields".
-3. **Should a key expression be allowed to read the loop index?** Recommended: yes, as the explicit
-   opt-out (`key i`). Alternative: forbid it, so a key never depends on position. Then a type's key
-   can't be turned off for one loop.
-4. **Feature name.** Recommended: `keys-v1`, short and plural like `ranges-v1`. Alternative:
-   `keyed-for-v1`, which is narrower and leaves room for separate features for the later users.
+All four were decided on 2026-12-04, when the owner approved the spec, as recommended.
+
+1. **May a subtype redeclare its base's key?** Decided: no (`redeclared-key`). The rejected
+   alternative was a subtype's key overriding the base's for loops over the subtype, which makes a
+   loop over the base and one over the subtype disagree about the same items.
+2. **Does the clause go before or after type parameters?** Decided: before, as the owner's "first
+   line" says. The rejected alternative was after the type parameters and before the fields.
+3. **Should a key expression be allowed to read the loop index?** Decided: yes, as the explicit
+   opt-out (`key i`). The rejected alternative was to forbid it, so a key never depends on position,
+   which leaves no way to turn a type's key off for one loop.
+4. **Feature name.** Decided: `keys-v1`, short and plural like `ranges-v1`. The rejected alternative
+   was `keyed-for-v1`.
+
+## Implementation notes
+
+Readings taken where the spec left room, during implementation:
+
+- **Properties in the spec's scenarios.** NX accepts no `*` or `?` suffix on a property's type
+  (`optional-in-type-slot`): a property admits zero only through the `?` mark on its name. So the
+  "Unsuitable key fields" scenario's `tags: string*` is tested as `tags: string+` (a sequence), the
+  "No key means position" scenario's `labels: string*` as `labels: string+`, and a loop over an
+  optional keyed item (`name(m: Member?)` in the `nx-ir-format` delta) as `name(m?: Member)`. Each
+  tests the rule the scenario states.
+- **A field default in a key record.** Decision 2 requires every field of a key record to be
+  required and single-valued. A field with a default is still required (it is never empty), so it
+  is accepted; only a `?` field, a sequence or a non-key type is refused.
+- **`misplaced-key-clause` is a lowering diagnostic.** Lowering reports through messages, so the
+  message starts `misplaced-key-clause:` and the code is read from that prefix, as for the other
+  lowering codes that carry one.
+- **Field hover in a clause names the declaring record.** For an inherited key field, hover reports
+  the field as its base declares it (`Entity.id: string`), which is what hover on that field's own
+  declaration reports.
+- **Completion of `key` after an iterable** reads the text before the cursor, because a loop header
+  being typed rarely parses: it offers `key` after a `for name[, index] in` header whose iterable
+  ends in a complete operand and whitespace, and nowhere else.
+- **A key clause in an `action` or a union case.** The source tree gives it a `keyClause` node like
+  a record's, so the tree stays lossless while lowering reports the clause as misplaced.
+- **Corpus iterables are named values.** A braced list is not a `for` iterable in the grammar, so the
+  `keys` program iterates named values and function results.
