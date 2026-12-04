@@ -823,6 +823,7 @@ impl<'p> Machine<'p> {
             Node::EnvUpdate { overrides, base } => {
                 self.eval_bundle(cx, frame, index, overrides, *base)
             }
+            Node::EnvContent(body) => self.capture_content(cx, frame, index, *body),
         }
     }
 
@@ -884,6 +885,7 @@ impl<'p> Machine<'p> {
         ty: TextType,
     ) -> Result<Value> {
         let operand = self.eval(cx, frame, operand)?;
+        let operand = self.run_if_content(cx, index, operand)?;
         self.text(cx, index, &operand, ty)
     }
 
@@ -923,7 +925,10 @@ impl<'p> Machine<'p> {
         arms: &[crate::module::Arm],
         otherwise: Option<u32>,
     ) -> Result<Option<u32>> {
+        let scrutinee_node = scrutinee;
         let scrutinee = self.eval(cx, frame, scrutinee)?;
+        // A pattern that tests a markup formula's fields tests the element its run gives.
+        let scrutinee = self.run_if_content(cx, scrutinee_node, scrutinee)?;
         for arm in arms {
             for pattern in arm.patterns.iter() {
                 let node = *pattern;
@@ -994,13 +999,18 @@ impl<'p> Machine<'p> {
         name: &str,
     ) -> Result<Value> {
         let base = self.eval(cx, frame, base)?;
+        // A member read of a markup formula reads the element its run gives.
         if !optional {
+            let base = self.run_if_content(cx, index, base)?;
             return self.read_member(cx, index, &base, name);
         }
         // `x?.m`: the receiver is evaluated once; when it is empty so is the result.
         match optional_item(&base) {
             None => Ok(Value::empty()),
-            Some(receiver) => self.read_member(cx, index, receiver, name),
+            Some(receiver) => {
+                let receiver = self.run_if_content(cx, index, receiver.clone())?;
+                self.read_member(cx, index, &receiver, name)
+            }
         }
     }
 
@@ -1201,6 +1211,9 @@ impl<'p> Machine<'p> {
         }
         // Equality walks its operands, and pays for each pair of values it compares.
         if matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
+            // Equality compares what placing would give: the formulas placing would run are run.
+            let left = self.place_output(cx, left)?;
+            let right = self.place_output(cx, right)?;
             let equal = values_equal(&left, &right, &self.meter(cx, Some(node)), &self.stack)?;
             return Ok(Value::Bool(equal == (op == BinaryOp::Eq)));
         }
@@ -2410,6 +2423,32 @@ mod tests {
                 "{file}: {error}"
             );
         }
+    }
+
+    /// A module that holds an `envContent` node and does not list `environment-v4` is refused.
+    #[test]
+    fn a_markup_formula_image_without_its_feature_is_refused() {
+        let image = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../specs/ir-conformance/environment-placed-content/expected/main.nx.nxir");
+        let mut bytes = std::fs::read(image).unwrap();
+        let (feature, other) = (b"environment-v4", b"environment-v1");
+        let at: Vec<usize> = bytes
+            .windows(feature.len())
+            .enumerate()
+            .filter(|(_, window)| window == feature)
+            .map(|(index, _)| index)
+            .collect();
+        assert!(!at.is_empty(), "the image lists no environment-v4");
+        for index in at {
+            bytes[index..index + other.len()].copy_from_slice(other);
+        }
+        let error = PreparedModule::prepare(bytes).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("requires the feature 'environment-v4' the module does not list"),
+            "{error}"
+        );
     }
 
     /// The nesting bound, checked where an unoptimized build can reach it. Such a build's frames

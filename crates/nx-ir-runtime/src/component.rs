@@ -962,7 +962,9 @@ impl<'p> Machine<'p> {
         };
         let results =
             self.with_captured_overrides(cx, handler.node, handler.environment.as_ref(), || {
-                Ok(match self.eval(cx, &mut frame, node.body)? {
+                // What a handler returns is written to state, emitted or an effect: settled.
+                let value = self.eval(cx, &mut frame, node.body)?;
+                Ok(match self.settle(cx, value)? {
                     Value::Seq(items) => items.to_vec(),
                     other => vec![other],
                 })
@@ -1211,6 +1213,7 @@ impl Program {
                     .map(|arg| from_host(arg, &machine.stack).map(Some))
                     .collect::<Result<_>>()?;
                 let value = machine.invoke(0, index, args, 0, Caller::Host)?;
+                let value = machine.place_output(entry_cx(index), value)?;
                 let canonical = entry_result(machine, 0, index, value.clone())?;
                 Ok(crate::FunctionValue { value, canonical })
             },
@@ -1241,12 +1244,13 @@ impl Program {
                 };
                 let (module, index) = machine.resolve_function(&function, &"call_function")?;
                 let args = fields_from_host(args, &machine.stack)?;
-                entry_result(
-                    machine,
+                let value = machine.invoke_by_name(module, index, &args, 0, Caller::Host)?;
+                let cx = Cx {
                     module,
-                    index,
-                    machine.invoke_by_name(module, index, &args, 0, Caller::Host)?,
-                )
+                    declaration: index,
+                    depth: 0,
+                };
+                entry_result(machine, module, index, machine.place_output(cx, value)?)
             },
         )
     }
@@ -1423,6 +1427,8 @@ impl Program {
                 let output = machine.meter(cx, None);
                 machine.begin_render(&frame, component.props.len(), component.state.len());
                 let value = machine.eval(cx, &mut frame, body)?;
+                // Placing the output runs its markup formulas as part of the render.
+                let value = machine.place_output(cx, value)?;
                 let (read, record) = machine.end_render();
                 let rendered = machine.report(&value, Some(&mut tokens), &output)?;
                 Ok((
@@ -1539,8 +1545,9 @@ impl Program {
                     &Path::Root(&Labeled(name, " state")),
                     true,
                 )?;
+                let value = machine.eval(cx, &mut frame, body)?;
                 machine.report(
-                    &machine.eval(cx, &mut frame, body)?,
+                    &machine.place_output(cx, value)?,
                     None,
                     &machine.meter(cx, None),
                 )
@@ -1786,6 +1793,7 @@ impl Program {
                 machine.begin_render_track(tree.map(|(_, tree)| tree.seed).unwrap_or_default());
                 machine.begin_render(&frame, component.props.len(), component.state.len());
                 let value = machine.eval(entry_cx(index), &mut frame, body)?;
+                let value = machine.place_output(entry_cx(index), value)?;
                 let (read, record) = machine.end_render();
                 let rendered = machine.report(&value, Some(&mut tokens), &output)?;
                 Ok((

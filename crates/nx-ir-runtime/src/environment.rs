@@ -1631,6 +1631,48 @@ impl<'p> Machine<'p> {
         result
     }
 
+    /// Runs `work` as a markup formula's run: its stamps, `$env` entries outermost first, are layers
+    /// for the run's reads, as the overrides of `envProvide` nodes around it would be, and its
+    /// `around` is the whole list a handler made during the run captures, so the stamps and the
+    /// place never reach a handler. Applying them costs nothing.
+    pub(crate) fn with_run_environment(
+        &self,
+        cx: Cx,
+        node: u32,
+        stamps: &[Value],
+        around: Arc<[Value]>,
+        work: impl FnOnce() -> Result<Value>,
+    ) -> Result<Value> {
+        let mut layers = Vec::with_capacity(stamps.len());
+        for item in stamps.iter() {
+            let bundle = field(item, "bundle").is_some();
+            let mut entries = Vec::new();
+            self.entries_of(cx, node, std::slice::from_ref(item), &mut entries)?;
+            for (key, path, source) in entries {
+                layers.push(Layer::Set {
+                    key,
+                    path,
+                    source,
+                    bundle,
+                });
+            }
+        }
+        let depth = {
+            let mut state = self.env.borrow_mut();
+            let depth = state.layers.len();
+            state.provided.push(Provided::new(around, true));
+            for layer in layers {
+                state.push(layer);
+            }
+            depth
+        };
+        let result = work();
+        let mut state = self.env.borrow_mut();
+        state.truncate(depth);
+        state.provided.pop();
+        result
+    }
+
     /// Checks that a stored handler's captured overrides are `$env` entries of this program:
     /// each names an environment value the program declares, and each formula is one of its own.
     pub(crate) fn check_captured_overrides(
@@ -1707,10 +1749,16 @@ impl<'p> Machine<'p> {
         )
     }
 
-    /// `value` with `entries` in front of the `$env` of every component descriptor it reaches,
-    /// walking sequences and the fields of every other record. Each descriptor costs one
-    /// operation.
-    fn stamp(&self, cx: Cx, node: u32, value: Value, entries: &[Value]) -> Result<Value> {
+    /// `value` with `entries` in front of the `$env` of every component descriptor and markup
+    /// formula it reaches, walking sequences and the fields of every other record. Each descriptor
+    /// or formula costs one operation.
+    pub(crate) fn stamp(
+        &self,
+        cx: Cx,
+        node: u32,
+        value: Value,
+        entries: &[Value],
+    ) -> Result<Value> {
         if entries.is_empty() {
             return Ok(value);
         }
@@ -1726,9 +1774,10 @@ impl<'p> Machine<'p> {
                 Ok(Value::seq(out))
             }
             Value::Record(record) => {
-                let is_descriptor = record
-                    .type_name()
-                    .is_some_and(|name| self.program.is_component_name(name));
+                // A markup formula is stamped as a descriptor is: its run applies the entries.
+                let is_descriptor = record.type_name().is_some_and(|name| {
+                    name == crate::content::CONTENT_TYPE || self.program.is_component_name(name)
+                });
                 let mut fields = record.fields.clone();
                 if is_descriptor {
                     self.charge(cx, Some(node), 1)?;

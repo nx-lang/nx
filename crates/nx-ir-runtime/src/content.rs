@@ -1,0 +1,286 @@
+//! Markup formulas: markup whose evaluation reads the environment and whose place is not known
+//! where it is written.
+//!
+//! <para>An `envContent` node captures its markup as a formula: the module, the declaration and
+//! the node, the module's fingerprint, the locals the markup reads, and the `$env` entries of the
+//! provides around it (`around`), which handlers made when it runs capture. The formula is a record
+//! of the reserved type `$content`, which is also its host form. It passes through locals,
+//! arguments, lists, records and props unrun, as one element. Placing an output runs every formula
+//! the output holds outside authored component descriptors, in the environment of the place;
+//! settling a value written to state or returned by a handler runs every formula it holds; a
+//! member read, a field pattern, `==` and text run the formula they read. Every run applies the
+//! formula's stamps as an `envProvide` would: as layers for its reads, and in front of every
+//! descriptor and formula its result holds.</para>
+
+use crate::error::Result;
+use crate::eval::{bind, Cx, Frame, Machine};
+use crate::module::Node;
+use crate::value::{get_field, Fields, Record, Value};
+use std::sync::Arc;
+
+/// The reserved type of a markup formula, in the runtime and in host form.
+pub(crate) const CONTENT_TYPE: &str = "$content";
+
+/// Whether `value` is a markup formula.
+#[allow(dead_code)]
+pub(crate) fn is_content(value: &Value) -> bool {
+    matches!(value, Value::Record(record) if record.type_name() == Some(CONTENT_TYPE))
+}
+
+/// One slot a formula's markup reads: its index, its name, and whether only handler bodies
+/// beneath the markup read it.
+type ContentSlot = (u32, Arc<str>, bool);
+
+impl<'p> Machine<'p> {
+    /// The slots node `body` of `module` and the nodes beneath it read, in ascending order, each
+    /// once, with whether only handler bodies read it.
+    fn content_slots(&self, module: u32, body: u32) -> Vec<ContentSlot> {
+        let Some(linked) = self.program.linked(module) else {
+            return Vec::new();
+        };
+        let mut found: Vec<ContentSlot> = Vec::new();
+        let mut stack = vec![(body, false)];
+        let mut seen = std::collections::HashSet::new();
+        while let Some((index, in_handler)) = stack.pop() {
+            if !seen.insert((index, in_handler)) {
+                continue;
+            }
+            let Ok(node) = linked.module.node(index) else {
+                continue;
+            };
+            if let Node::Slot { slot, name } = node {
+                match found.iter_mut().find(|(known, _, _)| known == slot) {
+                    Some(entry) => entry.2 &= in_handler,
+                    None => found.push((*slot, Arc::clone(name), in_handler)),
+                }
+            }
+            let below = in_handler || matches!(node, Node::ActionHandler(_));
+            node.children(&mut |child| stack.push((child, below)));
+        }
+        found.sort_by_key(|(slot, _, _)| *slot);
+        found
+    }
+
+    /// An `envContent` node: the markup formula of `body`, capturing the locals it reads in
+    /// ascending slot order and the overrides of the provides around it. Capturing costs one
+    /// operation. A slot only a handler beneath it reads is, for the render, what a handler's slot
+    /// is: a prop is a read, state is not.
+    pub(crate) fn capture_content(
+        &self,
+        cx: Cx,
+        frame: &Frame,
+        node: u32,
+        body: u32,
+    ) -> Result<Value> {
+        self.charge(cx, Some(node), 1)?;
+        let rendering = self.is_render_frame(frame);
+        let mut locals: Fields = Vec::new();
+        for (slot, name, handler_only) in self.content_slots(cx.module, body) {
+            if rendering {
+                self.note_render_slot(slot, handler_only);
+            }
+            let Some(Some(bound)) = frame.get(slot as usize) else {
+                continue;
+            };
+            if locals.iter().all(|(known, _)| *known != name) {
+                locals.push((name, bound.clone()));
+            }
+        }
+        let linked = self.program.linked(cx.module);
+        let identity = linked
+            .map(|linked| Arc::clone(&linked.module.identity))
+            .unwrap_or_else(|| Arc::from(""));
+        let fingerprint = linked.map(|linked| linked.module.fingerprint).unwrap_or(0);
+        let declaration = linked
+            .and_then(|linked| linked.module.declaration(cx.declaration))
+            .map(|declaration| Arc::clone(&declaration.name))
+            .unwrap_or_else(|| Arc::from(""));
+        let mut fields: Fields = vec![
+            (Arc::from("module"), Value::Str(identity)),
+            (Arc::from("declaration"), Value::Str(declaration)),
+            (Arc::from("node"), Value::Int(i64::from(node))),
+            (
+                Arc::from("fingerprint"),
+                Value::Str(Arc::from(fingerprint.to_string())),
+            ),
+            (Arc::from("locals"), Value::record(None, locals)),
+        ];
+        let around = self.captured_overrides();
+        if !around.is_empty() {
+            fields.push((Arc::from("around"), around));
+        }
+        Ok(Value::record_from(
+            Some(Arc::from(CONTENT_TYPE)),
+            fields,
+            self.origin(cx, node),
+        ))
+    }
+
+    /// Runs a markup formula in the environment of the evaluation: its body with its captured
+    /// locals bound, its stamps as layers and its `around` as what handlers capture, and then its
+    /// stamps in front of every descriptor and formula the result holds. A formula that is not one
+    /// of this program's is refused with `nx-ir-boundary-type`.
+    pub(crate) fn run_content(&self, cx: Cx, at: Option<u32>, formula: &Record) -> Result<Value> {
+        let refuse = |reason: String| {
+            Err(self.error(
+                Some(cx),
+                at,
+                "nx-ir-boundary-type",
+                format!("A markup formula is not one of this program's: {reason}."),
+            ))
+        };
+        let (
+            Some(Value::Str(identity)),
+            Some(Value::Str(declaration_name)),
+            Some(Value::Int(node)),
+            Some(Value::Str(fingerprint)),
+        ) = (
+            formula.get("module"),
+            formula.get("declaration"),
+            formula.get("node"),
+            formula.get("fingerprint"),
+        )
+        else {
+            return refuse(
+                "it is not {module, declaration, node, fingerprint, locals}".to_string(),
+            );
+        };
+        let Some(module) = self.program.by_identity.get(identity).copied() else {
+            return refuse(format!("module '{identity}' is not in the program"));
+        };
+        let Some(linked) = self.program.linked(module) else {
+            return refuse(format!("module '{identity}' is not in the program"));
+        };
+        if fingerprint.as_ref() != linked.module.fingerprint.to_string() {
+            return refuse(format!(
+                "it was made by another build of '{identity}', whose fingerprint was {fingerprint}"
+            ));
+        }
+        let Some((declaration, _)) = linked.module.find(declaration_name) else {
+            return refuse(format!(
+                "'{identity}' declares nothing named '{declaration_name}'"
+            ));
+        };
+        let Some(node) = u32::try_from(*node).ok() else {
+            return refuse(format!(
+                "node {node} of '{identity}' is not an envContent node"
+            ));
+        };
+        let Ok(Node::EnvContent(body)) = linked.module.node(node) else {
+            return refuse(format!(
+                "node {node} of '{identity}' is not an envContent node"
+            ));
+        };
+        let body = *body;
+        let run_cx = Cx {
+            module,
+            declaration,
+            depth: cx.depth,
+        };
+        let mut frame: Frame = Vec::new();
+        if let Some(Value::Record(locals)) = formula.get("locals") {
+            if !locals.fields.is_empty() {
+                for (slot, name, _) in self.content_slots(module, body) {
+                    if let Some(value) = get_field(&locals.fields, &name) {
+                        bind(&mut frame, slot as usize, value.clone())?;
+                    }
+                }
+            }
+        }
+        let stamps: Arc<[Value]> = match formula.get(crate::environment::ENV_FIELD) {
+            Some(Value::Seq(items)) => Arc::clone(items),
+            _ => Arc::from(Vec::new()),
+        };
+        let around: Arc<[Value]> = match formula.get("around") {
+            Some(Value::Seq(items)) => Arc::clone(items),
+            _ => Arc::from(Vec::new()),
+        };
+        let result = self.with_run_environment(run_cx, node, &stamps, around, || {
+            self.eval(run_cx, &mut frame, body)
+        })?;
+        self.stamp(run_cx, node, result, &stamps)
+    }
+
+    /// `value`, run when it is a markup formula: what a member read, a field pattern and text see.
+    pub(crate) fn run_if_content(&self, cx: Cx, at: u32, value: Value) -> Result<Value> {
+        match &value {
+            Value::Record(record) if record.type_name() == Some(CONTENT_TYPE) => {
+                self.run_content(cx, Some(at), record)
+            }
+            _ => Ok(value),
+        }
+    }
+
+    /// Places an output: every markup formula it holds outside authored component descriptors,
+    /// whose props are the child's to place, is run in the environment of the evaluation and
+    /// replaced by its result, which is placed in turn. The walk itself costs nothing.
+    pub(crate) fn place_output(&self, cx: Cx, value: Value) -> Result<Value> {
+        Ok(self.place_walk(cx, &value, false)?.unwrap_or(value))
+    }
+
+    /// Settles a value written to state, emitted or returned as an effect: every markup formula it
+    /// holds, at any depth, authored descriptors' props included, is run in the environment of the
+    /// write and replaced by its result.
+    pub(crate) fn settle(&self, cx: Cx, value: Value) -> Result<Value> {
+        Ok(self.place_walk(cx, &value, true)?.unwrap_or(value))
+    }
+
+    /// The placement or settling walk: `None` when nothing beneath `value` changed.
+    fn place_walk(&self, cx: Cx, value: &Value, settle: bool) -> Result<Option<Value>> {
+        if !self.stack.within() {
+            return self.stack.value_too_deep();
+        }
+        match value {
+            Value::Seq(items) => {
+                let mut changed: Option<Vec<Value>> = None;
+                for (index, item) in items.iter().enumerate() {
+                    if let Some(placed) = self.place_walk(cx, item, settle)? {
+                        changed
+                            .get_or_insert_with(|| items.get(..index).unwrap_or_default().to_vec())
+                            .push(placed);
+                    } else if let Some(changed) = changed.as_mut() {
+                        changed.push(item.clone());
+                    }
+                }
+                Ok(changed.map(Value::seq))
+            }
+            Value::Record(record) => {
+                let name = record.type_name();
+                if name == Some(CONTENT_TYPE) {
+                    let result = self.run_content(cx, None, record)?;
+                    return Ok(Some(
+                        self.place_walk(cx, &result, settle)?.unwrap_or(result),
+                    ));
+                }
+                if !settle && name.is_some_and(|name| self.program.is_component_name(name)) {
+                    return Ok(None);
+                }
+                let mut changed: Option<Fields> = None;
+                for (index, (key, field)) in record.fields.iter().enumerate() {
+                    let placed = if &**key == crate::environment::ENV_FIELD {
+                        None
+                    } else {
+                        self.place_walk(cx, field, settle)?
+                    };
+                    if let Some(placed) = placed {
+                        changed
+                            .get_or_insert_with(|| {
+                                record.fields.get(..index).unwrap_or_default().to_vec()
+                            })
+                            .push((Arc::clone(key), placed));
+                    } else if let Some(changed) = changed.as_mut() {
+                        changed.push((Arc::clone(key), field.clone()));
+                    }
+                }
+                Ok(changed.map(|fields| {
+                    Value::Record(Arc::new(Record {
+                        type_name: record.type_name.clone(),
+                        fields,
+                        origin: record.origin.clone(),
+                    }))
+                }))
+            }
+            _ => Ok(None),
+        }
+    }
+}
