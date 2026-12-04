@@ -39,6 +39,7 @@ mod normalize;
 mod origins;
 mod program;
 mod reuse;
+mod session;
 mod stored;
 mod text;
 mod tree;
@@ -61,6 +62,12 @@ pub use module::PreparedModule;
 pub use nx_ir::{NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION};
 pub use origins::{OriginEntry, Origins};
 pub use program::{LinkOptions, Program, NX_PRELUDE_MODULE_IDENTITY};
+pub use session::{
+    ActiveMeter, GuardMeter, Meter, SessionOptions, Site, SiteKind, NX_DEFAULT_MAX_BATCH_CELLS,
+    NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH, NX_DEFAULT_MAX_LIVE_NODES,
+};
+#[cfg(feature = "metered")]
+pub use session::{Event, SiteMeter};
 pub use text::float32_text;
 pub use tree::{HostEffect, InstanceTree, TreeChanges};
 pub use usage::Usage;

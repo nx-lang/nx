@@ -285,6 +285,10 @@ pub(crate) struct Machine<'p> {
     render_frame: Cell<usize>,
     /// The render's record of its prop and state slots, while a body is being rendered.
     render_slots: RefCell<RenderSlots>,
+    /// The engine's meter, in a call the engine makes: the evaluator then reports each function
+    /// call and each loop iteration to it. The value-evaluation APIs have none, and count
+    /// operations as they always did.
+    pub(crate) metering: Option<&'p crate::session::meter::Metering>,
 }
 
 /// Which of a rendered body's prop and state slots the render read.
@@ -314,7 +318,88 @@ impl<'p> Machine<'p> {
             session: None,
             render_frame: Cell::new(0),
             render_slots: RefCell::new(RenderSlots::default()),
+            metering: None,
         }
+    }
+
+    /// A machine for a call the engine makes, which reports calls and iterations to `metering`.
+    // The engine's build path is their caller.
+    #[allow(dead_code)]
+    pub(crate) fn with_metering(
+        program: &'p ProgramData,
+        options: &'p RuntimeOptions,
+        metering: &'p crate::session::meter::Metering,
+    ) -> Self {
+        Self {
+            metering: Some(metering),
+            ..Self::new(program, options)
+        }
+    }
+
+    /// Reports an event to the engine's meter, when the engine made the call.
+    #[inline]
+    pub(crate) fn metered(
+        &self,
+        cx: Cx,
+        node: Option<u32>,
+        event: impl FnOnce(&mut crate::session::ActiveMeter) -> std::result::Result<(), Limit>,
+    ) -> Result<()> {
+        let Some(metering) = self.metering else {
+            return Ok(());
+        };
+        match metering.report(event) {
+            Ok(()) => Ok(()),
+            Err(limit) => self.fuel_exhausted(cx, node, limit),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn fuel_exhausted(&self, cx: Cx, node: Option<u32>, limit: Limit) -> Result<()> {
+        self.fail_limit(
+            cx,
+            node,
+            limit,
+            format!(
+                "The call ran out of fuel: it made more than the {} costed events {} allows.",
+                limit.value.unwrap_or(0),
+                limit.name
+            ),
+        )
+    }
+
+    /// Calls function `index` of `module` for a `call` or `namedCall` node: one `call` event at
+    /// the function's site, which is the site of the loop iterations its body runs.
+    #[inline]
+    fn metered_call(
+        &self,
+        cx: Cx,
+        node: u32,
+        module: u32,
+        index: u32,
+        call: impl FnOnce() -> Result<Value>,
+    ) -> Result<Value> {
+        let Some(metering) = self.metering else {
+            return call();
+        };
+        use crate::session::Meter as _;
+        let site = crate::session::Site::new(module, crate::session::SiteKind::Function, index);
+        self.metered(cx, Some(node), |meter| meter.call(site))?;
+        let outer = metering.enter(site);
+        let result = call();
+        metering.enter(outer);
+        result
+    }
+
+    /// One `iteration` event for a loop body the evaluator runs, at the enclosing site.
+    #[inline]
+    fn metered_iteration(&self, cx: Cx, node: u32) -> Result<()> {
+        let Some(metering) = self.metering else {
+            return Ok(());
+        };
+        use crate::session::Meter as _;
+        let site = metering.site();
+        self.metered(cx, Some(node), |meter| meter.iteration(site))
     }
 
     /// A machine for a call the instance tree makes, with the tree's kept results in `session`.
@@ -335,6 +420,7 @@ impl<'p> Machine<'p> {
     pub(crate) fn fork(&self) -> Result<Machine<'p>> {
         let fork = Self {
             session: self.session,
+            metering: self.metering,
             stack: self.stack,
             ..Self::new(self.program, self.options)
         };
@@ -1333,13 +1419,15 @@ impl<'p> Machine<'p> {
                 None => None,
             });
         }
-        self.invoke(
-            module,
-            index,
-            values,
-            cx.depth.saturating_add(1),
-            Caller::Program,
-        )
+        self.metered_call(cx, node, module, index, || {
+            self.invoke(
+                module,
+                index,
+                values,
+                cx.depth.saturating_add(1),
+                Caller::Program,
+            )
+        })
         .map_err(|error| self.math_call_origin(cx, node, error))
     }
 
@@ -1356,13 +1444,15 @@ impl<'p> Machine<'p> {
     ) -> Result<Value> {
         let (module, index) = self.callee(cx, frame, node, callee, "named call")?;
         let args = self.properties(cx, frame, args)?;
-        self.invoke_by_name(
-            module,
-            index,
-            &args,
-            cx.depth.saturating_add(1),
-            Caller::Program,
-        )
+        self.metered_call(cx, node, module, index, || {
+            self.invoke_by_name(
+                module,
+                index,
+                &args,
+                cx.depth.saturating_add(1),
+                Caller::Program,
+            )
+        })
         .map_err(|error| self.math_call_origin(cx, node, error))
     }
 
@@ -1594,6 +1684,7 @@ impl<'p> Machine<'p> {
                 if let Some(index_slot) = index_slot {
                     bind(frame, index_slot, Value::Int(position))?;
                 }
+                self.metered_iteration(cx, node)?;
                 let value = self.eval(cx, frame, for_node.body)?;
                 self.place(cx, node, &mut results, value)?;
             }
@@ -1610,6 +1701,7 @@ impl<'p> Machine<'p> {
                 if let Some(index_slot) = index_slot {
                     bind(frame, index_slot, Value::Int(0))?;
                 }
+                self.metered_iteration(cx, node)?;
                 return self.eval(cx, frame, for_node.body);
             }
         };
@@ -1620,6 +1712,7 @@ impl<'p> Machine<'p> {
             if let Some(index_slot) = index_slot {
                 bind(frame, index_slot, Value::Int(position as i64))?;
             }
+            self.metered_iteration(cx, node)?;
             let value = self.eval(cx, frame, for_node.body)?;
             self.place(cx, node, &mut results, value)?;
         }

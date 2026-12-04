@@ -13,6 +13,11 @@ categories = ["compilers"]
 readme = "README.md"
 include = ["src/**", "README.md", "Cargo.toml"]
 
+[features]
+# Counts every costed event of the template engine by source site. Released crates are built
+# without it.
+metered = []
+
 [dependencies]
 nx-ir = { workspace = true }
 nx-value = { workspace = true }

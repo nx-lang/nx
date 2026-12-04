@@ -29,12 +29,12 @@ Each leaves the workspace green.
 
 ## 2. Stage A: Meter and guards
 
-- [ ] 2.1 Add the `Meter` trait, `Site`, `GuardMeter`, and the `ActiveMeter` alias behind the
+- [x] 2.1 Add the `Meter` trait, `Site`, `GuardMeter`, and the `ActiveMeter` alias behind the
       `metered` feature
-- [ ] 2.2 Add `SessionOptions` with `max_fuel`, `max_instance_depth`, `max_live_nodes`,
+- [x] 2.2 Add `SessionOptions` with `max_fuel`, `max_instance_depth`, `max_live_nodes`,
       `max_batch_cells` and the existing depth, range, stack, input and component limits
-- [ ] 2.3 Add the limit names `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxBatchCells`
-- [ ] 2.4 Call the `call` and `iteration` hooks from the evaluator when it runs for the engine,
+- [x] 2.3 Add the limit names `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxBatchCells`
+- [x] 2.4 Call the `call` and `iteration` hooks from the evaluator when it runs for the engine,
       leaving operation counting for the value-evaluation APIs unchanged; test the corpus counts
 
 ## 3. Stage A: build path
