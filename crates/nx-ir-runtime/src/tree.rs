@@ -45,7 +45,7 @@ use crate::program::Program;
 use crate::program::ProgramData;
 use crate::reuse::{Track, TrackKind};
 use crate::value::{
-    get_field, handlers_equal, too_deep, Handler, Value, ACTION_HANDLER_TYPE,
+    get_field, handlers_equal, too_deep, Handler, NodeRef, Value, ACTION_HANDLER_TYPE,
     HANDLER_INVOCATION_TYPE, MAX_VALUE_DEPTH,
 };
 use nx_value::NxValue;
@@ -213,6 +213,9 @@ pub struct InstanceTree {
     store: Store,
     /// The identity the next node created gets.
     next_id: u64,
+    /// The tree's own identity, which no other tree has: a node a formula records names it, so
+    /// an instance restored into another tree finds no such node.
+    id: u64,
     /// The identity of the node at each key when the host last took the change set.
     taken: HashMap<Arc<str>, u64>,
     /// The keys whose node's output changed since the host last took the change set.
@@ -230,6 +233,7 @@ impl InstanceTree {
             roots: Environment::default(),
             store: Store::default(),
             next_id: 0,
+            id: tree_identity(),
             taken: HashMap::new(),
             rendered_since: HashSet::new(),
         }
@@ -252,6 +256,11 @@ impl InstanceTree {
     }
 
     /// A new node's identity.
+    /// The reference a formula or handler keeps to the node `id` of this tree.
+    fn node_ref(&self, id: u64) -> NodeRef {
+        NodeRef { tree: self.id, id }
+    }
+
     fn new_id(&mut self) -> u64 {
         let id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
@@ -456,6 +465,8 @@ impl InstanceTree {
                     session: &session,
                     spent: check.pending.unwrap_or(0),
                     seed: &[],
+                    node: Some(self.node_ref(node.id)),
+                    known: node.through.as_ref().map_or(&[], |above| above.formulas()),
                 },
             )?;
             self.commit(session.into_changes());
@@ -895,6 +906,11 @@ impl InstanceTree {
                 session: &session,
                 spent,
                 seed: &[],
+                // A new node takes the next id once the call succeeds.
+                node: Some(self.node_ref(existing.map_or(self.next_id, |node| node.id))),
+                known: above
+                    .as_ref()
+                    .map_or(&[], |(_, instance)| instance.formulas()),
             },
         )?;
         let descriptor = Arc::new(copy(descriptor, 0, stack)?);
@@ -1016,6 +1032,8 @@ impl InstanceTree {
                 session: &session,
                 spent: pending.take().unwrap_or(0),
                 seed: &[],
+                node: Some(self.node_ref(node.id)),
+                known: now.map_or(&[], |above| above.formulas()),
             },
         )?;
         self.commit(session.into_changes());
@@ -1312,6 +1330,8 @@ impl InstanceTree {
                     session: &session,
                     spent: check.pending.unwrap_or(0),
                     seed: &node.props_record,
+                    node: Some(self.node_ref(node.id)),
+                    known: node.through.as_ref().map_or(&[], |above| above.formulas()),
                 },
             )?;
             self.commit(session.into_changes());
@@ -1420,7 +1440,7 @@ impl InstanceTree {
                     .as_ref()
                     .is_some_and(|through| through.token_of(handler).is_some()) =>
             {
-                self.builder(key, token, node, handler)
+                self.builder(key, token, handler)
             }
             _ => fail(
                 "nx-ir-handler-token",
@@ -1434,43 +1454,40 @@ impl InstanceTree {
 
     /// Where a handler found under `token` at the node at `key` runs: there, unless a markup run
     /// at that node made it from a formula another node built. It then runs against the node that
-    /// built the formula, with its state, as a handler of that node's own would: the farthest node
-    /// above whose rendered output holds the formula, since a node between them only handed it
-    /// on. A formula a node the host visited directly was given came from the host, and that
-    /// node, the farthest holder, runs it. Held by no builder, the token is refused as a retired
-    /// one is.
-    fn builder(
-        &self,
-        key: Arc<str>,
-        token: String,
-        node: &Node,
-        handler: &Arc<Handler>,
-    ) -> Result<Routed> {
-        let Some(Value::Record(formula)) = &handler.content else {
+    /// built the formula, which the formula recorded when that node's render captured it, with
+    /// that node's state, as a handler of its own would. Its output may have changed since; only
+    /// a node that was removed or replaced refuses the token, as a retired one is refused.
+    fn builder(&self, key: Arc<str>, token: String, handler: &Arc<Handler>) -> Result<Routed> {
+        let Some(builder) = handler.builder else {
             return Ok((key, token, None));
         };
+        // The builder is most often a node above: look there first, then anywhere in the tree.
         let mut found = None;
-        let mut next = node.parent.as_deref();
-        while let Some((above, parent)) = next.and_then(|key| self.nodes.get_key_value(key)) {
-            if holds_formula(&self.program.data, &parent.rendered, formula) {
-                found = Some((Arc::clone(above), parent));
+        if builder.tree == self.id {
+            let mut at = self.nodes.get_key_value(&key);
+            while let Some((above, node)) = at {
+                if node.id == builder.id {
+                    found = Some((above, node));
+                    break;
+                }
+                at = node
+                    .parent
+                    .as_ref()
+                    .and_then(|parent| self.nodes.get_key_value(parent));
             }
-            next = parent.parent.as_deref();
+            if found.is_none() {
+                found = self.nodes.iter().find(|(_, node)| node.id == builder.id);
+            }
         }
         match found {
-            // A holder that was handed the formula itself is not its builder: the builder has
-            // rendered other markup since, and a pass has not yet visited the nodes below it.
-            Some((above, holder)) if !holds_formula(&self.program.data, &holder.descriptor, formula) => {
+            Some((above, _)) => {
                 let token = format!("{token}@{key}");
-                Ok((above, token, Some(Arc::clone(handler))))
+                Ok((Arc::clone(above), token, Some(Arc::clone(handler))))
             }
-            None if node.parent.is_none() && holds_formula(&self.program.data, &node.descriptor, formula) => {
-                Ok((key, token, None))
-            }
-            _ => fail(
+            None => fail(
                 "nx-ir-handler-token",
                 format!(
-                    "The '{}' handler was made by markup whose builder no longer holds it: a pass has to visit the nodes that hold it before an event read from their earlier output can run.",
+                    "The '{}' handler was made by markup whose builder has been removed or replaced: a pass has to visit the nodes that hold it before an event read from their earlier output can run.",
                     handler.action_name
                 ),
             ),
@@ -2132,105 +2149,77 @@ fn same_formula(
     Ok(Some(true))
 }
 
-/// Whether `host` holds, at any depth, the host form of `formula`: a `$content` record of its
-/// module, declaration, node and fingerprint whose locals are the same where formulas are compared
-/// (a state field only handlers beneath the markup read is left out), whatever stamps it has
-/// gathered since.
-fn holds_formula(program: &ProgramData, host: &NxValue, formula: &crate::value::Record) -> bool {
-    let compared = match (
-        formula.get("module"),
-        formula.get("declaration"),
-        formula.get("node"),
-    ) {
-        (Some(Value::Str(module)), Some(Value::Str(declaration)), Some(Value::Int(node))) => {
-            program.compared_locals(module, declaration, *node)
-        }
-        _ => None,
-    };
-    holds_formula_in(host, formula, compared.as_deref())
+/// An identity no other tree has: random, so a tree in another process does not share it.
+fn tree_identity() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish()
 }
 
-fn holds_formula_in(
-    host: &NxValue,
-    formula: &crate::value::Record,
-    compared: Option<&[Arc<str>]>,
-) -> bool {
-    match host {
-        NxValue::Array(items) => items
-            .iter()
-            .any(|item| holds_formula_in(item, formula, compared)),
-        NxValue::Record {
-            type_name,
-            properties,
-        } => {
-            let same_locals = || match (properties.get("locals"), formula.get("locals"), compared) {
-                (
-                    Some(NxValue::Record {
-                        properties: host, ..
-                    }),
-                    Some(Value::Record(value)),
-                    Some(names),
-                ) => names.iter().all(|name| {
-                    match (host.get(&**name), get_field(&value.fields, name)) {
-                        (Some(host), Some(value)) => same_value(value, host),
-                        (None, None) => true,
-                        _ => false,
-                    }
-                }),
-                (Some(host), Some(value), None) => same_value(value, host),
-                _ => false,
-            };
-            if type_name.as_deref() == Some(crate::content::CONTENT_TYPE)
-                && ["module", "declaration", "node", "fingerprint"]
-                    .iter()
-                    .all(|name| match (properties.get(*name), formula.get(name)) {
-                        (Some(host), Some(value)) => same_value(value, host),
-                        _ => false,
-                    })
-                && same_locals()
-            {
-                return true;
-            }
-            properties
-                .values()
-                .any(|value| holds_formula_in(value, formula, compared))
-        }
-        _ => false,
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn handler(builder: NodeRef) -> Arc<Handler> {
+        Arc::new(Handler {
+            module: Arc::from("m"),
+            declaration: Arc::from("d"),
+            node: 0,
+            component: Arc::from("m::C"),
+            component_name: Arc::from("C"),
+            emit: Arc::from("E"),
+            action_name: Arc::from("C.E"),
+            owner: None,
+            captured: Vec::new(),
+            environment: None,
+            builder: Some(builder),
+        })
     }
-}
 
-/// Whether a runtime value and a host value are the same data. A handler or function value is
-/// never the same as a host value here.
-fn same_value(value: &Value, host: &NxValue) -> bool {
-    match (value, host) {
-        (Value::Bool(a), NxValue::Bool(b)) => a == b,
-        (Value::Int(a), NxValue::Int(b)) => a == b,
-        (Value::Int(a), NxValue::Int32(b)) => *a == i64::from(*b),
-        (Value::Float(a), NxValue::Float(b)) => a.to_bits() == b.to_bits(),
-        (Value::Str(a), NxValue::String(b)) => **a == **b,
-        (Value::Case(case), NxValue::String(b)) => *case.case == **b,
-        (Value::Seq(items), NxValue::Null) => items.is_empty(),
-        (Value::Seq(items), NxValue::Array(hosts)) => {
-            items.len() == hosts.len() && items.iter().zip(hosts).all(|(a, b)| same_value(a, b))
-        }
-        (Value::Seq(items), other) if items.len() == 1 => {
-            items.first().is_some_and(|item| same_value(item, other))
-        }
-        (
-            Value::Record(record),
-            NxValue::Record {
-                type_name,
-                properties,
+    /// Review RF29: a placed handler whose recorded builder is not a node of the tree, because
+    /// it was removed or replaced or because the handler came from another tree, as one in a
+    /// restored instance does, is refused.
+    #[test]
+    fn a_handler_whose_builder_is_gone_or_of_another_tree_is_refused() {
+        let image = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../specs/ir-conformance/environment-placed-handlers/expected/main.nx.nxir"
+        ))
+        .expect("corpus image");
+        let tree = InstanceTree::new(Program::prepare(image).expect("program"));
+        let other = InstanceTree::new(tree.program.clone());
+        assert_ne!(tree.id, other.id);
+        for builder in [
+            NodeRef {
+                tree: tree.id,
+                id: 7,
             },
-        ) => {
-            record.type_name.as_deref() == type_name.as_deref()
-                && record.fields.len() == properties.len()
-                && record.fields.iter().all(|(name, field)| {
-                    properties
-                        .get(&**name)
-                        .is_some_and(|host| same_value(field, host))
-                })
+            NodeRef {
+                tree: other.id,
+                id: 0,
+            },
+        ] {
+            let error = tree
+                .builder(Arc::from("root/box"), "1".to_string(), &handler(builder))
+                .unwrap_err();
+            assert_eq!(error.diagnostics[0].code, "nx-ir-handler-token", "{error}");
         }
-        _ => false,
+    }
+
+    /// The builder a formula records is the runtime's own note: two formulas that differ only
+    /// in it are equal.
+    #[test]
+    fn a_formulas_builder_is_left_out_of_equality() {
+        let formula = Value::record(
+            Some(Arc::from(crate::content::CONTENT_TYPE)),
+            vec![(Arc::from("node"), Value::Int(1))],
+        );
+        let Value::Record(record) = &formula else {
+            panic!("{formula:?}");
+        };
+        let noted = record.noted(|note| note.builder = Some(NodeRef { tree: 1, id: 2 }));
+        let stack = Stack::begin(1 << 16);
+        assert!(crate::value::values_equal(&formula, &noted, &Meter::free(), &stack).unwrap());
     }
 }

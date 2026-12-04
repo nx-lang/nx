@@ -335,9 +335,15 @@ runs against its owner.
 
 A handler made by a run belongs to the instance whose render built the formula. The formula records
 that node when it is built, and the instance tree runs the handler against it (the node named or an
-ancestor), failing as for a retired token when that node has been replaced. A formula a host supplied
-records no node, and its handlers run against the farthest ancestor whose output holds it, as a
-handed-down handler does today. A handler whose node is in a module-level function or top-level
+ancestor), failing as for a retired token when that node has been removed or replaced. The node's
+output may have changed since: a counter whose placed button shows the count takes a second tap
+before a pass. The recorded node is the runtime's own note, like the wrong-type verdict: it is not a
+field, so equality, the host form and the value stream leave it out, and a stored instance keeps it.
+Because the host form drops it, a node entering its props takes it back by finding each formula,
+exactly equal, among those the node above rendered. A formula a host supplied records no node, and
+its handlers run against the farthest ancestor whose output holds it, as a handed-down handler does
+today: the tree notes the node the host handed it to, the farthest one that can hold it, as it is
+entered. A handler whose node is in a module-level function or top-level
 value runs against the recorded node in the same way, in that node's current environment with its
 captured overrides inside; it reads no state, and its results are routed by type as for a handler
 bound outside any component body, so they are host effects. That is what happens today to a handler

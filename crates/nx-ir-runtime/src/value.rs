@@ -50,11 +50,50 @@ pub(crate) struct Record {
     /// The node that constructed the record. It is set only in calls given an origins report, and
     /// a record rebuilt from this one keeps it in any call. It takes no part in equality.
     pub origin: Option<Origin>,
-    /// Set only on a markup formula a host entered for a prop or position whose type its markup
-    /// does not build: the refusal its first run reports. It is the runtime's own note, so it
-    /// takes no part in equality, the host form or the value stream, and a record rebuilt from
-    /// this one keeps it.
-    pub refusal: Option<Arc<String>>,
+    /// The runtime's own note on a markup formula: what entering found and the node that built
+    /// it. It takes no part in equality, the host form or the value stream, and a record rebuilt
+    /// from this one keeps it.
+    pub note: Option<Arc<Note>>,
+}
+
+/// An instance-tree node: the tree, which no other tree shares, and the node's identity in it,
+/// which no other node of the tree has had.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct NodeRef {
+    pub tree: u64,
+    pub id: u64,
+}
+
+/// What the runtime notes on a markup formula beside its fields.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Note {
+    /// Set when a host entered the formula for a prop or position whose type its markup does not
+    /// build: the refusal its first run reports.
+    pub refusal: Option<String>,
+    /// The instance-tree node whose render built the formula, when a tree render built it.
+    pub builder: Option<NodeRef>,
+}
+
+impl Record {
+    /// The refusal entering noted on this formula, if any.
+    pub(crate) fn refusal(&self) -> Option<&str> {
+        self.note.as_ref().and_then(|note| note.refusal.as_deref())
+    }
+
+    /// The instance-tree node that built this formula, if one did.
+    pub(crate) fn builder(&self) -> Option<NodeRef> {
+        self.note.as_ref().and_then(|note| note.builder)
+    }
+
+    /// This record with `note` changed by `change`.
+    pub(crate) fn noted(&self, change: impl FnOnce(&mut Note)) -> Value {
+        let mut note = self.note.as_deref().cloned().unwrap_or_default();
+        change(&mut note);
+        Value::Record(Arc::new(Record {
+            note: Some(Arc::new(note)),
+            ..self.clone()
+        }))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -96,9 +135,9 @@ pub(crate) struct Handler {
     /// For a handler whose node reads the environment, the overrides of the provides around it
     /// when it was made, as a list of `$env` entries, outermost first; `None` for any other.
     pub environment: Option<Value>,
-    /// For a handler a markup formula's run made, that formula as it was captured: what the
-    /// instance tree finds the node that built the markup by.
-    pub content: Option<Value>,
+    /// For a handler a markup formula's run made at a node other than the one that built it, the
+    /// instance-tree node that built the formula: the node the handler runs against.
+    pub builder: Option<NodeRef>,
 }
 
 impl Value {
@@ -134,7 +173,7 @@ impl Value {
             type_name,
             fields,
             origin,
-            refusal: None,
+            note: None,
         }))
     }
 
@@ -144,7 +183,7 @@ impl Value {
             type_name: record.type_name.clone(),
             fields,
             origin: record.origin.clone(),
-            refusal: record.refusal.clone(),
+            note: record.note.clone(),
         }))
     }
 
@@ -891,7 +930,7 @@ mod tests {
                 owner: None,
                 captured: vec![Some(value)],
                 environment: None,
-                content: None,
+                builder: None,
             })
         };
         let (first, second) = (capturing(chain(200)), capturing(chain(200)));

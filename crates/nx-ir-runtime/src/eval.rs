@@ -13,7 +13,7 @@ use crate::update;
 use crate::usage::Usage;
 use crate::value::{
     get_field, set_field, to_host_reporting, values_equal, CaseValue, Fields, FunctionRef, Handler,
-    Record, Tokens, Value,
+    NodeRef, Record, Tokens, Value,
 };
 pub(crate) use meter::Meter;
 
@@ -285,11 +285,14 @@ pub(crate) struct Machine<'p> {
     render_frame: Cell<usize>,
     /// The render's record of its prop and state slots, while a body is being rendered.
     render_slots: RefCell<RenderSlots>,
-    /// The markup formulas running, innermost last: a handler made in a run records the run's.
-    pub(crate) running: RefCell<Vec<Value>>,
-    /// The `locals` allocation of each formula this call captured: a handler made by running
-    /// one of them belongs to the node the call renders, as one its own body made does.
-    pub(crate) captured_here: RefCell<std::collections::HashSet<usize>>,
+    /// The node that built each markup formula running, innermost last: a formula captured in a
+    /// run and a handler a run makes inherit it.
+    pub(crate) running: RefCell<Vec<Option<NodeRef>>>,
+    /// The instance-tree node this call renders, in a call the tree makes for one.
+    pub(crate) building: Cell<Option<NodeRef>>,
+    /// The markup formulas the output of the node above holds, each with the node that built it:
+    /// a formula the call's props hold is matched against them as it is entered.
+    pub(crate) known: RefCell<Arc<[(Value, NodeRef)]>>,
 }
 
 /// Which of a rendered body's prop and state slots the render read.
@@ -320,7 +323,8 @@ impl<'p> Machine<'p> {
             render_frame: Cell::new(0),
             render_slots: RefCell::new(RenderSlots::default()),
             running: RefCell::new(Vec::new()),
-            captured_here: RefCell::new(std::collections::HashSet::new()),
+            building: Cell::new(None),
+            known: RefCell::new(Arc::from(Vec::new())),
         }
     }
 
@@ -2028,7 +2032,7 @@ impl<'p> Machine<'p> {
             owner,
             captured,
             environment,
-            content: self.running_elsewhere(),
+            builder: self.running_elsewhere(),
         })
     }
 

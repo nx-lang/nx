@@ -895,7 +895,7 @@ entrypoints and renders in both IR runtimes, settling of handler results, the `h
 path, the value-stream `$content` type and producer golden, the moved-golden list (the three
 Decision 11 names), and the website page (short, led by the React/SwiftUI/Compose comparison).
 
-### 🔴 Open - RF29 A handler in placed markup is routed by component type, not to the node that built the formula
+### 🟡 Fixed - RF29 A handler in placed markup is routed by component type, not to the node that built the formula
 
 - **Severity**: High
 - **Confidence**: High (reproduced)
@@ -912,7 +912,7 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
 - **Recommendation**: Record the builder's node on the formula (or on the captured handler) and
   route by it; fail with `nx-ir-handler-token` when that node is gone. Add the nested-same-component
   case to `environment-placed-handlers`.
-- **Fix:** A handler records the formula whose run made it (`Handler.content`, kept in stored
+- **Earlier fix:** A handler records the formula whose run made it (`Handler.content`, kept in stored
   instances). The tree routes it to the farthest node above the placing node whose rendered output
   holds that formula, compared by module, declaration, node, fingerprint and locals, so the exact
   builder is found when a component nests itself; the handler runs there as a foreign handler. A
@@ -932,6 +932,33 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   = 1` and left the middle, the real builder, at 0 (reproduced with a temporary test, since
   reverted). Any component that nests itself and builds the same markup at each level is routed to
   the outermost. Record the building node on the formula or handler, as specified. See also RF39.
+- **Fix:** The formula now records the node whose render built it, as specified. Each tree node
+  has an identity (`Node.id`, kept while the node renders again, new when it is replaced) and each
+  tree one of its own (`InstanceTree.id`, random). A formula captured during a node's render notes
+  that node (`NodeRef { tree, id }`), a formula captured inside a run notes the run's builder, and a
+  handler a run makes records the run's builder when that is not the node rendering
+  (`Handler.builder`, replacing `Handler.content`). The note sits on the record beside RF35's
+  refusal (`Record.note`), so equality, the host form and the value stream leave it out, and
+  rebuilding a record keeps it; a stored instance writes and restores it. Because the host form
+  drops it, each render keeps its output's noted formulas (`Render.formulas`), and a node entering
+  its props finds each `$content` record there by exact equality and takes back its builder; one
+  the host supplied is noted with the node it was handed to, the farthest holder. The tree routes a
+  tap to the recorded node, looking first at the nodes above, and refuses with
+  `nx-ir-handler-token` only when no node of the tree has that identity (removed, replaced, or an
+  instance from another tree); `holds_formula` and the output search are gone. If one output holds
+  two exactly equal formulas with different builders, the first found wins. Tests in
+  `ir_instance_tree_tests.rs`: `a_placed_handler_runs_at_the_middle_builder_of_three` (the
+  reviewer's `Sec depth=2` case: the middle `Sec` reaches `n = 1`, the outer and inner stay at 0),
+  `a_placed_handler_runs_at_its_builder_after_the_builders_output_changes` (replaces
+  `a_placed_handler_whose_builder_no_longer_holds_its_markup_is_refused`: two taps without a pass
+  reach `n = 2`, a third after a pass `n = 3`),
+  `a_host_supplied_placed_handler_handed_on_runs_at_the_farthest_holder`,
+  `a_recorded_builder_stays_out_of_the_host_form_and_is_kept_when_stored`; in `tree.rs`,
+  `a_handler_whose_builder_is_gone_or_of_another_tree_is_refused` and
+  `a_formulas_builder_is_left_out_of_equality`. A removed or replaced builder cannot be reached from
+  a holder in one tree, since its holders go with it, so that refusal is tested on the routing
+  itself. The existing nested, unowned and host-supplied tests and RF34's handler-only test pass.
+  design.md says how the node is recorded and carried. The TypeScript runtime has no instance tree.
 
 ### ✅ Verified - RF30 A state default that holds markup is not settled
 
@@ -1155,7 +1182,7 @@ Verified against `9ddc0919`. `cargo test -p nx-ir-runtime -p nx-codegen -p nx-va
 `nx-api` `codegen_parity` target pass (431 tests there). The whole workspace and the TypeScript
 package tests were not run: the volume was full.
 
-### 🔴 Open - RF39 A placed handler is refused once its builder renders again, until a pass
+### 🟡 Fixed - RF39 A placed handler is refused once its builder renders again, until a pass
 
 - **Severity**: Medium
 - **Confidence**: Medium
@@ -1171,6 +1198,13 @@ package tests were not run: the volume was full.
   content is the common case, and a host that queues two events now gets an error for the second.
 - **Recommendation**: Route by a recorded node (RF29), so the dispatch does not depend on the
   builder's current output; refuse only when that node is gone.
+- **Fix:** Closed by RF29's fix: the tap routes to the node the formula recorded, whatever that node
+  renders now, and is refused only when the node is gone. Test
+  `a_placed_counter_that_shows_its_count_takes_two_taps_without_a_pass`: a `Counter` passes
+  `<Button Text={env.mode + " " + n} onTapped=<State.Update n={n + 1} /> />` to a `Box`; two taps on
+  `"page 0"` without a pass reach `n = 2`, and after a pass the box shows `"page 2"` and a tap
+  reaches `n = 3`. (The button reads the environment so that it is a placed formula; markup that
+  reads none is an element whose handler is the builder's own, and is handed down as before.)
 
 ## Summary (2026-12-04 10:30 verification)
 

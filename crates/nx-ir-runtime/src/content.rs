@@ -13,10 +13,10 @@
 //! descriptor and formula its result holds.</para>
 
 use crate::error::Result;
-use crate::eval::{bind, Cx, Frame, Machine};
+use crate::eval::{bind, Cx, Frame, Machine, Meter};
 use crate::module::Node;
 use crate::program::ProgramData;
-use crate::value::{get_field, Fields, Record, Value};
+use crate::value::{get_field, Fields, NodeRef, Record, Value};
 use std::sync::Arc;
 
 /// The reserved type of a markup formula, in the runtime and in host form.
@@ -31,10 +31,7 @@ pub(crate) fn is_content(value: &Value) -> bool {
 /// `formula` with the refusal its first run reports, kept off its fields: see
 /// [`Record::refusal`].
 pub(crate) fn mismatched(formula: &Record, message: &str) -> Value {
-    Value::Record(Arc::new(Record {
-        refusal: Some(Arc::new(message.to_string())),
-        ..formula.clone()
-    }))
+    formula.noted(|note| note.refusal = Some(message.to_string()))
 }
 
 /// One slot a formula's markup reads: its index, its name, and whether only handler bodies
@@ -70,26 +67,135 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// The formula running now, when a node other than the one this call renders captured it:
-    /// what a handler the run makes records. `None` outside a run and for a formula this call
-    /// captured itself.
-    pub(crate) fn running_elsewhere(&self) -> Option<Value> {
-        let running = self.running.borrow();
-        let formula = running.last()?;
-        let Value::Record(record) = formula else {
-            return None;
-        };
-        match record.get("locals") {
-            Some(Value::Record(locals))
-                if self
-                    .captured_here
-                    .borrow()
-                    .contains(&(Arc::as_ptr(locals) as usize)) =>
-            {
-                None
-            }
-            _ => Some(formula.clone()),
+    /// The node that built the formula running now, when it is not the node this call renders:
+    /// what a handler the run makes runs against. `None` outside a run, for a formula the call's
+    /// own node built, and for one no tree render built.
+    pub(crate) fn running_elsewhere(&self) -> Option<NodeRef> {
+        let builder = (*self.running.borrow().last()?)?;
+        (Some(builder) != self.building.get()).then_some(builder)
+    }
+
+    /// The node a formula captured now is built by: the builder of the run it is captured in,
+    /// when one is running, or else the node this call renders.
+    fn capturing_builder(&self) -> Option<NodeRef> {
+        match self.running.borrow().last() {
+            Some(builder) => *builder,
+            None => self.building.get(),
         }
+    }
+
+    /// `fields` with each markup formula noted with the node it belongs to as it is entered: one
+    /// the node above built, found among [`known`](Machine::known) by its host form, takes back
+    /// that builder; one a host supplied takes the node this call renders, the farthest node
+    /// whose output can hold it, so its handlers run there.
+    pub(crate) fn note_known(&self, fields: Fields) -> Result<Fields> {
+        if self.building.get().is_none() || !self.program.has_content {
+            return Ok(fields);
+        }
+        let known = Arc::clone(&*self.known.borrow());
+        fields
+            .into_iter()
+            .map(|(name, value)| {
+                let noted = self.note_value(&value, &known)?;
+                Ok((name, noted.unwrap_or(value)))
+            })
+            .collect()
+    }
+
+    /// `value` with its formulas noted as [`note_known`](Machine::note_known) says; `None` when
+    /// it holds none to note.
+    fn note_value(&self, value: &Value, known: &[(Value, NodeRef)]) -> Result<Option<Value>> {
+        if matches!(value, Value::Seq(_) | Value::Record(_)) && !self.stack.within() {
+            return self.stack.value_too_deep();
+        }
+        match value {
+            Value::Seq(items) => {
+                let mut noted = Vec::new();
+                for (index, item) in items.iter().enumerate() {
+                    if let Some(item) = self.note_value(item, known)? {
+                        if noted.is_empty() {
+                            noted = items.to_vec();
+                        }
+                        if let Some(slot) = noted.get_mut(index) {
+                            *slot = item;
+                        }
+                    }
+                }
+                Ok((!noted.is_empty()).then(|| Value::seq(noted)))
+            }
+            Value::Record(record) => {
+                // The formulas its locals hold are entered with it.
+                let mut fields = Vec::new();
+                for (index, (_, field)) in record.fields.iter().enumerate() {
+                    if let Some(field) = self.note_value(field, known)? {
+                        if fields.is_empty() {
+                            fields = record.fields.clone();
+                        }
+                        if let Some((_, slot)) = fields.get_mut(index) {
+                            *slot = field;
+                        }
+                    }
+                }
+                let changed = !fields.is_empty();
+                let value = if changed {
+                    Value::rebuilt(record, fields)
+                } else {
+                    value.clone()
+                };
+                if record.type_name() != Some(CONTENT_TYPE) || record.builder().is_some() {
+                    return Ok(changed.then_some(value));
+                }
+                let mut found = None;
+                for (formula, builder) in known {
+                    // Exactly equal, the handler-only locals included: host form lines the
+                    // fields up otherwise, so they are compared by name.
+                    if crate::value::values_equal(formula, &value, &Meter::free(), &self.stack)? {
+                        found = Some(*builder);
+                        break;
+                    }
+                }
+                Ok(match (found.or(self.building.get()), &value) {
+                    (Some(builder), Value::Record(record)) => {
+                        Some(record.noted(|note| note.builder = Some(builder)))
+                    }
+                    _ => changed.then_some(value),
+                })
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// The markup formulas `value` holds at any depth that a tree render built, each with its
+    /// builder: what a node's render keeps for the nodes below to enter them by.
+    pub(crate) fn formulas_built(&self, value: &Value) -> Result<Arc<[(Value, NodeRef)]>> {
+        let mut found = Vec::new();
+        if self.program.has_content {
+            self.collect_built(value, &mut found)?;
+        }
+        Ok(Arc::from(found))
+    }
+
+    fn collect_built(&self, value: &Value, found: &mut Vec<(Value, NodeRef)>) -> Result<()> {
+        if matches!(value, Value::Seq(_) | Value::Record(_)) && !self.stack.within() {
+            return self.stack.value_too_deep();
+        }
+        match value {
+            Value::Seq(items) => {
+                for item in items.iter() {
+                    self.collect_built(item, found)?;
+                }
+            }
+            Value::Record(record) => {
+                if let Some(builder) = record.builder() {
+                    found.push((value.clone(), builder));
+                }
+                for (_, field) in record.fields.iter() {
+                    self.collect_built(field, found)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
     }
 
     /// The slots node `body` of `module` and the nodes beneath it read: see
@@ -140,25 +246,22 @@ impl<'p> Machine<'p> {
                 Arc::from("fingerprint"),
                 Value::Str(Arc::from(fingerprint.to_string())),
             ),
-            (Arc::from("locals"), {
-                let locals = Value::record(None, locals);
-                if let Value::Record(record) = &locals {
-                    self.captured_here
-                        .borrow_mut()
-                        .insert(Arc::as_ptr(record) as usize);
-                }
-                locals
-            }),
+            (Arc::from("locals"), Value::record(None, locals)),
         ];
         let around = self.captured_overrides();
         if !around.is_empty() {
             fields.push((Arc::from("around"), around));
         }
-        Ok(Value::record_from(
-            Some(Arc::from(CONTENT_TYPE)),
-            fields,
-            self.origin(cx, node),
-        ))
+        let formula =
+            Value::record_from(Some(Arc::from(CONTENT_TYPE)), fields, self.origin(cx, node));
+        // The node whose render built it: the builder of the run it is captured in, or the node
+        // the call renders.
+        Ok(match (self.capturing_builder(), &formula) {
+            (Some(builder), Value::Record(record)) => {
+                record.noted(|note| note.builder = Some(builder))
+            }
+            _ => formula,
+        })
     }
 
     /// The module, declaration, node and body node of a formula of this program: its module is linked,
@@ -224,7 +327,7 @@ impl<'p> Machine<'p> {
                 format!("A markup formula is not one of this program's: {reason}."),
             ))
         };
-        if let Some(message) = &formula.refusal {
+        if let Some(message) = formula.refusal() {
             return Err(self.error(Some(cx), at, "nx-ir-boundary-type", message.to_string()));
         }
         let (module, declaration, node, body) = match self.locate_content(formula) {
@@ -254,24 +357,11 @@ impl<'p> Machine<'p> {
             Some(Value::Seq(items)) => Arc::clone(items),
             _ => Arc::from(Vec::new()),
         };
-        self.running
-            .borrow_mut()
-            .push(Value::Record(Arc::new(Record {
-                type_name: formula.type_name.clone(),
-                fields: formula
-                    .fields
-                    .iter()
-                    .filter(|(key, _)| {
-                        matches!(
-                            &**key,
-                            "module" | "declaration" | "node" | "fingerprint" | "locals"
-                        )
-                    })
-                    .cloned()
-                    .collect(),
-                origin: None,
-                refusal: None,
-            })));
+        // A formula with no builder of its own, as one a run's locals held, is the running one's.
+        let builder = formula
+            .builder()
+            .or_else(|| self.running.borrow().last().copied().flatten());
+        self.running.borrow_mut().push(builder);
         let result = self.with_run_environment(run_cx, node, &stamps, around, || {
             self.eval(run_cx, &mut frame, body)
         });

@@ -13,7 +13,7 @@ use crate::program::{Program, ProgramData};
 use crate::stored::{refuse, Stored};
 use crate::value::{
     fields_from_host, fields_to_host, from_host, get_field, handlers_equal, to_host, token_text,
-    too_deep, Depths, Fields, Handler, Record, Tokens, Value, ACTION_HANDLER_TYPE,
+    too_deep, Depths, Fields, Handler, NodeRef, Record, Tokens, Value, ACTION_HANDLER_TYPE,
     HANDLER_INVOCATION_TYPE, MAX_VALUE_DEPTH,
 };
 use nx_value::NxValue;
@@ -50,6 +50,10 @@ pub(crate) struct Render {
     pub handlers: Vec<Arc<Handler>>,
     /// The render generation the tokens belong to.
     pub generation: u64,
+    /// The markup formulas the rendered output holds that a tree render built, each with the
+    /// node that built it, in memory only: a child entering one of them from the output's host
+    /// form takes its builder from here.
+    pub formulas: Arc<[(Value, NodeRef)]>,
     /// The props and state fields the render read, in memory only: `None` for an instance
     /// restored from storage, which counts as having read every one.
     pub reads: Option<RenderReads>,
@@ -136,6 +140,11 @@ impl ComponentInstance {
     /// handlers.</para>
     pub(crate) fn is(&self, other: &ComponentInstance) -> bool {
         Arc::ptr_eq(&self.data.render, &other.data.render)
+    }
+
+    /// The markup formulas the instance's output holds, with the nodes whose render built them.
+    pub(crate) fn formulas(&self) -> &[(Value, NodeRef)] {
+        &self.data.render.formulas
     }
 
     /// What the render behind the instance read of its props and state; `None` when unknown.
@@ -417,6 +426,7 @@ impl ComponentInstance {
                         handlers,
                         generation: data.render.generation,
                         reads: data.render.reads.clone(),
+                        formulas: Arc::clone(&data.render.formulas),
                     }),
                 },
             }),
@@ -558,6 +568,10 @@ pub(crate) struct TreeCall<'a, 's> {
     /// Handlers the call may dispatch beside the instance's own, by token: a handler a placed
     /// markup run made in a node below, which runs against the node that built the markup.
     pub foreign: &'a [(String, Arc<Handler>)],
+    /// The node the call renders.
+    pub node: Option<NodeRef>,
+    /// The markup formulas the output of the node above holds, with the nodes that built them.
+    pub known: &'a [(Value, NodeRef)],
 }
 
 /// A render's record in a call the instance tree makes: its direct inputs in the order it read
@@ -721,6 +735,15 @@ impl<'p> Machine<'p> {
             &Path::Root(&path),
             false,
         )?;
+        // A formula the node above built takes its builder back as it is entered.
+        let props = self.note_known(props)?;
+        for (slot, field) in component.props.iter().enumerate() {
+            if let (Some(value), Some(bound)) =
+                (get_field(&props, &field.name), frame.get_mut(slot))
+            {
+                *bound = Some(value.clone());
+            }
+        }
         Ok(Normalized {
             props,
             handler_props,
@@ -1159,6 +1182,8 @@ impl Program {
             Some(tree) => {
                 let machine = Machine::with_session(&self.data, options, tree.session);
                 machine.take_on(tree.spent);
+                machine.building.set(tree.node);
+                *machine.known.borrow_mut() = Arc::from(tree.known);
                 machine
             }
             None => Machine::new(&self.data, options),
@@ -1431,6 +1456,7 @@ impl Program {
                 let value = machine.eval(cx, &mut frame, body)?;
                 // Placing the output runs its markup formulas as part of the render.
                 let value = machine.place_output(cx, value)?;
+                let formulas = machine.formulas_built(&value)?;
                 let (read, record) = machine.end_render();
                 let rendered = machine.report(&value, Some(&mut tokens), &output)?;
                 Ok((
@@ -1448,6 +1474,7 @@ impl Program {
                                     handlers: tokens.handlers,
                                     generation: 1,
                                     reads: Some(render_reads(component, &read)),
+                                    formulas,
                                 }),
                             }),
                         },
@@ -1803,6 +1830,7 @@ impl Program {
                 machine.begin_render(&frame, component.props.len(), component.state.len());
                 let value = machine.eval(entry_cx(index), &mut frame, body)?;
                 let value = machine.place_output(entry_cx(index), value)?;
+                let formulas = machine.formulas_built(&value)?;
                 let (read, record) = machine.end_render();
                 let rendered = machine.report(&value, Some(&mut tokens), &output)?;
                 Ok((
@@ -1821,6 +1849,7 @@ impl Program {
                                     handlers: tokens.handlers,
                                     generation,
                                     reads: Some(render_reads(component, &read)),
+                                    formulas,
                                 }),
                             }),
                         },
@@ -2012,7 +2041,7 @@ mod rebinding_tests {
             owner: Some(Arc::from("main::Page")),
             captured: Vec::new(),
             environment: None,
-            content: None,
+            builder: None,
         })
     }
 
