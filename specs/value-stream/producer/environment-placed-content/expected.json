@@ -92,7 +92,7 @@
                         "string": "iconGiven"
                       },
                       "fingerprint": {
-                        "string": "6835423888702159008"
+                        "string": "943278841155801358"
                       },
                       "locals": {
                         "open": {}
@@ -200,6 +200,30 @@
       }
     ]
   },
+  "main.nx::otherLocals": {
+    "source": "environment-placed-content/main.nx::otherLocals",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::otherMarkup": {
+    "source": "environment-placed-content/main.nx::otherMarkup",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::sameBoxes": {
+    "source": "environment-placed-content/main.nx::sameBoxes",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
   "main.nx::stamped": {
     "source": "environment-placed-content/main.nx::stamped",
     "values": [
@@ -290,6 +314,14 @@
       }
     ]
   },
+  "main.nx::typeOnly": {
+    "source": "environment-placed-content/main.nx::typeOnly",
+    "values": [
+      {
+        "string": "some"
+      }
+    ]
+  },
   "main.nx::unrendered": {
     "source": "environment-placed-content/main.nx::unrendered",
     "values": [
@@ -303,7 +335,7 @@
                     "string": "unrendered"
                   },
                   "fingerprint": {
-                    "string": "6835423888702159008"
+                    "string": "943278841155801358"
                   },
                   "locals": {
                     "open": {}
