@@ -895,7 +895,7 @@ entrypoints and renders in both IR runtimes, settling of handler results, the `h
 path, the value-stream `$content` type and producer golden, the moved-golden list (the three
 Decision 11 names), and the website page (short, led by the React/SwiftUI/Compose comparison).
 
-### 🟡 Fixed - RF29 A handler in placed markup is routed by component type, not to the node that built the formula
+### 🔴 Open - RF29 A handler in placed markup is routed by component type, not to the node that built the formula
 
 - **Severity**: High
 - **Confidence**: High (reproduced)
@@ -922,8 +922,18 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   function) runs at the node that built the markup, whose dispatch hands its action to the host. The
   TypeScript runtime has no instance tree, so only the Rust tree changed. Tests: the nested-builder,
   stale-builder, unowned and host-supplied cases in `ir_instance_tree_tests.rs`.
+- **Verification:** Reopened. The original case is fixed: with `Sec depth=1` the tap now sets the
+  outer `Sec` to `n = 1` and leaves the inner at 0 (reproduced at `9ddc0919`), and the unowned and
+  host-supplied cases behave as the fix says. But the formula still records no node, as the spec
+  requires ("A formula SHALL record the node whose render built it"); the builder is guessed as the
+  farthest ancestor whose output holds an equal formula. With `Sec depth=2` and the same source, the
+  outer `Sec` builds a button its child drops, the middle `Sec` builds an equal one (same node, same
+  compared locals, `n` being handler-only) that reaches `Box`, and the tap set the outer `Sec` to `n
+  = 1` and left the middle, the real builder, at 0 (reproduced with a temporary test, since
+  reverted). Any component that nests itself and builds the same markup at each level is routed to
+  the outermost. Record the building node on the formula or handler, as specified. See also RF39.
 
-### 🟡 Fixed - RF30 A state default that holds markup is not settled
+### ✅ Verified - RF30 A state default that holds markup is not settled
 
 - **Severity**: Medium
 - **Confidence**: High (reproduced)
@@ -940,8 +950,10 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   value in the component's environment when the component starts, in both runtimes, and rebind the
   field's slot. Tests: `SETTLED_STATE_SOURCE` in `ir_runtime_tests.rs`, the TypeScript runtime test,
   and the `environment-placed-handlers` corpus `Page` state seed shown under a later provide.
+- **Verification:** `settle_state` runs on state defaults and on host-supplied initial state in both
+  runtimes; `SETTLED_STATE_SOURCE` and the corpus `Page` seed cover it and pass.
 
-### 🟡 Fixed - RF31 A type-only pattern runs the formula
+### ✅ Verified - RF31 A type-only pattern runs the formula
 
 - **Severity**: Medium
 - **Confidence**: Medium
@@ -959,6 +971,9 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   answer from the formula as it is. The compiler's read set already counts only matches with such a
   pattern. Corpus: `typeOnly` in `environment-placed-content` matches `{}` against markup whose run
   would divide by zero, and gives `"some"` (it failed before).
+- **Verification:** The scrutinee's formula runs only when the first record, component, union-case
+  or element pattern is reached; the `typeOnly` corpus entrypoint gives `"some"` over markup whose
+  run would fail.
 
 ### ✅ Resolved - RF32 The compiler's own read set leaves out text conversion and external-function arguments
 
@@ -977,8 +992,12 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   markup. The finding's `"" + item` example does not compile. A compiler test
   (`markup_has_no_text_form_and_no_external_function_takes_it`) pins both, and the design's 1b
   implementation note now says so.
+- **Verification:** Agreed, stays resolved. The checker refuses a text join of markup and no user-
+  declared external function can be registered, so neither operation reaches a formula; the compiler
+  test pins both and the design note says so. If either rule is relaxed, `node_reads` must count the
+  operation.
 
-### 🟡 Fixed - RF33 Generated JavaScript does not meet the parity requirement
+### ✅ Verified - RF33 Generated JavaScript does not meet the parity requirement
 
 - **Severity**: Medium
 - **Confidence**: Medium
@@ -1007,8 +1026,12 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   renders `Box` and `Keeper` through their schemas; the corpus entrypoints `sameBoxes`,
   `otherLocals` and `otherMarkup` run against generated JavaScript in
   `generated_javascript_agrees_with_the_recorded_results`.
+- **Verification:** Render functions place their output, a member read runs only its receiver,
+  formulas compare by `nxContentEqual`, state is settled, and the corpus equality entrypoints run
+  against generated JavaScript. Point (e) is moot while generated code refuses action handlers. Read
+  and covered by the Rust-side tests; the JavaScript was not run separately here.
 
-### 🟡 Fixed - RF34 Formula comparison includes handler-only state locals and uses record cost
+### ✅ Verified - RF34 Formula comparison includes handler-only state locals and uses record cost
 
 - **Severity**: Low
 - **Confidence**: Medium
@@ -1038,8 +1061,12 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   keeps its render when its builder re-renders with another handler-only `taps`, and its handler
   still reads the current state). The RF29 stale-builder test now uses markup that shows `n`
   (`PLACED_STALE`), since markup that differs only in a handler-only field is now the same markup.
+- **Verification:** `formulas_equal` is used by `==`, kept-result cutoffs and the tree's
+  comparisons, skips handler-only state, and charges the pair, locals and the two lists. The handler
+  still reads live state after its holder is not rendered again (`taps` reaches 2). The moved counts
+  are confined to `environment-placed-content`.
 
-### 🟡 Fixed - RF35 The host-formula type check covers only concrete component props, and marks by adding a field
+### ✅ Verified - RF35 The host-formula type check covers only concrete component props, and marks by adding a field
 
 - **Severity**: Low
 - **Confidence**: Medium
@@ -1063,8 +1090,12 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   wrong-type formula on unrun, its output holds the formula exactly as given, and a stored instance
   holding it has no trace of the verdict), and the TypeScript test with the new corpus component
   `Relay`.
+- **Verification:** The verdict is `Record::refusal`, not a field, and `Value::rebuilt` keeps it.
+  The abstract-type part is accepted as not applicable: a concrete type admits only its own name and
+  the IR carries no bases, as for descriptors. One thing to know, not reopened: a stored instance
+  drops the verdict, so it depends on the restore entering the formula again.
 
-### 🟡 Fixed - RF36 Restoring a stored instance does not check its formulas
+### ✅ Verified - RF36 Restoring a stored instance does not check its formulas
 
 - **Severity**: Low
 - **Confidence**: Medium
@@ -1078,8 +1109,10 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   `envContent` node, and the declaration reaches that node. A failure is `nx-ir-component` ("does
   not belong to this program"). The lookup is shared with `run_content` (`locate_content`). Test:
   `a_restored_instance_keeps_its_markup_and_refuses_a_stale_one_when_restored`.
+- **Verification:** Restore checks each `$content` record through `locate_content` and that its
+  declaration reaches the node; the test passes.
 
-### 🟡 Fixed - RF37 The Rust runtime recomputes a formula's slots on every capture and run
+### ✅ Verified - RF37 The Rust runtime recomputes a formula's slots on every capture and run
 
 - **Severity**: Low
 - **Confidence**: High
@@ -1091,8 +1124,9 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
 - **Fix:** `content_slots` is found once per (module, body) and kept by the program
   (`ProgramData::content_slots`, a shared `Arc<[ContentSlot]>`). Test:
   `a_formulas_slots_are_found_once_per_node` in `content.rs`.
+- **Verification:** Slots are cached per (module, body) on the program.
 
-### 🟡 Fixed - RF38 A type alias to an element type is treated as never markup
+### ✅ Verified - RF38 A type alias to an element type is treated as never markup
 
 - **Severity**: Low
 - **Confidence**: Low
@@ -1106,6 +1140,7 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   (`CodegenTypeRef::Primitive { name: "object" }`) was treated as never markup, so `==` on a record
   like `Slot` did not count. That is fixed too. Tests: `an_alias_of_a_markup_type_is_markup` and
   `a_record_with_an_object_field_may_hold_markup` in `ir_tests.rs`.
+- **Verification:** Aliases are followed and an `object` field may hold markup; both tests pass.
 
 ## Summary (2026-12-04 09:10 implementation review)
 
@@ -1113,3 +1148,33 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
 - Tasks: 40 of 41 ticked. 3.x (settling), 5.x (handler routing) and 6.x (generated JavaScript) are
   ticked but incomplete per RF29, RF30 and RF33.
 - Website page: no finding.
+
+## New Findings Discovered During 2026-12-04 10:30 Verification
+
+Verified against `9ddc0919`. `cargo test -p nx-ir-runtime -p nx-codegen -p nx-value-stream` and the
+`nx-api` `codegen_parity` target pass (431 tests there). The whole workspace and the TypeScript
+package tests were not run: the volume was full.
+
+### 🔴 Open - RF39 A placed handler is refused once its builder renders again, until a pass
+
+- **Severity**: Medium
+- **Confidence**: Medium
+- **Location**: `crates/nx-ir-runtime/src/tree.rs` `builder()`; test
+  `a_placed_handler_whose_builder_no_longer_holds_its_markup_is_refused`
+- **Evidence**: Introduced by the RF29 fix. The builder is found by looking for the formula in
+  ancestors' rendered output. When the markup shows a state field the handler writes
+  (`<Button Text={"Tap " + n} onTapped=<State.Update n={n + 1} /> />` passed to a `Box`), the first
+  tap makes the builder render a different formula, and a second tap dispatched before a pass fails
+  with `nx-ir-handler-token`. The spec refuses only when the recorded node has been replaced; here
+  the node is still there. Before the fix the second tap ran (`taps` reached 2 without a pass), and a
+  handler the builder renders directly still takes two dispatches in a row. A counter button in
+  content is the common case, and a host that queues two events now gets an error for the second.
+- **Recommendation**: Route by a recorded node (RF29), so the dispatch does not depend on the
+  builder's current output; refuse only when that node is gone.
+
+## Summary (2026-12-04 10:30 verification)
+
+- Verified: RF30, RF31, RF33, RF34, RF35, RF36, RF37, RF38 (8). RF32 stays resolved.
+- Reopened: RF29 (a three-level self-nesting component is still routed to the wrong instance).
+- New: RF39 (Medium).
+- Open now: RF29, RF39. Recording the building node on the formula closes both.
