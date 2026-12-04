@@ -26,29 +26,29 @@
 
 ## 2. Rust IR runtime
 
-- [ ] 2.1 Add the markup-formula value (`value.rs`): module, declaration, node, fingerprint, captured
+- [x] 2.1 Add the markup-formula value (`value.rs`): module, declaration, node, fingerprint, captured
       locals in ascending slot order, stamps, `around`; evaluate `envContent` as a capture costing one
       operation, capturing `around` always (`eval.rs`)
-- [ ] 2.2 Stop the `envProvide` stamping walk at markup formulas and stamp them (`environment.rs`)
-- [ ] 2.3 Place outputs: after each component render and on each entrypoint result, walk the output,
+- [x] 2.2 Stop the `envProvide` stamping walk at markup formulas and stamp them (`environment.rs`)
+- [x] 2.3 Place outputs: after each component render and on each entrypoint result, walk the output,
       run each formula in the place's environment with the capture list starting from its `around`,
       replace and place the result
-- [ ] 2.4 Every run (placing, operation, settling) applies its stamps as an `envProvide`: layers
+- [x] 2.4 Every run (placing, operation, settling) applies its stamps as an `envProvide`: layers
       for reads, then added to every authored descriptor and formula the result reaches; test the
       `Card`/`p`/`Icon` case
-- [ ] 2.5 Type checks and normalization (`normalize.rs`, `bind_content`, `bind_parameter`): check a
+- [x] 2.5 Type checks and normalization (`normalize.rs`, `bind_content`, `bind_parameter`): check a
       formula by the type its node names, count it as one item, never empty
-- [ ] 2.6 Run a formula for member reads, field patterns, `==` and text, in the operation's
+- [x] 2.6 Run a formula for member reads, field patterns, `==` and text, in the operation's
       environment; never for sequence operations
-- [ ] 2.7 Settle values written to state, emitted actions, host effects and external function
+- [x] 2.7 Settle values written to state, emitted actions, host effects and external function
       arguments, at every depth
-- [ ] 2.8 Handlers made during a run: capture `around` and the provides inside the run; take slots from
+- [x] 2.8 Handlers made during a run: capture `around` and the provides inside the run; take slots from
       the formula's locals; read state live against the owner
 - [ ] 2.9 Host form: write and read `$content` in descriptors' props, `$env` entry values and handler
       captures (`to_host`, `from_host`), resolve handler tokens in locals through the parent instance,
       refuse stale formulas and, on a host-supplied formula's first run, a type mismatch with the prop
       it was entered in, with `nx-ir-boundary-type`
-- [ ] 2.10 Equality: run what placement would run, compare formulas in authored descriptors' props by
+- [x] 2.10 Equality: run what placement would run, compare formulas in authored descriptors' props by
       computation
 - [ ] 2.11 Instance tree (`tree.rs`, `component.rs`), as much as keeps its tests and the specs passing
       until #92 retires it: record a run's reads on the placing node and in the reader index; count
@@ -60,7 +60,7 @@
       formula's reads, and no run is kept
 - [ ] 2.13 Stored instances (`stored.rs`) and rebinding: write, check and restore formulas in props;
       replace handlers in their locals
-- [ ] 2.14 Charge every event of the cost table (design Decision 11)
+- [x] 2.14 Charge every event of the cost table (design Decision 11)
 - [ ] 2.15 Rust tests, one per scenario group of the `environment-values`, `nx-ir-format`,
       `component-action-handlers`, `component-instance-tree`, `reactivity` and `value-equality` deltas:
       placement through `let`, functions, records and iteration; data in content; output position;
@@ -78,39 +78,39 @@
 
 ## 4. JavaScript code generation
 
-- [ ] 4.1 Generate markup formulas as closures with `module` and `locals`; stamp, place, run, settle
+- [x] 4.1 Generate markup formulas as closures with `module` and `locals`; stamp, place, run, settle
       and compare them through the generated helpers (`emit.rs`, `runtime.rs`)
-- [ ] 4.2 `JSON.stringify` of a formula throws naming the component and the prop that hold it
-- [ ] 4.3 Generated `==` and the other operations that read markup give the IR runtimes' results
-- [ ] 4.4 Compare generated output with the IR runtimes on the new corpus program
+- [x] 4.2 `JSON.stringify` of a formula throws naming the component and the prop that hold it
+- [x] 4.3 Generated `==` and the other operations that read markup give the IR runtimes' results
+- [x] 4.4 Compare generated output with the IR runtimes on the new corpus program
 
 ## 5. Value stream
 
-- [ ] 5.1 Add type kind `6`, content, the `$content` type and `$content` nodes inside `$env` and
+- [x] 5.1 Add type kind `6`, content, the `$content` type and `$content` nodes inside `$env` and
       `locals` open records to `crates/nx-value-stream`'s encoder,
       decoder, reference producer and both mirrors
-- [ ] 5.2 Add a producer golden for an entrypoint whose result holds an authored descriptor with a
+- [x] 5.2 Add a producer golden for an entrypoint whose result holds an authored descriptor with a
       formula in a prop, and check that no existing golden moves
 
 ## 6. Conformance corpus and tests
 
-- [ ] 6.1 Add `specs/ir-conformance/environment-placed-content` covering the cases the `nx-ir-format`
+- [x] 6.1 Add `specs/ir-conformance/environment-placed-content` covering the cases the `nx-ir-format`
       cost requirement lists, with results, operation counts and lifecycles
-- [ ] 6.2 Describe it in `specs/ir-conformance/README.md` and the manifest; regenerate the moved
+- [x] 6.2 Describe it in `specs/ir-conformance/README.md` and the manifest; regenerate the moved
       goldens of 1.8
-- [ ] 6.3 Find and update tests that assert markup reads where it is written (start with
+- [x] 6.3 Find and update tests that assert markup reads where it is written (start with
       `crates/nx-api/tests/codegen/ir_instance_tree_tests.rs` and `ir_tests.rs`); keep the handler
       tests that assert where-written
-- [ ] 6.4 Check the playground examples (`settings-screen.nx`, `visual-test-cases.nx`, `graphics.nx`),
+- [x] 6.4 Check the playground examples (`settings-screen.nx`, `visual-test-cases.nx`, `graphics.nx`),
       the website examples, the fiddle catalog and `examples/` for markup whose output changes, and
       update what was written for the old rule
-- [ ] 6.5 Run the Rust, TypeScript, codegen and value-stream test suites
+- [x] 6.5 Run the Rust, TypeScript, codegen and value-stream test suites
 
 ## 7. Documentation
 
-- [ ] 7.1 Format documentation: the `envContent` node, `environment-v4`, the host form, the content
+- [x] 7.1 Format documentation: the `envContent` node, `environment-v4`, the host form, the content
       stream type and the cost table
-- [ ] 7.2 Website `reference/syntax/environment.md`: rewrite "Which value a read sees" and "In an action
+- [x] 7.2 Website `reference/syntax/environment.md`: rewrite "Which value a read sees" and "In an action
       handler" to be short and easy for casual users. Lead with the comparison: environment values
       work like React context, SwiftUI's environment and Compose's CompositionLocal: markup reads the
       value from where it ends up in the UI, so a `Card` that provides `env.surface` themes the
@@ -124,9 +124,9 @@
       function, record field). Keep it to a few short paragraphs and two or three small examples;
       move edge cases (operations that run markup, settling into state, errors at the place, markup
       in a component's own output) to a brief "Details" subsection at the end.
-- [ ] 7.5 Update the design-tokens tutorial and the design library reference where they describe
+- [x] 7.5 Update the design-tokens tutorial and the design library reference where they describe
       markup reading the caller's environment
-- [ ] 7.6 `specs/future.md`: run reuse (Open Question 2) and external components (Open Question 4)
+- [x] 7.6 `specs/future.md`: run reuse (Open Question 2) and external components (Open Question 4)
 
 ## 8. Follow-up for #92
 
