@@ -1,39 +1,43 @@
-module main.nx fingerprint 10603790161903281676
+module main.nx fingerprint 17977253790621281002
 requires update-records-v1 action-handlers-v1 environment-v1 environment-v3 environment-v4
 entrypoints functions [onPage] components [Node Panel Button Page]
 
-component Node abstract external @5:1-5:37
+component Node abstract external @6:1-6:37
 
-component Panel external @6:1-6:68
+component Panel external @7:1-7:68
   props
     content children: object*
 
-component Button external @7:1-7:77
+component Button external @8:1-8:77
   props
     label: string required
   emits
     Tapped = Button.Tapped
 
-record Button.Tapped @7:62-7:72
+record Button.Tapped @8:62-8:72
 
-environment surface: string @9:1-9:38 =
+environment surface: string @10:1-10:38 =
   "light"
 
-function onPage(piece: object) @11:1-11:69 =
+function onPage(piece: object) @12:1-12:69 =
   provide env.surface="page" {
     piece
   }
 
-component Page state Page.State @13:1-21:2
+component Page state Page.State @14:1-23:2
   state
     saved: string = ""
     kept: object?
+    seed: object =
+      content {
+        <b tone=env.surface />
+      }
   body =
     <Panel>
       onPage(
         content {
           <Button label=env.surface
-            onTapped=handler Button.Tapped action@2:Button.Tapped owner Page reads env =>
+            onTapped=handler Button.Tapped action@3:Button.Tapped owner Page reads env =>
               <Page.State.Update saved=env.surface />
           >
           </Button>
@@ -41,7 +45,7 @@ component Page state Page.State @13:1-21:2
       )
       <Button label=saved />
       <Button label="keep"
-        onTapped=handler Button.Tapped action@3:Button.Tapped owner Page reads env =>
+        onTapped=handler Button.Tapped action@4:Button.Tapped owner Page reads env =>
           <Page.State.Update
             kept=content {
               <b tone=env.surface />
@@ -55,39 +59,53 @@ component Page state Page.State @13:1-21:2
           kept
         </Panel>
       }
+      provide env.surface="later" {
+        <Panel>
+          seed
+        </Panel>
+      }
     </Panel>
 
-record Page.State @13:1-21:2
+record Page.State @14:1-23:2
   saved: string required
   kept: object?
+  seed: object required
 
-record Page.State.Update update of Page.State @13:1-21:2
+record Page.State.Update update of Page.State @14:1-23:2
   saved: string
   kept: object?
+  seed: object
 
 templates
-  template @8 in Page handler @9
-    <Page.State.Update> @8
-      saved={hole 0: value @7}
-  template @10 in Page
-    <Button> @10
-      label={hole 0: value @6}
-      onTapped={hole 1: value @9}
-  template @17 in Page handler @20
-    <b> @17
-      tone={hole 0: value @16}
-  template @19 in Page handler @20
-    <Page.State.Update> @19
-      kept={hole 0: value @18}
-  template @24 in Page
-    <Panel> @24
-      children[0]={hole 0: items @23}
-  template @26 in Page
-    <Panel> @26
-      children[0]={hole 0: items @12}
-      children[1]=<Button> @14
-        label={hole 2: value @13}
-      children[2]=<Button> @21
+  template @6 in Page
+    <b> @6
+      tone={hole 0: value @5}
+  template @11 in Page handler @12
+    <Page.State.Update> @11
+      saved={hole 0: value @10}
+  template @13 in Page
+    <Button> @13
+      label={hole 0: value @9}
+      onTapped={hole 1: value @12}
+  template @20 in Page handler @23
+    <b> @20
+      tone={hole 0: value @19}
+  template @22 in Page handler @23
+    <Page.State.Update> @22
+      kept={hole 0: value @21}
+  template @27 in Page
+    <Panel> @27
+      children[0]={hole 0: items @26}
+  template @31 in Page
+    <Panel> @31
+      children[0]={hole 0: items @30}
+  template @33 in Page
+    <Panel> @33
+      children[0]={hole 0: items @15}
+      children[1]=<Button> @17
+        label={hole 3: value @16}
+      children[2]=<Button> @24
         label="keep"
-        onTapped={hole 3: value @20}
-      children[3]={hole 1: items @25}
+        onTapped={hole 4: value @23}
+      children[3]={hole 1: items @28}
+      children[4]={hole 2: items @32}

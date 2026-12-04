@@ -1426,6 +1426,7 @@ impl Program {
                         true,
                     )?,
                 };
+                let state = machine.settle_state(cx, component, state, &mut frame)?;
                 machine.resume_render_track(track);
                 let mut tokens = Tokens::new(1);
                 let output = machine.meter(cx, None);
@@ -1541,7 +1542,7 @@ impl Program {
                     &Path::Root(&path),
                     false,
                 )?;
-                machine.normalize_fields(
+                let state = machine.normalize_fields(
                     cx,
                     &component.state,
                     &fields_from_host(state, &machine.stack)?,
@@ -1549,6 +1550,7 @@ impl Program {
                     &Path::Root(&Labeled(name, " state")),
                     true,
                 )?;
+                machine.settle_state(cx, component, state, &mut frame)?;
                 let value = machine.eval(cx, &mut frame, body)?;
                 machine.report(
                     &machine.place_output(cx, value)?,

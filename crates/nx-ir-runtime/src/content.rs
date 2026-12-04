@@ -317,6 +317,37 @@ impl<'p> Machine<'p> {
         Ok(self.place_walk(cx, &value, true)?.unwrap_or(value))
     }
 
+    /// Settles a component's state as it starts, a default's value or the host's alike: state
+    /// holds no formula, so each one is run in the component's environment, and the field's slot
+    /// in `frame` is bound to the settled value.
+    pub(crate) fn settle_state(
+        &self,
+        cx: Cx,
+        component: &crate::module::ComponentDecl,
+        state: Fields,
+        frame: &mut Frame,
+    ) -> Result<Fields> {
+        if !self.program.has_content {
+            return Ok(state);
+        }
+        let mut settled = Vec::with_capacity(state.len());
+        for (name, value) in state {
+            let Some(placed) = self.place_walk(cx, &value, true)? else {
+                settled.push((name, value));
+                continue;
+            };
+            if let Some(offset) = component.state.iter().position(|field| field.name == name) {
+                bind(
+                    frame,
+                    component.props.len().saturating_add(offset),
+                    placed.clone(),
+                )?;
+            }
+            settled.push((name, placed));
+        }
+        Ok(settled)
+    }
+
     /// The placement or settling walk: `None` when nothing beneath `value` changed.
     fn place_walk(&self, cx: Cx, value: &Value, settle: bool) -> Result<Option<Value>> {
         if !self.program.has_content {

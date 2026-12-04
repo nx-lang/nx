@@ -2631,11 +2631,15 @@ export function initializeComponent(
     const { fields, handlers: handlerProps } = splitHandlerProperties(linkedProgram.entry, declaration, resolved, path);
     const frame: NxCanonicalValue[] = [];
     const normalizedProps = normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.props, fields, frame, path, false, evaluation);
-    const state =
+    const output = declarationContext(linkedProgram, linkedProgram.entry, declaration, evaluation);
+    const state = settleState(
+      output,
+      component,
       readState === undefined
         ? normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.state, {}, frame, `${name} state`, false, evaluation)
-        : normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.state, { ...readState }, frame, `${name} state`, true, evaluation);
-    const output = declarationContext(linkedProgram, linkedProgram.entry, declaration, evaluation);
+        : normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.state, { ...readState }, frame, `${name} state`, true, evaluation),
+      frame,
+    );
     const { value: rendered, handlers } = reportedOutput(
       placeOutput(
         output,
@@ -2692,8 +2696,13 @@ export function evaluateComponent(
     const { fields } = splitHandlerProperties(linkedProgram.entry, declaration, readProps, path);
     const frame: NxCanonicalValue[] = [];
     normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.props, fields, frame, path, false, evaluation);
-    normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.state, readState, frame, `${name} state`, true, evaluation);
     const output = declarationContext(linkedProgram, linkedProgram.entry, declaration, evaluation);
+    settleState(
+      output,
+      component,
+      normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.state, readState, frame, `${name} state`, true, evaluation),
+      frame,
+    );
     return {
       rendered: reportedOutput(
         placeOutput(
@@ -6097,6 +6106,35 @@ function placeOutput(context: EvalContext, value: NxCanonicalValue): NxCanonical
 function settleValue(context: EvalContext, value: NxCanonicalValue): NxCanonicalValue {
   const index = environmentIndex(context.program);
   return index.hasContent ? placeWalk(context, value, true, index.componentNames) : value;
+}
+
+/**
+ * Settles a component's state as it starts, a default's value or the host's alike: state holds no
+ * formula, so each one is run in the component's environment and its slot in `frame` rebound.
+ */
+function settleState<T extends Record<string, NxCanonicalValue>>(
+  context: EvalContext,
+  component: Extract<PreparedDeclarationKind, { tag: "component" }>,
+  state: T,
+  frame: NxCanonicalValue[],
+): T {
+  if (!environmentIndex(context.program).hasContent) {
+    return state;
+  }
+  let settled: Record<string, NxCanonicalValue> | undefined;
+  component.state.forEach((field, index) => {
+    if (!Object.prototype.hasOwnProperty.call(state, field.name)) {
+      return;
+    }
+    const value = state[field.name]!;
+    const placed = settleValue(context, value);
+    if (placed !== value) {
+      settled ??= { ...state };
+      settled[field.name] = placed;
+      frame[component.props.length + index] = placed;
+    }
+  });
+  return (settled ?? state) as T;
 }
 
 function placeWalk(context: EvalContext, value: NxCanonicalValue, settle: boolean, componentNames: ReadonlySet<string>): NxCanonicalValue {

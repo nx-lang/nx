@@ -5422,3 +5422,81 @@ fn a_formula_in_an_overrides_value_is_written_in_host_form_and_runs_where_it_is_
         .unwrap();
     assert!(placed.to_json_string().unwrap().contains(r#""size":"L""#));
 }
+
+const SETTLED_STATE_SOURCE: &str = r#"
+external component <Panel content children?:object+ />
+environment surface: string = "light"
+component <Box content body:object+ /> = { <Panel>{body}</Panel> }
+component <Keeper /> = {
+  state { seed:object = <b tone={env.surface} /> given?:object }
+  <Panel>
+    {provide env.surface="later" { <Panel>{seed}</Panel> }}
+    {provide env.surface="later" { <Panel>{given}</Panel> }}
+  </Panel>
+}
+let unrendered() = { <Box><b tone={env.surface} /></Box> }
+"#;
+
+/// Review RF30: state holds no formula. A default that is markup, and markup the host supplies as
+/// initial state, are settled where the component starts, not where the state is later shown.
+#[test]
+fn a_state_default_and_host_initial_state_that_hold_markup_are_settled() {
+    let program = program(SETTLED_STATE_SOURCE);
+    let NxValue::Record { properties, .. } = program
+        .evaluate_function("unrendered", &[], &options())
+        .unwrap()
+    else {
+        panic!("a Box");
+    };
+    let state = BTreeMap::from([
+        ("seed".to_string(), properties["body"].clone()),
+        ("given".to_string(), properties["body"].clone()),
+    ]);
+    let options = RuntimeOptions {
+        environment: nx_ir_runtime::Environment::root([(
+            "surface",
+            NxValue::String("start".to_string()),
+        )]),
+        ..RuntimeOptions::default()
+    };
+    let init = ComponentInit {
+        parent: None,
+        state: Some(&state),
+    };
+    let initialized = program
+        .initialize_component("Keeper", &BTreeMap::new(), &init, &options)
+        .unwrap();
+    let rendered = initialized.rendered.to_json_string().unwrap();
+    assert!(
+        !rendered.contains("later") && !rendered.contains("$content"),
+        "{rendered}"
+    );
+    assert_eq!(
+        rendered.matches(r#""tone":"start""#).count(),
+        2,
+        "{rendered}"
+    );
+    let stored = NxValue::Record {
+        type_name: None,
+        properties: initialized.state.clone(),
+    }
+    .to_json_string()
+    .unwrap();
+    assert!(!stored.contains("$content"), "{stored}");
+    // Without host state, the default is settled alike.
+    let defaulted = program
+        .initialize_component(
+            "Keeper",
+            &BTreeMap::new(),
+            &ComponentInit::default(),
+            &options,
+        )
+        .unwrap()
+        .rendered
+        .to_json_string()
+        .unwrap();
+    assert!(
+        defaulted.contains(r#""tone":"start""#) && !defaulted.contains("later"),
+        "{defaulted}"
+    );
+}

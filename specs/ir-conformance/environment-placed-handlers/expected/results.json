@@ -30,6 +30,15 @@
             },
             {
               "$type": "Panel"
+            },
+            {
+              "$type": "Panel",
+              "children": [
+                {
+                  "$type": "b",
+                  "tone": "light"
+                }
+              ]
             }
           ]
         }
@@ -60,6 +69,15 @@
                 "action": "Button.Tapped",
                 "token": "h3-2"
               }
+            },
+            {
+              "$type": "Panel",
+              "children": [
+                {
+                  "$type": "b",
+                  "tone": "light"
+                }
+              ]
             },
             {
               "$type": "Panel",
@@ -101,6 +119,15 @@
         },
         {
           "$type": "Panel"
+        },
+        {
+          "$type": "Panel",
+          "children": [
+            {
+              "$type": "b",
+              "tone": "light"
+            }
+          ]
         }
       ]
     }
