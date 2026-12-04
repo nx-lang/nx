@@ -1229,7 +1229,7 @@ package tests were not run: the volume was full.
 Verified against `5ebd9b93`. `cargo test --workspace` passes with no failure. The TypeScript package
 tests were not run; the fix does not touch them.
 
-### 🟡 Fixed - RF40 Two equal formulas of different builders in one output are both routed to the first
+### ✅ Verified - RF40 Two equal formulas of different builders in one output are both routed to the first
 
 - **Severity**: Medium
 - **Confidence**: High
@@ -1260,8 +1260,14 @@ tests were not run; the fix does not touch them.
   `<Sec depth=2 />`: tapping the second button sets the middle `Sec` to `n = 1` and leaves the outer
   at 0; tapping the first then sets the outer to 1); it fails when the look always starts at the
   first entry. design.md says how the builder is taken back.
+- **Verification:** Verified at `a82b6635` for the case reported: two equal formulas of different
+  builders handed to one child.
+  `two_equal_placed_formulas_of_different_builders_each_run_at_their_own` is my repro and passes
+  (second button sets the middle `Sec`, first the outer). The limit the fix states, equal formulas
+  in sibling descriptors, does misroute without error, in a host-ordered pass followed by an
+  environment change and under a reversed visit order: see RF42.
 
-### 🟡 Fixed - RF41 Re-matching entered formulas is quadratic and uncharged
+### ✅ Verified - RF41 Re-matching entered formulas is quadratic and uncharged
 
 - **Severity**: Low
 - **Confidence**: Medium
@@ -1276,6 +1282,9 @@ tests were not run; the fix does not touch them.
   formulas, plus sorting each record's field names. A formula no node above built (one a host
   supplied to the node, or an out-of-order visit) still looks through the list once; below the
   root every formula in props came from the output above and is found in step.
+- **Verification:** Verified at `a82b6635`. A pass that visits in output order compares each entry
+  about once. An out-of-order or host-supplied formula still scans the list once under
+  `Meter::free()`; accepted at Low. RF42's recommendation removes the scan.
 
 ## Summary (2026-12-04 12:40 verification)
 
@@ -1283,3 +1292,49 @@ tests were not run; the fix does not touch them.
 - Reopened: none.
 - New: RF40 (Medium), RF41 (Low).
 - Open now: RF40, RF41.
+
+## New Findings Discovered During 2026-12-04 14:20 Verification
+
+Verified against `a82b6635`. `cargo test --workspace` passes (3932 passed, 0 failed). The TypeScript
+package tests were not run; the fix does not touch them.
+
+### 🔴 Open - RF42 Equal formulas in sibling descriptors are misrouted after an environment change or an out-of-order visit
+
+- **Severity**: Medium
+- **Confidence**: High
+- **Location**: `crates/nx-ir-runtime/src/content.rs` `note_known()`, `take_known()`;
+  `crates/nx-ir-runtime/src/component.rs` `Built.next`; `crates/nx-ir-runtime/src/tree.rs`
+  `change_environment()` (the render at `known: node.through...formulas`)
+- **Evidence**: The builder a child takes depends on a cursor (`Built.next`) shared by every node
+  below one render and never reset, so it depends on which nodes entered their props before, not on
+  where the child's descriptor is in the output. Reproduced with temporary tests, since reverted.
+  `Sec` as in `PLACED_TWO_BUILDERS`, the nested branch written
+  `<Stack><Sec depth={depth - 1}><Button Text={"Tap " + env.mode} onTapped=<State.Update n={n + 1} /> /></Sec><Box>{children}</Box></Stack>`,
+  and `<Sec depth=2 />`: the middle `Sec` renders an inner `Sec` holding the button it built and,
+  after it, a `Box` holding the equal button the outer `Sec` built.
+  - Control, visited in output order: tapping the button in the middle `Sec`'s `Box` sets the outer
+    `Sec` to `n = 1`, and the one in the inner `Sec`'s `Box` sets the middle. Correct.
+  - Same pass, finished, then `set_environment(mode = "night")`: the two boxes read `env.mode` and
+    render again; the inner `Sec` does not. The middle `Sec`'s `Box` enters its props alone with the
+    cursor at the end, wraps to the first entry, and takes the middle `Sec` as builder. Tapping its
+    "Tap night" button left the outer at 0 and set the middle to 1. No error. No unusual host
+    behaviour is needed for this one.
+  - Siblings visited in reverse order (the two written the other way round, `Box` first): both
+    taps went to the wrong `Sec`. `visit` takes any order and nothing refuses this one.
+  The same wrap happens on any render that enters one sibling's props without the earlier siblings
+  entering theirs first on the same `Render`.
+- **Recommendation**: Do not rely on visit history. Carry the formula's identity through the host
+  form the way a handler already carries its token: an opaque per-render index on the `$content`
+  record that the node below resolves in `Render.formulas` of the node above (left out of equality
+  as the note is, and refused or treated as host-supplied when it does not resolve). That is exact
+  for equal siblings, needs no comparison, and closes the remaining scan in RF41. If the host form
+  must stay as it is, at least make the lookup stateless and say in the spec that equal formulas of
+  different builders in sibling descriptors are not told apart. Add the environment-change case as
+  a test.
+
+## Summary (2026-12-04 14:20 verification)
+
+- Verified: RF40, RF41 (2).
+- Reopened: none.
+- New: RF42 (Medium).
+- Open now: RF42.
