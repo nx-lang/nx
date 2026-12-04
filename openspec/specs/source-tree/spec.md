@@ -52,6 +52,10 @@ Each node SHALL have exactly one of these roles, covering the source shown:
   name; a `visualizer` declaration's name is its target as written.
 - `parameter`, `stateField`, `field`, `unionCase`, `emit`: one member of a declaration, with its
   name, its declared type and, when it has one, its default as a child.
+- `keyClause`: a record's key clause, with one `reference` child for each field it names, in
+  written order, each referring to the record that declares the field. Its key segment SHALL be
+  `$key`, which no name can spell, and its references SHALL be keyed by position, `$key[0]`,
+  `$key[1]`.
 - `typeReference`: a type written in the source, with the type spelled in NX.
 - `element`: an element construction, with the declaration of its kind when it resolves; a union
   case's element, as `<Status.shipped … />`, refers to its union.
@@ -69,7 +73,7 @@ Each node SHALL have exactly one of these roles, covering the source shown:
 - `condition`: an `if`, with its test and branches, or its arms, as children; `match`: an `is`
   expression, with the scrutinee and its arms; `matchArm`: one arm of an `is` expression or of a
   condition list, with its patterns or test and its result; `loop`: a `for`, with its bindings, its
-  iterable and its body; `binding`: a name a `for` binds, its item or its index.
+  iterable, its key expression when it writes one, in the slot `$key`, and its body; `binding`: a name a `for` binds, its item or its index.
 - `comment` and `docComment`: a comment, with its text.
 - `unparsed`: a region the parser could not read.
 
@@ -111,6 +115,24 @@ one.
 - **THEN** the tree SHALL hold a `declaration` node named `Choice` and marked as a visualizer declaration
 - **AND** an `element` node referring to `ElementVisualizer` and an `attribute` node named `title` whose
   value is a `case` node named `label` referring to `Choice.Property`
+
+#### Scenario: A key clause
+- **WHEN** a document holds `type Member = { key { workspace email } email: string workspace: string }`
+- **THEN** the tree SHALL hold a `keyClause` node keyed `Member.$key` whose children are `reference`
+  nodes named `workspace` and `email`, keyed `Member.$key[0]` and `Member.$key[1]`, each referring to
+  `Member`
+- **AND** the `key` keyword and the braces SHALL belong to the `keyClause` node
+
+#### Scenario: A record keyed by a field named key
+- **WHEN** a document holds `type Pair = { key key key: string value: int }`
+- **THEN** the `keyClause` node SHALL be keyed `Pair.$key` and the field `Pair.key`, and no two nodes
+  SHALL share a key
+
+#### Scenario: A loop's written key
+- **WHEN** a document holds `for m in members key m.email { <MemberRow member={m} /> }`
+- **THEN** the `loop` node SHALL have, between its iterable and its body, a `member` child named
+  `email` in the slot `$key`, whose object is a `reference` to `m`
+- **AND** the `key` keyword SHALL belong to the `loop` node
 
 ### Requirement: Every token belongs to exactly one node
 Every token of a document SHALL lie in the range of at least one node, and SHALL belong to the
