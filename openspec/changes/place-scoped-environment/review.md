@@ -1229,7 +1229,7 @@ package tests were not run: the volume was full.
 Verified against `5ebd9b93`. `cargo test --workspace` passes with no failure. The TypeScript package
 tests were not run; the fix does not touch them.
 
-### 🔴 Open - RF40 Two equal formulas of different builders in one output are both routed to the first
+### 🟡 Fixed - RF40 Two equal formulas of different builders in one output are both routed to the first
 
 - **Severity**: Medium
 - **Confidence**: High
@@ -1247,8 +1247,21 @@ tests were not run; the fix does not touch them.
 - **Recommendation**: Match by position, not by value: walk the descriptor being entered and the
   rendered output above in step, or keep `Render.formulas` in output order and take each entry at
   most once, in order. Add the case above as a test.
+- **Fix:** Matched by place. Props cannot keep `Record.note` between tree nodes: the tree is
+  visited with host descriptors (the host may copy or serialize them), so entering from host form
+  stays. `Render.formulas` is now a `Built` list in host-form order (depth first, a record's fields
+  by name, a formula before the formulas its locals hold), and a node entering its props walks
+  them in the same order and takes each entry at most once: it looks from just after the last
+  entry taken (`Built.next`, shared by the nodes below) and then from the start, so a node visited
+  out of order still finds its formula. Two equal formulas of different builders in one output now
+  go to the places that hold them. Equal formulas in two sibling descriptors are told apart only
+  when the siblings are visited in output order, as a pass does. Test
+  `two_equal_placed_formulas_of_different_builders_each_run_at_their_own` (the reviewer's case with
+  `<Sec depth=2 />`: tapping the second button sets the middle `Sec` to `n = 1` and leaves the outer
+  at 0; tapping the first then sets the outer to 1); it fails when the look always starts at the
+  first entry. design.md says how the builder is taken back.
 
-### 🔴 Open - RF41 Re-matching entered formulas is quadratic and uncharged
+### 🟡 Fixed - RF41 Re-matching entered formulas is quadratic and uncharged
 
 - **Severity**: Low
 - **Confidence**: Medium
@@ -1258,6 +1271,11 @@ tests were not run; the fix does not touch them.
   markup node, differing locals) handed to a child costs about N*N/2 deep comparisons that no budget
   pays for, on every render of the child that enters its props. Not measured; read from the code.
 - **Recommendation**: The positional match RF40 recommends is linear. Otherwise charge the walk.
+- **Fix:** With RF40's fix, each formula entered is compared with the entry after the last one taken
+  first, so a pass that visits nodes in output order compares each entry about once: linear in the
+  formulas, plus sorting each record's field names. A formula no node above built (one a host
+  supplied to the node, or an out-of-order visit) still looks through the list once; below the
+  root every formula in props came from the output above and is found in step.
 
 ## Summary (2026-12-04 12:40 verification)
 

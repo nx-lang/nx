@@ -276,7 +276,7 @@ impl Stored {
                 handlers: handlers(&mut self.handlers.iter().copied())?,
                 generation: self.generation,
                 reads: None,
-                formulas: Arc::from(Vec::new()),
+                formulas: Arc::default(),
             }),
         })
     }

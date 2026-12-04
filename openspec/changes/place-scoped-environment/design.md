@@ -339,8 +339,10 @@ ancestor), failing as for a retired token when that node has been removed or rep
 output may have changed since: a counter whose placed button shows the count takes a second tap
 before a pass. The recorded node is the runtime's own note, like the wrong-type verdict: it is not a
 field, so equality, the host form and the value stream leave it out, and a stored instance keeps it.
-Because the host form drops it, a node entering its props takes it back by finding each formula,
-exactly equal, among those the node above rendered. A formula a host supplied records no node, and
+Because the host form drops it, a node entering its props takes it back by place: the node above
+lists the formulas its output holds in the order the host form writes them, and the nodes below
+take them in that order, each at most once, so two equal formulas of different builders go to the
+places that hold them, and the walk is linear when the nodes are visited in output order. A formula a host supplied records no node, and
 its handlers run against the farthest ancestor whose output holds it, as a handed-down handler does
 today: the tree notes the node the host handed it to, the farthest one that can hold it, as it is
 entered. A handler whose node is in a module-level function or top-level

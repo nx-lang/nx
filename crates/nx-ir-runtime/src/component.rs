@@ -20,6 +20,7 @@ use nx_value::NxValue;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
+use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
 
 pub(crate) type HandlerProps = Vec<(Arc<str>, Arc<Handler>)>;
@@ -38,6 +39,20 @@ pub(crate) struct InstanceData {
     pub render: Arc<Render>,
 }
 
+/// The markup formulas a render's output holds that a tree render built, each with the node that
+/// built it, in the order the host form writes them: depth first, a record's fields by name.
+///
+/// <para>The nodes below take them in that order as they enter their props, each formula at
+/// most once, so two equal formulas of different builders go to the places that hold them.
+/// `next` is where the next node below starts looking: nodes are visited in output order, so
+/// each entry is compared about once. A node visited out of order looks on from there and then
+/// from the start.</para>
+#[derive(Debug, Default)]
+pub(crate) struct Built {
+    pub list: Vec<(Value, NodeRef)>,
+    pub next: AtomicUsize,
+}
+
 /// One render of a component's body: what its output's tokens name, and what it read.
 ///
 /// <para>An instance whose dispatch or new props left its output as it was shares the render of
@@ -50,10 +65,9 @@ pub(crate) struct Render {
     pub handlers: Vec<Arc<Handler>>,
     /// The render generation the tokens belong to.
     pub generation: u64,
-    /// The markup formulas the rendered output holds that a tree render built, each with the
-    /// node that built it, in memory only: a child entering one of them from the output's host
-    /// form takes its builder from here.
-    pub formulas: Arc<[(Value, NodeRef)]>,
+    /// The markup formulas the rendered output holds that a tree render built, in memory only: a
+    /// child entering one of them from the output's host form takes its builder from here.
+    pub formulas: Arc<Built>,
     /// The props and state fields the render read, in memory only: `None` for an instance
     /// restored from storage, which counts as having read every one.
     pub reads: Option<RenderReads>,
@@ -143,7 +157,7 @@ impl ComponentInstance {
     }
 
     /// The markup formulas the instance's output holds, with the nodes whose render built them.
-    pub(crate) fn formulas(&self) -> &[(Value, NodeRef)] {
+    pub(crate) fn formulas(&self) -> &Arc<Built> {
         &self.data.render.formulas
     }
 
@@ -571,7 +585,7 @@ pub(crate) struct TreeCall<'a, 's> {
     /// The node the call renders.
     pub node: Option<NodeRef>,
     /// The markup formulas the output of the node above holds, with the nodes that built them.
-    pub known: &'a [(Value, NodeRef)],
+    pub known: Option<&'a Arc<Built>>,
 }
 
 /// A render's record in a call the instance tree makes: its direct inputs in the order it read
@@ -1183,7 +1197,7 @@ impl Program {
                 let machine = Machine::with_session(&self.data, options, tree.session);
                 machine.take_on(tree.spent);
                 machine.building.set(tree.node);
-                *machine.known.borrow_mut() = Arc::from(tree.known);
+                *machine.known.borrow_mut() = tree.known.cloned();
                 machine
             }
             None => Machine::new(&self.data, options),

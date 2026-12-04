@@ -12,11 +12,13 @@
 //! formula's stamps as an `envProvide` would: as layers for its reads, and in front of every
 //! descriptor and formula its result holds.</para>
 
+use crate::component::Built;
 use crate::error::Result;
 use crate::eval::{bind, Cx, Frame, Machine, Meter};
 use crate::module::Node;
 use crate::program::ProgramData;
 use crate::value::{get_field, Fields, NodeRef, Record, Value};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 /// The reserved type of a markup formula, in the runtime and in host form.
@@ -32,6 +34,22 @@ pub(crate) fn is_content(value: &Value) -> bool {
 /// [`Record::refusal`].
 pub(crate) fn mismatched(formula: &Record, message: &str) -> Value {
     formula.noted(|note| note.refusal = Some(message.to_string()))
+}
+
+/// Where entering props stands in the formulas the node above built.
+struct Taking<'a> {
+    known: Option<&'a Built>,
+    next: usize,
+}
+
+/// The indexes of `fields` in the order of their names, the order the host form writes them.
+fn by_name(fields: &Fields) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..fields.len()).collect();
+    order.sort_by(|&left, &right| {
+        let name = |index: usize| fields.get(index).map(|(name, _)| name);
+        name(left).cmp(&name(right))
+    });
+    order
 }
 
 /// One slot a formula's markup reads: its index, its name, and whether only handler bodies
@@ -85,26 +103,38 @@ impl<'p> Machine<'p> {
     }
 
     /// `fields` with each markup formula noted with the node it belongs to as it is entered: one
-    /// the node above built, found among [`known`](Machine::known) by its host form, takes back
-    /// that builder; one a host supplied takes the node this call renders, the farthest node
-    /// whose output can hold it, so its handlers run there.
+    /// the node above built takes back that builder, found by its place among the formulas
+    /// [`known`](Machine::known) to that node's output (see [`Built`]); one a host supplied takes
+    /// the node this call renders, the farthest node whose output can hold it, so its handlers
+    /// run there.
     pub(crate) fn note_known(&self, fields: Fields) -> Result<Fields> {
         if self.building.get().is_none() || !self.program.has_content {
             return Ok(fields);
         }
-        let known = Arc::clone(&*self.known.borrow());
-        fields
-            .into_iter()
-            .map(|(name, value)| {
-                let noted = self.note_value(&value, &known)?;
-                Ok((name, noted.unwrap_or(value)))
-            })
-            .collect()
+        let known = self.known.borrow().clone();
+        let mut taking = Taking {
+            known: known.as_deref(),
+            next: known
+                .as_ref()
+                .map_or(0, |known| known.next.load(Ordering::Relaxed)),
+        };
+        let mut fields = fields;
+        for index in by_name(&fields) {
+            if let Some((_, value)) = fields.get_mut(index) {
+                if let Some(noted) = self.note_value(value, &mut taking)? {
+                    *value = noted;
+                }
+            }
+        }
+        if let Some(known) = &known {
+            known.next.store(taking.next, Ordering::Relaxed);
+        }
+        Ok(fields)
     }
 
-    /// `value` with its formulas noted as [`note_known`](Machine::note_known) says; `None` when
-    /// it holds none to note.
-    fn note_value(&self, value: &Value, known: &[(Value, NodeRef)]) -> Result<Option<Value>> {
+    /// `value` with its formulas noted as [`note_known`](Machine::note_known) says, taken in the
+    /// order [`Built`] lists them; `None` when it holds none to note.
+    fn note_value(&self, value: &Value, taking: &mut Taking<'_>) -> Result<Option<Value>> {
         if matches!(value, Value::Seq(_) | Value::Record(_)) && !self.stack.within() {
             return self.stack.value_too_deep();
         }
@@ -112,7 +142,7 @@ impl<'p> Machine<'p> {
             Value::Seq(items) => {
                 let mut noted = Vec::new();
                 for (index, item) in items.iter().enumerate() {
-                    if let Some(item) = self.note_value(item, known)? {
+                    if let Some(item) = self.note_value(item, taking)? {
                         if noted.is_empty() {
                             noted = items.to_vec();
                         }
@@ -124,10 +154,19 @@ impl<'p> Machine<'p> {
                 Ok((!noted.is_empty()).then(|| Value::seq(noted)))
             }
             Value::Record(record) => {
-                // The formulas its locals hold are entered with it.
+                // A formula comes before the formulas its locals hold, as in `Built`.
+                let builder =
+                    if record.type_name() == Some(CONTENT_TYPE) && record.builder().is_none() {
+                        Some(self.take_known(value, taking)?.or(self.building.get()))
+                    } else {
+                        None
+                    };
                 let mut fields = Vec::new();
-                for (index, (_, field)) in record.fields.iter().enumerate() {
-                    if let Some(field) = self.note_value(field, known)? {
+                for index in by_name(&record.fields) {
+                    let Some((_, field)) = record.fields.get(index) else {
+                        continue;
+                    };
+                    if let Some(field) = self.note_value(field, taking)? {
                         if fields.is_empty() {
                             fields = record.fields.clone();
                         }
@@ -142,19 +181,7 @@ impl<'p> Machine<'p> {
                 } else {
                     value.clone()
                 };
-                if record.type_name() != Some(CONTENT_TYPE) || record.builder().is_some() {
-                    return Ok(changed.then_some(value));
-                }
-                let mut found = None;
-                for (formula, builder) in known {
-                    // Exactly equal, the handler-only locals included: host form lines the
-                    // fields up otherwise, so they are compared by name.
-                    if crate::value::values_equal(formula, &value, &Meter::free(), &self.stack)? {
-                        found = Some(*builder);
-                        break;
-                    }
-                }
-                Ok(match (found.or(self.building.get()), &value) {
+                Ok(match (builder.flatten(), &value) {
                     (Some(builder), Value::Record(record)) => {
                         Some(record.noted(|note| note.builder = Some(builder)))
                     }
@@ -165,14 +192,39 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// The markup formulas `value` holds at any depth that a tree render built, each with its
-    /// builder: what a node's render keeps for the nodes below to enter them by.
-    pub(crate) fn formulas_built(&self, value: &Value) -> Result<Arc<[(Value, NodeRef)]>> {
-        let mut found = Vec::new();
-        if self.program.has_content {
-            self.collect_built(value, &mut found)?;
+    /// The builder of the first formula equal to `formula` among those the node above built,
+    /// looking from where the last one taken was and then from the start, and taking it.
+    fn take_known(&self, formula: &Value, taking: &mut Taking<'_>) -> Result<Option<NodeRef>> {
+        let Some(known) = taking.known else {
+            return Ok(None);
+        };
+        let start = taking.next.min(known.list.len());
+        let order = (start..known.list.len()).chain(0..start);
+        for index in order {
+            let Some((candidate, builder)) = known.list.get(index) else {
+                continue;
+            };
+            // Exactly equal, the handler-only locals included.
+            if crate::value::values_equal(candidate, formula, &Meter::free(), &self.stack)? {
+                taking.next = index.saturating_add(1);
+                return Ok(Some(*builder));
+            }
         }
-        Ok(Arc::from(found))
+        Ok(None)
+    }
+
+    /// The markup formulas `value` holds at any depth that a tree render built, each with its
+    /// builder, in the order [`Built`] says: what a node's render keeps for the nodes below to
+    /// enter them by.
+    pub(crate) fn formulas_built(&self, value: &Value) -> Result<Arc<Built>> {
+        let mut list = Vec::new();
+        if self.program.has_content {
+            self.collect_built(value, &mut list)?;
+        }
+        Ok(Arc::new(Built {
+            list,
+            next: Default::default(),
+        }))
     }
 
     fn collect_built(&self, value: &Value, found: &mut Vec<(Value, NodeRef)>) -> Result<()> {
@@ -189,8 +241,10 @@ impl<'p> Machine<'p> {
                 if let Some(builder) = record.builder() {
                     found.push((value.clone(), builder));
                 }
-                for (_, field) in record.fields.iter() {
-                    self.collect_built(field, found)?;
+                for index in by_name(&record.fields) {
+                    if let Some((_, field)) = record.fields.get(index) {
+                        self.collect_built(field, found)?;
+                    }
                 }
             }
             _ => {}

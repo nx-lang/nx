@@ -4017,6 +4017,74 @@ fn a_placed_handler_runs_at_the_middle_builder_of_three() {
     assert_eq!(state(&tree, "root/sec/sec"), json(r#"{ "n": 0 }"#));
 }
 
+/// `PLACED_NESTED` where each nested `Sec` hands on the children it was given beside a button of
+/// its own: the `Box` holds two equal buttons, built by two different `Sec`s.
+const PLACED_TWO_BUILDERS: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Sec extends Node depth:int content children?:Node+ /> = {
+  state { n:int = 0 }
+  <Stack>
+    <Label Text={\"n \" + n} />
+    {if depth > 0 {
+      <Sec depth={depth - 1}>{children}<Button Text={\"Tap \" + env.mode} onTapped=<State.Update n={n + 1} /> /></Sec>
+    } else {
+      <Box>{children}</Box>
+    }}
+  </Stack>
+}
+
+let root() = { <Sec depth=2 /> }
+";
+
+/// The tokens of the buttons in the `Box` at `key`, in output order.
+fn button_tokens(tree: &InstanceTree, key: &str) -> Vec<String> {
+    fn walk(value: &NxValue, found: &mut Vec<String>) {
+        match value {
+            NxValue::Array(items) => items.iter().for_each(|item| walk(item, found)),
+            NxValue::Record {
+                type_name,
+                properties,
+            } => {
+                if type_name.as_deref() == Some("Button") {
+                    if let Some(NxValue::Record { properties, .. }) = properties.get("onTapped") {
+                        if let Some(NxValue::String(token)) = properties.get("token") {
+                            found.push(token.clone());
+                        }
+                    }
+                }
+                properties.values().for_each(|value| walk(value, found));
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    walk(&rendered(tree, key), &mut found);
+    found
+}
+
+/// Review RF40: two equal formulas of different builders in one output each run their handlers
+/// at their own builder. The first button in the `Box` is the outer `Sec`'s, the second the
+/// middle one's.
+#[test]
+fn two_equal_placed_formulas_of_different_builders_each_run_at_their_own() {
+    let mut tree = open(PLACED_TWO_BUILDERS);
+    visit_child(&mut tree, "root/sec", "Sec", "root");
+    visit_child(&mut tree, "root/sec/sec", "Sec", "root/sec");
+    visit_child(&mut tree, "root/sec/sec/box", "Box", "root/sec/sec");
+    let tokens = button_tokens(&tree, "root/sec/sec/box");
+    assert_eq!(tokens.len(), 2, "{tokens:?}");
+    tree.dispatch("root/sec/sec/box", &tokens[1], tapped(), &options())
+        .unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 0 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 1 }"#));
+    tree.dispatch("root/sec/sec/box", &tokens[0], tapped(), &options())
+        .unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 1 }"#));
+    assert_eq!(state(&tree, "root/sec/sec"), json(r#"{ "n": 0 }"#));
+}
+
 /// A counter whose button, placed in a `Box`, reads the environment, so the button is a markup
 /// formula the counter builds and the box runs.
 const PLACED_COUNTER: &str = "

@@ -292,7 +292,7 @@ pub(crate) struct Machine<'p> {
     pub(crate) building: Cell<Option<NodeRef>>,
     /// The markup formulas the output of the node above holds, each with the node that built it:
     /// a formula the call's props hold is matched against them as it is entered.
-    pub(crate) known: RefCell<Arc<[(Value, NodeRef)]>>,
+    pub(crate) known: RefCell<Option<Arc<crate::component::Built>>>,
 }
 
 /// Which of a rendered body's prop and state slots the render read.
@@ -324,7 +324,7 @@ impl<'p> Machine<'p> {
             render_slots: RefCell::new(RenderSlots::default()),
             running: RefCell::new(Vec::new()),
             building: Cell::new(None),
-            known: RefCell::new(Arc::from(Vec::new())),
+            known: RefCell::new(None),
         }
     }
 

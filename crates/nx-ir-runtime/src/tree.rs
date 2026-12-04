@@ -466,7 +466,7 @@ impl InstanceTree {
                     spent: check.pending.unwrap_or(0),
                     seed: &[],
                     node: Some(self.node_ref(node.id)),
-                    known: node.through.as_ref().map_or(&[], |above| above.formulas()),
+                    known: node.through.as_ref().map(ComponentInstance::formulas),
                 },
             )?;
             self.commit(session.into_changes());
@@ -908,9 +908,7 @@ impl InstanceTree {
                 seed: &[],
                 // A new node takes the next id once the call succeeds.
                 node: Some(self.node_ref(existing.map_or(self.next_id, |node| node.id))),
-                known: above
-                    .as_ref()
-                    .map_or(&[], |(_, instance)| instance.formulas()),
+                known: above.as_ref().map(|(_, instance)| instance.formulas()),
             },
         )?;
         let descriptor = Arc::new(copy(descriptor, 0, stack)?);
@@ -1033,7 +1031,7 @@ impl InstanceTree {
                 spent: pending.take().unwrap_or(0),
                 seed: &[],
                 node: Some(self.node_ref(node.id)),
-                known: now.map_or(&[], |above| above.formulas()),
+                known: now.map(ComponentInstance::formulas),
             },
         )?;
         self.commit(session.into_changes());
@@ -1331,7 +1329,7 @@ impl InstanceTree {
                     spent: check.pending.unwrap_or(0),
                     seed: &node.props_record,
                     node: Some(self.node_ref(node.id)),
-                    known: node.through.as_ref().map_or(&[], |above| above.formulas()),
+                    known: node.through.as_ref().map(ComponentInstance::formulas),
                 },
             )?;
             self.commit(session.into_changes());
