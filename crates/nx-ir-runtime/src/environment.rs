@@ -1504,6 +1504,22 @@ impl<'p> Machine<'p> {
         Ok(out)
     }
 
+    /// The `$env` entry one override of an `envProvide` node gives, evaluated outside the node:
+    /// what a provide scope of the engine holds in the override's cell.
+    pub(crate) fn override_entry(
+        &self,
+        cx: Cx,
+        frame: &mut crate::eval::Frame,
+        node: u32,
+        entry: &Override,
+    ) -> Result<Value> {
+        let evaluated = self.eval_overrides(cx, frame, node, std::slice::from_ref(entry), false)?;
+        match self.entry_values(&evaluated, true).pop() {
+            Some(value) => Ok(value),
+            None => self.fail(cx, node, "nx-ir-malformed", "An override gave no entry."),
+        }
+    }
+
     /// An `envProvide` node: the overrides evaluated outside, the body inside them, and the
     /// overrides added to every component descriptor the result reaches.
     pub(crate) fn eval_provide(
@@ -1514,10 +1530,7 @@ impl<'p> Machine<'p> {
         overrides: &[Override],
         body: u32,
     ) -> Result<Value> {
-        let scope = self
-            .engine
-            .is_some_and(|engine| engine.provide_scope(cx, node));
-        let evaluated = self.eval_overrides(cx, frame, node, overrides, scope)?;
+        let evaluated = self.eval_overrides(cx, frame, node, overrides, false)?;
         let entries = self.entry_values(&evaluated, true);
         let depth = {
             let mut state = self.env.borrow_mut();

@@ -59,6 +59,8 @@ pub(crate) enum Input {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum User {
     Node(Arc<str>),
+    /// A computation of a session's live tree, by its slot and its index there.
+    Computation(u32, u32),
     Variant(VariantId),
 }
 
@@ -125,6 +127,8 @@ impl Store {
                 User::Node(key) => {
                     stale_nodes.insert(key);
                 }
+                // A session checks every computation that read the environment.
+                User::Computation(..) => {}
                 User::Variant(id) => {
                     if stale_variants.insert(id) {
                         queue.extend(self.users.get(&id).into_iter().flatten().cloned());

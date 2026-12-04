@@ -2168,6 +2168,7 @@ mod tests {
             captured: Vec::new(),
             environment: None,
             builder: Some(builder),
+            scope: None,
         })
     }
 

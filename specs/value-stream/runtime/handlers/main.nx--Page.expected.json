@@ -1,7 +1,7 @@
 {
   "start": {
     "batch": true,
-    "fuel": 20,
+    "fuel": 22,
     "liveNodes": 6,
     "value": {
       "element": "column",

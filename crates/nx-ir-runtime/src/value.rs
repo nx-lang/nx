@@ -85,6 +85,21 @@ pub(crate) struct Fragment {
     /// markup formula. Only an operation that runs a markup formula forces it; a record intrinsic
     /// and a pattern compared by equality leave it as it is, and compare it as that formula.
     pub deferred: Option<u32>,
+    /// The scope of the live tree whose computation made it, in a session.
+    pub scope: Option<ScopeRef>,
+    /// Whether it was made in that computation's own frame, so a slot it did not capture is a
+    /// cell of the scope, read from there when a hole runs.
+    pub through: bool,
+}
+
+/// A scope of a session's live tree: an arena slot, how many times that index had been freed when
+/// the reference was taken, and, for a component instance, whether it is the frame of its body or
+/// the fragment it was placed from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ScopeRef {
+    pub id: u32,
+    pub generation: u32,
+    pub body: bool,
 }
 
 pub(crate) type Fields = Vec<(Arc<str>, Value)>;
@@ -188,6 +203,8 @@ pub(crate) struct Handler {
     /// For a handler a markup formula's run made at a node other than the one that built it, the
     /// instance-tree node that built the formula: the node the handler runs against.
     pub builder: Option<NodeRef>,
+    /// In a session, the scope whose computation made the handler. It takes no part in equality.
+    pub scope: Option<ScopeRef>,
 }
 
 impl Value {
@@ -1072,6 +1089,7 @@ mod tests {
                 captured: vec![Some(value)],
                 environment: None,
                 builder: None,
+                scope: None,
             })
         };
         let (first, second) = (capturing(chain(200)), capturing(chain(200)));

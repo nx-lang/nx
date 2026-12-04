@@ -302,7 +302,8 @@ pub(crate) struct Machine<'p> {
 /// Which of a rendered body's prop and state slots the render read.
 #[derive(Debug, Default)]
 struct RenderSlots {
-    props: usize,
+    /// The slots of the owner's state, which a handler reads live and so does not read here.
+    state: std::ops::Range<usize>,
     read: Vec<bool>,
 }
 
@@ -344,6 +345,19 @@ impl<'p> Machine<'p> {
             metering: Some(engine.metering()),
             engine: Some(engine),
             ..Self::new(program, options)
+        }
+    }
+
+    /// A machine for a call the engine makes that keeps derived results in `session`.
+    pub(crate) fn for_engine_keeping(
+        program: &'p ProgramData,
+        options: &'p RuntimeOptions,
+        engine: &'p crate::session::engine::Engine<'p>,
+        session: &'p crate::kept::Session<'p>,
+    ) -> Self {
+        Self {
+            session: Some(session),
+            ..Self::for_engine(program, options, engine)
         }
     }
 
@@ -566,9 +580,26 @@ impl<'p> Machine<'p> {
     pub(crate) fn begin_render(&self, frame: &Frame, props: usize, state: usize) {
         self.render_frame.set(frame_address(frame));
         *self.render_slots.borrow_mut() = RenderSlots {
-            props,
+            state: props..props.saturating_add(state),
             read: vec![false; props.saturating_add(state)],
         };
+    }
+
+    /// Starts recording which slots of `frame` a computation of the engine reads. `state` is the
+    /// slots of the owner's state, when the frame is a component body's: a handler made over
+    /// the frame reads those live when it runs, so capturing them is no read.
+    pub(crate) fn begin_frame(&self, frame: &Frame, state: std::ops::Range<usize>) {
+        self.render_frame.set(frame_address(frame));
+        *self.render_slots.borrow_mut() = RenderSlots {
+            state,
+            read: vec![false; frame.len()],
+        };
+        if self.session.is_some() {
+            self.env
+                .borrow_mut()
+                .tracks
+                .push(crate::reuse::Track::new(crate::reuse::TrackKind::Render));
+        }
     }
 
     /// Takes on `spent` operations a check charged before this call, under the same budget, so
@@ -589,7 +620,7 @@ impl<'p> Machine<'p> {
     pub(crate) fn note_render_slot(&self, slot: u32, props_only: bool) {
         let mut slots = self.render_slots.borrow_mut();
         let slot = slot as usize;
-        if props_only && slot >= slots.props {
+        if props_only && slots.state.contains(&slot) {
             return;
         }
         if let Some(read) = slots.read.get_mut(slot) {
@@ -714,7 +745,7 @@ impl<'p> Machine<'p> {
         }
     }
 
-    fn fail<T>(
+    pub(crate) fn fail<T>(
         &self,
         cx: Cx,
         node: u32,
@@ -1238,7 +1269,7 @@ impl<'p> Machine<'p> {
 
     /// The arm an `if … is` takes, or its `else`.
     #[inline(never)]
-    fn taken_arm(
+    pub(crate) fn taken_arm(
         &self,
         cx: Cx,
         frame: &mut Frame,
@@ -1494,7 +1525,7 @@ impl<'p> Machine<'p> {
         Ok(fields)
     }
 
-    fn boolean(&self, cx: Cx, node: u32, value: &Value, what: &str) -> Result<bool> {
+    pub(crate) fn boolean(&self, cx: Cx, node: u32, value: &Value, what: &str) -> Result<bool> {
         match value {
             Value::Bool(value) => Ok(*value),
             other => self.fail(
@@ -1944,6 +1975,52 @@ impl<'p> Machine<'p> {
         self.normalize(cx, &param.ty, value, &Path::Root(&&*param.name))
     }
 
+    /// The items a loop runs its body over, for the value its iterable gave, and whether the
+    /// loop's value is a list: a range's integers, a list's items, or the one item an optional
+    /// holds, whose body's value is the loop's value unchanged.
+    pub(crate) fn loop_items(
+        &self,
+        cx: Cx,
+        node: u32,
+        for_node: &ForNode,
+        iterable: Value,
+    ) -> Result<(Vec<Value>, bool)> {
+        if for_node.is_range {
+            let Some((start, count)) = integer_range(&iterable) else {
+                return self.fail(
+                    cx,
+                    node,
+                    "nx-ir-for",
+                    "For expression iterable must evaluate to a Range record with integer bounds.",
+                );
+            };
+            let limit = self.options.max_range_length;
+            if count > u128::from(limit) {
+                return self.fail_limit(
+                    cx,
+                    Some(node),
+                    Limit {
+                        name: "maxRangeLength",
+                        value: Some(limit),
+                    },
+                    format!(
+                        "Iterating this range would run the loop body {count} times, above the maxRangeLength limit of {limit}."
+                    ),
+                );
+            }
+            return Ok((
+                (0..count as i64)
+                    .map(|position| Value::Int(start.wrapping_add(position)))
+                    .collect(),
+                true,
+            ));
+        }
+        Ok(match iterable {
+            Value::Seq(items) => (items.to_vec(), true),
+            item => (vec![item], false),
+        })
+    }
+
     #[inline(never)]
     fn eval_for(&self, cx: Cx, frame: &mut Frame, node: u32, for_node: &ForNode) -> Result<Value> {
         let iterable = self.eval(cx, frame, for_node.iterable)?;
@@ -2382,6 +2459,7 @@ impl<'p> Machine<'p> {
             captured,
             environment,
             builder: self.running_elsewhere(),
+            scope: self.engine.and_then(|engine| engine.scope_now()),
         })
     }
 

@@ -989,7 +989,7 @@ impl<'p> Machine<'p> {
     /// component dispatches, `live` is that component and its working state, whose slots the
     /// body reads instead of what was captured. The result is one record or a non-empty list of
     /// them.
-    fn invoke_handler(
+    pub(crate) fn invoke_handler(
         &self,
         handler: &Handler,
         action: &Record,
@@ -1087,7 +1087,7 @@ impl<'p> Machine<'p> {
     }
 
     /// Whether `value` is the update record of the state record with `state_key`.
-    fn is_update_record_for(&self, value: &Value, state_key: &str) -> bool {
+    pub(crate) fn is_update_record_for(&self, value: &Value, state_key: &str) -> bool {
         let Some(discriminator) = value.as_record().and_then(Record::type_name) else {
             return false;
         };
@@ -2110,6 +2110,7 @@ mod rebinding_tests {
             captured: Vec::new(),
             environment: None,
             builder: None,
+            scope: None,
         })
     }
 
