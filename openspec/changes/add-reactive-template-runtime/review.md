@@ -1129,12 +1129,13 @@ Scope: `b859e459` (the merge of `feature/template-runtime` at `a6498942`), `7f28
 
 ## New Findings Discovered During 2026-12-04 21:10 Verification
 
-### 🔴 Open - RF49 `diff` and an equality pattern take a deferred fragment and the formula forcing captures for the same markup as unequal
+### 🟡 Fixed - RF49 `diff` and an equality pattern take a deferred fragment and the formula forcing captures for the same markup as unequal
 - **Severity:** Low
 - **Confidence:** High (reproduced)
 - **Location:** `value.rs` `values_equal` and `fragments_equal` (a `Fragment` against a `$content` record falls through to unequal); `eval.rs` `force_held` (a data fragment is forced, so every `envContent` node in it captures a formula)
 - **Evidence:** after RF45's fix, the same deferred markup can reach `diff` in two forms. A deferred fragment comes straight from `envContent`. A `$content` formula is what forcing a record-rooted fragment captures, for a member read or `force_written`. Ordinary evaluation has formulas in both places and compares them by computation. Probe (temporary, removed): `type Tab = { title:string body:object icon:object }`, `let piece(): object = <b>{env.mode}</b>`, `let tab(): Tab = <Tab title="t" body={piece()} icon=<i /> />` (a template root, so a data fragment), and `mixed() = <p>{changed(diff(<Holder body={tab().body} />, <Holder body={piece()} />))}</p>`. `evaluate_function` gives `<p/>` (no change). The session gives `<p>body</p>`. Its control, `diff` of two `piece()` holders, agrees (`<p/>`). The spec's new sentence says "`diff` and such a pattern compare it as markup formulas compare", which a mixed pair does not.
 - **Recommendation:** make the two forms one. Either compare a deferred fragment with a formula by computation (same module, declaration and body node; the fragment's captures against the formula's compared locals; stamps and around), or have forcing inside the engine yield deferred fragments in place of formulas, so every deferred piece of markup in the engine is a fragment. Add the probe as a test against `evaluated()`.
+- **Fix:** Took the second option, since a host's root argument can also hold a `$content` record, so yielding fragments from forcing would still leave two forms. A fragment now records the `envContent` node that yielded it (`Fragment::deferred: Option<u32>`), and `values_equal` compares such a fragment as the markup formula ordinary evaluation captures there (`ProgramData::formula_of` in `content.rs`: identity, the locals `content_slots` names as the fragment captured them, stamps as `$env`, around), through the existing formula equality. This covers fragment against fragment and fragment against formula with one rule, and `fragments_equal` is gone. It also removes the difference noted under RF45: formula equality leaves out a state field only a handler body reads, so the fragment comparison does too. The probe is `deferred_markup_compares_alike_whether_or_not_forcing_captured_it` in `ir_session_tests.rs`, with its control and an unequal pair, each compared with `evaluated()`. The spec sentence and a scenario say the same, the implementation note is updated, and task 4.1 carries the note on narrowed captures.
 
 ## Verification Summary (2026-12-04 21:10, round 5)
 - Checked against `93a801cd`. Passing: `cargo test -p nx-api --test codegen_parity ir_session` (28), `cargo test -p nx-ir-runtime --features metered` (every target, the 310 s damage test included), `cargo test -p nx-value-stream`. Not run: the wasm recursion-stack test, the Skia tests and the TypeScript runtime tests.
@@ -1142,3 +1143,8 @@ Scope: `b859e459` (the merge of `feature/template-runtime` at `a6498942`), `7f28
 - Not a finding: a fragment compares handler-only state slots that formula equality skips. This is unreachable in a stage A build (see RF45's verification), and stage B's narrowed captures remove it.
 - New: RF49 (Low).
 - No regressions found. The `Page` golden of `environment-placed-handlers` and every other runtime golden except `design-tokens-theme` `root` are unchanged.
+
+## Fix Summary (2026-12-04, RF49)
+- Fixed: RF49. None left open.
+- No golden moved.
+- Passing: `cargo test -p nx-ir-runtime` with and without `--features metered`, `-p nx-value-stream`, `-p nx-api --test codegen_parity`. `cargo fmt --all --check`, clippy on the touched crates and `openspec validate --strict` are clean.

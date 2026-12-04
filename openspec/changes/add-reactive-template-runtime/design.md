@@ -802,11 +802,12 @@ What stage A built, where it reads the design one way out of several, and what i
   the force list. They force only the fragments ordinary evaluation would have evaluated where
   they are written, the constructions the compiler did not wrap (`force_written`). A fragment an
   `envContent` node yielded is marked `deferred` and stays as it is: `apply` and `merge` copy it,
-  so it still reads its place, and `diff` and a literal pattern compare two of them by
-  computation (`fragments_equal`: the same construction, equal captures, stamps and around). One
-  difference from formula equality is left: a formula compares only the locals its markup reads
-  outside handler bodies, where a fragment compares every slot it captured, so two pieces that
-  differ only in a local a handler body reads compare unequal here (review RF45). A fragment that
+  so it still reads its place. `diff` and a literal pattern compare it as the markup formula
+  ordinary evaluation captures at that node (`ProgramData::formula_of`: the same identity, the
+  locals its markup reads as the fragment captured them, its stamps and its around), by
+  `value-equality`'s rule for formulas. So two such fragments, and a fragment and the `$content`
+  formula that forcing a record captured for the same markup, compare alike, and a state field
+  only a handler body reads is left out as it is for formulas (review RF45, RF49). A fragment that
   is itself the scrutinee of a pattern compared by equality is not forced: it is one element,
   which no literal or constant case equals. A handler's capture is compared as it stands.
 - **A descriptor the engine did not just build is normalized before it is rendered.** A

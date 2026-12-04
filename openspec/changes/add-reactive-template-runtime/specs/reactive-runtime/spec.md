@@ -151,8 +151,9 @@ equality read whole values and run no markup formula. They SHALL force, at every
 fragments of constructions the compiler did not wrap, which ordinary evaluation evaluates where they
 are written, and SHALL leave the fragment an `envContent` node yielded as it is: `apply` and `merge`
 copy it, and `diff` and such a pattern compare it as markup formulas compare (`value-equality`), by
-computation. Two such fragments SHALL be equal when they are the same construction with equal
-captures, equal stamps and an equal around, and nothing of either SHALL run. Every value a
+computation. Such a fragment SHALL compare as the markup formula ordinary evaluation captures at
+its node, with another such fragment and with a markup formula that forcing captured or a host
+supplied alike, and nothing of either SHALL run. Every value a
 handler returns SHALL be forced at every depth before it is used: a state patch before it is written
 to a state cell, an emitted action before the parent's handler runs, and a host effect before it is
 returned. A state default SHALL be forced the same way when its component instance is created. This
@@ -214,6 +215,12 @@ not raised.
 - **THEN** the `b` SHALL hold `"inner"`, as it does when `tab().body` is placed there
 - **AND** `diff` of two records whose `body` is the same deferred construction with equal captures
   SHALL report no change, and a hole of that construction that would fail SHALL NOT run
+
+#### Scenario: Deferred markup compares alike in either form
+- **WHEN** `piece()` is `<b>{env.mode}</b>`, `tab()` is a record whose `body` is `piece()`, and
+  `diff` compares a record holding `tab().body`, which forcing `tab()` captured as a markup formula,
+  with one holding `piece()`
+- **THEN** `diff` SHALL report no change, as ordinary evaluation does
 
 #### Scenario: A literal pattern runs no deferred markup
 - **WHEN** a list holds `<b tone={env.mode} size={10 / 0} />` and is the scrutinee of

@@ -945,7 +945,7 @@ impl<'p> Machine<'p> {
         }
         match value {
             Value::Fragment(fragment) => {
-                if fragment.deferred && !deferred {
+                if fragment.deferred.is_some() && !deferred {
                     return Ok(());
                 }
                 self.force_fragment(value)?;

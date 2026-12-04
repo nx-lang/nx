@@ -528,6 +528,51 @@ impl ProgramData {
         found
     }
 
+    /// The markup formula ordinary evaluation captures where the engine made `fragment`: the
+    /// same identity, the locals its markup reads as the fragment captured them, the overrides
+    /// stamped on it and those written around it. `None` for a fragment no `envContent` node
+    /// yielded. It is built to be compared and is never run.
+    pub(crate) fn formula_of(&self, fragment: &crate::value::Fragment) -> Option<Value> {
+        let node = fragment.deferred?;
+        let linked = self.linked(fragment.module)?;
+        let declaration = linked.module.declaration(fragment.declaration)?;
+        let mut locals: Fields = Vec::new();
+        for (slot, name, _) in self.content_slots(fragment.module, fragment.node).iter() {
+            let Some(Some(bound)) = fragment.frame.get(*slot as usize) else {
+                continue;
+            };
+            if locals.iter().all(|(known, _)| known != name) {
+                locals.push((Arc::clone(name), bound.clone()));
+            }
+        }
+        let mut fields: Fields = vec![
+            (
+                Arc::from("module"),
+                Value::Str(Arc::clone(&linked.module.identity)),
+            ),
+            (
+                Arc::from("declaration"),
+                Value::Str(Arc::clone(&declaration.name)),
+            ),
+            (Arc::from("node"), Value::Int(i64::from(node))),
+            (
+                Arc::from("fingerprint"),
+                Value::Str(Arc::from(linked.module.fingerprint.to_string())),
+            ),
+            (Arc::from("locals"), Value::record(None, locals)),
+        ];
+        if !fragment.around.is_empty() {
+            fields.push((Arc::from("around"), fragment.around.clone()));
+        }
+        if !fragment.stamps.is_empty() {
+            fields.push((
+                Arc::from(crate::environment::ENV_FIELD),
+                Value::seq(fragment.stamps.clone()),
+            ));
+        }
+        Some(Value::record(Some(Arc::from(CONTENT_TYPE)), fields))
+    }
+
     /// The locals two formulas of the markup node `node` of `declaration` in the module named
     /// `identity` are compared by, in ascending slot order: every local the markup captures except
     /// a state field only handler bodies beneath it read, which is not part of what it computes.

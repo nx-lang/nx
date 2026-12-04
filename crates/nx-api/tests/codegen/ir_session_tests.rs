@@ -344,6 +344,35 @@ let unlike() = <p>{changed(diff(failingTab(0), failingTab(1)))}</p>
 }
 
 #[test]
+fn deferred_markup_compares_alike_whether_or_not_forcing_captured_it() {
+    // `tab()` is a record, so reading its `body` forces it and the markup arrives as the formula
+    // forcing captures; `piece()` arrives as the engine's fragment. They are one computation.
+    let program = program(
+        r#"
+environment mode: string = "light"
+type Tab = { title:string body:object icon:object }
+type Holder = { body:object }
+let piece(): object = <b>{env.mode}</b>
+let other(): object = <b class="x">{env.mode}</b>
+let tab(): Tab = <Tab title="t" body={piece()} icon=<i /> />
+let mixed() = <p>{changed(diff(<Holder body={tab().body} />, <Holder body={piece()} />))}</p>
+let same() = <p>{changed(diff(<Holder body={piece()} />, <Holder body={piece()} />))}</p>
+let unlike() = <p>{changed(diff(<Holder body={tab().body} />, <Holder body={other()} />))}</p>
+"#,
+    );
+    let unchanged = serde_json::json!({ "$type": "p" });
+    assert_eq!(render(&program, "mixed", "{}"), unchanged);
+    assert_eq!(render(&program, "same", "{}"), unchanged);
+    assert_eq!(
+        render(&program, "unlike", "{}"),
+        serde_json::json!({ "$type": "p", "content": "body" })
+    );
+    for root in ["mixed", "same", "unlike"] {
+        assert_eq!(render(&program, root, "{}"), evaluated(&program, root));
+    }
+}
+
+#[test]
 fn a_pattern_compared_by_equality_runs_no_deferred_markup() {
     // A literal pattern is compared with the list as it stands. Markup the list holds is no
     // more run than ordinary evaluation runs a formula, so its failing hole never fails.

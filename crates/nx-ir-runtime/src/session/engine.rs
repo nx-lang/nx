@@ -708,7 +708,7 @@ impl<'p> Engine<'p> {
             environment,
             stamps: Vec::new(),
             ns: (tnode != 0).then(|| self.key_ns.get()),
-            deferred: false,
+            deferred: None,
         })))
     }
 
@@ -801,7 +801,7 @@ impl<'p> Engine<'p> {
         let mut value = machine.eval(cx, frame, body)?;
         // The fragment stands for the formula ordinary evaluation captures here.
         if let Value::Fragment(fragment) = &mut value {
-            Arc::make_mut(fragment).deferred = true;
+            Arc::make_mut(fragment).deferred = Some(node);
         }
         Ok(value)
     }

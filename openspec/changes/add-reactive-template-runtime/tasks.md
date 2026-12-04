@@ -113,7 +113,11 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       so "The reactive path addresses fields by index" holds; keep the values, the op order and
       the bytes of the build goldens
 - [ ] 4.1 Record reads per computation in the direct-input form; reverse indexes from cells, root
-      values, override cells and kept results
+      values, override cells and kept results. Where this narrows a fragment's captures so a
+      state field only a handler body reads is referenced live and not copied, the same-fragment
+      test compares no such slot, as formula equality leaves it out. Stage A's `diff` and
+      equality patterns already compare a deferred fragment as its formula (review RF45, RF49);
+      keep the two tests in step
 - [ ] 4.2 Move kept derived results from the tree to the session (variants, revisions, validity
       check, cutoff). Keep a result that holds a fragment again, with the fragment's `around` and a
       data fragment's environment among its recorded reads; it holds the fragment and never an
