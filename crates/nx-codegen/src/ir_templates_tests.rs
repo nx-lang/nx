@@ -1263,16 +1263,24 @@ let root() = <Frame header=<Banner tone={env.surface} /> />
     let text = block(&artifact);
     // The formula is a value hole of the record, and the markup it captures roots its own template.
     assert_eq!(hole_kinds(&text, "header"), vec!["value @n".to_string()]);
-    assert!(text.lines().any(|line| line.starts_with("    <Banner> @")), "{text}");
+    assert!(
+        text.lines().any(|line| line.starts_with("    <Banner> @")),
+        "{text}"
+    );
     let formula = artifact
         .nodes
         .iter()
         .position(|node| {
-            node.as_list().and_then(|cells| cells.first()).and_then(IrItem::as_int)
+            node.as_list()
+                .and_then(|cells| cells.first())
+                .and_then(IrItem::as_int)
                 == Some(nx_ir::kinds::node::ENV_CONTENT)
         })
         .expect("an envContent node");
     for template in &templates(&artifact).templates {
-        assert!(template.nodes.iter().all(|tnode| tnode.node as usize != formula));
+        assert!(template
+            .nodes
+            .iter()
+            .all(|tnode| tnode.node as usize != formula));
     }
 }

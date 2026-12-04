@@ -682,7 +682,12 @@ function nxStampEnvironment(value, entries) {
   }
   // A markup formula is stamped as a descriptor is: its run applies the entries.
   if (nxIsContent(value)) {
-    return nxContent(value.evaluate, value.module, value.locals, [...entries, ...value.stamps]);
+    const stamped = nxContent(value.evaluate, value.module, value.locals, [...entries, ...value.stamps]);
+    const holder = nxContentHolders.get(value);
+    if (holder !== undefined) {
+      nxContentHolders.set(stamped, holder);
+    }
+    return stamped;
   }
   if (!nxIsRecordValue(value) || Object.getPrototypeOf(value) !== Object.prototype) {
     return value;
@@ -712,11 +717,34 @@ export function nxContent(evaluate, module, locals, stamps = []) {
     stamps,
     evaluate,
     $nxContent: true,
-    toJSON() {
-      throw nxEnvironmentError("nx-ir-boundary-type", "A markup formula of generated code cannot be serialized.");
+    toJSON(key) {
+      throw nxEnvironmentError("nx-ir-boundary-type", nxContentSerializeMessage(formula, key));
     },
   });
   return Object.freeze(formula);
+}
+
+/** The component and prop that last held each markup formula, for the serialization error. */
+const nxContentHolders = new WeakMap();
+
+/** Names a component descriptor and its props to the markup formulas they hold. */
+export function nxHeld(descriptor) {
+  for (const [key, field] of Object.entries(descriptor)) {
+    for (const item of Array.isArray(field) ? field : [field]) {
+      if (nxIsContent(item)) {
+        nxContentHolders.set(item, [String(descriptor.$type), key]);
+      }
+    }
+  }
+  return descriptor;
+}
+
+function nxContentSerializeMessage(formula, key) {
+  const holder = nxContentHolders.get(formula);
+  const where = holder !== undefined
+    ? ` in prop '${holder[1]}' of '${holder[0]}'`
+    : key ? ` in '${key}'` : "";
+  return `A markup formula of generated code${where} cannot be serialized.`;
 }
 
 function nxIsContent(value) {

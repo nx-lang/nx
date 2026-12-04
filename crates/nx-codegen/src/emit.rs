@@ -61,6 +61,7 @@ const JS_PROGRAM_MODULE_RESERVED_RUNTIME_NAMES: &[&str] = &[
     "nxForOne",
     "nxFormula",
     "nxContent",
+    "nxHeld",
     "nxPlaceOutput",
     "nxFloat32Text",
     "nxIntDiv",
@@ -988,6 +989,7 @@ fn emit_module(
     // A program with markup formulas makes, runs and places them in any module.
     if context.markup_types.is_some() {
         runtime_helpers.push("nxContent");
+        runtime_helpers.push("nxHeld");
         runtime_helpers.push("nxPlaceOutput");
     }
     runtime_helpers.sort_unstable();
@@ -1229,6 +1231,7 @@ fn emit_js_program_module_source(
     }
     if context.markup_types.is_some() {
         runtime_helpers.push("nxContent");
+        runtime_helpers.push("nxHeld");
         runtime_helpers.push("nxPlaceOutput");
     }
     runtime_helpers.sort_unstable();
@@ -2350,7 +2353,14 @@ fn emit_component_descriptor_factory(
         "  const resolvedProps = {}(props);\n",
         names.resolve_props_function
     ));
-    out.push_str(&format!("  return {{ $type: {}", js_string(runtime_name)));
+    // With markup formulas in the program, the descriptor names itself and its props to the
+    // formulas it holds, so serializing one names where it is held.
+    let held = context.markup_types.is_some();
+    out.push_str(&format!(
+        "  return {}{{ $type: {}",
+        if held { "nxHeld(" } else { "" },
+        js_string(runtime_name)
+    ));
     for field in &component.props {
         // An empty optional prop is an omitted key on the descriptor, as it is on a record.
         if field.optional {
@@ -2372,7 +2382,7 @@ fn emit_component_descriptor_factory(
             ));
         }
     }
-    out.push_str(" };\n");
+    out.push_str(if held { " });\n" } else { " };\n" });
     out.push_str("}\n");
 }
 

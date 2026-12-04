@@ -3603,7 +3603,10 @@ fn markup_in_a_component_bodys_output_is_not_a_formula() {
     let text = markup_text(
         r#"component <Card /> = { provide env.surface="dark" { if true { <Panel><b tone={env.surface} /></Panel> } } }"#,
     );
-    assert!(!declaration_text(&text, "component Card").contains("content {"), "{text}");
+    assert!(
+        !declaration_text(&text, "component Card").contains("content {"),
+        "{text}"
+    );
     assert!(!text.contains("environment-v4"), "{text}");
 }
 
@@ -3626,9 +3629,18 @@ let quiet() = { <b tone="fixed" /> }
 let passed(piece: object) = { piece }
 let call() = { passed(<em tone={env.surface} />) }"#,
     );
-    assert!(declaration_text(&text, "function mark").contains("content {"), "{text}");
-    assert!(!declaration_text(&text, "function quiet").contains("content {"), "{text}");
-    assert!(declaration_text(&text, "function call").contains("content {"), "{text}");
+    assert!(
+        declaration_text(&text, "function mark").contains("content {"),
+        "{text}"
+    );
+    assert!(
+        !declaration_text(&text, "function quiet").contains("content {"),
+        "{text}"
+    );
+    assert!(
+        declaration_text(&text, "function call").contains("content {"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -3667,7 +3679,10 @@ component <Page /> = {
   <Box><Button label="go" onTapped=<State.Update last={env.surface} /> /></Box>
 }"#,
     );
-    assert!(!declaration_text(&text, "component Page").contains("content {"), "{text}");
+    assert!(
+        !declaration_text(&text, "component Page").contains("content {"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -3677,28 +3692,41 @@ fn a_prop_default_that_reads_the_environment_makes_a_use_a_formula() {
 let tinted() = { <Tinted /> }
 let given() = { <Tinted tone="fixed" /> }"#,
     );
-    assert!(declaration_text(&text, "function tinted").contains("content {"), "{text}");
+    assert!(
+        declaration_text(&text, "function tinted").contains("content {"),
+        "{text}"
+    );
     // Construction evaluates the default only for a prop the use leaves out, but the analysis is
     // static: the use names a component whose defaults read, so it is a formula either way.
-    assert!(declaration_text(&text, "function given").contains("content {"), "{text}");
+    assert!(
+        declaration_text(&text, "function given").contains("content {"),
+        "{text}"
+    );
 }
 
 #[test]
 fn a_use_of_a_component_is_a_formula_only_by_its_own_reads() {
     let text = markup_text(r#"let icon() = { <Icon /> }"#);
-    assert!(!declaration_text(&text, "function icon").contains("content {"), "{text}");
+    assert!(
+        !declaration_text(&text, "function icon").contains("content {"),
+        "{text}"
+    );
 }
 
 #[test]
 fn a_top_level_value_holding_markup_holds_a_formula() {
     let text = markup_text(r#"let header = <h1 tone={env.surface} />"#);
-    assert!(declaration_text(&text, "value header").contains("content {"), "{text}");
+    assert!(
+        declaration_text(&text, "value header").contains("content {"),
+        "{text}"
+    );
 }
 
 #[test]
 fn an_equality_of_markup_counts_as_a_read() {
-    let text = markup_text(
-        r#"let same(piece: object) = { <b ok={piece == <i />} /> }"#,
+    let text = markup_text(r#"let same(piece: object) = { <b ok={piece == <i />} /> }"#);
+    assert!(
+        declaration_text(&text, "function same").contains("content {"),
+        "{text}"
     );
-    assert!(declaration_text(&text, "function same").contains("content {"), "{text}");
 }

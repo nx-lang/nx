@@ -738,7 +738,12 @@ function nxStampEnvironment(value: unknown, entries: readonly unknown[]): unknow
   }
   // A markup formula is stamped as a descriptor is: its run applies the entries.
   if (nxIsContent(value)) {
-    return nxContent(value.evaluate, value.module, value.locals, [...entries, ...value.stamps]);
+    const stamped = nxContent(value.evaluate, value.module, value.locals, [...entries, ...value.stamps]);
+    const holder = nxContentHolders.get(value);
+    if (holder !== undefined) {
+      nxContentHolders.set(stamped, holder);
+    }
+    return stamped;
   }
   if (!nxIsRecordValue(value) || Object.getPrototypeOf(value) !== Object.prototype) {
     return value;
@@ -776,11 +781,35 @@ export function nxContent(evaluate: () => any, module: string, locals: Readonly<
     stamps,
     evaluate,
     $nxContent: true as const,
-    toJSON(): never {
-      throw nxEnvironmentError("nx-ir-boundary-type", "A markup formula of generated code cannot be serialized.");
+    toJSON(key: string): never {
+      throw nxEnvironmentError("nx-ir-boundary-type", nxContentSerializeMessage(formula, key));
     },
   });
   return Object.freeze(formula);
+}
+
+/** The component and prop that last held each markup formula, for the serialization error. */
+const nxContentHolders = new WeakMap<object, readonly [string, string]>();
+
+/** Names a component descriptor and its props to the markup formulas they hold. */
+export function nxHeld<T>(descriptor: T): T {
+  const record = descriptor as unknown as Record<string, unknown>;
+  for (const [key, field] of Object.entries(record)) {
+    for (const item of Array.isArray(field) ? field : [field]) {
+      if (nxIsContent(item)) {
+        nxContentHolders.set(item, [String(record.$type), key]);
+      }
+    }
+  }
+  return descriptor;
+}
+
+function nxContentSerializeMessage(formula: object, key: string): string {
+  const holder = nxContentHolders.get(formula);
+  const where = holder !== undefined
+    ? ` in prop '${holder[1]}' of '${holder[0]}'`
+    : key ? ` in '${key}'` : "";
+  return `A markup formula of generated code${where} cannot be serialized.`;
 }
 
 function nxIsContent(value: unknown): value is NxContent {
