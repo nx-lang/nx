@@ -301,10 +301,32 @@ records, SHALL retire the tokens of its handlers, and SHALL free its nodes.
 ### Requirement: A for block keeps its rows by key and writes the fewest list ops its rule gives
 A for block SHALL have one computation for its iterable and one row for each item. A row SHALL have a
 scope that holds the item and the index as cells, and its body SHALL be a block position evaluated
-once when the row is created. A row's *key* SHALL be the value of the `for` node's key, evaluated in
-the row's scope, when the image gives the node one (`for … key …`, or the item type's `key` clause, as
-the `add-type-keys` change defines them), and the row's position otherwise. Two rows of one run of the
-iterable with equal keys SHALL fail the computation with `nx-ir-duplicate-key`, naming the key.
+once when the row is created. A row's *key* SHALL be the value of the `for` node's key when the image
+gives the node one (a loop's `key <expr>`, or the `key` clause of its item type, own or inherited, as
+the `add-type-keys` change defines them), and the row's position otherwise. A key SHALL be evaluated
+once for each item of each run of the iterable, in item order, with the item and its index bound,
+before the item is matched to a row and before the body of any new row is evaluated. Its reads SHALL
+be reads of the iterable's computation, so a change to a cell the key reads runs that computation
+again. A key MAY read the index: `for m, i in ms key i` matches rows as position does. A key's value
+SHALL be a scalar, a list for a composite key or a record for a key field whose type is a record, and
+keys SHALL be equal when their values are equal as written. A `for` node that is not a for block is
+evaluated for its value only, and its key SHALL NOT be evaluated.
+
+The key's nodes SHALL be evaluated and charged as any computation's nodes are, so a call it makes is a
+`call` event. Matching an item's key to a row SHALL be one `key` event, which SHALL cost, in place of
+one unit of fuel, the operations that the comparison rule of `nx-ir-format` charges for comparing the
+key with an equal copy of itself, whatever the runtime does to find it: one for an integer, a boolean
+or a constant case; for a string, one and one more for every 64 UTF-16 code units; for a list, one
+and each item's cost; and for a record, one, its type name, each field's name for both copies, and
+each field value's cost. Finding that a key repeats SHALL cost nothing more.
+
+An item whose key equals the key of an earlier item of the same run SHALL fail the computation with
+`nx-ir-duplicate-key` before it is matched. The diagnostic SHALL print the key in its written form,
+SHALL name the item's type when the key is that type's key clause, its own or inherited, or say that
+the loop wrote the key (an image without its debug section, which can't tell them apart, names the
+item's type and says the key is the loop's or that type's), and SHALL suggest writing `key i` on the
+loop, with an index binding `i`, to match its rows by position. A runtime that keeps rows by key SHALL refuse, as `add-type-keys` states,
+an image that holds a key without listing `keys-v1`.
 
 When the iterable's computation runs again, rows SHALL be matched by key. A matched row SHALL be kept:
 its item and index SHALL be written to their cells, which notifies only the computations that read a
@@ -350,9 +372,40 @@ the requirement on batches defines, with the nodes of kept rows placed again and
   SHALL be removed by one `LIST_SPLICE`
 
 #### Scenario: A duplicate key fails the flush
-- **WHEN** a keyed `for` runs over two items whose key is `7`
-- **THEN** the flush SHALL fail with `nx-ir-duplicate-key` naming `7`, and the session SHALL be as it
-  was before the flush's inputs
+- **WHEN** a `for m in ms key m.id` runs over two items whose `id` is `7`
+- **THEN** the flush SHALL fail with `nx-ir-duplicate-key` printing `7`, saying the loop wrote the key
+  and suggesting `key i`, and the session SHALL be as it was before the flush's inputs
+
+#### Scenario: A duplicate default key names its type
+- **WHEN** `type Member = { key { workspace email } workspace: string email: string }` and a
+  `for m in members` with no `key` runs over a list that holds twice the member whose `workspace` is
+  `"w1"` and whose `email` is `"a@x.dev"`
+- **THEN** the flush SHALL fail with `nx-ir-duplicate-key` printing `["w1", "a@x.dev"]`, naming
+  `Member` as the type whose key it is, and suggesting `for m, i in members key i`
+- **AND** a key whose value is a record SHALL be printed as written, such as
+  `MemberRef { workspace="w1" email="a@x.dev" }`
+
+#### Scenario: A key that reads the index matches by position
+- **WHEN** `for m, i in ms key i` runs over `["a", "b", "c"]` and then over `["b", "c"]`
+- **THEN** the batch SHALL be the one the same loop with no key writes: rows `0` and `1` kept with
+  their item cells set to `"b"` and `"c"`, and row `2` removed by one `LIST_SPLICE`
+
+#### Scenario: A key costs its nodes and its match
+- **WHEN** a flush runs the iterable of `for m in members key m.ref` over 100 members again, with
+  `ref: MemberRef` and `type MemberRef = { workspace: string email: string }`, and every string and
+  name is shorter than 64 code units
+- **THEN** the key SHALL be evaluated 100 times, before any row is matched, and SHALL write 100 `key`
+  events at the for block's site
+- **AND** each SHALL cost 3 units of fuel: one for the record and one for each of its two field
+  values
+- **AND** a key of one integer field SHALL cost one unit for each item, and a composite key of two
+  such fields three
+
+#### Scenario: A keyed image without its feature is refused
+- **WHEN** a host starts a session over a program one of whose images holds a `for` node with a key
+  operand and does not list `keys-v1`
+- **THEN** `start` SHALL fail with the malformed-image diagnostic naming `keys-v1`, and no session
+  SHALL be returned
 
 ### Requirement: An authored component is an instance with prop and state cells
 Placing a fragment whose root is an authored component SHALL create a *component instance*: a scope
@@ -833,6 +886,7 @@ hook, so both builds run the same engine code. The events SHALL be:
 | component | a component instance is created | the component |
 | call | a `call` or `namedCall` node calls a function | the function |
 | iteration | a `for` or `forRange` body runs once, in a block or not | the for block's own site; else the function whose body holds the loop; else the site of the computation that runs it |
+| key | a for block matches one item's key to a row | the for block's own site |
 | handler run | a dispatch runs a handler | the component, or the root function |
 
 A site SHALL be a module identity, a kind (`template`, `hole`, `node`, `component`, `function` or
@@ -863,8 +917,8 @@ not run its computation SHALL be no event.
 Every call of the engine that evaluates SHALL run under guards, in every build:
 
 - *fuel*: `max_fuel` units for one call of `start`, `render_once`, `dispatch`, `flush` or `reset`,
-  10,000,000 by default. Each event of the Meter SHALL cost one unit, charged before the work it
-  stands for. A charge that would take the count above the fuel SHALL fail the call with
+  10,000,000 by default. Each event of the Meter SHALL cost one unit, and a `key` event the units its
+  match costs, charged before the work it stands for. A charge that would take the count above the fuel SHALL fail the call with
   `nx-ir-resource-limit` naming `maxFuel`;
 - *depth*: the call depth and the expression-nesting limit of the options, as the value-evaluation
   APIs apply them, to each computation's run; the stack budget, measured from where the call of the
@@ -946,8 +1000,8 @@ environment values, effects, diagnostics and `render_once`'s result.
 The repository's tests SHALL check the engine against two models that keep no cache. The *build
 model* SHALL evaluate a root through the value-evaluation APIs and replace every authored component
 by what the bare component lifecycle renders for its props, its initial state and the environment of
-its place. It needs no identity, and it SHALL be compared with every first batch and every
-`render_once`. The *rebuild model* SHALL hold only the source cells and a state for each component
+its place. It needs no identity and evaluates no key, and it SHALL be compared with every first batch
+and every `render_once` that does not fail with `nx-ir-duplicate-key`. The *rebuild model* SHALL hold only the source cells and a state for each component
 *identity path*. It SHALL build the whole output again at the start, at each `flush` step and at each
 `reset` step, and at no other step, with tracking off and no kept result, reconciliation or cell
 carried over, taking each component's state from its path and forgetting the paths the build did not

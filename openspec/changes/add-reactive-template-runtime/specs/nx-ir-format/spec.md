@@ -91,8 +91,13 @@ rules, which are:
   reached from several places is written once for each place.
 
 A node that is not evaluated SHALL cost nothing: the branch a conditional does not take, the right
-operand of an `and`, `or` or `coalesce` that the left operand decides, and the body of an action
-handler when the handler is created. Work a runtime does that is none of the above — preparing and
+operand of an `and`, `or` or `coalesce` that the left operand decides, the body of an action
+handler when the handler is created, and the key of a `for` or `forRange` node, which the
+value-evaluation APIs never evaluate, since they evaluate the node only for its value, as
+`add-type-keys` states. A
+keyed program's operation counts, and the corpus `operations.json` that records them, SHALL be those
+of the same program without keys. A session evaluates and charges keys as `reactive-runtime` states,
+in fuel and `key` events. Work a runtime does that is none of the above — preparing and
 linking images, reading the host's input before it is checked, an update intrinsic's own work
 apart from the comparisons of `diff`, collecting a dispatch's effects, and assigning handler
 tokens — SHALL cost nothing, and SHALL NOT
@@ -121,6 +126,11 @@ last three carry no span.
   its iterable once (the `record` node of the `Range`, its three literals and the three fields
   checked), three for each of the four evaluations of the body, four for the four items placed in
   the result, and five for the list and its four numbers written: 29 in all
+
+#### Scenario: A loop's key costs no operations
+- **WHEN** an image of `let root() = { for i in 0..4 key i { i * i } }` is evaluated at entrypoint
+  `root`
+- **THEN** the evaluation SHALL cost 29 operations, as the same loop without `key i` does
 
 #### Scenario: An untaken branch costs nothing
 - **WHEN** an image of `let pick(flag:boolean) = { if flag { 1 } else { for i in 0..1000 { i } } }` is evaluated with `true`

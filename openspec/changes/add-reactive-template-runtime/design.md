@@ -31,7 +31,7 @@ The spec deltas are normative. This document gives the reasons.
 
 **Non-Goals:**
 
-- The `key` grammar, type rule, `T.Key` and IR operand (Decision 6).
+- The `key` grammar, type rule and IR operand, and how a key is emitted (Decision 6).
 - The TypeScript engine (phase 4) and moving hosts (phase 5).
 - Server components and their transport (Decision 21 only keeps the door open).
 - Changing the value-evaluation APIs, their operation counts or the TypeScript runtime.
@@ -164,10 +164,10 @@ rule for ties, but it writes 996 moves for the swap, which is a standard benchma
 
 **Recommendation: a small change of its own, merged before stage B of this one (Decision 22).**
 
-- It is a language feature with its own surface: the `key` clause grammar in three parsers and two
-  highlighters, the field-not-path and inherited-field rules, `T.Key` derivation, diagnostics, the
-  formatter, hover, generated C# and TypeScript types, docs and a required IR feature. None of that
-  needs a runtime.
+- It is a language feature with its own surface: the `key` clause grammar in the one parser
+  (tree-sitter) and the two highlighters, the field-not-path and inherited-field rules, the key-type
+  rule, diagnostics, hover, docs and a required IR feature, `keys-v1`. There is no key type: no
+  `T.Key`, and no generated C# or TypeScript type changes. None of that needs a runtime.
 - It has three other users (component state, Update records on lists, Visual identity) that are not
   part of this phase.
 - `add-template-ir` already listed "type-level keys and keyed `for`" as a separate change before
@@ -175,10 +175,30 @@ rule for ties, but it writes 996 moves for the swap, which is a standard benchma
 - This change is already three pull requests.
 
 What this change assumes from it, and nothing more: the `for` and `forRange` nodes gain one optional
-key operand, a node evaluated in the row's scope after the item is bound, which the compiler fills
-from `for … key …` or from the item type's `key` clause. Absent means position. The key's value is
-compared as values are written. The runtime side (keyed rows, the move rule, `nx-ir-duplicate-key`) is
-specified here and is implemented and tested here once the operand exists.
+trailing key node behind `keys-v1`, which the compiler fills from `for … key <expr>` or from the item
+type's `key` clause (`key email`, `key { workspace email }`), its own or inherited. Absent means
+position. The key reads the loop's item and index slots, so it is evaluated with the item and its
+index bound, before the item is matched to a row, not in a row's scope. It may read the index:
+`for m, i in ms key i` is legal and matches as position does, so nothing here assumes a key is
+independent of position. Its value is a scalar, a list (a composite key) or a record (a key field
+whose type is a record of key types), compared as values are written. `add-type-keys` already links
+the key, captures what it reads and lists its feature, and the value-evaluation APIs skip it. This
+change evaluates it and does not change how it is emitted.
+
+The runtime side is specified here and is implemented and tested here once the operand exists: keyed
+rows, the move rule, when a key is evaluated, what it costs, and `nx-ir-duplicate-key`. A for block
+evaluates each item's key once per run of its iterable, before matching, as part of the iterable's
+computation. The key's nodes cost what any node costs in a session. Matching costs one `key` event per
+item, whose fuel is what the `nx-ir-format` comparison rule charges for comparing the key with an equal
+copy of itself, so a wide record key pays for its width and two runtimes count it alike whatever
+structure they look keys up in. The value-evaluation APIs evaluate no key, so their operation counts
+and the corpus `operations.json` don't move. A duplicate fails with `nx-ir-duplicate-key`, which
+prints the key as written and names the item's type when its key clause supplied the key, or says
+the loop wrote it, and suggests `key i`: every loop over a keyed type now has a key it never wrote,
+so a list that repeats an item fails where it rendered before. A runtime tells the two apart by the
+key's debug spans, since a type's key carries the whole loop's span; an image without its debug
+section names the item's type and says the key is the loop's or that type's. A keyed image that does
+not list `keys-v1` is refused by the reader, which this change tests.
 
 `add-type-keys` is a prerequisite of *archiving* this change, not of starting it: the keyed
 requirements here would otherwise enter the main specs with nothing able to satisfy them. Stages A and
@@ -406,6 +426,7 @@ pub trait Meter {
     fn component(&mut self, site: Site) -> Result<(), Limit>;
     fn call(&mut self, site: Site) -> Result<(), Limit>;
     fn iteration(&mut self, site: Site) -> Result<(), Limit>;
+    fn key(&mut self, site: Site, units: u64) -> Result<(), Limit>;
     fn handler_run(&mut self, site: Site) -> Result<(), Limit>;
 }
 #[cfg(not(feature = "metered"))] type ActiveMeter = GuardMeter;   // fuel only
@@ -423,7 +444,7 @@ compiled once.
 
 **Fuel is not operations.** The value-evaluation APIs keep their per-node operation budget, which the
 TypeScript runtime matches today. A session takes no operation budget: it counts fuel at coarse
-points (hole run, instantiation, call, iteration, handler, derived result). Fuel is always on, with a
+points (hole run, instantiation, call, iteration, key, handler, derived result). Fuel is always on, with a
 finite default, and is deterministic, so both runtimes stop at the same event. Whether the two models
 merge is a phase 6 question (Open Question 6).
 

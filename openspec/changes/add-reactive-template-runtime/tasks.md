@@ -122,13 +122,22 @@ Each leaves the workspace green.
 
 ## 7. Stage B: keyed rows (needs `add-type-keys`, which must be merged before this change is archived)
 
-- [ ] 7.1 Read the `for` node's key operand; evaluate keys in the row scope; `nx-ir-duplicate-key`
+- [ ] 7.1 Read the `for` node's key operand, which `add-type-keys` already links, captures and
+      feature-lists (emit nothing new); evaluate each item's key once per run, with the item and index
+      bound, before matching, its reads recorded by the iterable's computation; the `key` Meter hook
+      and its fuel by the comparison rule for scalar, list and record keys; `nx-ir-duplicate-key`
+      printing the key as written, naming the item's type or the loop, and suggesting `key i`
 - [ ] 7.2 Keyed reconcile: removes, the stated increasing-subsequence rule, `LIST_MOVE`, inserts
 - [ ] 7.3 Tests: append, swap (two moves), rotate (one move), reverse, a moved row of several items,
-      component state kept across a reorder; goldens for each
+      component state kept across a reorder, `key i` matching as position does; goldens for each
 - [ ] 7.4 Add keyed rows to the stress program
 - [ ] 7.5 If `add-type-keys` will not be merged before archive, move the keyed requirement text and
       scenarios out of this change into it
+- [ ] 7.6 Tests: duplicate scalar, composite and record keys, written and from a type's clause; the
+      `key` event's fuel for each kind of key; a keyed image without `keys-v1` refused by `start`; the
+      `keys` corpus program's `operations.json` unchanged
+- [ ] 7.7 Document in `docs/nx-ir-format.md` when a session evaluates a key and what it costs, and that
+      a list of keyed items must not repeat a key, with `key i` as the opt-out
 
 ## 8. Stage B: remove the instance tree
 

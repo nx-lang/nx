@@ -22,8 +22,9 @@ No code is written until the owner accepts it.
 - **Holes as tracked computations**, built on the tracked reads, revisions and equality cutoff of
   `add-tracked-reactivity` (#78).
 - **Blocks.** An `if`, a `for`, a `provide` and a sequence at a block position are structural. A `for`
-  block keeps rows by key and writes removes, the fewest moves a stated rule gives, and inserts. With
-  no key it works by position.
+  block evaluates each item's key, with the item and index bound, before matching it to a row, keeps
+  rows by key and writes removes, the fewest moves a stated rule gives, and inserts. With no key it
+  works by position. A key is charged in fuel, and a repeated key fails with `nx-ir-duplicate-key`.
 - **Components as instances** with prop cells and state cells. State lives with the instance and is
   never sent.
 - **Precise rules for holes that run alone**: the environment of a position, `provide` blocks as
@@ -41,10 +42,10 @@ No code is written until the owner accepts it.
 - **Stream rules this change tightens:** node ids are allocated in runs without scanning free ids, and
   a session frees strings no live value holds.
 - **Kept as it is:** the value-evaluation API (`evaluate_function`, `call_function`, the bare
-  component lifecycle) with its operation counts, and the TypeScript runtime.
+  component lifecycle) with its operation counts, which evaluate no key, and the TypeScript runtime.
 
-Not in this change: the `key` language feature (a small prerequisite change, `add-type-keys`, see
-design Decision 6), the TypeScript port (phase 4), moving hosts over (phase 5), server components,
+Not in this change: the `key` language feature and how a key is emitted (a small prerequisite change,
+`add-type-keys`, see design Decision 6), the TypeScript port (phase 4), moving hosts over (phase 5), server components,
 constant folding and precomputed static values (phase 6).
 
 ## Capabilities
