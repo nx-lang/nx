@@ -103,7 +103,7 @@ A markup node is *deferred* when both hold:
    leaving out:
    - the bodies of action handlers, which run later under their own rule;
    - override values and bundle entries that are formulas, which are captured, not evaluated;
-   - nested markup nodes and items that are deferred themselves, which are captured;
+   - nested markup nodes that are deferred themselves, which are captured;
 
    and the same exclusions apply transitively inside the functions and values it names;
 2. its **place is not known** to be where it is written. A place is known for markup in the
@@ -141,13 +141,21 @@ reads, and run in the environment of the place where its value ends up in the ou
   count and image moves, and every handler in markup is made at the place. Rejected.
 - **Defer only by place, not by reads**: no static analysis, but the same churn. Rejected.
 
-### 1b. Operations that run a formula count as reads (review RF18)
+### 1b. Operations that run a formula count as reads (review RF18, RF28)
 
 A member read, a pattern that tests fields, `==` and `!=`, text conversion and an argument of an
-external function run a formula in the environment where they are evaluated (Decision 2, Decision
-4). So they are environment reads of whatever holds them, and the own read set counts each one whose
-operand's static type can be or hold markup (an element or component type, `Element`, `object`, a
-union with such a member, or a sequence, optional or record that can hold one). In
+external function run a markup formula in the environment where they are evaluated (Decision 2,
+Decision 4). So they are environment reads of whatever holds them, and the own read set counts:
+
+- a member read or a field pattern whose operand's static type is or can be markup itself (an
+  element or component type, `Element`, `object`, or a union with such a member). A member read of a
+  record that merely holds markup in a field (`tab.title`, `tab.body`) runs nothing and is not
+  counted;
+- `==`, `!=`, text conversion and an external argument whose operand's static type can be or hold
+  markup at any depth, since they walk into what a value holds.
+
+The static type is the one the type checker gives each expression (`CodegenExpression::ty`); an
+expression with no type counts as one that can be markup. In
 
 ```nx
 component <Titled content body: Heading /> = { <Frame><h2>{body.title}</h2>{body}</Frame> }
@@ -158,38 +166,45 @@ the `h2` reads `body.title`, so it is deferred, and `Frame` runs it under its pr
 read outside `Frame`, beside a body that `Frame` themes.
 
 *Rejected alternative.* Leave the operations out, so markup that inspects forwarded markup is built
-where written. Simpler analysis, but the rule "markup reads where it ends up" would then hold for
-markup only until something reads it; the owner can choose it if the cost of the wider read set
-matters more.
+where written. Simpler analysis, but "markup reads where it ends up" would then hold only until
+something reads the markup; the owner can choose it if the wider read set costs too much.
 
-### 1c. A choice written in content is deferred as a unit (review RF19)
+### 1c. Expressions in content stay with the component use (review RF19, RF25–RF27)
 
-A content item or property value of an authored component use that is not markup itself (an `if`,
-an `if … is`, a `for`, a call, a read), whose static type can be or hold markup and whose own read set
-is not empty, is deferred as a unit: an *item formula*, wrapped in `envContent` like markup and left
-out of the use's own read set. So
+An expression written in a component use's content or attributes (an `if`, an `if … is`, a `for`, a
+call, a read) is not markup. It is evaluated with the use that holds it, where the use is computed:
+where it is written, or at the use's own place when the use is itself deferred. Only the markup it
+yields is deferred, by Decision 1. This is how React and SwiftUI view builders behave: the parent's
+code picks the children, and the children read the environment where they are placed.
+
+So a choice that must follow the place goes inside an element or a component that reads the
+environment itself:
 
 ```nx
+// Picks the logo by the caller's surface: the `if` runs where it is written.
 <Card>{if env.surface is { dark => <LogoDark /> light => <LogoLight /> }}</Card>
+
+// Picks it by the surface `Card` places it under: the choice is inside the markup.
+component <Logo /> = { if env.surface is { dark => <LogoDark /> light => <LogoLight /> } }
+<Card><Logo /></Card>
+
+// The same without a component: the element holding the choice is deferred.
+<Card><span>{if env.surface is { dark => <LogoDark /> light => <LogoLight /> }}</span></Card>
 ```
 
-picks the logo by the surface `Card` places it under, as `<Card><Logo /></Card>` would if `Logo` read
-it in its body. An item formula yields the values its run gives (zero or more): sequence operations
-that need its count run it, a prop given one is present and takes no default, and the occurrence of
-what it gives is checked where it runs.
+Every formula is therefore exactly one element, so the sequence rules of Decision 2 hold without
+exception, and the rule has two tiers with no syntactic position in it: markup reads where it is
+placed, and everything else reads where it is evaluated. Text in content is data of the use for the
+same reason.
 
-Items whose type cannot hold markup (text, numbers, data records) stay with the use: they are data
-the component computes with, used as keys, compared, stored or sent to a host, and deferring them
-would make data lazy, which this change keeps out. A choice computed before the use (in a `let`) is
-data too and keeps the value it had where it was written; the documentation shows moving such a
-choice into the content, or into a component.
-
-*Rejected alternatives.*
-- **Leave expressions in content with the use** (React's behaviour). The `if` above would read the
-  caller's surface though the markup it picks is placed under `Card`'s; the one look-alike left of
-  review RF9. The owner can choose it to keep item formulas out.
-- **Defer text in content too.** Makes strings lazy values that leak into keys, state and host
-  values. Kept out (Open Question 1).
+*Rejected alternative.* **Defer an expression of markup type written in a component's content or
+attributes as a unit** (an "item formula"; this change's previous round). It made the inline `if`
+above follow the place, but an item formula yields zero or more values, so iteration, counting and
+presence had to run it (a wrapper that maps its children ran the caller's choice in its own body,
+review RF25); occurrence checks and defaults became undefined or depended on whether a condition
+read the environment (RF26); and the same choice written in a `let`, an element-style function call,
+a record field or an argument still read where written, so the rule gained a syntactic position and
+three look-alikes (RF27). The owner can bring it back, with those costs.
 
 ### 2. A markup formula is one element, so sequences need not run it
 
@@ -209,8 +224,6 @@ component). This makes most operations on it free of running:
 - **Operations that read the element** run it, in the environment of the operation, with the
   overrides that reached it on the way nearer: a member read (`body.title`), an `is` pattern that
   tests fields, `==` (Decision 6), and text. Each such operation runs it again.
-- **Item formulas** (Decision 1c) are not one element: a sequence operation that needs to count or
-  index past one runs it, in the operation's environment.
 
 ### 3. Capture, stamps and placement
 
@@ -229,8 +242,7 @@ output, and when an entrypoint call returns its result. Placing walks the value 
 does: through sequences, records, and the fields and content of plain and external elements, and
 stops at each authored component descriptor, whose props belong to the child and are placed by the
 child's render. Each markup formula the walk reaches is run in the environment of the output's place
-(the instance's environment, or the call's root environment); its result replaces it (spliced, for
-an item formula), and is placed in turn.
+(the instance's environment, or the call's root environment); its result replaces it, and is placed in turn.
 
 **Every run applies its stamps as a `provide` would (review RF17).** A run, whether to place the
 formula, for an operation or to settle it, evaluates the body as an `envProvide` of its stamps: the
@@ -318,8 +330,11 @@ that node when it is built, and the instance tree runs the handler against it (t
 ancestor), failing as for a retired token when that node has been replaced. A formula a host supplied
 records no node, and its handlers run against the farthest ancestor whose output holds it, as a
 handed-down handler does today. A handler whose node is in a module-level function or top-level
-value has no owner whoever built the formula, as such a handler has today: it is inert in the tree
-and its results are host effects (review RF23). In the bare lifecycle, a host dispatching it against the placing
+value runs against the recorded node in the same way, in that node's current environment with its
+captured overrides inside; it reads no state, and its results are routed by type as for a handler
+bound outside any component body, so they are host effects. That is what happens today to a handler
+a helper function makes during a component's render, which is dispatched through that node (review
+RF23). In the bare lifecycle, a host dispatching it against the placing
 instance gets the owner's state update back as an effect, computed from the state captured when the
 formula was built, as for any content child's handler today (`typescript-ir-runtime`, "A handler in
 a content child is unowned by the child").
@@ -368,15 +383,13 @@ a content child is unowned by the child").
 
 ### 10. IR: a wrapper node
 
-A deferred markup node or item is wrapped in a new node, `envContent`, kind `33`: `[33, body]`,
-whose body is the `element` or `component` node, or the item's node. Evaluating it captures a formula
-(a markup formula for a construction body, an item formula otherwise). A module that holds one lists
-the required feature `environment-v4`. A reader refuses, as malformed, an `envContent` node in a
-module that does not list it, and one whose body is not an `element` or `component` node unless it is
-itself a direct content item or property value of a `component` node; it needs nothing else (review
-RF14). `explain` prints it as `content { … }`. The IR schema version does not change. In the
-templates section an `envContent` node is a hole; a construction body is the root of a template of
-its own.
+A deferred markup node is wrapped in a new node, `envContent`, kind `33`: `[33, body]`, whose body is
+the `element` or `component` node. Evaluating it captures a markup formula. A module that holds one
+lists the required feature `environment-v4`. A reader refuses, as malformed, an `envContent` node in
+a module that does not list it, and one whose body is not an `element` or `component` node; it needs
+nothing else (review RF14). `explain` prints it as `content { … }`. The IR schema version does not
+change. In the templates section an `envContent` node is a hole whose body is the root of a template
+of its own.
 
 *Alternatives.*
 - **A flag cell on `element` and `component` nodes** (as the handler flag). Both node shapes, and the
@@ -403,10 +416,10 @@ Errors raised by a formula are raised when it runs: at the place, at the operati
 settling write, with the diagnostic at the node in the declaration that wrote it. A formula that is
 never placed, read or settled raises nothing and costs one operation.
 
-Goldens, checked by hand against the corpus under this rule, widened by Decisions 1b and 1c (a task
-re-checks with the compiler). No corpus program has an authored component use whose content holds
-an expression of markup type that reads the environment, or markup that reads a member, field, text
-or `==` of markup in a place that is not known, so the widening moves nothing more. The results
+Goldens, checked by hand against the corpus under this rule, with Decision 1b (a task
+re-checks with the compiler). No corpus program has markup that reads a member, field, text or `==` of
+markup in a place that is not known, so Decision 1b moves nothing more, and Decision 1c defers
+nothing beyond markup. The results
 stay as they are only because runs stamp their results (Decision 3): `design-tokens-theme` `root()`'s
 inner `Box` carries `env.colorMode=dark` to the `Button` descriptor in its content, and
 `environment-values-at-read` `element()` returns a `Box` descriptor stamped with `space`.
@@ -500,11 +513,10 @@ lands, before #92's stage B (task group 4, override cells and reader marking):
     conversion and passing it to an external function. This change runs a markup formula for a
     member read, a pattern that tests fields, `==`, text and an external argument, and not for
     iteration, counting, presence or a pattern that tests only the type (Decision 2). #92 removes
-    iteration and type-only patterns from its list, and runs an item formula (a hole whose node is an
-    `envContent` with a non-construction body) where this change does.
-16. **Item formulas.** An `envContent` node whose body is not a construction (Decision 1c) is a hole
-    computation that #92 runs at the place, in the place's environment with the fragment's stamps,
-    yielding zero or more items.
+    iteration and type-only patterns from its list.
+16. **Expressions in content.** An `if`, `for` or call in a component use's content stays a hole of
+    the builder's scope, evaluated where the use is (Decision 1c); only the fragments it yields use
+    the environment of their place. #92 needs no new kind of hole for it.
 17. **#92's goldens move.** An `envContent` node splits a template, so #92's session goldens
     (templates, `INSTANCE` ops, fuel) change for every program with deferred markup: at least
     `environment`, `design-tokens-theme` and `environment-values-at-read`.
@@ -521,10 +533,10 @@ lands, before #92's stage B (task group 4, override cells and reader marking):
   sequences and type checks do not run a formula, which covers the common checks (`?`, counting,
   iteration); put a provide around a read that must see it. Reuse (Open Question 2) would not remove
   the difference.
-- [Text written directly in an authored component's content (`<Card>Saved {env.surface}</Card>`) is
-  data of the `Card` markup and reads at `Card`'s place, not inside `Card`; so is a choice computed
-  in a `let` before the use] → documented: put text that should follow the place in an element, and
-  write the choice in the content or in a component. Decision 1c, Open Question 1.
+- [Text and expressions written directly in a component use's content
+  (`<Card>Saved {env.surface}</Card>`, `<Card>{if env.surface is { … }}</Card>`) read where the use
+  is computed, not inside `Card`] → documented with the `Logo` example: a choice that must follow the
+  place goes in a component or an element. Decision 1c, Open Question 1.
 - [The own read set grows with the operations of Decision 1b, so more markup is deferred and more
   counts move than the minimum] → only markup that inspects markup outside a known place; the
   owner can choose the rejected alternative.
@@ -546,11 +558,10 @@ No compatibility is kept (AGENTS.md). Land this change on `feature/template-runt
 
 ## Open Questions
 
-1. **Should text and other data written directly in an authored component's content follow the
-   place**, as markup and choices of markup do (Decision 1c)? *Recommendation:* no. Text is data the
-   component computes with (keys, comparisons, state, host values), and a string that changed meaning
-   by where it lands would make data lazy. Wrap it in an element. Conditions, loops and calls whose
-   type can hold markup are deferred by Decision 1c; the owner can overrule that decision instead.
+1. **Should text, or a choice of markup, written directly in a component use's content follow the
+   place?** *Recommendation:* no (Decision 1c). Text is data the component computes with, and a
+   choice deferred as a unit yields an unknown number of items, which breaks the one-element rule
+   that keeps sequences, occurrence and defaults simple. Put the choice in a component or an element.
 2. **Should a run be reused when the same formula is placed or read again in an environment whose
    reads are unchanged?** *Recommendation:* not in this change. Handlers made by a run have identity,
    and #92 gives per-hole reuse anyway.

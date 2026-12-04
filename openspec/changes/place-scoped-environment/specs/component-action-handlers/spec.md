@@ -2,7 +2,7 @@
 
 ### Requirement: A handler made by deferred markup captures the overrides where the markup was written
 A runtime SHALL capture, for a handler whose node carries the environment flag and that it makes
-while it runs a markup or item formula, the formula's `around` entries followed by the overrides of the
+while it runs a markup formula, the formula's `around` entries followed by the overrides of the
 `envProvide` nodes inside the run that are being evaluated around the handler, outermost first. It
 SHALL NOT capture the formula's stamps, the overrides of the placing body or the environment of the
 place. The handler's captured slots SHALL be taken from the formula's captured locals, and a state

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Deferred markup belongs to the render that places it
-Running a formula (markup or item) where it is placed SHALL be part of the placing render: the render whose
+Running a markup formula where it is placed SHALL be part of the placing render: the render whose
 output holds the formula when the output is placed. Every read the run makes SHALL be a read of that
 render, recorded as its direct inputs as any read of the render's own body is, and the tree's reader
 index SHALL point at the placing node for them. A markup formula SHALL NOT be a tracked computation

@@ -27,11 +27,13 @@ rule: a fragment instance uses the environment of its place.
   does not matter how it got there: in a component's tags, through a `let`, a function's result, a
   list or a record field, forwarded or iterated. Placed twice, it runs twice; never placed, it never
   runs. **BREAKING**: such markup now reads the place's overrides.
-- **Inspecting markup and choosing markup count too.** Markup that reads another piece of markup
-  (a member, a field pattern, `==`, text) is deferred like markup that reads `env.` directly, and a
-  condition, loop or call written in an authored component's content or props whose type can hold
-  markup is deferred as a unit (an *item formula*). Both are recorded as decisions with the rejected
-  alternative, for the owner to overrule.
+- **Inspecting markup counts too.** Markup that reads another piece of markup (a member, a field
+  pattern, `==`, text) is deferred like markup that reads `env.` directly.
+- **Expressions in content stay with the use**, as in React and SwiftUI view builders: an `if`,
+  `for` or call written in a component's content runs where the use is computed, and only the markup
+  it yields is deferred. A choice that must follow the place goes in a component or an element
+  (`<Card><Logo /></Card>`, where `Logo` reads `env.surface`). Both rules are recorded as decisions
+  with the rejected alternative, for the owner to overrule.
 - **A run is a `provide` of its stamps.** The overrides a formula gathered on its way to the place
   are read by its run and also reach the components it builds, so a component inside themed markup
   still sees the theme.

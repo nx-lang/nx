@@ -4,23 +4,23 @@
       the static read set of a markup node's properties and content, with handler bodies, formula
       override values, formula bundle entries and nested deferred markup left out, transitively
       through the functions and values it names
-- [ ] 1.2 Count in the own read set the operations that run a formula (member read, field pattern,
-      `==`/`!=`, text, external argument) whose operand's static type can be or hold markup
-- [ ] 1.3 Defer as item formulas the content items and property values of authored component uses
-      that are not markup, whose static type can hold markup and whose own read set is not empty
-- [ ] 1.4 Compute output position for markup in component bodies (through `provide`, `if`, `if … is`,
+- [ ] 1.2 Count in the own read set the operations that run a markup formula: a member read or field
+      pattern whose operand's type is or can be markup, and `==`/`!=`, text and an external argument
+      whose operand's type can be or hold markup. Take each operand's static type from the type
+      checker's result on the codegen model (`CodegenExpression::ty`, filled from `nx-types`
+      inference); an operand with no type counts as one that can be markup
+- [ ] 1.3 Compute output position for markup in component bodies (through `provide`, `if`, `if … is`,
       `for`, braced sequences and plain or external elements; not through authored component uses)
-- [ ] 1.5 Wrap each markup node whose own read set is not empty and whose place is not known in an
+- [ ] 1.4 Wrap each markup node whose own read set is not empty and whose place is not known in an
       `envContent` node (kind `33`), list `environment-v4` exactly when a module holds one, and print
       `content { … }` in `explain`
-- [ ] 1.6 Treat `envContent` as a hole in the templates section (`ir_templates.rs`), its body the root
+- [ ] 1.5 Treat `envContent` as a hole in the templates section (`ir_templates.rs`), its body the root
       of its own template
-- [ ] 1.7 Reader validation in `crates/nx-ir` and both runtimes: refuse `envContent` without
-      `environment-v4`, and one whose body is not an `element` or `component` node unless it is a
-      direct content item or property value of a `component` node
-- [ ] 1.8 Emitter tests: output position, `let`, function results, record fields, iterated children,
+- [ ] 1.6 Reader validation in `crates/nx-ir` and both runtimes: refuse `envContent` without
+      `environment-v4`, and one whose body is not an `element` or `component` node
+- [ ] 1.7 Emitter tests: output position, `let`, function results, record fields, iterated children,
       handler-only reads, prop defaults, nested markup
-- [ ] 1.9 Regenerate the corpus images and confirm that exactly the images Decision 11 lists change
+- [ ] 1.8 Regenerate the corpus images and confirm that exactly the images Decision 11 lists change
       (`environment`, `design-tokens-theme`, `environment-values-at-read`), and that their results do
       not; update the design if the compiler finds another
 
@@ -32,7 +32,7 @@
 - [ ] 2.2 Stop the `envProvide` stamping walk at markup formulas and stamp them (`environment.rs`)
 - [ ] 2.3 Place outputs: after each component render and on each entrypoint result, walk the output,
       run each formula in the place's environment with the capture list starting from its `around`,
-      replace (splice for item formulas) and place the result
+      replace and place the result
 - [ ] 2.4 Every run (placing, operation, settling) applies its stamps as an `envProvide`: layers
       for reads, then added to every authored descriptor and formula the result reaches; test the
       `Card`/`p`/`Icon` case
@@ -54,7 +54,8 @@
       until #92 retires it: record a run's reads on the placing node and in the reader index; count
       captures as reads of the builder except handler-only state; compare formulas by computation for
       prop skips and the cutoff; record the building node on each formula and route a run's handler to it
-      (a host-supplied formula: the farthest holder); handlers from module-level functions are inert
+      (a host-supplied formula: the farthest holder); handlers from module-level functions run there
+      for their environment and give host effects
 - [ ] 2.12 `kept.rs` and `reuse.rs`: a kept top-level value that holds a formula does not record the
       formula's reads, and no run is kept
 - [ ] 2.13 Stored instances (`stored.rs`) and rebinding: write, check and restore formulas in props;
@@ -64,7 +65,8 @@
       `component-action-handlers`, `component-instance-tree`, `reactivity` and `value-equality` deltas:
       placement through `let`, functions, records and iteration; data in content; output position;
       twice and never; errors at the place; a component inside themed markup (stamped run
-      results); markup that reads forwarded markup; a choice in content and one computed before;
+      results); markup that reads forwarded markup; a choice in content (reads where written) and the same choice inside `<Logo />` or a `span`
+      (reads the place);
       a host-supplied formula of the wrong type; a formula in an override's value; member read; settling; handlers made by a run, tapped
       twice and placed twice; equality; host form and stale formulas; stored instances
 
@@ -95,7 +97,7 @@
 - [ ] 6.1 Add `specs/ir-conformance/environment-placed-content` covering the cases the `nx-ir-format`
       cost requirement lists, with results, operation counts and lifecycles
 - [ ] 6.2 Describe it in `specs/ir-conformance/README.md` and the manifest; regenerate the moved
-      goldens of 1.9
+      goldens of 1.8
 - [ ] 6.3 Find and update tests that assert markup reads where it is written (start with
       `crates/nx-api/tests/codegen/ir_instance_tree_tests.rs` and `ir_tests.rs`); keep the handler
       tests that assert where-written

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A formula is sent as a node of the reserved content type
-A program that can hold a markup or item formula in a value the stream sends SHALL send one type of
+A program that can hold a markup formula in a value the stream sends SHALL send one type of
 kind `6`, named `$content`, before or in the batch of its first use, whose fields are, in order:
 `module` (string), `declaration` (string), `node` (int), `fingerprint` (string), `locals` (any, an
 open record by local name), `$env` (record, `*`) and `around` (record, `*`). A formula SHALL be a
@@ -37,7 +37,7 @@ declaration order, and every other kind's list SHALL be empty. Flags bit 0 SHALL
 - `3` external component;
 - `4` authored component;
 - `5` element;
-- `6` content: the reserved `$content` type of a deferred markup or item formula, with module `none`
+- `6` content: the reserved `$content` type of a deferred markup formula, with module `none`
   and `ns` `0`.
 
 `module` SHALL be the declaring module's identity as the IR module table spells it, and `none` for
@@ -140,7 +140,7 @@ empty value or a list SHALL fail without writing a batch. A field
 that is absent SHALL be left out of `CREATE` and of record values. `absent` SHALL appear only as the
 value of `SET`, `SET_NAMED` or a value hole. Open-record names SHALL be ordered by their
 UTF-8 bytes. `int32` and `float32` values SHALL be sent widened, a `float32` already rounded. `-0.0` SHALL be
-preserved. A value of an element, external-component or authored-component type, a markup or item formula,
+preserved. A value of an element, external-component or authored-component type, a markup formula,
 or a record that holds such a value at any depth, SHALL be a node. Every other record SHALL be
 inline. An inline record SHALL NOT contain a node, except the open records that are an authored
 component's `$env` entries and a `$content` node's `locals`, whose values MAY be nodes; such a node

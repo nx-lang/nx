@@ -1,14 +1,13 @@
 ## ADDED Requirements
 
 ### Requirement: Deferred markup is an `envContent` node behind `environment-v4`
-NX IR SHALL encode a deferred markup node or deferred item, as `environment-values` defines them, as
-an `envContent` node, kind `33`, `[33, body]`, whose `body` is the `element` or `component` node, or
-the item's node, in the place the node would take. Every other node SHALL be encoded as before. A module that holds an
+NX IR SHALL encode a deferred markup node, as `environment-values` defines it, as an `envContent`
+node, kind `33`, `[33, body]`, whose `body` is the `element` or `component` node, in the place the
+markup node would take. Every other node SHALL be encoded as before. A module that holds an
 `envContent` node SHALL list the required feature `environment-v4`, and a module that holds none
 SHALL NOT, and SHALL be the IR emitted before this change. A runtime SHALL refuse, as malformed, a
 module that holds an `envContent` node without listing `environment-v4`, and an `envContent` node
-whose body is not an `element` or `component` node unless the `envContent` node is itself a direct
-content item or property value of a `component` node. The `explain` text SHALL print the node as
+whose body is not an `element` or `component` node. The `explain` text SHALL print the node as
 `content { … }`. Adding the node kind and the feature SHALL NOT change the IR schema version.
 
 #### Scenario: Markup in content that reads the environment is wrapped
@@ -27,14 +26,12 @@ content item or property value of a `component` node. The `explain` text SHALL p
 - **WHEN** a component's body renders `<div class={env.mode}><span>{env.mode}</span></div>`
 - **THEN** the module SHALL hold no `envContent` node for it
 
-#### Scenario: A deferred item is wrapped
-- **WHEN** a component's body renders `<Card>{if env.surface is { dark => <LogoDark /> light => <LogoLight /> }}</Card>`,
-  where `Card` is an authored component
-- **THEN** `Card`'s content item SHALL be an `envContent` node whose body is the `if … is` node
+#### Scenario: A choice in content is not wrapped
+- **WHEN** a component's body renders `<Card>{if env.surface is { dark => <LogoDark /> light => <LogoLight /> }}</Card>`
+- **THEN** the module SHALL hold no `envContent` node for it, since neither logo reads the environment
 
-#### Scenario: A body that is not markup outside a component's items is refused
-- **WHEN** a runtime prepares an image whose function body is an `envContent` node whose body is a
-  `record` node
+#### Scenario: A body that is not markup is refused
+- **WHEN** a runtime prepares an image whose `envContent` node's body is a `record` node
 - **THEN** preparing SHALL fail with the malformed-image diagnostic
 
 #### Scenario: A node without its feature is refused
@@ -44,7 +41,6 @@ content item or property value of a `component` node. The `explain` text SHALL p
 
 ### Requirement: A markup formula is captured, stamped and placed
 A runtime that evaluates an `envContent` node SHALL NOT evaluate its body. It SHALL capture a formula
-(a markup formula when the body is an `element` or `component` node, an item formula otherwise)
 holding the module, the declaration, the node, the module's fingerprint, the values of the
 locals the node and the nodes beneath it read, found from the image as a handler's slots are, and,
 as `around`, the `$env` entries of the `envProvide` nodes being evaluated around it, outermost first.
@@ -53,7 +49,7 @@ and add the overrides in front of any it holds. A runtime SHALL place the output
 component render and the result of each entrypoint call: a walk through sequences, records, and the
 fields and content of elements that are not authored component descriptors, which SHALL stop at
 each authored component descriptor, and SHALL run each formula it reaches in the environment of the
-output's place, replacing the formula with its result (spliced, for an item formula) and placing that
+output's place, replacing the formula with its result and placing that
 in turn. Every run of a formula, to place it, for an operation or to settle it, SHALL evaluate its
 body as an `envProvide` of its stamps would: the stamps SHALL be layers of the run's environment,
 the last nearest, and SHALL then be added, in front of any already there, to every authored component
@@ -61,8 +57,7 @@ descriptor and formula the result reaches, by the walk an `envProvide` uses. Whi
 the `$env` entries a handler or a nested `envContent` node captures SHALL start from the formula's
 `around`, followed by the `envProvide` nodes evaluated inside the run, and SHALL NOT include the
 stamps or the place. A markup formula's result SHALL NOT be checked against a type again, since the
-formula was checked by the type its node names where it was bound; the values an item formula's run
-gives SHALL be checked against the occurrence and item type of the position it was bound to.
+formula was checked by the type its node names where it was bound.
 
 #### Scenario: A stamp reaches a markup formula through a plain element
 - **WHEN** `Box`'s body evaluates to `<div env.mode="box">{body}</div>`, where `body` holds a markup
@@ -95,7 +90,7 @@ canonical form, handlers among them as tokens, and `$env` and `around` as lists 
 each left out when empty. Entering such a value SHALL check only its shape. A formula whose
 module is not in the program, whose fingerprint differs from the module's, or whose node is not an
 `envContent` node SHALL be refused with `nx-ir-boundary-type` when it is run. When a formula a host
-supplied first runs, the type its node names, or its node's static type for an item formula, SHALL
+supplied first runs, the type its node names SHALL
 be checked against the declared type of the prop or position it was entered in, and a mismatch SHALL
 be refused with `nx-ir-boundary-type`. A host value SHALL hold a formula nowhere else, since an
 output or a result is placed before it is converted and state, actions and effects are settled.
@@ -137,7 +132,7 @@ operation and then its locals and entries as values are written. The conformance
 program, `environment-placed-content`, with its results and operation counts, covering: markup in a
 component's content placed under the placing component's provide; a component inside themed markup
 (`<Card><p class={env.surface}><Icon /></p></Card>`); markup that reads forwarded markup; a choice
-written in content and one computed before; a `let`-bound piece, a helper
+written in content and the same choice inside `<Logo />`; a `let`-bound piece, a helper
 function's result and an element in a record field, each placed under a provide; a wrapper that maps
 its children before handing them on; markup placed twice; markup never placed; a member read of
 deferred markup; a formula override on the use read in the markup; a handler made by a run, tapped

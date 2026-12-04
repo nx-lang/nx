@@ -40,32 +40,32 @@ be data, even when written in markup syntax. A markup node SHALL be deferred whe
 is not empty and its place is not known. Its own read set SHALL be the static read set of its
 property values and content items, following `env.` reads, the functions and values they name, the
 defaults of the values they read, calls whose callee is known only at run time, the prop defaults
-of the component it constructs that construction evaluates, and every operation that runs a formula
-(a member read, a pattern that tests fields, `==` and `!=`, text conversion, and an argument of an
-external function) whose operand's static type can be or hold markup, leaving out, at any depth and
-through the functions and values it names, the bodies of action handlers, override values and bundle
-entries that are formulas, and nested markup nodes and items that are deferred. Its place SHALL be
+of the component it constructs that construction evaluates, and every operation that runs a markup
+formula: a member read or a pattern that tests fields whose operand's static type is or can be
+markup, and `==`, `!=`, text conversion and an argument of an external function whose operand's
+static type can be or hold markup, an operand of unknown type counting as one that can be markup. It
+SHALL leave out, at any depth and through the functions and values it names, the bodies of action
+handlers, override values and bundle entries that are formulas, and nested markup nodes that are
+deferred. Its place SHALL be
 known when it is in the output position of a component body: the body's result, reached through
 `provide` bodies, `if` and `if … is` branches, `for` bodies, braced sequences, and the property
 values and content items of a plain element or external component in output position, and through
 nothing else.
 
-A content item or property value of an authored component use that is not markup itself (an `if`,
-an `if … is`, a `for`, a call, a read), whose static type can be or hold markup and whose own read
-set, taken as for markup, is not empty, SHALL be deferred as a unit, as an *item formula*, and SHALL
-be left out of the use's own read set. An item whose static type cannot hold markup, such as text,
-a number or a record of data, SHALL be computed with the use that holds it.
+An expression written in a component use's content or attributes that is not markup (an `if`, an
+`if … is`, a `for`, a call, a read, text) SHALL be evaluated with the use that holds it, and only the
+markup it yields SHALL be deferred, by this rule.
 
-Markup or an item that is not deferred SHALL be computed where it is written. A deferred one SHALL
-be a formula: it SHALL capture the locals it reads where it is written, and SHALL be run in the
+Markup that is not deferred SHALL be computed where it is written. Deferred markup SHALL be a markup
+formula: it SHALL capture the locals it reads where it is written, and SHALL be run in the
 environment of the place where its value ends up in the output, with the overrides inside it
 nearest, then those around it on its way to the place, then the environment of the instance or call
 whose output holds it. The overrides around it on its way to the place SHALL also reach what its run
 builds, as the overrides of a `provide` around the run would: a component use the run builds SHALL
 read them in its body, and a formula it builds SHALL carry them. A formula SHALL be run each time it
 is placed, and SHALL NOT be run when it is never placed, read or settled. A failure its run raises
-SHALL be raised where it runs, at the node in the body that wrote it. A value that is not markup or a
-deferred item SHALL be computed where it is written, and markup a run builds SHALL follow the same
+SHALL be raised where it runs, at the node in the body that wrote it. A value that is not markup SHALL
+be computed where it is written, and markup a run builds SHALL follow the same
 rule at that run.
 
 #### Scenario: A design-system component themes slotted markup
@@ -145,25 +145,25 @@ rule at that run.
   `<Titled><Heading title={env.mode} /></Titled>`
 - **THEN** the `h2` SHALL hold `"frame"`, as the `Heading` placed below it does
 
-#### Scenario: A choice written in content follows the place
-- **WHEN** `Card` places its content under `provide env.surface=dark`, and a body under `surface`
-  `light` renders `<Card>{if env.surface is { dark => <LogoDark /> light => <LogoLight /> }}</Card>`
-- **THEN** the output SHALL hold `LogoDark`
+#### Scenario: A choice written in content reads where it is written
+- **WHEN** `Card` places its content under `provide env.surface=dark`, and a component's body under
+  `surface` `light` renders `<Card>{if env.surface is { dark => <LogoDark /> light => <LogoLight /> }}</Card>`
+- **THEN** the output SHALL hold `LogoLight`, since the `if` runs with the `Card` use
+- **AND** with `let logo = if env.surface is { dark => <LogoDark /> light => <LogoLight /> }` and
+  `<Card>{logo}</Card>` in its place, the output SHALL hold `LogoLight` too
 
-#### Scenario: A choice computed before is data
-- **WHEN** the same body declares `let logo = if env.surface is { dark => <LogoDark /> light => <LogoLight /> }`
-  and renders `<Card>{logo}</Card>`
-- **THEN** the output SHALL hold `LogoLight`, since the choice was computed where it was written
+#### Scenario: A choice inside markup follows the place
+- **WHEN** the same body renders `<Card><Logo /></Card>`, where
+  `component <Logo /> = { if env.surface is { dark => <LogoDark /> light => <LogoLight /> } }`, or
+  `<Card><span>{if env.surface is { dark => <LogoDark /> light => <LogoLight /> }}</span></Card>`
+- **THEN** the output SHALL hold `LogoDark` in both cases
 
 ### Requirement: An operation that reads deferred markup computes it where the operation runs
-A markup formula SHALL stand for one element of the type its node names, and an item formula SHALL
-stand for the values its run gives, of its node's static type. A check against a declared type SHALL
-NOT run either: a markup formula SHALL count as one item and SHALL never be empty, an item formula
-SHALL be checked by its node's static type, the occurrence of what its run gives SHALL be checked
-where it is run, and a prop given either SHALL be present and SHALL NOT take its default. An
-operation on a sequence (iteration, counting, indexing, the presence operators and splicing) SHALL
-NOT run a markup formula, and SHALL run an item formula it needs to count or index past. An operation
-that reads an element (a member read, a pattern that tests its fields, `==` and `!=`, and text) SHALL
+A markup formula SHALL stand for one element of the type its node names. A check against a declared
+type SHALL NOT run it: it SHALL count as one item, SHALL never be empty and so SHALL never take a
+default, and SHALL be checked by the type its node names. An operation on a sequence (iteration,
+counting, indexing, the presence operators and splicing) and a pattern that tests only the type SHALL
+NOT run it. An operation that reads an element (a member read, a pattern that tests its fields, `==` and `!=`, and text) SHALL
 run the formula. Every run for an operation SHALL be in the environment of that operation, with the
 overrides that reached the formula on its way nearer, each time. Binding a formula to a local,
 passing it as an argument or prop, returning it, putting it in a list or record and placing a
@@ -194,13 +194,15 @@ it builds as the requirement on markup defines, and replaced by its result.
 - **THEN** the `b` SHALL hold `"page"`
 
 ### Requirement: A handler in deferred markup sees the overrides where it is written
-A handler made while a formula runs SHALL see the overrides written around it in the body
+A handler made while a markup formula runs SHALL see the overrides written around it in the body
 that wrote the markup: the overrides of the provides around the markup where it was built, then
 those inside the markup around the handler. It SHALL NOT see the overrides around the place, nor the
-stamps the markup gathered on its way there. A handler whose node is in a component's body SHALL
-run against the instance whose render built the formula, and SHALL read that instance's state live
-when it runs there; one whose node is in a module-level function or value has no owner, as such a
-handler has today, and its results are host effects. Markup is part of the tree it
+stamps the markup gathered on its way there. It SHALL run against the instance whose render built the
+formula, in that instance's current environment with its captured overrides inside, as a handler
+that render made directly would. A handler whose node is in a component's body SHALL read that
+instance's state live; one whose node is in a module-level function or value has no state to read,
+and its results SHALL be routed by type as for a handler bound outside any component body, so they
+are host effects, as they are today for a handler such a function makes during a render. Markup is part of the tree it
 is placed in; a handler is its author's code, run later against its author's state, so it keeps its
 author's overrides, as every handler does.
 
