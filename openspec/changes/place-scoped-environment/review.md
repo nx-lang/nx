@@ -33,7 +33,7 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
 
 ## Findings
 
-### 🔴 Open - RF1 An item that operates on forwarded content has an empty read set, so it runs the content where the wrapper writes it and ignores the place
+### 🟡 Fixed - RF1 An item that operates on forwarded content has an empty read set, so it runs the content where the wrapper writes it and ignores the place
 - **Severity:** High
 - **Confidence:** High
 - **Location:** design.md Decision 2 ("Content that reads no environment gives the same value at any
@@ -64,8 +64,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
   around it, passing it as a prop) stays out. State the rule in the requirement and add the `Card`
   and `Frame` scenario. Recount the corpus afterwards, since items such as `for child in children`
   in an authored component's content now become formulas.
+- **Fix:** Moot under the general rule the owner chose (markup reads where it is placed, wherever written). A markup formula is always one element, so iteration, counting and presence never run it (environment-values "An operation that reads deferred markup…"); the `li` in `Card` is built where written holding the formula, and `Frame` runs it under its provide. Scenario "A wrapper that maps its children keeps them themable" pins the `Card`/`Frame` case. The corpus was recounted under the new rule (design Decision 11).
 
-### 🔴 Open - RF2 "Changes #92 needs" item 1 is wrong: fragments that are not placed content can read the environment and must keep the environment they were made in
+### 🟡 Fixed - RF2 "Changes #92 needs" item 1 is wrong: fragments that are not placed content can read the environment and must keep the environment they were made in
 - **Severity:** High
 - **Confidence:** High
 - **Location:** design.md "Changes #92 needs", item 1 ("Other fragments read no environment at
@@ -82,8 +83,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
 - **Recommendation:** rewrite item 1. A fragment made by an `envContent` node runs its holes in the
   environment of its place. Every other fragment keeps the environment it was made in, as stage A
   does now. Say that #92 therefore carries both rules, and count that cost when judging RF9.
+- **Fix:** Rewrote "Changes #92 needs" item 1 for the general rule: #92's fragments are already lazy everywhere, and every fragment instance now uses the environment of its place, which is what ordinary evaluation gives for every markup node (deferred, or computed where written only when that gives the same value). The three scenarios that contradicted it (let, function argument, record) now read the place, so #92 keeps one rule.
 
-### 🔴 Open - RF3 The "Changes #92 needs" list leaves out what #92 removes and several rules that disagree with this change
+### 🟡 Fixed - RF3 The "Changes #92 needs" list leaves out what #92 removes and several rules that disagree with this change
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** design.md "Changes #92 needs"; specs/component-instance-tree; specs/reactivity (last
@@ -112,8 +114,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
      reader and link checks only).
 - **Recommendation:** add these to the list. Decide whether tasks 2.7 and 2.8 are worth doing on a
   tree #92 deletes, or whether the tree gets the least support that keeps its tests passing.
+- **Fix:** Added items 6-13 to "Changes #92 needs": the retired tree (rehome the tree requirements, owner and fragment comparison in the session), type checks do not force (now the same rule here), forcing handler results (this change settles the same values, Decision 4), `$content` in host descriptors and #92's normalization (item 3), identity paths, kept top-level results, node 33 in the construction helper, reader marking and cost. Tree work (task 2.10) is limited to what keeps its tests and specs passing until #92 retires it.
 
-### 🔴 Open - RF4 "Element-typed prop" is not defined precisely, and the type checker's test it points at accepts record types
+### 🟡 Fixed - RF4 "Element-typed prop" is not defined precisely, and the type checker's test it points at accepts record types
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** design.md Decision 1, item 2; specs/environment-values "Content a component use
@@ -134,8 +137,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
   prop's item type is `Element`, or a component (authored, external or abstract), or a union all of
   whose members are such. Say what a record type, `object`, a union with a non-element member and a
   list literal bound to an `Element[]` prop are. Add a scenario for each side.
+- **Fix:** Moot: the general rule defers markup by node kind (element or component), not by prop type, so no element-typed test is needed. Records and union cases are data even in markup syntax; markup in their fields is deferred as markup anywhere is (scenario "Markup in a record field reads where it is placed").
 
-### 🔴 Open - RF5 Capturing the state a handler reads contradicts "a handler reads state live" and makes every tap render the builder
+### 🟡 Fixed - RF5 Capturing the state a handler reads contradicts "a handler reads state live" and makes every tap render the builder
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** specs/nx-ir-format "A content formula is captured, stamped and placed" ("the values
@@ -157,8 +161,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
   as a handler captures them: the owner's state is read at dispatch from the instance that built the
   content, is not part of the formula's captured locals for comparison, and is not a read of the
   builder. Say where the bare lifecycle gets that state. Add a scenario with two taps.
+- **Fix:** A state field a formula captures only because a handler body beneath it reads it is not a read of the builder and takes no part in comparing formulas (reactivity delta, scenario "A state field only a handler in the markup reads does not render the builder"); the handler reads its owner's state live (environment-values and component-action-handlers deltas, scenario "Two taps … compound"). The bare lifecycle behaves as for any content child today: the effect is computed from the state captured at build, as stated in design Decision 7.
 
-### 🔴 Open - RF6 `around` is captured only when the node holds a flagged handler, which misses handlers made by functions the content calls and nested content
+### 🟡 Fixed - RF6 `around` is captured only when the node holds a flagged handler, which misses handlers made by functions the content calls and nested content
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** design.md Decision 3 and Decision 7; specs/nx-ir-format "A content formula is
@@ -174,8 +179,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
 - **Recommendation:** capture `around` always (the cost table already makes it free), or whenever
   the node's read set holds a call. Define `around` of a nested content formula as the outer
   formula's `around` followed by the provides inside the outer content, as the handler rule does.
+- **Fix:** `around` is captured always (free). While a formula runs, the capture list starts from its `around`, so a handler made by a helper function the markup calls, and a nested `envContent` built during the run, see the builder's overrides and not the place's (nx-ir-format "A markup formula is captured…", scenarios for a helper function and a nested formula).
 
-### 🔴 Open - RF7 Type checks of content formulas are contradictory and leave occurrence, absence and defaults undefined
+### 🟡 Fixed - RF7 Type checks of content formulas are contradictory and leave occurrence, absence and defaults undefined
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** design.md Decisions 3 and 4; specs/environment-values "An operation that needs
@@ -200,8 +206,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
   whether the formula passes unrun (checked by the type its node constructs), or is run and
   replaced. State when the count of a `+` or single-valued content prop is checked and what a
   default does. Align with #92, which does not force on a type check.
+- **Fix:** Type checks never run a formula: it is one element of the type its node names, counts as one item, is never empty and never takes a default (environment-values; design Decision 2). Design Decision 4 lists each boundary: locals, arguments, props, typed lets, lists and fields pass unrun; placement replaces; state, actions, effects and external function arguments are settled at every depth. This matches #92's "a check of a fragment … SHALL NOT force it".
 
-### 🔴 Open - RF8 Body content counts "whichever prop it binds to", so strings, numbers and records become lazy values
+### 🟡 Fixed - RF8 Body content counts "whichever prop it binds to", so strings, numbers and records become lazy values
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** design.md Decision 1, item 1, and Open Question 1; specs/environment-values "Content
@@ -217,8 +224,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
   element-typed by the RF4 test (plus `object`, which #92's test uses), or keep the wider rule and
   state where a non-element formula is run and replaced. The first is simpler and still gives the
   theming case.
+- **Fix:** Moot: only markup is deferred; data is never a formula. `<Label>{env.locale}</Label>` binds a string computed with the `Label` markup at its place (scenario "Data in content is computed with the markup that holds it"); text in content is Open Question 1 with a recommendation.
 
-### 🔴 Open - RF9 The rule themes only markup written directly in the use, and three look-alike forms silently read where written
+### 🟡 Fixed - RF9 The rule themes only markup written directly in the use, and three look-alike forms silently read where written
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** design.md Decision 1 ("Not placed content", alternatives) and Open Questions 3 and 4
@@ -240,8 +248,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
   element expression" alternative with #92 in view: its fragments are already lazy for every
   construction, so that rule would let #92 keep one environment rule (RF2), at the cost Decision 1
   names for ordinary evaluation.
+- **Fix:** Fixed by the general rule: a `let` piece, a helper function's result and an element in a record field read the place like content in the tags (three scenarios). Element-style function calls likewise: the markup they return is deferred.
 
-### 🔴 Open - RF10 The value stream and printed results do see `$content`, so Open Question 5 has to be answered in this change
+### 🟡 Fixed - RF10 The value stream and printed results do see `$content`, so Open Question 5 has to be answered in this change
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** design.md Decision 8 ("`nxlang run` and the canonical output print rendered values
@@ -256,8 +265,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
 - **Recommendation:** add a `value-stream` delta now: how a content formula in a typed field is
   sent and read back. Correct the sentence about printed results, and say whether the canonical
   output writes the fingerprint.
+- **Fix:** Added a `value-stream` delta: a reserved type kind `6` content, type `$content`, sent as a node wherever a field's kind is node or any, read back as the host form, with a producer golden. Design Decision 8 corrected: an entrypoint result is placed before conversion, and a `$content` in an authored descriptor's props keeps its fingerprint, as `$env` formula entries in goldens already do.
 
-### 🔴 Open - RF11 No scenario exercises a handler made while a content formula runs
+### 🟡 Fixed - RF11 No scenario exercises a handler made while a content formula runs
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** specs/component-action-handlers scenario "A handler in content placed under another
@@ -274,8 +284,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
   `<Box><div class={env.mode}><Button onTapped=<State.Update last={env.mode} /> /></div></Box>`, in
   each of the three scenarios and in the corpus program. Add the case where the content is placed
   twice.
+- **Fix:** Every handler scenario now puts the handler inside the markup that reads the environment (`<div class={env.mode}><Button …/></div>`), in environment-values, component-action-handlers, component-instance-tree, reactivity and typescript-ir-runtime, with two taps and placing twice; the corpus list names a handler made by a run, tapped twice and placed twice.
 
-### 🔴 Open - RF12 Operations on a sequence or record that holds content formulas, and `==` in particular, are underspecified and inconsistent with how handlers and formulas compare
+### 🟡 Fixed - RF12 Operations on a sequence or record that holds content formulas, and `==` in particular, are underspecified and inconsistent with how handlers and formulas compare
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Location:** design.md Decision 4; specs/value-equality; specs/environment-values "An operation
@@ -292,8 +303,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
   first. Limit `==` to formulas that are operands or items of the operands, and compare a formula
   inside an authored descriptor's props by computation, as its other captured parts compare. Add
   scenarios for a mixed list under `?` and for two descriptors.
+- **Fix:** Sequence operations never run formulas (one element each). `==` runs what placing an operand would run, in the comparison's environment, and compares formulas inside authored descriptors' props by computation, like their `$env` formulas and handlers (value-equality delta, scenarios for markup and for two descriptors; design Decision 6). The tree uses the same computation rule, so the two agree on descriptors.
 
-### 🔴 Open - RF13 A check in the body and the placement can run the same content in two environments and disagree
+### 🟡 Fixed - RF13 A check in the body and the placement can run the same content in two environments and disagree
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** design.md Decision 4, Risks, Open Question 2; specs/environment-values scenario "A
@@ -305,8 +317,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
   the disagreement.
 - **Recommendation:** document it with the provide-around-the-check fix, as for the `for`, and add
   it to the risks. Reuse (Open Question 2) does not remove it, since the environments differ.
+- **Fix:** Presence checks no longer run markup, so the reported case no longer disagrees. The remaining case (a member read or `==` in the body and placement under another provide) is in Risks with the fix (put the provide around the read), and noted as not removed by reuse.
 
-### 🔴 Open - RF14 The malformed-image rule needs the callee's prop types, which the design says the runtime never needs
+### 🟡 Fixed - RF14 The malformed-image rule needs the callee's prop types, which the design says the runtime never needs
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** specs/nx-ir-format "Placed content that is a formula…" ("an `envContent` node outside
@@ -317,8 +330,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
   rule. That is a link-time check in three readers that must agree, for no gain in safety.
 - **Recommendation:** refuse it only when it is not a direct content item or property value of a
   `component` node.
+- **Fix:** The reader now refuses `envContent` only without `environment-v4` or when its body is not an `element` or `component` node; no prop types are needed.
 
-### 🔴 Open - RF15 The parity and cost claims say more than the targets can do
+### 🟡 Fixed - RF15 The parity and cost claims say more than the targets can do
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** proposal.md ("Both IR runtimes and generated JavaScript implement the rule alike,
@@ -333,8 +347,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
   partly reach.
 - **Recommendation:** limit the count claim to the IR runtimes, align the two sentences, and add a
   task to scan the remaining example sources. If RF1 is fixed, repeat the scan.
+- **Fix:** Count claims are limited to the two IR runtimes (proposal, goals, cost requirement; executable-code-generation says generated code counts no operations). The `JSON.stringify` wording is "the component and the prop that hold it" in both places. The cost table adds failed runs (charged up to the failing node), the free walk and the free `around`. Task 6.4 scans playground, website, fiddle and `examples/`; design Decision 11 lists the playground files found.
 
-### 🔴 Open - RF16 tasks.md leaves out work the specs require
+### 🟡 Fixed - RF16 tasks.md leaves out work the specs require
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** tasks.md
@@ -345,6 +360,7 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
   tells #92's owner and nothing in this change tracks the corrected list (RF2, RF3).
 - **Recommendation:** add those tasks, and a task for each scenario group so the handler, error
   timing and never-placed cases have a named test in both runtimes.
+- **Fix:** tasks.md rewritten: Rust tests per scenario group (2.14), `normalize.rs`, `kept.rs`, `reuse.rs` (2.4, 2.11), generated equality and operations (4.3), value stream (5.x), format documentation (7.1), image check against the moved list (1.7), and 8.1 tracks the 13 #92 items.
 
 ## Open questions in design.md: my view
 1. **Element-typed attribute on an `object` prop.** Agree with "no", once RF4 defines the test. Note
@@ -384,3 +400,9 @@ delta, its review.md (RF32–RF36) and `ir_session_tests.rs`.
 - Four Low findings: RF13 to RF16.
 - 16 findings opened (2 High, 10 Medium, 4 Low). I recommend settling RF1, RF2, RF4, RF5 and RF7
   before implementation starts.
+
+## Fix round (2026-12-04)
+- The owner's rule was confirmed as general: markup reads the environment where it ends up placed,
+  wherever written; data stays eager; handlers keep where-written. The change was rewritten to it.
+- All 16 findings are marked Fixed; RF1, RF4, RF8 and RF9 are fixed by the general rule itself and
+  carry a note saying so.

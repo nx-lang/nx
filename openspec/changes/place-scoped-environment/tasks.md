@@ -1,86 +1,114 @@
 ## 1. Compiler and IR
 
-- [ ] 1.1 Add the construction read set beside the formula analysis in
-      `crates/nx-codegen/src/formulas.rs`: the static read set with handler bodies, formula override
-      values, formula bundle entries and nested content formulas left out, transitively through the
-      functions and values it names
-- [ ] 1.2 Mark placed content while lowering component uses (`crates/nx-codegen/src/ir.rs`): each
-      content item of an authored component use, and each attribute bound to an element-typed prop
-      (the type checker's element-like test), whose construction read set is not empty
-- [ ] 1.3 Emit the `envContent` node (kind `33`, `[33, body]`) and list `environment-v4` exactly when
-      a module holds one; `explain` prints `content { … }`
-- [ ] 1.4 Treat `envContent` as a hole in the templates section (`ir_templates.rs`), with the
-      constructions beneath it as template roots
+- [ ] 1.1 Add the own read set beside the formula analysis in `crates/nx-codegen/src/formulas.rs`:
+      the static read set of a markup node's properties and content, with handler bodies, formula
+      override values, formula bundle entries and nested deferred markup left out, transitively
+      through the functions and values it names
+- [ ] 1.2 Compute output position for markup in component bodies (through `provide`, `if`, `if … is`,
+      `for`, braced sequences and plain or external elements; not through authored component uses)
+- [ ] 1.3 Wrap each markup node whose own read set is not empty and whose place is not known in an
+      `envContent` node (kind `33`), list `environment-v4` exactly when a module holds one, and print
+      `content { … }` in `explain`
+- [ ] 1.4 Treat `envContent` as a hole in the templates section (`ir_templates.rs`), its body the root
+      of its own template
 - [ ] 1.5 Reader validation in `crates/nx-ir` and both runtimes: refuse `envContent` without
-      `environment-v4`, and outside a `component` node's content list or element-typed property
-- [ ] 1.6 Emitter tests: wrapped and unwrapped content, external components, element-typed props,
-      data props, function arguments, handler-only reads, and that every existing corpus image is
-      byte-for-byte unchanged (in particular `environment` and `environment-handlers`)
+      `environment-v4`, and one whose body is not an `element` or `component` node
+- [ ] 1.6 Emitter tests: output position, `let`, function results, record fields, iterated children,
+      handler-only reads, prop defaults, nested markup
+- [ ] 1.7 Regenerate the corpus images and confirm that exactly the images Decision 11 lists change
+      (`environment`, `design-tokens-theme`, `environment-values-at-read`), and that their results do
+      not; update the design if the compiler finds another
 
 ## 2. Rust IR runtime
 
-- [ ] 2.1 Add a content-formula value (`value.rs`): module, declaration, node, fingerprint, captured
+- [ ] 2.1 Add the markup-formula value (`value.rs`): module, declaration, node, fingerprint, captured
       locals in ascending slot order, stamps, `around`; evaluate `envContent` as a capture costing one
-      operation (`eval.rs`)
-- [ ] 2.2 Stop the `envProvide` stamping walk at content formulas and stamp them (`environment.rs`)
+      operation, capturing `around` always (`eval.rs`)
+- [ ] 2.2 Stop the `envProvide` stamping walk at markup formulas and stamp them (`environment.rs`)
 - [ ] 2.3 Place outputs: after each component render and on each entrypoint result, walk the output,
-      run each content formula in the place's environment with its stamps inside it, splice, place
-      the result, and check it against the bound type
-- [ ] 2.4 Run a content formula for every operation that needs its value (member, `is`, presence
-      operators, iteration, text, arithmetic, `==`, type checks), and nowhere else
-- [ ] 2.5 Handlers made during a run capture `around` and the provides inside the content; take
-      slots from the formula's locals
-- [ ] 2.6 Host form: write and read `$content` in descriptors (`to_host`/`from_host`), resolve handler
-      tokens in locals through the parent instance, refuse stale formulas with
-      `nx-ir-boundary-type` at the run
-- [ ] 2.7 Instance tree (`tree.rs`, `component.rs`): record the run's reads on the placing node and in
-      the reader index; count captured state fields and props as reads of the builder; compare
-      formulas by computation for prop skips and the cutoff; route a content-made handler to the
-      farthest holder of its content formula
-- [ ] 2.8 Stored instances (`stored.rs`) and rebinding: write, check and restore content formulas;
+      run each formula in the place's environment with its stamps inside it and the capture list
+      starting from its `around`, replace and place the result
+- [ ] 2.4 Type checks and normalization (`normalize.rs`, `bind_content`, `bind_parameter`): check a
+      formula by the type its node names, count it as one item, never empty
+- [ ] 2.5 Run a formula for member reads, field patterns, `==` and text, in the operation's
+      environment; never for sequence operations
+- [ ] 2.6 Settle values written to state, emitted actions, host effects and external function
+      arguments, at every depth
+- [ ] 2.7 Handlers made during a run: capture `around` and the provides inside the run; take slots from
+      the formula's locals; read state live against the owner
+- [ ] 2.8 Host form: write and read `$content` in descriptors (`to_host`, `from_host`), resolve handler
+      tokens in locals through the parent instance, refuse stale formulas with `nx-ir-boundary-type`
+      at the run
+- [ ] 2.9 Equality: run what placement would run, compare formulas in authored descriptors' props by
+      computation
+- [ ] 2.10 Instance tree (`tree.rs`, `component.rs`), as much as keeps its tests and the specs passing
+      until #92 retires it: record a run's reads on the placing node and in the reader index; count
+      captures as reads of the builder except handler-only state; compare formulas by computation for
+      prop skips and the cutoff; route a run's handler to the farthest holder of its formula
+- [ ] 2.11 `kept.rs` and `reuse.rs`: a kept top-level value that holds a formula does not record the
+      formula's reads, and no run is kept
+- [ ] 2.12 Stored instances (`stored.rs`) and rebinding: write, check and restore formulas in props;
       replace handlers in their locals
-- [ ] 2.9 Charge every event of the cost table (design Decision 6) and document it in the format docs
+- [ ] 2.13 Charge every event of the cost table (design Decision 11)
+- [ ] 2.14 Rust tests, one per scenario group of the `environment-values`, `nx-ir-format`,
+      `component-action-handlers`, `component-instance-tree`, `reactivity` and `value-equality` deltas:
+      placement through `let`, functions, records and iteration; data in content; output position;
+      twice and never; errors at the place; member read; settling; handlers made by a run, tapped
+      twice and placed twice; equality; host form and stale formulas; stored instances
 
 ## 3. TypeScript IR runtime
 
-- [ ] 3.1 Mirror 2.1–2.6 and 2.9 in `runtime/typescript/src/index.ts`, including the bare lifecycle's
-      host form and dispatch of content-made handlers as effects
-- [ ] 3.2 Runtime tests for each scenario in the `environment-values` and `nx-ir-format` deltas
+- [ ] 3.1 Mirror 2.1–2.9 and 2.13 in `runtime/typescript/src/index.ts`, including the bare lifecycle's
+      host form and dispatch of a run's handlers as effects
+- [ ] 3.2 TypeScript tests for the same scenario groups as 2.14
 
 ## 4. JavaScript code generation
 
-- [ ] 4.1 Generate content formulas as closures with `module` and `locals`, stamp, place and run them
-      through the generated helpers (`emit.rs`, `runtime.rs`)
-- [ ] 4.2 `JSON.stringify` of a content formula throws naming the component and prop
-- [ ] 4.3 Compare generated output with the IR runtimes on the new corpus program
+- [ ] 4.1 Generate markup formulas as closures with `module` and `locals`; stamp, place, run, settle
+      and compare them through the generated helpers (`emit.rs`, `runtime.rs`)
+- [ ] 4.2 `JSON.stringify` of a formula throws naming the component and the prop that hold it
+- [ ] 4.3 Generated `==` and the other operations that read markup give the IR runtimes' results
+- [ ] 4.4 Compare generated output with the IR runtimes on the new corpus program
 
-## 5. Conformance corpus and tests
+## 5. Value stream
 
-- [ ] 5.1 Add `specs/ir-conformance/environment-placed-content` covering the cases the
-      `nx-ir-format` cost requirement lists, with results, operation counts and lifecycles
-- [ ] 5.2 Describe it in `specs/ir-conformance/README.md` and the manifest
-- [ ] 5.3 Find and update tests that assert content reads where it is written (start with
+- [ ] 5.1 Add type kind `6`, content, and the `$content` type to `crates/nx-value-stream`'s encoder,
+      decoder, reference producer and both mirrors
+- [ ] 5.2 Add a producer golden for an entrypoint whose result holds an authored descriptor with a
+      formula in a prop, and check that no existing golden moves
+
+## 6. Conformance corpus and tests
+
+- [ ] 6.1 Add `specs/ir-conformance/environment-placed-content` covering the cases the `nx-ir-format`
+      cost requirement lists, with results, operation counts and lifecycles
+- [ ] 6.2 Describe it in `specs/ir-conformance/README.md` and the manifest; regenerate the moved
+      goldens of 1.7
+- [ ] 6.3 Find and update tests that assert markup reads where it is written (start with
       `crates/nx-api/tests/codegen/ir_instance_tree_tests.rs` and `ir_tests.rs`); keep the handler
-      tests that assert where-written unchanged
-- [ ] 5.4 Run the Rust, TypeScript and codegen test suites and confirm no existing golden moved
+      tests that assert where-written
+- [ ] 6.4 Check the playground examples (`settings-screen.nx`, `visual-test-cases.nx`, `graphics.nx`),
+      the website examples, the fiddle catalog and `examples/` for markup whose output changes, and
+      update what was written for the old rule
+- [ ] 6.5 Run the Rust, TypeScript, codegen and value-stream test suites
 
-## 6. Documentation
+## 7. Documentation
 
-- [ ] 6.1 Website `reference/syntax/environment.md`, "Which value a read sees": content written into
-      a component reads the environment where it is placed, with the `Box` and `Card` examples
-- [ ] 6.2 Same page: a section on what is placed content (content and element-typed props of authored
-      components) and what is not (data props, function arguments, values computed earlier, external
-      and plain element content), with an example of each
-- [ ] 6.3 Same page: operations compute content where they run, with the `List` example and the
-      advice to put a provide around the `for`; errors are raised where content is placed
-- [ ] 6.4 Same page, "In an action handler": why a handler in placed content still sees where it is
+- [ ] 7.1 Format documentation: the `envContent` node, `environment-v4`, the host form, the content
+      stream type and the cost table
+- [ ] 7.2 Website `reference/syntax/environment.md`, "Which value a read sees": markup reads the
+      environment where it is placed, with the `Box` and `Card` examples, and a `let` piece, a helper
+      function and a record field
+- [ ] 7.3 Same page: what stays where written (data, text in content, markup in a component's own
+      output gives the same value), operations that run markup, settling into state, and errors at the
+      place
+- [ ] 7.4 Same page, "In an action handler": why a handler in placed markup still sees where it is
       written (code that runs later versus UI that belongs to its place), with an example
-- [ ] 6.5 Update the design-tokens tutorial and the design library reference if they describe content
-      reading the parent's environment
-- [ ] 6.6 `specs/future.md`: record external components opting in (Open Question 6) and content-run
-      reuse (Open Question 2)
+- [ ] 7.5 Update the design-tokens tutorial and the design library reference where they describe
+      markup reading the caller's environment
+- [ ] 7.6 `specs/future.md`: run reuse (Open Question 2) and external components (Open Question 4)
 
-## 7. Follow-up for #92
+## 8. Follow-up for #92
 
-- [ ] 7.1 Tell the owner of `add-reactive-template-runtime` that this change has landed, pointing at
-      design.md "Changes #92 needs", so #92 changes its engine, test, model and notes before stage B
+- [ ] 8.1 Once this lands, hand the owner of `add-reactive-template-runtime` design.md "Changes #92
+      needs" (13 items) and track each item to a change in #92's design, deltas, tests or tasks
+      before its stage B
