@@ -613,7 +613,9 @@ impl<'p> Engine<'p> {
         ) {
             return true;
         }
-        if self.root_body.get() == Some((cx.module, node)) {
+        // The root's own invocation only: a call of the root function from inside a hole is part
+        // of that hole's computation.
+        if cx.depth == 0 && self.root_body.get() == Some((cx.module, node)) {
             return true;
         }
         let declaration = self

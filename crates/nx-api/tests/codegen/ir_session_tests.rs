@@ -605,6 +605,7 @@ let inExpression() = <p>{pick(provide env.mode="dark" { env.mode })}</p>
 environment accent: string = "plain"
 let formula() = { provide env.accent={env.mode + "!"} { <p>{env.accent}<b>{env.accent}</b></p> } }
 let updated() = <p>{pick(provide env with { mode="dark" } { env.mode })}</p>
+let page(n: int) = { provide env.mode="d" { <div>{if n > 0 { page(n - 1) }}</div> } }
 "#,
     );
     let fuel = |root: &str| {
@@ -639,6 +640,21 @@ let updated() = <p>{pick(provide env with { mode="dark" } { env.mode })}</p>
     // hole that reads it, however often it is read: the root's body, the capture, the
     // instantiation, two holes, and the default of `mode` the formula reads, a derived run.
     assert_eq!(fuel("formula"), 6);
+    // A root function that calls itself from a hole: only the root's own invocation has a body
+    // that is a computation and a provide scope. Each further level is the call, the branch, the
+    // instantiation and the hole, and its provide is part of the hole that made the call.
+    let page = |n: i64| {
+        program
+            .render_once_reported(
+                "page",
+                &arguments(&format!(r#"{{ "n": {n} }}"#)),
+                Environment::default(),
+                &SessionOptions::default(),
+            )
+            .expect("the root renders")
+            .fuel
+    };
+    assert_eq!([page(0), page(1), page(2)], [4, 8, 12]);
 }
 
 #[test]

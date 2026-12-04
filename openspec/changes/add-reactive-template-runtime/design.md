@@ -671,7 +671,8 @@ What stage A built, where it reads the design one way out of several, and what i
   run at the `node` site of each override's value: evaluating a value or a bundle, or capturing a
   formula. A provide scope is an `envProvide` at a block position (a hole's expression, or a
   branch, loop body, sequence element or provide body nested in one) or one that is the body of a
-  component or of the root entrypoint. An `envProvide` anywhere else, every `envUpdate`, and
+  component or of the root entrypoint's own invocation (a call of the root function from inside
+  a hole is part of that hole). An `envProvide` anywhere else, every `envUpdate`, and
   every node of a forced fragment are evaluated inside their computation and are no events, and
   computing a formula is part of the computation that reads it. A
   loop in a component's body is charged to the body's node site, one in a state default to the
