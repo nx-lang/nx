@@ -680,6 +680,10 @@ function nxStampEnvironment(value, entries) {
   if (Array.isArray(value)) {
     return value.map((item) => nxStampEnvironment(item, entries));
   }
+  // A markup formula is stamped as a descriptor is: its run applies the entries.
+  if (nxIsContent(value)) {
+    return nxContent(value.evaluate, value.module, value.locals, [...entries, ...value.stamps]);
+  }
   if (!nxIsRecordValue(value) || Object.getPrototypeOf(value) !== Object.prototype) {
     return value;
   }
@@ -690,6 +694,78 @@ function nxStampEnvironment(value, entries) {
   const output = {};
   for (const [key, field] of Object.entries(value)) {
     output[key] = nxStampEnvironment(field, entries);
+  }
+  return output;
+}
+
+/**
+ * A markup formula: markup whose evaluation reads the environment, captured where it is written
+ * as a function of no arguments over `locals`, and run where its value is placed. `stamps` are the
+ * `$env` entries of the provides its value passed through, outermost first. Calling it runs it in
+ * the environment of the call. Serializing one throws rather than drop it.
+ */
+
+export function nxContent(evaluate, module, locals, stamps = []) {
+  const formula = Object.assign(() => nxRunContent(formula), {
+    module,
+    locals: Object.freeze({ ...locals }),
+    stamps,
+    evaluate,
+    $nxContent: true,
+    toJSON() {
+      throw nxEnvironmentError("nx-ir-boundary-type", "A markup formula of generated code cannot be serialized.");
+    },
+  });
+  return Object.freeze(formula);
+}
+
+function nxIsContent(value) {
+  return typeof value === "function" && value.$nxContent === true;
+}
+
+/** Runs a markup formula: its stamps are layers for its reads, then added to what its result holds. */
+
+function nxRunContent(formula) {
+  const state = nxEnvironmentState;
+  const depth = state.layers.length;
+  const layers = [];
+  for (const entry of formula.stamps) {
+    nxHostEnvironmentLayers(entry, false, layers);
+  }
+  for (const layer of layers) {
+    nxPushLayer(state, layer);
+  }
+  let result;
+  try {
+    result = formula.evaluate();
+  }
+  finally {
+    state.layers.length = depth;
+  }
+  return nxStampEnvironment(result, formula.stamps);
+}
+
+/**
+ * Places an output: every markup formula it holds outside authored component descriptors is run in
+ * the environment of the call and replaced by its result, which is placed in turn.
+ */
+
+export function nxPlaceOutput(value) {
+  if (nxIsContent(value)) {
+    return nxPlaceOutput(nxRunContent(value));
+  }
+  if (Array.isArray(value)) {
+    return value.map(nxPlaceOutput);
+  }
+  if (!nxIsRecordValue(value) || Object.getPrototypeOf(value) !== Object.prototype) {
+    return value;
+  }
+  if (typeof value.$type === "string" && nxEnvironmentComponents.has(value.$type)) {
+    return value;
+  }
+  const output = {};
+  for (const [key, field] of Object.entries(value)) {
+    output[key] = key === "$env" ? field : nxPlaceOutput(field);
   }
   return output;
 }

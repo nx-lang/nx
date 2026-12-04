@@ -60,6 +60,8 @@ const JS_PROGRAM_MODULE_RESERVED_RUNTIME_NAMES: &[&str] = &[
     "nxFloat32Schema",
     "nxForOne",
     "nxFormula",
+    "nxContent",
+    "nxPlaceOutput",
     "nxFloat32Text",
     "nxIntDiv",
     "nxItems",
@@ -522,6 +524,9 @@ struct EmitContext {
     /// arguments and every reference to it as a call, so it is computed at each read, in the
     /// environment of that read, as the IR runtimes compute it.
     environment_reading_values: FxHashSet<ReferenceKey>,
+    /// What the program declares, for telling markup types from data, when the program holds a
+    /// markup formula; `None` otherwise, so a program without one is emitted as it was before.
+    markup_types: Option<crate::formulas::Declared>,
 }
 
 impl EmitContext {
@@ -636,7 +641,23 @@ impl EmitContext {
                 definition_index,
             })
             .collect(),
+            markup_types: crate::formulas::has_markup_formulas(&program.modules)
+                .then(|| crate::formulas::Declared::new(&program.modules)),
         }
+    }
+
+    /// Whether an operand of `ty` may be a markup formula an operation must run first.
+    fn may_be_content(&self, ty: Option<&Type>) -> bool {
+        self.markup_types
+            .as_ref()
+            .is_some_and(|declared| declared.may_be_markup(ty))
+    }
+
+    /// Whether an operand of `ty` may hold a markup formula an equality must run first.
+    fn may_hold_content(&self, ty: Option<&Type>) -> bool {
+        self.markup_types
+            .as_ref()
+            .is_some_and(|declared| declared.may_hold_markup(ty))
     }
 
     fn module(&self, module_id: RuntimeModuleId) -> Option<&CodegenModule> {
@@ -964,6 +985,11 @@ fn emit_module(
     if module_has_value_thunks(module, context) {
         runtime_helpers.push("nxValueThunk");
     }
+    // A program with markup formulas makes, runs and places them in any module.
+    if context.markup_types.is_some() {
+        runtime_helpers.push("nxContent");
+        runtime_helpers.push("nxPlaceOutput");
+    }
     runtime_helpers.sort_unstable();
     runtime_helpers.dedup();
     if !runtime_helpers.is_empty() {
@@ -1200,6 +1226,10 @@ fn emit_js_program_module_source(
         .any(|module| module_has_value_thunks(module, context))
     {
         runtime_helpers.push("nxValueThunk");
+    }
+    if context.markup_types.is_some() {
+        runtime_helpers.push("nxContent");
+        runtime_helpers.push("nxPlaceOutput");
     }
     runtime_helpers.sort_unstable();
     runtime_helpers.dedup();
@@ -3680,12 +3710,23 @@ fn emit_expression(
             lhs,
             op: op @ (BinOp::Eq | BinOp::Ne),
             rhs,
-        } if !equality_is_primitive(lhs, rhs) => format!(
-            "{}nxValuesEqual({}, {})",
-            if *op == BinOp::Ne { "!" } else { "" },
-            emit_expression(current_module_id, lhs, context),
-            emit_expression(current_module_id, rhs, context)
-        ),
+        } if !equality_is_primitive(lhs, rhs) => {
+            // Equality compares what placing would give: the formulas placing would run are run.
+            let operand = |operand: &CodegenExpression| {
+                let text = emit_expression(current_module_id, operand, context);
+                if context.may_hold_content(operand.ty.as_ref()) {
+                    format!("nxPlaceOutput({text})")
+                } else {
+                    text
+                }
+            };
+            format!(
+                "{}nxValuesEqual({}, {})",
+                if *op == BinOp::Ne { "!" } else { "" },
+                operand(lhs),
+                operand(rhs)
+            )
+        }
         CodegenExpressionKind::Binary { lhs, op, rhs } => {
             let text = format!(
                 "({} {} {})",
@@ -3976,11 +4017,14 @@ fn emit_expression(
                 }
             })
             .unwrap_or_else(|| {
-                let access = format!(
-                    "{}[{}]",
-                    emit_expression(current_module_id, base, context),
-                    js_string(member)
-                );
+                // A member read of a markup formula reads the element its run gives.
+                let receiver = emit_expression(current_module_id, base, context);
+                let receiver = if context.may_be_content(base.ty.as_ref()) {
+                    format!("nxPlaceOutput({receiver})")
+                } else {
+                    receiver
+                };
+                let access = format!("{receiver}[{}]", js_string(member));
                 // A record carries no key for an empty optional field, so a read of a field
                 // that admits zero is the empty value where the key is absent.
                 if expression.ty.as_ref().is_some_and(Type::admits_zero) {
@@ -4063,6 +4107,14 @@ fn emit_expression(
                     context,
                 )
             }
+        }
+        CodegenExpressionKind::ComponentDescriptor(descriptor) if descriptor.deferred => {
+            let markup = emit_component_descriptor(current_module_id, descriptor, context);
+            emit_content(current_module_id, expression, markup, context)
+        }
+        CodegenExpressionKind::Element(element) if element.deferred => {
+            let markup = emit_element(current_module_id, element, context);
+            emit_content(current_module_id, expression, markup, context)
         }
         CodegenExpressionKind::ComponentDescriptor(descriptor) => {
             emit_component_descriptor(current_module_id, descriptor, context)
@@ -4701,6 +4753,45 @@ fn emit_block(
     out
 }
 
+/// A markup formula: `nxContent(() => markup, module, { local: value, … })`, a function of no
+/// arguments closing over its locals, run where its value is placed.
+fn emit_content(
+    current_module_id: RuntimeModuleId,
+    expression: &CodegenExpression,
+    markup: String,
+    context: &EmitContext,
+) -> String {
+    let module = context
+        .modules
+        .get(&current_module_id)
+        .map(crate::ir::module_identity)
+        .unwrap_or_default();
+    let locals = crate::formulas::free_locals(expression)
+        .iter()
+        .map(|name| {
+            let read = CodegenExpression {
+                expr_id: expression.expr_id,
+                span: expression.span,
+                ty: None,
+                kind: CodegenExpressionKind::Identifier {
+                    name: name.clone(),
+                    reference: None,
+                },
+            };
+            format!(
+                "{}: {}",
+                js_string(name),
+                emit_expression(current_module_id, &read, context)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "nxContent(() => {markup}, {}, {{ {locals} }})",
+        js_string(&module)
+    )
+}
+
 fn emit_element(
     current_module_id: RuntimeModuleId,
     element: &CodegenElement,
@@ -4732,12 +4823,33 @@ fn emit_index(program: &CodegenProgram, context: &EmitContext, target: CodegenTa
             runtime_import_file(target)
         ));
     }
-    for entrypoint in &program.entrypoints {
+    if context.markup_types.is_some() && !program.entrypoints.is_empty() {
         out.push_str(&format!(
-            "export {{ {} }} from \"./{}\";\n",
-            context.declaration_name(&entrypoint.reference),
-            import_file(context.module_file(entrypoint.reference.module_id), target)
+            "import {{ nxPlaceOutput }} from \"./{}\";\n",
+            runtime_import_file(target)
         ));
+    }
+    for entrypoint in &program.entrypoints {
+        let name = context.declaration_name(&entrypoint.reference);
+        let file = import_file(context.module_file(entrypoint.reference.module_id), target);
+        if context.markup_types.is_some() {
+            // An entrypoint's result is placed in the environment of the call: every markup
+            // formula it holds outside authored descriptors runs there.
+            out.push_str(&format!(
+                "import {{ {name} as {name}$unplaced }} from \"./{file}\";\n"
+            ));
+            if target.is_typescript() {
+                out.push_str(&format!(
+                    "export const {name} = ((...args: any[]) => nxPlaceOutput(({name}$unplaced as any)(...args))) as typeof {name}$unplaced;\n"
+                ));
+            } else {
+                out.push_str(&format!(
+                    "export const {name} = (...args) => nxPlaceOutput({name}$unplaced(...args));\n"
+                ));
+            }
+            continue;
+        }
+        out.push_str(&format!("export {{ {name} }} from \"./{file}\";\n"));
     }
     for entrypoint in &program.component_entrypoints {
         if context
