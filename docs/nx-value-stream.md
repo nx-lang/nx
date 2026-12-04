@@ -50,7 +50,11 @@ After the header, a producer batch holds five sections in this order, each one a
    options matter: without them, a leading U+FEFF or an invalid byte would shift every later offset.
 2. **Types.** Each entry is `id, kind, flags, module?, name, ns, union?, case?`, then
    `[name, value kind, occurrence, flags, action?]` per field, then the case names. The kinds are
-   record, union, union case, external component, authored component and element.
+   record, union, union case, external component, authored component, element and content. Content
+   (kind `6`) is the reserved `$content` type of a deferred markup formula, with module `none`,
+   `ns` `0` and the fields `module`, `declaration`, `node`, `fingerprint`, `locals` (an open record
+   by local name), `$env` and `around` (records, `*`) and `token` (string, `?`: the token an
+   instance tree's render gives a formula it built, as it gives a handler one), in that order.
 3. **Templates.** Static structure with holes, described under [Templates](#templates).
 4. **Ops.** These change the value.
 5. **Freed strings.** `(first id, count)` ranges.
@@ -196,9 +200,17 @@ applier builds the row's static structure once and clones it for each `INSTANCE`
 
 ### Nodes and inline records
 
-A value of an element, external-component or authored-component type is a **node**, and so is any
-record that holds a node at any depth. Every other record is **inline**: it is written in full
-wherever it appears, and it never contains a node.
+A value of an element, external-component or authored-component type is a **node**, and so is a
+markup formula and any record that holds a node at any depth. Every other record is **inline**: it
+is written in full wherever it appears, and it never contains a node, except the open records that
+are an authored component's `$env` entries and a `$content` node's `locals`, whose values may be
+nodes owned by the node that holds them.
+
+A markup formula is markup an authored component's descriptor holds unrendered, in a prop or its
+content, because it reads the environment of the place the child puts it. It is sent as a node of
+the `$content` type, its fields never change, and a mirror reads it back as the host form
+`{ "$type": "$content", … }`. A host never runs one: it hands it back unchanged when it initializes
+the child.
 
 Nodes are what a host must address: an element it keeps a DOM node for, or a component it renders.
 Giving them ids lets one `SET` change one attribute of one element. Data records such as `RowData`

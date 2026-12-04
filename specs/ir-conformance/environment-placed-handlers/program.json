@@ -1,0 +1,40 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx"
+  ],
+  "entrypoints": [],
+  "lifecycles": [
+    {
+      "module": "main.nx",
+      "component": "Page",
+      "batches": [
+        [
+          {
+            "$type": "ActionHandlerInvocation",
+            "token": "h1-1",
+            "action": {
+              "$type": "Button.Tapped"
+            }
+          }
+        ],
+        [
+          {
+            "$type": "ActionHandlerInvocation",
+            "token": "h2-1",
+            "action": {
+              "$type": "Button.Tapped"
+            }
+          },
+          {
+            "$type": "ActionHandlerInvocation",
+            "token": "h2-2",
+            "action": {
+              "$type": "Button.Tapped"
+            }
+          }
+        ]
+      ]
+    }
+  ]
+}

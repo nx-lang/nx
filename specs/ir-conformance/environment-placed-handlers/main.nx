@@ -1,0 +1,23 @@
+// A markup formula that holds a handler, run where `Page` places it. The run sees the override
+// `onPage` adds, so the button's label reads "page"; the handler is the page's code and reads the
+// surface where it was written, "light". Markup a handler writes to state is settled there, in the
+// handler's environment, so the kept `b` reads "light" even where it is shown under "dim". A state
+// default is settled as the component starts, so `seed` reads "light" under "later".
+abstract external component <Node />
+external component <Panel extends Node content children?:object+ />
+external component <Button extends Node label:string emits { Tapped { } } />
+
+environment surface: string = "light"
+
+let onPage(piece: object) = { provide env.surface="page" { piece } }
+
+component <Page /> = {
+  state { saved:string = "" kept?:object seed:object = <b tone={env.surface} /> }
+  <Panel>
+    {onPage(<Button label={env.surface} onTapped=<State.Update saved={env.surface} /> />)}
+    <Button label={saved} />
+    <Button label="keep" onTapped=<State.Update kept=<b tone={env.surface} /> /> />
+    {provide env.surface="dim" { <Panel>{kept}</Panel> }}
+    {provide env.surface="later" { <Panel>{seed}</Panel> }}
+  </Panel>
+}

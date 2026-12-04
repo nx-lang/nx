@@ -1233,6 +1233,17 @@ impl<'a> Explainer<'a> {
                     None => update,
                 }
             }
+            // A markup formula: its body, captured where it is written and run where placed.
+            kinds::node::ENV_CONTENT => {
+                let mut lines = vec!["content {".to_string()];
+                lines.extend(indent(self.node(self.int_operand(
+                    entry,
+                    1,
+                    "envContent",
+                )?)?));
+                lines.push("}".to_string());
+                lines
+            }
             kinds::node::COALESCE => {
                 let lhs = self.node(self.int_operand(entry, 1, "coalesce")?)?;
                 let rhs = self.node(self.int_operand(entry, 2, "coalesce")?)?;

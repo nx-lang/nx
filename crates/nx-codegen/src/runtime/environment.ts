@@ -736,6 +736,15 @@ function nxStampEnvironment(value: unknown, entries: readonly unknown[]): unknow
   if (Array.isArray(value)) {
     return value.map((item) => nxStampEnvironment(item, entries));
   }
+  // A markup formula is stamped as a descriptor is: its run applies the entries.
+  if (nxIsContent(value)) {
+    const stamped = nxContent(value.evaluate, value.module, value.site, value.locals, [...entries, ...value.stamps]);
+    const holder = nxContentHolders.get(value);
+    if (holder !== undefined) {
+      nxContentHolders.set(stamped, holder);
+    }
+    return stamped;
+  }
   if (!nxIsRecordValue(value) || Object.getPrototypeOf(value) !== Object.prototype) {
     return value;
   }
@@ -748,4 +757,142 @@ function nxStampEnvironment(value: unknown, entries: readonly unknown[]): unknow
     output[key] = nxStampEnvironment(field, entries);
   }
   return output;
+}
+
+/** A markup formula of generated code: markup run where its value is placed. */
+export type NxContent = (() => any) & {
+  readonly module: string;
+  /** The markup the formula computes, within `module`: two formulas compare by these and their locals. */
+  readonly site: number;
+  readonly locals: Readonly<Record<string, unknown>>;
+  readonly stamps: readonly unknown[];
+  readonly evaluate: () => any;
+  readonly $nxContent: true;
+};
+
+/**
+ * A markup formula: markup whose evaluation reads the environment, captured where it is written
+ * as a function of no arguments over `locals`, and run where its value is placed. `site` names the
+ * markup within `module`. `stamps` are the
+ * `$env` entries of the provides its value passed through, outermost first. Calling it runs it in
+ * the environment of the call. Serializing one throws rather than drop it.
+ */
+export function nxContent(evaluate: () => any, module: string, site: number, locals: Readonly<Record<string, unknown>>, stamps: readonly unknown[] = []): any {
+  const formula: NxContent = Object.assign(() => nxRunContent(formula), {
+    module,
+    site,
+    locals: Object.freeze({ ...locals }),
+    stamps,
+    evaluate,
+    $nxContent: true as const,
+    toJSON(key: string): never {
+      throw nxEnvironmentError("nx-ir-boundary-type", nxContentSerializeMessage(formula, key));
+    },
+  });
+  return Object.freeze(formula);
+}
+
+/** The component and prop that last held each markup formula, for the serialization error. */
+const nxContentHolders = new WeakMap<object, readonly [string, string]>();
+
+/** Names a component descriptor and its props to the markup formulas they hold. */
+export function nxHeld<T>(descriptor: T): T {
+  const record = descriptor as unknown as Record<string, unknown>;
+  for (const [key, field] of Object.entries(record)) {
+    for (const item of Array.isArray(field) ? field : [field]) {
+      if (nxIsContent(item)) {
+        nxContentHolders.set(item, [String(record.$type), key]);
+      }
+    }
+  }
+  return descriptor;
+}
+
+function nxContentSerializeMessage(formula: object, key: string): string {
+  const holder = nxContentHolders.get(formula);
+  const where = holder !== undefined
+    ? ` in prop '${holder[1]}' of '${holder[0]}'`
+    : key ? ` in '${key}'` : "";
+  return `A markup formula of generated code${where} cannot be serialized.`;
+}
+
+export function nxIsContent(value: unknown): value is NxContent {
+  return typeof value === "function" && (value as { $nxContent?: unknown }).$nxContent === true;
+}
+
+/** Runs a markup formula: its stamps are layers for its reads, then added to what its result holds. */
+function nxRunContent(formula: NxContent): unknown {
+  const state = nxEnvironmentState;
+  const depth = state.layers.length;
+  const layers: NxEnvironmentLayerContent[] = [];
+  for (const entry of formula.stamps) {
+    nxHostEnvironmentLayers(entry as NxEnvironmentEntry, false, layers);
+  }
+  for (const layer of layers) {
+    nxPushLayer(state, layer);
+  }
+  let result: unknown;
+  try {
+    result = formula.evaluate();
+  } finally {
+    state.layers.length = depth;
+  }
+  return nxStampEnvironment(result, formula.stamps);
+}
+
+/**
+ * Places an output: every markup formula it holds outside authored component descriptors is run in
+ * the environment of the call and replaced by its result, which is placed in turn.
+ */
+export function nxPlaceOutput<T>(value: T): T {
+  return nxPlaceValue(value, false) as T;
+}
+
+function nxPlaceValue(value: unknown, settle: boolean): unknown {
+  if (nxIsContent(value)) {
+    return nxPlaceValue(nxRunContent(value), settle);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => nxPlaceValue(item, settle));
+  }
+  if (!nxIsRecordValue(value) || Object.getPrototypeOf(value) !== Object.prototype) {
+    return value;
+  }
+  if (!settle && typeof value.$type === "string" && nxEnvironmentComponents.has(value.$type)) {
+    return value;
+  }
+  const output: Record<string, unknown> = {};
+  for (const [key, field] of Object.entries(value)) {
+    output[key] = key === "$env" ? field : nxPlaceValue(field, settle);
+  }
+  return output;
+}
+
+/**
+ * Two markup formulas compare by computation: the same markup of the same module over equal
+ * locals, with equal stamps. Neither is run.
+ */
+export function nxContentEqual(left: NxContent, right: NxContent): boolean {
+  if (left.module !== right.module || left.site !== right.site) {
+    return false;
+  }
+  const keys = Object.keys(left.locals);
+  return (
+    keys.length === Object.keys(right.locals).length &&
+    keys.every((key) => key in right.locals && nxValuesEqual(left.locals[key] ?? null, right.locals[key] ?? null)) &&
+    nxValuesEqual([...left.stamps], [...right.stamps])
+  );
+}
+
+/** An operation that reads a markup value's fields reads the markup its run gives; any other value is itself. */
+export function nxRunIfContent<T>(value: T): T {
+  return (nxIsContent(value) ? nxRunContent(value) : value) as T;
+}
+
+/**
+ * Settles a value a state starts with: every markup formula it holds, at any depth, authored
+ * descriptors' props included, is run in the environment of the call and replaced by its result.
+ */
+export function nxSettle<T>(value: T): T {
+  return nxPlaceValue(value, true) as T;
 }

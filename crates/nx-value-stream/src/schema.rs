@@ -13,6 +13,9 @@ use nx_ir::{kinds, IrItem, NxIrArtifact};
 
 use crate::wire::{namespace, occurrence, type_kind, value_kind};
 
+/// The name of the reserved type of a markup formula, in host form and in the schema.
+pub const CONTENT_TYPE: &str = "$content";
+
 /// An element shape: a tag and the property names used on it.
 pub type Shape = (String, Vec<String>);
 
@@ -121,7 +124,10 @@ impl SchemaType {
     pub fn is_node_kind(&self) -> bool {
         matches!(
             self.kind,
-            type_kind::ELEMENT | type_kind::EXTERNAL_COMPONENT | type_kind::AUTHORED_COMPONENT
+            type_kind::ELEMENT
+                | type_kind::EXTERNAL_COMPONENT
+                | type_kind::AUTHORED_COMPONENT
+                | type_kind::CONTENT
         )
     }
 }
@@ -137,6 +143,8 @@ pub struct Schema {
     /// The merged shape per tag: modules in link order.
     merged_shapes: HashMap<String, Vec<String>>,
     elements: HashMap<(u32, String), TypeKey>,
+    /// The reserved `$content` type, made on first use.
+    content: Option<TypeKey>,
 }
 
 /// An error building a schema from IR.
@@ -535,6 +543,73 @@ impl Schema {
             .find(|(identity, _)| identity == module)
             .and_then(|(_, shapes)| shapes.iter().find(|(t, _)| t == tag))
             .map(|(_, names)| names.as_slice())
+    }
+
+    /// The reserved `$content` type of a markup formula, made on first request: kind `6`, module
+    /// `none`, and the fields `module`, `declaration`, `node`, `fingerprint`, `locals`, `$env`,
+    /// `around` and `token`, in that order.
+    pub fn content_type(&mut self) -> TypeKey {
+        if let Some(key) = self.content {
+            return key;
+        }
+        let field =
+            |name: &str, value_kind: u32, occurrence: u32, declared: Declared| SchemaField {
+                name: name.to_string(),
+                value_kind,
+                occurrence,
+                content: false,
+                action: None,
+                declared,
+            };
+        let key = self.types.len();
+        self.types.push(SchemaType {
+            kind: type_kind::CONTENT,
+            update: false,
+            module: None,
+            name: CONTENT_TYPE.to_string(),
+            ns: namespace::HTML,
+            union: None,
+            case: None,
+            fields: vec![
+                field("module", value_kind::STRING, occurrence::ONE, Declared::Str),
+                field(
+                    "declaration",
+                    value_kind::STRING,
+                    occurrence::ONE,
+                    Declared::Str,
+                ),
+                field("node", value_kind::INT, occurrence::ONE, Declared::Int),
+                field(
+                    "fingerprint",
+                    value_kind::STRING,
+                    occurrence::ONE,
+                    Declared::Str,
+                ),
+                field("locals", value_kind::ANY, occurrence::ONE, Declared::Any),
+                field(
+                    "$env",
+                    value_kind::RECORD,
+                    occurrence::ZERO_OR_MORE,
+                    Declared::Any,
+                ),
+                field(
+                    "around",
+                    value_kind::RECORD,
+                    occurrence::ZERO_OR_MORE,
+                    Declared::Any,
+                ),
+                field(
+                    "token",
+                    value_kind::STRING,
+                    occurrence::OPTIONAL,
+                    Declared::Str,
+                ),
+            ],
+            cases: Vec::new(),
+            constant_cases: Vec::new(),
+        });
+        self.content = Some(key);
+        key
     }
 
     /// The element type of a namespace and tag, made on first request from the merged shape.

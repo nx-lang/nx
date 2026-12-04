@@ -13,7 +13,7 @@ use crate::program::{Program, ProgramData};
 use crate::stored::{refuse, Stored};
 use crate::value::{
     fields_from_host, fields_to_host, from_host, get_field, handlers_equal, to_host, token_text,
-    too_deep, Depths, Fields, Handler, Record, Tokens, Value, ACTION_HANDLER_TYPE,
+    too_deep, Depths, Fields, Handler, NodeRef, Record, Tokens, Value, ACTION_HANDLER_TYPE,
     HANDLER_INVOCATION_TYPE, MAX_VALUE_DEPTH,
 };
 use nx_value::NxValue;
@@ -50,6 +50,10 @@ pub(crate) struct Render {
     pub handlers: Vec<Arc<Handler>>,
     /// The render generation the tokens belong to.
     pub generation: u64,
+    /// The builder of each markup formula a tree render built that the rendered output holds, in
+    /// the order their tokens number them, in memory only: a child entering one of them from the
+    /// output's host form finds its builder here by its token.
+    pub formulas: Vec<NodeRef>,
     /// The props and state fields the render read, in memory only: `None` for an instance
     /// restored from storage, which counts as having read every one.
     pub reads: Option<RenderReads>,
@@ -328,12 +332,9 @@ impl Rebinding {
                 }
                 changed.map(Value::seq)
             }
-            Value::Record(record) => {
-                self.fields(&record.fields, deeper, meter, stack)?
-                    .map(|fields| {
-                        Value::record_from(record.type_name.clone(), fields, record.origin.clone())
-                    })
-            }
+            Value::Record(record) => self
+                .fields(&record.fields, deeper, meter, stack)?
+                .map(|fields| Value::rebuilt(record, fields)),
             _ => None,
         };
         self.values
@@ -420,6 +421,7 @@ impl ComponentInstance {
                         handlers,
                         generation: data.render.generation,
                         reads: data.render.reads.clone(),
+                        formulas: data.render.formulas.clone(),
                     }),
                 },
             }),
@@ -494,6 +496,19 @@ impl Render {
         }
         self.handlers.get(index.checked_sub(1)?)
     }
+
+    /// The builder of the markup formula a token of this render's output names.
+    fn formula(&self, token: &str) -> Option<NodeRef> {
+        let number = token
+            .strip_prefix('c')?
+            .strip_prefix(self.generation.to_string().as_str())?
+            .strip_prefix('-')?;
+        let index: usize = number.parse().ok()?;
+        if index.to_string() != number {
+            return None;
+        }
+        self.formulas.get(index.checked_sub(1)?).copied()
+    }
 }
 
 /// What to initialize a component with, beyond its props.
@@ -558,6 +573,11 @@ pub(crate) struct TreeCall<'a, 's> {
     /// The direct inputs of normalizing the props the call starts from, when it does not
     /// normalize them itself.
     pub seed: &'a [Input],
+    /// Handlers the call may dispatch beside the instance's own, by token: a handler a placed
+    /// markup run made in a node below, which runs against the node that built the markup.
+    pub foreign: &'a [(String, Arc<Handler>)],
+    /// The node the call renders.
+    pub node: Option<NodeRef>,
 }
 
 /// A render's record in a call the instance tree makes: its direct inputs in the order it read
@@ -655,6 +675,50 @@ fn resolve_parent_handlers(
                 ),
             }
         }
+        Value::Record(record)
+            if record.type_name() == Some(crate::content::CONTENT_TYPE)
+                && record
+                    .note
+                    .as_ref()
+                    .is_some_and(|note| note.token.is_some()) =>
+        {
+            // A formula the node above rendered carries a token naming its builder there. With
+            // no parent it is markup a host supplied, which the token says nothing about.
+            let token = record
+                .note
+                .as_ref()
+                .and_then(|note| note.token.clone())
+                .unwrap_or_default();
+            let builder = match parent {
+                None => None,
+                Some(parent) => match parent.render.formula(&token) {
+                    Some(builder) => Some(builder),
+                    None => {
+                        return fail(
+                            "nx-ir-handler-token",
+                            format!(
+                                "Unknown markup token '{token}' at {path} for the '{}' instance.",
+                                parent.component
+                            ),
+                        )
+                    }
+                },
+            };
+            let mut fields = Vec::with_capacity(record.fields.len());
+            for (name, item) in record.fields.iter() {
+                fields.push((
+                    Arc::clone(name),
+                    resolve_parent_handlers(item, parent, &Path::Field(path, name), deeper, stack)?,
+                ));
+            }
+            match Value::rebuilt(record, fields) {
+                Value::Record(rebuilt) => Ok(rebuilt.noted(|note| {
+                    note.token = None;
+                    note.builder = builder;
+                })),
+                other => Ok(other),
+            }
+        }
         Value::Record(record) => Ok(Value::record(
             record.type_name.clone(),
             record
@@ -721,6 +785,15 @@ impl<'p> Machine<'p> {
             &Path::Root(&path),
             false,
         )?;
+        // A formula the node above built takes its builder back as it is entered.
+        let props = self.note_known(props)?;
+        for (slot, field) in component.props.iter().enumerate() {
+            if let (Some(value), Some(bound)) =
+                (get_field(&props, &field.name), frame.get_mut(slot))
+            {
+                *bound = Some(value.clone());
+            }
+        }
         Ok(Normalized {
             props,
             handler_props,
@@ -962,7 +1035,9 @@ impl<'p> Machine<'p> {
         };
         let results =
             self.with_captured_overrides(cx, handler.node, handler.environment.as_ref(), || {
-                Ok(match self.eval(cx, &mut frame, node.body)? {
+                // What a handler returns is written to state, emitted or an effect: settled.
+                let value = self.eval(cx, &mut frame, node.body)?;
+                Ok(match self.settle(cx, value)? {
                     Value::Seq(items) => items.to_vec(),
                     other => vec![other],
                 })
@@ -1157,6 +1232,7 @@ impl Program {
             Some(tree) => {
                 let machine = Machine::with_session(&self.data, options, tree.session);
                 machine.take_on(tree.spent);
+                machine.building.set(tree.node);
                 machine
             }
             None => Machine::new(&self.data, options),
@@ -1211,6 +1287,7 @@ impl Program {
                     .map(|arg| from_host(arg, &machine.stack).map(Some))
                     .collect::<Result<_>>()?;
                 let value = machine.invoke(0, index, args, 0, Caller::Host)?;
+                let value = machine.place_output(entry_cx(index), value)?;
                 let canonical = entry_result(machine, 0, index, value.clone())?;
                 Ok(crate::FunctionValue { value, canonical })
             },
@@ -1241,12 +1318,13 @@ impl Program {
                 };
                 let (module, index) = machine.resolve_function(&function, &"call_function")?;
                 let args = fields_from_host(args, &machine.stack)?;
-                entry_result(
-                    machine,
+                let value = machine.invoke_by_name(module, index, &args, 0, Caller::Host)?;
+                let cx = Cx {
                     module,
-                    index,
-                    machine.invoke_by_name(module, index, &args, 0, Caller::Host)?,
-                )
+                    declaration: index,
+                    depth: 0,
+                };
+                entry_result(machine, module, index, machine.place_output(cx, value)?)
             },
         )
     }
@@ -1328,6 +1406,7 @@ impl Program {
     ) -> Result<(ComponentInitResult, RenderRecord)> {
         let tree = match props {
             InitProps::Normalized(normalized) => TreeCall {
+                foreign: &[],
                 seed: &normalized.record,
                 ..tree
             },
@@ -1418,11 +1497,14 @@ impl Program {
                         true,
                     )?,
                 };
+                let state = machine.settle_state(cx, component, state, &mut frame)?;
                 machine.resume_render_track(track);
                 let mut tokens = Tokens::new(1);
                 let output = machine.meter(cx, None);
                 machine.begin_render(&frame, component.props.len(), component.state.len());
                 let value = machine.eval(cx, &mut frame, body)?;
+                // Placing the output runs its markup formulas as part of the render.
+                let value = machine.place_output(cx, value)?;
                 let (read, record) = machine.end_render();
                 let rendered = machine.report(&value, Some(&mut tokens), &output)?;
                 Ok((
@@ -1438,6 +1520,7 @@ impl Program {
                                 state,
                                 render: Arc::new(Render {
                                     handlers: tokens.handlers,
+                                    formulas: tokens.formulas,
                                     generation: 1,
                                     reads: Some(render_reads(component, &read)),
                                 }),
@@ -1531,7 +1614,7 @@ impl Program {
                     &Path::Root(&path),
                     false,
                 )?;
-                machine.normalize_fields(
+                let state = machine.normalize_fields(
                     cx,
                     &component.state,
                     &fields_from_host(state, &machine.stack)?,
@@ -1539,8 +1622,10 @@ impl Program {
                     &Path::Root(&Labeled(name, " state")),
                     true,
                 )?;
+                machine.settle_state(cx, component, state, &mut frame)?;
+                let value = machine.eval(cx, &mut frame, body)?;
                 machine.report(
-                    &machine.eval(cx, &mut frame, body)?,
+                    &machine.place_output(cx, value)?,
                     None,
                     &machine.meter(cx, None),
                 )
@@ -1642,7 +1727,13 @@ impl Program {
                         ),
                             );
                         };
-                        let Some(handler) = instance.handler(token) else {
+                        let foreign = tree.and_then(|(_, tree)| {
+                            tree.foreign
+                                .iter()
+                                .find(|(known, _)| known == token)
+                                .map(|(_, handler)| handler)
+                        });
+                        let Some(handler) = instance.handler(token).or(foreign) else {
                             return fail(
                                 "nx-ir-handler-token",
                                 format!(
@@ -1786,6 +1877,7 @@ impl Program {
                 machine.begin_render_track(tree.map(|(_, tree)| tree.seed).unwrap_or_default());
                 machine.begin_render(&frame, component.props.len(), component.state.len());
                 let value = machine.eval(entry_cx(index), &mut frame, body)?;
+                let value = machine.place_output(entry_cx(index), value)?;
                 let (read, record) = machine.end_render();
                 let rendered = machine.report(&value, Some(&mut tokens), &output)?;
                 Ok((
@@ -1802,6 +1894,7 @@ impl Program {
                                 state: working,
                                 render: Arc::new(Render {
                                     handlers: tokens.handlers,
+                                    formulas: tokens.formulas,
                                     generation,
                                     reads: Some(render_reads(component, &read)),
                                 }),
@@ -1995,6 +2088,7 @@ mod rebinding_tests {
             owner: Some(Arc::from("main::Page")),
             captured: Vec::new(),
             environment: None,
+            builder: None,
         })
     }
 

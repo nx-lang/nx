@@ -2424,5 +2424,5 @@ then do the same for `toOklch`. Then add both functions back to `operations()`.
 ## Environment Values, Design Tokens, Color And Named Values
 
 These follow-ups live in [`env-future.md`](env-future.md): what `add-environment-values`,
-`add-design-tokens` and `add-visual-value-suggestions` left for later, wide-gamut color, and the
-playground and Visual tools around them.
+`add-design-tokens`, `add-visual-value-suggestions` and `place-scoped-environment` left for later,
+wide-gamut color, and the playground and Visual tools around them.

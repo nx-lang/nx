@@ -102,7 +102,9 @@ declaration order, and every other kind's list SHALL be empty. Flags bit 0 SHALL
 - `2` union case with fields, naming its union's type id and case index;
 - `3` external component;
 - `4` authored component;
-- `5` element.
+- `5` element;
+- `6` content: the reserved `$content` type of a deferred markup formula, with module `none`
+  and `ns` `0`.
 
 `module` SHALL be the declaring module's identity as the IR module table spells it, and `none` for
 an element. A union case's name SHALL be `Union.case`. `union` and `case` SHALL be present only on
@@ -166,6 +168,10 @@ that order.
 #### Scenario: An SVG element has its own type
 - **WHEN** an output holds `<a>` inside `<svg>` and `<a>` inside `<div>`
 - **THEN** the session SHALL have an SVG `a` type and an HTML `a` type
+
+#### Scenario: The content type is a kind of its own
+- **WHEN** a batch first sends a value that holds a formula
+- **THEN** its types section SHALL hold the `$content` type with kind `6`, module `none` and `ns` `0`
 
 ### Requirement: Ops and values start with a packed cell
 An op's first cell, its op word, and a value's first cell, its tag cell, SHALL be packed cells. A
@@ -240,9 +246,11 @@ empty value or a list SHALL fail without writing a batch. A field
 that is absent SHALL be left out of `CREATE` and of record values. `absent` SHALL appear only as the
 value of `SET`, `SET_NAMED` or a value hole. Open-record names SHALL be ordered by their
 UTF-8 bytes. `int32` and `float32` values SHALL be sent widened, a `float32` already rounded. `-0.0` SHALL be
-preserved. A value of an element, external-component or authored-component type, or a record that
-holds such a value at any depth, SHALL be a node. Every other record SHALL be inline. An inline
-record SHALL NOT contain a node. A handler's side SHALL be `0` for the producer that sent it and `1`
+preserved. A value of an element, external-component or authored-component type, a markup formula,
+or a record that holds such a value at any depth, SHALL be a node. Every other record SHALL be
+inline. An inline record SHALL NOT contain a node, except the open records that are an authored
+component's `$env` entries and a `$content` node's `locals`, whose values MAY be nodes; such a node
+SHALL be owned by the node that holds the open record. A handler's side SHALL be `0` for the producer that sent it and `1`
 for a remote peer, and no producer in this change SHALL write `1`.
 
 A host-supplied value whose type name names no schema type and no element tag (a prelude `Range`, a
@@ -278,6 +286,11 @@ carries no type hint, so a string there SHALL be a string even when it spells a 
 #### Scenario: An untyped record is an open record
 - **WHEN** a host-supplied value has fields but no type
 - **THEN** the value SHALL be an open record with its fields in name order
+
+#### Scenario: A formula in an override's value is a node in an open record
+- **WHEN** a value holds a `Box` descriptor whose `$env` entry sets `icon` to a markup formula
+- **THEN** the entry SHALL be an open record whose `to` value is a node of the `$content` type, owned
+  by the `Box` node
 
 ### Requirement: Ops change a value by node and field, and ownership is single
 An op SHALL be an op word, whose operand is given below, and its other operands:
@@ -507,4 +520,28 @@ every golden back to its expected values.
 - **WHEN** the Rust and JavaScript mirrors apply a refused golden
 - **THEN** both SHALL apply its prefix, refuse its last batch with the recorded kind, and stay
   unchanged
+
+### Requirement: A formula is sent as a node of the reserved content type
+A program that can hold a markup formula in a value the stream sends SHALL send one type of
+kind `6`, named `$content`, before or in the batch of its first use, whose fields are, in order:
+`module` (string), `declaration` (string), `node` (int), `fingerprint` (string), `locals` (any, an
+open record by local name), `$env` (record, `*`), `around` (record, `*`) and `token` (string, `?`,
+the token an instance tree's render wrote). A formula SHALL be a
+node of that type, sent with `CREATE` like any node, wherever a field's value kind is node, record or
+any, an authored component's typed content and prop fields included. A mirror SHALL read such a node
+back as the host form `{ "$type": "$content", … }`. A host SHALL NOT run it, and SHALL hand it back
+unchanged, in a dispatch value or when it initializes the child. Its fields SHALL NOT change once
+created; a new formula SHALL be a new node. The reference producer SHALL write it, and the goldens
+SHALL hold a producer golden whose result holds an authored descriptor with a formula in a prop.
+
+#### Scenario: An unrendered descriptor carries its markup
+- **WHEN** the reference producer encodes `let root() = { <Box><b>{env.mode}</b></Box> }`, where `Box`
+  is an authored component with `content body: Element+`
+- **THEN** the `Box` node's `body` field SHALL hold one node of the `$content` type
+- **AND** the mirror SHALL read the result back equal to the result, with `body` holding the host
+  form
+
+#### Scenario: Both mirrors read the content type
+- **WHEN** the Rust and JavaScript mirrors apply that golden
+- **THEN** both SHALL read back the recorded values
 

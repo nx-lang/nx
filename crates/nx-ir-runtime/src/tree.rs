@@ -42,9 +42,10 @@ use crate::eval::{Meter, RuntimeOptions, Stack};
 use crate::kept::{Committed, Input, Session, Store, User};
 use crate::module::{ComponentDecl, DeclarationKind};
 use crate::program::Program;
+use crate::program::ProgramData;
 use crate::reuse::{Track, TrackKind};
 use crate::value::{
-    get_field, handlers_equal, too_deep, Handler, Value, ACTION_HANDLER_TYPE,
+    get_field, handlers_equal, too_deep, Handler, NodeRef, Value, ACTION_HANDLER_TYPE,
     HANDLER_INVOCATION_TYPE, MAX_VALUE_DEPTH,
 };
 use nx_value::NxValue;
@@ -173,10 +174,17 @@ struct Change {
 }
 
 /// A handler waiting to be dispatched against the node whose body created it.
+/// Where a handler runs: the node's key, the token it is dispatched under, and the handler itself
+/// when the node does not hold it.
+type Routed = (Arc<str>, String, Option<Arc<Handler>>);
+
 struct Pending {
     key: Arc<str>,
     token: String,
     action: NxValue,
+    /// A handler the node at `key` does not hold, run against it under `token`: one a placed
+    /// markup run made in a node below.
+    handler: Option<Arc<Handler>>,
 }
 
 /// The instances behind the output of one linked program.
@@ -205,6 +213,9 @@ pub struct InstanceTree {
     store: Store,
     /// The identity the next node created gets.
     next_id: u64,
+    /// The tree's own identity, which no other tree has: a node a formula records names it, so
+    /// an instance restored into another tree finds no such node.
+    id: u64,
     /// The identity of the node at each key when the host last took the change set.
     taken: HashMap<Arc<str>, u64>,
     /// The keys whose node's output changed since the host last took the change set.
@@ -222,6 +233,7 @@ impl InstanceTree {
             roots: Environment::default(),
             store: Store::default(),
             next_id: 0,
+            id: tree_identity(),
             taken: HashMap::new(),
             rendered_since: HashSet::new(),
         }
@@ -244,6 +256,11 @@ impl InstanceTree {
     }
 
     /// A new node's identity.
+    /// The reference a formula or handler keeps to the node `id` of this tree.
+    fn node_ref(&self, id: u64) -> NodeRef {
+        NodeRef { tree: self.id, id }
+    }
+
     fn new_id(&mut self) -> u64 {
         let id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
@@ -444,9 +461,11 @@ impl InstanceTree {
                 },
                 &node_options,
                 TreeCall {
+                    foreign: &[],
                     session: &session,
                     spent: check.pending.unwrap_or(0),
                     seed: &[],
+                    node: Some(self.node_ref(node.id)),
                 },
             )?;
             self.commit(session.into_changes());
@@ -882,9 +901,12 @@ impl InstanceTree {
             },
             &self.options_for(&environment, options),
             TreeCall {
+                foreign: &[],
                 session: &session,
                 spent,
                 seed: &[],
+                // A new node takes the next id once the call succeeds.
+                node: Some(self.node_ref(existing.map_or(self.next_id, |node| node.id))),
             },
         )?;
         let descriptor = Arc::new(copy(descriptor, 0, stack)?);
@@ -950,14 +972,14 @@ impl InstanceTree {
         stack: &Stack,
         pending: &mut Option<u64>,
     ) -> Result<Kept> {
-        let equal = same_descriptor(&node.descriptor, descriptor, stack)?;
+        let equal = same_descriptor(&self.program.data, &node.descriptor, descriptor, stack)?;
         if through_same && equal {
             let rendered = Arc::clone(&node.rendered);
             let instance = node.instance.clone();
             // Only the overrides may differ: the node takes them, so a later change is judged
             // against its new place.
             if !node.environment.same_written(environment)
-                || !same(&node.descriptor, descriptor, 0, stack)?
+                || !same(&self.program.data, &node.descriptor, descriptor, 0, stack)?
             {
                 let kept = copy(descriptor, 0, stack)?;
                 if let Some(node) = self.nodes.get_mut(key) {
@@ -1002,9 +1024,11 @@ impl InstanceTree {
             now,
             &self.options_for(environment, options),
             TreeCall {
+                foreign: &[],
                 session: &session,
                 spent: pending.take().unwrap_or(0),
                 seed: &[],
+                node: Some(self.node_ref(node.id)),
             },
         )?;
         self.commit(session.into_changes());
@@ -1261,8 +1285,13 @@ impl InstanceTree {
                 ),
             );
         };
-        let (key, token) = self.creator(Some(&source), &handler)?;
-        let mut pending = vec![Pending { key, token, action }];
+        let (key, token, handler) = self.creator(Some(&source), &handler)?;
+        let mut pending = vec![Pending {
+            key,
+            token,
+            action,
+            handler,
+        }];
         let mut effects = Vec::new();
         while let Some(deepest) = pending
             .iter()
@@ -1273,6 +1302,13 @@ impl InstanceTree {
             let (batch, rest): (Vec<Pending>, Vec<Pending>) =
                 pending.into_iter().partition(|entry| entry.key == deepest);
             pending = rest;
+            let foreign: Vec<(String, Arc<Handler>)> = batch
+                .iter()
+                .filter_map(|entry| {
+                    let handler = entry.handler.as_ref()?;
+                    Some((entry.token.clone(), Arc::clone(handler)))
+                })
+                .collect();
             let batch: Vec<NxValue> = batch.into_iter().map(invocation).collect();
             let (_, node) = self.node(&deepest)?;
             let node = node.clone();
@@ -1285,9 +1321,11 @@ impl InstanceTree {
                 !check.holds,
                 &node_options,
                 TreeCall {
+                    foreign: &foreign,
                     session: &session,
                     spent: check.pending.unwrap_or(0),
                     seed: &node.props_record,
+                    node: Some(self.node_ref(node.id)),
                 },
             )?;
             self.commit(session.into_changes());
@@ -1315,7 +1353,12 @@ impl InstanceTree {
             };
             for action in result.effects {
                 match self.route(&node, &action)? {
-                    Some((key, token)) => pending.push(Pending { key, token, action }),
+                    Some((key, token, handler)) => pending.push(Pending {
+                        key,
+                        token,
+                        action,
+                        handler,
+                    }),
                     None => effects.push(HostEffect {
                         key: deepest.to_string(),
                         component: node.component.to_string(),
@@ -1339,7 +1382,7 @@ impl InstanceTree {
     /// Where an effect of `node`'s dispatch goes: to the handler the parent bound for the emit,
     /// against the node that created that handler, or to the host (`None`) when the component
     /// does not emit the action or nothing bound a handler for it.
-    fn route(&self, node: &Node, effect: &NxValue) -> Result<Option<(Arc<str>, String)>> {
+    fn route(&self, node: &Node, effect: &NxValue) -> Result<Option<Routed>> {
         let NxValue::Record {
             type_name: Some(action),
             ..
@@ -1375,7 +1418,7 @@ impl InstanceTree {
     /// holding the handler too; and a handler the parent bound may have no holder at all.
     /// Running it anywhere would patch the wrong instance or hand the host an action a parent
     /// bound a handler for, so both fail as a retired token does.</para>
-    fn creator(&self, from: Option<&str>, handler: &Arc<Handler>) -> Result<(Arc<str>, String)> {
+    fn creator(&self, from: Option<&str>, handler: &Arc<Handler>) -> Result<Routed> {
         let mut found = None;
         let mut next = from;
         while let Some((key, node)) = next.and_then(|key| self.nodes.get_key_value(key)) {
@@ -1391,12 +1434,54 @@ impl InstanceTree {
                     .as_ref()
                     .is_some_and(|through| through.token_of(handler).is_some()) =>
             {
-                Ok((key, token))
+                self.builder(key, token, handler)
             }
             _ => fail(
                 "nx-ir-handler-token",
                 format!(
                     "The '{}' handler was bound by a render that a dispatch or a pass has since replaced: a pass has to visit the nodes that hold it before an event read from their earlier output can run.",
+                    handler.action_name
+                ),
+            ),
+        }
+    }
+
+    /// Where a handler found under `token` at the node at `key` runs: there, unless a markup run
+    /// at that node made it from a formula another node built. It then runs against the node that
+    /// built the formula, which the formula recorded when that node's render captured it, with
+    /// that node's state, as a handler of its own would. Its output may have changed since; only
+    /// a node that was removed or replaced refuses the token, as a retired one is refused.
+    fn builder(&self, key: Arc<str>, token: String, handler: &Arc<Handler>) -> Result<Routed> {
+        let Some(builder) = handler.builder else {
+            return Ok((key, token, None));
+        };
+        // The builder is most often a node above: look there first, then anywhere in the tree.
+        let mut found = None;
+        if builder.tree == self.id {
+            let mut at = self.nodes.get_key_value(&key);
+            while let Some((above, node)) = at {
+                if node.id == builder.id {
+                    found = Some((above, node));
+                    break;
+                }
+                at = node
+                    .parent
+                    .as_ref()
+                    .and_then(|parent| self.nodes.get_key_value(parent));
+            }
+            if found.is_none() {
+                found = self.nodes.iter().find(|(_, node)| node.id == builder.id);
+            }
+        }
+        match found {
+            Some((above, _)) => {
+                let token = format!("{token}@{key}");
+                Ok((Arc::clone(above), token, Some(Arc::clone(handler))))
+            }
+            None => fail(
+                "nx-ir-handler-token",
+                format!(
+                    "The '{}' handler was made by markup whose builder has been removed or replaced: a pass has to visit the nodes that hold it before an event read from their earlier output can run.",
                     handler.action_name
                 ),
             ),
@@ -1575,6 +1660,17 @@ impl Across<'_, '_, '_> {
                     properties: new,
                 },
             ) => {
+                let content = Some(crate::content::CONTENT_TYPE);
+                if let (Some(program), true) = (
+                    self.meter.program(),
+                    old_type.as_deref() == content && new_type.as_deref() == content,
+                ) {
+                    if let Some(equal) = same_formula(program, old, new, |old, new| {
+                        self.values(old, new, deeper, rebinding)
+                    })? {
+                        return Ok(equal);
+                    }
+                }
                 if old_type != new_type || old.len() != new.len() {
                     return Ok(false);
                 }
@@ -1710,6 +1806,12 @@ impl Props<'_, '_, '_> {
                 true
             }
             (Value::Record(old), Value::Record(new)) => {
+                let meter = self.meter;
+                if let Some(equal) = crate::value::formulas_equal(old, new, meter, |old, new| {
+                    self.values(old, new, deeper)
+                })? {
+                    return Ok(equal);
+                }
                 if old.type_name != new.type_name || old.fields.len() != new.fields.len() {
                     return Ok(false);
                 }
@@ -1876,7 +1978,12 @@ fn copy(value: &NxValue, depth: u32, stack: &Stack) -> Result<NxValue> {
 }
 
 /// Whether two descriptors are the same leaving out the overrides both carry in `$env`.
-fn same_descriptor(left: &NxValue, right: &NxValue, stack: &Stack) -> Result<bool> {
+fn same_descriptor(
+    program: &ProgramData,
+    left: &NxValue,
+    right: &NxValue,
+    stack: &Stack,
+) -> Result<bool> {
     match (left, right) {
         (
             NxValue::Record {
@@ -1897,19 +2004,25 @@ fn same_descriptor(left: &NxValue, right: &NxValue, stack: &Stack) -> Result<boo
                 return Ok(false);
             }
             for ((left_name, left), (right_name, right)) in left.into_iter().zip(right) {
-                if left_name != right_name || !same(left, right, 1, stack)? {
+                if left_name != right_name || !same(program, left, right, 1, stack)? {
                     return Ok(false);
                 }
             }
             Ok(true)
         }
-        _ => same(left, right, 0, stack),
+        _ => same(program, left, right, 0, stack),
     }
 }
 
 /// Whether two values are the same value, as `==` on them says except that `0.0` and `-0.0`
 /// differ, for a descriptor a node holds and one a visit brings.
-fn same(left: &NxValue, right: &NxValue, depth: u32, stack: &Stack) -> Result<bool> {
+fn same(
+    program: &ProgramData,
+    left: &NxValue,
+    right: &NxValue,
+    depth: u32,
+    stack: &Stack,
+) -> Result<bool> {
     enter(right, depth, stack)?;
     let deeper = depth.saturating_add(1);
     match (left, right) {
@@ -1918,7 +2031,7 @@ fn same(left: &NxValue, right: &NxValue, depth: u32, stack: &Stack) -> Result<bo
                 return Ok(false);
             }
             for (left, right) in left.iter().zip(right) {
-                if !same(left, right, deeper, stack)? {
+                if !same(program, left, right, deeper, stack)? {
                     return Ok(false);
                 }
             }
@@ -1934,12 +2047,21 @@ fn same(left: &NxValue, right: &NxValue, depth: u32, stack: &Stack) -> Result<bo
                 properties: right,
             },
         ) => {
+            if left_type.as_deref() == Some(crate::content::CONTENT_TYPE)
+                && right_type.as_deref() == Some(crate::content::CONTENT_TYPE)
+            {
+                if let Some(equal) = same_formula(program, left, right, |left, right| {
+                    same(program, left, right, deeper, stack)
+                })? {
+                    return Ok(equal);
+                }
+            }
             if left_type != right_type || left.len() != right.len() {
                 return Ok(false);
             }
             // Both maps are in name order, so the same fields meet pairwise.
             for ((left_name, left), (right_name, right)) in left.iter().zip(right) {
-                if left_name != right_name || !same(left, right, deeper, stack)? {
+                if left_name != right_name || !same(program, left, right, deeper, stack)? {
                     return Ok(false);
                 }
             }
@@ -1950,5 +2072,148 @@ fn same(left: &NxValue, right: &NxValue, depth: u32, stack: &Stack) -> Result<bo
         // The same number, sign of zero included: a body can tell `-0.0` from `0.0`.
         (NxValue::Float(left), NxValue::Float(right)) => Ok(left.to_bits() == right.to_bits()),
         (left, right) => Ok(left == right),
+    }
+}
+
+/// Whether two markup formulas in host form are the same by computation: one markup node of one
+/// build, and the same locals it is compared by (a state field only handlers beneath it read is
+/// left out), stamps and `around`. `None` when the markup is not this program's.
+fn same_formula(
+    program: &ProgramData,
+    left: &BTreeMap<String, NxValue>,
+    right: &BTreeMap<String, NxValue>,
+    mut equal: impl FnMut(&NxValue, &NxValue) -> Result<bool>,
+) -> Result<Option<bool>> {
+    let text = |fields: &BTreeMap<String, NxValue>, name: &str| match fields.get(name) {
+        Some(NxValue::String(text)) => Some(text.clone()),
+        _ => None,
+    };
+    let node = |fields: &BTreeMap<String, NxValue>| match fields.get("node") {
+        Some(NxValue::Int(node)) => Some(*node),
+        Some(NxValue::Int32(node)) => Some(i64::from(*node)),
+        _ => None,
+    };
+    let (Some(module), Some(declaration), Some(at)) =
+        (text(left, "module"), text(left, "declaration"), node(left))
+    else {
+        return Ok(None);
+    };
+    let Some(names) = program.compared_locals(&module, &declaration, at) else {
+        return Ok(None);
+    };
+    if ["module", "declaration", "fingerprint"]
+        .iter()
+        .any(|name| text(left, name) != text(right, name))
+        || node(right) != Some(at)
+    {
+        return Ok(Some(false));
+    }
+    let locals = |fields: &BTreeMap<String, NxValue>| match fields.get("locals") {
+        Some(NxValue::Record { properties, .. }) => Some(properties.clone()),
+        _ => None,
+    };
+    let (left_locals, right_locals) = (locals(left), locals(right));
+    for name in &names {
+        let get = |locals: &Option<BTreeMap<String, NxValue>>| {
+            locals
+                .as_ref()
+                .and_then(|locals| locals.get(&**name).cloned())
+        };
+        match (get(&left_locals), get(&right_locals)) {
+            (None, None) => {}
+            (Some(a), Some(b)) => {
+                if !equal(&a, &b)? {
+                    return Ok(Some(false));
+                }
+            }
+            _ => return Ok(Some(false)),
+        }
+    }
+    for field in [ENV_FIELD, "around"] {
+        let list = |fields: &BTreeMap<String, NxValue>| {
+            fields
+                .get(field)
+                .cloned()
+                .unwrap_or(NxValue::Array(Vec::new()))
+        };
+        if !equal(&list(left), &list(right))? {
+            return Ok(Some(false));
+        }
+    }
+    Ok(Some(true))
+}
+
+/// An identity no other tree has: random, so a tree in another process does not share it.
+fn tree_identity() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn handler(builder: NodeRef) -> Arc<Handler> {
+        Arc::new(Handler {
+            module: Arc::from("m"),
+            declaration: Arc::from("d"),
+            node: 0,
+            component: Arc::from("m::C"),
+            component_name: Arc::from("C"),
+            emit: Arc::from("E"),
+            action_name: Arc::from("C.E"),
+            owner: None,
+            captured: Vec::new(),
+            environment: None,
+            builder: Some(builder),
+        })
+    }
+
+    /// Review RF29: a placed handler whose recorded builder is not a node of the tree, because
+    /// it was removed or replaced or because the handler came from another tree, as one in a
+    /// restored instance does, is refused.
+    #[test]
+    fn a_handler_whose_builder_is_gone_or_of_another_tree_is_refused() {
+        let image = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../specs/ir-conformance/environment-placed-handlers/expected/main.nx.nxir"
+        ))
+        .expect("corpus image");
+        let tree = InstanceTree::new(Program::prepare(image).expect("program"));
+        let other = InstanceTree::new(tree.program.clone());
+        assert_ne!(tree.id, other.id);
+        for builder in [
+            NodeRef {
+                tree: tree.id,
+                id: 7,
+            },
+            NodeRef {
+                tree: other.id,
+                id: 0,
+            },
+        ] {
+            let error = tree
+                .builder(Arc::from("root/box"), "1".to_string(), &handler(builder))
+                .unwrap_err();
+            assert_eq!(error.diagnostics[0].code, "nx-ir-handler-token", "{error}");
+        }
+    }
+
+    /// The builder a formula records is the runtime's own note: two formulas that differ only
+    /// in it are equal.
+    #[test]
+    fn a_formulas_builder_is_left_out_of_equality() {
+        let formula = Value::record(
+            Some(Arc::from(crate::content::CONTENT_TYPE)),
+            vec![(Arc::from("node"), Value::Int(1))],
+        );
+        let Value::Record(record) = &formula else {
+            panic!("{formula:?}");
+        };
+        let noted = record.noted(|note| note.builder = Some(NodeRef { tree: 1, id: 2 }));
+        let stack = Stack::begin(1 << 16);
+        assert!(crate::value::values_equal(&formula, &noted, &Meter::free(), &stack).unwrap());
     }
 }

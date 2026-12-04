@@ -84,6 +84,7 @@ pub fn build_codegen_program(artifact: &ProgramArtifact) -> Result<CodegenProgra
     component_entrypoints.sort_by(|lhs, rhs| lhs.name.cmp(&rhs.name));
 
     crate::formulas::mark_formulas(&mut modules);
+    crate::formulas::mark_markup_formulas(&mut modules);
     diagnostics.extend(crate::environment_cycles::environment_cycle_diagnostics(
         &modules,
     ));
@@ -2903,6 +2904,7 @@ fn build_binding_bag(
             tag: "$bindings".into(),
             properties,
             content: Vec::new(),
+            deferred: false,
         }),
     })
 }
@@ -3264,6 +3266,7 @@ fn build_component_descriptor_expression(
             properties,
             content_field,
             content,
+            deferred: false,
         },
     ))
 }

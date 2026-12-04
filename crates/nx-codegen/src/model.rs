@@ -594,6 +594,10 @@ pub struct CodegenComponentDescriptor {
     pub properties: Vec<CodegenProperty>,
     pub content_field: Option<String>,
     pub content: Vec<CodegenExpression>,
+    /// Whether the use is a markup formula: its own read set is not empty and its place is not
+    /// known, so it is captured where it is written and run where it is placed. Set by
+    /// `formulas::mark_markup_formulas`.
+    pub deferred: bool,
 }
 
 /// Component element target behavior preserved for executable emission.
@@ -610,6 +614,8 @@ pub struct CodegenElement {
     pub tag: String,
     pub properties: Vec<CodegenProperty>,
     pub content: Vec<CodegenExpression>,
+    /// Whether the element is a markup formula; see [`CodegenComponentDescriptor::deferred`].
+    pub deferred: bool,
 }
 
 impl CodegenElement {
@@ -619,6 +625,7 @@ impl CodegenElement {
             tag: tag.as_str().to_string(),
             properties: Vec::new(),
             content: Vec::new(),
+            deferred: false,
         }
     }
 }

@@ -24,11 +24,11 @@ use nx_ir::{
     NxIrModuleEntry, NX_IR_REQUIRED_FEATURE_ACTION_HANDLERS_V1,
     NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1, NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
     NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2, NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3,
-    NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1, NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
-    NX_IR_REQUIRED_FEATURE_KEYS_V1, NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
-    NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1, NX_IR_REQUIRED_FEATURE_RANGES_V1,
-    NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1, NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1,
-    NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION,
+    NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4, NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1,
+    NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1, NX_IR_REQUIRED_FEATURE_KEYS_V1,
+    NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1, NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1,
+    NX_IR_REQUIRED_FEATURE_RANGES_V1, NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1,
+    NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1, NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION,
 };
 use nx_program::{ProgramArtifact, ResolvedItemKind, RuntimeModuleId};
 use nx_types::{Primitive, Type};
@@ -510,6 +510,26 @@ fn required_features(module: &CodegenModule) -> Vec<String> {
         })
     }) {
         features.push(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3.to_string());
+    }
+    // A markup formula is read by runtimes that run markup where it is placed.
+    if module.declarations.iter().any(|declaration| {
+        declaration_contains(declaration, |expression| match &expression.kind {
+            CodegenExpressionKind::Element(element) => element.deferred,
+            CodegenExpressionKind::ComponentDescriptor(descriptor) => descriptor.deferred,
+            _ => false,
+        })
+    }) || module.provides.iter().any(|provide| {
+        let mut found = false;
+        visit_expression(&provide.value, &mut |expression| {
+            found |= match &expression.kind {
+                CodegenExpressionKind::Element(element) => element.deferred,
+                CodegenExpressionKind::ComponentDescriptor(descriptor) => descriptor.deferred,
+                _ => false,
+            };
+        });
+        found
+    }) {
+        features.push(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4.to_string());
     }
     features
 }
@@ -2114,7 +2134,17 @@ impl<'a> ModuleEmitter<'a> {
             // Refused by `validate_ir_program` before emission starts.
             CodegenExpressionKind::Unsupported(_) => Self::empty_node(),
         };
-        self.push_node(entry, span)
+        let deferred = match &expression.kind {
+            CodegenExpressionKind::Element(element) => element.deferred,
+            CodegenExpressionKind::ComponentDescriptor(descriptor) => descriptor.deferred,
+            _ => false,
+        };
+        let index = self.push_node(entry, span);
+        if deferred {
+            // A markup formula wraps its markup node: `[33, body]`.
+            return self.push_node(IrItem::ints([kinds::node::ENV_CONTENT, index]), span);
+        }
+        index
     }
 
     /// The empty value as a node: an `array` with no elements. What a construct that cannot be

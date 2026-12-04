@@ -3568,3 +3568,209 @@ fn a_key_without_the_feature_is_refused() {
     let error = explain_nx_ir_image(&bytes).expect_err("explain refuses it too");
     assert!(format!("{error:?}").contains("keys-v1"), "{error:?}");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Markup formulas: markup whose own read set is not empty and whose place is not known.
+// ---------------------------------------------------------------------------------------------
+
+/// The explained text of the top-level declaration whose header starts with `header`.
+fn declaration_text<'a>(text: &'a str, header: &str) -> &'a str {
+    let start = text
+        .find(&format!("\n{header}"))
+        .unwrap_or_else(|| panic!("no declaration '{header}' in:\n{text}"))
+        + 1;
+    let rest = &text[start..];
+    let end = rest[1..]
+        .find("\n\n")
+        .map(|end| end + 1)
+        .unwrap_or(rest.len());
+    &rest[..end]
+}
+
+const MARKUP_PRELUDE: &str = r#"
+external component <Panel content children?:object+ />
+environment surface: string = "light"
+component <Icon /> = { <i tone={env.surface} /> }
+type Slot = { body: object }
+"#;
+
+fn markup_text(source: &str) -> String {
+    explain_source(&format!("{MARKUP_PRELUDE}{source}"))
+}
+
+#[test]
+fn markup_in_a_component_bodys_output_is_not_a_formula() {
+    let text = markup_text(
+        r#"component <Card /> = { provide env.surface="dark" { if true { <Panel><b tone={env.surface} /></Panel> } } }"#,
+    );
+    assert!(
+        !declaration_text(&text, "component Card").contains("content {"),
+        "{text}"
+    );
+    assert!(!text.contains("environment-v4"), "{text}");
+}
+
+#[test]
+fn markup_in_an_authored_components_content_is_a_formula() {
+    let text = markup_text(
+        r#"component <Box content children?:object+ /> = { <div>{children}</div> }
+component <Card /> = { <Box><b tone={env.surface} /><b tone="fixed" /></Box> }"#,
+    );
+    let card = declaration_text(&text, "component Card");
+    assert_eq!(card.matches("content {").count(), 1, "{card}");
+    assert!(text.contains("environment-v4"), "{text}");
+}
+
+#[test]
+fn markup_a_function_returns_or_passes_is_a_formula() {
+    let text = markup_text(
+        r#"let mark() = { <b tone={env.surface} /> }
+let quiet() = { <b tone="fixed" /> }
+let passed(piece: object) = { piece }
+let call() = { passed(<em tone={env.surface} />) }"#,
+    );
+    assert!(
+        declaration_text(&text, "function mark").contains("content {"),
+        "{text}"
+    );
+    assert!(
+        !declaration_text(&text, "function quiet").contains("content {"),
+        "{text}"
+    );
+    assert!(
+        declaration_text(&text, "function call").contains("content {"),
+        "{text}"
+    );
+}
+
+#[test]
+fn markup_in_a_record_field_or_a_list_item_is_a_formula() {
+    let text = markup_text(
+        r#"let slot() = { <Slot body=<b tone={env.surface} /> /> }
+let items() = { <b tone={env.surface} /> <em tone="fixed" /> }"#,
+    );
+    let slot = declaration_text(&text, "function slot");
+    assert_eq!(slot.matches("content {").count(), 1, "{slot}");
+    // The record is data: it is not a formula itself.
+    assert!(slot.trim_start().contains("<Slot"), "{slot}");
+    let items = declaration_text(&text, "function items");
+    assert_eq!(items.matches("content {").count(), 1, "{items}");
+}
+
+#[test]
+fn an_element_that_only_holds_a_formula_is_not_one() {
+    let text = markup_text(r#"let wrapped() = { <div><span tone={env.surface} /></div> }"#);
+    let wrapped = declaration_text(&text, "function wrapped");
+    assert_eq!(wrapped.matches("content {").count(), 1, "{wrapped}");
+    let div = wrapped.find("<div").expect("div");
+    let content = wrapped.find("content {").expect("formula");
+    assert!(div < content, "the div holds the formula:\n{wrapped}");
+}
+
+#[test]
+fn a_read_only_a_handler_makes_does_not_make_markup_a_formula() {
+    let text = markup_text(
+        r#"external component <Button label:string emits { Tapped { } } />
+action Ping = { mode: string }
+component <Card emits { Pinged { mode: string } } /> = { <Box>{"x"}</Box> }
+component <Box content children?:object+ /> = { <div>{children}</div> }
+component <Page /> = {
+  state { last: string = "" }
+  <Box><Button label="go" onTapped=<State.Update last={env.surface} /> /></Box>
+}"#,
+    );
+    assert!(
+        !declaration_text(&text, "component Page").contains("content {"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_prop_default_that_reads_the_environment_makes_a_use_a_formula() {
+    let text = markup_text(
+        r#"component <Tinted tone: string = {env.surface} /> = { <i tone={tone} /> }
+let tinted() = { <Tinted /> }
+let given() = { <Tinted tone="fixed" /> }"#,
+    );
+    assert!(
+        declaration_text(&text, "function tinted").contains("content {"),
+        "{text}"
+    );
+    // Construction evaluates the default only for a prop the use leaves out, but the analysis is
+    // static: the use names a component whose defaults read, so it is a formula either way.
+    assert!(
+        declaration_text(&text, "function given").contains("content {"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_use_of_a_component_is_a_formula_only_by_its_own_reads() {
+    let text = markup_text(r#"let icon() = { <Icon /> }"#);
+    assert!(
+        !declaration_text(&text, "function icon").contains("content {"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_top_level_value_holding_markup_holds_a_formula() {
+    let text = markup_text(r#"let header = <h1 tone={env.surface} />"#);
+    assert!(
+        declaration_text(&text, "value header").contains("content {"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_equality_of_markup_counts_as_a_read() {
+    let text = markup_text(r#"let same(piece: object) = { <b ok={piece == <i />} /> }"#);
+    assert!(
+        declaration_text(&text, "function same").contains("content {"),
+        "{text}"
+    );
+}
+
+/// Decision 1b's text and external-argument operations never reach markup: joining markup to a
+/// string is refused, and an external function is one of the standard ones, none of which takes
+/// markup. So `node_reads` counts neither.
+#[test]
+fn markup_has_no_text_form_and_no_external_function_takes_it() {
+    let artifact = artifact_from_source(&format!(
+        "{MARKUP_PRELUDE}let label(piece: object) = {{ <b text={{\"\" + piece}} /> }}"
+    ));
+    let error = crate::build_codegen_program(&artifact).expect_err("markup has no text form");
+    assert!(format!("{error:?}").contains("only a string, a number or a boolean has a text form"));
+    let artifact = artifact_from_source(&format!(
+        "{MARKUP_PRELUDE}external describe(piece: object): string"
+    ));
+    let error = crate::build_codegen_program(&artifact).expect_err("no such external function");
+    assert!(format!("{error:?}").contains("No runtime implementation is registered"));
+}
+
+/// Review RF38: an alias of a markup type is markup, so `==` on a value of it is a read.
+#[test]
+fn an_alias_of_a_markup_type_is_markup() {
+    let text = markup_text(
+        r#"type Shown = Icon
+type Holder = { shown: Shown }
+let same(piece: Shown) = { <b ok={piece == <Icon />} /> }
+let held(holder: Holder) = { <b ok={holder == <Holder shown=<Icon /> />} /> }"#,
+    );
+    for header in ["function same", "function held"] {
+        assert!(
+            declaration_text(&text, header).contains("content {"),
+            "{header}: {text}"
+        );
+    }
+}
+
+/// A record field typed `object` may hold markup, so `==` on the record is a read.
+#[test]
+fn a_record_with_an_object_field_may_hold_markup() {
+    let text = markup_text(r#"let same(slot: Slot) = { <b ok={slot == <Slot body=<i /> />} /> }"#);
+    assert!(
+        declaration_text(&text, "function same").contains("content {"),
+        "{text}"
+    );
+}

@@ -52,7 +52,9 @@ export const TypeKind = {
   unionCase: 2,
   externalComponent: 3,
   authoredComponent: 4,
-  element: 5
+  element: 5,
+  /** The reserved `$content` type of a deferred markup formula. */
+  content: 6
 } as const;
 
 /** Value kinds of a field. */
@@ -648,7 +650,7 @@ function readValue(reader: Reader, place: Place, depth: number): Value {
 function readType(reader: Reader): TypeEntry {
   const id = reader.id("a type id");
   const kind = reader.cell("a type kind");
-  if (kind > TypeKind.element) {
+  if (kind > TypeKind.content) {
     throw new StreamError(`type ${id} has unknown kind ${kind}`);
   }
   const flags = reader.cell("a type's flags");
@@ -661,8 +663,10 @@ function readType(reader: Reader): TypeEntry {
   if (ns > Namespace.mathml || (kind !== TypeKind.element && ns !== Namespace.html)) {
     throw new StreamError(`type ${id} has namespace ${ns}`);
   }
-  if ((kind === TypeKind.element) !== (module === null)) {
-    throw new StreamError(`type ${id}: an element has module none, and every other kind has a module`);
+  if ((kind === TypeKind.element || kind === TypeKind.content) !== (module === null)) {
+    throw new StreamError(
+      `type ${id}: an element or the content type has module none, and every other kind has a module`
+    );
   }
   const union = reader.opt("a type's union");
   const kase = reader.opt("a type's case");
