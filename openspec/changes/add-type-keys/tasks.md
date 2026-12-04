@@ -1,13 +1,13 @@
 ## 1. Syntax
 
-- [ ] 1.1 `crates/nx-syntax/grammar.js`: add `key_clause` (`key name` or `key { name… }`, at least
+- [x] 1.1 `crates/nx-syntax/grammar.js`: add `key_clause` (`key name` or `key { name… }`, at least
   one name) as an entry of a `record_definition`, `action_definition` and union case body, add
   `alias('key', $.markup_identifier)` to `_property_name`, and add
   `optional(seq('key', field('key', choice($.value_expression, $.values_braced_expression))))`
   between `iterable` and `body` in `value_for_expression` and `elements_for_expression`. Regenerate `parser.c`, `grammar.json` and
   `node-types.json`, and add the new kinds to `syntax_kind.rs`.
-- [ ] 1.2 `queries/highlights.scm`: scope `key` in both positions.
-- [ ] 1.3 Parser tests (`crates/nx-syntax/tests/parser_tests.rs`): both clause forms, a clause before
+- [x] 1.2 `queries/highlights.scm`: scope `key` in both positions.
+- [x] 1.3 Parser tests (`crates/nx-syntax/tests/parser_tests.rs`): both clause forms, a clause before
   type parameters, a clause after a field (parses, for lowering to report), `key { }` and a path as
   syntax errors, `for … key …` in value and element position with a plain, a one-item braced, a
   composite braced and an empty braced key, a multi-line loop header, a key clause in an action and
