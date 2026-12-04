@@ -821,7 +821,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 - **Fix:** Added stage B task 4.0 (one computation per hole by stream field index; delete the one-level evaluation, the by-name reads and `TypeTable::index`). The implementation note now says the requirement is not met in stage A and names the one visible difference. The build was not reworked.
 - **Verification:** Checked. Task 4.0 names the replacement (one computation per hole, by stream field index; delete the one-level evaluation, the by-name reads and `TypeTable::index`). The implementation note says the requirement is not met in stage A, and names the one difference that is visible before stage B. That is the agreed outcome, since stage A was not to be reworked.
 
-### 🔴 Open - RF36 The environment rule in the implementation notes contradicts the spec for content a parent builds and a child places
+### 🟡 Fixed - RF36 The environment rule in the implementation notes contradicts the spec for content a parent builds and a child places
 - **Severity:** Medium
 - **Confidence:** High
 - **Location:** design.md "Implementation notes", "Environment by position" (a fragment's holes run in
@@ -842,7 +842,8 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   component bodies (the implementation), rewrite the layer list, line 481 and Decision 8, and add a
   scenario with a plain element in content. Otherwise change the engine, the test and the model's
   expectation.
-- **Status:** Left open on purpose. Which rule holds is the owner's decision; nothing in the engine, the test or the spec text was changed for it.
+- **Decision (2026-12-04):** the owner decided it in `place-scoped-environment` (#95, merged into `feature/template-runtime` as `a6498942`): markup reads the environment where it is placed, in ordinary evaluation too. So the spec's rule holds, and the engine, the test and the model's expectation change, which is the finding's second recommendation.
+- **Fix:** The branch merges #95, and the engine follows it. `instance()` and `component_fragment()` run a fragment's holes in the environment of its place (the placing instance's, with the fragment's stamps inside) and no longer in the one it was made in; the fragment keeps `around`, the overrides written around it, for the handlers its holes make. A fragment whose root is a record or a union case is data and keeps the environment it was made in. Forced markup is evaluated in the environment of the operation, a state default is settled when its component starts, an `envContent` node yields its body's fragment, and a markup formula a host supplies is placed as a fragment. The test is now `markup_reads_the_environment_of_its_place` and expects `"box"` in the `b`, with a top-level value, a helper function's result and a record's field placed under `Box`'s provide; `a_handler_in_placed_markup_captures_the_overrides_where_it_was_written` pins the handler's side. The build model needed no rule of its own: ordinary evaluation now places markup, and 424 of 455 corpus roots build what the model builds, with 29 failing alike and the same two it cannot express. The implementation note "Environment by position" is rewritten, Decision 8 and the spec's "Every position has an environment…" state the rule with scenarios for a plain element in content and a piece held by a top-level value, and design.md, "Changes from `place-scoped-environment`", records all eighteen items of #95's list. What stage B owes for it is in tasks 4.2, 4.7, 4.9, 5.1 and 5.2.
 
 ### ✅ Verified - RF37 Fuel leaves out events the Meter table defines, and the goldens pin the incomplete count
 - **Severity:** Medium
@@ -954,6 +955,8 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 - RF36: which environment does a plain element in content read when another component places it, the
   one it was made in or the one of its place? The spec says the place, and the engine and model say
   made-in.
+  - **Answer (2026-12-04):** the place. The owner decided it in `place-scoped-environment` (#95),
+    for ordinary evaluation as well, so the engine and the model now say the place too. See RF36.
 - Element field indexes come from the order in which the engine first types an element's fields (see
   `element()`). Is that order specified anywhere a second runtime can follow, since the goldens pin
   it?
@@ -1048,3 +1051,19 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 ## Verification Summary (2026-12-04 06:45, round 3)
 - Checked against commit `014425fa`: RF44 verified. No new findings. RF36 stays open by decision; every
   other stage A finding (RF32-RF35, RF37-RF44) is verified.
+
+## Fix Summary (2026-12-04, after `place-scoped-environment`)
+- RF36 is Fixed and waits for verification. The owner's decision came with #95: markup reads the
+  environment where it is placed. The branch merges `feature/template-runtime` at `a6498942`, the
+  engine runs a fragment's holes in the environment of its place, and the test, the model, the
+  implementation note, Decision 8 and the spec text agree on that rule.
+- The same commits apply the eighteen items of #95's "Changes #92 needs". design.md, "Changes from
+  `place-scoped-environment`", says where each landed: spec deltas, stage A code and tests, or a
+  task of stage B or C.
+- Runtime goldens: `design-tokens-theme` `root` moved in `fuel` only (101 to 104), and no `.nxcs`
+  byte of an existing golden changed. New goldens: `environment-placed-handlers` `Page` and five
+  roots of `environment-placed-content`.
+- For the verifier: the model comparison now takes a content field that reads back empty and a
+  missing one as one value (`session/model.rs`, `without_empty`). An instance's items hole always
+  has a value, and the reference producer leaves an unset field out. The implementation notes say
+  so. If that should be a rule of the stream format and not of the test, it is a finding.
