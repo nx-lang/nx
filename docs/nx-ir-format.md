@@ -1380,11 +1380,47 @@ Worked counts, which both runtimes' tests and the corpus pin:
 | `let passObject(o:object): object = { o }` | `{ "a": null, "b": [null, null], "c": [] }` | 9: the argument and the result checked, the `slot`, and six values written, the record, the empty value under `a`, the list under `b` and its two empty items, and the empty list under `c` |
 | `a == b` for two host objects at `object` | `{ "a": 1, "b": 2 }` and `{ "a": 1, "c": 2 }` | 4 for the comparison: the two records, the pair under `a`, and one for each of `b` and `c`, which only one holds |
 
-A loop's key (`for` and `forRange`, behind `keys-v1`) costs nothing. Neither runtime keeps rows by
-key yet, so neither evaluates the key: a keyed loop's value, and every operation its evaluation
-counts, are what the same loop gives without a key, and a key that would fail does not fail the
-loop. A runtime that comes to match rows by key will define when it evaluates the key and what that
-costs.
+A loop's key (`for` and `forRange`, behind `keys-v1`) costs nothing in a value evaluation. The
+value-evaluation APIs evaluate a loop for its value only, so they never evaluate the key: a keyed
+loop's value, and every operation its evaluation counts, are what the same loop gives without a key,
+and a key that would fail does not fail the loop.
+
+A session of the Rust runtime keeps the rows of a *for block* by key. A for block is a `for` or
+`forRange` at a block position: a hole on a stream node, a component's body, or a branch, loop body,
+sequence element or provide body nested in one. Each time the loop's iterable is computed, when the
+session is built and in every flush that runs it again, the session evaluates the key once for each
+item, in item order, with the item and its index bound, before it matches any item to a row and
+before it evaluates the body of a new row. The key's reads are reads of the iterable's computation,
+so a change to anything the key reads runs that computation again. A loop that is not a for block,
+such as one in a function that returns data, is evaluated for its value and its key is not.
+
+A key costs a session two things. Its nodes cost what any node of a computation costs: a call it
+makes is one `call` event. Matching one item's key to a row is one `key` event, which costs, in
+place of one unit of fuel, what the comparison rule above charges for comparing the key with an
+equal copy of itself:
+
+| Key | Fuel of one match |
+| --- | --- |
+| An integer, a boolean or a constant case | 1 |
+| A string | 1, and 1 more for every 64 UTF-16 code units |
+| A composite key, `key { a b }` | 1, and the cost of each part |
+| A record | 1, its type name and each field name twice by their length (nothing under 64 code units), and the cost of each field value |
+
+A list of keyed items must not repeat a key. An item whose key equals the key of an earlier item of
+the same run fails the build or the flush with `nx-ir-duplicate-key`, before the item is matched.
+The diagnostic prints the key as written (`7`, `["w1", "a@x.dev"]`,
+`MemberRef { workspace="w1" email="a@x.dev" }`) and says whose key it is: the key of the items' type,
+when the type's `key` clause gave it, or the loop's, when the loop wrote `key`. An image without its
+debug section can't tell the two apart, and the diagnostic then names the item's type and says the
+key is the loop's or that type's. Every loop over a keyed type has a key whether or not it writes
+one, so a list that repeats an item fails in a session. To match such a loop's rows by position,
+write the index as its key:
+
+```nx
+{for member, i in members key i { <MemberRow member={member} /> }}
+```
+
+A failed flush leaves the session as it was before the flush's inputs.
 
 ### Input size
 

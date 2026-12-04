@@ -7,5 +7,26 @@
   "options": {},
   "program": "session-updates",
   "root": "Counter",
-  "steps": []
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "flush": true
+    },
+    {
+      "reset": true
+    }
+  ]
 }

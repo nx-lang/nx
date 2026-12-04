@@ -29,5 +29,82 @@
       "record": "Panel"
     }
   },
-  "steps": []
+  "steps": [
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Counter.Changed",
+            "value": 4
+          },
+          "component": "Counter"
+        }
+      ],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 2,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              }
+            ]
+          },
+          "title": {
+            "string": "count 4"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "liveNodes": 2,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              }
+            ]
+          },
+          "title": {
+            "string": "count 4"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
 }

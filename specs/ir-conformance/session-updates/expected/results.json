@@ -308,5 +308,23 @@
       }
     ],
     "title": "page"
+  },
+  "main.nx::sized#two": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "Counter",
+        "start": 0
+      },
+      {
+        "$type": "Counter",
+        "start": 1
+      },
+      {
+        "$type": "Label",
+        "text": "en"
+      }
+    ],
+    "title": "sized"
   }
 }

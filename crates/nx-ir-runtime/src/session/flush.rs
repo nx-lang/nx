@@ -4,14 +4,15 @@
 
 use super::encode::{hold_strings, release_strings, SOp, Sv};
 use super::engine::{internal, Engine, Entry, Src, Stream, StreamInfo};
+use super::identity::signature;
 use super::live::{
     BlockKind, CellRef, Comp, CompRef, Ctx, Id, Item, Kind, Mark, Placed, Slot, ROOT,
 };
 use super::place::Spec;
 use crate::error::Result;
 use crate::eval::{Cx, Machine};
-use crate::module::Node;
 use crate::value::{Fragment, Value};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// One change to the items of a block's content, at positions counted from the block's start.
@@ -465,58 +466,196 @@ impl<'p> Engine<'p> {
     /// row's item written to its cell, and the rows past the shorter of the two are dropped or
     /// built, with one splice at the end.
     fn rerun_for(&self, machine: &Machine<'p>, id: Id, spec: &Spec) -> Result<()> {
-        let cx = Cx {
-            module: spec.module,
-            declaration: spec.declaration,
-            depth: 0,
-        };
-        let Node::For(for_node) = machine.node(cx, spec.node)? else {
-            return internal("A for block's node is no loop.");
-        };
-        let (items, listed) = self.run_for(machine, id, spec)?;
-        let rows: Vec<Id> = match self.live.borrow().block(id).map(|block| &block.kind) {
+        let looped = self.run_for(machine, id, spec)?;
+        let old: Vec<Id> = match self.live.borrow().block(id).map(|block| &block.kind) {
             Some(BlockKind::For { rows }) => rows.clone(),
             _ => return internal("A for block holds no rows."),
         };
-        let kept = rows.len().min(items.len());
-        for (row, item) in rows.iter().zip(items.iter()) {
-            self.write(machine, CellRef::Item(*row), item.clone())?;
-        }
-        let at: u32 = rows.iter().take(kept).map(|row| self.row_len(*row)).sum();
-        let removed: u32 = rows.iter().skip(kept).map(|row| self.row_len(*row)).sum();
-        let mut insert = Vec::new();
-        let mut built = Vec::new();
-        for (position, item) in items.into_iter().enumerate().skip(kept) {
-            let row = self.build_row(machine, id, spec, for_node, position, item)?;
-            let body = self.live.borrow().row(row).and_then(|row| row.body);
-            if let Some(body) = body {
-                self.block_refs(body, &mut insert);
+        // Each new item's old row: the one of its key, or of its position in a loop with no key.
+        let matched: Vec<Option<usize>> = match &looped.keys {
+            Some(keys) => {
+                let mut by_key: HashMap<String, usize> = HashMap::with_capacity(old.len());
+                {
+                    let live = self.live.borrow();
+                    for (position, row) in old.iter().enumerate() {
+                        if let Some(key) = live.row(*row).and_then(|row| row.key.as_ref()) {
+                            let mut text = String::new();
+                            signature(key, &mut text);
+                            by_key.insert(text, position);
+                        }
+                    }
+                }
+                keys.iter()
+                    .map(|key| {
+                        let mut text = String::new();
+                        signature(key, &mut text);
+                        by_key.get(&text).copied()
+                    })
+                    .collect()
             }
-            built.push(row);
-        }
-        let dropped: Vec<Id> = rows.iter().skip(kept).copied().collect();
-        if let Some(block) = self.live.borrow_mut().block_mut(id) {
-            if let BlockKind::For { rows } = &mut block.kind {
-                rows.truncate(kept);
-                rows.extend(built);
+            None => (0..looped.items.len())
+                .map(|position| (position < old.len()).then_some(position))
+                .collect(),
+        };
+        // Kept rows take their item and index; new rows are built, in the new order.
+        let mut keys = looped.keys.map(Vec::into_iter);
+        let mut rows: Vec<Id> = Vec::with_capacity(matched.len());
+        let mut is_new: Vec<bool> = Vec::with_capacity(matched.len());
+        let mut stays = vec![false; old.len()];
+        for (position, (item, from)) in looped.items.into_iter().zip(matched.iter()).enumerate() {
+            let key = keys.as_mut().and_then(Iterator::next);
+            let kept = from.and_then(|from| Some((from, *old.get(from)?)));
+            match kept {
+                Some((from, row)) => {
+                    if let Some(stays) = stays.get_mut(from) {
+                        *stays = true;
+                    }
+                    self.write(machine, CellRef::Item(row), item)?;
+                    self.write(machine, CellRef::Index(row), Value::Int(position as i64))?;
+                    if let Some(row) = self.live.borrow_mut().row_mut(row) {
+                        row.key = key;
+                    }
+                    rows.push(row);
+                    is_new.push(false);
+                }
+                None => {
+                    rows.push(self.build_row(machine, id, spec, position, item, key)?);
+                    is_new.push(true);
+                }
             }
-            block.listed = listed;
         }
-        let delta = (insert.len() as i64).saturating_sub(i64::from(removed));
+        let lens: HashMap<Id, u32> = old
+            .iter()
+            .chain(rows.iter())
+            .map(|row| (*row, self.row_len(*row)))
+            .collect();
+        let len_of = |row: &Id| lens.get(row).copied().unwrap_or(0);
+        let mut changes: Vec<Change> = Vec::new();
+        // Removes: one splice for each maximal run of adjacent rows whose keys are gone.
+        let mut current: Vec<Id> = Vec::with_capacity(old.len());
+        let mut dropped: Vec<Id> = Vec::new();
+        let mut at: u32 = 0;
+        let mut run: u32 = 0;
+        let mut removed_any = false;
+        for (row, stays) in old.iter().zip(stays.iter()) {
+            if *stays {
+                if removed_any && run > 0 {
+                    changes.push(Change::Splice {
+                        at,
+                        remove: run,
+                        insert: Vec::new(),
+                    });
+                }
+                removed_any = false;
+                run = 0;
+                at = at.saturating_add(len_of(row));
+                current.push(*row);
+            } else {
+                removed_any = true;
+                run = run.saturating_add(len_of(row));
+                dropped.push(*row);
+            }
+        }
+        if removed_any && run > 0 {
+            changes.push(Change::Splice {
+                at,
+                remove: run,
+                insert: Vec::new(),
+            });
+        }
+        // Moves: the kept rows outside the longest increasing run of old positions, in the new
+        // order, each item to directly after the row before it.
+        let kept: Vec<Id> = rows
+            .iter()
+            .zip(is_new.iter())
+            .filter(|(_, new)| !**new)
+            .map(|(row, _)| *row)
+            .collect();
+        let old_rank: HashMap<Id, usize> = current
+            .iter()
+            .enumerate()
+            .map(|(rank, row)| (*row, rank))
+            .collect();
+        let ranks: Vec<usize> = kept
+            .iter()
+            .map(|row| old_rank.get(row).copied().unwrap_or(0))
+            .collect();
+        let staying = increasing(&ranks);
+        for (place, row) in kept.iter().enumerate() {
+            if staying.get(place).copied().unwrap_or(true) {
+                continue;
+            }
+            let Some(now) = current.iter().position(|other| other == row) else {
+                continue;
+            };
+            current.remove(now);
+            let target = match place.checked_sub(1).and_then(|before| kept.get(before)) {
+                Some(before) => current
+                    .iter()
+                    .position(|other| other == before)
+                    .map_or(0, |found| found.saturating_add(1)),
+                None => 0,
+            };
+            let from: u32 = current.iter().take(now).map(&len_of).sum();
+            let to: u32 = current.iter().take(target).map(&len_of).sum();
+            let count = len_of(row);
+            current.insert(target.min(current.len()), *row);
+            for item in 0..count {
+                if to > from {
+                    // The items still to move stand before the place: each lands at its end.
+                    changes.push(Change::Move {
+                        from,
+                        to: to.saturating_add(count).saturating_sub(1),
+                    });
+                } else if to < from {
+                    changes.push(Change::Move {
+                        from: from.saturating_add(item),
+                        to: to.saturating_add(item),
+                    });
+                }
+            }
+        }
+        // Inserts: one splice for each maximal run of adjacent new rows.
+        let mut at: u32 = 0;
+        let mut insert: Vec<Sv> = Vec::new();
+        let mut start: u32 = 0;
+        for (row, new) in rows.iter().zip(is_new.iter()) {
+            if *new {
+                if insert.is_empty() {
+                    start = at;
+                }
+                let body = self.live.borrow().row(*row).and_then(|row| row.body);
+                if let Some(body) = body {
+                    self.block_refs(body, &mut insert);
+                }
+            } else if !insert.is_empty() {
+                changes.push(Change::Splice {
+                    at: start,
+                    remove: 0,
+                    insert: std::mem::take(&mut insert),
+                });
+            }
+            at = at.saturating_add(len_of(row));
+        }
+        if !insert.is_empty() {
+            changes.push(Change::Splice {
+                at: start,
+                remove: 0,
+                insert,
+            });
+        }
+        let before: u32 = old.iter().map(&len_of).sum();
+        let delta = i64::from(at).saturating_sub(i64::from(before));
         if let Some(block) = self.live.borrow_mut().block_mut(id) {
-            block.len = i64::from(block.len).saturating_add(delta).max(0) as u32;
+            if let BlockKind::For { rows: held } = &mut block.kind {
+                *held = rows;
+            }
+            block.listed = looped.listed;
+            block.len = at;
         }
         self.adjust(id, delta);
-        if removed > 0 || !insert.is_empty() {
-            self.changed(
-                id,
-                vec![Change::Splice {
-                    at,
-                    remove: removed,
-                    insert,
-                }],
-                false,
-            )?;
+        if !changes.is_empty() {
+            self.changed(id, changes, false)?;
         }
         for row in dropped {
             self.drop_row(row, true);
@@ -1527,4 +1666,35 @@ pub(crate) fn placed_slots(placed: &Placed, out: &mut Vec<Id>) {
                 .for_each(|(_, placed)| placed_slots(placed, out));
         }
     }
+}
+
+/// Which of the kept rows of a for block stay where they are: the longest strictly increasing
+/// subsequence of `ranks`, each row's position among the kept rows in their old order, found by
+/// scanning from the left, keeping for each length the subsequence whose last value is smallest,
+/// and read back from the longest one's last element through each element's predecessor.
+fn increasing(ranks: &[usize]) -> Vec<bool> {
+    // For each length, the index of the last element of the best subsequence of that length.
+    let mut tails: Vec<usize> = Vec::new();
+    let mut before: Vec<Option<usize>> = Vec::with_capacity(ranks.len());
+    for (index, rank) in ranks.iter().enumerate() {
+        let length = tails.partition_point(|tail| ranks.get(*tail).is_some_and(|held| held < rank));
+        before.push(
+            length
+                .checked_sub(1)
+                .and_then(|shorter| tails.get(shorter).copied()),
+        );
+        match tails.get_mut(length) {
+            Some(tail) => *tail = index,
+            None => tails.push(index),
+        }
+    }
+    let mut stays = vec![false; ranks.len()];
+    let mut next = tails.last().copied();
+    while let Some(index) = next {
+        if let Some(stays) = stays.get_mut(index) {
+            *stays = true;
+        }
+        next = before.get(index).copied().flatten();
+    }
+    stays
 }

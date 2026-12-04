@@ -19,6 +19,51 @@
     },
     {
       "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "setEnvironment": {
+        "locale": "fr"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "setEnvironment": {
+        "locale": "fr",
+        "mode": "dim"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
     }
   ]
 }

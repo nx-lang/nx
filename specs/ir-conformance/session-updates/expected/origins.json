@@ -86,5 +86,11 @@
     {"path": "/children/0", "module": "main.nx", "start": 5049, "end": 5070},
     {"path": "/children/1", "module": "main.nx", "start": 5049, "end": 5070},
     {"path": "/children/2", "module": "main.nx", "start": 5078, "end": 5105}
+  ],
+  "main.nx::sized#two": [
+    {"path": "", "module": "main.nx", "start": 5002, "end": 5116},
+    {"path": "/children/0", "module": "main.nx", "start": 5049, "end": 5070},
+    {"path": "/children/1", "module": "main.nx", "start": 5049, "end": 5070},
+    {"path": "/children/2", "module": "main.nx", "start": 5078, "end": 5105}
   ]
 }

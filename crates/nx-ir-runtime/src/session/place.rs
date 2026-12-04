@@ -3,6 +3,7 @@
 
 use super::encode::{SOp, Sv};
 use super::engine::{internal, Class, Engine, PlainInfo, Reads, Src, Stream, StreamInfo};
+use super::identity::signature;
 use super::live::{
     Block, BlockKind, Cell, CellRef, Comp, CompRef, Component, Ctx, FieldRef, Held, Id, Instance,
     Item, Kind, Made, Placed, Plain, Row, ROOT,
@@ -11,7 +12,7 @@ use super::meter::{Meter as _, Site, SiteKind};
 use super::options::MAX_INSTANCE_DEPTH;
 use crate::environment::ENV_FIELD;
 use crate::error::{fail, Limit, Result};
-use crate::eval::{Caller, Cx, Frame, Machine};
+use crate::eval::{bind, Caller, Cx, Frame, Machine};
 use crate::module::{ComponentDecl, DeclarationKind, Field, Node, Type};
 use crate::normalize::{Labeled, Path};
 use crate::value::{fields_from_host, get_field, Fields, Fragment, Record, Value};
@@ -19,7 +20,7 @@ use nx_ir::NONE;
 use nx_value::NxValue;
 use nx_value_stream::schema::Declared;
 use nx_value_stream::wire::{float_bits, namespace};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 const MAX_COMPONENT_DEPTH: &str = "maxComponentDepth";
@@ -183,14 +184,16 @@ impl<'p> Engine<'p> {
                 let taken = self.run_if(machine, id, &spec)?;
                 self.build_branch(machine, id, &spec, taken)
             }
-            Node::For(for_node) => {
-                let (items, listed) = self.run_for(machine, id, &spec)?;
+            Node::For(_) => {
+                let looped = self.run_for(machine, id, &spec)?;
                 if let Some(block) = self.live.borrow_mut().block_mut(id) {
                     block.kind = BlockKind::For { rows: Vec::new() };
-                    block.listed = listed;
+                    block.listed = looped.listed;
                 }
-                for (position, item) in items.into_iter().enumerate() {
-                    let row = self.build_row(machine, id, &spec, for_node, position, item)?;
+                let mut keys = looped.keys.map(Vec::into_iter);
+                for (position, item) in looped.items.into_iter().enumerate() {
+                    let key = keys.as_mut().and_then(Iterator::next);
+                    let row = self.build_row(machine, id, &spec, position, item, key)?;
                     let len = self.row_len(row);
                     let mut live = self.live.borrow_mut();
                     if let Some(block) = live.block_mut(id) {
@@ -328,12 +331,7 @@ impl<'p> Engine<'p> {
 
     /// Runs a for block's computation: the items of its iterable, and whether its content is a
     /// list.
-    pub(crate) fn run_for(
-        &self,
-        machine: &Machine<'p>,
-        id: Id,
-        spec: &Spec,
-    ) -> Result<(Vec<Value>, bool)> {
+    pub(crate) fn run_for(&self, machine: &Machine<'p>, id: Id, spec: &Spec) -> Result<Looped> {
         let cx = Cx {
             module: spec.module,
             declaration: spec.declaration,
@@ -342,12 +340,109 @@ impl<'p> Engine<'p> {
         let Node::For(for_node) = machine.node(cx, spec.node)? else {
             return internal("A for block's node is no loop.");
         };
-        let (items, reads) = self.run_block(machine, id, spec, spec.site, |frame| {
+        let (looped, reads) = self.run_block(machine, id, spec, spec.site, |frame| {
             let iterable = machine.eval(cx, frame, for_node.iterable)?;
-            machine.loop_items(cx, spec.node, for_node, iterable)
+            let (items, listed) = machine.loop_items(cx, spec.node, for_node, iterable)?;
+            // Each item's key, with the item and its index bound, before any row is matched:
+            // what a key reads is a read of this computation.
+            let keys = match for_node.key {
+                Some(key) => {
+                    let mut keys = Vec::with_capacity(items.len());
+                    for (position, item) in items.iter().enumerate() {
+                        bind(frame, for_node.item_slot as usize, item.clone())?;
+                        if let Some(index_slot) = for_node.index_slot {
+                            bind(frame, index_slot as usize, Value::Int(position as i64))?;
+                        }
+                        let value = machine.eval(cx, frame, key)?;
+                        keys.push(self.forced(machine, value)?);
+                    }
+                    Some(keys)
+                }
+                None => None,
+            };
+            Ok(Looped {
+                items,
+                listed,
+                keys,
+            })
         })?;
         self.record(CompRef { slot: id, index: 0 }, reads);
-        Ok(items)
+        if let Some(keys) = &looped.keys {
+            self.match_keys(machine, cx, spec, &looped.items, keys)?;
+        }
+        Ok(looped)
+    }
+
+    /// Charges one `key` event for each item's key and refuses a key an earlier item of the run
+    /// has.
+    fn match_keys(
+        &self,
+        machine: &Machine<'p>,
+        cx: Cx,
+        spec: &Spec,
+        items: &[Value],
+        keys: &[Value],
+    ) -> Result<()> {
+        let site = spec.site.unwrap_or_else(|| self.metering().site());
+        let mut seen: HashSet<String> = HashSet::with_capacity(keys.len());
+        for (item, key) in items.iter().zip(keys.iter()) {
+            let mut text = String::new();
+            signature(key, &mut text);
+            if !seen.insert(text) {
+                return machine.fail(
+                    cx,
+                    spec.node,
+                    "nx-ir-duplicate-key",
+                    self.duplicate_key(machine, cx, spec, item, key),
+                );
+            }
+            let units = crate::value::key_cost(key);
+            machine.metered(cx, Some(spec.node), |meter| meter.key(site, units))?;
+        }
+        Ok(())
+    }
+
+    /// What the `nx-ir-duplicate-key` diagnostic says: the key as written, whose key it is, and
+    /// how to match the loop's rows by position.
+    fn duplicate_key(
+        &self,
+        machine: &Machine<'p>,
+        cx: Cx,
+        spec: &Spec,
+        item: &Value,
+        key: &Value,
+    ) -> String {
+        let mut written = String::new();
+        crate::session::identity::written(key, &mut written);
+        let item_type = match item {
+            Value::Record(record) => record.type_name().map(str::to_string),
+            Value::Fragment(fragment) => Some(fragment.type_name.to_string()),
+            _ => None,
+        };
+        // A key a type's clause gave carries the whole loop's span; one the loop wrote has its
+        // own.
+        let spans = match machine.node(cx, spec.node) {
+            Ok(Node::For(for_node)) => machine.program.linked(cx.module).and_then(|module| {
+                let image = module.module.image();
+                let key = image.node_span(for_node.key?)?;
+                Some(image.node_span(spec.node)? == key)
+            }),
+            _ => None,
+        };
+        let whose = match (spans, item_type) {
+            (Some(true), Some(name)) => format!("the key of their type '{name}'"),
+            (Some(true), None) => "the key of their type".to_string(),
+            (Some(false), _) => "which the loop wrote".to_string(),
+            (None, Some(name)) => {
+                format!("which is the loop's key or the key of the type '{name}'")
+            }
+            (None, None) => "which is the loop's key or the key of the items' type".to_string(),
+        };
+        format!(
+            "Two items of this loop have the key {written}, {whose}. A loop's rows are matched by \
+             key, so a key must not repeat. To match the rows by position, write `key i` on the \
+             loop with an index binding `i`, as in `for item, i in items key i`."
+        )
     }
 
     /// Builds one row of a for block: its scope, one iteration, and its body.
@@ -356,14 +451,17 @@ impl<'p> Engine<'p> {
         machine: &Machine<'p>,
         id: Id,
         spec: &Spec,
-        for_node: &crate::module::ForNode,
         position: usize,
         item: Value,
+        key: Option<Value>,
     ) -> Result<Id> {
         let cx = Cx {
             module: spec.module,
             declaration: spec.declaration,
             depth: 0,
+        };
+        let Node::For(for_node) = machine.node(cx, spec.node)? else {
+            return internal("A for block's node is no loop.");
         };
         let row = self.live.borrow_mut().insert(
             Some(id),
@@ -372,7 +470,7 @@ impl<'p> Engine<'p> {
                 index_slot: for_node.index_slot,
                 item: Cell::new(item),
                 index: Cell::new(Value::Int(position as i64)),
-                key: None,
+                key,
                 body: None,
             })),
         );
@@ -2130,4 +2228,13 @@ impl<'p> Engine<'p> {
             .filter_map(|(slot, value)| value.map(|value| (slot as u32, Cell::new(value))))
             .collect())
     }
+}
+
+/// What one run of a for block's computation gives: the items, whether they are a list, and each
+/// item's key when the loop has one.
+#[derive(Debug)]
+pub(crate) struct Looped {
+    pub(crate) items: Vec<Value>,
+    pub(crate) listed: bool,
+    pub(crate) keys: Option<Vec<Value>>,
 }

@@ -448,6 +448,28 @@ fn length_cost(text: &str) -> u64 {
     (utf16_len(text) / TEXT_UNITS) as u64
 }
 
+/// What matching a for block's key costs: what [`values_equal`] charges for comparing the key
+/// with an equal copy of itself. One for a scalar, and for text one more for every 64 UTF-16
+/// code units; for a sequence, one and each item's cost; for a record, one, its type name, each
+/// field's name for both copies, and each field value's cost.
+pub(crate) fn key_cost(value: &Value) -> u64 {
+    match value {
+        Value::Str(text) => length_cost(text).saturating_add(1),
+        Value::Seq(items) => items.iter().map(key_cost).fold(1, u64::saturating_add),
+        Value::Record(record) => record
+            .fields
+            .iter()
+            .map(|(name, value)| {
+                length_cost(name)
+                    .saturating_mul(2)
+                    .saturating_add(key_cost(value))
+            })
+            .chain(record.type_name().map(length_cost))
+            .fold(1, u64::saturating_add),
+        _ => 1,
+    }
+}
+
 /// What comparing two pieces of text costs beyond the pair: the length of the shorter. Nothing
 /// is measured for a walk nobody pays for.
 fn shared_length_cost(left: &str, right: &str, meter: &Meter<'_, '_>) -> u64 {

@@ -41,6 +41,39 @@ pub(crate) struct Placing {
     pub(crate) next: u32,
 }
 
+/// A key in its written form, as the `nx-ir-duplicate-key` diagnostic prints it: `7`,
+/// `["w1", "a@x.dev"]`, `MemberRef { workspace="w1" email="a@x.dev" }`.
+pub(crate) fn written(value: &Value, out: &mut String) {
+    match value {
+        Value::Str(text) => {
+            let _ = write!(out, "{text:?}");
+        }
+        Value::Seq(items) => {
+            out.push('[');
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    out.push_str(", ");
+                }
+                written(item, out);
+            }
+            out.push(']');
+        }
+        Value::Record(record) => {
+            let _ = write!(out, "{} {{", record.type_name().unwrap_or("record"));
+            for (name, value) in &record.fields {
+                let _ = write!(out, " {name}=");
+                written(value, out);
+            }
+            out.push_str(" }");
+        }
+        Value::Case(case) => out.push_str(&case.case),
+        Value::Float(value) => {
+            let _ = write!(out, "{value}");
+        }
+        other => signature(other, out),
+    }
+}
+
 /// A value as an identity path tells data apart: what a host would see written, with a
 /// fragment by the template node it constructs and its captures.
 pub(crate) fn signature(value: &Value, out: &mut String) {
