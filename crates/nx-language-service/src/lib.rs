@@ -866,7 +866,7 @@ impl WorkspaceSnapshot {
         // but it is what loops over the declaration's items take: the base's clause as written.
         if let Some((base, key)) = inherited_key(scope, declaration) {
             content.push_str(&format!(
-                "\n\nKeyed by `{base}`: {}",
+                "\n\nKeyed by `{base}`:\n\n{}",
                 hover::fenced(hover::key_clause_text(&key))
             ));
         }

@@ -784,7 +784,7 @@ A verification of commit d3384e27 against RF21 to RF28. The hover answer recorde
 implemented and tested (`hover_on_a_record_that_inherits_its_key_shows_the_key`), and works through
 two levels of bases. It has the formatting defect in RF29.
 
-### 🔴 Open - RF29 The inherited-key hover opens its code fence on the same line as its label
+### 🟡 Fixed - RF29 The inherited-key hover opens its code fence on the same line as its label
 
 - **Severity:** Low
 - **Confidence:** High (hover text printed by a temporary test)
@@ -796,8 +796,9 @@ two levels of bases. It has the formatting defect in RF29.
   checks that the hover contains `Keyed by `Entity`` and `key id`.
 - **Recommendation:** Write `"\n\nKeyed by `{base}`:\n\n{}"`, as the inherited-fields section
   does, and assert the exact text in the test.
+- **Fix:** The label is now followed by a blank line before the fence (`"\n\nKeyed by `{base}`:\n\n{}"`), as the inherited-fields section does, and `hover_on_a_record_that_inherits_its_key_shows_the_key` asserts the exact ending ``Keyed by `Entity`:``, a blank line, then the `nx` fence holding `key id`.
 
-### 🔴 Open - RF30 The corpus README does not describe the `capturedByKey` entrypoint
+### 🟡 Fixed - RF30 The corpus README does not describe the `capturedByKey` entrypoint
 
 - **Severity:** Low
 - **Confidence:** High
@@ -808,6 +809,7 @@ two levels of bases. It has the formatting defect in RF29.
   story: `capturedByKey` is `false` only because the key is a child for capture.
 - **Recommendation:** Add a clause to the `keys` paragraph: a handler whose only read of a local is
   a loop's key, which captures it, so two such handlers differ.
+- **Fix:** The `keys` paragraph now names `capturedByKey` (two handlers whose only read of a local is a loop's key), says every other value and count is what the loop gives without a key, and explains why `capturedByKey` is `false`: the key is a child for capture, so each handler captures the local its key reads.
 
 ## Summary of the 2026-12-04 02:30 verification
 

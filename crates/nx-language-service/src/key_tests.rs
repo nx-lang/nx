@@ -82,8 +82,10 @@ fn hover_on_a_record_that_inherits_its_key_shows_the_key() {
         format!("{base}type Sha⟨cursor⟩pe extends Entity = circle {{ r: int }} | square {{ side: int }}\n"),
     ] {
         let contents = hover(&marked).expect("hover");
-        assert!(contents.contains("Keyed by `Entity`"), "{contents}");
-        assert!(contents.contains("key id"), "{contents}");
+        assert!(
+            contents.ends_with("\n\nKeyed by `Entity`:\n\n```nx\nkey id\n```"),
+            "{contents}"
+        );
     }
     let own = hover("type Mem⟨cursor⟩ber = { key email email: string }\n").expect("hover");
     assert!(!own.contains("Keyed by"), "{own}");
