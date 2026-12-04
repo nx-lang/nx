@@ -416,6 +416,28 @@ fn comparisons_agree_with_ordinary_evaluation_for_every_shape_of_markup() {
         ("member", "tab().body"),
         ("memberCapture", "capturedTab().body"),
         ("applied", r#"apply(tab(), <Tab.Update title="u" />).body"#),
+        ("capturesDescriptor", "around(<Leaf />)"),
+        ("descriptor", "<Leaf />"),
+        ("unionCase", "<Shape.some view={piece()} />"),
+        ("unionCasePlain", "<Shape.some view=<i /> />"),
+        ("unionCaseCapture", "<Shape.some view={around(<i />)} />"),
+    ];
+    // Markup that holds a handler, which only a component's body can write. Each is written
+    // twice in a comparison, so two of one kind are two constructions.
+    let handlers = [
+        r#"<Button label="k" onTapped=<State.Update saved="x" /> />"#,
+        r#"<Button label={env.mode} onTapped=<State.Update saved="x" /> />"#,
+        r#"<Button label={env.mode} onTapped=<State.Update saved={env.mode} /> />"#,
+        r#"around(<Button label="k" onTapped=<State.Update saved="x" /> />)"#,
+    ];
+    // Values a copy passed on, placed: the output is compared, not an answer about it.
+    let placed = [
+        r#"apply(tab(), <Tab.Update title="u" />).body"#,
+        r#"apply(capturedTab(), <Tab.Update title="u" />).body"#,
+        r#"apply(tab(), merge(<Tab.Update title="u" />, <Tab.Update body={around(<i />)} />)).body"#,
+        r#"apply(tab(), <Tab.Update body={around(<i />)} />).body"#,
+        r#"diff(tab(), capturedTab()).body"#,
+        r#"apply(<Holder body={around(<i />)} />, <Holder.Update />).body"#,
     ];
     let mut source = String::from(
         r#"
@@ -430,6 +452,9 @@ let listed(xs: object+): object = <b class={env.mode}>{xs}</b>
 let tab(): Tab = <Tab title="t" body={piece()} />
 let capturedTab(): Tab = <Tab title="t" body={around(<i />)} />
 let literal(items: object+) = { if items is { "a" => "a" else => "other" } }
+type Shape = none | some { view:object }
+external component <Button label:string emits { Tapped { } } />
+component <Leaf /> = { <u>{env.mode}</u> }
 let boxed() = <Box>{piece()}</Box>
 let boxedCapture() = <Box>{around(<i />)}</Box>
 "#,
@@ -457,6 +482,30 @@ let boxedCapture() = <Box>{around(<i />)}</Box>
         }
     }
     source.push_str("let hostAlone(given: object+) = <p>{literal(given)}</p>\n");
+    for (index, expression) in placed.iter().enumerate() {
+        source.push_str(&format!(
+            "let placed_{index}() = <div>{{provide env.mode=\"inner\" {{ {expression} }}}}</div>\n"
+        ));
+        roots.push(format!("placed_{index}"));
+    }
+    let mut components = Vec::new();
+    for (left, first) in handlers.iter().enumerate() {
+        source.push_str(&format!(
+            "component <Alone_{left} /> = {{\n  state {{ saved:string = \"\" }}\n  \
+             <p>{{literal({{ {first} {first} }})}}</p>\n}}\n"
+        ));
+        components.push(format!("Alone_{left}"));
+        for (right, second) in handlers.iter().enumerate() {
+            source.push_str(&format!(
+                "component <Diff_{left}_{right} /> = {{\n  state {{ saved:string = \"\" }}\n  \
+                 <p>{{changed(diff(<Holder body={{{first}}} />, <Holder body={{{second}}} />))}}</p>\n}}\n\
+                 component <Equal_{left}_{right} /> = {{\n  state {{ saved:string = \"\" }}\n  \
+                 <p>{{{first} == {second}}}</p>\n}}\n"
+            ));
+            components.push(format!("Diff_{left}_{right}"));
+            components.push(format!("Equal_{left}_{right}"));
+        }
+    }
     let program = program(&source);
     let options = nx_ir_runtime::RuntimeOptions::default();
     let mut differences = Vec::new();
@@ -501,6 +550,30 @@ let boxedCapture() = <Box>{around(<i />)}</Box>
             for root in [format!("hostDiff_{name}"), format!("hostEqual_{name}")] {
                 compare(&root, &args, std::slice::from_ref(&given));
             }
+        }
+    }
+    // A component root: the session against the bare lifecycle's first render.
+    for component in &components {
+        let session = outcome(render_under(
+            &program,
+            component,
+            "{}",
+            &SessionOptions::default(),
+        ));
+        let ordinary = outcome(
+            program
+                .initialize_component(
+                    component,
+                    &BTreeMap::new(),
+                    &nx_ir_runtime::ComponentInit::default(),
+                    &options,
+                )
+                .map(|result| as_json(&result.rendered)),
+        );
+        if session != ordinary {
+            differences.push(format!(
+                "{component}: session {session}, ordinary {ordinary}"
+            ));
         }
     }
     // Review RF50: markup a deferred piece captured is compared as ordinary evaluation holds it.

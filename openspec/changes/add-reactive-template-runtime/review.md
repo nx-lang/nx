@@ -1180,3 +1180,9 @@ Scope: `b859e459` (the merge of `feature/template-runtime` at `a6498942`), `7f28
 - Checked against `9b4908f9`. Passing: `cargo test -p nx-api --test codegen_parity ir_session` (30), `cargo test -p nx-ir-runtime --features metered` (every target but the damage test; no image changed).
 - Verified: RF50.
 - New: none. Copying a deferred fragment with forced captures does not change what placed markup reads. The table misses component, handler and union-case shapes and placement after a copy, but probes of those agree with ordinary evaluation.
+
+## Coverage Added (2026-12-04, after RF50's verification)
+- `comparisons_agree_with_ordinary_evaluation_for_every_shape_of_markup` gains the shapes the verification named: a component descriptor alone and captured (`<Leaf />`, `around(<Leaf />)`), and a union case holding deferred, plain and capturing markup (`<Shape.some view={piece()} />`). They join every pair through `diff` and `==`, the literal patterns and the host-formula rows.
+- Markup that holds a handler (plain, deferred, with a handler that reads the environment, and captured by deferred markup) is compared in component roots, each pair through `diff` and `==` and each kind through a literal pattern, against `initialize_component`'s first render.
+- Six placed copies (`apply` over deferred markup, over a captured piece, with a merged update, with an update that brings the markup, the `body` of a `diff`, and `apply` over a holder) are placed under `provide env.mode="inner"`, and the rendered output is compared with ordinary evaluation.
+- About 1,900 comparisons in all. None differs, so no code changed. Not covered: two handlers of one construction, which no single body can write twice.

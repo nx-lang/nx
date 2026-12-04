@@ -813,8 +813,13 @@ What stage A built, where it reads the design one way out of several, and what i
   fragments in its captures that are not deferred, and the copy with forced captures is what is
   compared and passed on (review RF50). One table-driven test,
   `comparisons_agree_with_ordinary_evaluation_for_every_shape_of_markup`, runs `diff`, `==` and a
-  literal pattern over every pair of some two dozen shapes of markup, a host's formula among
-  them, in the session and in ordinary evaluation, and requires the same answers. A fragment that
+  literal pattern over every pair of some thirty shapes of markup, a host's formula among
+  them, in the session and in ordinary evaluation, and requires the same answers. The shapes
+  include a component descriptor, alone and captured, and a union case that holds markup. Markup
+  that holds a handler is compared in component roots against the bare lifecycle's first render,
+  and the value a copy passes on (`apply`, `merge`, `diff`) is placed under a provide and the
+  rendered output compared. Two handlers of one construction never meet in it, since a handler
+  is written only in a component's body. A fragment that
   is itself the scrutinee of a pattern compared by equality is not forced: it is one element,
   which no literal or constant case equals. A handler's capture is compared as it stands.
 - **A descriptor the engine did not just build is normalized before it is rendered.** A
