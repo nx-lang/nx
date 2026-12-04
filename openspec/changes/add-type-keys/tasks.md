@@ -38,7 +38,7 @@
   resolved, ignoring type arguments. Record each loop's
   resolved key, written or taken from the item type, in the module analysis, as range loops are
   recorded today.
-- [ ] 3.4 Checker tests for every scenario in `specs/type-keys`.
+- [x] 3.4 Checker tests for every scenario in `specs/type-keys`.
 
 ## 4. IR format and emission
 
