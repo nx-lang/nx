@@ -85,6 +85,17 @@ pub(crate) enum PositionContext {
         owner: String,
         span: TextRange,
     },
+    /// Inside a record's key clause, on a field name or at a place one may go.
+    ///
+    /// <para>`name` is the field name at the position, and is absent where none is written there.
+    /// `named` is every field the clause already names, the one at the position included. Where a
+    /// name is written, `span` is its range; elsewhere it is the cursor.</para>
+    KeyField {
+        record: String,
+        name: Option<String>,
+        named: FxHashSet<String>,
+        span: TextRange,
+    },
     /// A type annotation, whether or not a type has been written yet.
     ///
     /// <para>`name` is the type named at the position, and is absent where the annotation is still
@@ -116,6 +127,7 @@ impl PositionContext {
             | Self::TypeAnnotation { span, .. }
             | Self::MemberAccess { span, .. }
             | Self::LocalDeclaration { span, .. }
+            | Self::KeyField { span, .. }
             | Self::Expression { span } => Some(*span),
             Self::Comment { .. } | Self::Unresolved => None,
         }
@@ -232,6 +244,9 @@ pub(crate) fn resolve(tree: &SyntaxTree, offset: usize) -> PositionContext {
     }
 
     if let Some(context) = element_context(&chain, offset) {
+        return context;
+    }
+    if let Some(context) = key_clause_context(&chain, offset) {
         return context;
     }
     if let Some(context) = type_annotation_context(&chain, offset) {
@@ -596,6 +611,51 @@ fn member_access_context(chain: &[SyntaxNode<'_>]) -> Option<PositionContext> {
         member: innermost.text().trim().to_string(),
         // The whole access, so that a type lookup bounded by this range can reach it — design D3.
         span: parent.span(),
+    })
+}
+
+/// The cursor inside a record's key clause, past its `key` keyword.
+///
+/// <para>Every name a clause writes is a field of the record, so the clause is answered as a whole
+/// rather than name by name: hover reads the field at the position, and completion the fields the
+/// clause has not named yet.</para>
+fn key_clause_context(chain: &[SyntaxNode<'_>], offset: usize) -> Option<PositionContext> {
+    let clause_index = chain
+        .iter()
+        .rposition(|node| node.kind() == SyntaxKind::KEY_CLAUSE)?;
+    let clause = chain[clause_index];
+    let definition = chain[..clause_index].last()?;
+    if definition.kind() != SyntaxKind::RECORD_DEFINITION {
+        return None;
+    }
+    let record = definition_name_node(*definition)?.text().trim().to_string();
+    if record.is_empty() {
+        return None;
+    }
+    // The keyword is not a field, and the cursor before it is not in the clause.
+    let keyword = clause
+        .children_with_tokens()
+        .find(|child| child.kind() == SyntaxKind::KEY_KW)?;
+    if offset <= keyword.end_byte() {
+        return None;
+    }
+    let fields = clause
+        .children_with_tokens()
+        .filter(|child| child.kind() == SyntaxKind::MARKUP_IDENTIFIER)
+        .collect::<Vec<_>>();
+    let named = fields
+        .iter()
+        .map(|field| field.text().trim().to_string())
+        .collect::<FxHashSet<_>>();
+    let at = fields
+        .iter()
+        .find(|field| field.start_byte() <= offset && offset <= field.end_byte());
+    let offset = text_size::TextSize::from(offset as u32);
+    Some(PositionContext::KeyField {
+        record,
+        name: at.map(|field| field.text().trim().to_string()),
+        named,
+        span: at.map_or(TextRange::empty(offset), |field| field.span()),
     })
 }
 

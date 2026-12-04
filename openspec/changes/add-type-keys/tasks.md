@@ -76,7 +76,7 @@
   Grammar tests in `src/vscode/test/grammar` for every scenario in
   `specs/editor-syntax-highlighting`, a key on a continuation line (the body still scoped), and the
   corpus test.
-- [ ] 6.2 Hover (`crates/nx-language-service/src/hover.rs`): print the clause in `record_signature`,
+- [x] 6.2 Hover (`crates/nx-language-service/src/hover.rs`): print the clause in `record_signature`,
   and field hover inside the clause. Completion: the effective fields not yet
   named inside a clause, and `key` after a loop's iterable. Tests for each scenario.
 - [ ] 6.3 Source tree: the `keyClause` role keyed `$key` with references keyed by position, and the
