@@ -1298,7 +1298,7 @@ tests were not run; the fix does not touch them.
 Verified against `a82b6635`. `cargo test --workspace` passes (3932 passed, 0 failed). The TypeScript
 package tests were not run; the fix does not touch them.
 
-### 🟡 Fixed - RF42 Equal formulas in sibling descriptors are misrouted after an environment change or an out-of-order visit
+### ✅ Verified - RF42 Equal formulas in sibling descriptors are misrouted after an environment change or an out-of-order visit
 
 - **Severity**: Medium
 - **Confidence**: High
@@ -1359,6 +1359,19 @@ package tests were not run; the fix does not touch them.
     - `a_placed_formulas_token_that_names_no_formula_of_the_render_above_is_refused`.
   - Test in the value stream: `a_markup_formulas_token_is_sent_with_it`.
   - The RF29, RF39 and RF40 tests still pass.
+- **Verification:** Verified at `7b825035`. A formula a tree render built is written with a per-
+  render `token` (`c<generation>-<number>`) and the node below resolves it in the render its
+  descriptor was read from; the cursor and the value matching are gone. Both of my cases are now
+  tests and pass: `..._keep_their_builders_after_an_environment_change` and
+  `..._whatever_the_visit_order`. Lifecycle, checked with a temporary test since reverted: a
+  parent's re-render writes new tokens (`c2-1`) yet a child whose formula computes the same is not
+  rendered again (generations unchanged after the pass), and an environment change with or without a
+  pass after the re-render enters the kept descriptor against the render it came from, with taps
+  reaching the builder each time. A token of another generation is refused with `nx-ir-handler-
+  token`; under no node above it is ignored and the formula is the host's. The token is a note, not
+  a field: equality, the stored form and the TypeScript runtime's formula comparison leave it out.
+  The value stream's `$content` type gains an optional trailing `token` string, with a scenario
+  test, updated fixtures and docs; the TypeScript value-stream package tests pass (15).
 
 ## Summary (2026-12-04 14:20 verification)
 
@@ -1366,3 +1379,14 @@ package tests were not run; the fix does not touch them.
 - Reopened: none.
 - New: RF42 (Medium).
 - Open now: RF42.
+
+## Summary (2026-12-04 16:00 verification)
+
+Verified against `7b825035`. `cargo test --workspace` passes (3936 passed, 0 failed), as do the
+TypeScript value-stream package tests. The TypeScript runtime tests ran without a failure in the
+output read.
+
+- Verified: RF42 (1).
+- Reopened: none.
+- New: none.
+- Open now: none.
