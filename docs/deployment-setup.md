@@ -31,7 +31,8 @@ Set up ownership before enabling publication:
   `@nx-lang/value-stream` and `@nx-lang/web`.
   `scripts/pack-packages.mjs` packs every workspace member that is not `private`, so a package
   joins this list by dropping `private`, and leaves it by adding it back.
-- crates.io: own the crates `nx-ir`, `nx-value` and `nx-ir-runtime`. A crate name is owned by
+- crates.io: own the crates `nx-ir`, `nx-value`, `nx-value-stream` and
+  `nx-ir-runtime`. A crate name is owned by
   whoever publishes it first and cannot be reserved ahead of that, so the names are taken by the
   first release that includes them. Add a second owner to each afterwards
   (`cargo owner --add <github-user-or-team> nx-ir`), so the crates do not depend on one account.
@@ -55,8 +56,8 @@ Prefer trusted publishing where the registry supports it:
   the publish job then skips that version as already present and publishes the next release with
   provenance.
 
-- crates.io: create a trusted publisher for each of `nx-ir`, `nx-value` and `nx-ir-runtime`, on the
-  crate's **Settings → Trusted Publishing** page: repository owner `nx-lang`, repository `nx`,
+- crates.io: create a trusted publisher for each of `nx-ir`, `nx-value`, `nx-value-stream` and
+  `nx-ir-runtime`, on the crate's **Settings → Trusted Publishing** page: repository owner `nx-lang`, repository `nx`,
   workflow file `package-publish.yml`, environment `production`. crates.io, like npm, configures a
   trusted publisher only on a crate that exists, so the first version of each is published with a
   token:
@@ -69,8 +70,8 @@ Prefer trusted publishing where the registry supports it:
      Run that from your own terminal and paste the token when asked, so that it is never part of a
      command line.
   2. Tag and publish the release as usual. The `publish-crates` job finds no trusted publisher,
-     says so in a warning, and publishes the three crates with the token.
-  3. Add the three trusted publishers, then delete the secret and revoke the token:
+     says so in a warning, and publishes the four crates with the token.
+  3. Add the four trusted publishers, then delete the secret and revoke the token:
      ```bash
      gh secret delete CRATES_IO_TOKEN --repo nx-lang/nx --env production
      ```
@@ -78,12 +79,15 @@ Prefer trusted publishing where the registry supports it:
   (`rust-lang/crates-io-auth-action`), which is revoked when the job ends.
 
   A crate added to the track later needs its first version published by hand. The job would use
-  the trusted token, which the three existing crates' publishers grant and which cannot create a
+  the trusted token, which the existing crates' publishers grant and which cannot create a
   crate name. So after that release's `publish-crates` job has failed at the new crate, publish it
   from a checkout of the release's tag with a maintainer's token, using the command under *Repair
   A Partial Publish* in [deployment.md](deployment.md), which publishes only if the crates package
   to the release's files; add the crate's trusted publisher; then rerun the job, which skips what
-  is there and publishes the crates that depend on the new one.
+  is there and publishes the crates that depend on the new one. `nx-value-stream` is such a crate
+  when the other three were published before it joined: `nx-ir-runtime` depends on it, so the job
+  publishes `nx-ir` and `nx-value`, fails at `nx-value-stream`, and publishes `nx-ir-runtime` on
+  the rerun.
 
 All three publish jobs in `package-publish.yml` request GitHub OIDC with `id-token: write`, and run
 only after a GitHub Release is published; each validates the release assets before any registry
@@ -118,7 +122,7 @@ files alike, without rebuilding them.
 
 Rust tool publication for `nxlang` and `nx-lsp` is not part of this deployment setup yet, and no
 Rust binary-release credential is required for this release pipeline. Of the Rust crates only the
-three runtime crates are published.
+four runtime crates are published.
 
 Never commit registry tokens or write them into tracked configuration files.
 
@@ -182,7 +186,7 @@ artifacts receive unique prerelease versions, while VSIX artifacts use registry-
    workflow validation pass.
 5. Keep `NUGET_API_KEY` empty when NuGet trusted publishing is working. Production npm publishing
    uses trusted publishing only; do not configure an npm publish token for CI. Remove
-   `CRATES_IO_TOKEN` once the three crates have trusted publishers.
+   `CRATES_IO_TOKEN` once the four crates have trusted publishers.
 
 ## Website And Playground Hosting
 

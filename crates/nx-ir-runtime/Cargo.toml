@@ -16,6 +16,7 @@ include = ["src/**", "README.md", "Cargo.toml"]
 [dependencies]
 nx-ir = { workspace = true }
 nx-value = { workspace = true }
+nx-value-stream = { workspace = true }
 serde = { workspace = true, features = ["rc"] }
 
 [dev-dependencies]

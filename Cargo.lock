@@ -1083,6 +1083,7 @@ version = "0.1.0"
 dependencies = [
  "nx-ir",
  "nx-value",
+ "nx-value-stream",
  "serde",
  "serde_json",
 ]
