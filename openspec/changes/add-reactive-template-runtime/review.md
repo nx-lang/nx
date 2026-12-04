@@ -1152,14 +1152,21 @@ Scope: `b859e459` (the merge of `feature/template-runtime` at `a6498942`), `7f28
 
 ## New Findings Discovered During 2026-12-04 21:40 Verification
 
-### 🔴 Open - RF50 A deferred fragment whose captured local holds markup written in place compares unequal to an identical one
+### 🟡 Fixed - RF50 A deferred fragment whose captured local holds markup written in place compares unequal to an identical one
 - **Severity:** Low
 - **Confidence:** High (reproduced)
 - **Location:** `content.rs` `ProgramData::formula_of` (locals copied from `fragment.frame` as they stand); `value.rs` `values_equal` (a fragment that is not deferred has no formula, so any pair with one is unequal); `eval.rs` `force_held` (`force_written` does not reach into a deferred fragment's captured frame)
 - **Evidence:** in the engine, every construction that roots a template is a fragment, an argument too. Ordinary evaluation evaluates markup that does not read the environment where it is written, so a formula's local holds the element. A deferred fragment's frame holds a fragment that is not deferred, and `formula_of` copies it into `locals` unforced. `formulas_equal` then compares that local with `values_equal`. A fragment that is not deferred has no formula, so the pair is unequal. Probe (temporary, removed): `let piece(x: object): object = <b class={env.mode}>{x}</b>`, `local() = <p>{changed(diff(<Holder body={piece(<i />)} />, <Holder body={piece(<i />)} />))}</p>`. `evaluate_function` gives `<p/>`; the session gives `<p>body</p>`. Its control, the same with `piece("a")`, agrees in both. The same applies to a mix: a formula forcing captured holds the element, and the fragment holds a fragment. It was already wrong before RF49's fix, through the frame comparison in `fragments_equal`.
 - **Recommendation:** compare a captured local as ordinary evaluation holds it. Either force the fragments in a deferred fragment's captures that are not deferred when `force_written` meets the deferred fragment (copying the fragment with forced captures, which runs only markup ordinary evaluation ran where it was written), or have `values_equal` force such a fragment when it has a machine. Add the probe as a test against `evaluated()`.
+- **Fix:** Took the first option. When `force_written` meets a deferred fragment, `force_held` now forces the fragments in its captured frame that are not deferred and leaves the deferred ones, and replaces the value with a copy holding the forced captures. Only markup ordinary evaluation ran where it was written is run. The probe is asserted in `comparisons_agree_with_ordinary_evaluation_for_every_shape_of_markup` (`ir_session_tests.rs`), a table-driven test added to close the class: it runs `changed(diff(...))` and `==` over every pair of 24 shapes, and a literal pattern over each shape alone and in a list, in the session and in ordinary evaluation, and requires the same outcome (value or failure code) for each, about 1300 comparisons in all. The shapes are text, plain markup, deferred markup, deferred markup that captures text, markup, deferred markup, a record or a list, stamped markup, a record or list holding deferred markup, a member read of a forced record, the result of `apply`, and a `$content` formula a host supplies (taken from a descriptor ordinary evaluation returns) against each of the others. With the capture forcing switched off the test reports 13 differences, all of this finding's kind; with it on there are none, so the table found no further mismatch. The spec sentence, a scenario and the implementation note are updated.
 
 ## Verification Summary (2026-12-04 21:40, round 6)
 - Checked against `03b89ef5`. Passing: `cargo test -p nx-api --test codegen_parity ir_session` (29), `cargo test -p nx-ir-runtime --features metered` (every target but the damage test, which this change does not affect), `cargo test -p nx-ir-runtime --lib` without `metered`.
 - Verified: RF49.
 - New: RF50 (Low).
+
+## Fix Summary (2026-12-04, RF50)
+- Fixed: RF50. None left open.
+- Added the table-driven agreement test over `diff`, `==` and literal patterns. It found no mismatch beyond RF50.
+- No golden moved.
+- Passing: `cargo test -p nx-ir-runtime` with and without `--features metered`, `-p nx-value-stream`, `-p nx-api --test codegen_parity`. `cargo fmt --all --check`, clippy on the touched crates and `openspec validate --strict` are clean.

@@ -946,6 +946,16 @@ impl<'p> Machine<'p> {
         match value {
             Value::Fragment(fragment) => {
                 if fragment.deferred.is_some() && !deferred {
+                    // It stays a fragment, as the formula it stands for would stay a formula. A
+                    // formula's locals hold what ordinary evaluation made of the markup written
+                    // in place around it, so the captures are forced the same way.
+                    if fragment.frame.iter().flatten().any(holds_fragment) {
+                        let mut held = (**fragment).clone();
+                        for captured in held.frame.iter_mut().flatten() {
+                            self.force_held(captured, false)?;
+                        }
+                        *value = Value::Fragment(Arc::new(held));
+                    }
                     return Ok(());
                 }
                 self.force_fragment(value)?;

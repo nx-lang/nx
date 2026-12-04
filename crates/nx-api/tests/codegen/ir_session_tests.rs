@@ -372,6 +372,154 @@ let unlike() = <p>{changed(diff(<Holder body={tab().body} />, <Holder body={othe
     }
 }
 
+/// What a root gives or how it fails, for a comparison of the session with ordinary evaluation.
+fn outcome(result: Result<serde_json::Value, NxIrRuntimeError>) -> String {
+    match result {
+        Ok(value) => value.to_string(),
+        Err(error) => format!("fails: {}", error.diagnostics[0].code),
+    }
+}
+
+#[test]
+fn comparisons_agree_with_ordinary_evaluation_for_every_shape_of_markup() {
+    // Every pair of shapes goes through `diff` and `==`, and every shape through a literal
+    // pattern, alone and in a list. The session holds markup as fragments where ordinary
+    // evaluation holds elements and formulas, and the answers have to be the same.
+    let shapes = [
+        ("text", r#""a""#),
+        ("plain", "<i />"),
+        ("plainText", "<i>a</i>"),
+        ("deferred", "piece()"),
+        ("deferredOther", r#"<b class="x">{env.mode}</b>"#),
+        ("capturesText", r#"around("a")"#),
+        ("capturesMarkup", "around(<i />)"),
+        ("capturesOtherMarkup", "around(<u />)"),
+        ("capturesDeferred", "around(piece())"),
+        ("capturesRecord", r#"titled(<Tab title="t" body=<i /> />)"#),
+        (
+            "capturesDeferredRecord",
+            r#"titled(<Tab title="t" body={piece()} />)"#,
+        ),
+        ("capturesList", "listed({ <i /> <u /> })"),
+        ("capturesDeferredList", "listed({ piece() <i /> })"),
+        ("stamped", r#"provide env.mode="dark" { piece() }"#),
+        ("stampedPlain", r#"provide env.mode="dark" { <i /> }"#),
+        (
+            "stampedCapture",
+            r#"provide env.mode="dark" { around(<i />) }"#,
+        ),
+        ("record", r#"<Tab title="t" body={piece()} />"#),
+        ("recordPlain", r#"<Tab title="t" body=<i /> />"#),
+        ("recordCapture", r#"<Tab title="t" body={around(<i />)} />"#),
+        ("list", "piece() <i />"),
+        ("listCapture", "around(<i />) around(<u />)"),
+        ("member", "tab().body"),
+        ("memberCapture", "capturedTab().body"),
+        ("applied", r#"apply(tab(), <Tab.Update title="u" />).body"#),
+    ];
+    let mut source = String::from(
+        r#"
+environment mode: string = "light"
+type Tab = { title:string body:object }
+type Holder = { body:object+ }
+component <Box content body:object+ /> = { <div>{body}</div> }
+let piece(): object = <b>{env.mode}</b>
+let around(x: object): object = <b class={env.mode}>{x}</b>
+let titled(t: Tab): object = <b class={env.mode}>{t.title}{t.body}</b>
+let listed(xs: object+): object = <b class={env.mode}>{xs}</b>
+let tab(): Tab = <Tab title="t" body={piece()} />
+let capturedTab(): Tab = <Tab title="t" body={around(<i />)} />
+let literal(items: object+) = { if items is { "a" => "a" else => "other" } }
+let boxed() = <Box>{piece()}</Box>
+let boxedCapture() = <Box>{around(<i />)}</Box>
+"#,
+    );
+    let mut roots = Vec::new();
+    for (name, shape) in shapes {
+        source.push_str(&format!("let {name}(): object+ = {{ {shape} }}\n"));
+    }
+    for (left, _) in shapes {
+        source.push_str(&format!(
+            "let alone_{left}() = <p>{{literal({left}())}}</p>\n\
+             let listed_{left}() = <p>{{literal({{ {left}() {left}() \"a\" }})}}</p>\n\
+             let hostDiff_{left}(given: object+) = <p>{{changed(diff(<Holder body={{given}} />, <Holder body={{{left}()}} />))}}</p>\n\
+             let hostEqual_{left}(given: object+) = <p>{{given == {left}()}}</p>\n"
+        ));
+        roots.push(format!("alone_{left}"));
+        roots.push(format!("listed_{left}"));
+        for (right, _) in shapes {
+            source.push_str(&format!(
+                "let diff_{left}_{right}() = <p>{{changed(diff(<Holder body={{{left}()}} />, <Holder body={{{right}()}} />))}}</p>\n\
+                 let equal_{left}_{right}() = <p>{{{left}() == {right}()}}</p>\n"
+            ));
+            roots.push(format!("diff_{left}_{right}"));
+            roots.push(format!("equal_{left}_{right}"));
+        }
+    }
+    source.push_str("let hostAlone(given: object+) = <p>{literal(given)}</p>\n");
+    let program = program(&source);
+    let options = nx_ir_runtime::RuntimeOptions::default();
+    let mut differences = Vec::new();
+    let mut compare = |root: &str, args: &str, given: &[NxValue]| {
+        let session = outcome(render_under(
+            &program,
+            root,
+            args,
+            &SessionOptions::default(),
+        ));
+        let ordinary = outcome(
+            program
+                .evaluate_function(root, given, &options)
+                .map(|value| as_json(&value)),
+        );
+        if session != ordinary {
+            differences.push(format!("{root}: session {session}, ordinary {ordinary}"));
+        }
+    };
+    for root in &roots {
+        compare(root, "{}", &[]);
+    }
+    // A markup formula a host holds: the content ordinary evaluation hands it in a descriptor.
+    for boxed in ["boxed", "boxedCapture"] {
+        let descriptor = program
+            .evaluate_function(boxed, &[], &options)
+            .expect("the descriptor");
+        let NxValue::Record { properties, .. } = &descriptor else {
+            panic!("a descriptor: {descriptor:?}");
+        };
+        let given = properties["body"].clone();
+        assert!(
+            given.to_json_string().expect("json").contains("$content"),
+            "{given:?}"
+        );
+        let args = format!(
+            r#"{{ "given": {} }}"#,
+            given.to_json_string().expect("json")
+        );
+        compare("hostAlone", &args, std::slice::from_ref(&given));
+        for (name, _) in shapes {
+            for root in [format!("hostDiff_{name}"), format!("hostEqual_{name}")] {
+                compare(&root, &args, std::slice::from_ref(&given));
+            }
+        }
+    }
+    // Review RF50: markup a deferred piece captured is compared as ordinary evaluation holds it.
+    assert_eq!(
+        render(&program, "diff_capturesMarkup_capturesMarkup", "{}"),
+        serde_json::json!({ "$type": "p" })
+    );
+    assert_eq!(
+        render(&program, "alone_text", "{}"),
+        serde_json::json!({ "$type": "p", "content": "a" })
+    );
+    assert!(
+        differences.is_empty(),
+        "{} of the comparisons differ:\n{}",
+        differences.len(),
+        differences.join("\n")
+    );
+}
+
 #[test]
 fn a_pattern_compared_by_equality_runs_no_deferred_markup() {
     // A literal pattern is compared with the list as it stands. Markup the list holds is no

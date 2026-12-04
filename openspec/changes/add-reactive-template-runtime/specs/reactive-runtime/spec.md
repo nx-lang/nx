@@ -153,7 +153,9 @@ are written, and SHALL leave the fragment an `envContent` node yielded as it is:
 copy it, and `diff` and such a pattern compare it as markup formulas compare (`value-equality`), by
 computation. Such a fragment SHALL compare as the markup formula ordinary evaluation captures at
 its node, with another such fragment and with a markup formula that forcing captured or a host
-supplied alike, and nothing of either SHALL run. Every value a
+supplied alike, and nothing of either SHALL run. What such a fragment captured SHALL be compared as
+ordinary evaluation holds it: a captured construction the compiler did not wrap is forced first.
+Every value a
 handler returns SHALL be forced at every depth before it is used: a state patch before it is written
 to a state cell, an emitted action before the parent's handler runs, and a host effect before it is
 returned. A state default SHALL be forced the same way when its component instance is created. This
@@ -220,6 +222,11 @@ not raised.
 - **WHEN** `piece()` is `<b>{env.mode}</b>`, `tab()` is a record whose `body` is `piece()`, and
   `diff` compares a record holding `tab().body`, which forcing `tab()` captured as a markup formula,
   with one holding `piece()`
+- **THEN** `diff` SHALL report no change, as ordinary evaluation does
+
+#### Scenario: Deferred markup that captured markup written in place compares by what it captured
+- **WHEN** `piece(x)` is `<b class={env.mode}>{x}</b>` and `diff` compares two records that each
+  hold `piece(<i />)`
 - **THEN** `diff` SHALL report no change, as ordinary evaluation does
 
 #### Scenario: A literal pattern runs no deferred markup
