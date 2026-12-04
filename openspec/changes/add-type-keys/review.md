@@ -784,7 +784,7 @@ A verification of commit d3384e27 against RF21 to RF28. The hover answer recorde
 implemented and tested (`hover_on_a_record_that_inherits_its_key_shows_the_key`), and works through
 two levels of bases. It has the formatting defect in RF29.
 
-### 🟡 Fixed - RF29 The inherited-key hover opens its code fence on the same line as its label
+### ✅ Verified - RF29 The inherited-key hover opens its code fence on the same line as its label
 
 - **Severity:** Low
 - **Confidence:** High (hover text printed by a temporary test)
@@ -797,8 +797,9 @@ two levels of bases. It has the formatting defect in RF29.
 - **Recommendation:** Write `"\n\nKeyed by `{base}`:\n\n{}"`, as the inherited-fields section
   does, and assert the exact text in the test.
 - **Fix:** The label is now followed by a blank line before the fence (`"\n\nKeyed by `{base}`:\n\n{}"`), as the inherited-fields section does, and `hover_on_a_record_that_inherits_its_key_shows_the_key` asserts the exact ending ``Keyed by `Entity`:``, a blank line, then the `nx` fence holding `key id`.
+- **Verification:** Verified at b92e00cf. The label is followed by a blank line and then the fence, as the inherited-fields section does, and `hover_on_a_record_that_inherits_its_key_shows_the_key` now asserts the exact ending for a record and a union; the `nx-language-service key` tests pass (29).
 
-### 🟡 Fixed - RF30 The corpus README does not describe the `capturedByKey` entrypoint
+### ✅ Verified - RF30 The corpus README does not describe the `capturedByKey` entrypoint
 
 - **Severity:** Low
 - **Confidence:** High
@@ -810,6 +811,7 @@ two levels of bases. It has the formatting defect in RF29.
 - **Recommendation:** Add a clause to the `keys` paragraph: a handler whose only read of a local is
   a loop's key, which captures it, so two such handlers differ.
 - **Fix:** The `keys` paragraph now names `capturedByKey` (two handlers whose only read of a local is a loop's key), says every other value and count is what the loop gives without a key, and explains why `capturedByKey` is `false`: the key is a child for capture, so each handler captures the local its key reads.
+- **Verification:** Verified. The `keys` paragraph of the corpus README describes `capturedByKey`, says why it is `false`, and narrows the "same value and count" sentence to every other entrypoint, which matches `expected/results.json`.
 
 ## Summary of the 2026-12-04 02:30 verification
 
@@ -819,3 +821,5 @@ two levels of bases. It has the formatting defect in RF29.
   `nx-hir key`, `nx-api a_handler_captures` and `corpus`, `nx-ir-runtime --test corpus`, and the
   TypeScript `corpus.test.mjs` pass. The full suites, the viewer suite and the website build were
   not run.
+- **Verification, 2026-12-04 (second pass):** RF29 and RF30 are verified against b92e00cf. All 30
+  findings are verified and none is open.
