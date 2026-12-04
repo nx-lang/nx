@@ -20,8 +20,11 @@ use nx_hir::{
 use rustc_hash::{FxHashMap, FxHashSet};
 
 mod constraints;
+mod keys;
 mod with;
+
 pub use constraints::{pattern_interval_at, ConstraintCheckSite};
+pub use keys::LoopKey;
 pub use with::{WithKind, WithPathStep, WithSite};
 
 /// What kind of value an editor hint edits.
@@ -464,6 +467,8 @@ pub struct InferenceContext<'a> {
     /// see the iterable after the range expression has become an ordinary record
     /// construction.</para>
     range_for_expressions: FxHashSet<ExprId>,
+    /// The key of every `for` loop that has one, written or taken from its item type.
+    loop_keys: FxHashMap<ExprId, LoopKey>,
     /// The `for` loops with an index whose body is being checked, innermost last.
     ///
     /// Read when a type error is reported, to say which name is the item and which the index
@@ -551,6 +556,7 @@ impl<'a> InferenceContext<'a> {
             with_sites: FxHashMap::default(),
             resolved_type_arguments: FxHashMap::default(),
             range_for_expressions: FxHashSet::default(),
+            loop_keys: FxHashMap::default(),
             indexed_loops: Vec::new(),
             narrowings: Vec::new(),
         };
@@ -563,6 +569,7 @@ impl<'a> InferenceContext<'a> {
         ctx.register_value_bindings();
         ctx.validate_local_record_defaults();
         ctx.validate_local_union_defaults();
+        ctx.validate_local_record_keys();
         ctx
     }
 
@@ -1240,6 +1247,7 @@ impl<'a> InferenceContext<'a> {
                 item,
                 index,
                 iterable,
+                key,
                 body,
                 ..
             } => {
@@ -1284,6 +1292,12 @@ impl<'a> InferenceContext<'a> {
                     },
                 };
 
+                // A loop that writes no key takes its item type's, aliases resolved and type
+                // arguments ignored.
+                let default_key = match key {
+                    Some(_) => None,
+                    None => self.default_loop_key(&item_ty),
+                };
                 self.env.push_scope();
                 self.env.bind(item.clone(), item_ty.clone());
                 if let Some(index_name) = index {
@@ -1304,6 +1318,16 @@ impl<'a> InferenceContext<'a> {
                 // yield nothing yields `int*`, and over an optional a body of `string` yields
                 // `string?`.
                 let (body_item, body_occ) = self.item_contribution(*body);
+                // The key is typed with the item and index in scope, after the body, and does
+                // not change the loop's type.
+                let loop_key = match key {
+                    Some(key) => {
+                        self.check_for_key(*key);
+                        Some(LoopKey::Written(*key))
+                    }
+                    None => default_key.map(LoopKey::Fields),
+                };
+                self.record_loop_key(expr_id, loop_key);
                 if index.is_some() {
                     self.indexed_loops.pop();
                 }
@@ -7717,6 +7741,11 @@ impl<'a> InferenceContext<'a> {
     /// sees a type argument.
     pub fn range_for_expressions(&self) -> &FxHashSet<ExprId> {
         &self.range_for_expressions
+    }
+
+    /// The key of every `for` loop that has one, written or taken from its item type.
+    pub fn loop_keys(&self) -> &FxHashMap<ExprId, LoopKey> {
+        &self.loop_keys
     }
 
     pub fn consumed_type_arguments(&self) -> &FxHashSet<ExprId> {

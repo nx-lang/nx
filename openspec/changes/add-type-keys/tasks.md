@@ -28,12 +28,12 @@
 
 ## 3. Type rules
 
-- [ ] 3.1 `crates/nx-types`: check key fields against the effective shape (`unknown-key-field`,
+- [x] 3.1 `crates/nx-types`: check key fields against the effective shape (`unknown-key-field`,
   `duplicate-key-field`, `invalid-key-field-type` with the key-type rule), and `redeclared-key`.
   For a record-typed key field, walk its effective fields at every depth, refuse abstract, generic
   and recursive records, and name the path to the field that fails.
-- [ ] 3.2 Compute a record's and a union's effective key, across modules.
-- [ ] 3.3 Type `for … key` with the item and index in scope (`invalid-for-key`; a one-item brace is
+- [x] 3.2 Compute a record's and a union's effective key, across modules.
+- [x] 3.3 Type `for … key` with the item and index in scope (`invalid-for-key`; a one-item brace is
   its item, an empty brace is an error). Take the default key from the item type after aliases are
   resolved, ignoring type arguments. Record each loop's
   resolved key, written or taken from the item type, in the module analysis, as range loops are

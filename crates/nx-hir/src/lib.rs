@@ -73,8 +73,8 @@ pub use records::{
     effective_record_shape, effective_record_shape_at, effective_record_shape_for_name,
     effective_record_shape_for_name_in, is_record_subtype, record_declaration_origin,
     resolve_record_definition, resolve_record_definition_at, resolve_record_definition_with_module,
-    validate_record_definitions, EffectiveRecordShape, InvalidBaseReason, RecordAncestor,
-    RecordResolutionError,
+    validate_record_definitions, EffectiveKey, EffectiveRecordShape, InvalidBaseReason,
+    RecordAncestor, RecordResolutionError,
 };
 pub use scope::{
     build_scopes, check_undefined_identifiers, local_references, Scope, ScopeId, ScopeManager,
