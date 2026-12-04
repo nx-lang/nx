@@ -7,6 +7,10 @@
 //! is a static entry or a default hole. `docs/nx-ir-format.md` documents the layout; this file is
 //! its one implementation in Rust.</para>
 
+use crate::construct::{
+    is_float32_value, literal_is_value, FieldDefault, ImageModule, ImageSource, LinkedImages,
+    Literal, NodeClass, Resolver, Target, Unresolved, BINDINGS_TAG, SPREAD_PROPERTY,
+};
 use crate::image::{
     read_cell_table, Cells, NxIrImage, NxIrImageError, Table, TemplatesSection, NONE,
 };
@@ -18,7 +22,6 @@ use kinds::template::{
     CONDITIONAL, DEFAULT, HANDLER_FIELD, ITEMS, RESERVED_FIELD_BIT, SPREAD, VALUE,
 };
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 
 /// The cells of one template node, one static entry and one hole.
 const TNODE_CELLS: usize = 9;
@@ -314,38 +317,6 @@ const MAYBE_CONSTRUCTION: u8 = 2;
 const CLASS: u8 = 3;
 const ITEM: u8 = 4;
 
-/// A field list's cells: 4 per field, `name, type, default?, flags`.
-#[derive(Clone, Copy)]
-struct FieldCells<'a>(Cells<'a>);
-
-impl FieldCells<'_> {
-    fn len(&self) -> usize {
-        self.0.len() / 4
-    }
-
-    fn cell(&self, field: usize, at: usize) -> u32 {
-        self.0.get(field * 4 + at).unwrap_or(NONE)
-    }
-}
-
-/// A local record, union case or component, as the checks need it. Read once per declaration.
-struct Declared<'a> {
-    fields: usize,
-    by_name: HashMap<&'a [u8], u32>,
-    /// Each field's type, an index into the type table.
-    types: Vec<u32>,
-    /// Each field's declared default node, `NONE` for none.
-    defaults: Vec<u32>,
-    /// The fields with a declared default, in field order.
-    defaulted: Vec<u32>,
-    /// The content field and whether it admits many items.
-    content: Option<(u32, bool)>,
-    /// A component's emits by name, and their number; `None` for a record or union case.
-    emits: Option<(HashMap<&'a [u8], u32>, usize)>,
-    update: bool,
-    constant: bool,
-}
-
 /// An element shape, with its names indexed.
 struct Shape<'a> {
     tag: u32,
@@ -353,23 +324,11 @@ struct Shape<'a> {
     by_name: HashMap<&'a [u8], u32>,
 }
 
-/// What a construction node builds, as far as this image says.
-enum Target<'a> {
-    Element,
-    Local(Rc<Declared<'a>>),
-    /// A declaration of a linked module, which only the test suite checks references into.
-    Linked,
-}
-
 /// The parts of a construction node, borrowed from its cells.
 struct Parts<'a> {
     kind: i64,
-    /// The module slot of a record, component or union case; the element id of an element.
-    slot: u32,
     /// The declaration's name, or an element's tag.
     name: u32,
-    /// A union case's case name, `NONE` otherwise.
-    case: u32,
     /// `(name, node)` pairs.
     properties: Cells<'a>,
     content: Cells<'a>,
@@ -486,19 +445,12 @@ impl<'a> TemplateView<'a> {
     }
 }
 
-/// A local declaration, or one case of a local union, by declaration index and case name.
-type DeclaredKey<'a> = (usize, Option<&'a [u8]>);
-
 /// The image's tables as the checks read them, with what they learn cached.
 struct Context<'i, 'a> {
     image: &'i NxIrImage<'a>,
     nodes: usize,
-    /// The module's declarations by name, read on the first local reference.
-    names: Option<HashMap<&'a [u8], usize>>,
-    /// Local records and components by declaration, and union cases by declaration and case.
-    declared: HashMap<DeclaredKey<'a>, Option<Rc<Declared<'a>>>>,
-    /// The unions whose cases are all in `declared`.
-    unions: HashSet<usize>,
+    /// What each construction builds, read through the one resolver.
+    resolver: Resolver<'a, ImageSource<'i, 'a>>,
     classes: Vec<u8>,
     /// The nodes a spread's bag walk has visited; a node is visited once in the whole section.
     walked: Vec<bool>,
@@ -531,161 +483,6 @@ impl<'i, 'a> Context<'i, 'a> {
             .entry(Table::Declarations, u32::try_from(index).ok()?)
     }
 
-    /// The index of the module's own declaration a reference names, when its slot is `0`.
-    fn local(&mut self, slot: u32, name: u32) -> Option<usize> {
-        if slot != 0 {
-            return None;
-        }
-        if self.names.is_none() {
-            let count = self.image.entry_count(Table::Declarations);
-            let mut names = HashMap::with_capacity(count);
-            for index in 0..count {
-                let name = self
-                    .declaration(index)
-                    .and_then(|cells| cells.get(1))
-                    .unwrap_or(NONE);
-                names.entry(self.string(name)).or_insert(index);
-            }
-            self.names = Some(names);
-        }
-        let name = self.string(name);
-        self.names.as_ref()?.get(name).copied()
-    }
-
-    /// Local record or component `declaration`, or case `case` of local union `declaration`.
-    fn declared(&mut self, declaration: usize, case: Option<&'a [u8]>) -> Option<Rc<Declared<'a>>> {
-        if let Some(found) = self.declared.get(&(declaration, case)) {
-            return found.clone();
-        }
-        let cells = self.declaration(declaration)?;
-        let kind = i64::from(cells.get(0)?);
-        let fields_at = |at: usize| -> Option<(FieldCells<'a>, usize)> {
-            let count = cells.get(at)? as usize;
-            let end = at.checked_add(1)?.checked_add(count.checked_mul(4)?)?;
-            Some((FieldCells(cells.slice(at + 1, end)?), end))
-        };
-        match (kind, case) {
-            (kinds::declaration::RECORD, None) => {
-                let found = fields_at(2).and_then(|(fields, end)| {
-                    let refs = cells.get(end)? as usize;
-                    let update = cells.get(end + 2 + refs.checked_mul(2)?)?;
-                    Some(Rc::new(self.describe(fields, None, update != NONE, false)))
-                });
-                self.declared.insert((declaration, None), found.clone());
-                found
-            }
-            (kinds::declaration::COMPONENT, None) => {
-                let found = fields_at(2).and_then(|(props, end)| {
-                    let (_, end) = fields_at(end)?;
-                    let at = end + 2;
-                    let count = cells.get(at)? as usize;
-                    let emits = cells.slice(at + 1, at + 1 + count.checked_mul(3)?)?;
-                    Some(Rc::new(self.describe(props, Some(emits), false, false)))
-                });
-                self.declared.insert((declaration, None), found.clone());
-                found
-            }
-            (kinds::declaration::UNION, Some(case)) if !self.unions.contains(&declaration) => {
-                // Read every case at once, so a union of many cases is read once.
-                self.unions.insert(declaration);
-                let count = cells.get(2).unwrap_or(0) as usize;
-                let mut at = 3;
-                for _ in 0..count.min(cells.len()) {
-                    let Some(name) = cells.get(at) else { break };
-                    let Some((fields, end)) = fields_at(at + 1) else {
-                        break;
-                    };
-                    let constant = cells.get(end).unwrap_or(0) != 0;
-                    let described = Rc::new(self.describe(fields, None, false, constant));
-                    self.declared
-                        .entry((declaration, Some(self.string(name))))
-                        .or_insert(Some(described));
-                    at = end + 1;
-                }
-                let found = self
-                    .declared
-                    .entry((declaration, Some(case)))
-                    .or_insert(None);
-                found.clone()
-            }
-            _ => {
-                self.declared.insert((declaration, case), None);
-                None
-            }
-        }
-    }
-
-    fn describe(
-        &self,
-        fields: FieldCells<'a>,
-        emits: Option<Cells<'a>>,
-        update: bool,
-        constant: bool,
-    ) -> Declared<'a> {
-        let mut by_name = HashMap::with_capacity(fields.len());
-        let mut types = Vec::with_capacity(fields.len());
-        let mut defaults = Vec::with_capacity(fields.len());
-        let mut defaulted = Vec::new();
-        let mut content = None;
-        for field in 0..fields.len() {
-            by_name
-                .entry(self.string(fields.cell(field, 0)))
-                .or_insert(field as u32);
-            types.push(fields.cell(field, 1));
-            let default = fields.cell(field, 2);
-            defaults.push(default);
-            if default != NONE {
-                defaulted.push(field as u32);
-            }
-            if content.is_none() && i64::from(fields.cell(field, 3)) & kinds::field::CONTENT != 0 {
-                content = Some((field as u32, self.admits_many(fields.cell(field, 1))));
-            }
-        }
-        let emits = emits.map(|emits| {
-            let count = emits.len() / 3;
-            let mut names = HashMap::with_capacity(count);
-            for emit in 0..count {
-                names
-                    .entry(self.string(emits.get(emit * 3).unwrap_or(NONE)))
-                    .or_insert(emit as u32);
-            }
-            (names, count)
-        });
-        Declared {
-            fields: fields.len(),
-            by_name,
-            types,
-            defaults,
-            defaulted,
-            content,
-            emits,
-            update,
-            constant,
-        }
-    }
-
-    /// Whether the type at `index` is `float32`, constrained or not, or a sequence of it: the
-    /// field types whose static numbers a consumer reads rounded to the nearest `float32`.
-    fn is_float32(&self, index: u32) -> bool {
-        let mut index = index;
-        // A sequence's item, then a constraint's base, then the primitive.
-        for _ in 0..3 {
-            let Some(entry) = self.image.entry(Table::Types, index) else {
-                return false;
-            };
-            match entry.get(0).map(i64::from) {
-                Some(kinds::ty::SEQ) | Some(kinds::ty::CONSTRAINED) => {
-                    index = entry.get(1).unwrap_or(NONE);
-                }
-                Some(kinds::ty::PRIMITIVE) => {
-                    return self.string(entry.get(1).unwrap_or(NONE)) == b"float32";
-                }
-                _ => return false,
-            }
-        }
-        false
-    }
-
     /// Whether `number` node `index` holds a value normalization at a `float32` field accepts: an
     /// `int` or `float` constant that is not an integral value inexact as a `float32`.
     fn is_float32_value(&self, index: u32) -> bool {
@@ -700,16 +497,31 @@ impl<'i, 'a> Context<'i, 'a> {
             Some(kinds::constant::FLOAT) => f64::from_bits(bits),
             _ => return false,
         };
-        wide.fract() != 0.0 || f64::from(wide as f32) == wide
+        is_float32_value(wide)
     }
 
-    /// Whether the type at `index` admits many values: a `+` or `*` sequence.
-    fn admits_many(&self, index: u32) -> bool {
-        let Some(entry) = self.image.entry(Table::Types, index) else {
-            return false;
-        };
-        entry.get(0).map(i64::from) == Some(kinds::ty::SEQ)
-            && entry.get(2).map_or(0, i64::from) & kinds::ty::OCCURRENCE_MANY != 0
+    /// Node `index` as a literal, when it is one a static entry may hold.
+    fn literal(&mut self, index: u32) -> Option<Literal> {
+        let node = self.node(index);
+        Some(match node.get(0).map_or(-1, i64::from) {
+            kinds::node::BOOL => Literal::Bool,
+            kinds::node::STRING => Literal::Str,
+            kinds::node::NUMBER => {
+                let entry = self
+                    .image
+                    .entry(Table::Constants, node.get(1).unwrap_or(NONE))?;
+                let bits = u64::from(entry.get(1).unwrap_or(0))
+                    | (u64::from(entry.get(2).unwrap_or(0)) << 32);
+                match entry.get(0).map(i64::from) {
+                    Some(kinds::constant::INT) => Literal::Int(bits as i64),
+                    Some(kinds::constant::FLOAT) => Literal::Float(f64::from_bits(bits)),
+                    _ => Literal::BigInt,
+                }
+            }
+            kinds::node::ARRAY if node.get(1) == Some(0) => Literal::EmptyArray,
+            kinds::node::UNION_CASE if self.resolver.is_constant_case(index) => Literal::Case,
+            _ => return None,
+        })
     }
 
     fn parts(&self, index: u32) -> Option<Parts<'a>> {
@@ -727,66 +539,43 @@ impl<'i, 'a> Context<'i, 'a> {
         let content = node.slice(content_at + 1, content_at + 1 + items)?;
         Some(Parts {
             kind,
-            slot: node.get(1)?,
             name: node.get(2)?,
-            case: if kind == kinds::node::UNION_CASE {
-                node.get(3)?
-            } else {
-                NONE
-            },
             properties,
             content,
         })
     }
 
+    /// Whether a template holds a node of a linked declaration: a template node, or a static
+    /// entry that is a `unionCase` node.
+    fn names_linked(&self, template: &TemplateView<'_>) -> bool {
+        let linked = |node: u32| {
+            let cells = self.node(node);
+            matches!(
+                cells.get(0).map(i64::from),
+                Some(kinds::node::RECORD | kinds::node::COMPONENT | kinds::node::UNION_CASE)
+            ) && cells.get(1).is_some_and(|slot| slot != 0)
+        };
+        template.tnodes.iter().any(|tnode| linked(tnode.node))
+            || template.statics.iter().any(|entry| linked(entry.node))
+    }
+
     fn classify(&mut self, index: u32) -> u8 {
-        let node = self.node(index);
-        let cell = |at: usize| node.get(at).unwrap_or(NONE);
-        match i64::from(cell(0)) {
-            kinds::node::RECORD | kinds::node::COMPONENT => CONSTRUCTION,
-            kinds::node::ELEMENT if self.string(cell(2)) == b"$bindings" => NOT_CONSTRUCTION,
-            kinds::node::ELEMENT => CONSTRUCTION,
-            kinds::node::UNION_CASE if cell(1) != 0 => MAYBE_CONSTRUCTION,
-            kinds::node::UNION_CASE => {
-                let case = self.string(cell(3));
-                match self
-                    .local(0, cell(2))
-                    .and_then(|declaration| self.declared(declaration, Some(case)))
-                {
-                    Some(case) if case.constant => NOT_CONSTRUCTION,
-                    _ => CONSTRUCTION,
-                }
-            }
-            _ => NOT_CONSTRUCTION,
+        match self.resolver.classify(index) {
+            NodeClass::NotConstruction => NOT_CONSTRUCTION,
+            NodeClass::Construction => CONSTRUCTION,
+            NodeClass::Unseen => MAYBE_CONSTRUCTION,
         }
     }
 
-    fn target(&mut self, index: u32, parts: &Parts<'a>) -> Result<Target<'a>, String> {
-        if parts.kind == kinds::node::ELEMENT {
-            return Ok(Target::Element);
-        }
-        if parts.slot != 0 {
-            return Ok(Target::Linked);
-        }
-        let missing =
-            || format!("node {index} constructs a declaration the module does not declare");
-        let declaration = self.local(0, parts.name).ok_or_else(missing)?;
-        let kind = self
-            .declaration(declaration)
-            .and_then(|cells| cells.get(0))
-            .map_or(-1, i64::from);
-        let declared = match (parts.kind, kind) {
-            (kinds::node::RECORD, kinds::declaration::RECORD)
-            | (kinds::node::COMPONENT, kinds::declaration::COMPONENT) => {
-                self.declared(declaration, None)
-            }
-            (kinds::node::UNION_CASE, kinds::declaration::UNION) => {
-                let case = self.string(parts.case);
-                self.declared(declaration, Some(case))
-            }
-            _ => None,
-        };
-        declared.map(Target::Local).ok_or_else(missing)
+    fn target(&mut self, index: u32) -> Result<Target<'a>, String> {
+        self.resolver
+            .target(index)
+            .map_err(|unresolved| match unresolved {
+                Unresolved::NotConstruction => "the node is not a construction".to_string(),
+                Unresolved::Undeclared | Unresolved::WrongKind => {
+                    format!("node {index} constructs a declaration the module does not declare")
+                }
+            })
     }
 
     /// The property names the bags a `$spread` value can apply set, nested spreads included, in
@@ -826,7 +615,7 @@ impl<'i, 'a> Context<'i, 'a> {
                     stack.push(cell(at));
                     stack.extend(bodies.into_iter().rev());
                 }
-                kinds::node::ELEMENT if self.string(cell(2)) == b"$bindings" => {
+                kinds::node::ELEMENT if self.string(cell(2)) == BINDINGS_TAG => {
                     let Some(parts) = self.parts(index) else {
                         continue;
                     };
@@ -834,7 +623,7 @@ impl<'i, 'a> Context<'i, 'a> {
                     for property in 0..parts.property_count() {
                         let (name, value) = parts.property(property);
                         let name = self.string(name);
-                        if name == b"$spread" {
+                        if name == SPREAD_PROPERTY {
                             spreads.push(value);
                         } else {
                             names.push(name);
@@ -854,14 +643,84 @@ pub(crate) fn validate(
     image: &NxIrImage<'_>,
     section: TemplatesSection<'_>,
 ) -> Result<(), NxIrImageError> {
+    let module = ImageModule::new(*image);
+    check(image, section, ImageSource::new(&module), false).map_err(|failure| failure.error)
+}
+
+/// A template whose assumptions about a linked declaration do not hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkedTemplateError {
+    /// The template's index in the section, when the failure is in one.
+    pub template: Option<usize>,
+    /// The declaration the template node that failed constructs, when the failure is in one.
+    pub declaration: Option<String>,
+    pub message: String,
+}
+
+/// Checks what the templates of `module` assume about the declarations of the modules it links,
+/// which `linked` finds by slot: the field references into them, the constness of their union
+/// cases, whether a literal is a field's value at its type, their content fields, their defaults
+/// and their emits. These are the reader's own checks, made again for the templates that hold a
+/// node of a linked declaration, with the resolver's answers for the linked modules.
+pub fn check_linked_templates<'s, 'a>(
+    module: &'s ImageModule<'a>,
+    linked: LinkedImages<'s, 'a>,
+) -> Result<(), LinkedTemplateError> {
+    let image = module.image();
+    let Some(section) = image.templates_section() else {
+        return Ok(());
+    };
+    check(
+        image,
+        section,
+        ImageSource::with_linked(module, linked),
+        true,
+    )
+    .map_err(|failure| LinkedTemplateError {
+        template: failure.template,
+        declaration: failure.node.and_then(|node| {
+            let cells = image.entry(Table::Nodes, node)?;
+            image.string(cells.get(2)?).map(str::to_string)
+        }),
+        message: match failure.error {
+            NxIrImageError::Templates(message) => message,
+            other => other.to_string(),
+        },
+    })
+}
+
+/// A failed check: the template and the node of the template node it failed in, when it failed
+/// in one.
+struct Failure {
+    template: Option<usize>,
+    node: Option<u32>,
+    error: NxIrImageError,
+}
+
+impl From<NxIrImageError> for Failure {
+    fn from(error: NxIrImageError) -> Self {
+        Failure {
+            template: None,
+            node: None,
+            error,
+        }
+    }
+}
+
+/// The reader's checks over every template; or, when `linking`, over the templates that hold a
+/// node of a linked declaration.
+fn check<'i, 'a>(
+    image: &'i NxIrImage<'a>,
+    section: TemplatesSection<'a>,
+    source: ImageSource<'i, 'a>,
+    linking: bool,
+) -> Result<(), Failure> {
     let strings = image.string_count();
     let nodes = image.entry_count(Table::Nodes);
     let mut context = Context {
         image,
         nodes,
-        names: None,
-        declared: HashMap::new(),
-        unions: HashSet::new(),
+        resolver: Resolver::new(source),
         classes: vec![NOT_CONSTRUCTION; nodes],
         walked: Vec::new(),
     };
@@ -883,12 +742,14 @@ pub(crate) fn validate(
         if tag as usize >= strings || names.iter().any(|name| name as usize >= strings) {
             return Err(templates_error(format!(
                 "shape {index} names a string outside the string table"
-            )));
+            ))
+            .into());
         }
         if !tags.insert(context.string(tag)) {
             return Err(templates_error(format!(
                 "shape {index} repeats the tag of an earlier shape"
-            )));
+            ))
+            .into());
         }
         let mut by_name = HashMap::with_capacity(names.len());
         for (position, name) in names.iter().enumerate() {
@@ -928,31 +789,53 @@ pub(crate) fn validate(
             .entry(index)
             .ok_or_else(|| templates_error(format!("template {index} lies outside its pool")))?;
         template.load(cells, index)?;
-        validate_template(&mut context, &shapes, &template, &mut covered, &mut scratch)
-            .map_err(|message| templates_error(format!("template {index}: {message}")))?;
+        if linking && !context.names_linked(&template) {
+            continue;
+        }
+        let mut failed = None;
+        validate_template(
+            &mut context,
+            &shapes,
+            &template,
+            &mut covered,
+            &mut scratch,
+            &mut failed,
+        )
+        .map_err(|message| Failure {
+            template: Some(index),
+            node: failed,
+            error: templates_error(format!("template {index}: {message}")),
+        })?;
         if previous_root.is_some_and(|previous| previous >= template.root) {
             return Err(templates_error(format!(
                 "template {index} is not after the template before it by root"
-            )));
+            ))
+            .into());
         }
         previous_root = Some(template.root);
+    }
+    if linking {
+        return Ok(());
     }
     for (node, count) in covered.iter().enumerate() {
         match (context.classes[node] & CLASS, count) {
             (CONSTRUCTION, 0) => {
                 return Err(templates_error(format!(
                     "node {node} is a construction that no template node describes"
-                )))
+                ))
+                .into())
             }
             (NOT_CONSTRUCTION, 1..) => {
                 return Err(templates_error(format!(
                     "node {node} is described by a template node but is not a construction"
-                )))
+                ))
+                .into())
             }
             (_, 2..) => {
                 return Err(templates_error(format!(
                     "node {node} is described by more than one template node"
-                )))
+                ))
+                .into())
             }
             _ => {}
         }
@@ -991,6 +874,7 @@ fn validate_template<'a>(
     template: &TemplateView<'_>,
     covered: &mut [u8],
     scratch: &mut Scratch,
+    failed: &mut Option<u32>,
 ) -> Result<(), String> {
     let nodes = context.nodes;
     let declaration = context
@@ -1084,6 +968,7 @@ fn validate_template<'a>(
     for k in 0..count {
         let tnode = template.tnode(k);
         covered[tnode.node as usize] = covered[tnode.node as usize].saturating_add(1);
+        *failed = Some(tnode.node);
         validate_tnode(context, shapes, template, k, scratch)
             .map_err(|message| format!("template node {k} (node {}): {message}", tnode.node))?;
     }
@@ -1109,7 +994,7 @@ fn validate_tnode<'a>(
             tnode.node
         ));
     }
-    let target = context.target(tnode.node, &parts)?;
+    let target = context.target(tnode.node)?;
     let is_element = parts.kind == kinds::node::ELEMENT;
     let is_component = parts.kind == kinds::node::COMPONENT;
     let shape = if is_element {
@@ -1146,11 +1031,8 @@ fn validate_tnode<'a>(
         }
         let index = (field & !HANDLER_FIELD) as usize;
         let within = match (&target, shape) {
-            (Target::Element, Some(shape)) => index < shape.names,
-            (Target::Local(declared), _) => match &declared.emits {
-                Some((_, emits)) if handler => index < *emits,
-                _ => index < declared.fields,
-            },
+            (Target::Element(_), Some(shape)) => index < shape.names,
+            (Target::Declared(declared), _) => declared.holds(field),
             _ => true,
         };
         if within {
@@ -1172,13 +1054,9 @@ fn validate_tnode<'a>(
             .map_err(|message| format!("static entry {index}: {message}"))?;
         // A consumer reads a number at a `float32` field rounded to the nearest `float32`; one
         // that normalization refuses instead is no field's value.
-        if let Target::Local(declared) = &target {
-            let float32 = entry.field & HANDLER_FIELD == 0
-                && declared
-                    .types
-                    .get(entry.field as usize)
-                    .is_some_and(|ty| context.is_float32(*ty));
-            if float32
+        if let Target::Declared(declared) = &target {
+            let field = declared.field(entry.field).copied();
+            if field.is_some_and(|field| field.ty.is_float32())
                 && context.kind(entry.node) == kinds::node::NUMBER
                 && !context.is_float32_value(entry.node)
             {
@@ -1186,6 +1064,19 @@ fn validate_tnode<'a>(
                     "static entry {index}: node {} is not a value a float32 field takes",
                     entry.node
                 ));
+            }
+            // What a module's own image says of its declarations the compiler decided with it.
+            // A linked declaration may be another revision, so the literal is checked against it.
+            if let (true, Some(field)) = (declared.linked, field) {
+                let is_value = context
+                    .literal(entry.node)
+                    .is_some_and(|literal| literal_is_value(literal, &field.ty));
+                if !is_value {
+                    return Err(format!(
+                        "static entry {index}: node {} is not the value of field {} at its type",
+                        entry.node, entry.field
+                    ));
+                }
             }
         }
         if previous.is_some_and(|previous| previous >= (entry.field, entry.position)) {
@@ -1299,17 +1190,8 @@ fn validate_tnode<'a>(
     // Each property entry and content item is exactly one entry.
     let resolve = |name: &[u8]| -> Option<u32> {
         match (&target, shape) {
-            (Target::Element, Some(shape)) => shape.by_name.get(name).copied(),
-            (Target::Local(declared), _) => {
-                let emit = declared.emits.as_ref().and_then(|(emits, _)| {
-                    name.strip_prefix(b"on")
-                        .and_then(|emit| emits.get(emit).copied())
-                });
-                match emit {
-                    Some(emit) => Some(HANDLER_FIELD | emit),
-                    None => declared.by_name.get(name).copied(),
-                }
-            }
+            (Target::Element(_), Some(shape)) => shape.by_name.get(name).copied(),
+            (Target::Declared(declared), _) => declared.reference(name),
             _ => None,
         }
     };
@@ -1325,7 +1207,7 @@ fn validate_tnode<'a>(
     for position in 0..property_count {
         let (name, value) = parts.property(position);
         let name = context.string(name);
-        if name == b"$spread" {
+        if name == SPREAD_PROPERTY {
             let found = lookup(entries, value).filter(|at| match entries[*at] {
                 (_, Entry::Hole(index), false) => {
                     let hole = template.hole(index);
@@ -1343,7 +1225,7 @@ fn validate_tnode<'a>(
             ordinals[index - hole_range.start] = position as u32;
             let list = template.lists[template.hole(index).extra as usize];
             spread_set.extend(list.iter());
-            if !matches!(target, Target::Linked) {
+            if !matches!(target, Target::Unseen) {
                 let mut names = Vec::new();
                 context.bag_names(value, &mut names)?;
                 let mut expected = Vec::with_capacity(names.len());
@@ -1390,7 +1272,7 @@ fn validate_tnode<'a>(
                     String::from_utf8_lossy(name)
                 ))
             }
-            None if !matches!(target, Target::Linked) => {
+            None if !matches!(target, Target::Unseen) => {
                 return Err(format!(
                     "property {position} ('{}') names no field",
                     String::from_utf8_lossy(name)
@@ -1407,14 +1289,14 @@ fn validate_tnode<'a>(
     }
     if !parts.content.is_empty() {
         let content_field = match (&target, shape) {
-            (Target::Element, Some(shape)) => Some((
+            (Target::Element(_), Some(shape)) => Some((
                 *shape
                     .by_name
                     .get(b"content".as_slice())
                     .ok_or("the element's shape has no content")?,
                 true,
             )),
-            (Target::Local(declared), _) => Some(
+            (Target::Declared(declared), _) => Some(
                 declared
                     .content
                     .ok_or("the node has content but its declaration no content field")?,
@@ -1550,29 +1432,33 @@ fn validate_tnode<'a>(
             pair[0].0, pair[0].1
         ));
     }
+    let linked_defaults = |defaults: &[(u32, u32, Option<u32>)]| -> Result<(), String> {
+        if defaults
+            .iter()
+            .any(|(_, node, flags)| flags.is_none() || *node != NONE)
+        {
+            return Err(
+                "a linked declaration's default is not a default hole with node none".to_string(),
+            );
+        }
+        Ok(())
+    };
     match &target {
-        Target::Element => {
+        Target::Element(_) => {
             if !defaults.is_empty() {
                 return Err("an element has a default entry".to_string());
             }
         }
-        Target::Linked => {
-            if defaults
-                .iter()
-                .any(|(_, node, flags)| flags.is_none() || *node != NONE)
-            {
-                return Err(
-                    "a linked declaration's default is not a default hole with node none"
-                        .to_string(),
-                );
-            }
-        }
-        Target::Local(declared) if declared.update => {
+        Target::Unseen => linked_defaults(defaults)?,
+        Target::Declared(declared) if declared.update => {
             if !defaults.is_empty() {
                 return Err("an update record has a default entry".to_string());
             }
         }
-        Target::Local(declared) => {
+        Target::Declared(declared) => {
+            if declared.linked {
+                linked_defaults(defaults)?;
+            }
             // Each field has at most one default entry, so the entries can be found by field.
             let mut by_field: Vec<(u32, u32)> = defaults
                 .iter()
@@ -1590,8 +1476,9 @@ fn validate_tnode<'a>(
                         "defaulted field {field} is left out with 0 default entries"
                     ));
                 };
-                let node = &by_field[at].1;
-                if *node == NONE || *node != declared.defaults[*field as usize] {
+                let node = by_field[at].1;
+                let declared_default = declared.fields[*field as usize].default;
+                if !declared.linked && declared_default != FieldDefault::Local(node) {
                     return Err(format!(
                         "the default entry of field {field} is not its declared default"
                     ));

@@ -3,27 +3,27 @@ Each leaves the workspace green.
 
 ## 0. Stage A: publish `nx-value-stream`
 
-- [ ] 0.1 Remove `publish = false` from `nx-value-stream`; add it to `runtimeCrates` and
+- [x] 0.1 Remove `publish = false` from `nx-value-stream`; add it to `runtimeCrates` and
       `internalDependencies` in `scripts/runtime-crates.mjs`, in dependency order
-- [ ] 0.2 Check that its packaged manifest leaves out the path-only development dependencies on
+- [x] 0.2 Check that its packaged manifest leaves out the path-only development dependencies on
       `nx-program` and `nx-codegen`, and that the packaged crate builds alone
-- [ ] 0.3 Update `build.yml` (packaging, the WebAssembly check and its error text), `release.yml`,
+- [x] 0.3 Update `build.yml` (packaging, the WebAssembly check and its error text), `release.yml`,
       `package-publish.yml`, `pr-artifact-comment.yml`, `scripts/verify-crates.mjs` and the runtime
       crate's dependency test for four crates
-- [ ] 0.4 Update `docs/deployment-setup.md` and `docs/deployment.md` (trusted-publisher policy and
+- [x] 0.4 Update `docs/deployment-setup.md` and `docs/deployment.md` (trusted-publisher policy and
       first publication of the new crate name)
-- [ ] 0.5 Only then add the `nx-value-stream` dependency to `nx-ir-runtime`
+- [x] 0.5 Only then add the `nx-value-stream` dependency to `nx-ir-runtime`
 
 ## 1. Stage A: shared resolver and link checks
 
-- [ ] 1.1 Add the construction resolver to `nx-ir` over a small module interface: target, case
+- [x] 1.1 Add the construction resolver to `nx-ir` over a small module interface: target, case
       constness, field and prop lists, emits, content field and occurrence, defaults,
       literal-is-value. Implement the interface for image cells and for the codegen model
-- [ ] 1.2 Move the template extractor (`nx-codegen`), the reader's validation, `ir explain`, the
+- [x] 1.2 Move the template extractor (`nx-codegen`), the reader's validation, `ir explain`, the
       stream-template derivation and the test expander onto it; delete their copies; add the
       table-driven test that runs fixture modules through both implementations
-- [ ] 1.3 Test that corpus images and value-stream goldens are byte-identical after 1.2
-- [ ] 1.4 Add the link-time checks with `nx-ir-templates-link`, and tests under
+- [x] 1.3 Test that corpus images and value-stream goldens are byte-identical after 1.2
+- [x] 1.4 Add the link-time checks with `nx-ir-templates-link`, and tests under
       `allow_version_mismatch` for each assumption `ir-templates` lists
 - [ ] 1.5 Refuse a session over an image with no templates section (`nx-ir-templates`)
 

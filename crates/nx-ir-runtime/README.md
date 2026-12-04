@@ -67,8 +67,11 @@ for it. A resolver that does return a module for that identity is used instead.
 
 Linking fails with `nx-ir-link-missing-module` when nothing supplies a module, with
 `nx-ir-link-version` when a resolved module's version is not the one the entry recorded (unless
-`LinkOptions::allow_version_mismatch` is set), and with `nx-ir-link-missing-declaration` when a
-declaration the entry references is absent.
+`LinkOptions::allow_version_mismatch` is set), with `nx-ir-link-missing-declaration` when a
+declaration the entry references is absent, and with `nx-ir-templates-link` when a module's
+templates assume of a linked declaration what the declaration linked no longer says: a field
+reference, a union case's constness, a literal as a field's value, the content field, a default or
+an emit. That can happen only across versions.
 
 ## Values
 
@@ -947,7 +950,7 @@ same argument for the same call, and the conformance corpus holds the two to it.
 | `nx-ir-format`, `nx-ir-schema-version`, `nx-ir-malformed` | The bytes are not an image, are of another schema version, or break the format. |
 | `nx-ir-runtime-abi`, `nx-ir-required-feature` | The image needs a runtime ABI or a feature this runtime does not implement. |
 | `nx-ir-duplicate-declaration`, `nx-ir-entrypoint`, `nx-ir-reference` | The module's declarations, entrypoints or references are inconsistent. |
-| `nx-ir-link-missing-module`, `nx-ir-link-version`, `nx-ir-link-identity`, `nx-ir-link-missing-declaration`, `nx-ir-prelude-image` | Linking failed. |
+| `nx-ir-link-missing-module`, `nx-ir-link-version`, `nx-ir-link-identity`, `nx-ir-link-missing-declaration`, `nx-ir-templates-link`, `nx-ir-prelude-image` | Linking failed. |
 | `nx-ir-unlinked` | A module that names other modules was used as a program without linking. |
 | `nx-ir-missing-entrypoint`, `nx-ir-component` | The name is not a function or component entrypoint, or the instance belongs to another program. |
 | `nx-ir-arguments`, `nx-ir-call`, `nx-ir-function-value` | A call has the wrong arguments, or its callee is not a function. |

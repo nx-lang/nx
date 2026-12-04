@@ -5,6 +5,7 @@
 //! and the runtime in `nx-ir-runtime` reads them through it, so the two share one implementation of
 //! the layout `docs/nx-ir-format.md` documents.
 
+pub mod construct;
 mod explain;
 mod image;
 mod model;
@@ -30,7 +31,9 @@ pub use model::{
     NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1, NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1,
     NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION,
 };
-pub use templates::{for_each_binding_bag, NxIrTemplateStats};
+pub use templates::{
+    check_linked_templates, for_each_binding_bag, LinkedTemplateError, NxIrTemplateStats,
+};
 
 /// The README's example, compiled as a doc test.
 #[cfg(doctest)]
