@@ -743,17 +743,38 @@ fn resolve_parent_handlers(
 }
 
 /// Props normalized, with the frame normalizing bound them in.
-struct Normalized {
-    props: Fields,
-    handler_props: HandlerProps,
-    frame: Frame,
+pub(crate) struct Normalized {
+    pub(crate) props: Fields,
+    pub(crate) handler_props: HandlerProps,
+    pub(crate) frame: Frame,
 }
 
 impl<'p> Machine<'p> {
+    /// Props supplied under no parent instance, refused with `nx-ir-boundary-field` if they hold
+    /// an `ActionHandler` record at any depth: such a record names a handler only through a
+    /// parent.
+    pub(crate) fn without_handler_records(
+        &self,
+        supplied: Fields,
+        path: &dyn fmt::Display,
+    ) -> Result<Fields> {
+        let resolved = resolve_parent_handlers(
+            &Value::record(None, supplied),
+            None,
+            &Path::Root(path),
+            0,
+            &self.stack,
+        )?;
+        Ok(match resolved {
+            Value::Record(record) => record.fields.clone(),
+            _ => Vec::new(),
+        })
+    }
+
     /// Normalizes host-supplied props of the component `index` of the entry module: handler
     /// records resolved through `parent`, handlers bound for emits split off, and every prop
     /// checked with its default evaluated, into a frame that holds them in their slots.
-    fn normalize_props(
+    pub(crate) fn normalize_props(
         &self,
         index: u32,
         name: &str,
@@ -826,7 +847,7 @@ impl<'p> Machine<'p> {
         Ok(false)
     }
 
-    fn component(&self, name: &str) -> Result<(u32, &'p Arc<str>, &'p ComponentDecl)> {
+    pub(crate) fn component(&self, name: &str) -> Result<(u32, &'p Arc<str>, &'p ComponentDecl)> {
         let entry = &self.program.entry;
         match entry.entrypoint(&entry.component_entrypoints, name) {
             Some((index, declaration)) => match &declaration.kind {

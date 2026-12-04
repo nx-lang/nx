@@ -10,11 +10,15 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use nx_ir::construct::{
+    model_node_head, CaseFacts, ConstructionSource, DeclarationFacts, FieldDefault, FieldFacts,
+    ItemFacts, NodeHead, Resolver, Target, TypeFacts, Unresolved,
+};
 use nx_ir::{kinds, IrItem, NxIrArtifact, NxIrTemplate, NONE};
 use nx_value::NxValue;
 
 use crate::schema::{Declared, Schema, TypeKey};
-use crate::wire::{hole_kind, namespace, type_kind, value_kind};
+use crate::wire::{hole_kind, namespace, occurrence, type_kind, value_kind};
 
 /// Bit 30 of a component field reference: the field is a handler, indexing the emit list.
 pub const HANDLER_FIELD: u32 = kinds::template::HANDLER_FIELD;
@@ -84,6 +88,108 @@ fn item_int(entry: &[IrItem], index: usize) -> Option<i64> {
     entry.get(index).and_then(IrItem::as_int)
 }
 
+/// A module's nodes and the schema's declarations, as the construction resolver reads them.
+///
+/// <para>The schema holds what a host is told of a declaration: its fields in order, its content
+/// field, a component's handlers and a union's cases. It does not hold declared defaults or
+/// literal types, which a derivation never asks for, so every field here has no default and an
+/// item type of `Other`.</para>
+struct SchemaSource<'s> {
+    schema: &'s Schema,
+    module: &'s NxIrArtifact,
+}
+
+impl<'s> SchemaSource<'s> {
+    fn identity(&self, slot: u32) -> Option<&'s str> {
+        self.module
+            .modules
+            .get(slot as usize)
+            .map(|entry| entry.identity.as_str())
+    }
+
+    fn fields(&self, key: TypeKey) -> Vec<FieldFacts<'s>> {
+        self.schema
+            .get(key)
+            .fields
+            .iter()
+            .filter(|field| field.value_kind != value_kind::HANDLER)
+            .map(|field| FieldFacts {
+                name: field.name.as_bytes(),
+                ty: TypeFacts {
+                    many: matches!(
+                        field.occurrence,
+                        occurrence::ZERO_OR_MORE | occurrence::ONE_OR_MORE
+                    ),
+                    empty: matches!(
+                        field.occurrence,
+                        occurrence::ZERO_OR_MORE | occurrence::OPTIONAL
+                    ),
+                    item: ItemFacts::Other,
+                },
+                default: FieldDefault::None,
+                content: field.content,
+            })
+            .collect()
+    }
+}
+
+impl<'s> ConstructionSource<'s> for SchemaSource<'s> {
+    fn node_head(&self, node: u32) -> Option<NodeHead<'s>> {
+        model_node_head(self.module, node)
+    }
+
+    fn sees(&self, slot: u32) -> bool {
+        self.identity(slot).is_some()
+    }
+
+    fn declaration(&self, slot: u32, name: &'s [u8]) -> Option<DeclarationFacts<'s>> {
+        let identity = self.identity(slot)?;
+        let name = std::str::from_utf8(name).ok()?;
+        let key = self.schema.by_module_name(identity, name)?;
+        let ty = self.schema.get(key);
+        Some(match ty.kind {
+            type_kind::RECORD => DeclarationFacts::Record {
+                fields: self.fields(key),
+                update: ty.update,
+            },
+            type_kind::EXTERNAL_COMPONENT | type_kind::AUTHORED_COMPONENT => {
+                DeclarationFacts::Component {
+                    props: self.fields(key),
+                    emits: ty
+                        .fields
+                        .iter()
+                        .filter(|field| field.value_kind == value_kind::HANDLER)
+                        .map(|field| {
+                            field
+                                .name
+                                .strip_prefix("on")
+                                .unwrap_or(&field.name)
+                                .as_bytes()
+                        })
+                        .collect(),
+                }
+            }
+            type_kind::UNION => DeclarationFacts::Union {
+                cases: ty
+                    .cases
+                    .iter()
+                    .zip(&ty.constant_cases)
+                    .map(|(case, constant)| CaseFacts {
+                        name: case.as_bytes(),
+                        constant: *constant,
+                        fields: self
+                            .schema
+                            .by_module_name(identity, &format!("{name}.{case}"))
+                            .map(|key| self.fields(key))
+                            .unwrap_or_default(),
+                    })
+                    .collect(),
+            },
+            _ => DeclarationFacts::Other,
+        })
+    }
+}
+
 /// Resolves a template of `module`'s templates section.
 fn resolve(
     schema: &Schema,
@@ -108,26 +214,35 @@ fn resolve(
             .and_then(IrItem::as_list)
             .ok_or_else(|| TemplateError(format!("node {index} is out of range")))
     };
-    // A reference is two operands in the model: the slot, then the name.
-    let reference = |entry: &[IrItem]| -> Result<(String, String), TemplateError> {
-        let slot = item_int(entry, 1).unwrap_or(-1);
-        let identity = usize::try_from(slot)
-            .ok()
-            .and_then(|slot| module.modules.get(slot))
-            .map(|entry| entry.identity.clone())
-            .ok_or_else(|| TemplateError(format!("module slot {slot} is out of range")))?;
-        Ok((identity, string(item_int(entry, 2).unwrap_or(-1))?))
-    };
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
     let declared = |identity: &str, name: &str| -> Result<TypeKey, TemplateError> {
         schema
             .by_module_name(identity, name)
             .ok_or_else(|| TemplateError(format!("{identity}: {name} is not in the schema")))
     };
+    let mut resolver = Resolver::new(SchemaSource { schema, module });
     let mut tnodes = Vec::with_capacity(template.nodes.len());
     for (index, tnode) in template.nodes.iter().enumerate() {
-        let entry = node(tnode.node)?;
-        let construct = match item_int(entry, 0) {
-            Some(kinds::node::ELEMENT) => {
+        node(tnode.node)?;
+        let no_construction = || {
+            TemplateError(format!(
+                "tnode {index}: node {} is no construction",
+                tnode.node
+            ))
+        };
+        let head = resolver
+            .source()
+            .node_head(tnode.node)
+            .ok_or_else(no_construction)?;
+        let identity = || -> Result<&str, TemplateError> {
+            module
+                .modules
+                .get(head.slot as usize)
+                .map(|entry| entry.identity.as_str())
+                .ok_or_else(|| TemplateError(format!("module slot {} is out of range", head.slot)))
+        };
+        let construct = match resolver.target(tnode.node) {
+            Ok(Target::Element(_)) => {
                 let shape = shapes.get(tnode.shape as usize).ok_or_else(|| {
                     TemplateError(format!(
                         "tnode {index}: shape {} is out of range",
@@ -143,41 +258,52 @@ fn resolve(
                         .collect::<Result<_, _>>()?,
                 }
             }
-            Some(kinds::node::RECORD) => {
-                let (identity, name) = reference(entry)?;
-                schema
-                    .by_module_name(&identity, &name)
-                    .map_or(Construct::Foreign, Construct::Record)
+            Ok(Target::Unseen) => {
+                return Err(TemplateError(format!(
+                    "module slot {} is out of range",
+                    head.slot
+                )))
             }
-            Some(kinds::node::COMPONENT) => {
-                let (identity, name) = reference(entry)?;
-                Construct::Component(declared(&identity, &name)?)
-            }
-            Some(kinds::node::UNION_CASE) => {
-                let (identity, union) = reference(entry)?;
-                let case = string(item_int(entry, 3).unwrap_or(-1))?;
-                match schema.by_module_name(&identity, &union) {
-                    // A union the schema does not hold: one hole, as for a foreign record.
-                    None => Construct::Foreign,
-                    Some(key) => {
-                        let ty = schema.get(key);
-                        match ty.cases.iter().position(|c| *c == case) {
-                            Some(at) if ty.constant_cases[at] => Construct::ConstantCase(case),
-                            Some(_) => {
-                                Construct::Record(declared(&identity, &format!("{union}.{case}"))?)
-                            }
-                            None => {
-                                return fail(format!("tnode {index}: {union} has no case {case}"))
-                            }
-                        }
+            Ok(Target::Declared(found)) => {
+                let name = text(head.name);
+                match (head.kind, head.case) {
+                    (kinds::node::COMPONENT, _) => {
+                        Construct::Component(declared(identity()?, &name)?)
                     }
+                    (kinds::node::UNION_CASE, Some(case)) if found.constant => {
+                        Construct::ConstantCase(text(case))
+                    }
+                    (kinds::node::UNION_CASE, Some(case)) => {
+                        Construct::Record(declared(identity()?, &format!("{name}.{}", text(case)))?)
+                    }
+                    _ => Construct::Record(declared(identity()?, &name)?),
                 }
             }
-            _ => {
-                return fail(format!(
-                    "tnode {index}: node {} is no construction",
-                    tnode.node
-                ))
+            Err(Unresolved::NotConstruction) => return Err(no_construction()),
+            // A record or a union the schema does not hold: one hole.
+            Err(Unresolved::Undeclared) if head.kind != kinds::node::COMPONENT => {
+                Construct::Foreign
+            }
+            Err(Unresolved::Undeclared) => {
+                return Err(TemplateError(format!(
+                    "{}: {} is not in the schema",
+                    identity()?,
+                    text(head.name)
+                )))
+            }
+            Err(Unresolved::WrongKind) => {
+                return fail(match head.case {
+                    Some(case) if head.kind == kinds::node::UNION_CASE => format!(
+                        "tnode {index}: {} has no case {}",
+                        text(head.name),
+                        text(case)
+                    ),
+                    _ => format!(
+                        "tnode {index}: {} is not what node {} constructs",
+                        text(head.name),
+                        tnode.node
+                    ),
+                })
             }
         };
         // The declared item type of each field, for reading a static entry.

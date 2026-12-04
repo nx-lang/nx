@@ -1,0 +1,82 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 10,
+    "liveNodes": 6,
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "count": {
+                  "int": "0"
+                },
+                "item": {
+                  "fields": {
+                    "name": {
+                      "string": "first"
+                    }
+                  },
+                  "record": "Item"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Count"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Swap"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Fresh"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 2,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "onChosen": {
+                  "action": "Chooser.Chosen",
+                  "handler": 3,
+                  "side": 0
+                }
+              },
+              "record": "Chooser"
+            }
+          ]
+        }
+      },
+      "record": "Stack"
+    }
+  },
+  "steps": []
+}

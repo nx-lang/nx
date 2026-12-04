@@ -883,6 +883,10 @@ impl<'a> NxIrImage<'a> {
         Ok(image)
     }
 
+    pub(crate) fn templates_section(&self) -> Option<TemplatesSection<'a>> {
+        self.templates
+    }
+
     /// Whether the image carries the templates section.
     pub fn has_templates(&self) -> bool {
         self.templates.is_some()

@@ -916,6 +916,7 @@ impl<'p> Machine<'p> {
                 }
             }
         }
+        // A formula is computed inside the computation that makes the read: no event of its own.
         self.eval(formula_cx, &mut frame, formula.node)
     }
 
@@ -1234,16 +1235,18 @@ impl<'p> Machine<'p> {
                     declaration: index,
                     depth,
                 };
-                let result = self.eval(declared, &mut Vec::new(), *value)?;
-                match ty {
-                    None => Ok(result),
-                    Some(ty) => self.normalize(
-                        declared,
-                        ty,
-                        result,
-                        &Path::Root(&Quoted("value '", name, "'")),
-                    ),
-                }
+                self.derived_run(declared, || {
+                    let result = self.eval(declared, &mut Vec::new(), *value)?;
+                    match ty {
+                        None => Ok(result),
+                        Some(ty) => self.normalize(
+                            declared,
+                            ty,
+                            result,
+                            &Path::Root(&Quoted("value '", name, "'")),
+                        ),
+                    }
+                })
             }
             Derived::Default(key) => {
                 let (default, ty) = self.environment_declaration(key)?;
@@ -1252,16 +1255,18 @@ impl<'p> Machine<'p> {
                     declaration: key.1,
                     depth,
                 };
-                let value = self.capped(key, Below::Exhausted, || {
-                    self.eval(declared, &mut Vec::new(), default)
-                })?;
-                let name = self.environment_index().qualified(key);
-                self.normalize(
-                    declared,
-                    ty,
-                    value,
-                    &Path::Root(&Quoted("environment value '", &name, "'")),
-                )
+                self.derived_run(declared, || {
+                    let value = self.capped(key, Below::Exhausted, || {
+                        self.eval(declared, &mut Vec::new(), default)
+                    })?;
+                    let name = self.environment_index().qualified(key);
+                    self.normalize(
+                        declared,
+                        ty,
+                        value,
+                        &Path::Root(&Quoted("environment value '", &name, "'")),
+                    )
+                })
             }
             Derived::Provide(index) | Derived::Bundle(index, _) => {
                 let Some((declaration, provide)) = self
@@ -1294,8 +1299,10 @@ impl<'p> Machine<'p> {
                         ))
                     }
                 };
-                self.capped(key, Below::Provide(index), || {
-                    self.eval(provides_cx, &mut Vec::new(), provide.value)
+                self.derived_run(provides_cx, || {
+                    self.capped(key, Below::Provide(index), || {
+                        self.eval(provides_cx, &mut Vec::new(), provide.value)
+                    })
                 })
             }
             Derived::Formula(_) => Err(NxIrRuntimeError::new(
@@ -1424,19 +1431,39 @@ impl<'p> Machine<'p> {
         Ok(())
     }
 
+    /// One override's computation. For the engine each override of a provide scope is a
+    /// computation of its own, by its value's node: evaluating a value or a bundle, or capturing
+    /// a formula. Anywhere else an override is part of the computation that evaluates its node.
+    fn override_run<T>(
+        &self,
+        cx: Cx,
+        scope: bool,
+        value: u32,
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        if scope {
+            self.node_run(cx, value, work)
+        } else {
+            work()
+        }
+    }
+
     /// The overrides of an `envProvide` or `envUpdate` node, evaluated in order outside it: a
-    /// formula captured, a bundle evaluated to its entries.
+    /// formula captured, a bundle evaluated to its entries. `scope` is whether the node is a
+    /// provide scope of the engine.
     fn eval_overrides(
         &self,
         cx: Cx,
         frame: &mut crate::eval::Frame,
         node: u32,
         overrides: &[Override],
+        scope: bool,
     ) -> Result<Vec<Evaluated>> {
         let mut out = Vec::with_capacity(overrides.len());
         for entry in overrides {
             let Some(target) = &entry.target else {
-                let bundle = self.eval(cx, frame, entry.value)?;
+                let bundle = self
+                    .override_run(cx, scope, entry.value, || self.eval(cx, frame, entry.value))?;
                 let items = self.bundle_items(cx, node, &bundle)?;
                 let mut entries = Vec::with_capacity(items.len());
                 self.entries_of(cx, node, &items, &mut entries)?;
@@ -1455,16 +1482,19 @@ impl<'p> Machine<'p> {
                     format!("'{}' is not an environment value.", target.name),
                 ));
             }
-            let source = if entry.formula {
-                Source::Formula(Arc::new(self.capture_formula(
-                    cx,
-                    frame,
-                    node,
-                    entry.value,
-                )?))
-            } else {
-                Source::Value(self.eval(cx, frame, entry.value)?)
-            };
+            let source =
+                if entry.formula {
+                    Source::Formula(Arc::new(self.override_run(
+                        cx,
+                        scope,
+                        entry.value,
+                        || self.capture_formula(cx, frame, node, entry.value),
+                    )?))
+                } else {
+                    Source::Value(self.override_run(cx, scope, entry.value, || {
+                        self.eval(cx, frame, entry.value)
+                    })?)
+                };
             out.push(Evaluated::Set((
                 (module, index),
                 entry.path.iter().cloned().collect(),
@@ -1484,7 +1514,10 @@ impl<'p> Machine<'p> {
         overrides: &[Override],
         body: u32,
     ) -> Result<Value> {
-        let evaluated = self.eval_overrides(cx, frame, node, overrides)?;
+        let scope = self
+            .engine
+            .is_some_and(|engine| engine.provide_scope(cx, node));
+        let evaluated = self.eval_overrides(cx, frame, node, overrides, scope)?;
         let entries = self.entry_values(&evaluated, true);
         let depth = {
             let mut state = self.env.borrow_mut();
@@ -1539,7 +1572,7 @@ impl<'p> Machine<'p> {
             let base = self.eval(cx, frame, base)?;
             entries.extend(self.bundle_items(cx, node, &base)?.iter().cloned());
         }
-        let evaluated = self.eval_overrides(cx, frame, node, overrides)?;
+        let evaluated = self.eval_overrides(cx, frame, node, overrides, false)?;
         entries.extend(self.entry_values(&evaluated, false));
         Ok(Value::record_from(
             Some(Arc::from(BUNDLE_TYPE)),
@@ -1584,13 +1617,13 @@ impl<'p> Machine<'p> {
     /// overrides of `envProvide` nodes around it would be: the call's own layers, each with an
     /// identity of its own, a bundle's entries one layer each. Applying them costs nothing, and a
     /// value is not checked against its type again.
-    pub(crate) fn with_captured_overrides(
+    pub(crate) fn with_captured_overrides<T>(
         &self,
         cx: Cx,
         node: u32,
         captured: Option<&Value>,
-        work: impl FnOnce() -> Result<Vec<Value>>,
-    ) -> Result<Vec<Value>> {
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
         let Some(Value::Seq(items)) = captured else {
             return work();
         };
@@ -1627,18 +1660,57 @@ impl<'p> Machine<'p> {
         result
     }
 
+    /// Runs `work` in the environment `environment` names and no other: the host's layers, then
+    /// the entries of `environment`, a list of `$env` entries, outermost first. The layers of the
+    /// provides being evaluated around the call are set aside for the length of it, and a handler
+    /// made by `work` captures `around`, then the provides `work` evaluates around it, and nothing
+    /// of `environment`. The engine evaluates a template instance's holes this way, in the
+    /// environment of the instance's place, with the overrides its fragment was made under as
+    /// `around`.
+    pub(crate) fn in_environment<T>(
+        &self,
+        cx: Cx,
+        node: u32,
+        environment: &Value,
+        around: &Value,
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        let (base, layers, ids, provided) = {
+            let mut state = self.env.borrow_mut();
+            let base = state.base.min(state.layers.len()).min(state.ids.len());
+            let layers = state.layers.split_off(base);
+            let ids = state.ids.split_off(base);
+            (base, layers, ids, std::mem::take(&mut state.provided))
+        };
+        let entries: &[Value] = match environment {
+            Value::Seq(items) => items,
+            _ => &[],
+        };
+        let around: Arc<[Value]> = match around {
+            Value::Seq(items) => Arc::clone(items),
+            _ => Arc::from(Vec::new()),
+        };
+        let result = self.with_run_environment(cx, node, entries, around, work);
+        let mut state = self.env.borrow_mut();
+        state.truncate(base);
+        state.layers.extend(layers);
+        state.ids.extend(ids);
+        state.provided = provided;
+        result
+    }
+
     /// Runs `work` as a markup formula's run: its stamps, `$env` entries outermost first, are layers
     /// for the run's reads, as the overrides of `envProvide` nodes around it would be, and its
     /// `around` is the whole list a handler made during the run captures, so the stamps and the
     /// place never reach a handler. Applying them costs nothing.
-    pub(crate) fn with_run_environment(
+    pub(crate) fn with_run_environment<T>(
         &self,
         cx: Cx,
         node: u32,
         stamps: &[Value],
         around: Arc<[Value]>,
-        work: impl FnOnce() -> Result<Value>,
-    ) -> Result<Value> {
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
         let mut layers = Vec::with_capacity(stamps.len());
         for item in stamps.iter() {
             let bundle = field(item, "bundle").is_some();
@@ -1746,8 +1818,8 @@ impl<'p> Machine<'p> {
     }
 
     /// `value` with `entries` in front of the `$env` of every component descriptor and markup
-    /// formula it reaches, walking sequences and the fields of every other record. Each descriptor
-    /// or formula costs one operation.
+    /// formula it reaches, and in front of the stamps of every fragment, walking sequences and
+    /// the fields of every other record. Each descriptor or formula costs one operation.
     pub(crate) fn stamp(
         &self,
         cx: Cx,
@@ -1762,6 +1834,15 @@ impl<'p> Machine<'p> {
             return self.stack.value_too_deep();
         }
         match value {
+            // The walk stops at a fragment: the overrides go in front of any already on it, and
+            // become layers of the instance when it is placed.
+            Value::Fragment(fragment) => {
+                let mut stamped = (*fragment).clone();
+                let mut stamps = entries.to_vec();
+                stamps.append(&mut stamped.stamps);
+                stamped.stamps = stamps;
+                Ok(Value::Fragment(Arc::new(stamped)))
+            }
             Value::Seq(items) => {
                 let mut out = Vec::with_capacity(items.len());
                 for item in items.iter() {

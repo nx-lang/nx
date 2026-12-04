@@ -228,7 +228,7 @@ jobs:
         gh release download "${RELEASE_TAG}" -D "${RUNNER_TEMP}/release-assets" --clobber
         find "${RUNNER_TEMP}/release-assets" -maxdepth 1 -type f -print | sort
     # A release made before the crates joined the track attached none, and has none to publish.
-    # One that attached any must attach exactly the three, at the release's version.
+    # One that attached any must attach exactly the four, at the release's version.
     - name: Validate release assets
       id: assets
       shell: pwsh
@@ -244,7 +244,7 @@ jobs:
 
         tools/packaging/Test-ReleaseAssets.ps1 -Path $assets -Tag $env:RELEASE_TAG -Version $env:RELEASE_VERSION
 
-        $expected = @('nx-ir', 'nx-value', 'nx-ir-runtime') | ForEach-Object { "$_-$env:RELEASE_VERSION.crate" }
+        $expected = @('nx-ir', 'nx-value', 'nx-value-stream', 'nx-ir-runtime') | ForEach-Object { "$_-$env:RELEASE_VERSION.crate" }
         $missing = @($expected | Where-Object { $_ -notin $crates.Name })
         if ($missing.Count -ne 0 -or $crates.Count -ne $expected.Count) {
             throw "Releases must include exactly the runtime crates $($expected -join ', '); found $($crates.Name -join ', ')."

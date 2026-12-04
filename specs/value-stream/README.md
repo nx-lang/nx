@@ -12,6 +12,7 @@ golden's batches end to end, each a header whose cell count says where it ends. 
 | `diffs/` | Positional diffs of value sequences: the rows page from the binary-runtime spike (create, select, update, swap, append, clear, id reuse), root kinds, an open-record node, SVG namespaces, type extension and a corpus program's component tree. Each entry records its `inputs`. |
 | `hand/` | Hand-built streams for what a positional diff never writes: `INSTANCE` with the `RowView` template, `LIST_MOVE`, open records (one with an entry named `__proto__`), string frees, type extension, reset, U+FEFF and astral strings, i64 and small-int edges, node ids and a handler token that escape the packed cells' 28 bits, NaN, `-0.0`, a widened `float32`, every schema kind and namespaces. |
 | `dispatch/` | Dispatch batches, with the epoch, sequence and dispatches each encodes, one of them for a token that escapes. |
+| `runtime/<program>/` | Session scripts over conformance corpus programs, with the batches the Rust runtime's session writes for each and what a mirror reads after each step. See [Session scripts](#session-scripts). |
 | `refused/` | Batches every host must refuse, one per refusal the mirrors implement: string section, header, op, value and static errors (packed op words and tag cells with an unknown code, reserved bits set, an escape that was not needed or an int that should be small, at the small-int edges too), and sequence, epoch, liveness, ownership, schema and template errors, and dispatch batches the producer refuses. |
 
 In `producer/`, `diffs/` and `hand/`, an entry's `values` is the tagged value the mirror reads back
@@ -49,4 +50,75 @@ intended change, regenerate them and review the diff:
 
 ```sh
 NX_UPDATE_CORPUS=1 cargo test -p nx-value-stream --test goldens
+```
+
+## Session scripts
+
+A session script drives the runtime's template engine (`Session` of `nx-ir-runtime`) over a
+conformance corpus program, and the files beside it pin what the session writes. A script holds no
+token, node id or string id, so any runtime that implements the session can run it. Each script is
+three files in `runtime/<program>/`, named for the module and the root, `/` written `__`:
+
+| File | What it holds |
+| --- | --- |
+| `<module>--<root>.json` | The script. |
+| `<module>--<root>.nxcs` | The batches the session writes, end to end. |
+| `<module>--<root>.expected.json` | What is recorded for the start and for each step. |
+
+A script is one JSON object:
+
+```json
+{
+  "program": "rows",
+  "module": "main.nx",
+  "root": "Page",
+  "arguments": { "count": 4 },
+  "environment": {},
+  "options": { "maxFuel": 100000 },
+  "steps": []
+}
+```
+
+| Member | Meaning |
+| --- | --- |
+| `program` | The corpus program, a directory of `specs/ir-conformance`. |
+| `module` | The identity of the program's module that is linked as the entry. |
+| `root` | A function or component entrypoint of that module. |
+| `arguments` | The root's arguments by name, as canonical NX values. |
+| `environment` | The root environment values by name, as canonical NX values. |
+| `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`, `maxInputSize`. |
+| `steps` | What the host does after the start, in order. |
+
+A step is an object with one member:
+
+| Step | Meaning |
+| --- | --- |
+| `{ "setArguments": { ... } }` | Give the root new arguments, by name. |
+| `{ "setEnvironment": { ... } }` | Give new root environment values, by name. |
+| `{ "dispatch": [{ "handler": k, "action": ... }] }` | Dispatch one batch. Each dispatch names its handler by `k`: the `k`-th handler value, from `0`, in the value the mirror holds when the step runs, in document order (pre-order, a node's fields ascending, list items in order). Its action is in the tagged form above. |
+| `{ "flush": true }` | Flush the session. |
+| `{ "reset": true }` | Reset the session. |
+
+`<script>.expected.json` holds a `start` entry and one entry of `steps` for each step. An entry
+whose `batch` is `true` wrote the next batch of the `.nxcs` file, and its `value` is the tagged
+value a mirror reads once that batch is applied. The `start` entry also records `liveNodes`, the
+nodes the output holds, and `fuel`, the costed events of the build. A start that fails records
+`"batch": false` and `failure`, the diagnostic's `code` and, for a resource limit, the `limit` it
+names; its `.nxcs` file is empty.
+
+Every component lifecycle of the conformance corpus has a script whose root is the component and
+whose arguments are the lifecycle's props, and a few function roots have one: the two rows pages
+and roots that place authored components. The scripts here start a session and have no steps yet:
+the runner in `crates/nx-ir-runtime/tests/session_scripts.rs` runs the start, and the steps come
+with the session's dispatch and flush, when each lifecycle's batches become `dispatch` steps
+followed by `flush`.
+
+`cargo test -p nx-ir-runtime --test session_scripts` runs every script and compares the session's
+batches and the read-backs with these files byte for byte, and checks that `render_once` returns
+what the mirror reads. `@nx-lang/value-stream`'s tests apply each `.nxcs` file to the JavaScript
+mirror and compare its read-backs with the same expectations. After an intended change to the
+engine, regenerate and review the diff:
+
+```sh
+NX_UPDATE_CORPUS=1 cargo test -p nx-ir-runtime --test session_scripts
 ```

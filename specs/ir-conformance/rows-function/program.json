@@ -1,0 +1,63 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx"
+  ],
+  "entrypoints": [
+    {
+      "module": "main.nx",
+      "function": "page"
+    }
+  ],
+  "lifecycles": [
+    {
+      "module": "main.nx",
+      "component": "Page",
+      "batches": [
+        [
+          {
+            "$type": "ActionHandlerInvocation",
+            "token": "h1-3",
+            "action": {
+              "$type": "Command.Tapped"
+            }
+          }
+        ],
+        [
+          {
+            "$type": "ActionHandlerInvocation",
+            "token": "h2-2",
+            "action": {
+              "$type": "Command.Tapped"
+            }
+          }
+        ],
+        [
+          {
+            "$type": "ActionHandlerInvocation",
+            "token": "h3-3",
+            "action": {
+              "$type": "Command.Tapped"
+            }
+          },
+          {
+            "$type": "ActionHandlerInvocation",
+            "token": "h3-3",
+            "action": {
+              "$type": "Command.Tapped"
+            }
+          }
+        ],
+        [
+          {
+            "$type": "ActionHandlerInvocation",
+            "token": "h4-4",
+            "action": {
+              "$type": "Command.Tapped"
+            }
+          }
+        ]
+      ]
+    }
+  ]
+}

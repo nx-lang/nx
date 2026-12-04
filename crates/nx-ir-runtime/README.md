@@ -4,8 +4,9 @@ The NX IR runtime for Rust. It prepares NX IR images, links them by name and eva
 the same results, handler tokens and diagnostic codes as the TypeScript runtime
 `@nx-lang/ir-runtime`.
 
-It depends on `nx-ir`, the image format, and `nx-value`, the host value type, and on no part of
-the NX compiler. A host that holds compiled images runs them with this crate alone.
+It depends on `nx-ir`, the image format, `nx-value`, the host value type, and `nx-value-stream`,
+the value stream a session writes, and on no part of the NX compiler. A host that holds compiled
+images runs them with this crate alone.
 
 ```toml
 [dependencies]
@@ -13,7 +14,7 @@ nx-ir-runtime = "0.7"
 nx-value = "0.7"
 ```
 
-The three crates are versioned with the NX release they ship in and require each other at exactly
+The four crates are versioned with the NX release they ship in and require each other at exactly
 that version, so name `nx-value` at the version you name `nx-ir-runtime` at. While NX is `0.x`
 the API may change between minor versions.
 
@@ -67,8 +68,11 @@ for it. A resolver that does return a module for that identity is used instead.
 
 Linking fails with `nx-ir-link-missing-module` when nothing supplies a module, with
 `nx-ir-link-version` when a resolved module's version is not the one the entry recorded (unless
-`LinkOptions::allow_version_mismatch` is set), and with `nx-ir-link-missing-declaration` when a
-declaration the entry references is absent.
+`LinkOptions::allow_version_mismatch` is set), with `nx-ir-link-missing-declaration` when a
+declaration the entry references is absent, and with `nx-ir-templates-link` when a module's
+templates assume of a linked declaration what the declaration linked no longer says: a field
+reference, a union case's constness, a literal as a field's value, the content field, a default or
+an emit. That can happen only across versions.
 
 ## Values
 
@@ -229,6 +233,91 @@ again, with the state each holds, only the nodes whose inputs changed. A kept re
 back the same value stops the change there. A visit skips a child whose descriptor is equal apart
 from `$env` and whose record holds in its new environment. `environment_value(key, name, options)`
 answers what a node reads for `env.name`.
+
+## Rendering a root with templates
+
+`Program::render_once` and `Session::start` render a root entrypoint of the entry module, a
+function or a component, through the template engine: every authored component the root reaches
+is rendered in place, with its state at its defaults and the environment of its place, so the
+result holds no descriptor of an authored component. The root's arguments are given by name.
+
+```rust,no_run
+use nx_ir_runtime::{Environment, Program, Result, Session, SessionOptions};
+use nx_value::NxValue;
+use nx_value_stream::HostMirror;
+use std::collections::BTreeMap;
+
+fn show(program: &Program) -> Result<()> {
+    let arguments = BTreeMap::from([("count".to_string(), NxValue::Int(4))]);
+    let options = SessionOptions::default();
+
+    // Once: the rendered value, with nothing kept.
+    let page = program.render_once("Page", &arguments, Environment::default(), &options)?;
+
+    // As a session: the first batch of a value stream, which a host applies to its own
+    // structure or to a mirror.
+    let (session, first) =
+        Session::start(program, "Page", &arguments, Environment::default(), &options)?;
+    let mut mirror = HostMirror::new();
+    mirror.apply(&first).expect("the session's batch applies");
+    assert_eq!(mirror.read_value(), page);
+    assert_eq!(mirror.live_nodes() as u64, session.live_nodes());
+    Ok(())
+}
+```
+
+The engine reads each image's templates section, so a program with an image that has none is
+refused with `nx-ir-templates`, naming the module; the value-evaluation methods still run it. In
+the engine a construction that yields a node is not evaluated where it is written. It is a
+*fragment* until it is placed in the output, where its template is instantiated and its holes run,
+or until an operation needs what it holds (a member read, `==`, a pattern that tests fields), which
+evaluates it as the value-evaluation methods do. A fragment that is neither placed nor read is
+never evaluated, so a failure only its holes would raise is not raised.
+
+Markup reads the environment where it is placed, in a session as in the value-evaluation methods.
+A fragment's holes run in the environment of its place: the placing component's, with the
+`provide`s around the position inside it. So in
+
+```nx
+environment mode: string = "light"
+
+component <Box content body: object+ /> = { <div>{provide env.mode="box" { body }}</div> }
+
+let page() = { provide env.mode="page" { <Box><b>{env.mode}</b></Box> } }
+```
+
+the `b` holds `"box"`. A record is data and is computed where it is written, and so is text or an
+`if` written directly between a component's tags; a handler sees the overrides where it was
+written. A component's state holds no markup that still waits for a place: a state default that
+builds markup reads the environment the component starts in.
+
+The first batch creates the output children before parents, one `INSTANCE` op for each template
+instance, and defines types, templates and strings in order of first use
+([`docs/nx-value-stream.md`](https://github.com/nx-lang/nx/blob/main/docs/nx-value-stream.md)).
+`render_once` returns what a mirror reads from that batch.
+
+A session and `render_once` run under `SessionOptions`. They count *fuel* in place of operations:
+one for each template instantiated, each hole and nested block run, each component instance, each
+function call and each loop iteration, and one for each piece of markup deferred to its place (an
+`envContent` node).
+
+| Limit | Default | Set by | Name in a diagnostic |
+| --- | --- | --- | --- |
+| Fuel one call may spend | 10,000,000 | `SessionOptions::max_fuel` | `maxFuel` |
+| Template instances nested in one another | 500 | `SessionOptions::max_instance_depth` | `maxInstanceDepth` |
+| Nodes the output may hold | 1,000,000 | `SessionOptions::max_live_nodes` | `maxLiveNodes` |
+| Cells one batch may hold | 16,777,216 | `SessionOptions::max_batch_cells` | `maxBatchCells` |
+
+`max_call_depth`, `max_component_depth`, `max_range_length`, `max_stack_bytes` and
+`max_input_size` are the limits of the same names below. The stack budget is measured from the
+start of the host's call, so a host with a small stack sets it to what is free and gets a
+diagnostic naming `maxStackBytes` where the build would have overflowed. Under the crate feature
+`metered`, `Session::take_meter_counts` and `Program::render_once_reported` give the count of each
+event at each source site. The crates released for hosts are built without it.
+
+This is the engine's build. A session that takes dispatches and writes a batch for each change is
+the next step; until then a host that drives handlers uses the lifecycle above or the instance
+tree below.
 
 ## Instance tree
 
@@ -947,7 +1036,7 @@ same argument for the same call, and the conformance corpus holds the two to it.
 | `nx-ir-format`, `nx-ir-schema-version`, `nx-ir-malformed` | The bytes are not an image, are of another schema version, or break the format. |
 | `nx-ir-runtime-abi`, `nx-ir-required-feature` | The image needs a runtime ABI or a feature this runtime does not implement. |
 | `nx-ir-duplicate-declaration`, `nx-ir-entrypoint`, `nx-ir-reference` | The module's declarations, entrypoints or references are inconsistent. |
-| `nx-ir-link-missing-module`, `nx-ir-link-version`, `nx-ir-link-identity`, `nx-ir-link-missing-declaration`, `nx-ir-prelude-image` | Linking failed. |
+| `nx-ir-link-missing-module`, `nx-ir-link-version`, `nx-ir-link-identity`, `nx-ir-link-missing-declaration`, `nx-ir-templates-link`, `nx-ir-prelude-image` | Linking failed. |
 | `nx-ir-unlinked` | A module that names other modules was used as a program without linking. |
 | `nx-ir-missing-entrypoint`, `nx-ir-component` | The name is not a function or component entrypoint, or the instance belongs to another program. |
 | `nx-ir-arguments`, `nx-ir-call`, `nx-ir-function-value` | A call has the wrong arguments, or its callee is not a function. |
@@ -961,7 +1050,13 @@ same argument for the same call, and the conformance corpus holds the two to it.
 
 ## Tests
 
-`cargo test -p nx-ir-runtime` runs the conformance corpus in `specs/ir-conformance` (every
+`cargo test -p nx-ir-runtime` runs the template engine's build over every corpus entrypoint and
+lifecycle start against a model that shares no code with it (the root evaluated by the
+value-evaluation methods, each authored component replaced by what the bare lifecycle renders),
+with `render_once` checked against the first batch in value and in fuel, and the session scripts
+of `specs/value-stream/runtime`, whose batches are pinned byte for byte
+(`tests/session_scripts.rs`); the engine's scenarios that compile NX source are in
+`cargo test -p nx-api --test codegen_parity ir_session`. It also runs the conformance corpus in `specs/ir-conformance` (every
 entrypoint and lifecycle, with and without debug sections, with and without an origins report),
 `tests/origins.rs` (the origin of a record built in a loop, shown through a step, built by a
 library or by `apply`, held in state through a dispatch given no report, passed back by the host

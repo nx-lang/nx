@@ -248,7 +248,7 @@ jobs:
     - name: 🧪 Test the Rust workspace
       run: cargo test --workspace --locked
     # A host that draws NX in a browser builds the runtime for WebAssembly: wasm32-unknown-emscripten
-    # for a host that links C++, wasm32-wasip1 for one that does not. The runtime and the two
+    # for a host that links C++, wasm32-wasip1 for one that does not. The runtime and the three
     # crates under it have to build for both with nothing but the target's standard library, which
     # is all a check needs: no Emscripten SDK, no C toolchain.
     - name: 🕸 Check the runtime crates for the WebAssembly targets
@@ -257,7 +257,7 @@ jobs:
           echo "::group::cargo check --target ${target}"
           if ! cargo check -p nx-ir-runtime --locked --target "${target}"; then
             echo "::endgroup::"
-            echo "::error::nx-ir-runtime, or nx-ir or nx-value under it, does not build for ${target}."
+            echo "::error::nx-ir-runtime, or nx-ir, nx-value or nx-value-stream under it, does not build for ${target}."
             exit 1
           fi
           echo "::endgroup::"
@@ -307,7 +307,7 @@ jobs:
         if-no-files-found: error
     # The crates that go to crates.io, packed at this build's version too. Packing builds each
     # crate from its packaged contents alone, and the verification builds a host project against
-    # the three packages and checks that no crate of the compiler comes with them, so a crate that
+    # the four packages and checks that no crate of the compiler comes with them, so a crate that
     # cannot publish, or that reaches outside its directory, fails here rather than on a release tag.
     - name: 📦 Verify and pack the runtime crates
       run: |

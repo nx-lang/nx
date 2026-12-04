@@ -1251,6 +1251,432 @@ fn several_items_on_a_single_valued_content_field_are_positioned() {
     });
 }
 
+// ------------------------------------------------------------------------------------------------
+// The construction resolver
+// ------------------------------------------------------------------------------------------------
+
+/// Every `.nx` file under `root`, as `(identity, source)` with the identity relative to `root`.
+fn sources_under(root: &std::path::Path, at: &std::path::Path, found: &mut Vec<(String, String)>) {
+    let mut entries: Vec<_> = std::fs::read_dir(at)
+        .expect("a corpus directory")
+        .map(|entry| entry.expect("a directory entry").path())
+        .collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            if path.file_name().and_then(|name| name.to_str()) != Some("expected") {
+                sources_under(root, &path, found);
+            }
+        } else if path.extension().and_then(|extension| extension.to_str()) == Some("nx") {
+            let identity = path
+                .strip_prefix(root)
+                .expect("a path under the root")
+                .to_string_lossy()
+                .replace('\\', "/");
+            found.push((identity, std::fs::read_to_string(&path).expect("a source")));
+        }
+    }
+}
+
+/// The resolver's answers for every node of every module of a program, over the compiler's model,
+/// over the images and over the decoded models, which must be the same.
+///
+/// <para>Returns the number of constructions compared, or `None` when the sources do not build as
+/// a plain workspace, as a corpus program that takes a library does not.</para>
+fn assert_resolver_models_agree(
+    name: &str,
+    files: &[(String, String)],
+    entry: &str,
+) -> Option<usize> {
+    use nx_ir::construct::{describe, ArtifactSource, ImageModule, ImageSource, Resolver};
+
+    let modules = files
+        .iter()
+        .map(|(identity, source)| {
+            NxWorkspaceModule::from_source(identity.as_str(), source.as_str())
+                .expect("workspace module")
+        })
+        .collect::<Vec<_>>();
+    let workspace = NxWorkspace::new(modules).expect("workspace");
+    let program =
+        build_workspace_program_artifact(&workspace, entry, &ProgramBuildContext::empty()).ok()?;
+    let codegen = build_codegen_program(&program).ok()?;
+    let (emitted, described) = crate::ir_templates::describing(|| {
+        build_nx_ir_artifacts(
+            &codegen,
+            &NxIrEmitOptions {
+                modules: Some(Vec::new()),
+                ..NxIrEmitOptions::default()
+            },
+        )
+    });
+    let emitted = emitted.ok()?;
+    assert_eq!(emitted.len(), described.len(), "{name}");
+    let bytes: Vec<Vec<u8>> = emitted
+        .iter()
+        .map(|artifact| write_nx_ir_image(artifact).expect("image"))
+        .collect();
+    let images: Vec<ImageModule<'_>> = bytes
+        .iter()
+        .map(|bytes| ImageModule::new(NxIrImage::open(bytes).expect("an image that opens")))
+        .collect();
+    let index_of = |identity: &str| {
+        emitted
+            .iter()
+            .position(|artifact| artifact.modules[0].identity == identity)
+    };
+    let mut constructions = 0;
+    for (at, artifact) in emitted.iter().enumerate() {
+        let identity = &artifact.modules[0].identity;
+        let (described_identity, compiler) = &described[at];
+        assert_eq!(described_identity, identity, "{name}");
+        let nodes = artifact.nodes.len() as u32;
+        let image = describe(
+            &mut Resolver::new(ImageSource::with_linked(&images[at], &|from, slot| {
+                let from = images.iter().position(|image| std::ptr::eq(image, from))?;
+                images.get(index_of(
+                    &emitted[from].modules.get(slot as usize)?.identity,
+                )?)
+            })),
+            nodes,
+        );
+        let linked_model = |from: &NxIrArtifact, slot: u32| {
+            emitted.get(index_of(&from.modules.get(slot as usize)?.identity)?)
+        };
+        let model = describe(
+            &mut Resolver::new(ArtifactSource::with_linked(artifact, &linked_model)),
+            nodes,
+        );
+        for node in 0..nodes as usize {
+            assert_eq!(
+                compiler[node], image[node],
+                "{name}: {identity}: the compiler's model and the image disagree"
+            );
+            assert_eq!(
+                image[node], model[node],
+                "{name}: {identity}: the image and its decoded model disagree"
+            );
+            if compiler[node].contains(" Construction ") {
+                constructions += 1;
+            }
+        }
+    }
+    Some(constructions)
+}
+
+/// A program whose constructions use everything the resolver answers about, across two modules.
+const RESOLVER_FIXTURE: &[(&str, &str)] = &[
+    (
+        "lib.nx",
+        r#"
+export type Size =
+  | small
+  | large
+  | custom { width: float32 height: float32 = 2 }
+export type Label = { text: string weight: int = 400 tags?: string+ }
+export action Pressed = { at: int }
+export external component <Button label: string size: Size = {Size.small} ratio: float32 = 1.5
+  content body?: object+ emits { Pressed Held { } } />
+"#,
+    ),
+    (
+        "main.nx",
+        r#"
+import "./lib.nx"
+
+type Local = { name: string count?: int size: Size = {Size.large} }
+type Shape =
+  | circle
+  | square { side: float64 }
+action Opened = { id: int }
+component <Card title: string content item: object emits { Opened } /> = { <div>{item}</div> }
+
+let label(text: string) = <Label text={text} />
+let patch() = <Label.Update weight=700 />
+let sized() = <Size.custom width=1.5 />
+let local(n: int) = <Local name="a" count={n} />
+let shape() = <Shape.square side=2 />
+let round(): Shape = { Shape.circle }
+let button(s: Size) = <Button label="go" size={s}><b /><i /></Button>
+let card() = <Card title="t"><p x=1 /></Card>
+environment tone: string = "plain"
+let deferred() = <Card title="t"><p x={env.tone} /></Card>
+"#,
+    ),
+];
+
+#[test]
+fn the_resolver_answers_the_same_over_the_compilers_model_and_the_image() {
+    let fixture: Vec<(String, String)> = RESOLVER_FIXTURE
+        .iter()
+        .map(|(identity, source)| (identity.to_string(), source.to_string()))
+        .collect();
+    let compared = assert_resolver_models_agree("fixture", &fixture, "main.nx");
+    assert!(
+        compared.is_some_and(|compared| compared >= 10),
+        "{compared:?}"
+    );
+
+    // And every program of the conformance corpus.
+    let corpus =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/ir-conformance");
+    let mut programs: Vec<_> = std::fs::read_dir(&corpus)
+        .expect("the corpus")
+        .map(|entry| entry.expect("a directory entry").path())
+        .filter(|path| path.join("program.json").is_file())
+        .collect();
+    programs.sort();
+    assert!(programs.len() > 30);
+    let mut constructions = 0;
+    let mut built = 0;
+    for program in programs {
+        let name = program
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("a program name")
+            .to_string();
+        let manifest = std::fs::read_to_string(program.join("program.json")).expect("a manifest");
+        let entry = manifest
+            .split_once("\"entry\"")
+            .and_then(|(_, rest)| rest.split('"').nth(1))
+            .unwrap_or_else(|| panic!("{name}: no entry"))
+            .to_string();
+        let mut files = Vec::new();
+        sources_under(&program, &program, &mut files);
+        if let Some(compared) = assert_resolver_models_agree(&name, &files, &entry) {
+            constructions += compared;
+            built += 1;
+        }
+    }
+    assert!(
+        built >= 35 && constructions > 900,
+        "{built} programs, {constructions}"
+    );
+}
+
+// ------------------------------------------------------------------------------------------------
+// Link-time checks
+// ------------------------------------------------------------------------------------------------
+
+/// The image of every module of a two-module program, by identity.
+fn program_images(app: &str, ui: &str) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let modules = [("app.nx", app), ("ui.nx", ui)]
+        .iter()
+        .map(|(identity, source)| {
+            NxWorkspaceModule::from_source(*identity, *source).expect("workspace module")
+        })
+        .collect::<Vec<_>>();
+    let workspace = NxWorkspace::new(modules).expect("workspace");
+    let artifact =
+        build_workspace_program_artifact(&workspace, "app.nx", &ProgramBuildContext::empty())
+            .unwrap_or_else(|diagnostics| panic!("workspace artifact: {diagnostics:?}"));
+    artifacts(&artifact, Some(Vec::new()))
+        .iter()
+        .map(|artifact| {
+            (
+                artifact.modules[0].identity.clone(),
+                write_nx_ir_image(artifact).expect("image"),
+            )
+        })
+        .collect()
+}
+
+/// Links `app`, compiled against `ui`, with the `ui.nx` compiled from `other` instead, allowing
+/// the version mismatch.
+fn link_against(
+    app: &str,
+    ui: &str,
+    other: &str,
+) -> Result<nx_ir_runtime::Program, nx_ir_runtime::NxIrRuntimeError> {
+    use nx_ir_runtime::{LinkOptions, PreparedModule, Program};
+
+    let mut images = program_images(app, ui);
+    let replaced = program_images("import \"./ui.nx\"\nlet unused() = 1\n", other)
+        .remove("ui.nx")
+        .expect("the other ui.nx");
+    assert_ne!(images["ui.nx"], replaced, "the two revisions are the same");
+    images.insert("ui.nx".to_string(), replaced);
+    let prepare = |identity: &str| {
+        images
+            .get(identity)
+            .map(|bytes| PreparedModule::prepare(bytes.clone()).expect("the image prepares"))
+    };
+    Program::link(
+        &prepare("app.nx").expect("app.nx"),
+        prepare,
+        &LinkOptions {
+            allow_version_mismatch: true,
+        },
+    )
+}
+
+/// Linking fails with `nx-ir-templates-link`, naming `app.nx`, a template and `declaration`.
+fn assert_templates_link_refused(app: &str, ui: &str, other: &str, declaration: &str) {
+    let error = link_against(app, ui, other).expect_err("linking is refused");
+    let found = error.diagnostics.iter().any(|diagnostic| {
+        diagnostic.code == "nx-ir-templates-link"
+            && diagnostic.message.contains("'app.nx'")
+            && diagnostic.message.contains("template ")
+            && diagnostic.message.contains(&format!("'{declaration}'"))
+    });
+    assert!(found, "{:?}", error.diagnostics);
+}
+
+const LINKED_BUTTON_APP: &str =
+    "import \"./ui.nx\"\nlet root(text: string) = <Button label={text} />\n";
+
+#[test]
+fn another_revision_that_keeps_what_templates_assume_links() {
+    link_against(
+        LINKED_BUTTON_APP,
+        "export type Button = { label: string size: int = 2 }\n",
+        "export type Button = { label: string size: int = 3 }\nexport type Other = { x: int }\n",
+    )
+    .expect("the program links");
+}
+
+#[test]
+fn a_linked_declaration_that_lost_a_default_is_refused_at_link() {
+    // The scenario of `ir-templates`: `size:int = 2` compiled in, no default linked.
+    assert_templates_link_refused(
+        LINKED_BUTTON_APP,
+        "export type Button = { label: string size: int = 2 }\n",
+        "export type Button = { label: string size?: int }\n",
+        "Button",
+    );
+}
+
+#[test]
+fn a_linked_declaration_that_gained_a_default_is_refused_at_link() {
+    assert_templates_link_refused(
+        LINKED_BUTTON_APP,
+        "export type Button = { label: string size: int = 2 }\n",
+        "export type Button = { label: string size: int = 2 tone: string = \"plain\" }\n",
+        "Button",
+    );
+}
+
+#[test]
+fn a_field_reference_outside_the_linked_field_list_is_refused_at_link() {
+    assert_templates_link_refused(
+        LINKED_BUTTON_APP,
+        "export type Button = { label: string size: int = 2 }\n",
+        "export type Button = { label: string }\n",
+        "Button",
+    );
+}
+
+#[test]
+fn a_linked_union_case_that_is_no_longer_constant_is_refused_at_link() {
+    let app = "import \"./ui.nx\"\nlet root() = <Card theme={Theme.dark} />\n";
+    assert_templates_link_refused(
+        app,
+        "export type Theme = light | dark\nexport type Card = { theme: Theme }\n",
+        "export type Theme =\n  | light\n  | dark { level?: int }\n\
+         export type Card = { theme: Theme }\n",
+        "Card",
+    );
+}
+
+#[test]
+fn a_linked_union_case_that_became_constant_is_refused_at_link() {
+    let app = "import \"./ui.nx\"\nlet root() = <Shape.square side=2 />\n";
+    assert_templates_link_refused(
+        app,
+        "export type Shape =\n  | circle\n  | square { side?: int }\n",
+        "export type Shape = circle | square\n",
+        "Shape",
+    );
+}
+
+#[test]
+fn a_literal_that_is_no_longer_the_linked_fields_value_is_refused_at_link() {
+    let app = "import \"./ui.nx\"\nlet root() = <Button label=\"go\" size=3 />\n";
+    // `3` is the value of an `int` field as it is; a `float32` field holds it converted, and a
+    // list field holds it wrapped.
+    for other in [
+        "export type Button = { label: string size: string }\n",
+        "export type Button = { label: string size: int+ }\n",
+    ] {
+        assert_templates_link_refused(
+            app,
+            "export type Button = { label: string size: int }\n",
+            other,
+            "Button",
+        );
+    }
+}
+
+#[test]
+fn a_linked_content_field_that_moved_or_admits_many_is_refused_at_link() {
+    let app = "import \"./ui.nx\"\nlet root() = <Stack gap=1><a /></Stack>\n";
+    let ui = "export external component <Stack gap: int content child: object />\n";
+    for other in [
+        // Many items: a single item is positioned.
+        "export external component <Stack gap: int content child: object+ />\n",
+        // No content field.
+        "export external component <Stack gap: int child: object />\n",
+        // Another field is the content field.
+        "export external component <Stack content gap: int child: object />\n",
+    ] {
+        assert_templates_link_refused(app, ui, other, "Stack");
+    }
+}
+
+#[test]
+fn deferred_markup_is_checked_at_link_like_any_template() {
+    // The `a` reads the environment in a function, so it is an `envContent` node's body and the
+    // root of a template of its own, inside the content of a linked component.
+    let app = "import \"./ui.nx\"\nenvironment tone: string = \"plain\"\n\
+               let root() = <Stack gap=1><a x={env.tone} /></Stack>\n";
+    let ui = "export external component <Stack gap: int content child: object />\n";
+    let images = program_images(app, ui);
+    let image = NxIrImage::open(&images["app.nx"]).expect("an image that opens");
+    let artifact = image.to_artifact();
+    assert!(
+        artifact.nodes.iter().any(|node| {
+            node.as_list()
+                .and_then(|cells| cells.first())
+                .and_then(IrItem::as_int)
+                == Some(nx_ir::kinds::node::ENV_CONTENT)
+        }),
+        "the fixture holds no envContent node"
+    );
+    link_against(
+        app,
+        ui,
+        "export external component <Stack gap: int content child: object />\n\
+         export type Other = { x: int }\n",
+    )
+    .expect("the program links");
+    assert_templates_link_refused(
+        app,
+        ui,
+        "export external component <Stack gap: int content child: object+ />\n",
+        "Stack",
+    );
+}
+
+#[test]
+fn a_linked_emit_list_that_changed_is_refused_at_link() {
+    let app = r#"import "./ui.nx"
+component <Dialog /> = {
+  state { open: boolean = true }
+  <Editor onCancelled=<State.Update open={false} /> />
+}
+"#;
+    let ui = "export action Saved = { }\nexport action Cancelled = { }\n\
+              export external component <Editor emits { Saved Cancelled } />\n";
+    // The handler reference names emit 1, which is gone.
+    assert_templates_link_refused(
+        app,
+        ui,
+        "export action Saved = { }\nexport action Cancelled = { }\n\
+         export external component <Editor emits { Saved } />\n",
+        "Editor",
+    );
+}
+
 #[test]
 fn a_markup_formula_is_a_hole_whose_body_roots_a_template_of_its_own() {
     let artifact = entry(

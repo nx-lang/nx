@@ -1,4 +1,13 @@
 {
+  "main.nx::Framed": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 1601, "end": 1783},
+      {"path": "/children/0", "module": "main.nx", "start": 1649, "end": 1736},
+      {"path": "/children/0/body", "module": "main.nx", "start": 1654, "end": 1730},
+      {"path": "/children/1", "module": "main.nx", "start": 1748, "end": 1772}
+    ]
+  },
   "main.nx::Page": {
     "batches": [
       [

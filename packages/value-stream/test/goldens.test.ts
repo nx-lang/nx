@@ -53,6 +53,50 @@ test("every golden batch decodes and encodes back to its bytes", () => {
   }
 });
 
+interface RuntimeStep {
+  readonly batch?: boolean;
+  readonly value?: unknown;
+}
+
+/** Every session script's recorded batches and expectations, by path. */
+function runtimeGoldens(): { path: string; stream: Uint8Array; steps: RuntimeStep[] }[] {
+  const root = new URL("runtime/", goldensDir);
+  const goldens = [];
+  for (const program of readdirSync(root).sort()) {
+    const dir = new URL(`${program}/`, root);
+    for (const file of readdirSync(dir).sort()) {
+      if (!file.endsWith(".expected.json")) {
+        continue;
+      }
+      const expected = readJson(new URL(file, dir)) as { start: RuntimeStep; steps: RuntimeStep[] };
+      const stream = new Uint8Array(readFileSync(new URL(file.replace(/\.expected\.json$/, ".nxcs"), dir)));
+      goldens.push({ path: `${program}/${file}`, stream, steps: [expected.start, ...expected.steps] });
+    }
+  }
+  return goldens;
+}
+
+test("the mirror reads back what every session script recorded", () => {
+  const goldens = runtimeGoldens();
+  assert.ok(goldens.length >= 15, `only ${goldens.length} session scripts`);
+  for (const golden of goldens) {
+    const mirror = new HostMirror();
+    const batches = splitBatches(golden.stream);
+    let next = 0;
+    for (const step of golden.steps) {
+      if (step.batch !== true) {
+        continue;
+      }
+      const batch = batches[next++];
+      assert.ok(batch !== undefined, `${golden.path}: a step has no batch`);
+      assert.deepStrictEqual(encodeBatch(decodeBatch(batch)), batch, golden.path);
+      mirror.apply(batch);
+      assert.deepStrictEqual(mirror.readTagged(), step.value, golden.path);
+    }
+    assert.equal(next, batches.length, `${golden.path}: a batch belongs to no step`);
+  }
+});
+
 function dispatchValue(json: Record<string, unknown>): DispatchValue {
   const [key, value] = Object.entries(json).find(([k]) => k === "record") ?? Object.entries(json)[0]!;
   switch (key) {

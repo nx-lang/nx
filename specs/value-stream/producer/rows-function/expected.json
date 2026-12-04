@@ -1,0 +1,15 @@
+{
+  "main.nx::page": {
+    "source": "rows-function/main.nx::page",
+    "values": [
+      {
+        "fields": {
+          "count": {
+            "int": "4"
+          }
+        },
+        "record": "Page"
+      }
+    ]
+  }
+}

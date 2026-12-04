@@ -1,0 +1,52 @@
+// The rows page: a table of rows a host creates, selects, updates, swaps, appends and clears. Each
+// row is an authored component, `RowView`, so a selection reaches a row through its `selected`
+// prop and a pick comes back as the row's emit.
+external component <Command label:string emits { Tapped { } } />
+type RowData = { id:int label:string }
+type Table = { rows?:RowData+ }
+
+let label(i:int): string = {
+  if i % 3 == 0 { "pretty red table" } else { if i % 3 == 1 { "large blue chair" } else { "big green house" } }
+}
+let make(first:int, count:int): RowData* = { for i in first..(first + count) { <RowData id={i} label={label(i)} /> } }
+let at(position:int, rows?:RowData+): RowData* = { for row, i in rows { if i == position { row } } }
+let swapped(a:int, b:int, rows?:RowData+): RowData* = {
+  for row, i in rows { if i == a { at(b, rows) } else { if i == b { at(a, rows) } else { row } } }
+}
+
+component <RowView row:RowData selected:boolean emits { Picked { id:int } } /> = {
+  <tr class={if selected { "danger" } else { "" }}>
+    <td class="col-md-1">{row.id}</td>
+    <td class="col-md-4"><Command label={row.label} onTapped=<RowView.Picked id={row.id} /> /></td>
+    <td class="col-md-6" />
+  </tr>
+}
+
+component <Page count:int = 3 /> = {
+  state { table:Table = <Table rows={make(1, count)} /> total:int = {count} selected:int = 0 }
+  <div class="container">
+    <div class="jumbotron">
+      <h1>NX rows</h1>
+      <Command label="Create" onTapped=<State.Update table=<Table rows={make(1, count)} /> total={count} selected=0 /> />
+      <Command label="Append" onTapped=<State.Update table=<Table rows={table.rows make(total + 1, count)} /> total={total + count} /> />
+      <Command
+        label="Update"
+        onTapped=<State.Update
+          table=<Table
+            rows={for row, i in table.rows {
+              if i % 10 == 0 { <RowData id={row.id} label={row.label + " !!!"} /> } else { row }
+            }} /> /> />
+      <Command label="Swap" onTapped=<State.Update table=<Table rows={swapped(1, total - 2, table.rows)} /> /> />
+      <Command label="Clear" onTapped=<State.Update table=<Table /> total=0 selected=0 /> />
+    </div>
+    <table class="table table-hover table-striped test-data">
+      <tbody>
+        {for row in table.rows {
+          <RowView row={row} selected={row.id == selected} onPicked=<State.Update selected={action.id} /> />
+        }}
+      </tbody>
+    </table>
+  </div>
+}
+
+let page() = <Page count=4 />

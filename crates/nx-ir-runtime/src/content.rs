@@ -41,6 +41,21 @@ type ContentSlot = (u32, Arc<str>, bool);
 /// The slots a markup formula's body reads, shared from the program's cache.
 pub(crate) type ContentSlots = Arc<[ContentSlot]>;
 
+/// What a run of a markup formula needs: see [`Machine::open_content`].
+pub(crate) struct ContentRun {
+    /// The declaration the markup was written in, at the call depth of the run.
+    pub cx: Cx,
+    /// The `envContent` node and its body.
+    pub node: u32,
+    pub body: u32,
+    /// The captured locals, bound to the slots the body reads.
+    pub frame: Frame,
+    /// The `$env` entries stamped on the formula, outermost first.
+    pub stamps: Arc<[Value]>,
+    /// The `$env` entries of the provides around the markup where it was built.
+    pub around: Arc<[Value]>,
+}
+
 impl<'p> Machine<'p> {
     /// The name of the type a formula's markup builds: its component's declaration or its
     /// element's tag. `None` when the formula is not one of this program's, which its run refuses.
@@ -273,30 +288,33 @@ impl<'p> Machine<'p> {
         Ok((module, declaration, node, *body))
     }
 
-    /// Runs a markup formula in the environment of the evaluation: its body with its captured
-    /// locals bound, its stamps as layers and its `around` as what handlers capture, and then its
-    /// stamps in front of every descriptor and formula the result holds. A formula that is not one
-    /// of this program's is refused with `nx-ir-boundary-type`.
-    pub(crate) fn run_content(&self, cx: Cx, at: Option<u32>, formula: &Record) -> Result<Value> {
-        let refuse = |reason: String| {
-            Err(self.error(
-                Some(cx),
-                at,
-                "nx-ir-boundary-type",
-                format!("A markup formula is not one of this program's: {reason}."),
-            ))
-        };
+    /// What a run of a markup formula needs: where its body is, its captured locals bound in a
+    /// frame, its stamps and its `around`. A formula that is not one of this program's is refused
+    /// with `nx-ir-boundary-type`, in the declaration of `cx` at node `at` when there is one.
+    pub(crate) fn open_content(
+        &self,
+        cx: Option<Cx>,
+        at: Option<u32>,
+        formula: &Record,
+    ) -> Result<ContentRun> {
         if let Some(message) = formula.refusal() {
-            return Err(self.error(Some(cx), at, "nx-ir-boundary-type", message.to_string()));
+            return Err(self.error(cx, at, "nx-ir-boundary-type", message.to_string()));
         }
         let (module, declaration, node, body) = match self.locate_content(formula) {
             Ok(found) => found,
-            Err(reason) => return refuse(reason),
+            Err(reason) => {
+                return Err(self.error(
+                    cx,
+                    at,
+                    "nx-ir-boundary-type",
+                    format!("A markup formula is not one of this program's: {reason}."),
+                ))
+            }
         };
         let run_cx = Cx {
             module,
             declaration,
-            depth: cx.depth,
+            depth: cx.map_or(0, |cx| cx.depth),
         };
         let mut frame: Frame = Vec::new();
         if let Some(Value::Record(locals)) = formula.get("locals") {
@@ -308,14 +326,35 @@ impl<'p> Machine<'p> {
                 }
             }
         }
-        let stamps: Arc<[Value]> = match formula.get(crate::environment::ENV_FIELD) {
-            Some(Value::Seq(items)) => Arc::clone(items),
-            _ => Arc::from(Vec::new()),
+        let list = |name: &str| -> Arc<[Value]> {
+            match formula.get(name) {
+                Some(Value::Seq(items)) => Arc::clone(items),
+                _ => Arc::from(Vec::new()),
+            }
         };
-        let around: Arc<[Value]> = match formula.get("around") {
-            Some(Value::Seq(items)) => Arc::clone(items),
-            _ => Arc::from(Vec::new()),
-        };
+        Ok(ContentRun {
+            cx: run_cx,
+            node,
+            body,
+            frame,
+            stamps: list(crate::environment::ENV_FIELD),
+            around: list("around"),
+        })
+    }
+
+    /// Runs a markup formula in the environment of the evaluation: its body with its captured
+    /// locals bound, its stamps as layers and its `around` as what handlers capture, and then its
+    /// stamps in front of every descriptor and formula the result holds. A formula that is not one
+    /// of this program's is refused with `nx-ir-boundary-type`.
+    pub(crate) fn run_content(&self, cx: Cx, at: Option<u32>, formula: &Record) -> Result<Value> {
+        let ContentRun {
+            cx: run_cx,
+            node,
+            body,
+            mut frame,
+            stamps,
+            around,
+        } = self.open_content(Some(cx), at, formula)?;
         // A formula with no builder of its own, as one a run's locals held, is the running one's.
         let builder = formula
             .builder()
@@ -330,10 +369,11 @@ impl<'p> Machine<'p> {
     }
 
     /// `value`, run when it is a markup formula: what a member read, a field pattern and text see.
+    /// In a call the engine makes the run gives the element itself, as a forced fragment does.
     pub(crate) fn run_if_content(&self, cx: Cx, at: u32, value: Value) -> Result<Value> {
         match &value {
             Value::Record(record) if record.type_name() == Some(CONTENT_TYPE) => {
-                self.run_content(cx, Some(at), record)
+                self.forcing(|| self.run_content(cx, Some(at), record))
             }
             _ => Ok(value),
         }
@@ -486,6 +526,51 @@ impl ProgramData {
         }
         found.sort_by_key(|(slot, _, _)| *slot);
         found
+    }
+
+    /// The markup formula ordinary evaluation captures where the engine made `fragment`: the
+    /// same identity, the locals its markup reads as the fragment captured them, the overrides
+    /// stamped on it and those written around it. `None` for a fragment no `envContent` node
+    /// yielded. It is built to be compared and is never run.
+    pub(crate) fn formula_of(&self, fragment: &crate::value::Fragment) -> Option<Value> {
+        let node = fragment.deferred?;
+        let linked = self.linked(fragment.module)?;
+        let declaration = linked.module.declaration(fragment.declaration)?;
+        let mut locals: Fields = Vec::new();
+        for (slot, name, _) in self.content_slots(fragment.module, fragment.node).iter() {
+            let Some(Some(bound)) = fragment.frame.get(*slot as usize) else {
+                continue;
+            };
+            if locals.iter().all(|(known, _)| known != name) {
+                locals.push((Arc::clone(name), bound.clone()));
+            }
+        }
+        let mut fields: Fields = vec![
+            (
+                Arc::from("module"),
+                Value::Str(Arc::clone(&linked.module.identity)),
+            ),
+            (
+                Arc::from("declaration"),
+                Value::Str(Arc::clone(&declaration.name)),
+            ),
+            (Arc::from("node"), Value::Int(i64::from(node))),
+            (
+                Arc::from("fingerprint"),
+                Value::Str(Arc::from(linked.module.fingerprint.to_string())),
+            ),
+            (Arc::from("locals"), Value::record(None, locals)),
+        ];
+        if !fragment.around.is_empty() {
+            fields.push((Arc::from("around"), fragment.around.clone()));
+        }
+        if !fragment.stamps.is_empty() {
+            fields.push((
+                Arc::from(crate::environment::ENV_FIELD),
+                Value::seq(fragment.stamps.clone()),
+            ));
+        }
+        Some(Value::record(Some(Arc::from(CONTENT_TYPE)), fields))
     }
 
     /// The locals two formulas of the markup node `node` of `declaration` in the module named

@@ -18,7 +18,8 @@
 
 use super::*;
 use crate::module::DeclarationKind;
-use nx_ir::kinds::template::{DEFAULT, HANDLER_FIELD, ITEMS, SPREAD, VALUE};
+use nx_ir::construct::{Constructed, ImageModule, ImageSource, Resolver, Target};
+use nx_ir::kinds::template::{DEFAULT, ITEMS, SPREAD, VALUE};
 use nx_ir::{NxIrTemplate, NxIrTemplates, NONE};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -230,11 +231,27 @@ pub(crate) fn expand_root(
             .insert((templates.identity.clone(), index))
     });
     let ordinary = inactive(|| machine.eval_node(cx, frame, index));
+    // The one resolver, over the images the program links.
+    let images: Vec<ImageModule<'_>> = machine
+        .program
+        .modules
+        .iter()
+        .map(|linked| ImageModule::new(linked.module.image()))
+        .collect();
+    let own = images.get(cx.module as usize)?;
     let expanded = Expansion {
         machine,
         cx,
         templates: &templates,
         template,
+        resolver: RefCell::new(Resolver::new(ImageSource::with_linked(
+            own,
+            &|from, slot| {
+                let from = images.iter().position(|image| std::ptr::eq(image, from))?;
+                let slots = &machine.program.linked(from as u32)?.slots;
+                images.get(*slots.get(slot as usize)? as usize)
+            },
+        ))),
     }
     .tnode(frame, 0);
     let (left, right) = (outcome(&ordinary), outcome(&expanded));
@@ -252,6 +269,7 @@ struct Expansion<'e, 'p> {
     cx: Cx,
     templates: &'e ModuleTemplates,
     template: &'e NxIrTemplate,
+    resolver: RefCell<Resolver<'e, ImageSource<'e, 'e>>>,
 }
 
 /// One entry of a template node.
@@ -419,19 +437,22 @@ impl Expansion<'_, '_> {
 
     /// A static `unionCase` must be a constant case, even of a linked union.
     fn check_static(&self, node: u32) {
-        if let Ok(Node::UnionCase(construct)) = self.machine.node(self.cx, node) {
-            if let Ok((_, _, declaration)) = self.machine.resolve(self.cx, node, &construct.union) {
-                if let DeclarationKind::Union(union) = &declaration.kind {
-                    let constant = union
-                        .cases
-                        .iter()
-                        .any(|case| case.name == construct.case && case.is_constant);
-                    if !constant {
-                        self.note(format!(
-                            "static node {node} is a union case that is not constant"
-                        ));
-                    }
-                }
+        if matches!(self.machine.node(self.cx, node), Ok(Node::UnionCase(_)))
+            && !self.resolver.borrow_mut().is_constant_case(node)
+        {
+            self.note(format!(
+                "static node {node} is a union case that is not constant"
+            ));
+        }
+    }
+
+    /// What the resolver says construction `node` builds, over the linked declaration.
+    fn constructed(&self, node: u32) -> Option<Rc<Constructed<'_>>> {
+        match self.resolver.borrow_mut().target(node) {
+            Ok(Target::Declared(found)) => Some(found),
+            _ => {
+                self.note(format!("node {node} does not resolve to a declaration"));
+                None
             }
         }
     }
@@ -587,7 +608,7 @@ impl Expansion<'_, '_> {
                     &construct.properties,
                     &construct.content,
                     &record.fields,
-                    &[],
+                    index,
                     name,
                 )?;
                 let declared = Cx {
@@ -641,7 +662,7 @@ impl Expansion<'_, '_> {
                     &construct.properties,
                     &construct.content,
                     &case.fields,
-                    &[],
+                    index,
                     &path,
                 )?;
                 self.defaults(frame, k, &mut input, &case.fields, module)?;
@@ -672,8 +693,12 @@ impl Expansion<'_, '_> {
                 let DeclarationKind::Component(component) = &declaration.kind else {
                     return machine.eval_component(cx, frame, index, construct);
                 };
-                let emits: Vec<&str> = component.emits.iter().map(|emit| &*emit.name).collect();
-                let resolve = |name: &str| resolve_field(&component.props, &emits, name);
+                let constructed = self.constructed(index);
+                let resolve = |name: &str| {
+                    constructed
+                        .as_ref()
+                        .and_then(|found| found.reference(name.as_bytes()))
+                };
                 let (properties, plain) =
                     self.properties(frame, k, &construct.properties, &resolve)?;
                 let content_field = component.props.iter().position(|field| field.is_content);
@@ -748,10 +773,15 @@ impl Expansion<'_, '_> {
         properties: &crate::module::Properties,
         content: &[u32],
         fields: &[Field],
-        emits: &[&str],
+        node: u32,
         path: &dyn fmt::Display,
     ) -> Result<((Fields, Vec<u32>), StaticItems)> {
-        let resolve = |name: &str| resolve_field(fields, emits, name);
+        let constructed = self.constructed(node);
+        let resolve = |name: &str| {
+            constructed
+                .as_ref()
+                .and_then(|found| found.reference(name.as_bytes()))
+        };
         let (mut input, mut plain) = self.properties(frame, k, properties, &resolve)?;
         let content_field = fields.iter().position(|field| field.is_content);
         let positioned =
@@ -901,21 +931,6 @@ fn slot_value<'f>(fields: &'f mut Fields, name: &str) -> &'f mut Value {
         .find(|(candidate, _)| **candidate == *name)
         .map(|(_, value)| value)
         .expect("a field found before")
-}
-
-/// A field reference by the runtime's rules: `on<Emit>` for a declared emit is a handler,
-/// otherwise the field's position.
-fn resolve_field(fields: &[Field], emits: &[&str], name: &str) -> Option<u32> {
-    if let Some(emit) = name
-        .strip_prefix("on")
-        .and_then(|emit| emits.iter().position(|candidate| *candidate == emit))
-    {
-        return Some(HANDLER_FIELD | emit as u32);
-    }
-    fields
-        .iter()
-        .position(|field| *field.name == *name)
-        .map(|index| index as u32)
 }
 
 #[cfg(test)]
@@ -1318,6 +1333,26 @@ mod tests {
         }
     }
 
+    /// Linking `entry` is refused with `nx-ir-templates-link`, naming `entry`, a template and
+    /// `declaration`: a fault in what a template assumes of a linked declaration never reaches
+    /// the expander.
+    fn assert_link_refused(images: &BTreeMap<String, Vec<u8>>, entry: &str, declaration: &str) {
+        let modules = prepare(images);
+        let error = Program::link(
+            &modules[entry],
+            |identity| modules.get(identity).cloned(),
+            &LinkOptions::default(),
+        )
+        .expect_err("linking is refused");
+        let found = error.diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "nx-ir-templates-link"
+                && diagnostic.message.contains(&format!("'{entry}'"))
+                && diagnostic.message.contains(&format!("'{declaration}'"))
+                && diagnostic.message.contains("template ")
+        });
+        assert!(found, "{:?}", error.diagnostics);
+    }
+
     fn assert_disagrees(found: &Expanded, needle: &str) {
         assert!(
             found.mismatches.iter().any(|m| m.contains(needle)),
@@ -1436,10 +1471,11 @@ mod tests {
     }
 
     #[test]
-    fn a_wrong_linked_field_reference_is_found() {
+    fn a_wrong_linked_field_reference_is_refused_at_link() {
         let (_, images) = corpus("two-module");
         // `card` writes `Title="hi"` and `Theme={Theme.dark}`, statics at fields 0 and 1 of the
-        // linked `Card`. Swap the two fields: the reader cannot resolve a linked field.
+        // linked `Card`. Swap the two fields: the reader cannot resolve a linked field, and the
+        // link finds the string at the union-typed field.
         let images = seeded(&images, "app/main.nx", |artifact| {
             let template = template_of(artifact, "card");
             let template = &mut artifact.templates.as_mut().unwrap().templates[template];
@@ -1450,12 +1486,11 @@ mod tests {
                 .statics
                 .sort_by_key(|entry| (entry.field, entry.position));
         });
-        let (_, found) = expand_function(&images, "app/main.nx", "card", &[]);
-        assert_disagrees(&found, "entries at field 0x0");
+        assert_link_refused(&images, "app/main.nx", "Card");
     }
 
     #[test]
-    fn a_wrong_hole_is_found() {
+    fn a_hole_outside_a_linked_field_list_is_refused_at_link() {
         let (_, images) = corpus("two-module");
         // `root`'s `Title={nameOf(user())}` is a value hole at field 0 of the linked `Card`, which
         // has two props; field 1 has its default hole, so the hole names field 2.
@@ -1469,12 +1504,11 @@ mod tests {
                 .unwrap();
             template.holes[at].field = 2;
         });
-        let (_, found) = expand_function(&images, "app/main.nx", "root", &[]);
-        assert_disagrees(&found, "entries at field 0x0");
+        assert_link_refused(&images, "app/main.nx", "Card");
     }
 
     #[test]
-    fn a_missing_linked_default_hole_is_found() {
+    fn a_missing_linked_default_hole_is_refused_at_link() {
         let (_, images) = corpus("two-module");
         let images = seeded(&images, "app/main.nx", |artifact| {
             let template = template_of(artifact, "root");
@@ -1490,8 +1524,7 @@ mod tests {
                 template.nodes[later].hole_start -= 1;
             }
         });
-        let (_, found) = expand_function(&images, "app/main.nx", "root", &[]);
-        assert_disagrees(&found, "left out with no default entry");
+        assert_link_refused(&images, "app/main.nx", "Card");
     }
 
     #[test]

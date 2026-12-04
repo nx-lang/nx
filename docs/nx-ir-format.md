@@ -654,8 +654,17 @@ string, so opening an image stays linear in its size.
 
 What a template assumes about a declaration in a linked module (field references into it, the
 constness of its union cases, which literals are its fields' values, its content field and that
-field's occurrence, which fields have a default, and its emits) is checked only by the Rust
-runtime's test suite. Its template expander rebuilds every construction of every corpus entrypoint
+field's occurrence, which fields have a default, and its emits) is checked when the Rust runtime
+links a program: `Program::link` makes the reader's checks again for every template that holds a
+node of a linked declaration, this time against the declarations linked, and a template that fails
+makes linking fail with `nx-ir-templates-link`, naming the module, the template and the declaration.
+Modules linked at the versions they were compiled against always pass; under
+`LinkOptions::allow_version_mismatch` a module compiled against another revision of a library may
+not. One resolver in `nx_ir::construct` answers what a node constructs for the compiler's template
+extractor, the reader, `ir explain`, the stream-template derivation and the runtime, over the image
+or over the compiler's model, so the rules are written once.
+
+The Rust runtime's test suite checks the rest. Its template expander rebuilds every construction of every corpus entrypoint
 and component lifecycle from its template, and requires the value ordinary evaluation produces,
 field order included. It uses each static entry exactly as stored, as the field's final value,
 without normalizing it, except that it rounds a number at a `float32` field as every consumer must,

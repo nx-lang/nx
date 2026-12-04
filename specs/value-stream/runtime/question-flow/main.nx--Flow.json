@@ -1,0 +1,11 @@
+{
+  "arguments": {
+    "respondent": "friend"
+  },
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "question-flow",
+  "root": "Flow",
+  "steps": []
+}

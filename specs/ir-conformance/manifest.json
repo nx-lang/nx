@@ -23,6 +23,8 @@
         "parameter-defaults",
         "question-flow",
         "ranges",
+        "rows",
+        "rows-function",
         "two-module"
       ],
       "and": [
@@ -44,7 +46,8 @@
         "occurrence-lifting",
         "occurrences",
         "parameter-defaults",
-        "question-flow"
+        "question-flow",
+        "rows"
       ],
       "div": [
         "argument-diagnostics",
@@ -68,7 +71,9 @@
         "keys",
         "occurrence-lifting",
         "question-flow",
-        "ranges"
+        "ranges",
+        "rows",
+        "rows-function"
       ],
       "fadd32": [
         "conversions"
@@ -101,7 +106,9 @@
         "expressions"
       ],
       "imod": [
-        "expressions"
+        "expressions",
+        "rows",
+        "rows-function"
       ],
       "le": [
         "design-tokens",
@@ -147,7 +154,8 @@
         "environment-reuse",
         "expressions",
         "generic-records",
-        "geometry-library"
+        "geometry-library",
+        "rows"
       ]
     },
     "constants": {
@@ -202,6 +210,8 @@
         "question-flow",
         "ranges",
         "records",
+        "rows",
+        "rows-function",
         "snippet",
         "templates",
         "trailing-element",
@@ -232,6 +242,8 @@
         "large-catalog",
         "occurrences",
         "question-flow",
+        "rows",
+        "rows-function",
         "snippet",
         "trailing-element",
         "two-module"
@@ -289,6 +301,8 @@
         "question-flow",
         "ranges",
         "records",
+        "rows",
+        "rows-function",
         "snippet",
         "templates",
         "trailing-element",
@@ -333,6 +347,8 @@
         "occurrences",
         "question-flow",
         "records",
+        "rows",
+        "rows-function",
         "templates",
         "two-module",
         "with-expressions"
@@ -522,6 +538,8 @@
         "host-values",
         "keys",
         "question-flow",
+        "rows",
+        "rows-function",
         "two-module"
       ],
       "array": [
@@ -550,6 +568,8 @@
         "occurrences",
         "question-flow",
         "records",
+        "rows",
+        "rows-function",
         "templates",
         "with-expressions"
       ],
@@ -586,6 +606,8 @@
         "parameter-defaults",
         "question-flow",
         "ranges",
+        "rows",
+        "rows-function",
         "two-module"
       ],
       "bool": [
@@ -600,6 +622,8 @@
         "occurrence-lifting",
         "question-flow",
         "ranges",
+        "rows",
+        "rows-function",
         "snippet",
         "templates",
         "trailing-element",
@@ -637,6 +661,8 @@
         "question-flow",
         "ranges",
         "records",
+        "rows",
+        "rows-function",
         "templates",
         "two-module",
         "with-expressions"
@@ -675,6 +701,8 @@
         "large-catalog",
         "occurrences",
         "question-flow",
+        "rows",
+        "rows-function",
         "snippet",
         "trailing-element",
         "two-module"
@@ -692,6 +720,8 @@
         "evaluation-cost",
         "expressions",
         "handlers",
+        "rows",
+        "rows-function",
         "templates"
       ],
       "envContent": [
@@ -751,12 +781,16 @@
         "keys",
         "large-catalog",
         "occurrence-lifting",
+        "rows",
+        "rows-function",
         "with-expressions"
       ],
       "forRange": [
         "evaluation-cost",
         "keys",
-        "ranges"
+        "ranges",
+        "rows",
+        "rows-function"
       ],
       "if": [
         "conditional-function-values",
@@ -769,6 +803,8 @@
         "large-catalog",
         "occurrence-lifting",
         "question-flow",
+        "rows",
+        "rows-function",
         "with-expressions"
       ],
       "ifIs": [
@@ -823,6 +859,8 @@
         "occurrences",
         "question-flow",
         "records",
+        "rows",
+        "rows-function",
         "two-module",
         "with-expressions"
       ],
@@ -871,6 +909,8 @@
         "question-flow",
         "ranges",
         "records",
+        "rows",
+        "rows-function",
         "snippet",
         "templates",
         "trailing-element",
@@ -910,6 +950,8 @@
         "question-flow",
         "ranges",
         "records",
+        "rows",
+        "rows-function",
         "templates",
         "two-module",
         "with-expressions"
@@ -952,6 +994,8 @@
         "question-flow",
         "ranges",
         "records",
+        "rows",
+        "rows-function",
         "snippet",
         "templates",
         "two-module",
@@ -996,6 +1040,8 @@
         "question-flow",
         "ranges",
         "records",
+        "rows",
+        "rows-function",
         "templates",
         "two-module",
         "with-expressions"
@@ -1044,6 +1090,8 @@
         "parameter-defaults",
         "question-flow",
         "records",
+        "rows",
+        "rows-function",
         "snippet",
         "templates",
         "trailing-element",
@@ -1139,6 +1187,8 @@
         "question-flow",
         "ranges",
         "records",
+        "rows",
+        "rows-function",
         "snippet",
         "trailing-element",
         "two-module",
@@ -1184,6 +1234,8 @@
         "question-flow",
         "ranges",
         "records",
+        "rows",
+        "rows-function",
         "snippet",
         "templates",
         "trailing-element",
@@ -1222,6 +1274,8 @@
         "parameter-defaults",
         "question-flow",
         "records",
+        "rows",
+        "rows-function",
         "snippet",
         "templates",
         "trailing-element",
@@ -1277,6 +1331,8 @@
     "question-flow",
     "ranges",
     "records",
+    "rows",
+    "rows-function",
     "snippet",
     "templates",
     "trailing-element",

@@ -11,7 +11,7 @@ description = "The NX value stream: a binary format for changes to an NX value, 
 keywords = ["nx", "value-stream", "binary", "format"]
 categories = ["encoding"]
 readme = "README.md"
-publish = false
+include = ["src/**", "README.md", "Cargo.toml"]
 
 [dependencies]
 nx-ir.workspace = true

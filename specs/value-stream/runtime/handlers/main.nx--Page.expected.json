@@ -1,0 +1,63 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 20,
+    "liveNodes": 6,
+    "value": {
+      "element": "column",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "text": {
+                  "int": "0"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "value": {
+                  "string": ""
+                }
+              },
+              "record": "TextInput"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "More"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "value": {
+                  "string": "Find"
+                }
+              },
+              "record": "TextInput"
+            },
+            {
+              "fields": {
+                "value": {
+                  "string": "Again"
+                }
+              },
+              "record": "TextInput"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": []
+}

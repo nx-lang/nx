@@ -2,9 +2,9 @@
  * Checks that a Rust project outside this repository can build the runtime from its packaged
  * crates alone.
  *
- * `node scripts/verify-crates.mjs` packs `nx-ir`, `nx-value` and `nx-ir-runtime` at a test version,
- * unpacks the three packages into a scratch directory, and builds a host project there that
- * depends on `nx-ir-runtime` at exactly that version, with the three names patched to the unpacked
+ * `node scripts/verify-crates.mjs` packs `nx-ir`, `nx-value`, `nx-value-stream` and `nx-ir-runtime` at a test version,
+ * unpacks the four packages into a scratch directory, and builds a host project there that
+ * depends on `nx-ir-runtime` at exactly that version, with the four names patched to the unpacked
  * packages in place of the registry. It then reads the project's dependency tree and fails when a
  * crate of the NX compiler is in it: the reason the runtime is split from the compiler is that a
  * host compiles neither the parser nor the type checker.

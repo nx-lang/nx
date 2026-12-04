@@ -213,7 +213,7 @@ jobs:
           } > "${body_path}"
 
           # The runtime crates, when the run packed them: a host project that builds against the
-          # three packages in place of crates.io, which does not have a pull request's version.
+          # four packages in place of crates.io, which does not have a pull request's version.
           crates_artifact_id="$(artifact_id_by_name "rust-crates")"
 
           if [ -n "${crates_artifact_id}" ]; then
@@ -241,7 +241,7 @@ jobs:
               printf "cat >> Cargo.toml <<'TOML'\n"
               printf "nx-ir-runtime = \"=%s\"\n\n" "${crates_version}"
               printf "[patch.crates-io]\n"
-              for crate in nx-ir nx-value nx-ir-runtime; do
+              for crate in nx-ir nx-value nx-value-stream nx-ir-runtime; do
                 printf "%s = { path = \"../nx-crates/%s-%s\" }\n" "${crate}" "${crate}" "${crates_version}"
               done
               printf "TOML\n"

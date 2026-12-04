@@ -1,5 +1,9 @@
 {
   "counts": {
+    "main.nx::Framed": {
+      "batches": [],
+      "initial": 40
+    },
     "main.nx::Page": {
       "batches": [
         66,

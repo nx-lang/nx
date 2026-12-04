@@ -23,8 +23,8 @@ The tag workflow, `release.yml`, creates a draft GitHub Release titled `NX 1.2.3
   `@nx-lang/monaco`, `@nx-lang/value-view`, `@nx-lang/viewer` (unstable, as the source tree it
   reads is), `@nx-lang/previewer` (unstable) and `@nx-lang/agent` (unstable). A workspace
   package's dependency on another is pinned to the release version;
-- one `.crate` file per runtime crate: `nx-ir` (the image format), `nx-value` (the host value) and
-  `nx-ir-runtime` (the runtime), which are what a Rust host needs to run compiled NX. Each
+- one `.crate` file per runtime crate: `nx-ir` (the image format), `nx-value` (the host value),
+  `nx-value-stream` (the value stream a session writes) and `nx-ir-runtime` (the runtime), which are what a Rust host needs to run compiled NX. Each
   requires the others at exactly the release version;
 - one VSIX per extension target (`linux-x64`, `darwin-arm64`, `win32-x64`), each with its
   platform's `nx-lsp`;
@@ -37,9 +37,9 @@ the others. NuGet, npm and the extension registries are sent the attached files,
 
 crates.io is the exception in mechanism, not in outcome. Cargo has no command that uploads an
 existing `.crate` file: `cargo publish` packages the crate again from the sources. So the
-`publish-crates` job checks out the release's tag, packages the three crates at the release
+`publish-crates` job checks out the release's tag, packages the four crates at the release
 version, and compares the SHA-256 of each with the attached file's. It publishes only when all
-three match, and afterwards compares the checksum crates.io recorded for each version with the
+four match, and afterwards compares the checksum crates.io recorded for each version with the
 attached file's again. What the registry serves is the reviewed file, byte for byte, or the job
 fails.
 
@@ -47,7 +47,7 @@ Tags of the retired extension-only track, `vscode-v*`, no longer release anythin
 and its GitHub Release stay as history.
 
 The Rust tools `nxlang` and `nx-lsp` are not published by this pipeline, beyond `nx-lsp` shipping
-inside the VSIX files, and neither is any crate but the three runtime crates: every other crate of
+inside the VSIX files, and neither is any crate but the four runtime crates: every other crate of
 the workspace is marked `publish = false`.
 
 ## Versioning Rules
@@ -91,17 +91,18 @@ Only stable `major.minor.patch` release tags are supported in this implementatio
    ```
 4. Wait for the Release workflow to finish.
 5. Open the draft GitHub Release for `v1.2.3`, titled `NX 1.2.3`.
-6. Inspect the attached `.nupkg`, `.snupkg`, npm `.tgz` files, the three `.crate` files, the three
+6. Inspect the attached `.nupkg`, `.snupkg`, npm `.tgz` files, the four `.crate` files, the three
    `.vsix` files, `release-manifest.json`, and `release-checksums.txt`.
 7. Confirm the manifest tag, version, commit, artifact names, and checksums match the intended
    release, that every VSIX contains publisher `nx-lang`, extension `nx-language`, and version
-   `1.2.3`, and that `nx-ir-runtime-1.2.3.crate` requires `nx-ir` and `nx-value` at `=1.2.3`.
+   `1.2.3`, and that `nx-ir-runtime-1.2.3.crate` requires `nx-ir`, `nx-value` and
+   `nx-value-stream` at `=1.2.3`.
 8. Publish the GitHub Release.
 9. Approve the `production` environment deployments if reviewers are required.
 10. Confirm publication:
     - NuGet.org lists `NxLang.Sdk` 1.2.3.
     - `npm view @nx-lang/sdk-wasm version`, and the same for each package, answers `1.2.3`.
-    - crates.io lists `nx-ir`, `nx-value` and `nx-ir-runtime` 1.2.3:
+    - crates.io lists `nx-ir`, `nx-value`, `nx-value-stream` and `nx-ir-runtime` 1.2.3:
       `cargo info nx-ir-runtime@1.2.3`, or `https://crates.io/crates/nx-ir-runtime/1.2.3`.
     - The Visual Studio Marketplace and Open VSX list `nx-lang.nx-language` 1.2.3 for all three
       platforms.
@@ -109,7 +110,7 @@ Only stable `major.minor.patch` release tags are supported in this implementatio
 The publish job publishes the npm tarballs in dependency order (`scripts/publish-packages.mjs`), so
 a consumer installing a just-published package finds its `@nx-lang/*` dependencies on the registry
 already, and skips any version the registry has. The crates job does the same
-(`scripts/publish-crates.mjs`): `nx-ir` and `nx-value` before `nx-ir-runtime`, each skipped when
+(`scripts/publish-crates.mjs`): `nx-ir` and `nx-value`, then `nx-value-stream`, then `nx-ir-runtime`, each skipped when
 crates.io already has the version with the attached file's checksum.
 
 ## Add A New npm Package
@@ -180,7 +181,7 @@ pnpm add ../nx-npm-packages/*.tgz
 ```
 
 Runtime crates test (a pull request's version is not on crates.io, so the project is pointed at
-the three unpacked packages in its place):
+the four unpacked packages in its place):
 
 ```bash
 gh run download <run-id> -R nx-lang/nx -n rust-crates -D nx-rust-crates
@@ -194,6 +195,7 @@ nx-ir-runtime = "=<package-version>"
 [patch.crates-io]
 nx-ir = { path = "../nx-crates/nx-ir-<package-version>" }
 nx-value = { path = "../nx-crates/nx-value-<package-version>" }
+nx-value-stream = { path = "../nx-crates/nx-value-stream-<package-version>" }
 nx-ir-runtime = { path = "../nx-crates/nx-ir-runtime-<package-version>" }
 TOML
 cargo build
@@ -226,7 +228,7 @@ assets. For editor assets, run `pnpm run verify:package` and `pnpm run smoke:pac
 `src/vscode`. For the workspace packages, `pnpm run verify:packages` at the repository root packs
 each one and installs it into a scratch project, and `node scripts/pack-packages.mjs <version>
 <dir>` packs them all at one version and checks the packed manifests. For the runtime crates,
-`pnpm run verify:crates` packs the three, builds a scratch host project against the packages, and
+`pnpm run verify:crates` packs the four, builds a scratch host project against the packages, and
 fails if a crate of the compiler comes with them, and `node scripts/pack-crates.mjs <version>
 <dir>` packs them at one version and checks the packed manifests. A crate's package holds only its
 `src`, its README and its manifest.
@@ -254,7 +256,7 @@ which of the two failures it was decides what a rerun can do:
   files. Nothing was published. Rerun it once; if it stops again the runner's toolchain is not
   packaging the tag as the release run did, which is a defect to fix in `main` and release as a
   higher version, not something to work around by publishing other bytes.
-- It published some of the three and then failed, on an outage or a rate limit. Rerun it: the
+- It published some of the four and then failed, on an outage or a rate limit. Rerun it: the
   crates already there are skipped, after their checksums are compared with the attached files,
   and the rest are published.
 

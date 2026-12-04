@@ -2,6 +2,8 @@
 
 use crate::error::{Diagnostic, NxIrRuntimeError, Result};
 use crate::module::{Declaration, ModuleData, PreparedModule, Ref, Shape};
+use nx_ir::check_linked_templates;
+use nx_ir::construct::ImageModule;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
@@ -46,6 +48,10 @@ pub(crate) struct ProgramData {
     /// The program's environment declarations and component names, indexed on first use.
     pub environment: std::sync::OnceLock<crate::environment::EnvironmentIndex>,
     pub component_names: std::sync::OnceLock<std::collections::HashSet<Arc<str>>>,
+    /// What the template engine reads of the program whatever it renders, built on first use.
+    pub statics: std::sync::OnceLock<
+        std::result::Result<crate::session::engine::Statics, crate::NxIrRuntimeError>,
+    >,
     /// Whether any module can make markup formulas: without one, nothing is placed or settled.
     pub has_content: bool,
     /// The slots each markup formula's body reads, by module and body node, found on first use.
@@ -59,6 +65,45 @@ pub(crate) struct ProgramData {
 #[derive(Debug, Clone)]
 pub struct Program {
     pub(crate) data: Arc<ProgramData>,
+}
+
+/// Checks what each module's templates assume about the declarations of the modules it links.
+///
+/// <para>A template holds field references into a linked declaration, the constness of its union
+/// cases, literals as its fields' values, its content field, its defaults and its emits, as they
+/// were when the module was compiled. Under `allow_version_mismatch` the module linked can be
+/// another revision, so the assumptions are checked against the declarations linked here.</para>
+fn check_templates(modules: &[Linked]) -> Result<()> {
+    let images: Vec<ImageModule<'_>> = modules
+        .iter()
+        .map(|linked| ImageModule::new(linked.module.image()))
+        .collect();
+    let mut diagnostics = Vec::new();
+    for (linked, image) in modules.iter().zip(&images) {
+        let checked = check_linked_templates(image, &|from, slot| {
+            let from = images.iter().position(|image| std::ptr::eq(image, from))?;
+            let index = *modules.get(from)?.slots.get(slot as usize)?;
+            images.get(index as usize)
+        });
+        if let Err(error) = checked {
+            let declaration = error
+                .declaration
+                .map_or_else(String::new, |name| format!(" about '{name}'"));
+            diagnostics.push(Diagnostic::new(
+                "nx-ir-templates-link",
+                format!(
+                    "Module '{}' was compiled against other declarations than the ones it is \
+                     linked with. What a template assumes{declaration} does not hold: {}.",
+                    linked.module.identity, error.message
+                ),
+            ));
+        }
+    }
+    if diagnostics.is_empty() {
+        Ok(())
+    } else {
+        Err(NxIrRuntimeError { diagnostics })
+    }
 }
 
 impl Program {
@@ -174,6 +219,7 @@ impl Program {
         if !diagnostics.is_empty() {
             return Err(NxIrRuntimeError { diagnostics });
         }
+        check_templates(&modules)?;
         let mut images: Vec<(Arc<str>, u64)> = modules
             .iter()
             .map(|linked| {
@@ -193,6 +239,7 @@ impl Program {
                 images: Arc::from(images),
                 environment: std::sync::OnceLock::new(),
                 component_names: std::sync::OnceLock::new(),
+                statics: std::sync::OnceLock::new(),
                 has_content,
                 content_slots: std::sync::Mutex::default(),
             }),

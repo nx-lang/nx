@@ -6,6 +6,7 @@
 //! Tests and the CLI both go through it, so there is no second interpretation of the tables to
 //! drift from this one.</para>
 
+use crate::construct::{ArtifactSource, Resolver, Target};
 use crate::image::NONE;
 use crate::image::{NxIrImage, NxIrImageError};
 use crate::model::{kinds, IrItem, NxIrArtifact, NxIrTemplate, NxIrTemplates};
@@ -398,18 +399,26 @@ impl<'a> Explainer<'a> {
                 .and_then(|shape| shape.names.get(index))
                 .map(|name| self.string(i64::from(*name)).map(str::to_string))
                 .transpose()?,
-            kind => {
-                let slot = self.int_operand(entry, 1, "construction")?;
-                let name = self.int_operand(entry, 2, "construction")?;
-                let case = if kind == kinds::node::UNION_CASE {
-                    Some(self.string(self.int_operand(entry, 3, "unionCase")?)?)
-                } else {
-                    None
-                };
-                if slot == 0 {
-                    self.local_field_name(name, case, handler, index)?
-                } else {
-                    None
+            // A local declaration's names; a linked one's are in its own module.
+            _ => {
+                let source = ArtifactSource::new(self.artifact);
+                match Resolver::new(source).target(tnode.node) {
+                    Ok(Target::Declared(declared)) => {
+                        let name = if handler {
+                            declared
+                                .emits
+                                .as_ref()
+                                .and_then(|emits| emits.get(index))
+                                .map(|emit| format!("on{}", String::from_utf8_lossy(emit)))
+                        } else {
+                            declared
+                                .fields
+                                .get(index)
+                                .map(|field| String::from_utf8_lossy(field.name).into_owned())
+                        };
+                        name
+                    }
+                    _ => None,
                 }
             }
         };
@@ -423,65 +432,6 @@ impl<'a> Explainer<'a> {
         } else {
             format!("{name}[{position}]")
         })
-    }
-
-    /// The name of field `index` of the local declaration named by string `name`: a record's
-    /// field, a union case's, a component's prop, or `on<Emit>` for its emit `index`.
-    fn local_field_name(
-        &self,
-        name: i64,
-        case: Option<&str>,
-        handler: bool,
-        index: usize,
-    ) -> Result<Option<String>, ExplainError> {
-        let name = self.string(name)?;
-        for declaration in &self.artifact.declarations {
-            let declaration = self.list(declaration, "declaration")?;
-            if self.string(self.int_operand(declaration, 1, "declaration")?)? != name {
-                continue;
-            }
-            let field_name = |fields: &[IrItem]| -> Result<Option<String>, ExplainError> {
-                fields
-                    .get(index)
-                    .map(|field| {
-                        let field = self.list(field, "field")?;
-                        Ok(self
-                            .string(self.int_operand(field, 0, "field")?)?
-                            .to_string())
-                    })
-                    .transpose()
-            };
-            return match self.int_operand(declaration, 0, "declaration")? {
-                kinds::declaration::RECORD => {
-                    field_name(self.list_operand(declaration, 2, "record")?)
-                }
-                kinds::declaration::COMPONENT if handler => self
-                    .list_operand(declaration, 6, "component")?
-                    .get(index)
-                    .map(|emit| {
-                        let emit = self.list(emit, "emit")?;
-                        Ok(format!(
-                            "on{}",
-                            self.string(self.int_operand(emit, 0, "emit")?)?
-                        ))
-                    })
-                    .transpose(),
-                kinds::declaration::COMPONENT => {
-                    field_name(self.list_operand(declaration, 2, "component")?)
-                }
-                kinds::declaration::UNION => {
-                    for entry in self.list_operand(declaration, 2, "union")? {
-                        let entry = self.list(entry, "union case")?;
-                        if Some(self.string(self.int_operand(entry, 0, "case")?)?) == case {
-                            return field_name(self.list_operand(entry, 1, "union case")?);
-                        }
-                    }
-                    Ok(None)
-                }
-                _ => Ok(None),
-            };
-        }
-        Ok(None)
     }
 
     fn malformed(&self, message: impl Into<String>) -> ExplainError {

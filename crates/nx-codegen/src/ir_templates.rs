@@ -13,7 +13,12 @@ use crate::model::{
     CodegenComponentField, CodegenDeclaration, CodegenDeclarationKind, CodegenModule,
     CodegenProgram, CodegenRecordField, CodegenTypeRef,
 };
-use nx_ir::kinds::template::{CONDITIONAL, DEFAULT, HANDLER_FIELD, ITEMS, SPREAD, VALUE};
+use nx_ir::construct::{
+    literal_is_value, model_node_head, CaseFacts, Constructed, ConstructionSource,
+    DeclarationFacts, FieldDefault, FieldFacts, ItemFacts, Literal, NodeClass, NodeHead, Resolver,
+    Target as Built, TypeFacts, Unresolved,
+};
+use nx_ir::kinds::template::{CONDITIONAL, DEFAULT, ITEMS, SPREAD, VALUE};
 use nx_ir::{
     kinds, IrItem, NxIrArtifact, NxIrElementShape, NxIrHole, NxIrStaticEntry, NxIrTemplate,
     NxIrTemplateNode, NxIrTemplates, NONE,
@@ -21,6 +26,7 @@ use nx_ir::{
 use nx_program::RuntimeModuleId;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 #[cfg(test)]
 thread_local! {
@@ -42,6 +48,27 @@ pub(crate) fn skipped() -> bool {
     SKIP.with(std::cell::Cell::get)
 }
 
+/// A module's identity and the resolver's answer for each of its nodes.
+#[cfg(test)]
+pub(crate) type Described = (String, Vec<String>);
+
+#[cfg(test)]
+thread_local! {
+    /// While a test collects them: each compiled module's identity and what the resolver answers
+    /// for each of its nodes over the compiler's model.
+    static DESCRIBED: RefCell<Option<Vec<Described>>> = const { RefCell::new(None) };
+}
+
+/// Runs `build` and returns, with its result, what the resolver answered over the compiler's
+/// model for every node of every module it compiled.
+#[cfg(test)]
+pub(crate) fn describing<T>(build: impl FnOnce() -> T) -> (T, Vec<Described>) {
+    DESCRIBED.with(|described| *described.borrow_mut() = Some(Vec::new()));
+    let result = build();
+    let described = DESCRIBED.with(|described| described.borrow_mut().take());
+    (result, described.unwrap_or_default())
+}
+
 /// Builds the templates section of `artifact`, whose tables are complete, and appends to its
 /// string table any string only the section names.
 pub(crate) fn add_templates(
@@ -60,80 +87,246 @@ pub(crate) fn add_templates(
             .entry(int_at(entry.as_list().unwrap_or(&[]), 1))
             .or_insert(index);
     }
+    let artifact_ref: &NxIrArtifact = artifact;
     let mut extractor = Extractor {
-        artifact,
-        program,
-        module,
-        module_slots,
+        artifact: artifact_ref,
         appended: Vec::new(),
         shapes: Vec::new(),
         shape_by_tag: HashMap::new(),
         string_by_value,
-        ir_by_name,
-        declared: RefCell::new(HashMap::new()),
+        resolver: RefCell::new(Resolver::new(CodegenSource {
+            artifact,
+            program,
+            module,
+            module_slots,
+            ir_by_name,
+        })),
     };
     let templates = extractor.extract()?;
+    #[cfg(test)]
+    DESCRIBED.with(|described| {
+        if let Some(described) = described.borrow_mut().as_mut() {
+            described.push((
+                artifact_ref
+                    .modules
+                    .first()
+                    .map(|entry| entry.identity.clone())
+                    .unwrap_or_default(),
+                nx_ir::construct::describe(
+                    &mut extractor.resolver.borrow_mut(),
+                    artifact_ref.nodes.len() as u32,
+                ),
+            ));
+        }
+    });
     let appended = std::mem::take(&mut extractor.appended);
     artifact.strings.extend(appended);
     artifact.templates = Some(templates);
     Ok(())
 }
 
-/// A literal node, as a static entry's eligibility needs it.
-#[derive(Debug, Clone, Copy)]
-enum Literal {
-    Bool,
-    Str,
-    Int(i64),
-    BigInt,
-    Float(f64),
-    EmptyArray,
-    Case,
+/// The module being compiled, as the construction resolver reads it: its nodes from the finished
+/// node table, and every declaration, its own and the linked ones, from the checked program.
+struct CodegenSource<'a> {
+    artifact: &'a NxIrArtifact,
+    program: &'a CodegenProgram,
+    module: &'a CodegenModule,
+    module_slots: &'a [RuntimeModuleId],
+    /// The module's own IR declarations by name string.
+    ir_by_name: HashMap<i64, usize>,
 }
 
-/// A field's type, as far as a literal's eligibility needs it.
-#[derive(Debug, Clone)]
-struct Ty {
-    many: bool,
-    empty: bool,
-    item: Item,
+impl<'a> CodegenSource<'a> {
+    fn module_at(&self, slot: u32) -> Option<&'a CodegenModule> {
+        if slot == 0 {
+            return Some(self.module);
+        }
+        let id = *self.module_slots.get(slot as usize)?;
+        if id == self.module.id {
+            Some(self.module)
+        } else {
+            self.program.module(id)
+        }
+    }
+
+    fn declared_in(&self, id: RuntimeModuleId, name: &str) -> Option<&'a CodegenDeclaration> {
+        let module = if id == self.module.id {
+            Some(self.module)
+        } else {
+            self.program.module(id)
+        };
+        module?
+            .declarations
+            .iter()
+            .find(|declaration| declaration.reference.name == name)
+    }
+
+    /// The IR declaration entry of the module's own declaration `name`.
+    fn ir_declaration(&self, name: &str) -> Option<&'a [IrItem]> {
+        let index = self.artifact.strings.iter().position(|s| s == name)?;
+        self.artifact
+            .declarations
+            .get(*self.ir_by_name.get(&(index as i64))?)
+            .and_then(IrItem::as_list)
+    }
+
+    fn ty(&self, ty: &'a CodegenTypeRef) -> TypeFacts<'a> {
+        let item = |ty: &'a CodegenTypeRef| match ty {
+            CodegenTypeRef::Primitive { name } => ItemFacts::Primitive(name.as_bytes()),
+            // A literal bound to a constrained site is checked when the program compiles.
+            CodegenTypeRef::Constrained { base, .. } => ItemFacts::Primitive(base.as_bytes()),
+            CodegenTypeRef::Nominal { reference, .. } => ItemFacts::Nominal {
+                union: self
+                    .declared_in(reference.module_id, &reference.name)
+                    .is_some_and(|declaration| {
+                        matches!(declaration.kind, CodegenDeclarationKind::Union { .. })
+                    }),
+            },
+            _ => ItemFacts::Other,
+        };
+        match ty {
+            CodegenTypeRef::Seq { item: inner, occ } => TypeFacts {
+                many: occ.may_be_many,
+                empty: occ.may_be_empty,
+                item: item(inner),
+            },
+            other => TypeFacts {
+                many: false,
+                empty: false,
+                item: item(other),
+            },
+        }
+    }
+
+    /// Fields from codegen fields, with the default nodes of `ir_fields` when the declaration is
+    /// the module's own.
+    fn fields(
+        &self,
+        fields: impl Iterator<Item = (&'a str, &'a CodegenTypeRef, bool, bool)>,
+        ir_fields: Option<&[IrItem]>,
+    ) -> Vec<FieldFacts<'a>> {
+        fields
+            .enumerate()
+            .map(|(index, (name, ty, has_default, content))| FieldFacts {
+                name: name.as_bytes(),
+                ty: self.ty(ty),
+                default: if !has_default {
+                    FieldDefault::None
+                } else {
+                    match ir_fields {
+                        Some(ir_fields) => match int_at(list_at(ir_fields, index), 2) {
+                            node if node >= 0 => FieldDefault::Local(node as u32),
+                            _ => FieldDefault::None,
+                        },
+                        None => FieldDefault::Linked,
+                    }
+                },
+                content,
+            })
+            .collect()
+    }
+
+    fn record_fields(
+        &self,
+        fields: &'a [CodegenRecordField],
+        ir: Option<&[IrItem]>,
+    ) -> Vec<FieldFacts<'a>> {
+        self.fields(
+            fields.iter().map(|field| {
+                (
+                    field.name.as_str(),
+                    &field.resolved_ty,
+                    field.default.is_some(),
+                    field.is_content,
+                )
+            }),
+            ir,
+        )
+    }
+
+    fn component_fields(
+        &self,
+        fields: &'a [CodegenComponentField],
+        ir: Option<&[IrItem]>,
+    ) -> Vec<FieldFacts<'a>> {
+        self.fields(
+            fields.iter().map(|field| {
+                (
+                    field.name.as_str(),
+                    &field.resolved_ty,
+                    field.default.is_some(),
+                    field.is_content,
+                )
+            }),
+            ir,
+        )
+    }
 }
 
-#[derive(Debug, Clone)]
-enum Item {
-    Primitive(String),
-    Union,
-    Other,
-}
+impl<'a> ConstructionSource<'a> for CodegenSource<'a> {
+    fn node_head(&self, node: u32) -> Option<NodeHead<'a>> {
+        model_node_head(self.artifact, node)
+    }
 
-/// Where a left-out field's default comes from.
-#[derive(Debug, Clone, Copy)]
-enum Default {
-    /// A local declaration's default node.
-    Local(u32),
-    /// A linked declaration's, which a runtime resolves in the declaring module.
-    Linked,
-}
+    fn sees(&self, slot: u32) -> bool {
+        self.module_at(slot).is_some()
+    }
 
-#[derive(Debug, Clone)]
-struct Field {
-    name: String,
-    ty: Ty,
-    default: Option<Default>,
-    is_content: bool,
+    fn declaration(&self, slot: u32, name: &'a [u8]) -> Option<DeclarationFacts<'a>> {
+        let name = std::str::from_utf8(name).ok()?;
+        let declaration = self
+            .module_at(slot)?
+            .declarations
+            .iter()
+            .find(|declaration| declaration.reference.name == name)?;
+        // Only the module's own declarations have default nodes in this node table.
+        let ir = if slot == 0 {
+            self.ir_declaration(name)
+        } else {
+            None
+        };
+        Some(match &declaration.kind {
+            CodegenDeclarationKind::Record {
+                fields,
+                update_target,
+                ..
+            } => DeclarationFacts::Record {
+                fields: self.record_fields(fields, ir.map(|ir| list_at(ir, 2))),
+                update: update_target.is_some(),
+            },
+            CodegenDeclarationKind::Union { cases, .. } => DeclarationFacts::Union {
+                cases: cases
+                    .iter()
+                    .enumerate()
+                    .map(|(position, case)| CaseFacts {
+                        name: case.name.as_bytes(),
+                        constant: case.is_constant,
+                        fields: self.record_fields(
+                            &case.fields,
+                            ir.map(|ir| list_at(list_at(list_at(ir, 2), position), 1)),
+                        ),
+                    })
+                    .collect(),
+            },
+            CodegenDeclarationKind::Component(component) => DeclarationFacts::Component {
+                props: self.component_fields(&component.props, ir.map(|ir| list_at(ir, 2))),
+                emits: component
+                    .emits
+                    .iter()
+                    .map(|emit| emit.name.as_bytes())
+                    .collect(),
+            },
+            _ => DeclarationFacts::Other,
+        })
+    }
 }
 
 /// What a construction node builds.
-enum Target {
+enum Target<'a> {
     /// An element: its shape.
     Element(usize),
-    /// A record or union case: its fields, and whether it is an update record.
-    Fields { fields: Vec<Field>, update: bool },
-    /// A component: its props and emit names.
-    Component {
-        props: Vec<Field>,
-        emits: Vec<String>,
-    },
+    /// A record, a union case or a component: its fields or props, and its emits.
+    Declared(Rc<Constructed<'a>>),
 }
 
 /// A template node under construction: the node, where it hangs, and its entries.
@@ -146,19 +339,14 @@ struct Pending {
 
 struct Extractor<'a> {
     artifact: &'a NxIrArtifact,
-    program: &'a CodegenProgram,
-    module: &'a CodegenModule,
-    module_slots: &'a [RuntimeModuleId],
     /// Strings the section names that the other sections do not, appended in first-use order.
     appended: Vec<String>,
     shapes: Vec<NxIrElementShape>,
     shape_by_tag: HashMap<String, usize>,
     /// The string table's indices by value, first occurrence.
     string_by_value: HashMap<String, u32>,
-    /// The module's own IR declarations by name string.
-    ir_by_name: HashMap<i64, usize>,
-    /// Codegen declarations by module and name, looked up once each.
-    declared: RefCell<HashMap<(RuntimeModuleId, String), Option<&'a CodegenDeclaration>>>,
+    /// What each construction builds: the one resolver, over the compiler's model.
+    resolver: RefCell<Resolver<'a, CodegenSource<'a>>>,
 }
 
 fn int_at(items: &[IrItem], index: usize) -> i64 {
@@ -172,37 +360,6 @@ fn list_at(items: &[IrItem], index: usize) -> &[IrItem] {
 /// Every node a node names, in its layout's order: the format's own walk of the layouts.
 fn children(entry: &[IrItem]) -> Vec<u32> {
     nx_ir::node_operands(entry)
-}
-
-/// The literal's value at `ty` is the literal itself, or at a `float32` the literal rounded to the
-/// nearest `float32`, so a consumer can use it without normalizing it.
-///
-/// <para>A constrained field is its base here: a literal bound to it was checked when the program
-/// compiled and has no `check` node. A `float32` field takes any number literal except an integral
-/// value that is not exactly a `float32`, which normalization refuses rather than rounds.</para>
-fn is_static_at(literal: Literal, ty: &Ty) -> bool {
-    if ty.many {
-        return false;
-    }
-    let primitive = |names: &[&str]| matches!(&ty.item, Item::Primitive(name) if names.contains(&name.as_str()));
-    match literal {
-        // `{}` at an optional field is omitted by normalization.
-        Literal::EmptyArray => !ty.empty && primitive(&["object"]),
-        Literal::Bool => primitive(&["boolean", "object"]),
-        Literal::Str => primitive(&["string", "object"]),
-        Literal::Int(value) => {
-            primitive(&["int", "int64", "float64", "object"])
-                || (primitive(&["int32"]) && i32::try_from(value).is_ok())
-                || (primitive(&["float32"]) && f64::from(value as f32) == value as f64)
-        }
-        Literal::BigInt => false,
-        Literal::Float(value) => {
-            primitive(&["float64", "object"])
-                || (primitive(&["float32"])
-                    && (value.fract() != 0.0 || f64::from(value as f32) == value))
-        }
-        Literal::Case => matches!(ty.item, Item::Union) || primitive(&["string", "object"]),
-    }
 }
 
 impl<'a> Extractor<'a> {
@@ -242,68 +399,12 @@ impl<'a> Extractor<'a> {
         int_at(node, 0) == kinds::node::ELEMENT && self.string(int_at(node, 2)) == "$bindings"
     }
 
-    /// The codegen declaration a reference names: the module's own for slot `0`.
-    fn declaration(&self, slot: i64, name: i64) -> Option<&'a CodegenDeclaration> {
-        let id = if slot == 0 {
-            self.module.id
-        } else {
-            *self.module_slots.get(usize::try_from(slot).ok()?)?
-        };
-        self.declared_in(id, self.string(name))
-    }
-
-    /// Declaration `name` of module `id`, found once.
-    fn declared_in(&self, id: RuntimeModuleId, name: &str) -> Option<&'a CodegenDeclaration> {
-        let key = (id, name.to_string());
-        if let Some(found) = self.declared.borrow().get(&key) {
-            return *found;
-        }
-        let module = if id == self.module.id {
-            Some(self.module)
-        } else {
-            self.program.module(id)
-        };
-        let found = module.and_then(|module| {
-            module
-                .declarations
-                .iter()
-                .find(|declaration| declaration.reference.name == name)
-        });
-        self.declared.borrow_mut().insert(key, found);
-        found
-    }
-
-    /// The IR declaration entry of the module's own declaration named by string `name`.
-    fn ir_declaration(&self, name: i64) -> Option<&'a [IrItem]> {
-        self.artifact
-            .declarations
-            .get(*self.ir_by_name.get(&name)?)
-            .and_then(IrItem::as_list)
-    }
-
-    /// Whether a `unionCase` node names a constant case, decided from the declaration the
-    /// program was checked against, linked or not.
     fn is_constant_case(&self, index: u32) -> bool {
-        let node = self.node(index);
-        let case = self.string(int_at(node, 3));
-        match self
-            .declaration(int_at(node, 1), int_at(node, 2))
-            .map(|d| &d.kind)
-        {
-            Some(CodegenDeclarationKind::Union { cases, .. }) => cases
-                .iter()
-                .any(|candidate| candidate.name == case && candidate.is_constant),
-            _ => false,
-        }
+        self.resolver.borrow_mut().is_constant_case(index)
     }
 
     fn is_construction(&self, index: u32) -> bool {
-        match self.kind(index) {
-            kinds::node::RECORD | kinds::node::COMPONENT => true,
-            kinds::node::ELEMENT => !self.is_bag(index),
-            kinds::node::UNION_CASE => !self.is_constant_case(index),
-            _ => false,
-        }
+        self.resolver.borrow_mut().classify(index) == NodeClass::Construction
     }
 
     fn literal(&self, index: u32) -> Option<Literal> {
@@ -329,162 +430,28 @@ impl<'a> Extractor<'a> {
         })
     }
 
-    fn ty(&self, ty: &CodegenTypeRef) -> Ty {
-        let item = |ty: &CodegenTypeRef| match ty {
-            CodegenTypeRef::Primitive { name } => Item::Primitive(name.clone()),
-            // A literal bound to a constrained site is checked when the program compiles.
-            CodegenTypeRef::Constrained { base, .. } => Item::Primitive(base.clone()),
-            CodegenTypeRef::Nominal { reference, .. } => {
-                let union = self
-                    .declared_in(reference.module_id, &reference.name)
-                    .is_some_and(|declaration| {
-                        matches!(declaration.kind, CodegenDeclarationKind::Union { .. })
-                    });
-                if union {
-                    Item::Union
-                } else {
-                    Item::Other
-                }
-            }
-            _ => Item::Other,
+    fn target(&self, index: u32) -> Result<Target<'a>, String> {
+        let name = || {
+            let node = self.node(index);
+            self.string(int_at(node, 2)).to_string()
         };
-        match ty {
-            CodegenTypeRef::Seq { item: inner, occ } => Ty {
-                many: occ.may_be_many,
-                empty: occ.may_be_empty,
-                item: item(inner),
-            },
-            other => Ty {
-                many: false,
-                empty: false,
-                item: item(other),
-            },
-        }
-    }
-
-    /// Fields from codegen fields, with the default nodes of `ir_fields` when the declaration is
-    /// the module's own.
-    fn fields<'f>(
-        &self,
-        fields: impl Iterator<Item = (&'f str, &'f CodegenTypeRef, bool, bool)>,
-        ir_fields: Option<&[IrItem]>,
-    ) -> Vec<Field> {
-        fields
-            .enumerate()
-            .map(|(index, (name, ty, has_default, is_content))| Field {
-                name: name.to_string(),
-                ty: self.ty(ty),
-                default: if !has_default {
-                    None
-                } else {
-                    match ir_fields {
-                        Some(ir_fields) => {
-                            let node = int_at(list_at(ir_fields, index), 2);
-                            (node >= 0).then_some(Default::Local(node as u32))
-                        }
-                        None => Some(Default::Linked),
-                    }
-                },
-                is_content,
-            })
-            .collect()
-    }
-
-    fn record_fields(&self, fields: &'a [CodegenRecordField], ir: Option<&[IrItem]>) -> Vec<Field> {
-        self.fields(
-            fields.iter().map(|field| {
-                (
-                    field.name.as_str(),
-                    &field.resolved_ty,
-                    field.default.is_some(),
-                    field.is_content,
-                )
-            }),
-            ir,
-        )
-    }
-
-    fn component_fields(
-        &self,
-        fields: &'a [CodegenComponentField],
-        ir: Option<&[IrItem]>,
-    ) -> Vec<Field> {
-        self.fields(
-            fields.iter().map(|field| {
-                (
-                    field.name.as_str(),
-                    &field.resolved_ty,
-                    field.default.is_some(),
-                    field.is_content,
-                )
-            }),
-            ir,
-        )
-    }
-
-    fn target(&self, index: u32) -> Result<Target, String> {
-        let node = self.node(index);
-        let kind = int_at(node, 0);
-        if kind == kinds::node::ELEMENT {
-            let tag = self.string(int_at(node, 2));
-            let shape = *self
-                .shape_by_tag
-                .get(tag)
-                .ok_or_else(|| format!("node {index}: the element's tag has no shape"))?;
-            return Ok(Target::Element(shape));
-        }
-        let (slot, name) = (int_at(node, 1), int_at(node, 2));
-        let declaration = self.declaration(slot, name).ok_or_else(|| {
-            format!(
+        match self.resolver.borrow_mut().target(index) {
+            Ok(Built::Element(tag)) => {
+                let tag = std::str::from_utf8(tag).unwrap_or("");
+                self.shape_by_tag
+                    .get(tag)
+                    .map(|shape| Target::Element(*shape))
+                    .ok_or_else(|| format!("node {index}: the element's tag has no shape"))
+            }
+            Ok(Built::Declared(declared)) => Ok(Target::Declared(declared)),
+            Ok(Built::Unseen) | Err(Unresolved::Undeclared) => Err(format!(
                 "node {index} constructs '{}', which no module of the program declares",
-                self.string(name)
-            )
-        })?;
-        let ir = if slot == 0 {
-            self.ir_declaration(name)
-        } else {
-            None
-        };
-        match (kind, &declaration.kind) {
-            (
-                kinds::node::RECORD,
-                CodegenDeclarationKind::Record {
-                    fields,
-                    update_target,
-                    ..
-                },
-            ) => Ok(Target::Fields {
-                fields: self.record_fields(fields, ir.map(|ir| list_at(ir, 2))),
-                update: update_target.is_some(),
-            }),
-            (kinds::node::UNION_CASE, CodegenDeclarationKind::Union { cases, .. }) => {
-                let case_name = self.string(int_at(node, 3));
-                let (position, case) = cases
-                    .iter()
-                    .enumerate()
-                    .find(|(_, case)| case.name == case_name)
-                    .ok_or_else(|| {
-                        format!("node {index} names a case its union does not declare")
-                    })?;
-                let ir_fields = ir.map(|ir| list_at(list_at(list_at(ir, 2), position), 1));
-                Ok(Target::Fields {
-                    fields: self.record_fields(&case.fields, ir_fields),
-                    update: false,
-                })
-            }
-            (kinds::node::COMPONENT, CodegenDeclarationKind::Component(component)) => {
-                Ok(Target::Component {
-                    props: self.component_fields(&component.props, ir.map(|ir| list_at(ir, 2))),
-                    emits: component
-                        .emits
-                        .iter()
-                        .map(|emit| emit.name.clone())
-                        .collect(),
-                })
-            }
-            _ => Err(format!(
+                name()
+            )),
+            Err(Unresolved::NotConstruction) => Err(format!("node {index} is not a construction")),
+            Err(Unresolved::WrongKind) => Err(format!(
                 "node {index} constructs '{}' as the kind of declaration it is not",
-                self.string(name)
+                name()
             )),
         }
     }
@@ -554,30 +521,14 @@ impl<'a> Extractor<'a> {
     }
 
     /// The field a property name addresses on `target`.
-    fn resolve(&self, target: &Target, name: &str) -> Option<u32> {
+    fn resolve(&self, target: &Target<'_>, name: &str) -> Option<u32> {
         match target {
             Target::Element(shape) => self.shapes[*shape]
                 .names
                 .iter()
                 .position(|n| self.name_of(*n) == name)
                 .map(|index| index as u32),
-            Target::Fields { fields, .. } => fields
-                .iter()
-                .position(|field| field.name == name)
-                .map(|index| index as u32),
-            Target::Component { props, emits } => {
-                // The runtime's rule: `on<Emit>` for an emit the component declares is a handler.
-                if let Some(emit) = name
-                    .strip_prefix("on")
-                    .and_then(|emit| emits.iter().position(|candidate| candidate == emit))
-                {
-                    return Some(HANDLER_FIELD | emit as u32);
-                }
-                props
-                    .iter()
-                    .position(|field| field.name == name)
-                    .map(|index| index as u32)
-            }
+            Target::Declared(declared) => declared.reference(name.as_bytes()),
         }
     }
 
@@ -751,10 +702,9 @@ impl<'a> Extractor<'a> {
         };
         let (fields, update) = match &target {
             Target::Element(_) => (None, false),
-            Target::Fields { fields, update } => (Some(fields), *update),
-            Target::Component { props, .. } => (Some(props), false),
+            Target::Declared(declared) => (Some(&declared.fields), declared.update),
         };
-        let field_ty = |field: u32| -> Option<&Ty> {
+        let field_ty = |field: u32| -> Option<&TypeFacts<'_>> {
             fields
                 .and_then(|fields| fields.get(field as usize))
                 .map(|field| &field.ty)
@@ -763,7 +713,7 @@ impl<'a> Extractor<'a> {
             match &target {
                 Target::Element(_) => true,
                 _ if update => false,
-                _ => field_ty(field).is_some_and(|ty| is_static_at(literal, ty)),
+                _ => field_ty(field).is_some_and(|ty| literal_is_value(literal, ty)),
             }
         };
         let mut statics = Vec::new();
@@ -832,14 +782,9 @@ impl<'a> Extractor<'a> {
                         .ok_or_else(|| format!("node {index}: the shape has no content"))?;
                     (field as u32, true)
                 }
-                _ => {
-                    let fields = fields.expect("a declaration's fields");
-                    let field = fields
-                        .iter()
-                        .position(|field| field.is_content)
-                        .ok_or_else(|| format!("node {index}: content without a content field"))?;
-                    (field as u32, fields[field].ty.many)
-                }
+                Target::Declared(declared) => declared
+                    .content
+                    .ok_or_else(|| format!("node {index}: content without a content field"))?,
             };
             plain.insert(field);
             // A content list is positioned; a single-valued field's one item is its whole body.
@@ -879,19 +824,20 @@ impl<'a> Extractor<'a> {
         if let (Some(fields), false) = (fields, update) {
             for (field_index, field) in fields.iter().enumerate() {
                 let field_ref = field_index as u32;
-                let Some(default) = field.default else {
+                let default = field.default;
+                if default == FieldDefault::None {
                     continue;
-                };
+                }
                 if plain.contains(&field_ref) {
                     continue;
                 }
                 let conditional = spread_set.contains(&field_ref);
                 match default {
-                    Default::Local(node)
+                    FieldDefault::Local(node)
                         if !conditional
                             && self
                                 .literal(node)
-                                .is_some_and(|literal| is_static_at(literal, &field.ty)) =>
+                                .is_some_and(|literal| literal_is_value(literal, &field.ty)) =>
                     {
                         statics.push(NxIrStaticEntry {
                             field: field_ref,
@@ -905,8 +851,8 @@ impl<'a> Extractor<'a> {
                         field: field_ref,
                         position: NONE,
                         node: match default {
-                            Default::Local(node) => node,
-                            Default::Linked => NONE,
+                            FieldDefault::Local(node) => node,
+                            _ => NONE,
                         },
                         extra: if conditional { CONDITIONAL } else { 0 },
                     }),

@@ -1,0 +1,757 @@
+{
+  "main.nx::Page": {
+    "batches": [
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "div",
+          "class": "container",
+          "content": [
+            {
+              "$type": "div",
+              "class": "jumbotron",
+              "content": [
+                {
+                  "$type": "h1",
+                  "content": "NX rows"
+                },
+                {
+                  "$type": "Command",
+                  "label": "Create",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h2-1"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Append",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h2-2"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Select",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h2-3"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Clear",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h2-4"
+                  }
+                }
+              ]
+            },
+            {
+              "$type": "table",
+              "class": "table table-hover table-striped test-data",
+              "content": {
+                "$type": "tbody",
+                "content": [
+                  {
+                    "$type": "tr",
+                    "class": "danger",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 1
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "large blue chair"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  },
+                  {
+                    "$type": "tr",
+                    "class": "",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 2
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "big green house"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  },
+                  {
+                    "$type": "tr",
+                    "class": "",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 3
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "pretty red table"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "div",
+          "class": "container",
+          "content": [
+            {
+              "$type": "div",
+              "class": "jumbotron",
+              "content": [
+                {
+                  "$type": "h1",
+                  "content": "NX rows"
+                },
+                {
+                  "$type": "Command",
+                  "label": "Create",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h3-1"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Append",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h3-2"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Select",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h3-3"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Clear",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h3-4"
+                  }
+                }
+              ]
+            },
+            {
+              "$type": "table",
+              "class": "table table-hover table-striped test-data",
+              "content": {
+                "$type": "tbody",
+                "content": [
+                  {
+                    "$type": "tr",
+                    "class": "danger",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 1
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "large blue chair"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  },
+                  {
+                    "$type": "tr",
+                    "class": "",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 2
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "big green house"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  },
+                  {
+                    "$type": "tr",
+                    "class": "",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 3
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "pretty red table"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  },
+                  {
+                    "$type": "tr",
+                    "class": "",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 4
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "large blue chair"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  },
+                  {
+                    "$type": "tr",
+                    "class": "",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 5
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "big green house"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  },
+                  {
+                    "$type": "tr",
+                    "class": "",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 6
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "pretty red table"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "div",
+          "class": "container",
+          "content": [
+            {
+              "$type": "div",
+              "class": "jumbotron",
+              "content": [
+                {
+                  "$type": "h1",
+                  "content": "NX rows"
+                },
+                {
+                  "$type": "Command",
+                  "label": "Create",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h4-1"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Append",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h4-2"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Select",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h4-3"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Clear",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h4-4"
+                  }
+                }
+              ]
+            },
+            {
+              "$type": "table",
+              "class": "table table-hover table-striped test-data",
+              "content": {
+                "$type": "tbody",
+                "content": [
+                  {
+                    "$type": "tr",
+                    "class": "",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 1
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "large blue chair"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  },
+                  {
+                    "$type": "tr",
+                    "class": "",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 2
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "big green house"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  },
+                  {
+                    "$type": "tr",
+                    "class": "danger",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 3
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "pretty red table"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  },
+                  {
+                    "$type": "tr",
+                    "class": "",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 4
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "large blue chair"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  },
+                  {
+                    "$type": "tr",
+                    "class": "",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 5
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "big green house"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  },
+                  {
+                    "$type": "tr",
+                    "class": "",
+                    "content": [
+                      {
+                        "$type": "td",
+                        "class": "col-md-1",
+                        "content": 6
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-4",
+                        "content": {
+                          "$type": "a",
+                          "class": "lbl",
+                          "content": "pretty red table"
+                        }
+                      },
+                      {
+                        "$type": "td",
+                        "class": "col-md-6"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "div",
+          "class": "container",
+          "content": [
+            {
+              "$type": "div",
+              "class": "jumbotron",
+              "content": [
+                {
+                  "$type": "h1",
+                  "content": "NX rows"
+                },
+                {
+                  "$type": "Command",
+                  "label": "Create",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h5-1"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Append",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h5-2"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Select",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h5-3"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Clear",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h5-4"
+                  }
+                }
+              ]
+            },
+            {
+              "$type": "table",
+              "class": "table table-hover table-striped test-data",
+              "content": {
+                "$type": "tbody"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "initial": {
+      "$type": "div",
+      "class": "container",
+      "content": [
+        {
+          "$type": "div",
+          "class": "jumbotron",
+          "content": [
+            {
+              "$type": "h1",
+              "content": "NX rows"
+            },
+            {
+              "$type": "Command",
+              "label": "Create",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Command.Tapped",
+                "token": "h1-1"
+              }
+            },
+            {
+              "$type": "Command",
+              "label": "Append",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Command.Tapped",
+                "token": "h1-2"
+              }
+            },
+            {
+              "$type": "Command",
+              "label": "Select",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Command.Tapped",
+                "token": "h1-3"
+              }
+            },
+            {
+              "$type": "Command",
+              "label": "Clear",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Command.Tapped",
+                "token": "h1-4"
+              }
+            }
+          ]
+        },
+        {
+          "$type": "table",
+          "class": "table table-hover table-striped test-data",
+          "content": {
+            "$type": "tbody",
+            "content": [
+              {
+                "$type": "tr",
+                "class": "",
+                "content": [
+                  {
+                    "$type": "td",
+                    "class": "col-md-1",
+                    "content": 1
+                  },
+                  {
+                    "$type": "td",
+                    "class": "col-md-4",
+                    "content": {
+                      "$type": "a",
+                      "class": "lbl",
+                      "content": "large blue chair"
+                    }
+                  },
+                  {
+                    "$type": "td",
+                    "class": "col-md-6"
+                  }
+                ]
+              },
+              {
+                "$type": "tr",
+                "class": "",
+                "content": [
+                  {
+                    "$type": "td",
+                    "class": "col-md-1",
+                    "content": 2
+                  },
+                  {
+                    "$type": "td",
+                    "class": "col-md-4",
+                    "content": {
+                      "$type": "a",
+                      "class": "lbl",
+                      "content": "big green house"
+                    }
+                  },
+                  {
+                    "$type": "td",
+                    "class": "col-md-6"
+                  }
+                ]
+              },
+              {
+                "$type": "tr",
+                "class": "",
+                "content": [
+                  {
+                    "$type": "td",
+                    "class": "col-md-1",
+                    "content": 3
+                  },
+                  {
+                    "$type": "td",
+                    "class": "col-md-4",
+                    "content": {
+                      "$type": "a",
+                      "class": "lbl",
+                      "content": "pretty red table"
+                    }
+                  },
+                  {
+                    "$type": "td",
+                    "class": "col-md-6"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "main.nx::page": {
+    "$type": "Page",
+    "count": 4
+  }
+}

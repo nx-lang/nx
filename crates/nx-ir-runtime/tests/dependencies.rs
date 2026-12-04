@@ -1,5 +1,6 @@
-//! The runtime builds without the compiler: it depends on `nx-ir` and `nx-value`, `nx-ir` only on
-//! `nx-value`, and `nx-value` on no other crate of this workspace.
+//! The runtime builds without the compiler: it depends on `nx-ir`, `nx-value` and `nx-value-stream`,
+//! `nx-value-stream` on `nx-ir` and `nx-value`, `nx-ir` only on `nx-value`, and `nx-value` on no other
+//! crate of this workspace.
 
 use std::path::Path;
 
@@ -25,7 +26,11 @@ fn dependencies(krate: &str) -> Vec<String> {
 fn the_runtime_depends_on_no_compiler_crate() {
     assert_eq!(
         dependencies("nx-ir-runtime"),
-        ["nx-ir", "nx-value", "serde"]
+        ["nx-ir", "nx-value", "nx-value-stream", "serde"]
+    );
+    assert_eq!(
+        dependencies("nx-value-stream"),
+        ["nx-ir", "nx-value", "serde_json"]
     );
     assert_eq!(dependencies("nx-ir"), ["nx-value"]);
     let workspace: Vec<String> = dependencies("nx-value")

@@ -1,0 +1,52 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 12,
+    "liveNodes": 4,
+    "value": {
+      "element": "column",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "text": {
+                  "int": "0"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Add"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Reset"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": []
+}

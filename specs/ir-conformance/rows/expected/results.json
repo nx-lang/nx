@@ -1,0 +1,779 @@
+{
+  "main.nx::Page": {
+    "batches": [
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "div",
+          "class": "container",
+          "content": [
+            {
+              "$type": "div",
+              "class": "jumbotron",
+              "content": [
+                {
+                  "$type": "h1",
+                  "content": "NX rows"
+                },
+                {
+                  "$type": "Command",
+                  "label": "Create",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h2-1"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Append",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h2-2"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Update",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h2-3"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Swap",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h2-4"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Clear",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h2-5"
+                  }
+                }
+              ]
+            },
+            {
+              "$type": "table",
+              "class": "table table-hover table-striped test-data",
+              "content": {
+                "$type": "tbody",
+                "content": [
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h2-6"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 1,
+                      "label": "large blue chair"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h2-7"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 2,
+                      "label": "big green house"
+                    },
+                    "selected": true
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h2-8"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 3,
+                      "label": "pretty red table"
+                    },
+                    "selected": false
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "div",
+          "class": "container",
+          "content": [
+            {
+              "$type": "div",
+              "class": "jumbotron",
+              "content": [
+                {
+                  "$type": "h1",
+                  "content": "NX rows"
+                },
+                {
+                  "$type": "Command",
+                  "label": "Create",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h3-1"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Append",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h3-2"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Update",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h3-3"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Swap",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h3-4"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Clear",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h3-5"
+                  }
+                }
+              ]
+            },
+            {
+              "$type": "table",
+              "class": "table table-hover table-striped test-data",
+              "content": {
+                "$type": "tbody",
+                "content": [
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h3-6"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 1,
+                      "label": "large blue chair"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h3-7"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 2,
+                      "label": "big green house"
+                    },
+                    "selected": true
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h3-8"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 3,
+                      "label": "pretty red table"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h3-9"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 4,
+                      "label": "large blue chair"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h3-10"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 5,
+                      "label": "big green house"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h3-11"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 6,
+                      "label": "pretty red table"
+                    },
+                    "selected": false
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "div",
+          "class": "container",
+          "content": [
+            {
+              "$type": "div",
+              "class": "jumbotron",
+              "content": [
+                {
+                  "$type": "h1",
+                  "content": "NX rows"
+                },
+                {
+                  "$type": "Command",
+                  "label": "Create",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h4-1"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Append",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h4-2"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Update",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h4-3"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Swap",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h4-4"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Clear",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h4-5"
+                  }
+                }
+              ]
+            },
+            {
+              "$type": "table",
+              "class": "table table-hover table-striped test-data",
+              "content": {
+                "$type": "tbody",
+                "content": [
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h4-6"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 1,
+                      "label": "large blue chair !!!"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h4-7"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 2,
+                      "label": "big green house"
+                    },
+                    "selected": true
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h4-8"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 3,
+                      "label": "pretty red table"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h4-9"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 4,
+                      "label": "large blue chair"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h4-10"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 5,
+                      "label": "big green house"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h4-11"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 6,
+                      "label": "pretty red table"
+                    },
+                    "selected": false
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "div",
+          "class": "container",
+          "content": [
+            {
+              "$type": "div",
+              "class": "jumbotron",
+              "content": [
+                {
+                  "$type": "h1",
+                  "content": "NX rows"
+                },
+                {
+                  "$type": "Command",
+                  "label": "Create",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h5-1"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Append",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h5-2"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Update",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h5-3"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Swap",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h5-4"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Clear",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h5-5"
+                  }
+                }
+              ]
+            },
+            {
+              "$type": "table",
+              "class": "table table-hover table-striped test-data",
+              "content": {
+                "$type": "tbody",
+                "content": [
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h5-6"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 1,
+                      "label": "large blue chair !!!"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h5-7"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 5,
+                      "label": "big green house"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h5-8"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 3,
+                      "label": "pretty red table"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h5-9"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 4,
+                      "label": "large blue chair"
+                    },
+                    "selected": false
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h5-10"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 2,
+                      "label": "big green house"
+                    },
+                    "selected": true
+                  },
+                  {
+                    "$type": "RowView",
+                    "onPicked": {
+                      "$type": "ActionHandler",
+                      "action": "RowView.Picked",
+                      "token": "h5-11"
+                    },
+                    "row": {
+                      "$type": "RowData",
+                      "id": 6,
+                      "label": "pretty red table"
+                    },
+                    "selected": false
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "div",
+          "class": "container",
+          "content": [
+            {
+              "$type": "div",
+              "class": "jumbotron",
+              "content": [
+                {
+                  "$type": "h1",
+                  "content": "NX rows"
+                },
+                {
+                  "$type": "Command",
+                  "label": "Create",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h6-1"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Append",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h6-2"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Update",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h6-3"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Swap",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h6-4"
+                  }
+                },
+                {
+                  "$type": "Command",
+                  "label": "Clear",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Command.Tapped",
+                    "token": "h6-5"
+                  }
+                }
+              ]
+            },
+            {
+              "$type": "table",
+              "class": "table table-hover table-striped test-data",
+              "content": {
+                "$type": "tbody"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "initial": {
+      "$type": "div",
+      "class": "container",
+      "content": [
+        {
+          "$type": "div",
+          "class": "jumbotron",
+          "content": [
+            {
+              "$type": "h1",
+              "content": "NX rows"
+            },
+            {
+              "$type": "Command",
+              "label": "Create",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Command.Tapped",
+                "token": "h1-1"
+              }
+            },
+            {
+              "$type": "Command",
+              "label": "Append",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Command.Tapped",
+                "token": "h1-2"
+              }
+            },
+            {
+              "$type": "Command",
+              "label": "Update",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Command.Tapped",
+                "token": "h1-3"
+              }
+            },
+            {
+              "$type": "Command",
+              "label": "Swap",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Command.Tapped",
+                "token": "h1-4"
+              }
+            },
+            {
+              "$type": "Command",
+              "label": "Clear",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Command.Tapped",
+                "token": "h1-5"
+              }
+            }
+          ]
+        },
+        {
+          "$type": "table",
+          "class": "table table-hover table-striped test-data",
+          "content": {
+            "$type": "tbody",
+            "content": [
+              {
+                "$type": "RowView",
+                "onPicked": {
+                  "$type": "ActionHandler",
+                  "action": "RowView.Picked",
+                  "token": "h1-6"
+                },
+                "row": {
+                  "$type": "RowData",
+                  "id": 1,
+                  "label": "large blue chair"
+                },
+                "selected": false
+              },
+              {
+                "$type": "RowView",
+                "onPicked": {
+                  "$type": "ActionHandler",
+                  "action": "RowView.Picked",
+                  "token": "h1-7"
+                },
+                "row": {
+                  "$type": "RowData",
+                  "id": 2,
+                  "label": "big green house"
+                },
+                "selected": false
+              },
+              {
+                "$type": "RowView",
+                "onPicked": {
+                  "$type": "ActionHandler",
+                  "action": "RowView.Picked",
+                  "token": "h1-8"
+                },
+                "row": {
+                  "$type": "RowData",
+                  "id": 3,
+                  "label": "pretty red table"
+                },
+                "selected": false
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "main.nx::page": {
+    "$type": "Page",
+    "count": 4
+  }
+}

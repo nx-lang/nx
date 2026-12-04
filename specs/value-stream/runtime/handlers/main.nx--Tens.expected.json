@@ -1,0 +1,59 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 13,
+    "liveNodes": 4,
+    "value": {
+      "fields": {
+        "count": {
+          "int": "0"
+        },
+        "header": {
+          "fields": {
+            "label": {
+              "string": "Header"
+            },
+            "onTapped": {
+              "action": "Button.Tapped",
+              "handler": 2,
+              "side": 0
+            }
+          },
+          "record": "Button"
+        },
+        "items": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Ten"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Ten"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            }
+          ]
+        }
+      },
+      "record": "Card"
+    }
+  },
+  "steps": []
+}

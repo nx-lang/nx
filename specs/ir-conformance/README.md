@@ -50,6 +50,12 @@ not see), for a `Card` emit dispatched by the parent's token, and under a bundle
 entry. One more handler reads nothing inside a provide, so it captures nothing and its count is what
 it was before handlers captured overrides. `equalHandlers` and `unequalHandlers` compare two handlers
 of one node made under equal and under different overrides.
+`rows` and `rows-function` are the rows page a session is driven over: a table of rows that a
+host creates, appends to and clears, with a selection. In `rows` each row is an authored component,
+`RowView`, which takes the selection as a prop and emits a pick, and the page also updates every
+tenth row and swaps two; in `rows-function` `RowView` is a function the loop body calls, which
+returns a `tr`.
+
 `environment-placed-content` holds markup that reads the environment where its place is not known
 where it is written, so it is a markup formula run where its value is placed: passed as an argument,
 returned by a function, held by a top-level value, in a record field and in a list, each placed
@@ -63,7 +69,9 @@ components; markup in an override's value, whose `$env` entry holds the formula 
 that reads it; and a `Card` whose content is typed `Heading`, which refuses `Box`'s formula when a
 host enters it there and the formula first runs. `environment-placed-handlers` dispatches a `Page` whose placed markup holds a handler,
 which reads the environment where it was written while the markup reads its place, and a handler
-that writes markup to state, which is settled in the handler's environment.
+that writes markup to state, which is settled in the handler's environment. Its `Framed` writes
+a button with a handler under one provide and gives it to a `Box` that places it under another,
+for the session test that the handler keeps the override it was written under.
 `templates` holds constructions whose templates are easy to get wrong: element and record content
 with `{}` items, which yield no item and so are items holes, one item on a many-valued content
 field, literals that normalization would change, and numbers at `float32` fields and in a `float32`

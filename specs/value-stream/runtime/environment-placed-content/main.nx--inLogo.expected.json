@@ -1,0 +1,21 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 7,
+    "liveNodes": 2,
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {},
+              "record": "LogoDark"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": []
+}

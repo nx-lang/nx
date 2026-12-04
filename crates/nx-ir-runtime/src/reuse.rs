@@ -507,7 +507,11 @@ impl Machine<'_> {
         };
         let mut state = self.env.borrow_mut();
         state.add_use(&tracked);
-        if let Some(recording) = recording.filter(|recording| recording.start == start) {
+        // A fragment holds the environment it was made in, which is no read the result records:
+        // a result that holds one is the result of this use only.
+        let reusable = self.engine.is_none() || !crate::value::holds_fragment(&value);
+        if let Some(recording) = recording.filter(|recording| reusable && recording.start == start)
+        {
             state.derived.insert(
                 derived,
                 Kept {
