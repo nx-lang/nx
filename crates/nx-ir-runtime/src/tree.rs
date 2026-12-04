@@ -42,6 +42,7 @@ use crate::eval::{Meter, RuntimeOptions, Stack};
 use crate::kept::{Committed, Input, Session, Store, User};
 use crate::module::{ComponentDecl, DeclarationKind};
 use crate::program::Program;
+use crate::program::ProgramData;
 use crate::reuse::{Track, TrackKind};
 use crate::value::{
     get_field, handlers_equal, too_deep, Handler, Value, ACTION_HANDLER_TYPE,
@@ -959,14 +960,14 @@ impl InstanceTree {
         stack: &Stack,
         pending: &mut Option<u64>,
     ) -> Result<Kept> {
-        let equal = same_descriptor(&node.descriptor, descriptor, stack)?;
+        let equal = same_descriptor(&self.program.data, &node.descriptor, descriptor, stack)?;
         if through_same && equal {
             let rendered = Arc::clone(&node.rendered);
             let instance = node.instance.clone();
             // Only the overrides may differ: the node takes them, so a later change is judged
             // against its new place.
             if !node.environment.same_written(environment)
-                || !same(&node.descriptor, descriptor, 0, stack)?
+                || !same(&self.program.data, &node.descriptor, descriptor, 0, stack)?
             {
                 let kept = copy(descriptor, 0, stack)?;
                 if let Some(node) = self.nodes.get_mut(key) {
@@ -1451,7 +1452,7 @@ impl InstanceTree {
         let mut found = None;
         let mut next = node.parent.as_deref();
         while let Some((above, parent)) = next.and_then(|key| self.nodes.get_key_value(key)) {
-            if holds_formula(&parent.rendered, formula) {
+            if holds_formula(&self.program.data, &parent.rendered, formula) {
                 found = Some((Arc::clone(above), parent));
             }
             next = parent.parent.as_deref();
@@ -1459,11 +1460,11 @@ impl InstanceTree {
         match found {
             // A holder that was handed the formula itself is not its builder: the builder has
             // rendered other markup since, and a pass has not yet visited the nodes below it.
-            Some((above, holder)) if !holds_formula(&holder.descriptor, formula) => {
+            Some((above, holder)) if !holds_formula(&self.program.data, &holder.descriptor, formula) => {
                 let token = format!("{token}@{key}");
                 Ok((above, token, Some(Arc::clone(handler))))
             }
-            None if node.parent.is_none() && holds_formula(&node.descriptor, formula) => {
+            None if node.parent.is_none() && holds_formula(&self.program.data, &node.descriptor, formula) => {
                 Ok((key, token, None))
             }
             _ => fail(
@@ -1648,6 +1649,17 @@ impl Across<'_, '_, '_> {
                     properties: new,
                 },
             ) => {
+                let content = Some(crate::content::CONTENT_TYPE);
+                if let (Some(program), true) = (
+                    self.meter.program(),
+                    old_type.as_deref() == content && new_type.as_deref() == content,
+                ) {
+                    if let Some(equal) = same_formula(program, old, new, |old, new| {
+                        self.values(old, new, deeper, rebinding)
+                    })? {
+                        return Ok(equal);
+                    }
+                }
                 if old_type != new_type || old.len() != new.len() {
                     return Ok(false);
                 }
@@ -1783,6 +1795,12 @@ impl Props<'_, '_, '_> {
                 true
             }
             (Value::Record(old), Value::Record(new)) => {
+                let meter = self.meter;
+                if let Some(equal) = crate::value::formulas_equal(old, new, meter, |old, new| {
+                    self.values(old, new, deeper)
+                })? {
+                    return Ok(equal);
+                }
                 if old.type_name != new.type_name || old.fields.len() != new.fields.len() {
                     return Ok(false);
                 }
@@ -1949,7 +1967,12 @@ fn copy(value: &NxValue, depth: u32, stack: &Stack) -> Result<NxValue> {
 }
 
 /// Whether two descriptors are the same leaving out the overrides both carry in `$env`.
-fn same_descriptor(left: &NxValue, right: &NxValue, stack: &Stack) -> Result<bool> {
+fn same_descriptor(
+    program: &ProgramData,
+    left: &NxValue,
+    right: &NxValue,
+    stack: &Stack,
+) -> Result<bool> {
     match (left, right) {
         (
             NxValue::Record {
@@ -1970,19 +1993,25 @@ fn same_descriptor(left: &NxValue, right: &NxValue, stack: &Stack) -> Result<boo
                 return Ok(false);
             }
             for ((left_name, left), (right_name, right)) in left.into_iter().zip(right) {
-                if left_name != right_name || !same(left, right, 1, stack)? {
+                if left_name != right_name || !same(program, left, right, 1, stack)? {
                     return Ok(false);
                 }
             }
             Ok(true)
         }
-        _ => same(left, right, 0, stack),
+        _ => same(program, left, right, 0, stack),
     }
 }
 
 /// Whether two values are the same value, as `==` on them says except that `0.0` and `-0.0`
 /// differ, for a descriptor a node holds and one a visit brings.
-fn same(left: &NxValue, right: &NxValue, depth: u32, stack: &Stack) -> Result<bool> {
+fn same(
+    program: &ProgramData,
+    left: &NxValue,
+    right: &NxValue,
+    depth: u32,
+    stack: &Stack,
+) -> Result<bool> {
     enter(right, depth, stack)?;
     let deeper = depth.saturating_add(1);
     match (left, right) {
@@ -1991,7 +2020,7 @@ fn same(left: &NxValue, right: &NxValue, depth: u32, stack: &Stack) -> Result<bo
                 return Ok(false);
             }
             for (left, right) in left.iter().zip(right) {
-                if !same(left, right, deeper, stack)? {
+                if !same(program, left, right, deeper, stack)? {
                     return Ok(false);
                 }
             }
@@ -2007,12 +2036,21 @@ fn same(left: &NxValue, right: &NxValue, depth: u32, stack: &Stack) -> Result<bo
                 properties: right,
             },
         ) => {
+            if left_type.as_deref() == Some(crate::content::CONTENT_TYPE)
+                && right_type.as_deref() == Some(crate::content::CONTENT_TYPE)
+            {
+                if let Some(equal) = same_formula(program, left, right, |left, right| {
+                    same(program, left, right, deeper, stack)
+                })? {
+                    return Ok(equal);
+                }
+            }
             if left_type != right_type || left.len() != right.len() {
                 return Ok(false);
             }
             // Both maps are in name order, so the same fields meet pairwise.
             for ((left_name, left), (right_name, right)) in left.iter().zip(right) {
-                if left_name != right_name || !same(left, right, deeper, stack)? {
+                if left_name != right_name || !same(program, left, right, deeper, stack)? {
                     return Ok(false);
                 }
             }
@@ -2026,28 +2064,136 @@ fn same(left: &NxValue, right: &NxValue, depth: u32, stack: &Stack) -> Result<bo
     }
 }
 
-/// Whether `host` holds, at any depth, the host form of `formula`: a `$content` record with its
-/// module, declaration, node, fingerprint and locals, whatever stamps it has gathered since.
-fn holds_formula(host: &NxValue, formula: &crate::value::Record) -> bool {
+/// Whether two markup formulas in host form are the same by computation: one markup node of one
+/// build, and the same locals it is compared by (a state field only handlers beneath it read is
+/// left out), stamps and `around`. `None` when the markup is not this program's.
+fn same_formula(
+    program: &ProgramData,
+    left: &BTreeMap<String, NxValue>,
+    right: &BTreeMap<String, NxValue>,
+    mut equal: impl FnMut(&NxValue, &NxValue) -> Result<bool>,
+) -> Result<Option<bool>> {
+    let text = |fields: &BTreeMap<String, NxValue>, name: &str| match fields.get(name) {
+        Some(NxValue::String(text)) => Some(text.clone()),
+        _ => None,
+    };
+    let node = |fields: &BTreeMap<String, NxValue>| match fields.get("node") {
+        Some(NxValue::Int(node)) => Some(*node),
+        Some(NxValue::Int32(node)) => Some(i64::from(*node)),
+        _ => None,
+    };
+    let (Some(module), Some(declaration), Some(at)) =
+        (text(left, "module"), text(left, "declaration"), node(left))
+    else {
+        return Ok(None);
+    };
+    let Some(names) = program.compared_locals(&module, &declaration, at) else {
+        return Ok(None);
+    };
+    if ["module", "declaration", "fingerprint"]
+        .iter()
+        .any(|name| text(left, name) != text(right, name))
+        || node(right) != Some(at)
+    {
+        return Ok(Some(false));
+    }
+    let locals = |fields: &BTreeMap<String, NxValue>| match fields.get("locals") {
+        Some(NxValue::Record { properties, .. }) => Some(properties.clone()),
+        _ => None,
+    };
+    let (left_locals, right_locals) = (locals(left), locals(right));
+    for name in &names {
+        let get = |locals: &Option<BTreeMap<String, NxValue>>| {
+            locals
+                .as_ref()
+                .and_then(|locals| locals.get(&**name).cloned())
+        };
+        match (get(&left_locals), get(&right_locals)) {
+            (None, None) => {}
+            (Some(a), Some(b)) => {
+                if !equal(&a, &b)? {
+                    return Ok(Some(false));
+                }
+            }
+            _ => return Ok(Some(false)),
+        }
+    }
+    for field in [ENV_FIELD, "around"] {
+        let list = |fields: &BTreeMap<String, NxValue>| {
+            fields
+                .get(field)
+                .cloned()
+                .unwrap_or(NxValue::Array(Vec::new()))
+        };
+        if !equal(&list(left), &list(right))? {
+            return Ok(Some(false));
+        }
+    }
+    Ok(Some(true))
+}
+
+/// Whether `host` holds, at any depth, the host form of `formula`: a `$content` record of its
+/// module, declaration, node and fingerprint whose locals are the same where formulas are compared
+/// (a state field only handlers beneath the markup read is left out), whatever stamps it has
+/// gathered since.
+fn holds_formula(program: &ProgramData, host: &NxValue, formula: &crate::value::Record) -> bool {
+    let compared = match (
+        formula.get("module"),
+        formula.get("declaration"),
+        formula.get("node"),
+    ) {
+        (Some(Value::Str(module)), Some(Value::Str(declaration)), Some(Value::Int(node))) => {
+            program.compared_locals(module, declaration, *node)
+        }
+        _ => None,
+    };
+    holds_formula_in(host, formula, compared.as_deref())
+}
+
+fn holds_formula_in(
+    host: &NxValue,
+    formula: &crate::value::Record,
+    compared: Option<&[Arc<str>]>,
+) -> bool {
     match host {
-        NxValue::Array(items) => items.iter().any(|item| holds_formula(item, formula)),
+        NxValue::Array(items) => items
+            .iter()
+            .any(|item| holds_formula_in(item, formula, compared)),
         NxValue::Record {
             type_name,
             properties,
         } => {
+            let same_locals = || match (properties.get("locals"), formula.get("locals"), compared) {
+                (
+                    Some(NxValue::Record {
+                        properties: host, ..
+                    }),
+                    Some(Value::Record(value)),
+                    Some(names),
+                ) => names.iter().all(|name| {
+                    match (host.get(&**name), get_field(&value.fields, name)) {
+                        (Some(host), Some(value)) => same_value(value, host),
+                        (None, None) => true,
+                        _ => false,
+                    }
+                }),
+                (Some(host), Some(value), None) => same_value(value, host),
+                _ => false,
+            };
             if type_name.as_deref() == Some(crate::content::CONTENT_TYPE)
-                && ["module", "declaration", "node", "fingerprint", "locals"]
+                && ["module", "declaration", "node", "fingerprint"]
                     .iter()
                     .all(|name| match (properties.get(*name), formula.get(name)) {
                         (Some(host), Some(value)) => same_value(value, host),
                         _ => false,
                     })
+                && same_locals()
             {
                 return true;
             }
             properties
                 .values()
-                .any(|value| holds_formula(value, formula))
+                .any(|value| holds_formula_in(value, formula, compared))
         }
         _ => false,
     }

@@ -645,7 +645,7 @@ impl<'p> Machine<'p> {
         if self.is_limited() {
             Meter::charged(self, cx, node)
         } else {
-            Meter::free()
+            Meter::uncharged(self.program)
         }
     }
 
@@ -2382,16 +2382,40 @@ mod meter {
     /// is charged to, or nobody, for an evaluation with none and for the helpers a host calls on
     /// values it holds.
     #[derive(Clone, Copy)]
-    pub(crate) struct Meter<'m, 'p>(Option<(&'m Machine<'p>, Cx, Option<u32>)>);
+    pub(crate) struct Meter<'m, 'p> {
+        charge: Option<(&'m Machine<'p>, Cx, Option<u32>)>,
+        /// The program the walk's values belong to, which compares two markup formulas by what
+        /// they compute. A walk without one compares them as records.
+        program: Option<&'p crate::program::ProgramData>,
+    }
 
     impl<'m, 'p> Meter<'m, 'p> {
         pub(super) fn charged(machine: &'m Machine<'p>, cx: Cx, node: Option<u32>) -> Self {
-            Self(Some((machine, cx, node)))
+            Self {
+                charge: Some((machine, cx, node)),
+                program: Some(machine.program),
+            }
         }
 
         /// The meter of a walk nobody pays for.
         pub(crate) fn free() -> Meter<'m, 'p> {
-            Meter(None)
+            Meter {
+                charge: None,
+                program: None,
+            }
+        }
+
+        /// The meter of a walk nobody pays for over values of `program`.
+        pub(crate) fn uncharged(program: &'p crate::program::ProgramData) -> Meter<'m, 'p> {
+            Meter {
+                charge: None,
+                program: Some(program),
+            }
+        }
+
+        /// The program the walk's values belong to, when it is known.
+        pub(crate) fn program(&self) -> Option<&'p crate::program::ProgramData> {
+            self.program
         }
 
         /// Whether a budget pays for the walk. A walk nobody pays for skips whatever only a count
@@ -2399,13 +2423,13 @@ mod meter {
         /// that differs.
         /// It never does anything that could change the walk's result.
         pub(crate) fn is_charged(&self) -> bool {
-            self.0.is_some()
+            self.charge.is_some()
         }
 
         /// Charges `amount` operations for values the walk is about to visit.
         #[inline]
         pub(crate) fn charge(&self, amount: u64) -> Result<()> {
-            match self.0 {
+            match self.charge {
                 Some((machine, cx, node)) => machine.charge(cx, node, amount),
                 None => Ok(()),
             }

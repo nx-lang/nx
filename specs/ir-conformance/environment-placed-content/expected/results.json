@@ -34,10 +34,10 @@
         "to": {
           "$type": "$content",
           "declaration": "iconGiven",
-          "fingerprint": "943278841155801358",
+          "fingerprint": "10166832050236846973",
           "locals": {},
           "module": "main.nx",
-          "node": 158
+          "node": 160
         },
         "value": "main.nx::icon"
       }
@@ -125,7 +125,7 @@
       {
         "$type": "$content",
         "declaration": "unrendered",
-        "fingerprint": "943278841155801358",
+        "fingerprint": "10166832050236846973",
         "locals": {},
         "module": "main.nx",
         "node": 102

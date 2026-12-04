@@ -1008,7 +1008,7 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   `otherLocals` and `otherMarkup` run against generated JavaScript in
   `generated_javascript_agrees_with_the_recorded_results`.
 
-### 🔴 Open - RF34 Formula comparison includes handler-only state locals and uses record cost
+### 🟡 Fixed - RF34 Formula comparison includes handler-only state locals and uses record cost
 
 - **Severity**: Low
 - **Confidence**: Medium
@@ -1020,16 +1020,26 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   the record-compare cost, not the specified one for the pair, then locals, stamps and `around`.
 - **Recommendation**: Compare formulas by a dedicated rule that skips handler-only slots and charges
   as specified; the slot flag is already noted at capture.
-- **Status:** Not fixed. Leaving handler-only locals out needs the program at every formula
-  comparison, but `values_equal` and `kept::same_written` take only a meter and a stack, and the
-  tree compares props with a free meter that has no machine. The fix is to give those walks the
-  program (for example on `Stack`) and add a `formulas_equal` rule there, charging one for the pair,
-  then locals in slot order skipping handler-only slots (`content_slots` is now cached per node,
-  RF37), then `$env` and `around`. The TypeScript runtime needs the same, and the corpus counts for
-  comparisons move. This is larger than a review fix and touches the shared equality code, so it is
-  left for a follow-up.
+- **Fix:** Formula equality is a rule of its own in both IR runtimes. A walk's `Meter` now carries
+  the program, including a walk nobody pays for (`Meter::uncharged`), and
+  `ProgramData::formulas_equal` (TypeScript `formulasEqual`) compares one markup node of one build,
+  then the captured locals in ascending slot order, leaving out a state field only handler bodies
+  beneath the markup read (`compared_locals`, from the cached slot walk), then `$env` and `around`
+  as two lists, stopping at the first difference. It charges one for the pair and then what each
+  part's comparison charges. The same rule is used by `==` (`values_equal`), by kept-result and
+  state cutoffs (`kept::same_written`), and by the instance tree's prop comparisons (`same`,
+  `Across::values`, `Props::values`) and builder lookup (`holds_formula`). Generated JavaScript does
+  not apply: it refuses action handlers, so a formula there has no handler-only locals, and it
+  counts no operations. Counts moved in `environment-placed-content` only: `sameBoxes` 29 to 26,
+  `otherLocals` 29 to 24 and `otherMarkup` 25 to 19, because the record rule charged the `$content`
+  type name, every field name and the five identity fields, where the formula rule charges only the
+  pair, the locals, and the two lists (and stops at once when the nodes differ). Tests:
+  `a_formula_that_differs_only_in_a_handler_only_field_does_not_render_its_holder_again` (the box
+  keeps its render when its builder re-renders with another handler-only `taps`, and its handler
+  still reads the current state). The RF29 stale-builder test now uses markup that shows `n`
+  (`PLACED_STALE`), since markup that differs only in a handler-only field is now the same markup.
 
-### 🔴 Open - RF35 The host-formula type check covers only concrete component props, and marks by adding a field
+### 🟡 Fixed - RF35 The host-formula type check covers only concrete component props, and marks by adding a field
 
 - **Severity**: Low
 - **Confidence**: Medium
@@ -1041,15 +1051,18 @@ Decision 11 names), and the website page (short, led by the React/SwiftUI/Compos
   on the record, which then takes part in equality and in the host form and value stream.
 - **Recommendation**: Check assignability as other values are checked, for abstract types too, and
   keep the verdict out of the value.
-- **Status:** Not fixed. First half: only abstract components can be extended, so a concrete
-  declared type admits exactly its own name, and a subtype of it cannot exist. For an abstract
-  declared type the IR carries no component bases, so the runtime cannot check assignability for any
-  value: a plain descriptor of another type is accepted unchecked there too. Second half: the
-  verdict has to travel with the value from entry to the first run, through stamping (which rebuilds
-  the record) and stored instances. A side table keyed by the record would lose it on stamping. The
-  simpler fix is to refuse at entry, but the `nx-ir-format` requirement says entering SHALL succeed.
-  Needs an owner decision: refuse at entry (spec change), or keep `$mismatch` and leave it out of
-  equality and the host form.
+- **Fix:** The verdict is now the runtime's own note, not a field. The Rust `Record` has a `refusal`
+  slot, set only by entering and kept by every rebuild (stamping, placement walks, rebinding), and
+  the TypeScript runtime keys it by a symbol, which spreads keep. Neither is a field, so equality,
+  the host form and the value stream never see it; entering again re-derives it. The spec is kept:
+  entering succeeds and the first run refuses. The abstract-type part is not applicable: only
+  abstract components can be extended, so a concrete declared type admits exactly its own name, and
+  the IR carries no component bases, so no value, formula or descriptor, can be checked against an
+  abstract type at run time. Tests:
+  `a_host_supplied_formula_of_the_wrong_type_is_refused_when_it_first_runs` (a `Relay` hands a
+  wrong-type formula on unrun, its output holds the formula exactly as given, and a stored instance
+  holding it has no trace of the verdict), and the TypeScript test with the new corpus component
+  `Relay`.
 
 ### 🟡 Fixed - RF36 Restoring a stored instance does not check its formulas
 

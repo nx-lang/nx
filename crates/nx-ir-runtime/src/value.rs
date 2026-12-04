@@ -50,6 +50,11 @@ pub(crate) struct Record {
     /// The node that constructed the record. It is set only in calls given an origins report, and
     /// a record rebuilt from this one keeps it in any call. It takes no part in equality.
     pub origin: Option<Origin>,
+    /// Set only on a markup formula a host entered for a prop or position whose type its markup
+    /// does not build: the refusal its first run reports. It is the runtime's own note, so it
+    /// takes no part in equality, the host form or the value stream, and a record rebuilt from
+    /// this one keeps it.
+    pub refusal: Option<Arc<String>>,
 }
 
 #[derive(Debug, Clone)]
@@ -129,6 +134,17 @@ impl Value {
             type_name,
             fields,
             origin,
+            refusal: None,
+        }))
+    }
+
+    /// `record` with other fields: its type, origin and refusal kept.
+    pub(crate) fn rebuilt(record: &Record, fields: Fields) -> Value {
+        Value::Record(Arc::new(Record {
+            type_name: record.type_name.clone(),
+            fields,
+            origin: record.origin.clone(),
+            refusal: record.refusal.clone(),
         }))
     }
 
@@ -257,7 +273,14 @@ pub(crate) fn values_equal(
         }
         (Value::Function(left), Value::Function(right)) => left == right,
         (Value::Handler(left), Value::Handler(right)) => handlers_equal(left, right, meter, stack)?,
-        (Value::Record(left), Value::Record(right)) => records_equal(left, right, meter, stack)?,
+        (Value::Record(left), Value::Record(right)) => {
+            match formulas_equal(left, right, meter, |left, right| {
+                values_equal(left, right, meter, stack)
+            })? {
+                Some(equal) => equal,
+                None => records_equal(left, right, meter, stack)?,
+            }
+        }
         _ => match (left.as_text(), right.as_text()) {
             (Some(left), Some(right)) => {
                 meter.charge(shared_length_cost(left, right, meter))?;
@@ -266,6 +289,24 @@ pub(crate) fn values_equal(
             _ => false,
         },
     })
+}
+
+/// Two markup formulas of the walk's program compare by computation, with `equal` for their
+/// parts: see [`ProgramData::formulas_equal`](crate::program::ProgramData). `None` for any other
+/// pair, and for a walk that does not know its program, which compares them as records.
+pub(crate) fn formulas_equal(
+    left: &Record,
+    right: &Record,
+    meter: &Meter<'_, '_>,
+    equal: impl FnMut(&Value, &Value) -> Result<bool>,
+) -> Result<Option<bool>> {
+    let content = Some(crate::content::CONTENT_TYPE);
+    match meter.program() {
+        Some(program) if left.type_name() == content && right.type_name() == content => {
+            program.formulas_equal(left, right, equal)
+        }
+        _ => Ok(None),
+    }
 }
 
 /// What reading `text` costs beyond the value it belongs to: one operation for every 64 UTF-16

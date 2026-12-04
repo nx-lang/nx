@@ -5947,6 +5947,120 @@ function contentSlots(linked: LinkedModule, body: number): readonly (readonly [n
   return slots;
 }
 
+/** The slots only handler bodies beneath a formula's body read, by module and body node. */
+const handlerOnlySlotsCache = new WeakMap<LinkedModule, Map<number, ReadonlySet<number>>>();
+
+function handlerOnlySlots(linked: LinkedModule, body: number): ReadonlySet<number> {
+  let byNode = handlerOnlySlotsCache.get(linked);
+  if (byNode === undefined) {
+    byNode = new Map();
+    handlerOnlySlotsCache.set(linked, byNode);
+  }
+  let slots = byNode.get(body);
+  if (slots === undefined) {
+    const image = linked.module.artifact;
+    const outside = new Set<number>();
+    const inside = new Set<number>();
+    const stack: [number, boolean][] = [[body, false]];
+    const seen = new Set<string>();
+    while (stack.length > 0) {
+      const [index, inHandler] = stack.pop()!;
+      const key = `${index}:${inHandler}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      const entry = image.entry("nodes", index);
+      if (entry[0] === nodeKinds.slot) {
+        (inHandler ? inside : outside).add(entry[1]!);
+      }
+      const below = inHandler || entry[0] === nodeKinds.actionHandler;
+      for (const child of nodeChildren(image, index)) {
+        stack.push([child, below]);
+      }
+    }
+    slots = new Set([...inside].filter((slot) => !outside.has(slot)));
+    byNode.set(body, slots);
+  }
+  return slots;
+}
+
+/**
+ * The locals two formulas of one markup node are compared by, in ascending slot order: every
+ * local the markup captures except a state field only handler bodies beneath it read. `undefined`
+ * when the markup is not one of this program's.
+ */
+function comparedLocals(context: EvalContext, formula: Readonly<Record<string, NxCanonicalValue>>): string[] | undefined {
+  const { module: identity, declaration: declarationName, node } = formula;
+  if (typeof identity !== "string" || typeof declarationName !== "string" || typeof node !== "number") {
+    return undefined;
+  }
+  const linked = context.program.modulesByIdentity.get(identity) ?? (context.program.entry.module.identity === identity ? context.program.entry : undefined);
+  const declaration = linked?.module.declarationsByName.get(declarationName);
+  if (linked === undefined || declaration === undefined) {
+    return undefined;
+  }
+  const image = linked.module.artifact;
+  if (!Number.isInteger(node) || node < 0 || node >= image.entryCount("nodes") || image.entry("nodes", node)[0] !== nodeKinds.envContent) {
+    return undefined;
+  }
+  const body = image.entry("nodes", node)[1]!;
+  const kind = declaration.kind;
+  const first = kind.tag === "component" ? kind.props.length : 0;
+  const end = kind.tag === "component" ? first + kind.state.length : 0;
+  const handlerOnly = handlerOnlySlots(linked, body);
+  const names: string[] = [];
+  for (const [slot, name] of contentSlots(linked, body)) {
+    if (handlerOnly.has(slot) && slot >= first && slot < end) {
+      continue;
+    }
+    if (!names.includes(name)) {
+      names.push(name);
+    }
+  }
+  return names;
+}
+
+/**
+ * Whether two markup formulas are equal by computation: one markup node of one build, then their
+ * compared locals in ascending slot order, then their stamps and their `around` as two lists,
+ * stopping at the first difference. The pair is the caller's charge. `undefined` when the markup
+ * is not this program's, for the caller to compare the records.
+ */
+function formulasEqual(
+  left: Readonly<Record<string, NxCanonicalValue>>,
+  right: Readonly<Record<string, NxCanonicalValue>>,
+  context: EvalContext,
+  nodeIndex: number | undefined,
+): boolean | undefined {
+  const names = comparedLocals(context, left);
+  if (names === undefined) {
+    return undefined;
+  }
+  if (["module", "declaration", "node", "fingerprint"].some((name) => left[name] !== right[name])) {
+    return false;
+  }
+  const locals = (formula: Readonly<Record<string, NxCanonicalValue>>) =>
+    isObject(formula.locals) ? (formula.locals as Readonly<Record<string, NxCanonicalValue>>) : {};
+  const [leftLocals, rightLocals] = [locals(left), locals(right)];
+  for (const name of names) {
+    const has = (locals: Readonly<Record<string, NxCanonicalValue>>) => Object.prototype.hasOwnProperty.call(locals, name);
+    if (!has(leftLocals) && !has(rightLocals)) {
+      continue;
+    }
+    if (has(leftLocals) !== has(rightLocals) || !valuesEqual(leftLocals[name]!, rightLocals[name]!, context, nodeIndex)) {
+      return false;
+    }
+  }
+  for (const field of ["$env", "around"]) {
+    const list = (formula: Readonly<Record<string, NxCanonicalValue>>) => (Array.isArray(formula[field]) ? formula[field] : []);
+    if (!valuesEqual(list(left), list(right), context, nodeIndex)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * An `envContent` node: the markup formula of `body`, capturing the locals it reads in ascending
  * slot order and the overrides of the provides around it. Capturing costs one operation.
@@ -5976,13 +6090,16 @@ function captureContent(context: EvalContext, nodeIndex: number, body: number): 
 }
 
 /**
- * Runs a markup formula in the environment of the evaluation: its body with its captured locals
- * bound, its stamps as layers and its `around` as what handlers capture, and then its stamps in
- * front of every descriptor and formula the result holds. A formula that is not one of this
- * program's is refused with `nx-ir-boundary-type`.
+ * The refusal a host-supplied formula carries once entering found it builds another type than the
+ * position it was entered in, reported by its first run. A symbol, so it is the runtime's own note:
+ * it takes no part in equality, the host form or the value stream, and a spread copy keeps it.
  */
-/** The field a host-supplied formula carries once entering found it builds another type: the refusal its first run reports. */
-const mismatchField = "$mismatch";
+const refusalKey: unique symbol = Symbol("nx.refusal");
+
+/** The refusal entering noted on `formula`, if any. */
+function refusalOf(formula: object): string | undefined {
+  return (formula as { [refusalKey]?: string })[refusalKey];
+}
 
 /** The type a formula's markup builds: its component's name or its element's tag; `undefined` when it is not one of this program's. */
 function contentBuilds(program: NxPreparedProgram, formula: Record<string, NxCanonicalValue>): string | undefined {
@@ -6009,11 +6126,18 @@ function contentBuilds(program: NxPreparedProgram, formula: Record<string, NxCan
   return undefined;
 }
 
+/**
+ * Runs a markup formula in the environment of the evaluation: its body with its captured locals
+ * bound, its stamps as layers and its `around` as what handlers capture, and then its stamps in
+ * front of every descriptor and formula the result holds. A formula that is not one of this
+ * program's is refused with `nx-ir-boundary-type`.
+ */
 function runContent(context: EvalContext, nodeIndex: number | undefined, formula: Record<string, NxCanonicalValue>): NxCanonicalValue {
   const refuse = (reason: string): never =>
     fail("nx-ir-boundary-type", `A markup formula is not one of this program's: ${reason}.`, context, nodeIndex);
-  if (typeof formula[mismatchField] === "string") {
-    fail("nx-ir-boundary-type", formula[mismatchField] as string, context, nodeIndex);
+  const refusal = refusalOf(formula);
+  if (refusal !== undefined) {
+    fail("nx-ir-boundary-type", refusal, context, nodeIndex);
   }
   const { module: identity, declaration: declarationName, node, fingerprint } = formula;
   if (typeof identity !== "string" || typeof declarationName !== "string" || typeof node !== "number" || typeof fingerprint !== "string") {
@@ -6838,6 +6962,12 @@ function valuesEqual(left: NxCanonicalValue, right: NxCanonicalValue, context?: 
     if (!isObject(left) || !isObject(right)) {
       return false;
     }
+    if (context !== undefined && isContent(left) && isContent(right)) {
+      const equal = formulasEqual(left, right, context, nodeIndex);
+      if (equal !== undefined) {
+        return equal;
+      }
+    }
     return recordsEqual(left, right, context, nodeIndex);
   }
   if (context !== undefined && typeof left === "string" && typeof right === "string") {
@@ -7277,7 +7407,7 @@ function normalizeNominalValue(
     if (object.$type === contentTypeName) {
       const built = contentBuilds(context.program, object);
       return built !== undefined && !kind.isAbstract && built !== display
-        ? { ...object, [mismatchField]: `Expected ${path} to be a ${display}, got markup that builds a '${built}'.` }
+        ? ({ ...object, [refusalKey]: `Expected ${path} to be a ${display}, got markup that builds a '${built}'.` } as typeof object)
         : value;
     }
     if (object.$type !== undefined && object.$type !== display) {

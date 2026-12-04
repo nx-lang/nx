@@ -1139,7 +1139,7 @@ results are placed before they are converted.
 | Adding a run's stamps to one descriptor or formula its result reaches | one operation |
 | The placement and settling walks | nothing |
 | Running a formula (placing, an operation, settling) | its body's nodes, each time; a failing run up to the node that fails |
-| Comparing two formulas by computation | one operation for the pair, then their locals in slot order, then their stamps and `around`, stopping at the first difference |
+| Comparing two formulas by computation | one operation for the pair, then their locals in slot order (a state field only handler bodies beneath the markup read left out), then their stamps and `around`, stopping at the first difference |
 | Writing a formula's host form | one operation, then its locals and entries as values are written |
 
 ### Reusing derived results

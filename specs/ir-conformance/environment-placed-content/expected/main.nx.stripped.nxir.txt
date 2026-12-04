@@ -1,6 +1,6 @@
-module main.nx fingerprint 943278841155801358
+module main.nx fingerprint 10166832050236846973
 requires occurrence-v1 environment-v1 environment-v4
-entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo wrapIcon iconGiven failing present typeOnly boxed sameBoxes otherLocals otherMarkup] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card IconBox]
+entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo wrapIcon iconGiven failing present typeOnly boxed sameBoxes otherLocals otherMarkup] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card Relay IconBox]
 
 component Node abstract external
 
@@ -247,6 +247,14 @@ component Card
       body
     </Panel>
 
+component Relay
+  props
+    content body: Heading required
+  body =
+    <Box>
+      body
+    </Box>
+
 environment icon: object =
   <i />
 
@@ -408,31 +416,34 @@ templates
   template @148 in Card
     <Panel> @148
       children[0]={hole 0: items @147}
-  template @149 in env.icon
-    <i> @149
-  template @151 in IconBox
-    <Panel> @151
-      children[0]={hole 0: items @150}
-  template @153 in wrapIcon
-    <IconBox> @153
-  template @157 in iconGiven
-    <b> @157
-      tone={hole 0: value @156}
-  template @164 in failing
-    <b> @164
-      tone={hole 0: value @160}
-      size={hole 1: value @163}
-  template @178 in boxed
-    <b> @178
-      tone={hole 0: value @176}
-      size={hole 1: value @177}
+  template @150 in Relay
+    <Box> @150
+      body[0]={hole 0: items @149}
+  template @151 in env.icon
+    <i> @151
+  template @153 in IconBox
+    <Panel> @153
+      children[0]={hole 0: items @152}
+  template @155 in wrapIcon
+    <IconBox> @155
+  template @159 in iconGiven
+    <b> @159
+      tone={hole 0: value @158}
+  template @166 in failing
+    <b> @166
+      tone={hole 0: value @162}
+      size={hole 1: value @165}
   template @180 in boxed
-    <Box> @180
-      body[0]={hole 0: items @179}
-  template @200 in otherMarkup
-    <b> @200
-      tone={hole 0: value @198}
-      size="a"
+    <b> @180
+      tone={hole 0: value @178}
+      size={hole 1: value @179}
+  template @182 in boxed
+    <Box> @182
+      body[0]={hole 0: items @181}
   template @202 in otherMarkup
-    <Box> @202
-      body[0]={hole 0: items @201}
+    <b> @202
+      tone={hole 0: value @200}
+      size="a"
+  template @204 in otherMarkup
+    <Box> @204
+      body[0]={hole 0: items @203}

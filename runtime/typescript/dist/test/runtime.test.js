@@ -2445,6 +2445,11 @@ test("markup handed to an authored component runs where the child places it, and
     // A formula that builds a `b`, entered where a `Heading` is declared, fails on its first run.
     const mistyped = assertThrows(() => initializeComponent(program, "Card", { body: carried }), "builds a 'b'");
     assertEqual(mistyped.diagnostics[0].code, "nx-ir-boundary-type");
+    // The verdict is the runtime's own note (review RF35): `Relay` hands the formula on unrun, and
+    // its output holds it exactly as the host gave it.
+    const relayed = initializeComponent(program, "Relay", { body: carried }).rendered;
+    assertEqual(relayed, { $type: "Box", body: carried });
+    assertEqual(JSON.stringify(relayed).includes("mismatch"), false);
 });
 test("markup in an override's value is a formula in the $env entry, placed where the child reads it", () => {
     const program = corpusProgram("environment-placed-content", "main.nx", [], true);

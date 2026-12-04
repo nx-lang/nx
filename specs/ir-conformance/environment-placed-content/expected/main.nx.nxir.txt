@@ -1,6 +1,6 @@
-module main.nx fingerprint 943278841155801358
+module main.nx fingerprint 10166832050236846973
 requires occurrence-v1 environment-v1 environment-v4
-entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo wrapIcon iconGiven failing present typeOnly boxed sameBoxes otherLocals otherMarkup] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card IconBox]
+entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo wrapIcon iconGiven failing present typeOnly boxed sameBoxes otherLocals otherMarkup] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card Relay IconBox]
 
 component Node abstract external @6:1-6:37
 
@@ -247,56 +247,64 @@ component Card @92:1-92:81
       body
     </Panel>
 
-environment icon: object @96:1-96:33 =
+component Relay @96:1-96:78
+  props
+    content body: Heading required
+  body =
+    <Box>
+      body
+    </Box>
+
+environment icon: object @100:1-100:33 =
   <i />
 
-component IconBox @98:1-98:67
+component IconBox @102:1-102:67
   body =
     <Panel>
       env.icon
     </Panel>
 
-function wrapIcon(piece: object) @100:1-100:75 =
+function wrapIcon(piece: object) @104:1-104:75 =
   provide env.icon=piece {
     <IconBox />
   }
 
-function iconGiven() @102:1-102:57 =
+function iconGiven() @106:1-106:57 =
   wrapIcon(
     content {
       <b tone=env.surface />
     }
   )
 
-function failing(n: int) @106:1-106:65 =
+function failing(n: int) @110:1-110:65 =
   content {
     <b tone=env.surface size=(10 idiv n) />
   }
 
-function present(piece?: object) @108:1-108:78 =
+function present(piece?: object) @112:1-112:78 =
   if piece is
     {} =>
       "none"
     else =>
       "some"
 
-function typeOnly() @110:1-110:41 =
+function typeOnly() @114:1-114:41 =
   present(failing(0))
 
-function boxed(tone: string) @114:1-114:78 =
+function boxed(tone: string) @118:1-118:78 =
   <Box>
     content {
       <b tone=env.surface size=tone />
     }
   </Box>
 
-function sameBoxes() @116:1-116:47 =
+function sameBoxes() @120:1-120:47 =
   (boxed("a") eq boxed("a"))
 
-function otherLocals() @118:1-118:49 =
+function otherLocals() @122:1-122:49 =
   (boxed("a") eq boxed("b"))
 
-function otherMarkup() @120:1-120:83 =
+function otherMarkup() @124:1-124:83 =
   (
     boxed("a")
     eq
@@ -408,31 +416,34 @@ templates
   template @148 in Card
     <Panel> @148
       children[0]={hole 0: items @147}
-  template @149 in env.icon
-    <i> @149
-  template @151 in IconBox
-    <Panel> @151
-      children[0]={hole 0: items @150}
-  template @153 in wrapIcon
-    <IconBox> @153
-  template @157 in iconGiven
-    <b> @157
-      tone={hole 0: value @156}
-  template @164 in failing
-    <b> @164
-      tone={hole 0: value @160}
-      size={hole 1: value @163}
-  template @178 in boxed
-    <b> @178
-      tone={hole 0: value @176}
-      size={hole 1: value @177}
+  template @150 in Relay
+    <Box> @150
+      body[0]={hole 0: items @149}
+  template @151 in env.icon
+    <i> @151
+  template @153 in IconBox
+    <Panel> @153
+      children[0]={hole 0: items @152}
+  template @155 in wrapIcon
+    <IconBox> @155
+  template @159 in iconGiven
+    <b> @159
+      tone={hole 0: value @158}
+  template @166 in failing
+    <b> @166
+      tone={hole 0: value @162}
+      size={hole 1: value @165}
   template @180 in boxed
-    <Box> @180
-      body[0]={hole 0: items @179}
-  template @200 in otherMarkup
-    <b> @200
-      tone={hole 0: value @198}
-      size="a"
+    <b> @180
+      tone={hole 0: value @178}
+      size={hole 1: value @179}
+  template @182 in boxed
+    <Box> @182
+      body[0]={hole 0: items @181}
   template @202 in otherMarkup
-    <Box> @202
-      body[0]={hole 0: items @201}
+    <b> @202
+      tone={hole 0: value @200}
+      size="a"
+  template @204 in otherMarkup
+    <Box> @204
+      body[0]={hole 0: items @203}

@@ -5266,6 +5266,8 @@ component <Heading text:string /> = { <h1>{text}</h1> }
 component <Logo tone:string /> = { <i tone={tone} /> }
 component <Holder content body:Logo /> = { <Panel>{body}</Panel> }
 component <Card content body:Heading /> = { <Panel>{body}</Panel> }
+component <Shelf content body:object /> = { <Panel /> }
+component <Relay content body:Heading /> = { <Shelf>{body}</Shelf> }
 let held() = { <Holder><Logo tone={env.surface} /></Holder> }
 "#;
 
@@ -5289,6 +5291,26 @@ fn a_host_supplied_formula_of_the_wrong_type_is_refused_when_it_first_runs() {
     let error = init("Card").unwrap_err();
     assert_eq!(error.diagnostics[0].code, "nx-ir-boundary-type", "{error}");
     assert!(error.to_string().contains("'Logo'"), "{error}");
+    // Review RF35: the verdict is the runtime's own note, not a field. `Relay` hands the formula
+    // on unrun: neither its stored instance nor its output carries the verdict, the output holds
+    // the formula exactly as the host gave it, and `Shelf`, whose prop takes any markup, enters it.
+    let relay = init("Relay").unwrap();
+    let stored = serde_json::to_string(&relay.instance).unwrap();
+    assert!(
+        stored.contains("$content") && !stored.contains("mismatch"),
+        "{stored}"
+    );
+    let relayed = relay.rendered;
+    let text = relayed.to_json_string().unwrap();
+    assert!(!text.contains("mismatch"), "{text}");
+    let NxValue::Record { properties, .. } = &relayed else {
+        panic!("{relayed:?}");
+    };
+    assert_eq!(properties["body"], body);
+    let props = BTreeMap::from([("body".to_string(), properties["body"].clone())]);
+    program
+        .initialize_component("Shelf", &props, &ComponentInit::default(), &options())
+        .unwrap();
 }
 
 #[test]

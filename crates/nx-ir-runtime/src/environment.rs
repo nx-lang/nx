@@ -15,7 +15,7 @@ use crate::normalize::Path;
 use crate::program::ProgramData;
 use crate::reuse::{Derived, ReadInfo, Track, TrackKind};
 use crate::update;
-use crate::value::{from_host, set_field, Record, Value};
+use crate::value::{from_host, set_field, Value};
 use nx_value::NxValue;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -1130,11 +1130,7 @@ impl<'p> Machine<'p> {
         };
         let mut fields = record.fields.clone();
         set_field(&mut fields, Arc::clone(field), next);
-        Ok(Value::Record(Arc::new(Record {
-            type_name: record.type_name.clone(),
-            fields,
-            origin: record.origin.clone(),
-        })))
+        Ok(Value::rebuilt(record, fields))
     }
 
     /// The value `key` gets from the entry module's provides before `below`, or else from its
@@ -1792,11 +1788,7 @@ impl<'p> Machine<'p> {
                         *field = self.stamp(cx, node, taken, entries)?;
                     }
                 }
-                Ok(Value::Record(Arc::new(Record {
-                    type_name: record.type_name.clone(),
-                    fields,
-                    origin: record.origin.clone(),
-                })))
+                Ok(Value::rebuilt(&record, fields))
             }
             other => Ok(other),
         }

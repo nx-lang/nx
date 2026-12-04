@@ -3895,6 +3895,41 @@ fn a_captured_state_field_renders_the_builder_and_a_handler_only_one_does_not() 
     assert!(renders(&tree, "root/box", "Label", "pagex"));
 }
 
+const PLACED_HANDLER_ONLY: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Page /> = {
+  state { count:int = 0 taps:int = 0 }
+  <Stack>
+    <Button Text={\"More \" + count} onTapped=<State.Update count={count + 1} /> />
+    <Box>
+      <Label Text={env.mode} />
+      <Button Text={\"Tap \" + env.mode} onTapped=<State.Update taps={taps + 1} /> />
+    </Box>
+  </Stack>
+}
+let root() = { <Page /> }
+";
+
+/// Review RF34: formulas compare by computation, leaving out a state field only a handler beneath
+/// the markup reads. The page renders again for `count`, and its new markup captures another
+/// `taps`, yet the box keeps its render; the handler it holds still reads the current `taps`.
+#[test]
+fn a_formula_that_differs_only_in_a_handler_only_field_does_not_render_its_holder_again() {
+    let mut tree = open(PLACED_HANDLER_ONLY);
+    visit_child(&mut tree, "root/box", "Box", "root");
+    tap(&mut tree, "root/box", "Tap page").unwrap();
+    let page = rendered(&tree, "root");
+    let boxed = rendered(&tree, "root/box");
+    tap(&mut tree, "root", "More 0").unwrap();
+    placed_pass(&mut tree);
+    assert!(!Arc::ptr_eq(&page, &rendered(&tree, "root")));
+    assert!(renders(&tree, "root", "Button", "More 1"));
+    assert!(Arc::ptr_eq(&boxed, &rendered(&tree, "root/box")));
+    tap(&mut tree, "root/box", "Tap page").unwrap();
+    assert_eq!(state(&tree, "root"), json(r#"{ "count": 1, "taps": 2 }"#));
+}
+
 const PLACED_NESTED: &str = "
 environment mode: string = \"page\"
 component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
@@ -3925,15 +3960,35 @@ fn a_placed_handler_runs_against_the_node_that_built_it_not_one_of_its_type() {
     assert_eq!(state(&tree, "root/sec"), json(r#"{ "n": 0 }"#));
 }
 
-/// Review RF29: once the builder renders again, a handler from its earlier markup is refused.
+/// `PLACED_NESTED` with markup that shows `n`, so `n` is part of what the markup computes.
+const PLACED_STALE: &str = "
+environment mode: string = \"page\"
+component <Box extends Node content children?:Node+ /> = { <Stack>{children}</Stack> }
+component <Sec extends Node depth:int content children?:Node+ /> = {
+  state { n:int = 0 }
+  <Stack>
+    {if depth > 0 {
+      <Sec depth={depth - 1}><Button Text={\"Tap \" + env.mode + n} onTapped=<State.Update n={n + 1} /> /></Sec>
+    } else {
+      <Box>{children}</Box>
+    }}
+  </Stack>
+}
+
+let root() = { <Sec depth=1 /> }
+";
+
+/// Review RF29: once the builder renders other markup, a handler from its earlier markup is
+/// refused. (Markup that differs only in a field only its handlers read is the same markup; see
+/// RF34's test.)
 #[test]
 fn a_placed_handler_whose_builder_no_longer_holds_its_markup_is_refused() {
-    let mut tree = open(PLACED_NESTED);
+    let mut tree = open(PLACED_STALE);
     visit_child(&mut tree, "root/sec", "Sec", "root");
     visit_child(&mut tree, "root/sec/box", "Box", "root/sec");
-    tap(&mut tree, "root/sec/box", "Tap page").unwrap();
+    tap(&mut tree, "root/sec/box", "Tap page0").unwrap();
     // The outer `Sec` rendered markup over `n = 1`; the inner one and the box still hold the old.
-    let error = tap(&mut tree, "root/sec/box", "Tap page").unwrap_err();
+    let error = tap(&mut tree, "root/sec/box", "Tap page0").unwrap_err();
     assert_eq!(error.diagnostics[0].code, "nx-ir-handler-token", "{error}");
 }
 

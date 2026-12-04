@@ -328,12 +328,9 @@ impl Rebinding {
                 }
                 changed.map(Value::seq)
             }
-            Value::Record(record) => {
-                self.fields(&record.fields, deeper, meter, stack)?
-                    .map(|fields| {
-                        Value::record_from(record.type_name.clone(), fields, record.origin.clone())
-                    })
-            }
+            Value::Record(record) => self
+                .fields(&record.fields, deeper, meter, stack)?
+                .map(|fields| Value::rebuilt(record, fields)),
             _ => None,
         };
         self.values

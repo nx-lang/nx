@@ -91,6 +91,10 @@ component <Heading extends Node text:string /> = { <h1>{text}</h1> }
 
 component <Card extends Node content body:Heading /> = { <Panel>{body}</Panel> }
 
+// `Relay` hands its content on unrun, so a wrong-type formula a host gives it is not refused, and
+// what it hands on is the formula as the host gave it.
+component <Relay extends Node content body:Heading /> = { <Box>{body}</Box> }
+
 // Markup in an override's value: the `$env` entry holds the formula, and the child that reads
 // `env.icon` places it under its own environment.
 environment icon: object = <i />

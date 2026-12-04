@@ -15,6 +15,7 @@
 use crate::error::Result;
 use crate::eval::{bind, Cx, Frame, Machine};
 use crate::module::Node;
+use crate::program::ProgramData;
 use crate::value::{get_field, Fields, Record, Value};
 use std::sync::Arc;
 
@@ -27,18 +28,12 @@ pub(crate) fn is_content(value: &Value) -> bool {
     matches!(value, Value::Record(record) if record.type_name() == Some(CONTENT_TYPE))
 }
 
-/// The field a host-supplied formula carries once entering found it builds another type than the
-/// position it was entered in: the refusal its first run reports.
-pub(crate) const MISMATCH_FIELD: &str = "$mismatch";
-
-/// `formula` with the refusal its first run reports.
+/// `formula` with the refusal its first run reports, kept off its fields: see
+/// [`Record::refusal`].
 pub(crate) fn mismatched(formula: &Record, message: &str) -> Value {
-    let mut fields = formula.fields.clone();
-    crate::value::set_field(&mut fields, Arc::from(MISMATCH_FIELD), Value::str(message));
     Value::Record(Arc::new(Record {
-        type_name: formula.type_name.clone(),
-        fields,
-        origin: formula.origin.clone(),
+        refusal: Some(Arc::new(message.to_string())),
+        ..formula.clone()
     }))
 }
 
@@ -97,50 +92,10 @@ impl<'p> Machine<'p> {
         }
     }
 
-    /// The slots node `body` of `module` and the nodes beneath it read, in ascending order, each
-    /// once, with whether only handler bodies read it. Found once per node, and kept by the
-    /// program.
+    /// The slots node `body` of `module` and the nodes beneath it read: see
+    /// [`ProgramData::content_slots`].
     fn content_slots(&self, module: u32, body: u32) -> ContentSlots {
-        let cache = &self.program.content_slots;
-        if let Some(slots) = cache
-            .lock()
-            .ok()
-            .and_then(|cache| cache.get(&(module, body)).cloned())
-        {
-            return slots;
-        }
-        let slots: ContentSlots = Arc::from(self.find_content_slots(module, body));
-        if let Ok(mut cache) = cache.lock() {
-            cache.insert((module, body), Arc::clone(&slots));
-        }
-        slots
-    }
-
-    fn find_content_slots(&self, module: u32, body: u32) -> Vec<ContentSlot> {
-        let Some(linked) = self.program.linked(module) else {
-            return Vec::new();
-        };
-        let mut found: Vec<ContentSlot> = Vec::new();
-        let mut stack = vec![(body, false)];
-        let mut seen = std::collections::HashSet::new();
-        while let Some((index, in_handler)) = stack.pop() {
-            if !seen.insert((index, in_handler)) {
-                continue;
-            }
-            let Ok(node) = linked.module.node(index) else {
-                continue;
-            };
-            if let Node::Slot { slot, name } = node {
-                match found.iter_mut().find(|(known, _, _)| known == slot) {
-                    Some(entry) => entry.2 &= in_handler,
-                    None => found.push((*slot, Arc::clone(name), in_handler)),
-                }
-            }
-            let below = in_handler || matches!(node, Node::ActionHandler(_));
-            node.children(&mut |child| stack.push((child, below)));
-        }
-        found.sort_by_key(|(slot, _, _)| *slot);
-        found
+        self.program.content_slots(module, body)
     }
 
     /// An `envContent` node: the markup formula of `body`, capturing the locals it reads in
@@ -269,7 +224,7 @@ impl<'p> Machine<'p> {
                 format!("A markup formula is not one of this program's: {reason}."),
             ))
         };
-        if let Some(Value::Str(message)) = formula.get(MISMATCH_FIELD) {
+        if let Some(message) = &formula.refusal {
             return Err(self.error(Some(cx), at, "nx-ir-boundary-type", message.to_string()));
         }
         let (module, declaration, node, body) = match self.locate_content(formula) {
@@ -315,6 +270,7 @@ impl<'p> Machine<'p> {
                     .cloned()
                     .collect(),
                 origin: None,
+                refusal: None,
             })));
         let result = self.with_run_environment(run_cx, node, &stamps, around, || {
             self.eval(run_cx, &mut frame, body)
@@ -429,16 +385,157 @@ impl<'p> Machine<'p> {
                         changed.push((Arc::clone(key), field.clone()));
                     }
                 }
-                Ok(changed.map(|fields| {
-                    Value::Record(Arc::new(Record {
-                        type_name: record.type_name.clone(),
-                        fields,
-                        origin: record.origin.clone(),
-                    }))
-                }))
+                Ok(changed.map(|fields| Value::rebuilt(record, fields)))
             }
             _ => Ok(None),
         }
+    }
+}
+
+impl ProgramData {
+    /// The slots node `body` of `module` and the nodes beneath it read, in ascending order, each
+    /// once, with whether only handler bodies read it. Found once per node, and kept by the
+    /// program.
+    pub(crate) fn content_slots(&self, module: u32, body: u32) -> ContentSlots {
+        let cache = &self.content_slots;
+        if let Some(slots) = cache
+            .lock()
+            .ok()
+            .and_then(|cache| cache.get(&(module, body)).cloned())
+        {
+            return slots;
+        }
+        let slots: ContentSlots = Arc::from(self.find_content_slots(module, body));
+        if let Ok(mut cache) = cache.lock() {
+            cache.insert((module, body), Arc::clone(&slots));
+        }
+        slots
+    }
+
+    fn find_content_slots(&self, module: u32, body: u32) -> Vec<ContentSlot> {
+        let Some(linked) = self.linked(module) else {
+            return Vec::new();
+        };
+        let mut found: Vec<ContentSlot> = Vec::new();
+        let mut stack = vec![(body, false)];
+        let mut seen = std::collections::HashSet::new();
+        while let Some((index, in_handler)) = stack.pop() {
+            if !seen.insert((index, in_handler)) {
+                continue;
+            }
+            let Ok(node) = linked.module.node(index) else {
+                continue;
+            };
+            if let Node::Slot { slot, name } = node {
+                match found.iter_mut().find(|(known, _, _)| known == slot) {
+                    Some(entry) => entry.2 &= in_handler,
+                    None => found.push((*slot, Arc::clone(name), in_handler)),
+                }
+            }
+            let below = in_handler || matches!(node, Node::ActionHandler(_));
+            node.children(&mut |child| stack.push((child, below)));
+        }
+        found.sort_by_key(|(slot, _, _)| *slot);
+        found
+    }
+
+    /// The locals two formulas of the markup node `node` of `declaration` in the module named
+    /// `identity` are compared by, in ascending slot order: every local the markup captures except
+    /// a state field only handler bodies beneath it read, which is not part of what it computes.
+    /// `None` when the markup is not one of this program's.
+    pub(crate) fn compared_locals(
+        &self,
+        identity: &str,
+        declaration: &str,
+        node: i64,
+    ) -> Option<Vec<Arc<str>>> {
+        let module = self.by_identity.get(identity).copied()?;
+        let linked = self.linked(module)?;
+        let (_, found) = linked.module.find(declaration)?;
+        let Ok(Node::EnvContent(body)) = linked.module.node(u32::try_from(node).ok()?) else {
+            return None;
+        };
+        let state = match &found.kind {
+            crate::module::DeclarationKind::Component(component) => {
+                let first = component.props.len();
+                first..first.saturating_add(component.state.len())
+            }
+            _ => 0..0,
+        };
+        let mut names: Vec<Arc<str>> = Vec::new();
+        for (slot, name, handler_only) in self.content_slots(module, *body).iter() {
+            if *handler_only && state.contains(&(*slot as usize)) {
+                continue;
+            }
+            if !names.contains(name) {
+                names.push(Arc::clone(name));
+            }
+        }
+        Some(names)
+    }
+
+    /// Whether two markup formulas are equal by computation: one markup node of one build, then
+    /// their compared locals in ascending slot order (see [`compared_locals`](Self::compared_locals)),
+    /// then their stamps and their `around` as two lists, stopping at the first difference. `equal`
+    /// compares two values, and is charged as it charges; the pair itself is the caller's charge.
+    /// `None` when the markup is not this program's, for the caller to compare the records.
+    pub(crate) fn formulas_equal(
+        &self,
+        left: &Record,
+        right: &Record,
+        mut equal: impl FnMut(&Value, &Value) -> Result<bool>,
+    ) -> Result<Option<bool>> {
+        let identity = |record: &Record| {
+            ["module", "declaration", "node", "fingerprint"].map(|name| record.get(name).cloned())
+        };
+        let (left_id, right_id) = (identity(left), identity(right));
+        let same = left_id.iter().zip(right_id.iter()).all(|pair| match pair {
+            (Some(Value::Str(a)), Some(Value::Str(b))) => a == b,
+            (Some(Value::Int(a)), Some(Value::Int(b))) => a == b,
+            _ => false,
+        });
+        let [Some(Value::Str(identity)), Some(Value::Str(declaration)), Some(Value::Int(node)), _] =
+            left_id
+        else {
+            return Ok(None);
+        };
+        let Some(names) = self.compared_locals(&identity, &declaration, node) else {
+            return Ok(None);
+        };
+        if !same {
+            return Ok(Some(false));
+        }
+        let locals = |record: &Record| match record.get("locals") {
+            Some(Value::Record(locals)) => Some(Arc::clone(locals)),
+            _ => None,
+        };
+        let (left_locals, right_locals) = (locals(left), locals(right));
+        for name in &names {
+            let get = |locals: &Option<Arc<Record>>| {
+                locals
+                    .as_ref()
+                    .and_then(|locals| get_field(&locals.fields, name).cloned())
+            };
+            match (get(&left_locals), get(&right_locals)) {
+                (None, None) => {}
+                (Some(a), Some(b)) => {
+                    if !equal(&a, &b)? {
+                        return Ok(Some(false));
+                    }
+                }
+                _ => return Ok(Some(false)),
+            }
+        }
+        for field in [crate::environment::ENV_FIELD, "around"] {
+            let list = |record: &Record| match record.get(field) {
+                Some(Value::Seq(items)) => Value::Seq(Arc::clone(items)),
+                _ => Value::empty(),
+            };
+            if !equal(&list(left), &list(right))? {
+                return Ok(Some(false));
+            }
+        }
+        Ok(Some(true))
     }
 }
 
