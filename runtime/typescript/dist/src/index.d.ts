@@ -63,6 +63,11 @@ export declare const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2 = "environment-v2";
  * captures the overrides of the provides around it.
  */
 export declare const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3 = "environment-v3";
+/**
+ * Markup formulas: the `envContent` node, markup captured where it is written and run where its
+ * value is placed.
+ */
+export declare const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4 = "environment-v4";
 /** The reserved identity of the NX prelude, the module every NX module sees without an import. */
 export declare const NX_PRELUDE_MODULE_IDENTITY = "@nx/prelude.nx";
 /**
@@ -170,6 +175,8 @@ export declare const nodeKinds: {
     readonly envProvide: 31;
     /** `<env.Update … />`: `[32, overrides, base?]`, the base's entries and the overrides as one bundle value. */
     readonly envUpdate: 32;
+    /** A markup formula: `[33, body]`, the `element` or `component` body run where its value is placed. */
+    readonly envContent: 33;
 };
 /**
  * The type kinds. `2` (`array`) and `3` (`nullable`) were retired with schema 5, replaced by
