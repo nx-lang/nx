@@ -1,0 +1,17 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 3,
+    "liveNodes": 1,
+    "value": {
+      "element": "span",
+      "fields": {
+        "accent": {
+          "string": "green"
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": []
+}

@@ -1,0 +1,20 @@
+{
+  "arguments": {
+    "look": {
+      "$entries": [
+        {
+          "path": [],
+          "to": "green",
+          "value": "main.nx::accent"
+        }
+      ],
+      "$type": "env.Update"
+    }
+  },
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "environment-inline-provide",
+  "root": "Branded",
+  "steps": []
+}

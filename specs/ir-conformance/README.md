@@ -50,6 +50,11 @@ not see), for a `Card` emit dispatched by the parent's token, and under a bundle
 entry. One more handler reads nothing inside a provide, so it captures nothing and its count is what
 it was before handlers captured overrides. `equalHandlers` and `unequalHandlers` compare two handlers
 of one node made under equal and under different overrides.
+`rows` and `rows-function` are the rows page a session is driven over: a table of rows that a
+host creates, appends to and clears, with a selection. In `rows` each row is an authored component,
+`RowView`, which takes the selection as a prop and emits a pick, and the page also updates every
+tenth row and swaps two; in `rows-function` `RowView` is a function the loop body calls, which
+returns a `tr`.
 `templates` holds constructions whose templates are easy to get wrong: element and record content
 with `{}` items, which yield no item and so are items holes, one item on a many-valued content
 field, literals that normalization would change, and numbers at `float32` fields and in a `float32`

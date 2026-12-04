@@ -1,0 +1,18 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 3,
+    "liveNodes": 1,
+    "value": {
+      "fields": {
+        "onTapped": {
+          "action": "Button.Tapped",
+          "handler": 0,
+          "side": 0
+        }
+      },
+      "record": "Button"
+    }
+  },
+  "steps": []
+}

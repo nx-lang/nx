@@ -1,0 +1,77 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 47,
+    "liveNodes": 5,
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "answered": {
+                  "int": "0"
+                },
+                "total": {
+                  "int": "30"
+                }
+              },
+              "record": "Progress"
+            },
+            {
+              "fields": {
+                "onTextAnswered": {
+                  "action": "Step.TextAnswered",
+                  "handler": 0,
+                  "side": 0
+                },
+                "question": {
+                  "fields": {
+                    "id": {
+                      "string": "name"
+                    },
+                    "label": {
+                      "string": "What should we call you?"
+                    },
+                    "maxLength": {
+                      "int": "40"
+                    },
+                    "placeholder": {
+                      "string": "First name"
+                    },
+                    "required": {
+                      "bool": true
+                    }
+                  },
+                  "record": "ShortText"
+                }
+              },
+              "record": "Step"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Start over"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            }
+          ]
+        },
+        "subtitle": {
+          "string": "Question 1 of 30"
+        },
+        "title": {
+          "string": "Developer tooling survey"
+        }
+      },
+      "record": "Screen"
+    }
+  },
+  "steps": []
+}

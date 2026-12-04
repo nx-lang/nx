@@ -1,0 +1,21 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 4,
+    "liveNodes": 1,
+    "value": {
+      "fields": {
+        "label": {
+          "string": "A counter whose title is long enough to cost one operation when written"
+        },
+        "onTapped": {
+          "action": "Button.Tapped",
+          "handler": 0,
+          "side": 0
+        }
+      },
+      "record": "Button"
+    }
+  },
+  "steps": []
+}

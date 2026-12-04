@@ -1,0 +1,65 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 5,
+    "liveNodes": 5,
+    "value": {
+      "fields": {
+        "Children": {
+          "list": [
+            {
+              "fields": {
+                "FontSize": {
+                  "int": "14"
+                },
+                "Text": {
+                  "string": "a"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "Children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "FontSize": {
+                          "int": "14"
+                        },
+                        "Text": {
+                          "string": "Hello Ada"
+                        }
+                      },
+                      "record": "Label"
+                    },
+                    {
+                      "fields": {
+                        "FontSize": {
+                          "int": "20"
+                        },
+                        "Text": {
+                          "string": "!"
+                        }
+                      },
+                      "record": "Label"
+                    }
+                  ]
+                },
+                "Spacing": {
+                  "int": "4"
+                }
+              },
+              "record": "Stack"
+            }
+          ]
+        },
+        "Spacing": {
+          "int": "8"
+        }
+      },
+      "record": "Stack"
+    }
+  },
+  "steps": []
+}

@@ -1,0 +1,12 @@
+{
+  "arguments": {
+    "step": 2,
+    "title": "A counter whose title is long enough to cost one operation when written"
+  },
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "host-values",
+  "root": "Counter",
+  "steps": []
+}

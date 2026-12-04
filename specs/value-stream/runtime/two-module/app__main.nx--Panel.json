@@ -1,0 +1,9 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "app/main.nx",
+  "options": {},
+  "program": "two-module",
+  "root": "Panel",
+  "steps": []
+}

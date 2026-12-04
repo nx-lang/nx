@@ -1,0 +1,21 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 4,
+    "liveNodes": 1,
+    "value": {
+      "fields": {
+        "count": {
+          "int": "0"
+        },
+        "onTapped": {
+          "action": "Control.Tapped",
+          "handler": 0,
+          "side": 0
+        }
+      },
+      "record": "Tap"
+    }
+  },
+  "steps": []
+}
