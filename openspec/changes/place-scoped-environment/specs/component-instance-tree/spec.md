@@ -2,13 +2,16 @@
 
 ### Requirement: A handler made by deferred markup runs against the instance that built it
 A node's render SHALL place its output as `nx-ir-format` defines, before the tree reads the output's
-tokens, so the node's rendered output holds the runs of the markup formulas it placed and no markup
-formula outside an authored descriptor's props. A handler made while a markup formula runs SHALL be
-run, when a host dispatches its token through the node named, against the node whose body built the
-formula: the node named, or the ancestor farthest from it whose rendered output holds that formula,
-which is where markup a component passed down was built. It SHALL read that node's state live. A
-dispatch whose formula no such node holds SHALL fail with `nx-ir-handler-token`, as a handler handed
-down from a replaced instance does.
+tokens, so the node's rendered output holds the runs of the formulas it placed and no formula outside
+an authored descriptor's props. A formula SHALL record the node whose render built it. A handler made
+while a formula runs, whose node is in a component's body, SHALL be run, when a host dispatches its
+token through the node named, against the node the formula records, which SHALL be the node named or
+an ancestor of it, and SHALL read that node's state live. A formula a host supplied records no node;
+such a handler SHALL run against the ancestor farthest from the node named whose rendered output
+holds the formula. A dispatch that finds no such node, or a recorded node that a dispatch or a pass
+has since replaced, SHALL fail with `nx-ir-handler-token`, as a handler handed down from a replaced
+instance does. A handler whose node is in a module-level function or value SHALL be inert, as a
+handler bound outside any component is, whichever render built the formula.
 
 #### Scenario: A tap in deferred markup patches the builder
 - **WHEN** `Page` renders `<Box><div class={env.mode}><Button onTapped=<State.Update taps={taps + 1} /> /></div></Box>`,

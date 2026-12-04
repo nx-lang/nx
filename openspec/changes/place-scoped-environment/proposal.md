@@ -27,6 +27,14 @@ rule: a fragment instance uses the environment of its place.
   does not matter how it got there: in a component's tags, through a `let`, a function's result, a
   list or a record field, forwarded or iterated. Placed twice, it runs twice; never placed, it never
   runs. **BREAKING**: such markup now reads the place's overrides.
+- **Inspecting markup and choosing markup count too.** Markup that reads another piece of markup
+  (a member, a field pattern, `==`, text) is deferred like markup that reads `env.` directly, and a
+  condition, loop or call written in an authored component's content or props whose type can hold
+  markup is deferred as a unit (an *item formula*). Both are recorded as decisions with the rejected
+  alternative, for the owner to overrule.
+- **A run is a `provide` of its stamps.** The overrides a formula gathered on its way to the place
+  are read by its run and also reach the components it builds, so a component inside themed markup
+  still sees the theme.
 - **Data stays data.** Records, union cases, strings, numbers and lists are computed where they are
   written, as today. A markup formula is always one element, so sequence operations and type checks
   never run it.

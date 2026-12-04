@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: Deferred markup belongs to the render that places it
-Running a markup formula where it is placed SHALL be part of the placing render: the render whose
+Running a formula (markup or item) where it is placed SHALL be part of the placing render: the render whose
 output holds the formula when the output is placed. Every read the run makes SHALL be a read of that
 render, recorded as its direct inputs as any read of the render's own body is, and the tree's reader
 index SHALL point at the placing node for them. A markup formula SHALL NOT be a tracked computation
-of its own, and its run's result SHALL NOT be kept within a call or across calls. Building a markup
+of its own, and its run's result SHALL NOT be kept within a call or across calls. Building a
 formula SHALL count, for the render that builds it, as reading each state field and prop it
 captures, except a state field it captures only because an action handler body beneath it reads it,
 which SHALL NOT be a read, as a handler's state slots are not. A top-level value, default or

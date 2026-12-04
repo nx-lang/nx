@@ -6,7 +6,8 @@ nodes, stamp, place, run, settle and compare markup formulas, write and read the
 the handlers they make, as `nx-ir-format`, `environment-values` and `component-action-handlers`
 define, with the same results and operation counts as the TypeScript runtime. Every API that returns
 a component's rendered output or an entrypoint's result SHALL place it. A stored instance SHALL write
-a markup formula held in its props in host form, and restoring SHALL check it as captured overrides
+a formula held in its props, in an `$env` entry's value or in a handler's captured slots or captured
+overrides in host form, and restoring SHALL check it as captured overrides
 are checked, failing with a diagnostic, not a panic. Rebinding a kept instance SHALL replace a
 handler held in a markup formula's captured locals as it replaces one in a handler's captured slots.
 
