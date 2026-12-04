@@ -933,12 +933,27 @@ impl<'p> Machine<'p> {
         otherwise: Option<u32>,
     ) -> Result<Option<u32>> {
         let scrutinee_node = scrutinee;
-        let scrutinee = self.eval(cx, frame, scrutinee)?;
-        // A pattern that tests a markup formula's fields tests the element its run gives.
-        let scrutinee = self.run_if_content(cx, scrutinee_node, scrutinee)?;
+        let mut scrutinee = self.eval(cx, frame, scrutinee)?;
+        // A pattern that tests fields tests the markup a formula's run gives, so the formula runs
+        // when the first such pattern is reached. Any other pattern, a literal, a constant case,
+        // an interval or `{}`, is answered by the formula as it is: a markup value it never
+        // equals, and one item, never empty.
+        let mut ran = false;
         for arm in arms {
             for pattern in arm.patterns.iter() {
                 let node = *pattern;
+                if !ran
+                    && matches!(
+                        self.node(cx, node)?,
+                        Node::Record(_)
+                            | Node::Component(_)
+                            | Node::UnionCase(_)
+                            | Node::Element(_)
+                    )
+                {
+                    ran = true;
+                    scrutinee = self.run_if_content(cx, scrutinee_node, scrutinee)?;
+                }
                 // An interval pattern costs what a literal does: the pattern, then the one
                 // comparison. It never matches the empty value or `NaN`.
                 if let Node::Interval(ty) = self.node(cx, node)? {

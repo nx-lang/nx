@@ -1,6 +1,6 @@
-module main.nx fingerprint 6835423888702159008
-requires environment-v1 environment-v4
-entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo wrapIcon iconGiven] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card IconBox]
+module main.nx fingerprint 5357384992603958905
+requires occurrence-v1 environment-v1 environment-v4
+entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo wrapIcon iconGiven failing present typeOnly] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card IconBox]
 
 component Node abstract external @6:1-6:37
 
@@ -268,6 +268,21 @@ function iconGiven() @102:1-102:57 =
     }
   )
 
+function failing(n: int) @106:1-106:65 =
+  content {
+    <b tone=env.surface size=(10 idiv n) />
+  }
+
+function present(piece?: object) @108:1-108:78 =
+  if piece is
+    {} =>
+      "none"
+    else =>
+      "some"
+
+function typeOnly() @110:1-110:41 =
+  present(failing(0))
+
 templates
   template @2 in Icon
     <i> @2
@@ -379,3 +394,7 @@ templates
   template @157 in iconGiven
     <b> @157
       tone={hole 0: value @156}
+  template @164 in failing
+    <b> @164
+      tone={hole 0: value @160}
+      size={hole 1: value @163}

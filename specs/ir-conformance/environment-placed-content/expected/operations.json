@@ -10,6 +10,7 @@
     "main.nx::never": 7,
     "main.nx::stamped": 27,
     "main.nx::twice": 35,
+    "main.nx::typeOnly": 14,
     "main.nx::unrendered": 13,
     "main.nx::viaArgument": 18,
     "main.nx::viaFunction": 20,

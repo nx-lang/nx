@@ -2887,8 +2887,11 @@ function takenBranch(context, entry, index) {
         }
         return entry[3] === NX_IR_NONE ? undefined : entry[3];
     }
-    // A pattern that tests a markup formula's fields tests the element its run gives.
-    const scrutinee = runIfContent(context, index, evalNode(entry[1], context));
+    // A pattern that tests fields tests the markup a formula's run gives, so the formula runs when
+    // the first such pattern is reached. Any other pattern, a literal, a constant case, an interval
+    // or `{}`, is answered by the formula as it is: a markup value it never equals, and one item.
+    let scrutinee = evalNode(entry[1], context);
+    let ran = false;
     const arms = entry[2];
     let position = 3;
     for (let arm = 0; arm < arms; arm += 1) {
@@ -2899,8 +2902,13 @@ function takenBranch(context, entry, index) {
                 continue;
             }
             const node = entry[pattern];
+            const kind = entryAt(context, node)[0];
+            if (!ran && (kind === nodeKinds.record || kind === nodeKinds.unionCase || kind === nodeKinds.element || kind === nodeKinds.component)) {
+                ran = true;
+                scrutinee = runIfContent(context, index, scrutinee);
+            }
             matched =
-                entryAt(context, node)[0] === nodeKinds.interval
+                kind === nodeKinds.interval
                     ? intervalPatternMatches(context, scrutinee, node)
                     : patternMatches(scrutinee, evalPattern(context, node), context, node);
         }

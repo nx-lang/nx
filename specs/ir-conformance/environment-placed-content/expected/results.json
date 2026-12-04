@@ -34,7 +34,7 @@
         "to": {
           "$type": "$content",
           "declaration": "iconGiven",
-          "fingerprint": "6835423888702159008",
+          "fingerprint": "5357384992603958905",
           "locals": {},
           "module": "main.nx",
           "node": 158
@@ -115,13 +115,14 @@
       ]
     }
   ],
+  "main.nx::typeOnly": "some",
   "main.nx::unrendered": {
     "$type": "Box",
     "body": [
       {
         "$type": "$content",
         "declaration": "unrendered",
-        "fingerprint": "6835423888702159008",
+        "fingerprint": "5357384992603958905",
         "locals": {},
         "module": "main.nx",
         "node": 102

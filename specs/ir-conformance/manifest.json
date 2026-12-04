@@ -97,6 +97,7 @@
         "conditional-properties",
         "conversions",
         "environment-inline-provide",
+        "environment-placed-content",
         "expressions"
       ],
       "imod": [
@@ -182,6 +183,7 @@
         "environment-formulas",
         "environment-handlers",
         "environment-inline-provide",
+        "environment-placed-content",
         "environment-reuse",
         "environment-values-at-read",
         "evaluation-cost",
@@ -778,6 +780,7 @@
         "environment",
         "environment-formulas",
         "environment-inline-provide",
+        "environment-placed-content",
         "environment-reuse",
         "evaluation-cost",
         "expressions",
@@ -847,6 +850,7 @@
         "environment-formulas",
         "environment-handlers",
         "environment-inline-provide",
+        "environment-placed-content",
         "environment-reuse",
         "environment-values-at-read",
         "evaluation-cost",

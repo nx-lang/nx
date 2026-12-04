@@ -67,6 +67,10 @@
     {
       "module": "main.nx",
       "function": "iconGiven"
+    },
+    {
+      "module": "main.nx",
+      "function": "typeOnly"
     }
   ]
 }

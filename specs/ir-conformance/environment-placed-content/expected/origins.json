@@ -38,6 +38,7 @@
     {"path": "/1", "module": "main.nx", "start": 2203, "end": 2225},
     {"path": "/1/children/0", "module": "main.nx", "start": 2252, "end": 2276}
   ],
+  "main.nx::typeOnly": [],
   "main.nx::unrendered": [
     {"path": "", "module": "main.nx", "start": 2763, "end": 2798},
     {"path": "/body/0", "module": "main.nx", "start": 2768, "end": 2792}

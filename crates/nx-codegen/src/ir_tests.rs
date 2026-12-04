@@ -3730,3 +3730,20 @@ fn an_equality_of_markup_counts_as_a_read() {
         "{text}"
     );
 }
+
+/// Decision 1b's text and external-argument operations never reach markup: joining markup to a
+/// string is refused, and an external function is one of the standard ones, none of which takes
+/// markup. So `node_reads` counts neither.
+#[test]
+fn markup_has_no_text_form_and_no_external_function_takes_it() {
+    let artifact = artifact_from_source(&format!(
+        "{MARKUP_PRELUDE}let label(piece: object) = {{ <b text={{\"\" + piece}} /> }}"
+    ));
+    let error = crate::build_codegen_program(&artifact).expect_err("markup has no text form");
+    assert!(format!("{error:?}").contains("only a string, a number or a boolean has a text form"));
+    let artifact = artifact_from_source(&format!(
+        "{MARKUP_PRELUDE}external describe(piece: object): string"
+    ));
+    let error = crate::build_codegen_program(&artifact).expect_err("no such external function");
+    assert!(format!("{error:?}").contains("No runtime implementation is registered"));
+}

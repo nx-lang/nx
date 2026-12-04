@@ -100,3 +100,11 @@ component <IconBox extends Node /> = { <Panel>{env.icon}</Panel> }
 let wrapIcon(piece: object) = { provide env.icon={piece} { <IconBox /> } }
 
 let iconGiven() = { wrapIcon(<b tone={env.surface} />) }
+
+// A pattern that tests no fields, here `{}`, answers from the formula as it is and never runs it,
+// so the failing division in `failing` is never reached.
+let failing(n: int) = { <b tone={env.surface} size={10 / n} /> }
+
+let present(piece?: object) = { if piece is { {} => "none" else => "some" } }
+
+let typeOnly() = { present(failing(0)) }
