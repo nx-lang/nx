@@ -70,7 +70,7 @@
 
 ## 6. Tooling
 
-- [ ] 6.1 TextMate grammar (`src/vscode/syntaxes/nx.tmLanguage.json`): the key clause in a record
+- [x] 6.1 TextMate grammar (`src/vscode/syntaxes/nx.tmLanguage.json`): the key clause in a record
   body, and the keyword `key` in a loop header (after a complete operand, not after `in`, `.` or an
   operator) with a braced-key begin/end ahead of the body rule.
   Grammar tests in `src/vscode/test/grammar` for every scenario in
