@@ -495,6 +495,8 @@ pub(crate) struct Engine<'p> {
     /// The environment of the component instance whose output is being placed: its `$env`
     /// entries, outermost first.
     place: RefCell<Value>,
+    /// The body of the root entrypoint, when it is a function: its module and node.
+    root_body: Cell<Option<(u32, u32)>>,
     instance_depth: Cell<u32>,
     component_depth: Cell<u32>,
     out: RefCell<Output>,
@@ -528,6 +530,7 @@ impl<'p> Engine<'p> {
             key_ns: Cell::new(namespace::HTML),
             counts: RefCell::new(Vec::new()),
             place: RefCell::new(Value::empty()),
+            root_body: Cell::new(None),
             instance_depth: Cell::new(0),
             component_depth: Cell::new(0),
             out: RefCell::new(Output {
@@ -593,6 +596,34 @@ impl<'p> Engine<'p> {
                 Some(self.charged(machine, cx, frame, index, site))
             }
         }
+    }
+
+    /// Whether an `envProvide` node is a provide scope: one at a block position (a hole's
+    /// expression, or a branch, loop body, sequence element or provide body nested in one), or the
+    /// body of a component or of the root entrypoint. Any other is evaluated inside its
+    /// computation as ordinary evaluation evaluates it, and so is every node of a forced
+    /// fragment.
+    pub(crate) fn provide_scope(&self, cx: Cx, node: u32) -> bool {
+        if self.forcing.get() > 0 {
+            return false;
+        }
+        if matches!(
+            self.statics.class(cx.module, node),
+            Class::Hole { .. } | Class::Block
+        ) {
+            return true;
+        }
+        if self.root_body.get() == Some((cx.module, node)) {
+            return true;
+        }
+        let declaration = self
+            .program
+            .linked(cx.module)
+            .and_then(|linked| linked.module.declaration(cx.declaration));
+        matches!(
+            declaration.map(|declaration| &declaration.kind),
+            Some(DeclarationKind::Component(component)) if component.body == Some(node)
+        )
     }
 
     /// One hole run at `site`, which is the site of the loop iterations the node runs.
@@ -1210,7 +1241,8 @@ impl<'p> Engine<'p> {
     /// the environment of its place with the descriptor's `$env` entries and `stamps` inside it.
     ///
     /// <para>A descriptor the engine has just built from its construction is `built`: its props
-    /// are normalized already. Any other may be a host's, so its props are normalized as a
+    /// are normalized already. Any other may be a host's (one from forced data is normalized a
+    /// second time, which changes nothing), so its props are normalized as a
     /// component's props are at the boundary (unknown fields refused, each prop checked, defaults
     /// evaluated, handler properties split off) and its `$env` entries are checked to be this
     /// program's.</para>
@@ -1265,6 +1297,9 @@ impl<'p> Engine<'p> {
                 .filter(|(field, _)| &**field != ENV_FIELD)
                 .cloned()
                 .collect();
+            // An `ActionHandler` record names a handler only through a parent instance, and a
+            // descriptor placed as data has none.
+            let supplied = machine.without_handler_records(supplied, &path)?;
             let (props, _) = machine.split_handler_properties(module, index, supplied, &path)?;
             machine.in_environment(cx, node, &environment, || {
                 machine.normalize_fields(
@@ -1382,6 +1417,7 @@ impl<'p> Engine<'p> {
             machine.metered(cx, Some(body), |meter| {
                 meter.hole_run(Site::new(0, SiteKind::Node, body))
             })?;
+            self.root_body.set(Some((0, body)));
             let value = machine.invoke_by_name(0, index, &arguments, 0, Caller::Host);
             self.metering.enter(outer);
             self.place(machine, &value?, Declared::Any, namespace::HTML)?

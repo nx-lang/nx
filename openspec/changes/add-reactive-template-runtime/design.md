@@ -667,8 +667,13 @@ What stage A built, where it reads the design one way out of several, and what i
   event each. The rest of the Meter table's build events are charged too: a derived run at the
   declaration's site each time a top-level value, an environment default or an entry-module
   provide is evaluated (a kept result that is reused is no event); a hole run at the `node` site
-  of a component's body and of the root entrypoint's body; and a hole run at the `node` site of an
-  override's value, when a provide evaluates it, and of a formula, each time it is computed. A
+  of a component's body and of the root entrypoint's body; and, for a provide scope only, a hole
+  run at the `node` site of each override's value: evaluating a value or a bundle, or capturing a
+  formula. A provide scope is an `envProvide` at a block position (a hole's expression, or a
+  branch, loop body, sequence element or provide body nested in one) or one that is the body of a
+  component or of the root entrypoint. An `envProvide` anywhere else, every `envUpdate`, and
+  every node of a forced fragment are evaluated inside their computation and are no events, and
+  computing a formula is part of the computation that reads it. A
   loop in a component's body is charged to the body's node site, one in a state default to the
   component's site, and one in a function to the function. The goldens record the fuel of each
   build, so they pin these counts; the counts by site are compared between `render_once` and
@@ -686,9 +691,12 @@ What stage A built, where it reads the design one way out of several, and what i
   descriptor that reaches a place as a record (a host's root argument, or one inside forced data)
   has its props checked as the boundary checks them: unknown fields refused, each prop checked
   against its type, defaults evaluated in the instance's environment, handler properties split
-  off, and its `$env` entries checked to name this program's environment values. A descriptor
+  off, an `ActionHandler` record at any depth refused with `nx-ir-boundary-field` (such a record
+  names a handler only through a parent instance, and a descriptor placed as data has none), and
+  its `$env` entries checked to name this program's environment values. A descriptor
   built from a component construction the engine evaluates itself is normalized by that
-  construction and is not checked twice.
+  construction and is not checked twice; one that comes out of forced data is checked a second
+  time, which changes nothing.
 - **Root environment values count against `maxInputSize`** together with the root arguments, as
   one input.
 - **Element field indexes follow the stream format's rule, plus first use for a property no

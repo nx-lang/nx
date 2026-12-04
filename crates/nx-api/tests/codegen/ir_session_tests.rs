@@ -521,6 +521,31 @@ let host(x: object) = <section>{x}</section>
         ),
         "nx-ir-environment-name"
     );
+    // An `ActionHandler` record names a handler only through a parent instance, and a descriptor
+    // placed as data has none: it is refused, and never reaches the output as data.
+    let slotted = crate::ir_runtime_tests::program(
+        r#"
+component <Slot x:object /> = { <div>{x}</div> }
+let host(x: object) = <section>{x}</section>
+"#,
+    );
+    let error = render_under(
+        &slotted,
+        "host",
+        r#"{ "x": { "$type": "Slot",
+            "x": { "$type": "ActionHandler", "action": "Slot", "token": "h1-1" } } }"#,
+        &SessionOptions::default(),
+    )
+    .expect_err("a handler record under no parent is refused");
+    assert_eq!(error.diagnostics[0].code, "nx-ir-boundary-field");
+    let as_root = render_under(
+        &slotted,
+        "Slot",
+        r#"{ "x": { "$type": "ActionHandler", "action": "Slot", "token": "h1-1" } }"#,
+        &SessionOptions::default(),
+    )
+    .expect_err("the boundary refuses it too");
+    assert_eq!(as_root.diagnostics[0].code, "nx-ir-boundary-field");
 }
 
 /// A hole of a placed fragment is a computation of its own: the call that made the fragment has
@@ -574,6 +599,12 @@ let plain() = <p />
 let derived() = <p>{items}</p>
 let gated() = <Gate open=true />
 let provided() = { provide env.mode="dark" { <p>{env.mode}</p> } }
+let pick(s: string) = { s }
+let inBlock() = <p>{provide env.mode="dark" { env.mode }}</p>
+let inExpression() = <p>{pick(provide env.mode="dark" { env.mode })}</p>
+environment accent: string = "plain"
+let formula() = { provide env.accent={env.mode + "!"} { <p>{env.accent}<b>{env.accent}</b></p> } }
+let updated() = <p>{pick(provide env with { mode="dark" } { env.mode })}</p>
 "#,
     );
     let fuel = |root: &str| {
@@ -596,6 +627,18 @@ let provided() = { provide env.mode="dark" { <p>{env.mode}</p> } }
     assert_eq!(fuel("gated"), fuel("plain") + 4);
     // The root's body, the override's value, the instantiation and the hole.
     assert_eq!(fuel("provided"), 4);
+    // A provide that is a hole's expression is a provide scope: the instantiation, the hole, the
+    // override's value and the provide's body, with the root's body.
+    assert_eq!(fuel("inBlock"), 5);
+    // One inside an expression is evaluated as part of the hole: the root's body, the
+    // instantiation, the hole and the call, and nothing for the override.
+    assert_eq!(fuel("inExpression"), 4);
+    // An `env.Update` is a value like any other, and its overrides are no events.
+    assert_eq!(fuel("updated"), fuel("inExpression"));
+    // Capturing a formula in a provide scope is one event, and computing it is part of the
+    // hole that reads it, however often it is read: the root's body, the capture, the
+    // instantiation, two holes, and the default of `mode` the formula reads, a derived run.
+    assert_eq!(fuel("formula"), 6);
 }
 
 #[test]

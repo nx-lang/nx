@@ -462,7 +462,7 @@ impl<'p> Machine<'p> {
     }
 
     /// A computation the engine names by its node, run for the engine: one hole run at the node's
-    /// own site. An override's value and a formula are computations of this kind.
+    /// own site. An override of a provide scope is a computation of this kind.
     pub(crate) fn node_run<T>(
         &self,
         cx: Cx,

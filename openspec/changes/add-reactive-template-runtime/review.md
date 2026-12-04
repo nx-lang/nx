@@ -775,7 +775,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 - **Fix:** `==`, `!=`, a pattern compared by equality and the record intrinsics now force every fragment their operands hold, at any depth (`eval.rs` `force_deep`). Regression test `equality_reads_the_elements_a_list_or_a_record_holds` covers a list and a record, equal and unequal, against `evaluate_function`.
 - **Verification:** Checked. `force_deep` forces fragments at any depth of lists and records, for `==` and `!=`, for patterns compared by equality (a typed record pattern still matches by its type alone) and for the record intrinsics. `equality_reads_the_elements_a_list_or_a_record_holds` passes. A handler's capture is compared as it stands, which matches the spec's deep-forcing of handler results being stage B's.
 
-### 🔴 Open - RF34 A host-supplied component descriptor is rendered without normalizing its props
+### 🟡 Fixed - RF34 A host-supplied component descriptor is rendered without normalizing its props
 - **Severity:** Medium
 - **Confidence:** High (reproduced)
 - **Location:** `session/engine.rs:1230-1270` `descriptor()` (props read by name, missing ones become
@@ -793,6 +793,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   probes as build tests.
 - **Fix:** `descriptor()` normalizes the props of every descriptor the engine did not just build from its construction: unknown fields refused, props checked, defaults evaluated in the instance's environment, handler properties split off, and `$env` entries checked with `check_captured_overrides`. Regression test `a_descriptor_a_host_supplies_is_normalized_as_props_are` holds both probes, an unknown field and a foreign `$env` entry.
 - **Verification:** Incomplete. The props are now checked with `normalize_fields`, `split_handler_properties` and `check_captured_overrides`, and the two original probes are tests. But the boundary (`normalize_props`) also runs `resolve_parent_handlers`, and `descriptor()` does not. That step refuses an `ActionHandler` record under no parent instance with `nx-ir-boundary-field`. Probe (not committed): `component <Card x:object />`, where a root function places a host-supplied `{ "$type": "Card", "x": { "$type": "ActionHandler", "action": "Card", "token": "h1-1" } }`. The engine renders the handler record as data, an open record typed `ActionHandler`, so a host-shaped fake handler reaches the output. With the same props, `initialize_component` and a `Card` root session both refuse. The fix should run `resolve_parent_handlers` with no parent on the supplied fields (or an equivalent check), and add this probe to `a_descriptor_a_host_supplies_is_normalized_as_props_are`. A smaller point: a descriptor from forced data, which ordinary construction already normalized, is now normalized a second time. That is harmless, but the doc comment says otherwise.
+- **Fix (round 2):** `descriptor()` now runs the boundary's `resolve_parent_handlers` with no parent on the supplied fields (`without_handler_records`), before the handler properties are split off, so an `ActionHandler` record at any depth is refused with `nx-ir-boundary-field`. The reviewer's probe is in `a_descriptor_a_host_supplies_is_normalized_as_props_are`, with the same props given to a component root. The doc comment and the implementation note now say a descriptor from forced data is normalized a second time.
 
 ### ✅ Verified - RF35 The build reads hole values by field name from a stream node built as a record, against "The reactive path addresses fields by index", and no stage B task replaces it
 - **Severity:** Medium
@@ -978,7 +979,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
 
 ## New Findings Discovered During 2026-12-04 06:00 Verification
 
-### 🔴 Open - RF43 Fuel charges every override value and every formula evaluation, which the Meter table does not define, and the goldens now pin it
+### 🟡 Fixed - RF43 Fuel charges every override value and every formula evaluation, which the Meter table does not define, and the goldens now pin it
 - **Severity:** Low
 - **Confidence:** High
 - **Location:** `environment.rs` `eval_overrides` (`node_run` around every value and bundle override
@@ -1000,6 +1001,7 @@ covers the budget's measurement. RF35 asks for one task that the moves leave out
   capture there too, and stop charging formula evaluation. Alternatively, amend the Meter table and the
   implementation note to the rule as implemented. Add `fuel` tests for a provide inside an expression,
   for `envUpdate` and for a formula read twice, then regenerate the goldens.
+- **Fix (round 2):** Overrides are charged only for a provide scope: an `envProvide` classed as a hole expression or a block position, or one that is the body of a component or of the root entrypoint, outside any forced fragment (`Engine::provide_scope`). There each override is one hole run at its value's node, including the capture of a formula. Any other `envProvide`, every `envUpdate` and every formula evaluation is no event. `fuel_counts_derived_runs_bodies_and_overrides` now covers a provide that is a hole's expression, one inside an expression, a bundle provide inside an expression and a formula read twice. Four goldens changed, in `fuel` only; no `.nxcs` byte changed. The implementation note states the rule.
 
 ## Verification Summary (2026-12-04 06:00, stage A fixes)
 - Checked against commit `21304ca6`. Targeted runs pass: `cargo test -p nx-ir-runtime --features

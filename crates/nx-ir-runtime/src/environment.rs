@@ -916,9 +916,8 @@ impl<'p> Machine<'p> {
                 }
             }
         }
-        self.node_run(formula_cx, formula.node, || {
-            self.eval(formula_cx, &mut frame, formula.node)
-        })
+        // A formula is computed inside the computation that makes the read: no event of its own.
+        self.eval(formula_cx, &mut frame, formula.node)
     }
 
     /// The slots node `root` of `module` and the nodes beneath it read, with their names.
@@ -1436,20 +1435,39 @@ impl<'p> Machine<'p> {
         Ok(())
     }
 
+    /// One override's computation. For the engine each override of a provide scope is a
+    /// computation of its own, by its value's node: evaluating a value or a bundle, or capturing
+    /// a formula. Anywhere else an override is part of the computation that evaluates its node.
+    fn override_run<T>(
+        &self,
+        cx: Cx,
+        scope: bool,
+        value: u32,
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        if scope {
+            self.node_run(cx, value, work)
+        } else {
+            work()
+        }
+    }
+
     /// The overrides of an `envProvide` or `envUpdate` node, evaluated in order outside it: a
-    /// formula captured, a bundle evaluated to its entries.
+    /// formula captured, a bundle evaluated to its entries. `scope` is whether the node is a
+    /// provide scope of the engine.
     fn eval_overrides(
         &self,
         cx: Cx,
         frame: &mut crate::eval::Frame,
         node: u32,
         overrides: &[Override],
+        scope: bool,
     ) -> Result<Vec<Evaluated>> {
         let mut out = Vec::with_capacity(overrides.len());
         for entry in overrides {
             let Some(target) = &entry.target else {
-                let bundle =
-                    self.node_run(cx, entry.value, || self.eval(cx, frame, entry.value))?;
+                let bundle = self
+                    .override_run(cx, scope, entry.value, || self.eval(cx, frame, entry.value))?;
                 let items = self.bundle_items(cx, node, &bundle)?;
                 let mut entries = Vec::with_capacity(items.len());
                 self.entries_of(cx, node, &items, &mut entries)?;
@@ -1468,16 +1486,19 @@ impl<'p> Machine<'p> {
                     format!("'{}' is not an environment value.", target.name),
                 ));
             }
-            let source = if entry.formula {
-                Source::Formula(Arc::new(self.capture_formula(
-                    cx,
-                    frame,
-                    node,
-                    entry.value,
-                )?))
-            } else {
-                Source::Value(self.node_run(cx, entry.value, || self.eval(cx, frame, entry.value))?)
-            };
+            let source =
+                if entry.formula {
+                    Source::Formula(Arc::new(self.override_run(
+                        cx,
+                        scope,
+                        entry.value,
+                        || self.capture_formula(cx, frame, node, entry.value),
+                    )?))
+                } else {
+                    Source::Value(self.override_run(cx, scope, entry.value, || {
+                        self.eval(cx, frame, entry.value)
+                    })?)
+                };
             out.push(Evaluated::Set((
                 (module, index),
                 entry.path.iter().cloned().collect(),
@@ -1497,7 +1518,10 @@ impl<'p> Machine<'p> {
         overrides: &[Override],
         body: u32,
     ) -> Result<Value> {
-        let evaluated = self.eval_overrides(cx, frame, node, overrides)?;
+        let scope = self
+            .engine
+            .is_some_and(|engine| engine.provide_scope(cx, node));
+        let evaluated = self.eval_overrides(cx, frame, node, overrides, scope)?;
         let entries = self.entry_values(&evaluated, true);
         let depth = {
             let mut state = self.env.borrow_mut();
@@ -1552,7 +1576,7 @@ impl<'p> Machine<'p> {
             let base = self.eval(cx, frame, base)?;
             entries.extend(self.bundle_items(cx, node, &base)?.iter().cloned());
         }
-        let evaluated = self.eval_overrides(cx, frame, node, overrides)?;
+        let evaluated = self.eval_overrides(cx, frame, node, overrides, false)?;
         entries.extend(self.entry_values(&evaluated, false));
         Ok(Value::record_from(
             Some(Arc::from(BUNDLE_TYPE)),
