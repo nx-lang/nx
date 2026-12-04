@@ -55,10 +55,9 @@ pub(crate) enum Input {
     Unchecked { key: EnvKey },
 }
 
-/// What depends on a kept result or on a root value: a node, by key, or a variant.
+/// What depends on a kept result or on a root value: a computation or a variant.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum User {
-    Node(Arc<str>),
     /// A computation of a session's live tree, by its slot and its index there.
     Computation(u32, u32),
     Variant(VariantId),
@@ -104,17 +103,15 @@ impl Store {
         self.roots.get(&key).copied().unwrap_or(0)
     }
 
-    /// Starts a new revision in which the root values of `keys` changed, and returns what that
-    /// marks possibly stale: the nodes and variants the indexes reach from them, transitively.
-    /// Everything else that was valid at the revision before is valid at the new one, since
-    /// nothing it read changed.
-    pub(crate) fn change_roots(&mut self, keys: &BTreeSet<EnvKey>) -> BTreeSet<Arc<str>> {
+    /// Starts a new revision in which the root values of `keys` changed. The variants the
+    /// indexes reach from them, transitively, are possibly stale. Everything else that was valid
+    /// at the revision before is valid at the new one, since nothing it read changed.
+    pub(crate) fn change_roots(&mut self, keys: &BTreeSet<EnvKey>) {
         let previous = self.revision;
         self.revision = self.revision.saturating_add(1);
         for key in keys {
             self.roots.insert(*key, self.revision);
         }
-        let mut stale_nodes = BTreeSet::new();
         let mut stale_variants: BTreeSet<VariantId> = BTreeSet::new();
         let mut queue: Vec<User> = keys
             .iter()
@@ -124,9 +121,6 @@ impl Store {
             .collect();
         while let Some(user) = queue.pop() {
             match user {
-                User::Node(key) => {
-                    stale_nodes.insert(key);
-                }
                 // A session checks every computation that read the environment.
                 User::Computation(..) => {}
                 User::Variant(id) => {
@@ -142,7 +136,6 @@ impl Store {
                 variant.verified = revision;
             }
         }
-        stale_nodes
     }
 
     /// Records that `user` holds `inputs`, in the reverse indexes.

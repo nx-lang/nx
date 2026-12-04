@@ -53,8 +53,8 @@ After the header, a producer batch holds five sections in this order, each one a
    record, union, union case, external component, authored component, element and content. Content
    (kind `6`) is the reserved `$content` type of a deferred markup formula, with module `none`,
    `ns` `0` and the fields `module`, `declaration`, `node`, `fingerprint`, `locals` (an open record
-   by local name), `$env` and `around` (records, `*`) and `token` (string, `?`: the token an
-   instance tree's render gives a formula it built, as it gives a handler one), in that order.
+   by local name), `$env` and `around` (records, `*`) and `token` (string, `?`: reserved, and
+   written by no runtime), in that order.
 3. **Templates.** Static structure with holes, described under [Templates](#templates).
 4. **Ops.** These change the value.
 5. **Freed strings.** `(first id, count)` ranges.

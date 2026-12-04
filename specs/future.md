@@ -1041,6 +1041,11 @@ since its 0.12 update; template cells need the same.
 
 ## The Instance Tree: What `support-rust-hosts` And `add-tracked-reactivity` Left For Later
 
+> The instance tree was removed by `add-reactive-template-runtime`, whose `Session`
+> (`crates/nx-ir-runtime/src/session/`) renders a root with its components in place and keeps the
+> output current. What follows describes the tree as it was, and is kept until that change's
+> documentation task rewrites this section for the session.
+
 The Rust IR runtime has an instance tree (`InstanceTree` in `crates/nx-ir-runtime/src/tree.rs`,
 specified by `component-instance-tree`): one instance for each use of an authored component in a
 program's output, props flowing down, state staying with its place, handlers dispatched where

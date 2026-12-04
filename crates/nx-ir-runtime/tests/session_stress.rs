@@ -4,8 +4,8 @@
 //!
 //! <para>`NX_SESSION_STRESS_SEEDS` is how many seeds each root runs (default 4),
 //! `NX_SESSION_STRESS_ITERATIONS` how many steps a seed takes (default 40), and
-//! `NX_SESSION_STRESS_BASE_SEED` the first seed (default 1). A failure names the root, the seed
-//! and the step, and `NX_SESSION_STRESS_SEED` runs that one seed again.</para>
+//! `NX_SESSION_STRESS_BASE_SEED` the first seed (default 1). A failure names the seed,
+//! the step and the root, and `NX_SESSION_STRESS_SEED` runs that one seed again.</para>
 
 mod common;
 
@@ -104,7 +104,8 @@ fn run(at: &str, program: &nx_ir_runtime::Program, script: &Json, seed: u64, ite
     mirror.apply(&batch).expect("the first batch");
     let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     for step in 0..iterations {
-        let at = format!("{at} seed {seed} step {step}");
+        // Steps are counted from one, so running that many steps of the seed again reaches it.
+        let at = format!("session stress, seed {seed}, step {}, {at}", step + 1);
         match random.below(20) {
             0..=10 => {
                 let handlers = mirror.handlers();
@@ -175,6 +176,10 @@ fn every_script_root_survives_random_inputs() {
     let only = std::env::var("NX_SESSION_STRESS_SEED")
         .ok()
         .and_then(|seed| seed.parse::<u64>().ok());
+    match only {
+        Some(seed) => println!("session stress: seed {seed}, {iterations} steps"),
+        None => println!("session stress: base seed {base}, {seeds} seeds, {iterations} steps"),
+    }
     let runtime = corpus_root().join("../value-stream/runtime");
     let mut scripts = Vec::new();
     for program in fs::read_dir(&runtime).expect("the scripts").flatten() {

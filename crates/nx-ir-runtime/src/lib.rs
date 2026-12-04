@@ -43,7 +43,6 @@ mod reuse;
 mod session;
 mod stored;
 mod text;
-mod tree;
 mod update;
 mod usage;
 mod value;
@@ -71,7 +70,6 @@ pub use session::{
 #[cfg(feature = "metered")]
 pub use session::{Event, SiteMeter};
 pub use text::float32_text;
-pub use tree::{HostEffect, InstanceTree, TreeChanges};
 pub use usage::Usage;
 pub use value::{FunctionValue, ValueFields, ValueItems, ValueKind, ValueView};
 
@@ -90,8 +88,8 @@ mod tests {
         shareable::<PreparedModule>();
         shareable::<Program>();
         shareable::<ComponentInstance>();
-        shareable::<InstanceTree>();
-        shareable::<HostEffect>();
+        shareable::<Session>();
+        shareable::<Effect>();
         shareable::<NxIrRuntimeError>();
         shareable::<RuntimeOptions>();
         shareable::<Usage>();

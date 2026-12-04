@@ -29,15 +29,12 @@ use std::sync::Arc;
 pub struct RuntimeOptions {
     /// How deeply function calls may nest. 100 by default.
     pub max_call_depth: u32,
-    /// How deeply an [`InstanceTree`](crate::InstanceTree) may nest component instances, counting
-    /// the node a visit is for and every node above it. 100 by default.
+    /// How deeply a [`Session`](crate::Session) may nest component instances in one another,
+    /// counting the instance being created and every instance above it. 100 by default.
     ///
-    /// <para>Every [`visit`](crate::InstanceTree::visit) is a call of its own, so no limit on one
-    /// call stops a component that renders itself: each visit is shallow, and the tree grows
-    /// until the host's own walk runs out of stack. A visit that would put a node deeper than
-    /// this fails with `nx-ir-resource-limit` naming `maxComponentDepth`. How much stack a level
-    /// costs is the host's walk's to say, so a host with deep data and stack to spare may raise
-    /// it, and one on a small stack may lower it.</para>
+    /// <para>A session builds a component inside the call that places it, so a component that
+    /// renders itself nests within one call. A build or a flush that would put an instance deeper
+    /// than this fails with `nx-ir-resource-limit` naming `maxComponentDepth`.</para>
     pub max_component_depth: u32,
     /// The most integers one range may hold when a loop iterates it. One million by default.
     ///

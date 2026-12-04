@@ -18,12 +18,16 @@ struct Run {
 
 impl Run {
     fn start(program: &Program, root: &str) -> Run {
+        Run::start_under(program, root, &SessionOptions::default())
+    }
+
+    fn start_under(program: &Program, root: &str, options: &SessionOptions) -> Run {
         let (session, batch) = Session::start(
             program,
             root,
             &BTreeMap::new(),
             Environment::default(),
-            &SessionOptions::default(),
+            options,
         )
         .expect("the session starts");
         let mut mirror = HostMirror::new();
@@ -394,4 +398,143 @@ let total() = <p>{ids(pair())}</p>
 "#,
     );
     Run::start(&program, "total");
+}
+
+const PLACED: &str = r#"
+external component <Button label:string emits { Tapped { } } />
+external component <Label text:string />
+external component <Panel content children?:object+ />
+environment mode: string = "light"
+component <Box content body:object+ /> = {
+  state { dark:boolean = false }
+  <Panel>
+    <Button label="Dark" onTapped=<State.Update dark={dark == false} /> />
+    {provide env.mode={if dark { "dark" } else { "box" }} { body }}
+  </Panel>
+}
+component <Page /> = {
+  state { saved:string = "none" taps:int = 0 }
+  <Panel>
+    {provide env.mode="page" {
+      <Box>
+        <Label text={"reads " + env.mode} />
+        <Button label="Save" onTapped=<State.Update saved={env.mode} taps={taps + 1} /> />
+      </Box>
+    }}
+    <Label text={"saved " + saved + " " + taps} />
+  </Panel>
+}
+"#;
+
+#[test]
+fn markup_handed_to_a_component_reads_its_place_and_follows_it() {
+    let program = program(PLACED);
+    let mut run = Run::start(&program, "Page");
+    assert!(run.text().contains("reads box"));
+    // The override changes at the place: the placed hole runs, and nothing of the builder does.
+    let ops = run.tap_and_flush(0);
+    assert!(run.text().contains("reads dark"));
+    assert!(matches!(ops.as_slice(), [Op::Set { .. }]), "{ops:?}");
+    // The override's computation and the hole that reads it.
+    assert_eq!(run.session.fuel_spent(), 2);
+}
+
+#[test]
+fn a_handler_in_placed_markup_reads_where_it_was_written_and_runs_against_its_builder() {
+    let program = program(PLACED);
+    let mut run = Run::start(&program, "Page");
+    run.tap_and_flush(0);
+    // The handler was written under the page's override and updates the page's state.
+    let ops = run.tap_and_flush(1);
+    assert!(run.text().contains("saved page 1"));
+    assert!(matches!(ops.as_slice(), [Op::Set { .. }]), "{ops:?}");
+    run.tap(1);
+    run.tap_and_flush(1);
+    assert!(run.text().contains("saved page 3"));
+}
+
+#[test]
+fn a_flush_that_reaches_a_guard_writes_nothing_and_drops_its_inputs() {
+    let program = listing(KEYED, COUNTERS);
+    let options = SessionOptions {
+        max_live_nodes: 12,
+        ..SessionOptions::default()
+    };
+    let mut run = Run::start_under(&program, "List", &options);
+    let before = run.text();
+    run.tap(FIRST_ROW);
+    run.tap(APPEND);
+    let failure = run.failed_flush();
+    let diagnostic = &failure.error.diagnostics[0];
+    assert_eq!(diagnostic.code, "nx-ir-resource-limit");
+    assert_eq!(diagnostic.limit.expect("a limit").name, "maxLiveNodes");
+    assert_eq!(failure.discarded.len(), 2);
+    // Both taps are gone, the one that would have fitted too.
+    assert_eq!(run.text(), before);
+    assert!(run.session.flush().expect("the flush succeeds").is_none());
+    let ops = run.tap_and_flush(ROTATE);
+    assert_eq!(moves(&ops).len(), 1);
+}
+
+#[test]
+fn a_dispatch_is_taken_in_sequence_and_a_dropped_handler_is_stale() {
+    let program = listing(KEYED, COUNTERS);
+    let mut run = Run::start(&program, "List");
+    let handlers = run.mirror.handlers();
+    let (last, action) = handlers[FIRST_ROW + 3];
+    let tapped = |token: u32| {
+        vec![(
+            token,
+            HostValue::Record {
+                ty: action,
+                fields: Vec::new(),
+            },
+        )]
+    };
+    // A batch ahead of its turn is refused, and the turn is still open.
+    let sequence = run.session.next_dispatch_sequence();
+    let early = encode_dispatch(run.session.epoch(), sequence + 1, &tapped(last)).expect("a batch");
+    let error = run.session.dispatch(&early).expect_err("out of sequence");
+    assert_eq!(error.diagnostics[0].code, "nx-ir-dispatch");
+    assert_eq!(run.session.next_dispatch_sequence(), sequence);
+    // A token the session never gave is stale and runs nothing.
+    let unknown = encode_dispatch(run.session.epoch(), sequence, &tapped(9_999)).expect("a batch");
+    let outcome = run.session.dispatch(&unknown).expect("the dispatch runs");
+    assert_eq!(outcome.stale, vec![9_999]);
+    assert!(outcome.effects.is_empty());
+    assert!(run.session.flush().expect("the flush succeeds").is_none());
+    // After a reset the batches of the epoch before are stale as a whole.
+    let old_epoch = run.session.epoch();
+    let rebuilt = run.session.reset().expect("the reset succeeds");
+    run.mirror = HostMirror::new();
+    run.mirror
+        .apply(&rebuilt)
+        .expect("the mirror applies the reset");
+    run.check();
+    let late = encode_dispatch(old_epoch, sequence + 1, &tapped(last)).expect("a batch");
+    let outcome = run.session.dispatch(&late).expect("the dispatch runs");
+    assert_eq!(outcome.stale, vec![last]);
+    let ops = run.tap_and_flush(ROTATE);
+    assert_eq!(moves(&ops).len(), 1);
+}
+
+#[test]
+fn a_string_no_node_holds_any_longer_is_freed() {
+    let program = listing(KEYED, COUNTERS);
+    let mut run = Run::start(&program, "List");
+    run.tap(FIRST_ROW);
+    let bytes = run
+        .session
+        .flush()
+        .expect("the flush succeeds")
+        .expect("a batch");
+    let batch = decode_batch(&bytes).expect("a batch");
+    run.mirror
+        .apply(&bytes)
+        .expect("the mirror applies the batch");
+    run.check();
+    // The label the counter showed is held by nothing now; the new one is sent.
+    assert_eq!(batch.strings.strings, vec!["row 1 count 2".to_string()]);
+    assert_eq!(batch.frees.iter().map(|(_, count)| count).sum::<u32>(), 1);
+    assert!(matches!(batch.ops.as_slice(), [Op::Set { .. }]));
 }

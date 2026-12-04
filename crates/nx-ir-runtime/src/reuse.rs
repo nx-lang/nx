@@ -145,11 +145,6 @@ impl Track {
         }
     }
 
-    /// The direct inputs the track has recorded so far, in the order they were read.
-    pub(crate) fn inputs(&self) -> &[Input] {
-        &self.inputs
-    }
-
     /// The direct inputs the track recorded, in the order they were read.
     /// Whether a read under the track met a layer the call pushed itself.
     pub(crate) fn met_own_layer(&self) -> bool {
