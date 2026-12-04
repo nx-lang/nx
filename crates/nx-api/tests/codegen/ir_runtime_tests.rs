@@ -5292,7 +5292,7 @@ fn a_host_supplied_formula_of_the_wrong_type_is_refused_when_it_first_runs() {
 }
 
 #[test]
-fn a_restored_instance_keeps_its_markup_and_refuses_a_stale_one_when_it_renders() {
+fn a_restored_instance_keeps_its_markup_and_refuses_a_stale_one_when_restored() {
     let source = artifact(PLACED_SOURCE);
     let first = link(&source, false);
     let box_ = first
@@ -5317,7 +5317,8 @@ fn a_restored_instance_keeps_its_markup_and_refuses_a_stale_one_when_it_renders(
         .unwrap()
         .rendered;
     assert_eq!(rendered, initialized.rendered);
-    // A formula of another build is entered and refused when the restored instance renders it.
+    // A formula of another build is refused when the instance is restored, as a handler is
+    // (review RF36), with the same diagnostic as for any instance of another program.
     let fingerprint = match &properties["body"] {
         NxValue::Array(items) => match &items[0] {
             NxValue::Record { properties, .. } => properties["fingerprint"].clone(),
@@ -5330,13 +5331,11 @@ fn a_restored_instance_keeps_its_markup_and_refuses_a_stale_one_when_it_renders(
     };
     let stale = stored.replacen(&format!("\"{fingerprint}\""), "\"1\"", 1);
     assert_ne!(stale, stored);
-    let restored = second
-        .restore_component_instance(&mut serde_json::Deserializer::from_str(&stale))
-        .unwrap();
     let error = second
-        .dispatch_component_actions(&restored, &[], &options())
+        .restore_component_instance(&mut serde_json::Deserializer::from_str(&stale))
         .unwrap_err();
-    assert_eq!(error.diagnostics[0].code, "nx-ir-boundary-type", "{error}");
+    assert_eq!(error.diagnostics[0].code, "nx-ir-component", "{error}");
+    assert!(error.to_string().contains("another build"), "{error}");
 }
 
 const KEPT_MARKUP_SOURCE: &str = r#"

@@ -46,6 +46,9 @@ pub(crate) fn mismatched(formula: &Record, message: &str) -> Value {
 /// beneath the markup read it.
 type ContentSlot = (u32, Arc<str>, bool);
 
+/// The slots a markup formula's body reads, shared from the program's cache.
+pub(crate) type ContentSlots = Arc<[ContentSlot]>;
+
 impl<'p> Machine<'p> {
     /// The name of the type a formula's markup builds: its component's declaration or its
     /// element's tag. `None` when the formula is not one of this program's, which its run refuses.
@@ -95,8 +98,25 @@ impl<'p> Machine<'p> {
     }
 
     /// The slots node `body` of `module` and the nodes beneath it read, in ascending order, each
-    /// once, with whether only handler bodies read it.
-    fn content_slots(&self, module: u32, body: u32) -> Vec<ContentSlot> {
+    /// once, with whether only handler bodies read it. Found once per node, and kept by the
+    /// program.
+    fn content_slots(&self, module: u32, body: u32) -> ContentSlots {
+        let cache = &self.program.content_slots;
+        if let Some(slots) = cache
+            .lock()
+            .ok()
+            .and_then(|cache| cache.get(&(module, body)).cloned())
+        {
+            return slots;
+        }
+        let slots: ContentSlots = Arc::from(self.find_content_slots(module, body));
+        if let Ok(mut cache) = cache.lock() {
+            cache.insert((module, body), Arc::clone(&slots));
+        }
+        slots
+    }
+
+    fn find_content_slots(&self, module: u32, body: u32) -> Vec<ContentSlot> {
         let Some(linked) = self.program.linked(module) else {
             return Vec::new();
         };
@@ -137,15 +157,15 @@ impl<'p> Machine<'p> {
         self.charge(cx, Some(node), 1)?;
         let rendering = self.is_render_frame(frame);
         let mut locals: Fields = Vec::new();
-        for (slot, name, handler_only) in self.content_slots(cx.module, body) {
+        for (slot, name, handler_only) in self.content_slots(cx.module, body).iter() {
             if rendering {
-                self.note_render_slot(slot, handler_only);
+                self.note_render_slot(*slot, *handler_only);
             }
-            let Some(Some(bound)) = frame.get(slot as usize) else {
+            let Some(Some(bound)) = frame.get(*slot as usize) else {
                 continue;
             };
-            if locals.iter().all(|(known, _)| *known != name) {
-                locals.push((name, bound.clone()));
+            if locals.iter().all(|(known, _)| known != name) {
+                locals.push((Arc::clone(name), bound.clone()));
             }
         }
         let linked = self.program.linked(cx.module);
@@ -186,6 +206,56 @@ impl<'p> Machine<'p> {
         ))
     }
 
+    /// The module, declaration, node and body node of a formula of this program: its module is linked,
+    /// its fingerprint is that module's, it names a declaration there, and its node is an
+    /// `envContent` node. Otherwise, why it is not one of this program's.
+    pub(crate) fn locate_content(
+        &self,
+        formula: &Record,
+    ) -> std::result::Result<(u32, u32, u32, u32), String> {
+        let (
+            Some(Value::Str(identity)),
+            Some(Value::Str(declaration_name)),
+            Some(Value::Int(node)),
+            Some(Value::Str(fingerprint)),
+        ) = (
+            formula.get("module"),
+            formula.get("declaration"),
+            formula.get("node"),
+            formula.get("fingerprint"),
+        )
+        else {
+            return Err("it is not {module, declaration, node, fingerprint, locals}".to_string());
+        };
+        let Some(module) = self.program.by_identity.get(identity).copied() else {
+            return Err(format!("module '{identity}' is not in the program"));
+        };
+        let Some(linked) = self.program.linked(module) else {
+            return Err(format!("module '{identity}' is not in the program"));
+        };
+        if fingerprint.as_ref() != linked.module.fingerprint.to_string() {
+            return Err(format!(
+                "it was made by another build of '{identity}', whose fingerprint was {fingerprint}"
+            ));
+        }
+        let Some((declaration, _)) = linked.module.find(declaration_name) else {
+            return Err(format!(
+                "'{identity}' declares nothing named '{declaration_name}'"
+            ));
+        };
+        let Some(node) = u32::try_from(*node).ok() else {
+            return Err(format!(
+                "node {node} of '{identity}' is not an envContent node"
+            ));
+        };
+        let Ok(Node::EnvContent(body)) = linked.module.node(node) else {
+            return Err(format!(
+                "node {node} of '{identity}' is not an envContent node"
+            ));
+        };
+        Ok((module, declaration, node, *body))
+    }
+
     /// Runs a markup formula in the environment of the evaluation: its body with its captured
     /// locals bound, its stamps as layers and its `around` as what handlers capture, and then its
     /// stamps in front of every descriptor and formula the result holds. A formula that is not one
@@ -199,52 +269,13 @@ impl<'p> Machine<'p> {
                 format!("A markup formula is not one of this program's: {reason}."),
             ))
         };
-        let (
-            Some(Value::Str(identity)),
-            Some(Value::Str(declaration_name)),
-            Some(Value::Int(node)),
-            Some(Value::Str(fingerprint)),
-        ) = (
-            formula.get("module"),
-            formula.get("declaration"),
-            formula.get("node"),
-            formula.get("fingerprint"),
-        )
-        else {
-            return refuse(
-                "it is not {module, declaration, node, fingerprint, locals}".to_string(),
-            );
-        };
         if let Some(Value::Str(message)) = formula.get(MISMATCH_FIELD) {
             return Err(self.error(Some(cx), at, "nx-ir-boundary-type", message.to_string()));
         }
-        let Some(module) = self.program.by_identity.get(identity).copied() else {
-            return refuse(format!("module '{identity}' is not in the program"));
+        let (module, declaration, node, body) = match self.locate_content(formula) {
+            Ok(found) => found,
+            Err(reason) => return refuse(reason),
         };
-        let Some(linked) = self.program.linked(module) else {
-            return refuse(format!("module '{identity}' is not in the program"));
-        };
-        if fingerprint.as_ref() != linked.module.fingerprint.to_string() {
-            return refuse(format!(
-                "it was made by another build of '{identity}', whose fingerprint was {fingerprint}"
-            ));
-        }
-        let Some((declaration, _)) = linked.module.find(declaration_name) else {
-            return refuse(format!(
-                "'{identity}' declares nothing named '{declaration_name}'"
-            ));
-        };
-        let Some(node) = u32::try_from(*node).ok() else {
-            return refuse(format!(
-                "node {node} of '{identity}' is not an envContent node"
-            ));
-        };
-        let Ok(Node::EnvContent(body)) = linked.module.node(node) else {
-            return refuse(format!(
-                "node {node} of '{identity}' is not an envContent node"
-            ));
-        };
-        let body = *body;
         let run_cx = Cx {
             module,
             declaration,
@@ -253,9 +284,9 @@ impl<'p> Machine<'p> {
         let mut frame: Frame = Vec::new();
         if let Some(Value::Record(locals)) = formula.get("locals") {
             if !locals.fields.is_empty() {
-                for (slot, name, _) in self.content_slots(module, body) {
-                    if let Some(value) = get_field(&locals.fields, &name) {
-                        bind(&mut frame, slot as usize, value.clone())?;
+                for (slot, name, _) in self.content_slots(module, body).iter() {
+                    if let Some(value) = get_field(&locals.fields, name) {
+                        bind(&mut frame, *slot as usize, value.clone())?;
                     }
                 }
             }
@@ -408,5 +439,41 @@ impl<'p> Machine<'p> {
             }
             _ => Ok(None),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Program, RuntimeOptions};
+
+    /// Review RF37: a formula's slots are found once per body node and kept by the program, so
+    /// capturing and running the same markup again does not walk its body again.
+    #[test]
+    fn a_formulas_slots_are_found_once_per_node() {
+        let image = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../specs/ir-conformance/environment-placed-content/expected/main.nx.nxir"
+        ))
+        .expect("corpus image");
+        let program = Program::prepare(image).expect("program");
+        let options = RuntimeOptions::default();
+        program
+            .evaluate_function("twice", &[], &options)
+            .expect("twice");
+        let cache = |program: &Program| {
+            let cache = program.data.content_slots.lock().expect("cache");
+            let mut entries = cache
+                .iter()
+                .map(|(key, slots)| (*key, std::sync::Arc::as_ptr(slots) as *const u8 as usize))
+                .collect::<Vec<_>>();
+            entries.sort_unstable();
+            entries
+        };
+        let first = cache(&program);
+        assert!(!first.is_empty());
+        program
+            .evaluate_function("twice", &[], &options)
+            .expect("twice again");
+        assert_eq!(cache(&program), first);
     }
 }

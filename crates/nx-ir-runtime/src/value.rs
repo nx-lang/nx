@@ -850,6 +850,7 @@ mod tests {
                 owner: None,
                 captured: vec![Some(value)],
                 environment: None,
+                content: None,
             })
         };
         let (first, second) = (capturing(chain(200)), capturing(chain(200)));

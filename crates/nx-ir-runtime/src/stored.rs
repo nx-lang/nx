@@ -330,6 +330,19 @@ impl Reader<'_, '_> {
                 Value::Handler(Arc::new(handler))
             }
         };
+        // A markup formula is checked as a handler is: of a module the program links, of its
+        // build, and a markup node its declaration reaches.
+        if let Value::Record(record) = &value {
+            if record.type_name() == Some(crate::content::CONTENT_TYPE) {
+                let (module, declaration, node, _) =
+                    self.machine.locate_content(record).or_else(refuse)?;
+                if !self.reaches(module, declaration, node) {
+                    return refuse(format_args!(
+                        "markup node {node} is not one its declaration reaches"
+                    ));
+                }
+            }
+        }
         if extent.depth > MAX_STORED_DEPTH {
             return refuse(format_args!(
                 "a value nests more than {MAX_STORED_DEPTH} levels deep"
