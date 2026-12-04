@@ -34,6 +34,10 @@ pub const NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1: &str = "function-values-v1"
 /// by name rather than failing on an unknown node.
 pub const NX_IR_REQUIRED_FEATURE_RANGES_V1: &str = "ranges-v1";
 
+/// Required by a module holding a `for` or `forRange` node with a key, the trailing node a runtime
+/// that keeps rows by key evaluates, so a runtime that predates keys refuses the module by name.
+pub const NX_IR_REQUIRED_FEATURE_KEYS_V1: &str = "keys-v1";
+
 /// The feature a module lists when its nodes use a presence operator (`x?`, `x?.m`, `x ?? y`) or
 /// a match arm carries the `{}` pattern, so a runtime that predates them refuses it by name.
 pub const NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1: &str = "occurrence-v1";

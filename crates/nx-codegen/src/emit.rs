@@ -380,9 +380,17 @@ fn collect_expression_source_codegen_diagnostics(
                 collect_expression_source_codegen_diagnostics(module, element, diagnostics);
             }
         }
-        CodegenExpressionKind::For { iterable, body, .. } => {
+        CodegenExpressionKind::For {
+            iterable,
+            body,
+            key,
+            ..
+        } => {
             collect_expression_source_codegen_diagnostics(module, iterable, diagnostics);
             collect_expression_source_codegen_diagnostics(module, body, diagnostics);
+            if let Some(key) = key {
+                collect_expression_source_codegen_diagnostics(module, key, diagnostics);
+            }
         }
         CodegenExpressionKind::Index { base, index } => {
             collect_expression_source_codegen_diagnostics(module, base, diagnostics);
@@ -3909,12 +3917,15 @@ fn emit_expression(
         CodegenExpressionKind::Array(elements) => {
             emit_sequence_items(current_module_id, elements, context)
         }
+        // The key is not evaluated: JavaScript evaluates a `for` only for its value, which the key
+        // does not change.
         CodegenExpressionKind::For {
             item,
             index,
             iterable,
             body,
             over_range,
+            key: _,
         } => {
             let index_name = index.as_deref().unwrap_or("_index");
             // A range is not a JavaScript iterable, so counting it is a helper that takes the
@@ -5297,9 +5308,17 @@ fn collect_expression_value_references(
                 collect_expression_value_references(current_module_id, element, output);
             }
         }
-        CodegenExpressionKind::For { iterable, body, .. } => {
+        CodegenExpressionKind::For {
+            iterable,
+            body,
+            key,
+            ..
+        } => {
             collect_expression_value_references(current_module_id, iterable, output);
             collect_expression_value_references(current_module_id, body, output);
+            if let Some(key) = key {
+                collect_expression_value_references(current_module_id, key, output);
+            }
         }
         CodegenExpressionKind::Index { base, index } => {
             collect_expression_value_references(current_module_id, base, output);

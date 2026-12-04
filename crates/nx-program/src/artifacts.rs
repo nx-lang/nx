@@ -1115,7 +1115,7 @@ fn build_library_artifact_from_sources(
 
     for prepared in prepared_files {
         let artifact = match prepared {
-            PreparedSourceFile::ParseFailed(artifact) => artifact,
+            PreparedSourceFile::ParseFailed(artifact) => *artifact,
             PreparedSourceFile::Prepared {
                 identity,
                 module,
@@ -2046,11 +2046,11 @@ fn prepare_library_source_file(
         ));
     }
     let Some(preserved_module) = source_file.preserved_module.clone() else {
-        return PreparedSourceFile::ParseFailed(parse_failure_artifact(
+        return PreparedSourceFile::ParseFailed(Box::new(parse_failure_artifact(
             &source_file.file_name,
             source_file.source_id,
             diagnostics,
-        ));
+        )));
     };
     let mut prepared_module = PreparedModule::new(&source_file.file_name, preserved_module);
     let resolved_imports = apply_build_context_imports(
@@ -2219,7 +2219,7 @@ fn analyze_logical_module_graph(
 
     for prepared in prepared_files {
         let artifact = match prepared {
-            PreparedSourceFile::ParseFailed(artifact) => artifact,
+            PreparedSourceFile::ParseFailed(artifact) => *artifact,
             PreparedSourceFile::Prepared {
                 identity,
                 module,
@@ -2519,7 +2519,7 @@ enum PreparedSourceFile {
         libraries: Vec<Arc<LibraryArtifact>>,
         selection_diagnostics: Vec<Diagnostic>,
     },
-    ParseFailed(ModuleArtifact),
+    ParseFailed(Box<ModuleArtifact>),
 }
 
 /// Registers every prepared module's namespace with every other prepared module, and returns the
@@ -2656,11 +2656,11 @@ fn prepare_logical_source_file(
         ));
     }
     let Some(preserved_module) = source_file.preserved_module.clone() else {
-        return PreparedSourceFile::ParseFailed(parse_failure_artifact(
+        return PreparedSourceFile::ParseFailed(Box::new(parse_failure_artifact(
             &source_file.identity,
             source_file.source_id,
             diagnostics,
-        ));
+        )));
     };
 
     let mut prepared_module = PreparedModule::new(&source_file.identity, preserved_module);
@@ -3534,6 +3534,7 @@ fn parse_failure_artifact(
         element_type_arguments: FxHashMap::default(),
         function_value_calls: Default::default(),
         range_for_expressions: Default::default(),
+        loop_keys: Default::default(),
         prepared_module: None,
         doc_links: Vec::new(),
     }

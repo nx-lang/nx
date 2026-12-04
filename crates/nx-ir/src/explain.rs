@@ -1122,6 +1122,17 @@ impl<'a> Explainer<'a> {
                     format!("for {binding} in "),
                     self.node(self.int_operand(entry, 5, "for")?)?,
                 );
+                // The key, where it has one, reads where the source writes it.
+                if entry.len() > crate::image::FOR_KEY_CELL {
+                    let key =
+                        self.node(self.int_operand(entry, crate::image::FOR_KEY_CELL, "for")?)?;
+                    let last = lines.len() - 1;
+                    let mut key = key.into_iter();
+                    if let Some(first) = key.next() {
+                        let _ = write!(lines[last], " key {first}");
+                    }
+                    lines.extend(key);
+                }
                 let last = lines.len() - 1;
                 lines[last].push_str(" yield");
                 lines.extend(indent(self.node(self.int_operand(entry, 6, "for")?)?));

@@ -42,17 +42,17 @@
 
 ## 4. IR format and emission
 
-- [ ] 4.1 `crates/nx-ir`: add `NX_IR_REQUIRED_FEATURE_KEYS_V1`, give `for`/`forRange` a trailing
+- [x] 4.1 `crates/nx-ir`: add `NX_IR_REQUIRED_FEATURE_KEYS_V1`, give `for`/`forRange` a trailing
   `Op::Trailing(NODE)` key, refuse a key without `keys-v1` in the reader beside the
   `standard-math-v1` check (`image.rs`), and print `key <expr>` in `explain.rs`.
-- [ ] 4.2 `crates/nx-codegen`: add `key` to `CodegenExpressionKind::For` (`builder.rs`). Emit the key
+- [x] 4.2 `crates/nx-codegen`: add `key` to `CodegenExpressionKind::For` (`builder.rs`). Emit the key
   node inside the loop frame after the item and index slots, as a `member` read, an `array` of reads
   or the written expression, after the body's nodes, with a default key's nodes on the loop's
   span. List `keys-v1`. Never key the `with` rewrite's binding `for`. Make every static
   walk visit the key: feature detection (`declaration_contains`), the module table and referenced
   declarations, formula captures (`formulas.rs`), the templates builder and debug spans. The JS
   emitter walks it for analysis and doesn't evaluate it.
-- [ ] 4.3 Emitter tests (`ir_tests.rs`): every scenario in `specs/nx-ir-format`, an unkeyed loop's
+- [x] 4.3 Emitter tests (`ir_tests.rs`): every scenario in `specs/nx-ir-format`, an unkeyed loop's
   bytes unchanged, two compilations byte-identical, a key that calls another module's function
   (its module is in the table), a keyed loop inside a formula (the key's slots are captured), a key
   with `??` (lists `occurrence-v1`), and a construction inside a key (a template root).
