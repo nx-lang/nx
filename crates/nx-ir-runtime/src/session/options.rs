@@ -16,16 +16,10 @@ pub const NX_DEFAULT_MAX_LIVE_NODES: u64 = 1_000_000;
 pub const NX_DEFAULT_MAX_BATCH_CELLS: u64 = 1 << 24;
 
 /// The name of the instance-depth limit.
-// The engine's build path is their caller.
-#[allow(dead_code)]
 pub(crate) const MAX_INSTANCE_DEPTH: &str = "maxInstanceDepth";
 /// The name of the live-node limit.
-// The engine's build path is their caller.
-#[allow(dead_code)]
 pub(crate) const MAX_LIVE_NODES: &str = "maxLiveNodes";
 /// The name of the batch-size limit.
-// The engine's build path is their caller.
-#[allow(dead_code)]
 pub(crate) const MAX_BATCH_CELLS: &str = "maxBatchCells";
 
 /// The guards of a session and of [`Program::render_once`](crate::Program::render_once). They are
@@ -90,8 +84,6 @@ impl Default for SessionOptions {
 impl SessionOptions {
     /// The evaluator's options for a call of the engine: the same depth, range, stack and input
     /// limits, no operation budget and no report.
-    // The engine's build path is their caller.
-    #[allow(dead_code)]
     pub(crate) fn runtime(&self, environment: Environment) -> RuntimeOptions {
         RuntimeOptions {
             max_call_depth: self.max_call_depth,

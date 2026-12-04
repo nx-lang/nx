@@ -48,6 +48,10 @@ pub(crate) struct ProgramData {
     /// The program's environment declarations and component names, indexed on first use.
     pub environment: std::sync::OnceLock<crate::environment::EnvironmentIndex>,
     pub component_names: std::sync::OnceLock<std::collections::HashSet<Arc<str>>>,
+    /// What the template engine reads of the program whatever it renders, built on first use.
+    pub statics: std::sync::OnceLock<
+        std::result::Result<crate::session::engine::Statics, crate::NxIrRuntimeError>,
+    >,
 }
 
 /// An entry module with every module it reaches, ready to evaluate.
@@ -230,6 +234,7 @@ impl Program {
                 images: Arc::from(images),
                 environment: std::sync::OnceLock::new(),
                 component_names: std::sync::OnceLock::new(),
+                statics: std::sync::OnceLock::new(),
             }),
         })
     }

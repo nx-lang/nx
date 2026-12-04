@@ -113,6 +113,7 @@ impl Writer {
             Value::Case(value) => shared(value),
             Value::Function(value) => shared(value),
             Value::Handler(value) => shared(value),
+            Value::Fragment(value) => shared(value),
         };
         if let Some(index) = self.written.get(&key) {
             return *index;
@@ -136,6 +137,11 @@ impl Writer {
             Value::Function(function) => StoredValue::Function {
                 module: Arc::clone(&function.module),
                 name: Arc::clone(&function.name),
+            },
+            // Every value that leaves the engine is forced first, so no state holds a fragment.
+            Value::Fragment(fragment) => StoredValue::Record {
+                type_name: Some(Arc::clone(&fragment.type_name)),
+                fields: Vec::new(),
             },
             Value::Handler(handler) => StoredValue::Handler {
                 module: Arc::clone(&handler.module),

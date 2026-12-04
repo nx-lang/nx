@@ -13,6 +13,8 @@ mod ir_instance_tree_stress_tests;
 mod ir_instance_tree_tests;
 #[path = "codegen/ir_runtime_tests.rs"]
 mod ir_runtime_tests;
+#[path = "codegen/ir_session_tests.rs"]
+mod ir_session_tests;
 #[path = "codegen/math_tests.rs"]
 mod math_tests;
 mod support;

@@ -1588,13 +1588,13 @@ impl<'p> Machine<'p> {
     /// overrides of `envProvide` nodes around it would be: the call's own layers, each with an
     /// identity of its own, a bundle's entries one layer each. Applying them costs nothing, and a
     /// value is not checked against its type again.
-    pub(crate) fn with_captured_overrides(
+    pub(crate) fn with_captured_overrides<T>(
         &self,
         cx: Cx,
         node: u32,
         captured: Option<&Value>,
-        work: impl FnOnce() -> Result<Vec<Value>>,
-    ) -> Result<Vec<Value>> {
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
         let Some(Value::Seq(items)) = captured else {
             return work();
         };
@@ -1628,6 +1628,36 @@ impl<'p> Machine<'p> {
         let mut state = self.env.borrow_mut();
         state.truncate(depth);
         state.provided.pop();
+        result
+    }
+
+    /// Runs `work` in the environment `environment` names and no other: the host's layers, then
+    /// the entries of `environment`, which is a list as [`captured_overrides`] gives one. The
+    /// layers of the provides being evaluated around the call are set aside for the length of it.
+    /// The engine evaluates a fragment's holes this way, in the environment the fragment was made
+    /// in, wherever it is placed.
+    ///
+    /// [`captured_overrides`]: Self::captured_overrides
+    pub(crate) fn in_environment<T>(
+        &self,
+        cx: Cx,
+        node: u32,
+        environment: &Value,
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        let (base, layers, ids, provided) = {
+            let mut state = self.env.borrow_mut();
+            let base = state.base.min(state.layers.len()).min(state.ids.len());
+            let layers = state.layers.split_off(base);
+            let ids = state.ids.split_off(base);
+            (base, layers, ids, std::mem::take(&mut state.provided))
+        };
+        let result = self.with_captured_overrides(cx, node, Some(environment), work);
+        let mut state = self.env.borrow_mut();
+        state.truncate(base);
+        state.layers.extend(layers);
+        state.ids.extend(ids);
+        state.provided = provided;
         result
     }
 
@@ -1710,7 +1740,13 @@ impl<'p> Machine<'p> {
     /// `value` with `entries` in front of the `$env` of every component descriptor it reaches,
     /// walking sequences and the fields of every other record. Each descriptor costs one
     /// operation.
-    fn stamp(&self, cx: Cx, node: u32, value: Value, entries: &[Value]) -> Result<Value> {
+    pub(crate) fn stamp(
+        &self,
+        cx: Cx,
+        node: u32,
+        value: Value,
+        entries: &[Value],
+    ) -> Result<Value> {
         if entries.is_empty() {
             return Ok(value);
         }
@@ -1718,6 +1754,15 @@ impl<'p> Machine<'p> {
             return self.stack.value_too_deep();
         }
         match value {
+            // The walk stops at a fragment: the overrides go in front of any already on it, and
+            // become layers of the instance when it is placed.
+            Value::Fragment(fragment) => {
+                let mut stamped = (*fragment).clone();
+                let mut stamps = entries.to_vec();
+                stamps.append(&mut stamped.stamps);
+                stamped.stamps = stamps;
+                Ok(Value::Fragment(Arc::new(stamped)))
+            }
             Value::Seq(items) => {
                 let mut out = Vec::with_capacity(items.len());
                 for item in items.iter() {

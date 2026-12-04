@@ -1,6 +1,8 @@
 //! The template engine: a root entrypoint rendered once, or kept as a session that writes
 //! value-stream batches.
 
+mod encode;
+pub(crate) mod engine;
 pub(crate) mod meter;
 mod options;
 
@@ -11,6 +13,237 @@ pub use options::{
     SessionOptions, NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH,
     NX_DEFAULT_MAX_LIVE_NODES,
 };
+
+use crate::environment::Environment;
+use crate::error::{fail, fail_limit, Limit, Result};
+use crate::eval::Machine;
+use crate::program::{Program, ProgramData};
+use encode::{encode, Sent};
+use engine::{Built, Engine};
+use nx_value::NxValue;
+use nx_value_stream::HostMirror;
+use options::MAX_BATCH_CELLS;
+use std::collections::BTreeMap;
+
+/// Builds the output of a root entrypoint: the ops of a first batch.
+///
+/// <para>The native stack the build may use is measured from here, the start of the host's
+/// call.</para>
+fn build(
+    program: &ProgramData,
+    root: &str,
+    arguments: &BTreeMap<String, NxValue>,
+    environment: Environment,
+    options: &SessionOptions,
+) -> Result<Built> {
+    if let Some(limit) = options.max_input_size {
+        let mut measure = crate::input::Measure::new(Some(limit));
+        measure.record(arguments);
+        measure.finish()?;
+    }
+    let runtime = options.runtime(environment);
+    let engine = Engine::new(program, options, 0)?;
+    {
+        let machine = Machine::for_engine(program, &runtime, &engine);
+        machine.begin_environment()?;
+        engine.root(&machine, root, arguments)?;
+    }
+    Ok(engine.finish())
+}
+
+/// Encodes a build as one batch, within the batch size the options allow.
+fn first_batch(built: &Built, sent: &mut Sent, options: &SessionOptions) -> Result<Vec<u8>> {
+    let bytes = match encode(&built.schema, sent, &built.ops, false, 0) {
+        Ok(bytes) => bytes,
+        Err(message) => return fail("nx-ir-templates", message),
+    };
+    let cells = (bytes.len() / 4) as u64;
+    if cells > options.max_batch_cells {
+        return fail_limit(
+            Limit {
+                name: MAX_BATCH_CELLS,
+                value: Some(options.max_batch_cells),
+            },
+            format!(
+                "The batch holds {cells} cells, more than the {} {MAX_BATCH_CELLS} allows.",
+                options.max_batch_cells
+            ),
+        );
+    }
+    Ok(bytes)
+}
+
+/// What [`Program::render_once_reported`] returns: the rendered value and what rendering it
+/// cost.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rendered {
+    pub value: NxValue,
+    /// The fuel the call spent.
+    pub fuel: u64,
+    /// The count of each event at each site, sorted by site and then event.
+    #[cfg(feature = "metered")]
+    pub counts: Vec<(Site, Event, u64)>,
+}
+
+/// A root entrypoint rendered and kept: the producer of one value stream.
+///
+/// <para>[`start`](Self::start) renders the root and returns the first batch, which a host
+/// applies to its mirror of the output. The session holds what it has sent: the ids of its
+/// strings, types and templates, and its node ids.</para>
+#[derive(Debug)]
+pub struct Session {
+    program: Program,
+    root: String,
+    arguments: BTreeMap<String, NxValue>,
+    environment: Environment,
+    options: SessionOptions,
+    sent: Sent,
+    live_nodes: u64,
+    fuel: u64,
+    #[cfg(feature = "metered")]
+    counts: Vec<(Site, Event, u64)>,
+}
+
+impl Session {
+    /// Renders the root entrypoint `root` of the program's entry module, a function or a
+    /// component, with `arguments` by name, and returns the session and its first batch.
+    ///
+    /// <para>Every authored component is rendered in place, so the batch describes the root's
+    /// value with each component replaced by its output. A program with an image that has no
+    /// templates section is refused with `nx-ir-templates`.</para>
+    pub fn start(
+        program: &Program,
+        root: &str,
+        arguments: &BTreeMap<String, NxValue>,
+        environment: Environment,
+        options: &SessionOptions,
+    ) -> Result<(Session, Vec<u8>)> {
+        let built = build(&program.data, root, arguments, environment.clone(), options)?;
+        let mut sent = Sent::default();
+        sent.next_node = built.next_node;
+        let batch = first_batch(&built, &mut sent, options)?;
+        Ok((
+            Session {
+                program: program.clone(),
+                root: root.to_string(),
+                arguments: arguments.clone(),
+                environment,
+                options: options.clone(),
+                sent,
+                live_nodes: built.live,
+                fuel: built.fuel,
+                #[cfg(feature = "metered")]
+                counts: built.counts,
+            },
+            batch,
+        ))
+    }
+
+    /// The program the session renders.
+    pub fn program(&self) -> &Program {
+        &self.program
+    }
+
+    /// The root entrypoint's name.
+    pub fn root(&self) -> &str {
+        &self.root
+    }
+
+    /// The root's arguments, by name.
+    pub fn arguments(&self) -> &BTreeMap<String, NxValue> {
+        &self.arguments
+    }
+
+    /// The root environment the session was started with.
+    pub fn environment(&self) -> &Environment {
+        &self.environment
+    }
+
+    /// The limits the session runs under.
+    pub fn options(&self) -> &SessionOptions {
+        &self.options
+    }
+
+    /// How many nodes the output holds.
+    pub fn live_nodes(&self) -> u64 {
+        self.live_nodes
+    }
+
+    /// The lowest node id the session has not given out.
+    pub fn next_node(&self) -> u32 {
+        self.sent.next_node
+    }
+
+    /// The sequence number of the session's next batch.
+    pub fn next_sequence(&self) -> u32 {
+        self.sent.sequence
+    }
+
+    /// The fuel the session's last call spent.
+    pub fn fuel_spent(&self) -> u64 {
+        self.fuel
+    }
+
+    /// The count of each event at each site since the counts were last taken, sorted by site and
+    /// then event.
+    #[cfg(feature = "metered")]
+    pub fn take_meter_counts(&mut self) -> Vec<(Site, Event, u64)> {
+        std::mem::take(&mut self.counts)
+    }
+}
+
+// A host moves a session to the thread that drives it.
+const _: fn() = || {
+    fn sendable<T: Send>() {}
+    sendable::<Session>();
+};
+
+impl Program {
+    /// Renders a root entrypoint of the entry module once, a function or a component, with
+    /// `arguments` by name, and returns its value with every authored component replaced by its
+    /// rendered output. Nothing is kept after the call.
+    ///
+    /// <para>This is [`Session::start`] with nothing kept: the same build, and the value a
+    /// mirror reads from the first batch.</para>
+    pub fn render_once(
+        &self,
+        root: &str,
+        arguments: &BTreeMap<String, NxValue>,
+        environment: Environment,
+        options: &SessionOptions,
+    ) -> Result<NxValue> {
+        self.render_once_reported(root, arguments, environment, options)
+            .map(|rendered| rendered.value)
+    }
+
+    /// [`render_once`](Self::render_once), with what the call cost.
+    pub fn render_once_reported(
+        &self,
+        root: &str,
+        arguments: &BTreeMap<String, NxValue>,
+        environment: Environment,
+        options: &SessionOptions,
+    ) -> Result<Rendered> {
+        let built = build(&self.data, root, arguments, environment, options)?;
+        let batch = first_batch(&built, &mut Sent::default(), options)?;
+        let mut mirror = HostMirror::new();
+        if let Err(error) = mirror.apply(&batch) {
+            return fail(
+                "nx-ir-templates",
+                format!("The rendered output is not a value stream: {error}."),
+            );
+        }
+        Ok(Rendered {
+            value: mirror.read_value(),
+            fuel: built.fuel,
+            #[cfg(feature = "metered")]
+            counts: built.counts,
+        })
+    }
+}
+
+#[cfg(test)]
+mod model;
 
 #[cfg(test)]
 mod tests {
@@ -28,7 +261,11 @@ mod tests {
 
     /// Runs a function of the entry module as the engine runs the evaluator: with a meter and no
     /// operation budget. Returns the fuel spent, or the limit reached.
-    fn fuel(program: &Program, function: &str, max_fuel: u64) -> Result<u64, crate::Limit> {
+    fn fuel(
+        program: &Program,
+        function: &str,
+        max_fuel: u64,
+    ) -> std::result::Result<u64, crate::Limit> {
         let options = SessionOptions::default().runtime(crate::Environment::default());
         let metering = Metering::new(max_fuel, Site::new(0, SiteKind::Function, 0));
         let machine = Machine::with_metering(&program.data, &options, &metering);

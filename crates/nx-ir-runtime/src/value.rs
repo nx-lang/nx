@@ -38,6 +38,41 @@ pub(crate) enum Value {
     Case(Arc<CaseValue>),
     Function(Arc<FunctionRef>),
     Handler(Arc<Handler>),
+    /// A construction the engine has not evaluated yet. Only a call the engine makes holds one.
+    Fragment(Arc<Fragment>),
+}
+
+/// A construction that yields a node, until it is placed or forced.
+///
+/// <para>In the engine a construction that is the root of a template, or a node of one, is not
+/// evaluated where it is written. It is kept with the slots its nodes read, as they stood, and
+/// the overrides stamped on it since. Placing it instantiates its template; forcing it evaluates
+/// it as ordinary evaluation does. A fragment that is neither placed nor forced is never
+/// evaluated.</para>
+#[derive(Debug, Clone)]
+pub(crate) struct Fragment {
+    /// The module and declaration the construction was written in, and the call depth there.
+    pub module: u32,
+    pub declaration: u32,
+    pub depth: u32,
+    /// The construction node, and the template and template node that describe it.
+    pub node: u32,
+    pub template: u32,
+    pub tnode: u32,
+    /// What the node constructs: an element's tag, a record's or component's name, or
+    /// `Union.case`. A check against a declared type reads it and forces nothing.
+    pub type_name: Arc<str>,
+    /// The captures: the slots the construction's nodes read, by slot, as they stood.
+    pub frame: Vec<Option<Value>>,
+    /// The environment it was made in: the `$env` entries of the provides around it then,
+    /// outermost first. Its holes are evaluated in it wherever the fragment is placed.
+    pub environment: Value,
+    /// The `$env` entries stamped on it since, outermost first. They reach the component
+    /// instances beneath it, and none of its own holes.
+    pub stamps: Vec<Value>,
+    /// For a node of a template that is not its root, the namespace context the template around
+    /// it was instantiated in; `None` for a template root, which takes the context of its place.
+    pub ns: Option<u32>,
 }
 
 pub(crate) type Fields = Vec<(Arc<str>, Value)>;
@@ -159,6 +194,7 @@ impl Value {
             Value::Record(_) => "a record",
             Value::Function(_) => "a function",
             Value::Handler(_) => "an action handler",
+            Value::Fragment(_) => "an element",
         }
     }
 }
@@ -727,6 +763,11 @@ fn to_host_at(
                 ),
             ]),
         },
+        // Every value that leaves the engine is forced first.
+        Value::Fragment(fragment) => NxValue::Record {
+            type_name: Some(String::from(&*fragment.type_name)),
+            properties: BTreeMap::new(),
+        },
         Value::Handler(handler) => {
             let mut properties = BTreeMap::from([(
                 "action".to_string(),
@@ -1016,6 +1057,11 @@ impl<'a> ValueView<'a> {
             },
             Value::Handler(v) => ValueKind::ActionHandler {
                 action: &v.action_name,
+            },
+            // Every value that leaves the engine is forced first.
+            Value::Fragment(v) => ValueKind::Record {
+                type_name: Some(&v.type_name),
+                fields: ValueFields([].iter()),
             },
         }
     }

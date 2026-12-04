@@ -49,8 +49,6 @@ impl Site {
         }
     }
 
-    // The engine's build path is their caller.
-    #[allow(dead_code)]
     pub(crate) fn hole(module: u32, template: u32, hole: u32) -> Self {
         Self {
             module,
@@ -285,8 +283,6 @@ pub(crate) struct Metering {
     site: Cell<Site>,
 }
 
-// The engine's build path is their caller.
-#[allow(dead_code)]
 impl Metering {
     pub(crate) fn new(max_fuel: u64, site: Site) -> Self {
         Self {
@@ -323,6 +319,16 @@ impl Metering {
     }
 
     /// Gives the meter its whole fuel again, for the next call.
+    /// The counts by site since they were last taken.
+    #[cfg(feature = "metered")]
+    pub(crate) fn take_counts(&self) -> Vec<(Site, Event, u64)> {
+        self.meter
+            .try_borrow_mut()
+            .map(|mut meter| meter.take_counts())
+            .unwrap_or_default()
+    }
+
+    #[allow(dead_code)]
     pub(crate) fn refill(&self) {
         if let Ok(mut meter) = self.meter.try_borrow_mut() {
             meter.refill();

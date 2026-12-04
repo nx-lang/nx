@@ -218,6 +218,14 @@ impl<'p> Machine<'p> {
         // the check: a record's fields are values of their own, and so are a sequence's items,
         // which is why a sequence type costs nothing above.
         self.charge(cx, None, 1)?;
+        // A fragment is checked by the type its root constructs, without forcing it. Where that
+        // does not settle it, the value is what ordinary evaluation would check.
+        if let Value::Fragment(fragment) = &value {
+            if self.fragment_fits(cx, ty, fragment, path) {
+                return Ok(value);
+            }
+            value = self.forced(value)?;
+        }
         match ty {
             Type::Primitive(primitive) => normalize_primitive(*primitive, value, path),
             // The value is read at the base first, so a `float32` is compared once rounded.
@@ -262,6 +270,50 @@ impl<'p> Machine<'p> {
                 },
             },
             Type::Seq { .. } => Ok(value),
+        }
+    }
+
+    /// Whether a fragment is a value of `ty` by what its root constructs alone: its own type, a
+    /// record that extends the declared one, a case of the declared union, or anything where
+    /// the type takes any record.
+    fn fragment_fits(
+        &self,
+        cx: Cx,
+        ty: &Type,
+        fragment: &crate::value::Fragment,
+        path: &Path<'_>,
+    ) -> bool {
+        let reference = match ty {
+            Type::Primitive(Primitive::Object) => return true,
+            Type::Nominal(reference) => reference,
+            _ => return false,
+        };
+        let Ok((module, _, declaration)) = self.program.resolve(cx.module, reference) else {
+            return false;
+        };
+        let display = &declaration.name;
+        let constructed = &*fragment.type_name;
+        match &declaration.kind {
+            DeclarationKind::Record(record) if record.update_target.is_some() => false,
+            DeclarationKind::Record(record) => {
+                if constructed == &**display {
+                    !record.is_abstract
+                } else {
+                    self.resolve_subtype(constructed, module, display, path)
+                        .is_ok()
+                }
+            }
+            DeclarationKind::Union(union) => constructed
+                .strip_prefix(&**display)
+                .and_then(|rest| rest.strip_prefix('.'))
+                .is_some_and(|case| {
+                    union
+                        .cases
+                        .iter()
+                        .any(|candidate| !candidate.is_constant && &*candidate.name == case)
+                }),
+            // A component type takes any record, and so does every other declaration.
+            _ => true,
         }
     }
 

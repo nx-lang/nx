@@ -289,6 +289,9 @@ pub(crate) struct Machine<'p> {
     /// call and each loop iteration to it. The value-evaluation APIs have none, and count
     /// operations as they always did.
     pub(crate) metering: Option<&'p crate::session::meter::Metering>,
+    /// The engine, in a call it makes: a construction that yields a node is then a fragment
+    /// until it is placed or forced.
+    pub(crate) engine: Option<&'p crate::session::engine::Engine<'p>>,
 }
 
 /// Which of a rendered body's prop and state slots the render read.
@@ -319,12 +322,26 @@ impl<'p> Machine<'p> {
             render_frame: Cell::new(0),
             render_slots: RefCell::new(RenderSlots::default()),
             metering: None,
+            engine: None,
         }
     }
 
-    /// A machine for a call the engine makes, which reports calls and iterations to `metering`.
-    // The engine's build path is their caller.
-    #[allow(dead_code)]
+    /// A machine for a call the engine makes: it reports calls and iterations to the engine's
+    /// meter, and yields fragments where the engine says a construction is lazy.
+    pub(crate) fn for_engine(
+        program: &'p ProgramData,
+        options: &'p RuntimeOptions,
+        engine: &'p crate::session::engine::Engine<'p>,
+    ) -> Self {
+        Self {
+            metering: Some(engine.metering()),
+            engine: Some(engine),
+            ..Self::new(program, options)
+        }
+    }
+
+    /// A machine that reports calls and iterations to `metering` and has no engine.
+    #[cfg(test)]
     pub(crate) fn with_metering(
         program: &'p ProgramData,
         options: &'p RuntimeOptions,
@@ -421,6 +438,7 @@ impl<'p> Machine<'p> {
         let fork = Self {
             session: self.session,
             metering: self.metering,
+            engine: self.engine,
             stack: self.stack,
             ..Self::new(self.program, self.options)
         };
@@ -628,7 +646,7 @@ impl<'p> Machine<'p> {
     }
 
     #[inline]
-    fn node(&self, cx: Cx, index: u32) -> Result<&'p Node> {
+    pub(crate) fn node(&self, cx: Cx, index: u32) -> Result<&'p Node> {
         match self
             .program
             .linked(cx.module)
@@ -656,7 +674,7 @@ impl<'p> Machine<'p> {
         )
     }
 
-    fn resolve(
+    pub(crate) fn resolve(
         &self,
         cx: Cx,
         node: u32,
@@ -783,7 +801,23 @@ impl<'p> Machine<'p> {
 
     /// Fails with an `nx-ir-resource-limit` diagnostic in the declaration of `cx`, at node `node`
     /// when the limit was met at one, that carries `limit`.
-    fn fail_limit<T>(&self, cx: Cx, node: Option<u32>, limit: Limit, message: String) -> Result<T> {
+    /// A value with every fragment it holds evaluated, as an operation that needs what a
+    /// fragment holds requires. Outside the engine no value holds one.
+    #[inline]
+    pub(crate) fn forced(&self, value: Value) -> Result<Value> {
+        match self.engine {
+            Some(engine) => engine.forced(self, value),
+            None => Ok(value),
+        }
+    }
+
+    pub(crate) fn fail_limit<T>(
+        &self,
+        cx: Cx,
+        node: Option<u32>,
+        limit: Limit,
+        message: String,
+    ) -> Result<T> {
         let mut error = self.error(Some(cx), node, RESOURCE_LIMIT, message);
         if let Some(diagnostic) = error.diagnostics.first_mut() {
             diagnostic.limit = Some(limit);
@@ -823,6 +857,16 @@ impl<'p> Machine<'p> {
                 return result;
             }
         }
+        if let Some(engine) = self.engine {
+            if let Some(result) = engine.intercept(self, cx, frame, index) {
+                return result;
+            }
+        }
+        self.eval_plain(cx, frame, index)
+    }
+
+    /// Evaluates a node as ordinary evaluation does, whatever the engine says of the node itself.
+    pub(crate) fn eval_plain(&self, cx: Cx, frame: &mut Frame, index: u32) -> Result<Value> {
         match self.node(cx, index)? {
             Node::Bool(value) => Ok(Value::Bool(*value)),
             Node::String(text) => Ok(Value::Str(Arc::clone(text))),
@@ -1009,7 +1053,8 @@ impl<'p> Machine<'p> {
         arms: &[crate::module::Arm],
         otherwise: Option<u32>,
     ) -> Result<Option<u32>> {
-        let scrutinee = self.eval(cx, frame, scrutinee)?;
+        // A pattern needs what a fragment holds.
+        let scrutinee = self.forced(self.eval(cx, frame, scrutinee)?)?;
         for arm in arms {
             for pattern in arm.patterns.iter() {
                 let node = *pattern;
@@ -1079,7 +1124,8 @@ impl<'p> Machine<'p> {
         base: u32,
         name: &str,
     ) -> Result<Value> {
-        let base = self.eval(cx, frame, base)?;
+        // A member read needs what a fragment holds.
+        let base = self.forced(self.eval(cx, frame, base)?)?;
         if !optional {
             return self.read_member(cx, index, &base, name);
         }
@@ -1287,6 +1333,7 @@ impl<'p> Machine<'p> {
         }
         // Equality walks its operands, and pays for each pair of values it compares.
         if matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
+            let (left, right) = (self.forced(left)?, self.forced(right)?);
             let equal = values_equal(&left, &right, &self.meter(cx, Some(node)), &self.stack)?;
             return Ok(Value::Bool(equal == (op == BinaryOp::Eq)));
         }
@@ -1470,7 +1517,11 @@ impl<'p> Machine<'p> {
         error
     }
 
-    fn function(&self, module: u32, index: u32) -> Result<(&'p Arc<str>, &'p FunctionDecl)> {
+    pub(crate) fn function(
+        &self,
+        module: u32,
+        index: u32,
+    ) -> Result<(&'p Arc<str>, &'p FunctionDecl)> {
         match self
             .program
             .linked(module)
@@ -1566,7 +1617,7 @@ impl<'p> Machine<'p> {
     /// and each parameter is bound in its argument's place. This is out of line so its locals are
     /// not on the stack while the body evaluates.</para>
     #[inline(never)]
-    fn bind_parameters(
+    pub(crate) fn bind_parameters(
         &self,
         cx: Cx,
         name: &str,
