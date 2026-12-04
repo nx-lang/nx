@@ -110,14 +110,20 @@
 
 - [ ] 7.1 Format documentation: the `envContent` node, `environment-v4`, the host form, the content
       stream type and the cost table
-- [ ] 7.2 Website `reference/syntax/environment.md`, "Which value a read sees": markup reads the
-      environment where it is placed, with the `Box` and `Card` examples, and a `let` piece, a helper
-      function and a record field
-- [ ] 7.3 Same page: what stays where written (data, text in content, markup in a component's own
-      output gives the same value), operations that run markup, settling into state, and errors at the
-      place
-- [ ] 7.4 Same page, "In an action handler": why a handler in placed markup still sees where it is
-      written (code that runs later versus UI that belongs to its place), with an example
+- [ ] 7.2 Website `reference/syntax/environment.md`: rewrite "Which value a read sees" and "In an action
+      handler" to be short and easy for casual users. Lead with the comparison: environment values
+      work like React context, SwiftUI's environment and Compose's CompositionLocal: markup reads the
+      value from where it ends up in the UI, so a `Card` that provides `env.surface` themes the
+      content passed into it (one short `Card` example). Then say what is also the same as those
+      platforms: a handler is the author's code and sees the author's state and environment, as a
+      React callback closes over its parent's scope; a condition or loop written in content is
+      evaluated where it is written, as in JSX and SwiftUI view builders, so a choice that must follow
+      the place goes in a component (`<Logo/>` reading `env.surface`). Then highlight only what
+      differs from them, briefly: there is no `useContext`/`@Environment` declaration, any `env.x`
+      inside markup reads at the place; and the rule holds however markup travels (`let`, helper
+      function, record field). Keep it to a few short paragraphs and two or three small examples;
+      move edge cases (operations that run markup, settling into state, errors at the place, markup
+      in a component's own output) to a brief "Details" subsection at the end.
 - [ ] 7.5 Update the design-tokens tutorial and the design library reference where they describe
       markup reading the caller's environment
 - [ ] 7.6 `specs/future.md`: run reuse (Open Question 2) and external components (Open Question 4)
