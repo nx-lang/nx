@@ -6022,12 +6022,23 @@ function runContent(context: EvalContext, nodeIndex: number | undefined, formula
   for (const layer of layers) {
     pushEnvironmentLayer(state, layer);
   }
+  // The records a run builds are attributed to the calls the formula was captured under, not to
+  // the place: markup a library function returns maps back to the caller's source.
+  const sites = context.evaluation.callSites;
+  const placeSites = sites?.splice(0, sites.length);
+  const captured = context.evaluation.origins?.get(formula)?.callSites;
+  if (sites !== undefined && captured !== undefined) {
+    sites.push(...captured.slice().reverse());
+  }
   let result: NxCanonicalValue;
   try {
     result = evalNode(body, runContext);
   } finally {
     state.layers.length = depth;
     state.provided.pop();
+    if (sites !== undefined) {
+      sites.splice(0, sites.length, ...placeSites!);
+    }
   }
   return stampEnvironment(runContext, node, result, stamps, index);
 }
