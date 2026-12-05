@@ -1,9 +1,18 @@
 # Review: move-drawnui-player-to-session
 
 ## Scope
-**Reviewed artifacts:** `proposal.md`, `design.md`, `tasks.md`, and the spec deltas for `reactive-runtime`, `value-stream`, `sdk-wasm` and `fiddle-nx-rust-language`. The change is spec-only so far, so this is a review of the artifacts, not of an implementation.  
+**Reviewed artifacts:** `proposal.md`, `design.md`, `tasks.md`, and the spec deltas for `reactive-runtime`, `value-stream`, `sdk-wasm`, `fiddle-nx-rust-language`, and, added by the fixes, `nx-ir-format` and `dom-applier`. The change is spec-only so far, so this is a review of the artifacts, not of an implementation. Three verification passes followed the first review, on commits `6aef6f21`, `9bc3223e` and `e4ce504e`.  
 **Reviewed code:** read for consistency only: `openspec/specs/{reactive-runtime,value-stream,sdk-wasm,fiddle-nx-rust-language,function-types,component-type-parameters,type-keys,nx-ir-format,ir-templates,dom-applier}/spec.md`, `crates/nx-ir-runtime/src/session/{mod,live,flush,place,options}.rs`, `crates/nx-value-stream/src/wire.rs`, `crates/nx-ir/src/{model,image}.rs`, `crates/nx-program/src/{artifacts,schema}.rs`, `crates/nx-ffi/src/lib.rs`, `bindings/wasm/native/src/lib.rs`. The fiddle repository was not available; fiddle findings rest on the description in `design.md`.  
-**Checked:** `openspec validate move-drawnui-player-to-session --strict` passes.
+**Checked:** `openspec validate move-drawnui-player-to-session --strict` passes at `e4ce504e`.
+
+**Owner decisions taken during the review**, which the artifacts now carry:
+- A cell's key comes from the item value's record type (the type that declares the key clause), read from the image behind `record-keys-v1`; other items key by position, each item by its own rule (RF1, RF24).
+- The host names the item and index parameters; binding by declared type is dropped (RF8).
+- `reset` closes every cell, writes no cell op, and restarts cell ids from `0` (RF3).
+- Each run of the fiddle is a new session; controls and scroll are kept by one positional match per run, component and cell state are not (RF2).
+- A cell that fails is emptied and reported and the flush goes on; it stays tracked and is built again when anything it read changes (RF7, RF20).
+- Cells may nest; they are visited in tree order and nested cells close innermost first (RF19).
+- Node runs are taken when instances are built; a run for content never written is released with the next batch, and a failed call restores the allocator whole (RF18, RF26).
 
 ## Findings
 
@@ -186,31 +195,40 @@
 
 ## New Findings Discovered During 2026-12-05 21:00 Verification
 
-### 🟡 Fixed - RF26 "Returns its runs at once" is not defined for a failed flush or for a cell that fails mid-flush
+### ✅ Verified - RF26 "Returns its runs at once" is not defined for a failed flush or for a cell that fails mid-flush
 - **Severity:** Medium
 - **Evidence:** "A cell closed, or discarded by a failed flush, before its ops are written SHALL return its runs at once … without lowering the highest id the session has allocated." A failed flush restores "the outbound stream tables" to the last successful flush ("A failed call changes nothing"; `self.now = self.flushed.clone()` in `session/mod.rs:639`), which does lower the high-water mark, so the two requirements disagree on the next ids after a failed flush that discarded an opened cell. The rule also covers only cells closed or discarded: nothing says what happens to runs taken inside a flush for content that is then dropped unwritten, as when a cell fails part-way through its visit ("its content and the instances in it SHALL be dropped"), is healed and fails again, or a nested cell is closed before its first `CELL`. Each choice gives different node ids in later batches, which the goldens pin.
 - **Recommendation:** State one rule: a run taken for an instance whose ops are never written returns to the free runs at once, wherever that happens (close before a flush, a cell that fails in a flush, a nested cell closed unwritten), and the high-water mark stays; a failed flush is the one exception, restoring the allocator whole with the rest of the session. Add the mid-flush failure case to the corpus script that pins node-id order.
 - **Fix:** One rule (owner's): a run taken for content whose ops are never written (closed before a flush, failed mid-visit, failed again after healing, nested cell closed before its first `CELL`) is released when the next batch is written, as freed runs are, and is free from the batch after it; a failed call restores the whole allocator, high-water mark included. Stated in "A host opens a cell…" and design Decision 4; corpus script 4.2 adds a mid-visit failure to the node-id-order case.
+- **Verification:** One rule is now in "A host opens a cell…", Decision 4 and task 2.2: a run for content never written is released when the next batch is written, as freed runs are (which is what `batch()` does with `finished.released`), and a failed call restores the whole allocator. The mid-visit failure is in the corpus script. One edge is left; filed as RF29.
 
-### 🟡 Fixed - RF27 Tasks 1.2 and 2.5 still describe cells after the main tree in ascending id
+### ✅ Verified - RF27 Tasks 1.2 and 2.5 still describe cells after the main tree in ascending id
 - **Severity:** Low
 - **Evidence:** `tasks.md` 1.2 ("cells after the main tree in ascending id, then `CELL_INDEX`, then `CELL_CLOSE`") and 2.5 ("visit cells after the main tree, in ascending id") contradict the tree order the spec and Decision 4 now give, and say nothing of closing nested cells innermost first. The ids `4.35` and `6.15` also sit out of sequence between `4.3`/`4.4` and `6.1`/`6.2`.
 - **Recommendation:** Reword 1.2 and 2.5 to the visit order, add nested-cell closing to 2.5 (close, fail, rebuild, reset, element freed), and renumber the two inserted tasks.
 - **Fix:** Tasks 1.2 and 2.5 now give the visit order (an element's cells right after it, ascending id; `CELL_INDEX` in visit order; `CELL_CLOSE` nested first) and nested-cell closing on close, fail, rebuild, reset and freed element. Sections 4 and 6 renumbered; design's bench reference updated to 4.7.
+- **Verification:** Tasks 1.2 and 2.5 give the visit order and nested-cell closing; sections 4 and 6 are renumbered in sequence and design's bench reference points at 4.7.
 
-### 🟡 Fixed - RF28 A kept cell's new item is not checked against the item parameter's type
+### ✅ Verified - RF28 A kept cell's new item is not checked against the item parameter's type
 - **Severity:** Low
 - **Evidence:** `open_cell` now checks the item "as a call boundary checks an argument", but when the items field changes, a matched cell has "its item … written to its cells" with no check. A position-keyed cell on a non-generic control (`Rows: object*` with `<function Item:Contact />`) can so receive an item the function's parameter does not admit.
 - **Recommendation:** Apply the same check when a flush writes a kept cell's item; a mismatch fails that cell (emptied and reported), as any failure inside a cell does. Add a scenario.
 - **Fix:** A kept cell's new item is checked against the item parameter as `open_cell` checks it; a mismatch fails that cell (emptied and reported). Requirement text, scenario and task 2.5.
+- **Verification:** A kept cell's new item is checked as `open_cell` checks it and a mismatch fails that cell; requirement text, scenario and task 2.5 agree.
+
+## New Findings Discovered During 2026-12-05 21:40 Verification
+
+### 🔴 Open - RF29 When an unwritten run is released by a flush that writes no batch is not stated
+- **Severity:** Low
+- **Evidence:** "A run taken for content whose ops are never written … SHALL be released when the next batch is written … and SHALL be free from the batch after it." A cell opened and closed before a flush writes nothing, so that flush may return no batch at all (the scenario "A cell opened and closed before a flush writes nothing"). The engine releases `finished.released` inside `batch()` before it finds there is nothing to send (`crates/nx-ir-runtime/src/session/mod.rs:117`), so the runs would be free for the very next flush, while the text reads as "held until a batch is actually written". The two give different node ids in the next batch, and the corpus script for this scenario pins them.
+- **Recommendation:** Say "released at the next successful flush or reset, whether or not it writes a batch", and have the open-and-close script create a node in the following flush so the golden pins the choice.
 
 ## Questions
-- The four questions of the first pass were answered by the owner decisions applied in `6aef6f21` (RF1, RF2, RF3, RF7).
-- Is a failed cell meant to stay empty until its item or template changes, even when what it failed on was an environment value? (RF20)
-- May a host open cells on an element inside another cell's content? The fiddle's self-nesting template scenario implies yes. (RF19)
+- None open. The questions of the earlier passes were answered by the owner decisions listed under Scope.
 
 ## Summary
 - First pass: 17 findings (3 High, 10 Medium, 4 Low).
 - Verification 2026-12-05 of commit `6aef6f21`: RF1–RF17 are all verified. The owner decisions (host-named parameters; keys from the item value's record type with position fallback; reset closes cells; a new session per run; per-cell failure isolation) are applied consistently across proposal, design, deltas and tasks, and `openspec validate --strict` passes.
 - 8 new findings from the fixes, RF18–RF25: 3 Medium (node-id allocation time for a pending cell, visit order of nested cells, sticky failed cells) and 5 Low. No High remains open.
 - Verification 2026-12-05 21:00 of commit `9bc3223e`: RF18–RF25 are all verified, with the owner decisions on RF19 (nested cells, tree order, innermost closed first) and RF20 (a failed cell stays tracked and heals) applied consistently. 3 new findings, RF26–RF28: 1 Medium (unwritten node runs after a failed flush or a mid-flush cell failure) and 2 Low. No High is open.
+- Verification 2026-12-05 21:40 of commit `e4ce504e`: RF26–RF28 are verified. RF1–RF28 are all verified; one Low finding is open (RF29, release of unwritten runs at a flush that writes no batch).
