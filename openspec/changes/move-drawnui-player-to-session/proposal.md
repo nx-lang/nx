@@ -77,6 +77,8 @@ None.
   `SupportedAbiVersion` follows the FFI).
 - `specs/value-stream/runtime/`: session scripts with cell steps.
 - Docs: the session section of `docs/nx-value-stream.md` and the runtime guide.
+- `@nx-lang/ir-runtime` must be released with the compiler that writes `record-keys-v1`: an older
+  reader refuses any module with a keyed record. The fiddle's `nx` pins move with the compiler.
 - The fiddle repository (`DrawnUi.FiddleEngine`, `nx/rust/`): built against a sibling NX checkout
   by path until the feature branch ships in a release, and done through Remote Control on the owner's
   machine.

@@ -156,7 +156,8 @@ end with a diagnostic under the editor. The player SHALL count the controls a ba
 with a cell continuing the depth of its control, and SHALL leave components to the session's
 component depth (`maxComponentDepth` 100 and `maxInstanceDepth` 500, the session's defaults). It
 SHALL check a batch's nesting before taking it, and SHALL restore the session as it was before the
-event when the batch nests too deep, so the session never runs ahead of the drawing. Where it is a
+event or cell bind when the batch nests too deep, so the session never runs ahead of the drawing. An
+event's effects SHALL be held until its batch is taken. Where it is a
 cell that nests too deep, the cell SHALL be left empty and named in
 the console, and the rest of the drawing SHALL stand. The player SHALL stay loaded and SHALL draw the
 next program.

@@ -141,12 +141,18 @@ content, as `ROOT` does. `CELL_CLOSE` detaches the content and forgets the id. A
 placement, like the root. It is not one of the element's fields, so the element's value doesn't
 change when a cell opens.
 
-A flush visits the main tree first, then each open cell in ascending cell id, each in its own
-pre-order. A cell's ops follow the same rules as the root's: creation ops first, then one `CELL` that
-writes its content whole whenever the cell opened, was rebuilt, or an item of its content was added,
-removed, replaced or moved. After the last cell come every `CELL_INDEX` and then every `CELL_CLOSE`,
-each in ascending cell id, and then the `FREE`s. A cell that was opened and closed between two
-flushes writes nothing. Node ids and tokens are given out when ops are written, so it uses none.
+A flush visits an element's open cells directly after the element's own computations and content,
+in ascending cell id, so a cell nested in another cell's content is visited inside it. A cell's ops
+follow the same rules as the root's: creation ops first, then one `CELL` that writes its content
+whole whenever the cell opened, was rebuilt, failed, or an item of its content was added, removed,
+replaced or moved. After the last visit come every `CELL_INDEX`, in visit order, then every
+`CELL_CLOSE`, with a cell's nested cells before it and siblings in ascending id, and then the `FREE`s.
+Closing, failing or rebuilding a cell first closes the cells nested in its content, innermost first.
+
+A cell's node runs are taken when `open_cell` builds its instances, as the engine takes runs at
+instance creation anywhere. Tokens, strings, types and templates are numbered when the flush writes
+the ops. A cell opened and closed between two flushes, or discarded by a failed flush, writes nothing
+and gives its runs back at once, as if it had never taken them.
 
 Cell ids are given out by the session when `open_cell` is called: the lowest id that is not open,
 not waiting for its open to be written, and not closed since the last written batch. An id that a
@@ -177,10 +183,14 @@ A cell that fails *after* it opened is isolated too. When a computation inside a
 flush, the cell is *failed*: its content and instances are dropped, a `CELL` writes `empty` as its
 content, it stays open, and the rest of the flush commits. The flush's cell failures, each a cell id
 and its diagnostic, can be read after the flush: `cell_failures()` in Rust, `nx_session_cell_failures`
-in C, and `cellFailures` on the wasm session. A failed cell is not evaluated again until its item or
-the template changes, which rebuilds it, or the host closes it. The guards that bound the whole call
+in C, and `cellFailures` on the wasm session. The guards that bound the whole call
 (`maxFuel`, `maxLiveNodes`, `maxBatchCells`) still fail the flush, because the cell isn't the only
 thing that used them up.
+
+A failed cell is still a tracked computation. It keeps the record of what it read up to the failure,
+and a flush builds it again when any of that changes (an environment value, an override, its item,
+its template), so a fix elsewhere heals it. The rebuild model builds every open cell at every flush,
+so it reaches the same result.
 
 `close_cell` is an input and evaluates nothing. Reopening a key whose close is waiting opens a new
 cell with fresh state.
@@ -240,10 +250,11 @@ The player resolves ids through its tables as of the last flushed batch. It tags
 session's generation, so an event from a control of an earlier program is dropped before it reaches
 the session, where tokens restart from `0`. It never closes a cell that a batch already closed.
 
-Before each event, the player clones its `Session` (cheap: the tree is copied on write). It checks
+Before each event and each cell bind, the player clones its `Session` (cheap: the tree is copied on write). It checks
 the decoded batch's nesting (`MAX_NESTING`, 128 controls, with cells continuing their list's depth).
-When the batch is too deep, it restores the clone, draws nothing, and reports the diagnostic, so the
-session never runs ahead of the drawing. Components are bounded by the session's defaults
+When the batch is too deep, it restores the clone, draws nothing, and reports the diagnostic (a bind
+leaves that cell empty), so the session never runs ahead of the drawing. It holds an event's effects
+until the event's batch is taken, so a refused event prints nothing. Components are bounded by the session's defaults
 (`maxComponentDepth` 100, `maxInstanceDepth` 500), which the player doesn't change.
 
 The player keeps at most 1,000 cells open. Past that, it closes the cells bound least recently, and
@@ -261,7 +272,9 @@ phase exists to remove.
 The NX part comes first and is reviewed and merged into `feature/template-runtime`. The fiddle part is
 done through Remote Control on the owner's machine, on a fiddle branch whose `Cargo.toml` names the NX
 crates by path to a sibling checkout, as the fiddle's spec allows. That branch merges into the
-fiddle's main only once an NX release carries the session. `the_walk_an_event_costs` is run before
+fiddle's main only once an NX release carries the session. The fiddle's `nx` language moves its
+`@nx-lang/*` pins with the same build, because the compiler now writes `record-keys-v1`, which an older
+`@nx-lang/ir-runtime` refuses. `the_walk_an_event_costs` is run before
 and after, against the 709 µs baseline for 65 controls.
 
 ## Risks / Trade-offs

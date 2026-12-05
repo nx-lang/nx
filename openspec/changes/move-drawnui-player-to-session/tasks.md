@@ -47,7 +47,8 @@
       - allocate the cell id by the session rule (lowest not open, not pending, not closed since the
         last written batch).
 
-      A failure leaves the session unchanged.
+      A failure leaves the session unchanged. Node runs are taken as instances are built; a cell
+      closed or discarded before its ops are written returns them at once.
 - [ ] 2.3 Environment and ownership: the cell's position takes the element's environment, plus the
       overrides of `provide` blocks in the function's body. A handler made in the function body
       outside a component has no owner. Its results are effects with component `None`, it runs in the
@@ -71,8 +72,8 @@
 - [ ] 2.9 Cell failures: a computation inside a cell that fails during a flush (any diagnostic but
       `maxFuel`, `maxLiveNodes` or `maxBatchCells`) makes the cell failed. Drop its content and
       instances, write `CELL` with `empty`, keep it open, commit the rest, and record the failure.
-      `Session::cell_failures()` returns the last successful flush's list. A failed cell is rebuilt
-      when its item or template changes.
+      `Session::cell_failures()` returns the last successful flush's list. A failed cell keeps its
+      record of reads and is rebuilt when any of them changes.
 - [ ] 2.10 Reset closes every cell (no cell ops in the reset batch, cell ids restart from `0`).
       `rebuild`, `rebuilt` and session clones carry cells. Update the `Session` doc comment's list of
       inputs.
@@ -103,8 +104,14 @@
       `if` that removes the list. Scripts cover open, insert before an open cell, remove an item,
       switch templates, close, open-and-close before a flush, a duplicate key at open, a template that
       fails at open, a cell that fails in a later flush and is rebuilt, the unknown-parameter refusal,
-      a reset with cells open, and a flush failure that discards an open. Generate `.nxcs` and `.expected.json`.
+      a reset with cells open, a flush failure that discards an open, an open followed by a dispatch
+      that creates a main-tree node (node-id order), cells nested in a cell's content (visit and
+      close order), a failed cell healed by an environment change, an inherited key shared by two
+      types, and a non-integer index parameter refused. Generate `.nxcs` and `.expected.json`.
 - [ ] 4.3 Unit tests for every scenario of the `reactive-runtime` delta not covered by 4.2.
+- [ ] 4.35 Rebuild model: hold open cells by element path, build them after their element at each
+      build, take `openCell`/`closeCell` steps, add the cell step to identity paths, and treat a failed
+      cell as empty and reported.
 - [ ] 4.4 Session-vs-ordinary validation: for cells whose list is not inside a `provide` block, a
       cell's content equals `call_function` of the template with the bound arguments. A
       `provide`-scoped case is checked against a hand-written expected value.
@@ -135,6 +142,8 @@
       `feature/template-runtime` by path (`nx-ir-runtime`, `nx-value`, `nx-value-stream`). Record in
       the manifest's comment that this state must not merge into main. Build the images with
       `@nx-lang/sdk-wasm` from the same checkout.
+- [ ] 6.15 Move the fiddle's `nx` language `@nx-lang/*` pins to packs built from the same checkout,
+      since the compiler writes `record-keys-v1`. Run the fiddle's TypeScript tests.
 - [ ] 6.2 Before changing code, run `the_walk_an_event_costs` and record the per-event numbers.
 - [ ] 6.3 Replace `InstanceTree` and its passes with `Session::start("root", …)`. The player keeps
       `RuntimeOptions`-equivalent `SessionOptions` (fuel, stack budget from
@@ -147,10 +156,11 @@
       affected indexes. Keep `LEFT_OUT`, the "NX: no X" stand-in, `DesignerAction`, and the
       once-per-program notices.
 - [ ] 6.5 Events:
-      - clone the `Session`, build a dispatch batch with `nx-value-stream`'s encoder, and call
+      - clone the `Session` (also before each cell bind), build a dispatch batch with `nx-value-stream`'s encoder, and call
         `dispatch` and then `flush`;
       - decode the batch and update the node-id, token and cell tables at once;
-      - check its nesting, and on refusal restore the clone and report;
+      - check its nesting, and on refusal restore the clone and report; hold the event's effects
+        until its batch is taken;
       - change the controls after the event (`cx.after`);
       - tag hooks with the session's generation and drop events from an earlier program.
 

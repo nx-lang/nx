@@ -128,7 +128,8 @@ within a session and SHALL NOT be reused. A handler SHALL keep its token only wh
 value, the root's or a cell's content: a handler that leaves it and later returns SHALL get a new
 token, so a dispatch that names its old token is stale. Cell ids SHALL be a space of their own, which
 the producer assigns by its own rule (`reactive-runtime`), and a host SHALL NOT check how they are
-assigned.
+assigned. A run a producer took and returned without writing an op
+for it SHALL NOT count as allocated or freed in the stream.
 
 #### Scenario: A batch applies the same over a socket
 - **WHEN** a batch is copied byte for byte to another process and applied to a host that has

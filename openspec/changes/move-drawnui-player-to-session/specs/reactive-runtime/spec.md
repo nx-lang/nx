@@ -16,13 +16,21 @@ parameters it declares, as a function binds to a function type. The call SHALL r
 - either field is missing or has the wrong kind;
 - the template field holds no function, or the index is outside the list;
 - `item` or `index_param` does not name a parameter of the function type, or both name the same one;
-- the function type has a required parameter that is neither of them.
+- the function type has a required parameter that is neither of them;
+- `item` names a `content` parameter, `index_param` names a parameter whose declared type does not
+  admit an `int`, or the item does not satisfy the item parameter's declared type, checked as a call
+  boundary checks an argument (an erased type parameter admits any value).
 
 The call SHALL evaluate at once, as a handler between flushes reads the session: what a flush computes
 as the last flush left it, and state and root values live. It SHALL have `max_fuel` units of its own,
 and SHALL check the stack budget measured from the call, the component and instance depths, and
 `max_live_nodes` counting what it adds, failing with `nx-ir-resource-limit` and changing nothing. It
-SHALL return the cell's id and hold the result as the cell's content, which the next flush writes. The
+SHALL return the cell's id and hold the result as the cell's content, which the next flush writes.
+The node runs of the cell's instances SHALL be taken when `open_cell` evaluates, as instances take
+them anywhere, and tokens, strings, types and templates SHALL be numbered when the flush writes the
+ops. A cell closed, or discarded by a failed flush, before its ops are written SHALL return its runs
+at once to the free runs, usable by the next allocation, as if never taken, without lowering the
+highest id the session has allocated. The
 id SHALL be the lowest that is not open, not waiting for its open to be written, and not closed since
 the last batch the session wrote.
 
@@ -74,6 +82,16 @@ cell with fresh state.
 - **WHEN** the template property holds `CompactRow`, which declares only `Item`
 - **THEN** the cell SHALL be `CompactRow`'s output for the item
 
+#### Scenario: An index parameter that is not an integer is refused
+- **WHEN** the template's type is `<function Item:Contact Label:string />` and the host names `Label`
+  as `index_param`
+- **THEN** `open_cell` SHALL refuse with `nx-session-cell`
+
+#### Scenario: An open cell's node ids precede the flush's
+- **WHEN** a cell whose instances take runs `10` to `12` is opened, a dispatch then adds a main-tree
+  node, and the host flushes
+- **THEN** the new main-tree node SHALL take the run after `12`
+
 #### Scenario: An unknown parameter name is refused
 - **WHEN** the host opens a cell with `item` `Row` and the template's type has no parameter `Row`
 - **THEN** `open_cell` SHALL refuse with `nx-session-cell`
@@ -90,7 +108,8 @@ cell with fresh state.
 ### Requirement: A cell is keyed by its item value's record type and follows its item
 A cell's key SHALL be computed from its item value. When the item is a record whose type has a key
 clause, its own or inherited, as the image's record declaration carries it (`nx-ir-format`), the key
-SHALL be the type and the values of its key fields in written order. Otherwise the key SHALL be the
+SHALL be the record type that declares the key clause and the values of its key fields in written
+order, as a for block over that type keys its rows. Otherwise the key SHALL be the
 item's position. A type key and a position SHALL never be equal. Computing a key SHALL be one `key`
 event, charged as a for block's row key is. Opening a cell whose element, template field, items field
 and key match an open cell SHALL return the open cell and change nothing when its index is the same.
@@ -103,7 +122,9 @@ be kept: its item and index SHALL be written to its cells, which notifies only t
 read a cell that changed, and a changed index SHALL be written as `CELL_INDEX`. A cell whose key is
 gone SHALL be closed by that flush. When the template field holds another function value, each open
 cell of it SHALL be built again, with the same id and without the state it had. When the element is
-detached and freed, its open cells SHALL be closed in the same batch.
+detached and freed, its open cells SHALL be closed in the same batch. A host MAY open a cell on an
+element in another cell's content. Closing, failing or building again a cell SHALL first close the
+cells of the elements in its content, innermost first.
 
 #### Scenario: An inserted item keeps the other cells
 - **WHEN** `Contact` has `key email`, cells are open for Ada at index `0` and Kai at index `1`, and a
@@ -118,6 +139,11 @@ detached and freed, its open cells SHALL be closed in the same batch.
 #### Scenario: Without a key, cells follow position
 - **WHEN** the item type has no key clause, a cell is open at index `1`, and an item is inserted at `0`
 - **THEN** the cell SHALL stay at index `1`, and its content SHALL follow the item now at `1`
+
+#### Scenario: Records that inherit one key clause share it
+- **WHEN** `Admin` and `Guest` both extend `Member`, which declares `key email`, and an item changes
+  from an `Admin` to a `Guest` with the same `email`
+- **THEN** its cell SHALL be kept, with its state
 
 #### Scenario: Opening another item with the same key is refused
 - **WHEN** items `5` and `9` are `Contact`s with the same `email`, a cell is open for index `5`, and
@@ -139,8 +165,9 @@ except a guard that bounds the whole call (`maxFuel`, `maxLiveNodes`, `maxBatchC
 its content and the instances in it SHALL be dropped, a `CELL` SHALL write `empty` as its content, it
 SHALL stay open, and the rest of the flush SHALL commit. The session SHALL keep the cell failures of
 the last successful flush, each a cell id and its diagnostics, in the order the flush visited the
-cells, for the host to read. A failed cell SHALL NOT be evaluated again until its item or its
-template field changes, which builds it again, or the host closes it.
+cells, for the host to read. A failed cell SHALL stay a tracked computation: it SHALL keep the record
+of what it read up to the failure, its item, its template field and the cells of its position, and a
+flush SHALL build it again when any of those changes, so a fix elsewhere heals it.
 
 #### Scenario: An item edit that breaks one cell leaves the rest
 - **WHEN** cells are open for three items, and a dispatch changes the second item so its template
@@ -148,6 +175,10 @@ template field changes, which builds it again, or the host closes it.
 - **THEN** the flush SHALL succeed with a batch that writes the second cell's content as `empty` and
   the other changes, and its cell failures SHALL list that cell with the division diagnostic
 - **AND** the dispatch SHALL NOT be discarded
+
+#### Scenario: A fixed environment value heals a failed cell
+- **WHEN** a cell failed reading `env.divisor`, which was `0`, and the host sets it to `2`
+- **THEN** the next flush SHALL build the cell again and write its content
 
 #### Scenario: A fixed item rebuilds its failed cell
 - **WHEN** a later dispatch changes that item back to a value the template takes
@@ -355,9 +386,10 @@ and computation whose record holds an edge to a marked kept result. It SHALL the
 in the pre-order of the live tree: an instance's computations in the order of the IR template's hole
 list, an authored component's body directly after the computations of its tnode, a block's own
 computation before its content, a provide scope's override computations in written order before its
-body, and rows in their new order. The main tree SHALL be visited first, and then each open cell in
-ascending cell id, each in that pre-order, with an element's cell matching run when the computation
-that writes its items field has run. A marked computation SHALL first check its record by the rule on
+body, and rows in their new order. An element's open cells SHALL be visited directly after the element's own
+computations and content, in ascending cell id, each in that pre-order, so a cell nested in another
+cell's content is visited inside it. An element's cell matching SHALL run when the computation that
+writes its items field has run. A marked computation SHALL first check its record by the rule on
 kept derived results and SHALL run only when an input does not hold. A computation created during the
 flush SHALL run when it is created. No computation SHALL run more than once in a flush, and no
 computation SHALL run while a computation above it in the tree is marked. Every cell a computation can
@@ -403,9 +435,10 @@ or of the root. A session SHALL write the ops of a flush in this order:
   replaced or moved;
 - a cell SHALL be written whole with one `CELL`, as the root is with `ROOT`: when it opens, when it
   is built again, when it fails, and whenever an item of its content is added, removed, replaced or
-  moved. The cells' ops SHALL follow the main tree's, cell by cell in ascending cell id;
-- then one `CELL_INDEX` for each kept cell whose index changed, and then one `CELL_CLOSE` for each
-  closed cell, each in ascending cell id;
+  moved. A cell's `CELL` SHALL follow the ops of its visit, in the visit order;
+- then one `CELL_INDEX` for each kept cell whose index changed, in visit order, and then one
+  `CELL_CLOSE` for each closed cell, a cell's nested cells before it and siblings in ascending id,
+  in the tree as it stood before the flush;
 - last, one `FREE` for each detached node that no op of the batch placed again and that no other
   freed node holds, in ascending node id.
 
@@ -482,6 +515,191 @@ SHALL start the counts over.
 #### Scenario: A long session's string table stays bounded
 - **WHEN** a counter is tapped 10,000 times, flushing after each tap
 - **THEN** the mirror SHALL hold no more live strings after the last batch than after the first
+
+### Requirement: Guards are always on
+Every call of the engine that evaluates SHALL run under guards, in every build:
+
+- *fuel*: `max_fuel` units for one call of `start`, `render_once`, `dispatch`, `open_cell`, `flush`
+  or `reset`,
+  10,000,000 by default. Each event of the Meter SHALL cost one unit, and a `key` event the units its
+  match costs, charged before the work it stands for. A charge that would take the count above the fuel SHALL fail the call with
+  `nx-ir-resource-limit` naming `maxFuel`;
+- *depth*: the call depth and the expression-nesting limit of the options, as the value-evaluation
+  APIs apply them, to each computation's run; the stack budget, measured from where the call of the
+  session began and not from each computation's run, so that building instances inside instances is
+  bounded by one budget; the component depth; and
+  `max_instance_depth`, 500 by default, for the nesting of template instances in the live tree,
+  named `maxInstanceDepth`;
+- *output*: `max_live_nodes`, 1,000,000 by default, for the nodes live in the stream after a batch,
+  named `maxLiveNodes`; and `max_batch_cells`, 16,777,216 by default, for the cells of one batch,
+  named `maxBatchCells`;
+- *input*: the input limit of the options, for root arguments, root environment values and dispatch
+  values.
+
+Fuel SHALL be a function of the images, the inputs and what the session holds, so two runtimes stop at
+the same event. A session SHALL NOT take an operation budget, and the operation counts of
+`nx-ir-format` SHALL keep applying to the value-evaluation APIs only. Exceeding a guard SHALL fail the
+call as any other failure does: the action is discarded, and the host's tree stays at the last batch,
+which is the fallback a host shows.
+
+#### Scenario: A loop that does not end stops at the fuel
+- **WHEN** a handler sets `n` to `100000000` and a body renders `for i in 0..n { <i /> }` under a
+  range length the host raised
+- **THEN** the flush SHALL fail with `nx-ir-resource-limit` whose limit is `maxFuel` with the value
+  `10000000`
+- **AND** the host's tree SHALL be what it was, and `n` SHALL hold its earlier value
+
+#### Scenario: A function that renders itself through fragments ends at the instance depth
+- **WHEN** `let Tree(n: int) = <div>{ Tree(n + 1) }</div>` is the root
+- **THEN** `start` SHALL fail with `nx-ir-resource-limit` naming `maxInstanceDepth`, `maxFuel` or
+  `maxStackBytes`, whichever the options reach first, and SHALL NOT exhaust the native stack
+- **AND** on a WebAssembly target whose stack is smaller than the default budget, with the budget
+  set to what is free, it SHALL fail naming `maxStackBytes`
+
+#### Scenario: An output cap stops a batch
+- **WHEN** a flush would leave more live nodes than `max_live_nodes`
+- **THEN** it SHALL fail with `nx-ir-resource-limit` naming `maxLiveNodes` and write no batch
+
+### Requirement: The metered build reports deterministic counts by source site
+Under the feature `metered`, a session and `render_once` SHALL be able to return a *meter report*: for
+each site that had an event since the report was last taken, the count of each event kind, sorted by
+module in link order, then kind, then index or name. The report SHALL also hold, for each flush, the
+number of ops and cells written. An `open_cell` call SHALL be counted as a call of its own, its events
+at their sites, and its ops counted in the flush that writes them. The counts SHALL be a function of the images, the inputs and what the
+session holds, and SHALL be counted in the terms of the events above, so that a second runtime that
+implements this capability reports the same numbers. The session corpus SHALL record the report of
+every script, and of `render_once` for every corpus entrypoint. The report MAY also hold wall-clock
+time for each flush, which SHALL NOT be recorded or compared. The crates released for hosts SHALL be
+built without `metered`.
+
+#### Scenario: Selecting a row is counted in template terms
+- **WHEN** the rows page with 1,000 rows is metered over one selection
+- **THEN** the report SHALL hold 1,000 hole runs at the `selected` prop hole's site, 2 at the `class`
+  hole's site, 1 at the `node` site of each branch a `class` block entered, 1 handler run at the
+  site of each component whose body bound a handler the selection ran (`RowView`, whose command
+  emits the pick, and `Page`, which binds it), and no instantiation
+
+#### Scenario: Evaluate once is measurable
+- **WHEN** `render_once` runs a corpus entrypoint in the metered build
+- **THEN** its report SHALL equal the report of a session's `start` for the same entrypoint
+
+#### Scenario: Counts are the same on every run
+- **WHEN** a corpus script is metered twice
+- **THEN** the two reports SHALL be equal in every count
+
+### Requirement: The session is validated against ordinary evaluation
+The repository's tests SHALL check the engine against two models that keep no cache. The *build
+model* SHALL evaluate a root through the value-evaluation APIs and replace every authored component
+by what the bare component lifecycle renders for its props, its initial state and the environment of
+its place. Ordinary evaluation and the lifecycle place markup formulas (`nx-ir-format`, "A markup
+formula is captured, stamped and placed"), so the model's values read the environment of each place
+with no rule of its own. The lifecycle hands a child the markup in its props as `$content` records,
+which the model SHALL pass to the child's initialization unchanged. Where an instance's content gives
+no items, the model's record has no content field and the session's instance holds the field `empty`;
+a mirror reads the two back alike (`value-stream`, "A reference producer, mirror and goldens define the
+format's meaning"), so the comparison SHALL make no allowance of its own. It needs no identity and evaluates no key, and it
+SHALL be compared with every first batch
+and every `render_once` that does not fail with `nx-ir-duplicate-key`. A build model that fails naming
+`maxCallDepth` SHALL NOT be compared: it evaluates a root as one evaluation, so its calls nest through
+every level of output, where the engine runs each hole as a computation of its own and bounds the
+nesting by the instance depth. The *rebuild model* SHALL hold only the source cells and a state for each component
+*identity path*. It SHALL build the whole output again at the start, at each `flush` step and at each
+`reset` step, and at no other step, with tracking off and no kept result, reconciliation or cell
+carried over, taking each component's state from its path and forgetting the paths the build did not
+reach. A `setArguments` or `setEnvironment` step SHALL only write its source cells. The rebuild model SHALL
+also hold the open cells, each by its element's path, its fields, parameters and key. An `openCell`
+step SHALL evaluate the cell against the model's last build as the session does, and a `closeCell`
+step SHALL drop it. Each build SHALL build every open cell after its element, from the element's
+path, and SHALL close a cell whose element or key the build did not reach. A cell that fails in a
+build SHALL have empty content and be reported, as in the session. A `dispatch` step
+SHALL run each tap against the handler at the same place of the model's last build, with the override
+values, stamps, props and captures that build computed, and with state and the host's root values
+live, as the dispatch requirement states for a session between flushes.
+
+An identity path SHALL be the steps from the root to the component, and SHALL end with the component's
+declaration: its module's identity and its name. The steps SHALL be:
+
+- the hole index, for content of a hole;
+- the tnode index, for a child of a template;
+- the branch or arm index, for the content of an if block;
+- the row's key or, with no key, its position, for a row of a for block;
+- the element index, for an element of a sequence;
+- the template field and the cell's key, for the content of a cell;
+- for a fragment item of a leaf, the item's position together with the fragment's template (its
+  module's identity and its template index) and the path of its creating scope, which is the path of
+  the component, row, block or root whose scope it is;
+- for a data item of a leaf, the item's position together with the item itself, compared as data, so
+  a data item that changed matches no earlier path;
+- inside a data item, the field index of a record and the element position of a list, down to the
+  fragment or descriptor placed there.
+
+A fragment made in one scope and placed by another instance SHALL take its steps from its place: its
+path is the placing instance's path followed by the steps to the position, and the path of its
+creating scope is part of the item's own step only. A component instance inside such a fragment
+therefore hangs from the placing instance, where it lives in the output: it is dropped with the
+placing instance, and it keeps its state while the placing instance keeps the item, whatever
+happens to other output of the scope that made it.
+
+The model SHALL reuse a state only when every step of its path equals, step for step, a path of its
+previous build, and SHALL otherwise start the component from its initial state. That is the session's
+own rule for which instance is kept, stated once. The tests SHALL include:
+
+- for every conformance corpus entrypoint and component lifecycle, the session's mirror value equal
+  to the value of the model's last build after every step, handler tokens compared by order of first
+  appearance, effects equal, and a step that fails in the model failing in the session and changing
+  nothing;
+- model tests of identity itself: a branch switch between two uses of one component drops its state;
+  a keyed reorder keeps it; a positional list that loses its first item keeps state by position; a
+  leaf position that goes from one component to another, or from a component to an element that holds
+  that component, starts from the initial state; a record that holds a stateful component drops its
+  state when a sibling scalar field changes and keeps it while the record stays equal as data; a
+  record written with its element inline keeps the component's state when a sibling field changes; a
+  component body that places a record's element field (`{tab.body}`) keeps the state inside it when
+  a sibling field changes, and one that places the whole record (`{tab}`) drops it; a
+  handler run between two flushes reads the override the last build computed; and a stateful
+  component in content that another component places keeps its state while that component keeps
+  the item and loses it when that component is replaced;
+- tests of markup placed under another body's provide: a plain element between a use's tags, a
+  piece held by a top-level value, a helper function's result and an element in a record's field
+  each read the placing body's override; a record's own fields, and text and a choice written in a
+  use's content, read where they are written; and a handler in that markup reads the overrides
+  where it was written and runs against the component that wrote it;
+- a seeded differential stress test, `ir_session_stress`, in place of the instance tree's: random
+  sequences of root arguments, root environment changes, taps and flushes, with runs of two or more
+  taps and environment changes that have no flush between them, over a program that mixes provide
+  scopes, formulas, bundles, handlers that read the environment, content placed under another body's
+  provide, keyed and positional `for`, branches that come and go, leaves whose item changes
+  component, records that hold components, cells opened, closed and nested, and renders, handlers
+  and cells that fail. After each step the
+  mirror SHALL hold the value of the rebuild model's last build, and no op of a batch SHALL leave the
+  mirror as it was. The nightly thorough workflow SHALL run it over new seeds each night;
+- runtime goldens under `specs/value-stream/runtime/`, as the next requirement defines;
+- the `rows` corpus program (create, select, update every tenth, swap, append, clear) as a script,
+  and as a workload of the runtime's performance harness.
+
+#### Scenario: The corpus agrees with the model
+- **WHEN** a contributor runs the workspace's Rust tests
+- **THEN** every corpus script's mirror values and effects SHALL equal the model's
+
+#### Scenario: The model tells a branch from a position
+- **WHEN** a body renders `if a { <Counter /> } else { <Counter /> }`, the counter's `count` is `5`,
+  and `a` changes
+- **THEN** the rebuild model and the session SHALL both show `count` at its initial value
+
+#### Scenario: The model does not hand one component's state to another
+- **WHEN** a leaf `pick(a)` returns `<Counter />` while `a` is `true` and `<Timer />` otherwise, both
+  components declare a state field `count`, the counter's `count` is `5`, and `a` becomes `false`
+- **THEN** the leaf item's step SHALL differ in its template, and the rebuild model and the session
+  SHALL both show the `Timer` with `count` at its initial value
+
+#### Scenario: The model rebuilds only at a flush
+- **WHEN** a script dispatches a tap that sets `label` from `"a"` to `"b"`, and then, with no flush
+  between, a tap on a handler under `provide env.mode={label}` that stores `env.mode` in state
+- **THEN** the rebuild model and the session SHALL both store `"a"`
+
+#### Scenario: A stale hole is caught
+- **WHEN** the engine is changed so that a hole's record misses a read of a state field
+- **THEN** the stress test SHALL fail, naming its seed and step and the command that runs them again
 
 ### Requirement: A failed call changes nothing
 A failed call SHALL report the runtime's diagnostics, whether it is `start`, `dispatch`,
