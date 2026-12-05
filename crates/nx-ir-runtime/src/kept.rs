@@ -22,7 +22,7 @@ use crate::environment::{EnvKey, Layer};
 use crate::error::{Result, RESOURCE_LIMIT};
 use crate::eval::{Cx, Machine, Meter, Stack};
 use crate::reuse::Derived;
-use crate::value::{handlers_equal, Value};
+use crate::value::{handlers_equal, ScopeRef, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -82,6 +82,9 @@ pub(crate) struct Variant {
     pub inputs: Arc<[Input]>,
     /// Whether the value was made in a call that collects origins, so its records carry them.
     pub origins: bool,
+    /// The scope whose computation made the value, when the value holds a fragment or a handler
+    /// made on the way: either belongs to that scope, so the result is that scope's alone.
+    pub scope: Option<ScopeRef>,
 }
 
 /// The session's kept results, its revision counter and its reverse indexes.
@@ -492,6 +495,12 @@ impl<'p> Machine<'p> {
             if self.pushed_touches(&leaves, start) {
                 continue;
             }
+            let scope =
+                session.read(|store| store.variants.get(&id).and_then(|variant| variant.scope));
+            if scope.is_some() && scope != self.scope_now() {
+                // Another scope's: a fragment or a handler in it belongs to that scope.
+                continue;
+            }
             // A result that holds overrides or a place is valid where a computation of the
             // place stands, and not under a provide the call pushed itself.
             let (around, place) = session.read(|store| {
@@ -517,13 +526,16 @@ impl<'p> Machine<'p> {
             let mut state = self.env.borrow_mut();
             state.enter_kept(derived, start, value, id, leaves);
             let taken = state.reuse(&derived, start);
-            if around || place {
-                // It is this place's alone: the call's own reuse, which tells uses apart by
-                // what they read, does not take it. What used it holds what it holds.
+            if around || place || scope.is_some() {
+                // It is this place's or this scope's alone: the call's own reuse, which tells
+                // uses apart by what they read, does not take it. What used it holds what it
+                // holds.
                 state.forget(&derived);
                 drop(state);
                 self.captured.set(self.captured.get() || around);
                 self.made_data.set(self.made_data.get() || place);
+                self.made_scoped
+                    .set(self.made_scoped.get() || scope.is_some());
             }
             return Ok(taken);
         }
@@ -694,6 +706,11 @@ impl<'p> Machine<'p> {
         })
     }
 
+    /// The scope of the computation a session's engine is running, if any.
+    pub(crate) fn scope_now(&self) -> Option<ScopeRef> {
+        self.engine.and_then(|engine| engine.scope_now())
+    }
+
     /// Whether the call has pushed a provide of its own around where it stands, so what would
     /// be captured here is not what the place gives.
     pub(crate) fn provides_its_own(&self) -> bool {
@@ -740,11 +757,19 @@ impl<'p> Machine<'p> {
             }),
             Validity::Other => Ok(Validity::Other),
             Validity::Stale => {
-                let Some(derived) =
-                    session.read(|store| store.variants.get(&edge).map(|variant| variant.derived))
-                else {
+                let Some((derived, scope)) = session.read(|store| {
+                    store
+                        .variants
+                        .get(&edge)
+                        .map(|variant| (variant.derived, variant.scope))
+                }) else {
                     return Ok(Validity::Other);
                 };
+                if scope.is_some() {
+                    // What it makes belongs to a scope, and a check runs in none: the
+                    // computation that used it evaluates it again, in its own scope.
+                    return Ok(Validity::Stale);
+                }
                 match self.derived(derived, || self.evaluate_derived(derived, 0)) {
                     Ok(_) => {}
                     Err(error) if is_limit(&error) => return Err(error),
@@ -771,6 +796,7 @@ impl<'p> Machine<'p> {
         derived: Derived,
         value: &Value,
         inputs: Arc<[Input]>,
+        scope: Option<ScopeRef>,
     ) -> Result<Option<VariantId>> {
         let Some(session) = self.session else {
             return Ok(None);
@@ -783,7 +809,15 @@ impl<'p> Machine<'p> {
             let memo = session.memo.borrow();
             store.by_derived.get(&derived).and_then(|ids| {
                 ids.iter()
-                    .find(|id| memo.get(id) == Some(&Validity::Stale))
+                    .find(|id| {
+                        // A stale variant of another scope is that scope's to replace.
+                        let other = store
+                            .variants
+                            .get(id)
+                            .and_then(|variant| variant.scope)
+                            .is_some_and(|held| Some(held) != scope);
+                        !other && memo.get(id) == Some(&Validity::Stale)
+                    })
                     .copied()
             })
         });
@@ -819,6 +853,7 @@ impl<'p> Machine<'p> {
                         }
                         variant.inputs = inputs;
                         variant.verified = revision;
+                        variant.scope = scope;
                     }
                 });
                 session.verified.borrow_mut().remove(&id);
@@ -838,6 +873,7 @@ impl<'p> Machine<'p> {
                         verified: revision,
                         inputs,
                         origins,
+                        scope,
                     },
                 );
                 store.by_derived.entry(derived).or_default().push(id);

@@ -22,7 +22,7 @@ use crate::environment::ENV_FIELD;
 use crate::error::{fail, NxIrRuntimeError, Result};
 use crate::eval::{bind, Cx, Frame, Machine};
 use crate::kept::Input;
-use crate::module::{DeclarationKind, Node};
+use crate::module::{DeclarationKind, Node, Ref, Type};
 use crate::program::ProgramData;
 use crate::value::ScopeRef;
 use crate::value::{Fragment, Record, Value};
@@ -72,12 +72,87 @@ pub(crate) struct Statics {
     captures: std::sync::Mutex<HashMap<(u32, u32), bool>>,
 }
 
-/// The search behind [`Statics::captures`]: over the nodes under `node`, and the bodies of the
-/// functions and top-level values they name, each declaration once.
+/// Whether a value of type `ty` can hold nothing that captures: text, a number, a boolean, an
+/// enumeration, or a list of those. Any other type may hold markup, a handler or a function.
+fn holds_no_capture(program: &ProgramData, module: u32, ty: &Type) -> bool {
+    use crate::module::Primitive;
+    match ty {
+        Type::Primitive(Primitive::Object) => false,
+        Type::Primitive(_) | Type::Constrained { .. } => true,
+        Type::Seq { item, .. } => holds_no_capture(program, module, item),
+        Type::Nominal(reference) => match program.resolve(module, reference) {
+            Ok((_, _, declaration)) => match &declaration.kind {
+                DeclarationKind::Union(union) => {
+                    union.bases.is_empty() && union.cases.iter().all(|case| case.is_constant)
+                }
+                _ => false,
+            },
+            Err(_) => false,
+        },
+        Type::UnknownPrimitive(_) | Type::Function => false,
+    }
+}
+
+/// The search behind [`Statics::captures`]: over the nodes under `node` and everything a use of
+/// a declaration they name evaluates where the use is, each declaration once. That is the body
+/// and the parameter defaults of a function, a top-level value, the field defaults of a record
+/// or a union's cases, and the prop defaults of a component. An environment value is read where
+/// the read is, through its default, a formula or a bundle, so a read of one captures unless its
+/// type can hold nothing that does. Anything the search cannot follow captures.
 fn captures(program: &ProgramData, module: u32, node: u32) -> bool {
-    use crate::module::DeclarationKind;
+    use crate::module::Field;
     let mut seen: HashSet<(u32, u32)> = HashSet::new();
     let mut pending = vec![(module, node)];
+    // What a use of the declaration `reference` names evaluates at the use, or `None` when the
+    // use captures whatever that is.
+    let mut follow = |module: u32, reference: &Ref, pending: &mut Vec<(u32, u32)>| -> bool {
+        let mut references = vec![(module, reference.clone())];
+        while let Some((module, reference)) = references.pop() {
+            let Ok((target, index, declaration)) = program.resolve(module, &reference) else {
+                return false;
+            };
+            if !seen.insert((target, index)) {
+                continue;
+            }
+            let mut defaults = |fields: &[Field]| {
+                pending.extend(
+                    fields
+                        .iter()
+                        .filter_map(|field| Some((target, field.default?))),
+                );
+            };
+            match &declaration.kind {
+                DeclarationKind::Function(function) => {
+                    pending.push((target, function.body));
+                    pending.extend(
+                        function
+                            .params
+                            .iter()
+                            .filter_map(|param| Some((target, param.default?))),
+                    );
+                }
+                DeclarationKind::Value { value, .. } => pending.push((target, *value)),
+                DeclarationKind::Record(record) => {
+                    defaults(&record.fields);
+                    references.extend(record.bases.iter().map(|base| (target, base.clone())));
+                }
+                DeclarationKind::Component(component) => defaults(&component.props),
+                DeclarationKind::Union(union) => {
+                    for case in &union.cases {
+                        defaults(&case.fields);
+                    }
+                    references.extend(union.bases.iter().map(|base| (target, base.clone())));
+                }
+                DeclarationKind::Environment { ty, .. } => {
+                    if !holds_no_capture(program, target, ty) {
+                        return false;
+                    }
+                }
+                DeclarationKind::TypeAlias | DeclarationKind::Provides(_) => {}
+            }
+        }
+        true
+    };
     while let Some((module, node)) = pending.pop() {
         let Some(linked) = program.linked(module) else {
             return true;
@@ -86,29 +161,24 @@ fn captures(program: &ProgramData, module: u32, node: u32) -> bool {
             return true;
         };
         let named = |callee: u32| matches!(linked.module.node(callee), Ok(Node::Reference(_)));
-        match found {
+        let followed = match found {
             Node::ActionHandler(handler) if handler.reads_environment => return true,
             Node::EnvContent(_) => return true,
             // A function that is a value: what it makes is not known here.
             Node::Call { callee, .. } | Node::NamedCall { callee, .. } if !named(*callee) => {
                 return true;
             }
-            Node::Reference(reference) => match program.resolve(module, reference) {
-                Ok((target, index, declaration)) => {
-                    let body = match &declaration.kind {
-                        DeclarationKind::Function(function) => Some(function.body),
-                        DeclarationKind::Value { value, .. } => Some(*value),
-                        _ => None,
-                    };
-                    if let Some(body) = body {
-                        if seen.insert((target, index)) {
-                            pending.push((target, body));
-                        }
-                    }
-                }
-                Err(_) => return true,
-            },
-            _ => {}
+            Node::Reference(reference) | Node::EnvRead(reference) => {
+                follow(module, reference, &mut pending)
+            }
+            Node::Record(construct) | Node::Component(construct) => {
+                follow(module, &construct.target, &mut pending)
+            }
+            Node::UnionCase(construct) => follow(module, &construct.union, &mut pending),
+            _ => true,
+        };
+        if !followed {
+            return true;
         }
         found.children(&mut |child| pending.push((module, child)));
     }
@@ -180,9 +250,9 @@ impl Statics {
 
     /// Whether evaluating node `node` of `module`, or anything it holds, can capture the
     /// overrides written around it: it holds a handler that reads the environment or a markup
-    /// formula, calls a function or reads a top-level value that does, or calls a function it
-    /// does not name. A fragment of such a node holds its `around` for something; the `around`
-    /// of any other is never read.
+    /// formula, uses a declaration whose body or defaults do, reads an environment value that
+    /// may hold one, or calls a function it does not name. A fragment of such a node holds its
+    /// `around` for something; the `around` of any other is never read.
     pub(crate) fn captures(&self, program: &ProgramData, module: u32, node: u32) -> bool {
         if let Ok(known) = self.captures.lock() {
             if let Some(known) = known.get(&(module, node)) {
@@ -941,7 +1011,6 @@ pub(crate) struct Engine<'p> {
     tables: RefCell<HashMap<TypeKey, Rc<TypeTable>>>,
     /// How each component template node gives its props, by module, template and node.
     props: RefCell<HashMap<(u32, u32, u32), Rc<Props>>>,
-    /// Whether the computation running made data, which holds the environment it was made in.
     /// The slots each lazy node reads, in ascending order.
     captures: RefCell<Captures>,
     /// How many forcings are under way: a forced construction is evaluated as ordinary
@@ -963,6 +1032,9 @@ pub(crate) struct Engine<'p> {
     /// For a build of the rebuild model: the state each component instance starts with, by its
     /// identity path, in place of its defaults.
     pub(crate) seed: RefCell<Option<HashMap<Vec<super::identity::Step>, Vec<Value>>>>,
+    /// Whether every use of a top-level value evaluates it, with no result kept or reused: the
+    /// rebuild model's build, which so owes nothing to the rules for sharing a result.
+    pub(crate) fresh: Cell<bool>,
     /// The environment of the computation running, as `$env` entries, outermost first, and how
     /// many entries of what a handler would capture now were captured before it started. A
     /// fragment that is data takes its environment from the two.
@@ -1021,6 +1093,7 @@ impl<'p> Engine<'p> {
             links: RefCell::new(Vec::new()),
             placing: RefCell::new(Vec::new()),
             seed: RefCell::new(None),
+            fresh: Cell::new(false),
             scope: RefCell::new((Value::empty(), 0)),
             #[cfg(test)]
             handlers: RefCell::new(Vec::new()),
@@ -1108,6 +1181,8 @@ impl<'p> Engine<'p> {
         // What the fragment holds of the overrides around it is read only by a handler or a
         // markup formula made inside it: a construction that can make neither captures nothing.
         let around = machine.overrides_around();
+        // The fragment belongs to the scope that made it, whatever it holds.
+        machine.made_scoped.set(true);
         if self.statics.captures(self.program, cx.module, index) {
             machine.captured.set(true);
         }
@@ -1890,11 +1965,13 @@ impl<'p> Engine<'p> {
         machine.begin_frame(&frame, framed.state);
         let outer_captured = machine.captured.replace(false);
         let outer_whole = machine.made_data.replace(false);
+        let outer_scoped = machine.made_scoped.replace(false);
         let result = machine.in_environment(cx, node, environment, around, || work(&mut frame));
         let (read, inputs) = machine.end_render();
         let overridden =
             machine.render_overridden.replace(false) | machine.made_data.replace(outer_whole);
         let captured = machine.captured.replace(outer_captured);
+        machine.made_scoped.set(outer_scoped);
         self.scope.replace(outer_scope);
         self.key_ns.set(outer_ns);
         if let Some(outer_site) = outer_site {

@@ -939,6 +939,130 @@ fn a_kept_fragment_is_made_again_when_the_override_around_it_changes() {
     );
 }
 
+/// Handlers that reach markup through a default, and top-level values that hold a handler and
+/// are used by more than one scope.
+const OWNED: &str = r#"
+external component <Button label:string emits { Tapped { } } />
+external component <Label text:string />
+external component <Panel content children?:object+ />
+environment mode: string = "light"
+action Seen = { mode:string }
+environment saver: object = <Button label="Env" onTapped=<Seen mode={env.mode} /> />
+component <Saver
+  body:object = <Button label="Default" onTapped=<Saver.Saved mode={env.mode} /> />
+  emits { Saved { mode:string } }
+/> = {
+  <Panel>{body}</Panel>
+}
+component <Defaulted /> = {
+  state { tone:string = "a" }
+  <Panel>
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { <Saver /> }}
+  </Panel>
+}
+component <FromEnvironment /> = {
+  state { tone:string = "a" }
+  <Panel>
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { <Panel>{env.saver}</Panel> }}
+  </Panel>
+}
+let save = <Button label="Save" onTapped=<Seen mode={env.mode} /> />
+component <A /> = { <Panel>{save}</Panel> }
+component <B /> = { <Panel>{save}</Panel> }
+component <Both /> = { <Panel><A /><B /></Panel> }
+component <Bodies /> = {
+  state { n:int = 0 }
+  <Panel>
+    <Button label="More" onTapped=<State.Update n={n + 1} /> />
+    {provide env.mode="a" { card.body }}
+    {provide env.mode={"b" + n} { card.body }}
+    {card.body}
+    <Label text={"n " + n} />
+  </Panel>
+}
+type Tab = { title:string body:object }
+external component <TabView tab:Tab />
+let card = <Tab title={env.mode} body=<Button label="Card" onTapped=<Seen mode={env.mode} /> /> />
+component <Cards /> = {
+  state { n:int = 0 }
+  <Panel>
+    <Button label="More" onTapped=<State.Update n={n + 1} /> />
+    {provide env.mode="a" { <TabView tab={card} /> }}
+    {provide env.mode={"b" + n} { <TabView tab={card} /> }}
+    <TabView tab={card} />
+  </Panel>
+}
+"#;
+
+fn owners(outcome: &Dispatched) -> Vec<Option<String>> {
+    outcome
+        .effects
+        .iter()
+        .map(|effect| effect.component.clone())
+        .collect()
+}
+
+#[test]
+fn a_handler_a_prop_default_makes_follows_the_override_around_the_use() {
+    let program = program(OWNED);
+    let mut run = Run::start(&program, "Defaulted");
+    assert_eq!(seen(&run.tap(1)), ["a"]);
+    run.tap_and_flush(0);
+    assert_eq!(seen(&run.tap(1)), ["a!"]);
+}
+
+#[test]
+fn a_handler_an_environment_default_makes_follows_the_override_around_the_read() {
+    let program = program(OWNED);
+    let mut run = Run::start(&program, "FromEnvironment");
+    assert_eq!(seen(&run.tap(1)), ["a"]);
+    run.tap_and_flush(0);
+    assert_eq!(seen(&run.tap(1)), ["a!"]);
+}
+
+#[test]
+fn a_top_level_handler_two_components_use_belongs_to_each() {
+    // The value is one declaration, and the handler it makes is the component's that used it:
+    // a result kept for the first is not handed to the second.
+    let program = program(OWNED);
+    let mut run = Run::start(&program, "Both");
+    run.check();
+    assert_eq!(owners(&run.tap(0)), [Some("A".to_string())]);
+    assert_eq!(owners(&run.tap(1)), [Some("B".to_string())]);
+}
+
+#[test]
+fn a_kept_record_that_holds_a_handler_keeps_its_owner_when_a_root_value_changes() {
+    // `Cards` hands the record to a host component, and `Bodies` places the markup it holds,
+    // where the root value is read by nothing the output shows.
+    let program = program(OWNED);
+    for root in ["Cards", "Bodies"] {
+        let mut run = Run::start(&program, root);
+        for _ in 0..3 {
+            run.tap_and_flush(0);
+        }
+        run.session
+            .set_environment(Environment::root([(
+                "mode",
+                NxValue::String("dk".to_string()),
+            )]))
+            .expect("the environment is set");
+        if root == "Cards" {
+            run.flush();
+        } else {
+            assert!(run.session.flush().expect("the flush succeeds").is_none());
+            run.check();
+        }
+        assert_eq!(seen(&run.tap(1)), ["a"], "{root}");
+        assert_eq!(seen(&run.tap(2)), ["b3"], "{root}");
+        let uncovered = run.tap(3);
+        assert_eq!(seen(&uncovered), ["dk"], "{root}");
+        assert_eq!(owners(&uncovered), [Some(root.to_string())], "{root}");
+    }
+}
+
 /// A root whose default reads the environment, as a function's parameter and a component's prop.
 const DEFAULTED: &str = r#"
 external component <Label text:string />

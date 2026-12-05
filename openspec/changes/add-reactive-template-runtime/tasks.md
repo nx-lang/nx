@@ -132,7 +132,9 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       result whose evaluation captured overrides or made data records them as the inputs `Around`
       and `Place`, so each place under other overrides keeps its own: tests
       `a_kept_fragment_is_made_again_when_the_override_around_it_changes` and
-      `a_top_level_value_that_holds_markup_is_kept_across_flushes`. See design.md, Stage B)
+      `a_top_level_value_that_holds_markup_is_kept_across_flushes`. A result that holds a
+      fragment or a handler is kept for the scope that made it alone, test
+      `a_top_level_handler_two_components_use_belongs_to_each`. See design.md, Stage B)
 - [x] 4.3 Implement `flush`: mark through cells and kept-result edges, pre-order pass with
       dirty-subtree flags, record check before a run
 - [x] 4.4 Reconcile leaves by position; if blocks by selected branch; drop content (instances, state,

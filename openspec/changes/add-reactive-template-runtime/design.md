@@ -1042,9 +1042,17 @@ What stage B built, where it reads the design one way out of several, and where 
   of a slot it watches changes, the leaf that places the fragment keeps the instance and carries
   the new `around` to it, and the computations inside that captured run. Whether a fragment can
   capture is a property of its template node, found once per node (`Statics::captures`): the
-  subtree holds a handler with the environment flag, a deferred piece (`envContent`), or a call
-  or a reference to a top-level value whose body does, followed through named functions and
-  top-level values; a call whose callee is not a name counts, since what it makes is not known.
+  subtree holds a handler with the environment flag or a deferred piece (`envContent`), or uses
+  a declaration that evaluates one where the use is. The search follows every such
+  declaration, each once: a function's body and parameter defaults, a top-level value, the
+  field defaults of a record and of a union's cases, with their bases, and a component's prop
+  defaults (RF60: `<Saver />` whose prop default holds a handler). A read of an environment
+  value is evaluated where the read is, through its default, a formula or a bundle, so it
+  captures unless the value's declared type can hold nothing that does: text, a number, a
+  boolean, an enumeration, or a list of those (RF60: `env.saver` of type `object`). A call
+  whose callee is not a name captures, since what it makes is not known, and so does anything
+  the search cannot resolve. The rule errs toward capturing: a fragment wrongly counted costs
+  a run, and one wrongly left out keeps a stale handler.
   A fragment whose template has none of these is not a capture, so a provide scope's body, a
   component use and content handed to a component do not run when an override around them
   changes: *An override that changes runs only its readers* holds
@@ -1083,6 +1091,19 @@ What stage B built, where it reads the design one way out of several, and where 
   what would be captured is no place's. A computation that takes such a result has captured, or
   made data, as the evaluation would have. Ordinary evaluation outside the engine reuses such a
   result within a call as before.
+- **A kept result that holds a fragment or a handler is its scope's alone** (RF62). A fragment
+  holds the scope it was made in and a handler its owner, which is that scope's, so the result
+  of a top-level value that made either is kept with the scope of the computation that
+  evaluated it (`Variant::scope`), and only a computation of that scope takes it. Another
+  component that uses the same value evaluates it and keeps a variant of its own, so a handler
+  in it emits as that component
+  (`a_top_level_handler_two_components_use_belongs_to_each`). Such a result is not reused
+  within a call either. A record check runs outside every scope, so it never evaluates such a
+  result: a stale one leaves the edge stale and the computation that used it runs and
+  evaluates it in its own scope, and a result that turns out to hold a fragment or a handler
+  when a check evaluates it is not kept. The cost is the equality cutoff for these results: a
+  user of a stale one runs even when the new value would have been the same. A variant no
+  computation uses any longer is swept as before, so a scope that ends leaves none behind.
 - **A computation's environment is its place.** The provide scopes and stamps around a computation
   are layers of its place, as the host's entries were for a node of the instance tree: a read
   through one is an override-supplied input of the record, and a top-level value or default
@@ -1140,7 +1161,10 @@ What stage B built, where it reads the design one way out of several, and where 
   paths (`Session::states`). And each handler of the output, tapped in a clone of the session
   and in a clone of the model, leaves the same effects and the same state: a handler a flush
   kept with a stale capture, a stale override or another owner does other than the one a build
-  makes. `ir_session_update_tests.rs` taps every handler, the script runner up to six spread
+  makes. The comparison covers the component each effect is emitted as. The model's build
+  evaluates a top-level value at every use and keeps and reuses no result (`Engine::fresh`), so
+  it owes nothing to the rules for sharing a result and a result handed to the wrong scope
+  shows as another owner (RF62). `ir_session_update_tests.rs` taps every handler, the script runner up to six spread
   over the output, and the stress test two drawn at random.
 - **The rebuild model shares the engine's build.** It checks that updating reaches what building
   gives, which is what a flush can get wrong. The build itself is checked by stage A's build model,

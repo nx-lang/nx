@@ -286,6 +286,9 @@ pub(crate) struct Machine<'p> {
     pub(crate) captured: Cell<bool>,
     /// Whether the computation running made data, which holds the environment it was made in.
     pub(crate) made_data: Cell<bool>,
+    /// Whether the evaluation under way made a fragment or a handler in a session's engine:
+    /// either belongs to the scope of the computation that made it.
+    pub(crate) made_scoped: Cell<bool>,
     /// The render's record of its prop and state slots, while a body is being rendered.
     render_slots: RefCell<RenderSlots>,
     /// The engine's meter, in a call the engine makes: the evaluator then reports each function
@@ -327,6 +330,7 @@ impl<'p> Machine<'p> {
             render_overridden: Cell::new(false),
             captured: Cell::new(false),
             made_data: Cell::new(false),
+            made_scoped: Cell::new(false),
             render_slots: RefCell::new(RenderSlots::default()),
             metering: None,
             engine: None,
@@ -2345,6 +2349,9 @@ impl<'p> Machine<'p> {
             }
         }
         let environment = handler.reads_environment.then(|| self.captured_overrides());
+        if self.engine.is_some() {
+            self.made_scoped.set(true);
+        }
         self.handler(cx, node, handler, captured, environment)
             .map(|handler| Value::Handler(Arc::new(handler)))
     }

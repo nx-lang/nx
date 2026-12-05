@@ -551,6 +551,7 @@ impl Session {
             true,
             |engine, machine| {
                 engine.seed.replace(Some(seed));
+                engine.fresh.set(true);
                 engine.root(machine, &root, &arguments)
             },
         )?;

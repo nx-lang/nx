@@ -1475,7 +1475,7 @@ complete: no tree-only name is left, and the build has no warnings. What remains
 
 ## New Findings Discovered During 2026-12-05 02:30 Verification
 
-### 🔴 Open - RF60 A fragment is made again whenever any override around it changes, which runs the provide scope's body and content computations that the spec says SHALL NOT run
+### 🟡 Fixed - RF60 A fragment is made again whenever any override around it changes, which runs the provide scope's body and content computations that the spec says SHALL NOT run
 - **Severity:** Medium
 - **Evidence:** Every fragment marks its computation as captured (`Machine::captured`, set by
   `captured_overrides`, which `Engine::fragment` calls unconditionally, `engine.rs:1045`). In
@@ -1552,6 +1552,16 @@ complete: no tree-only name is left, and the build has no warnings. What remains
     `Node::Component`, and treat a read of an environment value as capturing when its default, an
     entry-module provide or a bundle entry can capture. The simplest conservative rule is that any
     environment read captures. Add both probes as tests.
+- **Fix (round 2):** The search now follows every declaration a use evaluates where the use is
+  (`fn captures`, `engine.rs`): a function's body and parameter defaults, a top-level value,
+  record and union-case field defaults with their bases, and a component's prop defaults. A read
+  of an environment value captures unless its declared type can hold nothing that does (text, a
+  number, a boolean, an enumeration, or a list of those), which covers its default, a formula
+  and a bundle entry at once and keeps the `Box` test at 2 fuel, since its label reads a string.
+  Anything the search cannot resolve captures. The two probes are tests:
+  `a_handler_a_prop_default_makes_follows_the_override_around_the_use` and
+  `a_handler_an_environment_default_makes_follows_the_override_around_the_read`; both fail with
+  the new arms taken out, and the precise tests fail with `captures` forced to `true`.
 
 ### ✅ Verified - RF61 The rebuild model's hooks are public API with an unstable, internal format, and `Clone` on `Session` is undocumented for hosts
 - **Severity:** Low
@@ -1604,7 +1614,7 @@ complete: no tree-only name is left, and the build has no warnings. What remains
 
 ## New Findings Discovered During 2026-12-05 03:20 Verification
 
-### 🔴 Open - RF62 A kept top-level result that holds a handler is shared between components, so the handler runs as the first user's, and one re-evaluated during a record check loses its owner
+### 🟡 Fixed - RF62 A kept top-level result that holds a handler is shared between components, so the handler runs as the first user's, and one re-evaluated during a record check loses its owner
 - **Severity:** High
 - **Evidence:** `c9f065aa` keeps a result that captured (`reuse.rs`, `None if placed => keep`),
   with `Input::Around` (the overrides captured) and `Input::Place` (the data's place) as its only
@@ -1634,13 +1644,29 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   computation's scope for a check: treat it as `Other` there, so the reading computation
   evaluates it in its own scope. Add both probes as tests, the first comparing effects with a
   session that does not keep, because the model shares the fault.
+- **Fix:** A variant holds the scope of the computation that evaluated it whenever the
+  evaluation made a fragment or a handler (`Variant::scope`, set from `Machine::made_scoped`).
+  `take_kept` takes such a variant only in that scope, the call's own reuse does not take it,
+  and `keep` replaces a stale variant only for its own scope. `edge_holds` never evaluates a
+  scoped variant: it leaves the edge stale, so the user runs and evaluates in its own scope; and
+  a result a check evaluates outside every scope that turns out scoped is not kept. The rebuild
+  model no longer shares the fault: its build evaluates a top-level value at every use and keeps
+  and reuses nothing (`Engine::fresh`), and the handler comparison already compares
+  `Effect::component`. Tests: `a_top_level_handler_two_components_use_belongs_to_each` (fails
+  with the scope switched off) and
+  `a_kept_record_that_holds_a_handler_keeps_its_owner_when_a_root_value_changes`. The second
+  probe did not reproduce for me at `aca5ce3e` in four shapes of the three uses (the record
+  handed to a host component, in either order, with its title read beside it, and its `body`
+  placed), so that test passes with and without the fix; it pins the owner and the value all
+  the same.
 
-### 🔴 Open - RF63 A doc line of the removed `whole` field is left above `Engine::captures`
+### 🟡 Fixed - RF63 A doc line of the removed `whole` field is left above `Engine::captures`
 - **Severity:** Low
 - **Evidence:** `engine.rs:944-946`: "Whether the computation running made data, which holds the
   environment it was made in." now sits above `/// The slots each lazy node reads…` on the
   `captures` field. The field it described moved to `Machine::made_data`.
 - **Recommendation:** Delete the line.
+- **Fix:** Deleted.
 
 ## Verification Summary (2026-12-05 03:20, stage B round 2)
 - Checked against `c9f065aa`. Passing: `cargo test -p nx-ir-runtime` (all targets) and

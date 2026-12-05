@@ -455,16 +455,22 @@ impl Machine<'_> {
         derived: Derived,
         work: impl FnOnce() -> Result<Value>,
     ) -> Result<Value> {
+        // The rebuild model evaluates every use.
+        let fresh = self.engine.is_some_and(|engine| engine.fresh.get());
         let start = {
             let mut state = self.env.borrow_mut();
             let start = state.layers.len();
-            if let Some(value) = state.reuse(&derived, start) {
-                return Ok(value);
+            if !fresh {
+                if let Some(value) = state.reuse(&derived, start) {
+                    return Ok(value);
+                }
             }
             start
         };
-        if let Some(value) = self.take_kept(derived, start)? {
-            return Ok(value);
+        if !fresh {
+            if let Some(value) = self.take_kept(derived, start)? {
+                return Ok(value);
+            }
         }
         let tracks = {
             let mut state = self.env.borrow_mut();
@@ -483,11 +489,17 @@ impl Machine<'_> {
         // read stands for either, so each is an input of the result's record of its own.
         let outer_captured = self.captured.replace(false);
         let outer_data = self.made_data.replace(false);
+        let outer_scoped = self.made_scoped.replace(false);
         let result = work();
         let captured = self.captured.get() && self.engine.is_some();
         let data = self.made_data.get() && self.engine.is_some();
         self.captured.set(outer_captured || self.captured.get());
         self.made_data.set(outer_data || self.made_data.get());
+        // A fragment or a handler made on the way belongs to the scope of the computation
+        // running, so the result is kept for that scope alone, and outside any scope not at all.
+        let scoped = self.made_scoped.get() && self.engine.is_some();
+        self.made_scoped.set(outer_scoped || self.made_scoped.get());
+        let scope = if scoped { self.scope_now() } else { None };
         let (recording, track) = {
             let mut state = self.env.borrow_mut();
             let recording = state.evaluating.pop();
@@ -507,7 +519,9 @@ impl Machine<'_> {
                 // A layer at or above where the evaluation began is its own.
                 let passed = track.low.filter(|position| *position < start);
                 // Under a provide the call pushed itself, what was captured is no place's.
-                let placed = !((captured || data) && self.provides_its_own());
+                let placed = !((captured || data) && self.provides_its_own())
+                    && !(scoped && scope.is_none())
+                    && !fresh;
                 let mut inputs = track.inputs;
                 if placed && captured {
                     inputs.push(Input::Around(self.overrides_around()));
@@ -517,7 +531,7 @@ impl Machine<'_> {
                 }
                 let inputs: Arc<[Input]> = Arc::from(inputs);
                 let variant = match passed {
-                    None if placed => self.keep(derived, &value, Arc::clone(&inputs))?,
+                    None if placed => self.keep(derived, &value, Arc::clone(&inputs), scope)?,
                     _ => None,
                 };
                 Tracked {
@@ -533,8 +547,11 @@ impl Machine<'_> {
         state.add_use(&tracked);
         // A fragment holds the environment it was made in, which is no read the result records:
         // a result that holds one is the result of this use only.
-        let reusable =
-            !captured && !data && (self.engine.is_none() || !crate::value::holds_fragment(&value));
+        let reusable = !captured
+            && !data
+            && !scoped
+            && !fresh
+            && (self.engine.is_none() || !crate::value::holds_fragment(&value));
         if let Some(recording) = recording.filter(|recording| reusable && recording.start == start)
         {
             state.derived.insert(
