@@ -128,53 +128,78 @@
 
 ## New Findings Discovered During 2026-12-05 20:19 Verification
 
-### 🟡 Fixed - RF18 When a pending cell's node ids are allocated is not specified, and design.md's answer does not match the engine
+### ✅ Verified - RF18 When a pending cell's node ids are allocated is not specified, and design.md's answer does not match the engine
 - **Severity:** Medium
 - **Evidence:** `open_cell` builds the cell's instances at once, and the engine takes a node run when it creates an instance (`crates/nx-ir-runtime/src/session/place.rs:65`), not when a batch is encoded; only tokens and string ids are assigned at encoding. design.md Decision 4 says "Node ids and tokens are given out when ops are written, so [a cell opened and closed between flushes] uses none", and the spec says only that such a cell "SHALL write nothing". The two readings give different bytes: open a cell (runs `10`–`12` at open), dispatch, flush; a node the main tree creates in that flush is `13` under one reading and `10` under the other, since cell ops follow the main tree's. A cell opened and closed before a flush must also say when its runs become free (at once, not "from the next batch", or ids leak into the next batch's numbering).
 - **Recommendation:** State in "A host opens a cell…" (and the value-stream Ids requirement) that node runs are taken when `open_cell` evaluates, that a cell closed or discarded before its ops are written returns its runs at once as if never taken, and that tokens, strings, types and templates are numbered when the flush writes the ops. Or specify deferred allocation and add the engine task. Fix design.md either way, and add a corpus script that opens a cell, dispatches something that creates a main-tree node, and flushes.
 - **Fix:** Owner decision: runs are taken at instance creation. "A host opens a cell…" says node runs are taken when `open_cell` evaluates, tokens/strings/types/templates are numbered when the flush writes ops, and a cell closed or discarded before its ops are written returns its runs at once (usable by the next allocation, high-water mark not lowered). value-stream Ids: such a run doesn't count as allocated or freed in the stream. design.md Decision 4 corrected; scenario and corpus script (4.2) for open → dispatch creating a main-tree node → flush.
+- **Verification:** The requirement now says runs are taken when `open_cell` evaluates and the other ids are numbered at the flush, with a scenario and a corpus script; design.md Decision 4 and the value-stream Ids text agree, and this matches the engine. What "returned at once" means after a failed flush or a mid-flush cell failure is filed as RF26.
 
-### 🟡 Fixed - RF19 Visiting cells in ascending id runs a nested cell before the cell that holds its element
+### ✅ Verified - RF19 Visiting cells in ascending id runs a nested cell before the cell that holds its element
 - **Severity:** Medium
 - **Evidence:** A cell's content can hold a templated list whose cells the host also opens (the fiddle scenario "A template that draws a list of itself"). Cell ids are reused lowest-first, so an inner cell can have a lower id than its outer cell. "A flush runs each stale computation once, in tree order" now visits "each open cell in ascending cell id", which runs the inner cell first, against the requirement's own rule that no computation runs while one above it in the tree is marked. An outer cell that is about to drop or rebuild the inner list then lets the inner cell run on stale data, fail, and be reported in `cell_failures` before it is closed. The same applies to the op order and to `cell_failures` order.
 - **Recommendation:** Order cells by tree position: top-level cells in ascending id, and a cell's nested cells directly after it (or: a cell is visited only after the cell that holds its element). Say that closing, failing or rebuilding a cell closes the cells of elements in its content, in the same batch. Add a nested-cell script to task 4.2.
 - **Fix:** Owner decision: nested cells allowed and visited in tree order. Flush order: an element's open cells are visited directly after the element's own computations and content, ascending id, so nested cells run inside their outer cell. Op order: `CELL` follows its visit; `CELL_INDEX` in visit order; `CELL_CLOSE` with nested cells before their cell, siblings ascending id, in the tree before the flush. Closing, failing or rebuilding a cell first closes its nested cells, innermost first. Nested-cell script in 4.2.
+- **Verification:** Tree order is in the flush, op-order and keying requirements and in Decision 4: cells are visited after their element's computations and content, nested cells close innermost first, and a host may open nested cells; nested-cell script in 4.2. Tasks 1.2 and 2.5 still describe the old order; filed as RF27.
 
-### 🟡 Fixed - RF20 A failed cell stays empty when what it failed on changes, unless that was its item or template
+### ✅ Verified - RF20 A failed cell stays empty when what it failed on changes, unless that was its item or template
 - **Severity:** Medium
 - **Evidence:** "A failed cell SHALL NOT be evaluated again until its item or its template field changes … or the host closes it." A cell can fail on something else it read: a root environment value, an override cell around the list, a module value derived from root arguments. When that is fixed, the cell stays `empty` and the host has no signal to reopen it; the fiddle's player would show an empty cell until the LRU cap closes it. The rebuild model of "The session is validated against ordinary evaluation" builds everything again at each flush, so it would render the cell where the session keeps it empty.
 - **Recommendation:** Keep the record of what the failed computation read and rebuild the failed cell when any of it changes (the tracking already exists), or state the stickiness as intended, give the host a retry (`close_cell` then `open_cell` is enough if documented), and say how the validation models treat a failed cell.
 - **Fix:** Owner decision: a failed cell stays a tracked computation, keeps the record of what it read up to the failure (plus item, template field and its position's cells), and is rebuilt when any of it changes. Scenario "A fixed environment value heals a failed cell"; design Decision 5; the rebuild model builds open cells each flush and treats a failure as empty and reported (validation requirement MODIFIED, task 4.35).
+- **Verification:** A failed cell stays tracked and is built again when anything it read changes; scenario added; Decision 5, task 2.9 and the rebuild model (MODIFIED validation requirement, task 4.35) agree.
 
-### 🟡 Fixed - RF21 `record-keys-v1` makes older readers refuse any module with a keyed record
+### ✅ Verified - RF21 `record-keys-v1` makes older readers refuse any module with a keyed record
 - **Severity:** Low
 - **Evidence:** The `nx-ir-format` delta has the compiler write the key list "whether or not a loop of the program uses the key" and list a required feature, which a reader that predates it refuses by name. The proposal keeps the fiddle's `nx` language on `@nx-lang/ir-runtime`; if it shares the compiler build that `nx-rust` needs (task 6.1 builds images from the checkout), every snippet with a `key` clause stops running under `nx` until that package is updated too. Task 0.3 covers the reader in this repository but not the release or the fiddle pin. (Not checked against the fiddle repository.)
 - **Recommendation:** Add a fiddle task to move the `nx` language's runtime pin with the compiler, and note in the proposal's Impact that `@nx-lang/ir-runtime` must be released with the compiler that writes `record-keys-v1`.
 - **Fix:** Proposal Impact: `@nx-lang/ir-runtime` must ship with the compiler that writes `record-keys-v1`, and the fiddle's `nx` pins move with it. Decision 9 says so; task 6.15 moves the pins and runs the fiddle's TS tests.
+- **Verification:** Proposal Impact, Decision 9 and task 6.15 tie the `@nx-lang/ir-runtime` release and the fiddle's `nx` pins to the compiler that writes `record-keys-v1`.
 
-### 🟡 Fixed - RF22 `open_cell` validates parameter names but not that the parameters can take the item and an `int`
+### ✅ Verified - RF22 `open_cell` validates parameter names but not that the parameters can take the item and an `int`
 - **Severity:** Low
 - **Evidence:** The refusals cover unknown or repeated names and other required parameters. Nothing refuses an `index_param` whose declared type is not an integer type (`Index:string`), a `content` parameter named as `item`, or, for a non-generic control, an item parameter type the items field's item type does not satisfy. The host is outside the type checker, so the call would bind a value the function's type does not admit.
 - **Recommendation:** Refuse with `nx-session-cell` when the index parameter's type does not admit `int`, and check the item value against the item parameter's declared type as a call boundary does (erased type parameters admit anything). Add a scenario.
 - **Fix:** `open_cell` refuses when `item` names a `content` parameter, `index_param`'s declared type doesn't admit `int`, or the item doesn't satisfy the item parameter's type as a call boundary checks (erased type parameters admit anything). Scenario added.
+- **Verification:** Three refusals added (a `content` parameter as `item`, an index parameter that does not admit `int`, an item that fails the parameter's type at the call boundary), with a scenario and corpus script. The item is not rechecked when a kept cell gets another item; filed as RF28.
 
-### 🟡 Fixed - RF23 Three more main requirements name the session's calls or models without cells
+### ✅ Verified - RF23 Three more main requirements name the session's calls or models without cells
 - **Severity:** Low
 - **Evidence:** "Guards are always on" lists the calls that get `max_fuel` (`start`, `render_once`, `dispatch`, `flush`, `reset`) without `open_cell` (`openspec/specs/reactive-runtime/spec.md:1096`; also the doc comment in `session/options.rs:38`). "The session is validated against ordinary evaluation" defines the rebuild model's steps and identity paths with no `openCell`/`closeCell` step, no path for a component inside a cell, and no treatment of a failed cell (`:1194`); task 2.10 says `rebuild` and `rebuilt` carry cells but no requirement says how. "The metered build reports…" says nothing of `open_cell`'s counts (task 2.8).
 - **Recommendation:** Add MODIFIED versions of these three requirements.
 - **Fix:** MODIFIED "Guards are always on" (fuel per `open_cell`), "The metered build reports…" (`open_cell` counted as its own call, ops in the flush that writes them) and "The session is validated against ordinary evaluation" (rebuild model holds open cells, `openCell`/`closeCell` steps, cell step in identity paths, failed cells empty and reported, stress test covers cells).
+- **Verification:** "Guards are always on", "The metered build reports…" and "The session is validated against ordinary evaluation" are MODIFIED with the cell text, and the stress test covers cells.
 
-### 🟡 Fixed - RF24 Which type is "the type" in a cell's key is not stated
+### ✅ Verified - RF24 Which type is "the type" in a cell's key is not stated
 - **Severity:** Low
 - **Evidence:** "the key SHALL be the type and the values of its key fields". With an inherited key (`Admin extends Member`, `Guest extends Member`), an `Admin` and a `Guest` with equal key fields are duplicates in a `for` over `Member`, and are distinct or duplicate here depending on whether the type is the value's own or the one that declares the key clause. An edit that changes an item's concrete type but not its key fields keeps or loses the cell's state accordingly.
 - **Recommendation:** Say the type is the record type that declares the key clause, which matches `for`, and add a scenario.
 - **Fix:** The key's type is the record type that declares the key clause, as a `for` over that type keys its rows; scenario with `Admin`/`Guest` sharing `Member`'s key.
+- **Verification:** The key's type is the record type that declares the key clause; scenario with `Admin` and `Guest` added.
 
-### 🟡 Fixed - RF25 The player's clone-and-restore covers events but not cell binds, and effects of a refused event
+### ✅ Verified - RF25 The player's clone-and-restore covers events but not cell binds, and effects of a refused event
 - **Severity:** Low
 - **Evidence:** "Where it is a cell that nests too deep, the cell SHALL be left empty": the bind path is `open_cell`, flush, then the nesting check, by which time the flush has committed the cell; task 6.5 clones only before an event. An event's effects (a print) are returned by `dispatch` before the nesting check, so a refused, restored event has already printed.
 - **Recommendation:** In Decision 8 and task 6.6, either clone before a bind as well or close the too-deep cell and flush again; hold an event's effects until its batch is taken.
 - **Fix:** Decision 8, fiddle nesting requirement and tasks 6.5/6.6: the player clones before each event and each cell bind, restores on a too-deep batch (a bind leaves the cell empty), and holds an event's effects until its batch is taken.
+- **Verification:** The player clones before each event and each cell bind, restores on a too-deep batch, and holds effects until the batch is taken (fiddle requirement, Decision 8, tasks 6.5 and 6.6).
+
+## New Findings Discovered During 2026-12-05 21:00 Verification
+
+### 🔴 Open - RF26 "Returns its runs at once" is not defined for a failed flush or for a cell that fails mid-flush
+- **Severity:** Medium
+- **Evidence:** "A cell closed, or discarded by a failed flush, before its ops are written SHALL return its runs at once … without lowering the highest id the session has allocated." A failed flush restores "the outbound stream tables" to the last successful flush ("A failed call changes nothing"; `self.now = self.flushed.clone()` in `session/mod.rs:639`), which does lower the high-water mark, so the two requirements disagree on the next ids after a failed flush that discarded an opened cell. The rule also covers only cells closed or discarded: nothing says what happens to runs taken inside a flush for content that is then dropped unwritten, as when a cell fails part-way through its visit ("its content and the instances in it SHALL be dropped"), is healed and fails again, or a nested cell is closed before its first `CELL`. Each choice gives different node ids in later batches, which the goldens pin.
+- **Recommendation:** State one rule: a run taken for an instance whose ops are never written returns to the free runs at once, wherever that happens (close before a flush, a cell that fails in a flush, a nested cell closed unwritten), and the high-water mark stays; a failed flush is the one exception, restoring the allocator whole with the rest of the session. Add the mid-flush failure case to the corpus script that pins node-id order.
+
+### 🔴 Open - RF27 Tasks 1.2 and 2.5 still describe cells after the main tree in ascending id
+- **Severity:** Low
+- **Evidence:** `tasks.md` 1.2 ("cells after the main tree in ascending id, then `CELL_INDEX`, then `CELL_CLOSE`") and 2.5 ("visit cells after the main tree, in ascending id") contradict the tree order the spec and Decision 4 now give, and say nothing of closing nested cells innermost first. The ids `4.35` and `6.15` also sit out of sequence between `4.3`/`4.4` and `6.1`/`6.2`.
+- **Recommendation:** Reword 1.2 and 2.5 to the visit order, add nested-cell closing to 2.5 (close, fail, rebuild, reset, element freed), and renumber the two inserted tasks.
+
+### 🔴 Open - RF28 A kept cell's new item is not checked against the item parameter's type
+- **Severity:** Low
+- **Evidence:** `open_cell` now checks the item "as a call boundary checks an argument", but when the items field changes, a matched cell has "its item … written to its cells" with no check. A position-keyed cell on a non-generic control (`Rows: object*` with `<function Item:Contact />`) can so receive an item the function's parameter does not admit.
+- **Recommendation:** Apply the same check when a flush writes a kept cell's item; a mismatch fails that cell (emptied and reported), as any failure inside a cell does. Add a scenario.
 
 ## Questions
 - The four questions of the first pass were answered by the owner decisions applied in `6aef6f21` (RF1, RF2, RF3, RF7).
@@ -185,3 +210,4 @@
 - First pass: 17 findings (3 High, 10 Medium, 4 Low).
 - Verification 2026-12-05 of commit `6aef6f21`: RF1–RF17 are all verified. The owner decisions (host-named parameters; keys from the item value's record type with position fallback; reset closes cells; a new session per run; per-cell failure isolation) are applied consistently across proposal, design, deltas and tasks, and `openspec validate --strict` passes.
 - 8 new findings from the fixes, RF18–RF25: 3 Medium (node-id allocation time for a pending cell, visit order of nested cells, sticky failed cells) and 5 Low. No High remains open.
+- Verification 2026-12-05 21:00 of commit `9bc3223e`: RF18–RF25 are all verified, with the owner decisions on RF19 (nested cells, tree order, innermost closed first) and RF20 (a failed cell stays tracked and heals) applied consistently. 3 new findings, RF26–RF28: 1 Medium (unwritten node runs after a failed flush or a mid-flush cell failure) and 2 Low. No High is open.
