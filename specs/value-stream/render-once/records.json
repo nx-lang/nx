@@ -1,0 +1,346 @@
+{
+  "main.nx::ada": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 66,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 3
+        }
+      ]
+    }
+  },
+  "main.nx::applied": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 59,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 38
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "ada"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "patch"
+        }
+      ]
+    }
+  },
+  "main.nx::changedKeys": {
+    "fuel": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 20,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 49
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "ada"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "applied"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "patch"
+        }
+      ]
+    }
+  },
+  "main.nx::city": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 31
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "cityOf"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "home"
+        }
+      ]
+    }
+  },
+  "main.nx::cover": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 13
+        }
+      ]
+    }
+  },
+  "main.nx::failure": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 71,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 11
+        }
+      ]
+    }
+  },
+  "main.nx::home": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 85,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 9
+        }
+      ]
+    }
+  },
+  "main.nx::idle": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 12
+        }
+      ]
+    }
+  },
+  "main.nx::key": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 50
+        }
+      ]
+    }
+  },
+  "main.nx::merged": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 60,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 43
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "patch"
+        }
+      ]
+    }
+  },
+  "main.nx::patch": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 57,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 33
+        }
+      ]
+    }
+  },
+  "main.nx::root": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 66,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 52
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "ada"
+        }
+      ]
+    }
+  },
+  "main.nx::userAge": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 25
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "ada"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "ageOf"
+        }
+      ]
+    }
+  },
+  "main.nx::userName": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 21
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "ada"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "nameOf"
+        }
+      ]
+    }
+  }
+}

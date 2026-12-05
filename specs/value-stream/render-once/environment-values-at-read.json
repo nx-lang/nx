@@ -1,0 +1,361 @@
+{
+  "main.nx::defaulted": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 57
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 60
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "padded"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "tv"
+        }
+      ]
+    }
+  },
+  "main.nx::direct": {
+    "fuel": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 18
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 24
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "doubled"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "plain"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "tv"
+        }
+      ]
+    }
+  },
+  "main.nx::element": {
+    "fuel": 9,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 52,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 1
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 1
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 47
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 49
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 50
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 52
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Box"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "box"
+        }
+      ]
+    }
+  },
+  "main.nx::imported": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 28
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 30
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "shared.nx",
+          "name": "triple"
+        }
+      ]
+    }
+  },
+  "main.nx::named": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 13
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 14
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 17
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "tv"
+        }
+      ]
+    }
+  },
+  "main.nx::qualified": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 32
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 34
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "viaAlias"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "other.nx",
+          "name": "quadruple"
+        }
+      ]
+    }
+  },
+  "main.nx::qualifiedOverride": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 35
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 36
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 39
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "other.nx",
+          "name": "quadruple"
+        }
+      ]
+    }
+  },
+  "main.nx::record": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 51,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 25
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 27
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "insets"
+        }
+      ]
+    }
+  },
+  "main.nx::throughFunction": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 41
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 44
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "tripled"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "tv"
+        }
+      ]
+    }
+  }
+}

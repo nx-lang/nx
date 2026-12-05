@@ -10,10 +10,11 @@ mod live;
 pub(crate) mod meter;
 mod options;
 mod place;
+pub(crate) mod probe;
 
 pub use meter::{ActiveMeter, GuardMeter, Meter, Site, SiteKind};
 #[cfg(feature = "metered")]
-pub use meter::{Event, SiteMeter};
+pub use meter::{Event, FlushCount, MeterReport, SiteCount, SiteMeter};
 pub use options::{
     SessionOptions, NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH,
     NX_DEFAULT_MAX_LIVE_NODES,
@@ -139,6 +140,23 @@ fn batch(
     Ok(Some(bytes))
 }
 
+/// What a call counted and wrote, for the report of the `metered` build.
+#[cfg(feature = "metered")]
+fn counted(
+    finished: &Finished,
+    ops: usize,
+    bytes: Option<&[u8]>,
+    started: std::time::Instant,
+) -> meter::Counted {
+    let mut counted = meter::Counted::default();
+    counted.add(&finished.counts);
+    counted.wrote(
+        bytes.map(|bytes| (ops as u64, (bytes.len() / 4) as u64)),
+        started.elapsed(),
+    );
+    counted
+}
+
 /// What [`Program::render_once_reported`] returns: the rendered value and what rendering it
 /// cost.
 #[derive(Debug, Clone, PartialEq)]
@@ -146,9 +164,9 @@ pub struct Rendered {
     pub value: NxValue,
     /// The fuel the call spent.
     pub fuel: u64,
-    /// The count of each event at each site, sorted by site and then event.
+    /// What the call counted by site, and what it wrote.
     #[cfg(feature = "metered")]
-    pub counts: Vec<(Site, Event, u64)>,
+    pub report: MeterReport,
 }
 
 /// An action a dispatch left for the host: no handler of the tree took it.
@@ -238,7 +256,7 @@ pub struct Session {
     caches: Caches,
     fuel: u64,
     #[cfg(feature = "metered")]
-    counts: Vec<(Site, Event, u64)>,
+    counted: meter::Counted,
 }
 
 impl Session {
@@ -255,6 +273,8 @@ impl Session {
         environment: Environment,
         options: &SessionOptions,
     ) -> Result<(Session, Vec<u8>)> {
+        #[cfg(feature = "metered")]
+        let started = std::time::Instant::now();
         measure(arguments, &environment, options)?;
         let caches = Engine::caches(&program.data)?;
         let ((), mut finished) = call(
@@ -268,6 +288,8 @@ impl Session {
         )?;
         let ops = std::mem::take(&mut finished.ops);
         let bytes = batch(&mut finished, &ops, false, 0, options)?.unwrap_or_default();
+        #[cfg(feature = "metered")]
+        let counted = counted(&finished, ops.len(), Some(&bytes), started);
         let now = Held {
             arguments: arguments.clone(),
             environment,
@@ -286,7 +308,7 @@ impl Session {
                 caches: finished.caches,
                 fuel: finished.fuel,
                 #[cfg(feature = "metered")]
-                counts: finished.counts,
+                counted,
             },
             bytes,
         ))
@@ -311,7 +333,7 @@ impl Session {
         if let Ok((_, finished)) = &result {
             self.fuel = finished.fuel;
             #[cfg(feature = "metered")]
-            self.counts.extend(finished.counts.iter().cloned());
+            self.counted.add(&finished.counts);
         }
         result
     }
@@ -540,6 +562,8 @@ impl Session {
     /// session's interface: it is public only so the test crates reach it.
     #[doc(hidden)]
     pub fn rebuilt(&self) -> Result<(Session, Vec<u8>)> {
+        #[cfg(feature = "metered")]
+        let started = std::time::Instant::now();
         let seed = self.now.live.states();
         let (root, arguments) = (self.root.clone(), self.now.arguments.clone());
         let ((), mut finished) = call(
@@ -557,6 +581,8 @@ impl Session {
         )?;
         let ops = std::mem::take(&mut finished.ops);
         let bytes = batch(&mut finished, &ops, false, 0, &self.options)?.unwrap_or_default();
+        #[cfg(feature = "metered")]
+        let counted = counted(&finished, ops.len(), Some(&bytes), started);
         let now = Held {
             arguments: self.now.arguments.clone(),
             environment: self.now.environment.clone(),
@@ -575,7 +601,7 @@ impl Session {
                 caches: finished.caches,
                 fuel: finished.fuel,
                 #[cfg(feature = "metered")]
-                counts: finished.counts,
+                counted,
             },
             bytes,
         ))
@@ -608,6 +634,8 @@ impl Session {
     /// its last successful flush, so every input since is discarded and the host's tree is
     /// still the session's output. The failure lists the discarded inputs.</para>
     pub fn flush(&mut self) -> std::result::Result<Option<Vec<u8>>, FlushFailure> {
+        #[cfg(feature = "metered")]
+        let started = std::time::Instant::now();
         let epoch = self.epoch;
         let options = self.options.clone();
         let result = self
@@ -615,10 +643,17 @@ impl Session {
             .and_then(|((), mut finished)| {
                 let ops = std::mem::take(&mut finished.ops);
                 let bytes = batch(&mut finished, &ops, false, epoch, &options)?;
-                Ok((bytes, finished))
+                Ok((bytes, ops.len(), finished))
             });
         match result {
-            Ok((bytes, finished)) => {
+            Ok((bytes, _ops, finished)) => {
+                #[cfg(feature = "metered")]
+                self.counted.wrote(
+                    bytes
+                        .as_ref()
+                        .map(|bytes| (_ops as u64, (bytes.len() / 4) as u64)),
+                    started.elapsed(),
+                );
                 self.now.live = finished.live;
                 self.caches = finished.caches;
                 self.flushed = self.now.clone();
@@ -635,6 +670,8 @@ impl Session {
     /// instances and their state are kept. A reset that fails leaves the session as a failed
     /// flush does.
     pub fn reset(&mut self) -> std::result::Result<Vec<u8>, FlushFailure> {
+        #[cfg(feature = "metered")]
+        let started = std::time::Instant::now();
         let epoch = self.epoch.saturating_add(1);
         let options = self.options.clone();
         let result = self
@@ -647,10 +684,15 @@ impl Session {
                 // The runs a reset gave up are free already.
                 finished.released.clear();
                 let bytes = batch(&mut finished, &ops, true, epoch, &options)?;
-                Ok((bytes.unwrap_or_default(), finished))
+                Ok((bytes.unwrap_or_default(), ops.len(), finished))
             });
         match result {
-            Ok((bytes, finished)) => {
+            Ok((bytes, _ops, finished)) => {
+                #[cfg(feature = "metered")]
+                self.counted.wrote(
+                    Some((_ops as u64, (bytes.len() / 4) as u64)),
+                    started.elapsed(),
+                );
                 self.now.live = finished.live;
                 self.caches = finished.caches;
                 self.flushed = self.now.clone();
@@ -718,11 +760,11 @@ impl Session {
         self.fuel
     }
 
-    /// The count of each event at each site since the counts were last taken, sorted by site and
-    /// then event.
+    /// What the session counted since the report was last taken: each event by its source
+    /// site, and what each `start`, `flush` and `reset` wrote.
     #[cfg(feature = "metered")]
-    pub fn take_meter_counts(&mut self) -> Vec<(Site, Event, u64)> {
-        std::mem::take(&mut self.counts)
+    pub fn take_meter_report(&mut self) -> MeterReport {
+        std::mem::take(&mut self.counted).report(&self.program.data)
     }
 }
 
@@ -758,6 +800,8 @@ impl Program {
         environment: Environment,
         options: &SessionOptions,
     ) -> Result<Rendered> {
+        #[cfg(feature = "metered")]
+        let started = std::time::Instant::now();
         measure(arguments, &environment, options)?;
         let caches = Engine::caches(&self.data)?;
         let ((), mut finished) = call(
@@ -782,7 +826,7 @@ impl Program {
             value: mirror.read_value(),
             fuel: finished.fuel,
             #[cfg(feature = "metered")]
-            counts: finished.counts,
+            report: counted(&finished, ops.len(), Some(&bytes), started).report(&self.data),
         })
     }
 }
@@ -892,6 +936,78 @@ mod tests {
         assert_eq!(captured.len(), 1, "{written}");
         assert!(written.contains("\"page\""), "{written}");
         assert!(!written.contains("\"box\""), "{written}");
+    }
+
+    /// Starts a corpus component, taps the `handler`th handler of its output with an action of
+    /// no fields, and returns what a flush counted of the things the reactive path must not
+    /// do, with the ops the flush wrote.
+    fn flush_counts(
+        corpus: &str,
+        root: &str,
+        arguments: &[(&str, NxValue)],
+        handler: usize,
+    ) -> (probe::Counts, Vec<nx_value_stream::wire::Op>) {
+        let image = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "../../specs/ir-conformance/{corpus}/expected/main.nx.nxir"
+        ));
+        let program =
+            Program::prepare(std::fs::read(image).expect("the image")).expect("the program");
+        let arguments: BTreeMap<String, NxValue> = arguments
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.clone()))
+            .collect();
+        let (mut session, batch) = Session::start(
+            &program,
+            root,
+            &arguments,
+            Environment::default(),
+            &SessionOptions::default(),
+        )
+        .expect("the session starts");
+        let mut mirror = HostMirror::new();
+        mirror.apply(&batch).expect("the mirror applies the build");
+        let (token, action) = mirror.handlers()[handler];
+        let action = nx_value_stream::HostValue::Record {
+            ty: action,
+            fields: Vec::new(),
+        };
+        let bytes = nx_value_stream::encode_dispatch(0, 0, &[(token, action)]).expect("a batch");
+        session.dispatch(&bytes).expect("the dispatch runs");
+        probe::take();
+        let batch = session
+            .flush()
+            .expect("the flush succeeds")
+            .expect("the flush writes a batch");
+        let counts = probe::take();
+        mirror.apply(&batch).expect("the mirror applies the flush");
+        (
+            counts,
+            nx_value_stream::decode_batch(&batch).expect("a batch").ops,
+        )
+    }
+
+    /// The reactive path addresses fields by index: a flush that selects a row, and one that
+    /// replaces an inline record in a field, hash no name, build no name-keyed map and convert
+    /// no value to or from `NxValue`.
+    #[test]
+    fn a_flush_hashes_no_name_builds_no_name_keyed_map_and_converts_no_value() {
+        // The rows page: the page's five commands come first, then one for each row.
+        let (counts, ops) = flush_counts("rows", "Page", &[("count", NxValue::Int(50))], 5 + 7);
+        assert_eq!(ops.len(), 1, "{ops:?}");
+        assert_eq!(counts, probe::Counts::default());
+        // `Holder` swaps the `Item` record its `Panel` holds in a field for another.
+        let (counts, ops) = flush_counts("held-records", "Holder", &[], 1);
+        assert!(!ops.is_empty());
+        assert_eq!(counts, probe::Counts::default());
+    }
+
+    /// The counters count: the calls at the API, which convert, are seen.
+    #[test]
+    fn the_probe_counts_a_conversion_at_the_api() {
+        probe::take();
+        let stack = crate::eval::Stack::begin(1 << 20);
+        crate::value::from_host(&NxValue::Int(1), &stack).expect("a value");
+        assert_eq!(probe::take().conversions, 1);
     }
 
     #[test]

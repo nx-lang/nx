@@ -3,6 +3,75 @@
     "batch": true,
     "fuel": 13,
     "liveNodes": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 167,
+          "ops": 4
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 6
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 6
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 44
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Tens"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "tens"
+        }
+      ]
+    },
     "value": {
       "fields": {
         "count": {
@@ -59,12 +128,40 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tens"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
       "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 16,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 8
+          }
+        ]
+      },
       "value": {
         "fields": {
           "count": {
@@ -120,12 +217,40 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tens"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
       "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 16,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 8
+          }
+        ]
+      },
       "value": {
         "fields": {
           "count": {
@@ -181,12 +306,40 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tens"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
       "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 16,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 8
+          }
+        ]
+      },
       "value": {
         "fields": {
           "count": {
@@ -242,17 +395,56 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tens"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tens"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
       "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 16,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 8
+          }
+        ]
+      },
       "value": {
         "fields": {
           "count": {
@@ -306,7 +498,16 @@
       }
     },
     {
-      "batch": false
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
     }
   ]
 }

@@ -3,6 +3,80 @@
     "batch": true,
     "fuel": 12,
     "liveNodes": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 186,
+          "ops": 5
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 0
+        },
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 0
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 22
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Counter"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Stack"
+        }
+      ]
+    },
     "value": {
       "element": "column",
       "fields": {
@@ -52,12 +126,40 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
       "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 16,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          }
+        ]
+      },
       "value": {
         "element": "column",
         "fields": {
@@ -106,12 +208,40 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 2,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
       "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 16,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          }
+        ]
+      },
       "value": {
         "element": "column",
         "fields": {
@@ -167,12 +297,40 @@
           "component": "Counter"
         }
       ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
       "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 16,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          }
+        ]
+      },
       "value": {
         "element": "column",
         "fields": {
@@ -219,12 +377,30 @@
       }
     },
     {
-      "batch": false
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
     },
     {
       "batch": true,
       "fuel": 0,
       "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 186,
+            "ops": 5
+          }
+        ],
+        "sites": []
+      },
       "value": {
         "element": "column",
         "fields": {
@@ -273,12 +449,40 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
       "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 16,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          }
+        ]
+      },
       "value": {
         "element": "column",
         "fields": {

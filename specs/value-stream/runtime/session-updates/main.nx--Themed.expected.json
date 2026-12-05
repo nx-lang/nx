@@ -3,6 +3,117 @@
     "batch": true,
     "fuel": 20,
     "liveNodes": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 216,
+          "ops": 5
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 20
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 23
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 25
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 20
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 23
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 25
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 25
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 25
+        },
+        {
+          "holeRun": 2,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 198
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 205
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 212
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 224
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Swatch"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Themed"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.locale"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.mode"
+        }
+      ]
+    },
     "value": {
       "fields": {
         "children": {
@@ -70,12 +181,53 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Themed"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 3,
       "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 25,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 20
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 23
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 205
+          }
+        ]
+      },
       "value": {
         "fields": {
           "children": {
@@ -142,12 +294,40 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Themed"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
       "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 21,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 25
+          }
+        ]
+      },
       "value": {
         "fields": {
           "children": {
@@ -212,12 +392,33 @@
       }
     },
     {
-      "batch": false
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
     },
     {
       "batch": true,
       "fuel": 2,
       "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 30,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 20
+          }
+        ]
+      },
       "value": {
         "fields": {
           "children": {
@@ -282,12 +483,33 @@
       }
     },
     {
-      "batch": false
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
     },
     {
       "batch": true,
       "fuel": 1,
       "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 22,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 20
+          }
+        ]
+      },
       "value": {
         "fields": {
           "children": {
@@ -354,12 +576,53 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Themed"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 3,
       "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 27,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 20
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 23
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 205
+          }
+        ]
+      },
       "value": {
         "fields": {
           "children": {

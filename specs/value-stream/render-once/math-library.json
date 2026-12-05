@@ -1,0 +1,33 @@
+{
+  "main.nx::root": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 6
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/math/math.nx",
+          "name": "round"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/math/math.nx",
+          "name": "sqrt"
+        }
+      ]
+    }
+  }
+}

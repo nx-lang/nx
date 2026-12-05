@@ -58,7 +58,12 @@ impl<'p> Engine<'p> {
                 ),
             )
         };
-        let Some(module) = self.program.by_identity.get(&handler.module).copied() else {
+        let Some(module) = {
+            crate::session::probe::name_hash();
+            &self.program.by_identity
+        }
+        .get(&handler.module)
+        .copied() else {
             return stale();
         };
         let Some((declaration, _)) = self

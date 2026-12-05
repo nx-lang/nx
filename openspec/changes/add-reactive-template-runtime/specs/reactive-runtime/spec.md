@@ -1143,8 +1143,9 @@ built without `metered`.
 #### Scenario: Selecting a row is counted in template terms
 - **WHEN** the rows page with 1,000 rows is metered over one selection
 - **THEN** the report SHALL hold 1,000 hole runs at the `selected` prop hole's site, 2 at the `class`
-  hole's site, 1 handler run at the site of the component whose body bound the handler, and no
-  instantiation
+  hole's site, 1 at the `node` site of each branch a `class` block entered, 1 handler run at the
+  site of each component whose body bound a handler the selection ran (`RowView`, whose command
+  emits the pick, and `Page`, which binds it), and no instantiation
 
 #### Scenario: Evaluate once is measurable
 - **WHEN** `render_once` runs a corpus entrypoint in the metered build

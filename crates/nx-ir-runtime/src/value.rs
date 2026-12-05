@@ -510,6 +510,7 @@ fn records_equal(
         return Ok(equal);
     }
     // Each field of `right`, and whether `left` holds one of its name.
+    crate::session::probe::name_map();
     let mut index: HashMap<&str, (&Value, bool)> = right
         .fields
         .iter()
@@ -702,6 +703,7 @@ impl Depths {
 /// it asks `stack`, at each value that holds others, whether the call still has stack for
 /// them.</para>
 pub(crate) fn from_host(value: &NxValue, stack: &Stack) -> Result<Value> {
+    crate::session::probe::conversion();
     from_host_at(value, 0, stack)
 }
 
@@ -818,6 +820,7 @@ pub(crate) fn to_host_reporting(
     meter: &Meter<'_, '_>,
     stack: &Stack,
 ) -> Result<NxValue> {
+    crate::session::probe::conversion();
     let mut walk = Walk { tokens, origins };
     to_host_at(value, &mut walk, 0, meter, stack)
 }
@@ -834,6 +837,7 @@ pub(crate) fn fields_to_host(
     meter: &Meter<'_, '_>,
     stack: &Stack,
 ) -> Result<BTreeMap<String, NxValue>> {
+    crate::session::probe::conversion();
     let mut output = BTreeMap::new();
     for (name, value) in fields {
         let mut walk = Walk {

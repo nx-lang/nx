@@ -24,7 +24,6 @@ use nx_value::NxValue;
 use nx_value_stream::schema::Declared;
 use nx_value_stream::wire::{float_bits, namespace};
 use std::collections::{BTreeMap, HashSet};
-use std::rc::Rc;
 use std::sync::Arc;
 
 const MAX_COMPONENT_DEPTH: &str = "maxComponentDepth";
@@ -1881,7 +1880,7 @@ impl<'p> Engine<'p> {
     }
 
     /// How the template node of the component instance `id` gives its props.
-    pub(crate) fn props_at(&self, machine: &Machine<'p>, id: Id) -> Result<Rc<Props>> {
+    pub(crate) fn props_at(&self, machine: &Machine<'p>, id: Id) -> Result<Arc<Props>> {
         let (cx, template, tnode, node) = {
             let live = self.live.borrow();
             match live.made(id) {

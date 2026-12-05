@@ -1,0 +1,36 @@
+{
+  "main.nx::cycle#throughB": {
+    "failure": "nx-ir-environment-cycle"
+  },
+  "main.nx::plain": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 9
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.a"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.b"
+        }
+      ]
+    }
+  }
+}

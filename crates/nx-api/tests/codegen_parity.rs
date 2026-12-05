@@ -9,6 +9,9 @@ mod ir_corpus_tests;
 mod ir_image_tests;
 #[path = "codegen/ir_runtime_tests.rs"]
 mod ir_runtime_tests;
+#[cfg(feature = "metered")]
+#[path = "codegen/ir_session_meter_tests.rs"]
+mod ir_session_meter_tests;
 #[path = "codegen/ir_session_tests.rs"]
 mod ir_session_tests;
 #[path = "codegen/ir_session_update_tests.rs"]

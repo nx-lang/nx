@@ -949,12 +949,16 @@ impl TypeTable {
 }
 
 /// What a session keeps of a program between calls beside its live tree: the schema with the
-/// element types its output has used, and the templates derived outside the HTML namespace.
+/// element types its output has used, the templates derived outside the HTML namespace, and what
+/// is found once for a node of the program, so that no later call resolves a name for it: how
+/// each component template node gives its props, and the slots each lazy node reads.
 #[derive(Debug, Clone)]
 pub(crate) struct Caches {
     pub(crate) schema: Arc<Schema>,
     streams: HashMap<Key, Arc<Stream>>,
     derived: HashSet<(u32, u32, u32)>,
+    props: HashMap<(u32, u32, u32), Arc<Props>>,
+    captures: Captures,
 }
 
 /// The computation running: the scope it runs in, the cell each slot of its frame was read from,
@@ -1010,7 +1014,7 @@ pub(crate) struct Engine<'p> {
     derived: RefCell<HashSet<(u32, u32, u32)>>,
     tables: RefCell<HashMap<TypeKey, Rc<TypeTable>>>,
     /// How each component template node gives its props, by module, template and node.
-    props: RefCell<HashMap<(u32, u32, u32), Rc<Props>>>,
+    props: RefCell<HashMap<(u32, u32, u32), Arc<Props>>>,
     /// The slots each lazy node reads, in ascending order.
     captures: RefCell<Captures>,
     /// How many forcings are under way: a forced construction is evaluated as ordinary
@@ -1056,6 +1060,8 @@ impl<'p> Engine<'p> {
             schema: Arc::new(statics.schema.clone()),
             streams: HashMap::new(),
             derived: HashSet::new(),
+            props: HashMap::new(),
+            captures: HashMap::new(),
         })
     }
 
@@ -1081,8 +1087,8 @@ impl<'p> Engine<'p> {
             streams: RefCell::new(caches.streams),
             derived: RefCell::new(caches.derived),
             tables: RefCell::new(HashMap::new()),
-            props: RefCell::new(HashMap::new()),
-            captures: RefCell::new(HashMap::new()),
+            props: RefCell::new(caches.props),
+            captures: RefCell::new(caches.captures),
             forcing: Cell::new(0),
             key_ns: Cell::new(namespace::HTML),
             live: RefCell::new(live),
@@ -1117,6 +1123,8 @@ impl<'p> Engine<'p> {
                 schema: self.schema.into_inner(),
                 streams: self.streams.into_inner(),
                 derived: self.derived.into_inner(),
+                props: self.props.into_inner(),
+                captures: self.captures.into_inner(),
             },
             ops,
             released: self.released.into_inner(),
@@ -1484,16 +1492,16 @@ impl<'p> Engine<'p> {
         template: u32,
         tnode: u32,
         node: u32,
-    ) -> Result<Rc<Props>> {
+    ) -> Result<Arc<Props>> {
         let key = (cx.module, template, tnode);
         if let Some(found) = self.props.borrow().get(&key) {
-            return Ok(Rc::clone(found));
+            return Ok(Arc::clone(found));
         }
-        let props = Rc::new(
+        let props = Arc::new(
             self.derive_props(machine, cx, template, tnode, node)?
                 .map_or(Props::Whole, Props::Holes),
         );
-        self.props.borrow_mut().insert(key, Rc::clone(&props));
+        self.props.borrow_mut().insert(key, Arc::clone(&props));
         Ok(props)
     }
 

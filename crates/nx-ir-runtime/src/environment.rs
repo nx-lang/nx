@@ -377,6 +377,7 @@ impl EnvironmentIndex {
 
     /// The declaration a qualified name, `identity::name`, names.
     pub(crate) fn by_qualified(&self, name: &str) -> Option<EnvKey> {
+        crate::session::probe::name_hash();
         self.qualified.get(name).copied()
     }
 
@@ -394,6 +395,7 @@ impl EnvironmentIndex {
         if let Some(key) = self.by_qualified(name) {
             return Ok(key);
         }
+        crate::session::probe::name_hash();
         match self.simple.get(name).map(Vec::as_slice) {
             Some([only]) => Ok(*only),
             Some(several) if several.len() > 1 => {
@@ -1037,7 +1039,12 @@ impl<'p> Machine<'p> {
             refused: None,
             data: data.clone(),
         };
-        let Some(module) = self.program.by_identity.get(identity).copied() else {
+        let Some(module) = {
+            crate::session::probe::name_hash();
+            &self.program.by_identity
+        }
+        .get(identity)
+        .copied() else {
             formula.refused = Some(format!("module '{identity}' is not in the program"));
             return Ok(formula);
         };

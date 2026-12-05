@@ -360,7 +360,7 @@ impl ProgramData {
         })?;
         let (index, declaration) = self
             .linked(target)
-            .and_then(|linked| linked.module.find(&reference.name))
+            .and_then(|linked| reference.find_in(&linked.module))
             .ok_or_else(|| {
                 format!(
                     "Module '{}' does not declare '{}'.",
@@ -378,6 +378,7 @@ impl ProgramData {
         &'a self,
         discriminator: &'d str,
     ) -> impl Iterator<Item = (u32, &'a Shape)> + use<'a, 'd> {
+        crate::session::probe::name_hash();
         self.modules
             .iter()
             .enumerate()

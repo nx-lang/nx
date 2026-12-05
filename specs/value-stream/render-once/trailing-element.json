@@ -1,0 +1,41 @@
+{
+  "input.nx::root": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 205,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "input.nx",
+          "template": 0
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 0
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 0
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 9
+        }
+      ]
+    }
+  }
+}

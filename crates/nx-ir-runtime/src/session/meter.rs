@@ -184,6 +184,230 @@ pub enum Event {
     HandlerRun,
 }
 
+#[cfg(feature = "metered")]
+impl Event {
+    /// The event's name in a recorded report.
+    pub fn name(self) -> &'static str {
+        match self {
+            Event::Instantiation => "instantiation",
+            Event::HoleRun => "holeRun",
+            Event::DerivedRun => "derivedRun",
+            Event::Component => "component",
+            Event::Call => "call",
+            Event::Iteration => "iteration",
+            Event::Key => "key",
+            Event::HandlerRun => "handlerRun",
+        }
+    }
+}
+
+/// One line of a [`MeterReport`]: how often one kind of event happened at one site.
+#[cfg(feature = "metered")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SiteCount {
+    /// The identity of the site's module.
+    pub module: String,
+    pub kind: SiteKind,
+    /// The template's index for a `template` or `hole` site and the node's index for a `node`
+    /// site; `0` for a site that is a declaration, which `name` names.
+    pub index: u32,
+    /// The hole's index in its template's hole list for a `hole` site, and `0` otherwise.
+    pub hole: u32,
+    /// The declaration's name, for a `component`, `function` or `value` site.
+    pub name: Option<String>,
+    pub event: Event,
+    pub count: u64,
+}
+
+/// What one successful `start`, `flush` or `reset` wrote.
+#[cfg(feature = "metered")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FlushCount {
+    /// The ops of the batch, or `0` for a flush that wrote none.
+    pub ops: u64,
+    /// The cells of the batch, or `0` for a flush that wrote none.
+    pub cells: u64,
+    /// The wall-clock time of the call. It differs from run to run, so it is never recorded or
+    /// compared.
+    pub time: std::time::Duration,
+}
+
+/// What the `metered` build counted since the report was last taken.
+///
+/// <para>`sites` holds each site that had an event, with the count of each kind of event there,
+/// sorted by module in link order, then by the site's kind (`template`, `hole`, `node`,
+/// `component`, `function`, `value`), then by its index or name, then by the event. `flushes`
+/// holds one entry for each `start`, `flush` and `reset` that succeeded, in order. A call that
+/// fails changes nothing and reports nothing. Every count is a function of the images, the
+/// inputs and what the session holds.</para>
+#[cfg(feature = "metered")]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MeterReport {
+    pub sites: Vec<SiteCount>,
+    pub flushes: Vec<FlushCount>,
+}
+
+#[cfg(feature = "metered")]
+impl MeterReport {
+    /// The report in its recorded form (`specs/value-stream/README.md`), as JSON text: `sites`,
+    /// one object for each site with the count of each kind of event it had, and `flushes`, the
+    /// ops and cells of each. Times are left out.
+    pub fn to_json(&self) -> String {
+        fn quote(text: &str, out: &mut String) {
+            out.push('"');
+            for character in text.chars() {
+                match character {
+                    '"' => out.push_str("\\\""),
+                    '\\' => out.push_str("\\\\"),
+                    control if (control as u32) < 0x20 => {
+                        out.push_str(&format!("\\u{:04x}", control as u32));
+                    }
+                    other => out.push(other),
+                }
+            }
+            out.push('"');
+        }
+        let mut out = String::from("{\"sites\":[");
+        let mut previous: Option<&SiteCount> = None;
+        for line in &self.sites {
+            let same = previous.is_some_and(|held| {
+                (&held.module, held.kind, held.index, held.hole, &held.name)
+                    == (&line.module, line.kind, line.index, line.hole, &line.name)
+            });
+            if !same {
+                if previous.is_some() {
+                    out.push_str("},");
+                }
+                out.push_str("{\"module\":");
+                quote(&line.module, &mut out);
+                out.push_str(&format!(",\"kind\":\"{}\"", line.kind.name()));
+                match (&line.name, line.kind) {
+                    (Some(name), _) => {
+                        out.push_str(",\"name\":");
+                        quote(name, &mut out);
+                    }
+                    (None, SiteKind::Node) => out.push_str(&format!(",\"node\":{}", line.index)),
+                    (None, SiteKind::Hole) => out.push_str(&format!(
+                        ",\"template\":{},\"hole\":{}",
+                        line.index, line.hole
+                    )),
+                    (None, _) => out.push_str(&format!(",\"template\":{}", line.index)),
+                }
+            }
+            out.push_str(&format!(",\"{}\":{}", line.event.name(), line.count));
+            previous = Some(line);
+        }
+        if previous.is_some() {
+            out.push('}');
+        }
+        out.push_str("],\"flushes\":[");
+        for (index, flush) in self.flushes.iter().enumerate() {
+            if index > 0 {
+                out.push(',');
+            }
+            out.push_str(&format!(
+                "{{\"ops\":{},\"cells\":{}}}",
+                flush.ops, flush.cells
+            ));
+        }
+        out.push_str("]}");
+        out
+    }
+}
+
+#[cfg(feature = "metered")]
+impl SiteKind {
+    /// The kind's name in a recorded report.
+    pub fn name(self) -> &'static str {
+        match self {
+            SiteKind::Template => "template",
+            SiteKind::Hole => "hole",
+            SiteKind::Node => "node",
+            SiteKind::Component => "component",
+            SiteKind::Function => "function",
+            SiteKind::Value => "value",
+        }
+    }
+}
+
+/// The counts of a session's calls since its report was last taken, before they are named.
+#[cfg(feature = "metered")]
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Counted {
+    counts: std::collections::BTreeMap<(Site, Event), u64>,
+    flushes: Vec<FlushCount>,
+}
+
+#[cfg(feature = "metered")]
+impl Counted {
+    /// Adds the counts one call took.
+    pub(crate) fn add(&mut self, counts: &[(Site, Event, u64)]) {
+        for (site, event, count) in counts {
+            let held = self.counts.entry((*site, *event)).or_insert(0);
+            *held = held.saturating_add(*count);
+        }
+    }
+
+    /// Adds what one call wrote.
+    pub(crate) fn wrote(&mut self, batch: Option<(u64, u64)>, time: std::time::Duration) {
+        let (ops, cells) = batch.unwrap_or((0, 0));
+        self.flushes.push(FlushCount { ops, cells, time });
+    }
+
+    /// The report of what was counted, with each site named from `program`.
+    pub(crate) fn report(self, program: &crate::program::ProgramData) -> MeterReport {
+        let mut sites: Vec<(u32, SiteCount)> = self
+            .counts
+            .into_iter()
+            .map(|((site, event), count)| {
+                let declared = matches!(
+                    site.kind,
+                    SiteKind::Component | SiteKind::Function | SiteKind::Value
+                );
+                let name = declared.then(|| {
+                    program
+                        .linked(site.module)
+                        .and_then(|linked| linked.module.declarations.get(site.index as usize))
+                        .map(|declaration| declaration.name.to_string())
+                        .unwrap_or_default()
+                });
+                let line = SiteCount {
+                    module: program.identity(site.module).to_string(),
+                    kind: site.kind,
+                    index: if declared { 0 } else { site.index },
+                    hole: site.hole,
+                    name,
+                    event,
+                    count,
+                };
+                (site.module, line)
+            })
+            .collect();
+        sites.sort_by(|(left_module, left), (right_module, right)| {
+            (
+                left_module,
+                left.kind,
+                left.index,
+                left.hole,
+                &left.name,
+                left.event,
+            )
+                .cmp(&(
+                    right_module,
+                    right.kind,
+                    right.index,
+                    right.hole,
+                    &right.name,
+                    right.event,
+                ))
+        });
+        MeterReport {
+            sites: sites.into_iter().map(|(_, line)| line).collect(),
+            flushes: self.flushes,
+        }
+    }
+}
+
 /// The meter of the `metered` build: the guard meter's fuel, and a count of each event by site.
 #[cfg(feature = "metered")]
 #[derive(Debug, Clone)]

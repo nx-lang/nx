@@ -95,7 +95,12 @@ impl<'p> Machine<'p> {
         function: &FunctionRef,
         path: &dyn fmt::Display,
     ) -> Result<(u32, u32)> {
-        let Some(module) = self.program.by_identity.get(&function.module).copied() else {
+        let Some(module) = {
+            crate::session::probe::name_hash();
+            &self.program.by_identity
+        }
+        .get(&function.module)
+        .copied() else {
             return fail(
                 "nx-ir-function-value",
                 format!(

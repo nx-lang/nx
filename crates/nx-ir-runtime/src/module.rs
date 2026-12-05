@@ -207,10 +207,45 @@ impl Type {
 }
 
 /// A reference to a declaration: a slot of the module table and a name.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// <para>The name is looked up once: `found` holds the module the reference was first resolved
+/// in, by [`ModuleData::uid`], and the declaration's index there. Programs that link the same
+/// prepared module at the slot find it without hashing the name again.</para>
+#[derive(Debug, Clone)]
 pub(crate) struct Ref {
     pub slot: u32,
     pub name: Arc<str>,
+    found: OnceLock<(u64, u32)>,
+}
+
+impl PartialEq for Ref {
+    fn eq(&self, other: &Self) -> bool {
+        self.slot == other.slot && self.name == other.name
+    }
+}
+
+impl Eq for Ref {}
+
+impl Ref {
+    pub(crate) fn new(slot: u32, name: Arc<str>) -> Self {
+        Self {
+            slot,
+            name,
+            found: OnceLock::new(),
+        }
+    }
+
+    /// The declaration the reference names in `module`, the module its slot is linked to.
+    pub(crate) fn find_in<'m>(&self, module: &'m ModuleData) -> Option<(u32, &'m Declaration)> {
+        if let Some((uid, index)) = self.found.get() {
+            if *uid == module.uid {
+                return Some((*index, module.declarations.get(*index as usize)?));
+            }
+        }
+        let (index, declaration) = module.find(&self.name)?;
+        let _ = self.found.set((module.uid, index));
+        Some((index, declaration))
+    }
 }
 
 #[derive(Debug)]
@@ -666,6 +701,9 @@ pub(crate) struct ModuleData {
     pub identity: Arc<str>,
     pub version: Arc<str>,
     pub fingerprint: u64,
+    /// A number no other prepared module of the process has: what a reference remembers the
+    /// module it was resolved in by.
+    pub uid: u64,
     /// A hash of the image's bytes: what ties a stored component instance to the very images
     /// that rendered it, since its handlers name nodes and slots by index.
     pub image_hash: u64,
@@ -767,10 +805,7 @@ impl<'a> Decoder<'a> {
 
     fn reference(&self, reader: &mut Reader<'_>) -> std::result::Result<Ref, Malformed> {
         let slot = reader.next()?;
-        Ok(Ref {
-            slot,
-            name: self.string(reader.next()?)?,
-        })
+        Ok(Ref::new(slot, self.string(reader.next()?)?))
     }
 
     fn optional_reference(
@@ -782,10 +817,7 @@ impl<'a> Decoder<'a> {
         if slot == NONE {
             return Ok(None);
         }
-        Ok(Some(Ref {
-            slot,
-            name: self.string(name)?,
-        }))
+        Ok(Some(Ref::new(slot, self.string(name)?)))
     }
 
     fn properties(&self, reader: &mut Reader<'_>) -> std::result::Result<Properties, Malformed> {
@@ -1529,6 +1561,11 @@ impl PreparedModule {
                 version,
                 fingerprint,
                 image_hash,
+                uid: {
+                    static NEXT: std::sync::atomic::AtomicU64 =
+                        std::sync::atomic::AtomicU64::new(0);
+                    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                },
                 has_content,
                 table,
                 declarations,
@@ -1597,6 +1634,7 @@ impl ModuleData {
     }
 
     pub(crate) fn find(&self, name: &str) -> Option<(u32, &Declaration)> {
+        crate::session::probe::name_hash();
         let index = *self.by_name.get(name)?;
         Some((index, self.declarations.get(index as usize)?))
     }

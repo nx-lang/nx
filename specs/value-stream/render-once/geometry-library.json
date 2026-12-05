@@ -1,0 +1,121 @@
+{
+  "main.nx::nan#computed": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::overflow#infinite": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::point#fractional": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 57,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 38
+        }
+      ]
+    }
+  },
+  "main.nx::point#max": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 57,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 38
+        }
+      ]
+    }
+  },
+  "main.nx::point#negativeMax": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 57,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 38
+        }
+      ]
+    }
+  },
+  "main.nx::rect#negative": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::root#value": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 234,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 25
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "identity"
+        }
+      ]
+    }
+  },
+  "main.nx::size#negative": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::unbounded#value": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 34
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "isUnbounded"
+        }
+      ]
+    }
+  }
+}

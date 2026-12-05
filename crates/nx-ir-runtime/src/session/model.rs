@@ -359,7 +359,16 @@ pub(crate) fn compare(
     #[cfg(feature = "metered")]
     {
         let mut session = session;
-        if once.counts != session.take_meter_counts() {
+        let (once, start) = (once.report, session.take_meter_report());
+        // The time of a call is no part of what the two must agree on.
+        let counts = |report: &MeterReport| -> Vec<(u64, u64)> {
+            report
+                .flushes
+                .iter()
+                .map(|flush| (flush.ops, flush.cells))
+                .collect()
+        };
+        if once.sites != start.sites || counts(&once) != counts(&start) {
             return Err("render_once and start count differently".to_string());
         }
     }
@@ -368,6 +377,81 @@ pub(crate) fn compare(
         Err(error) if inexpressible(error) => Compared::Inexpressible,
         Err(_) => Compared::ModelNestsCalls,
     })
+}
+
+/// What the runtime goldens record of `render_once` for one corpus entrypoint: the fuel and the
+/// meter report, or the failure.
+fn render_once_record(
+    program: &Program,
+    root: &str,
+    arguments: &BTreeMap<String, NxValue>,
+    environment: &Environment,
+) -> serde_json::Value {
+    let options = SessionOptions::default();
+    match program.render_once_reported(root, arguments, environment.clone(), &options) {
+        Ok(rendered) => {
+            #[allow(unused_mut)]
+            let mut record = serde_json::json!({ "fuel": rendered.fuel });
+            #[cfg(feature = "metered")]
+            {
+                record["meter"] =
+                    serde_json::from_str(&rendered.report.to_json()).expect("a report");
+            }
+            record
+        }
+        Err(error) => serde_json::json!({ "failure": code(&error) }),
+    }
+}
+
+/// Compares what `render_once` cost for a corpus program's entrypoints with
+/// `specs/value-stream/render-once/<program>.json`, or writes the file with
+/// `NX_UPDATE_CORPUS=1`. The default build counts no meter report and compares the rest.
+fn check_render_once(
+    program: &str,
+    once: serde_json::Map<String, serde_json::Value>,
+) -> std::result::Result<(), String> {
+    if once.is_empty() {
+        return Ok(());
+    }
+    let path = corpus_root()
+        .join("../value-stream/render-once")
+        .join(format!("{program}.json"));
+    let pretty = |value: &serde_json::Value| {
+        let mut text = serde_json::to_string_pretty(value).expect("json");
+        text.push('\n');
+        text
+    };
+    let found = serde_json::Value::Object(once);
+    if std::env::var_os("NX_UPDATE_CORPUS").is_some() {
+        if !cfg!(feature = "metered") {
+            return Err(
+                "the goldens hold meter reports: update them with --features metered".to_string(),
+            );
+        }
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("the directory");
+        std::fs::write(&path, pretty(&found)).expect("the record");
+        return Ok(());
+    }
+    let recorded = std::fs::read_to_string(&path)
+        .map_err(|error| format!("{}: {error}; run with NX_UPDATE_CORPUS=1", path.display()))?;
+    let mut recorded: serde_json::Value =
+        serde_json::from_str(&recorded).map_err(|error| format!("{}: {error}", path.display()))?;
+    if !cfg!(feature = "metered") {
+        for entry in recorded.as_object_mut().into_iter().flatten() {
+            if let Some(entry) = entry.1.as_object_mut() {
+                entry.remove("meter");
+            }
+        }
+    }
+    if pretty(&recorded) != pretty(&found) {
+        return Err(format!(
+            "{}: render_once costs otherwise; after an intended change run with \
+             NX_UPDATE_CORPUS=1 and --features metered\n{}",
+            path.display(),
+            pretty(&found)
+        ));
+    }
+    Ok(())
 }
 
 #[test]
@@ -392,6 +476,7 @@ fn build_the_corpus() {
     let mut inexpressible: Vec<String> = Vec::new();
     for name in names {
         let (manifest, modules) = corpus(&name);
+        let mut once = serde_json::Map::new();
         for entrypoint in manifest["entrypoints"].as_array().into_iter().flatten() {
             let module = entrypoint["module"].as_str().expect("module");
             let function = entrypoint["function"].as_str().expect("function");
@@ -412,6 +497,14 @@ fn build_the_corpus() {
                     .into_iter()
                     .flatten()
                     .map(|(name, entry)| (name.clone(), value(entry))),
+            );
+            let key = match entrypoint.get("case").and_then(|case| case.as_str()) {
+                Some(case) => format!("{module}::{function}#{case}"),
+                None => format!("{module}::{function}"),
+            };
+            once.insert(
+                key,
+                render_once_record(&program, function, &arguments, &environment),
             );
             runs += 1;
             match compare(&program, function, &arguments, &environment) {
@@ -439,6 +532,9 @@ fn build_the_corpus() {
                 Ok(Compared::Inexpressible) => inexpressible.push(format!("{name} <{component}>")),
                 Err(message) => failures.push(format!("{name} {module} <{component}>: {message}")),
             }
+        }
+        if let Err(message) = check_render_once(&name, once) {
+            failures.push(message);
         }
     }
     println!(
