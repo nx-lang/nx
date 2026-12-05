@@ -269,6 +269,42 @@ impl HostMirror {
         out
     }
 
+    /// The wire ids of the nodes whose type has a field named `field`, in document order: the
+    /// root first, and then each realized item's content in ascending id. A session script
+    /// names an element by its place in this list.
+    pub fn nodes_with_field(&self, field: &str) -> Vec<u32> {
+        let mut out = Vec::new();
+        if let Some(root) = &self.state.root {
+            self.collect_nodes_with(root, field, &mut out);
+        }
+        for item in self.state.items.values() {
+            self.collect_nodes_with(&item.content, field, &mut out);
+        }
+        out
+    }
+
+    fn collect_nodes_with(&self, value: &MValue, field: &str, out: &mut Vec<u32>) {
+        match value {
+            MValue::Node(key) => {
+                let node = &self.state.nodes[key];
+                if let Some(ty) = node.ty {
+                    let ty = &self.state.types[ty as usize];
+                    if *key < ANONYMOUS_BASE && ty.fields.iter().any(|found| found.name == field) {
+                        out.push(*key as u32);
+                    }
+                }
+                node.fields
+                    .values()
+                    .chain(node.named.values())
+                    .for_each(|value| self.collect_nodes_with(value, field, out));
+            }
+            MValue::List(items) => items
+                .iter()
+                .for_each(|item| self.collect_nodes_with(item, field, out)),
+            _ => {}
+        }
+    }
+
     fn collect_handlers(&self, value: &MValue, out: &mut Vec<(u32, u32)>) {
         match value {
             MValue::Node(key) => {

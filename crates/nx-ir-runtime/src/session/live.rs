@@ -10,15 +10,15 @@
 //! its cost grows with the tree as well as with the change. `specs/future.md` records a chunked
 //! representation for when large trees need it.</para>
 
-use super::encode::Sv;
+use super::encode::{SOp, Sv};
 use super::engine::{Key, Stream};
 use super::meter::Site;
 use crate::environment::EnvKey;
 use crate::kept::Input;
-use crate::value::{Handler, ScopeRef, Value};
+use crate::value::{FunctionRef, Handler, ScopeRef, Value};
 use nx_value_stream::schema::Declared;
 use nx_value_stream::{NodeRuns, TypeKey};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// The index of a slot of the arena.
@@ -46,6 +46,8 @@ pub(crate) enum CellRef {
     /// A row's item and its index.
     Item(Id),
     Index(Id),
+    /// A parameter of a realized item's function, by its position among the item's cells.
+    Param(Id, u32),
 }
 
 /// A value and the computations whose records hold a read of it.
@@ -142,6 +144,8 @@ pub(crate) struct Instance {
     pub plain: Vec<Plain>,
     /// The block of each stream hole.
     pub holes: Vec<Id>,
+    /// The realized items of the instance's element nodes, in ascending item id.
+    pub realized: Vec<Id>,
 }
 
 /// One instance of an authored component.
@@ -172,8 +176,9 @@ pub(crate) struct Ctx {
     pub ns: u32,
     /// The declared field the value is normalized at, when its node is not an element.
     pub field: Option<FieldRef>,
-    /// The root function whose declared result the value is normalized at.
-    pub result: Option<u32>,
+    /// The function whose declared result the value is normalized at, by module and
+    /// declaration: the root function, or a realized item's.
+    pub result: Option<(u32, u32)>,
     /// Whether the position is one of several that make the field's value, so a leaf's value is
     /// normalized as items of the field and not as the field's whole value.
     pub items: bool,
@@ -283,9 +288,57 @@ pub(crate) struct Root {
     pub child: Option<Id>,
 }
 
+/// A realized item: one call of the function an element's template field holds, for one item of
+/// the element's items field, which a host asked for. It stands under the template instance
+/// that holds the element, with the function's parameters as its cells and the block of the
+/// function's body as its content, as the root function's stand under the root.
+#[derive(Debug, Clone)]
+pub(crate) struct Realized {
+    /// The id the stream knows the item by.
+    pub item: u32,
+    /// The element: its stream node in the instance, and its wire id.
+    pub tnode: u32,
+    pub node: u32,
+    /// The template and items fields, by index in the element's type and by stream hole.
+    pub template: u32,
+    pub items: u32,
+    pub template_hole: u32,
+    pub items_hole: u32,
+    /// The parameter names the host bound the item and its index to.
+    pub item_param: Arc<str>,
+    pub index_param: Option<Arc<str>>,
+    /// The function the template field held when the item was built, and its declaration.
+    pub function: Arc<FunctionRef>,
+    pub module: u32,
+    pub declaration: u32,
+    pub key: String,
+    pub index: u32,
+    /// The function's parameters, by slot, and which of them hold the item and the index.
+    pub args: Vec<(u32, Cell)>,
+    pub item_arg: Option<u32>,
+    pub index_arg: Option<u32>,
+    pub body: Option<Id>,
+    pub ns: u32,
+    /// The ids of the realized items this one is nested in, outermost first, then its own.
+    pub chain: Arc<[u32]>,
+    /// The ops that create its content, while no batch has written them.
+    pub pending: Option<Arc<Vec<SOp>>>,
+    /// Whether a batch has realized it for the host.
+    pub written: bool,
+    /// Whether the host released it: the next flush drops it.
+    pub releasing: bool,
+    /// Whether its content failed in a flush and is empty.
+    pub failed: bool,
+    /// Whether the flush under way changed an item of its content.
+    pub dirty: bool,
+    /// What a failed item waits on: its cells and the environment of its position.
+    pub comp: Comp,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Kind {
     Root(Root),
+    Realized(Box<Realized>),
     Component(Box<Component>),
     Instance(Box<Instance>),
     Block(Box<Block>),
@@ -353,6 +406,8 @@ pub(crate) struct Live {
     /// The kept derived results, their revisions and their reverse indexes.
     pub kept: Arc<crate::kept::Store>,
     pub live_nodes: u64,
+    /// The realized items, by item id: the slot of each.
+    pub items: Arc<BTreeMap<u32, Id>>,
     /// The sequence number of the next batch.
     pub sequence: u32,
     /// The slot whose computations a flush is running: a mark one of them puts on another of
@@ -380,6 +435,7 @@ impl Default for Live {
             tables: Arc::new(Tables::default()),
             kept: Arc::new(crate::kept::Store::default()),
             live_nodes: 0,
+            items: Arc::new(BTreeMap::new()),
             sequence: 0,
             running: None,
         }
@@ -513,6 +569,20 @@ impl Live {
         }
     }
 
+    pub(crate) fn realized(&self, id: Id) -> Option<&Realized> {
+        match &self.get(id)?.kind {
+            Kind::Realized(realized) => Some(realized),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn realized_mut(&mut self, id: Id) -> Option<&mut Realized> {
+        match &mut self.get_mut(id)?.kind {
+            Kind::Realized(realized) => Some(realized),
+            _ => None,
+        }
+    }
+
     pub(crate) fn root(&self) -> Option<&Root> {
         match &self.get(ROOT)?.kind {
             Kind::Root(root) => Some(root),
@@ -556,6 +626,11 @@ impl Live {
                 .map(|(_, cell)| cell),
             CellRef::Item(id) => self.row(id).map(|row| &row.item),
             CellRef::Index(id) => self.row(id).map(|row| &row.index),
+            CellRef::Param(id, index) => self
+                .realized(id)?
+                .args
+                .get(index as usize)
+                .map(|(_, cell)| cell),
         }
     }
 
@@ -575,6 +650,11 @@ impl Live {
                 .map(|(_, cell)| cell),
             CellRef::Item(id) => self.row_mut(id).map(|row| &mut row.item),
             CellRef::Index(id) => self.row_mut(id).map(|row| &mut row.index),
+            CellRef::Param(id, index) => self
+                .realized_mut(id)?
+                .args
+                .get_mut(index as usize)
+                .map(|(_, cell)| cell),
         }
     }
 
@@ -596,6 +676,7 @@ impl Live {
                 .plain
                 .get(at.index as usize)
                 .map(|plain| &plain.comp),
+            Kind::Realized(realized) if at.index == 0 => Some(&realized.comp),
             _ => None,
         }
     }
@@ -617,6 +698,7 @@ impl Live {
                 .plain
                 .get_mut(at.index as usize)
                 .map(|plain| &mut plain.comp),
+            Kind::Realized(realized) if at.index == 0 => Some(&mut realized.comp),
             _ => None,
         }
     }
@@ -651,6 +733,26 @@ impl Live {
         }
     }
 
+    /// Marks slot `id` for the next flush to visit, with no computation of it marked.
+    pub(crate) fn mark_slot(&mut self, id: Id) {
+        let Some(slot) = self.get_mut(id) else {
+            return;
+        };
+        slot.marked = true;
+        let mut above = slot.parent;
+        while let Some(id) = above {
+            match self.get(id) {
+                Some(slot) if !slot.below => {}
+                _ => break,
+            }
+            let Some(slot) = self.get_mut(id) else {
+                break;
+            };
+            slot.below = true;
+            above = slot.parent;
+        }
+    }
+
     /// How many computations a slot holds.
     pub(crate) fn computations(&self, id: Id) -> u32 {
         let count = match self.get(id).map(|slot| &slot.kind) {
@@ -660,6 +762,7 @@ impl Live {
                 BlockKind::Provide { comps, .. } => comps.len().saturating_add(1),
                 _ => 1,
             },
+            Some(Kind::Realized(_)) => 1,
             _ => 0,
         };
         count as u32
@@ -683,6 +786,9 @@ impl Live {
         let mut around = 0u32;
         let mut around_open = true;
         let mut layers_open = true;
+        // Under a realized item, what is captured as written around a place is the whole
+        // environment of the item's position: every source but the root.
+        let mut whole = false;
         let Some(slot) = self.get(at.slot) else {
             return (sources, around);
         };
@@ -713,7 +819,7 @@ impl Live {
                     sources.push(id);
                     if around_open {
                         around = sources.len() as u32;
-                        around_open = false;
+                        around_open = whole;
                     }
                     if instance.made.is_data {
                         layers_open = false;
@@ -722,13 +828,18 @@ impl Live {
                 Kind::Component(component) => {
                     sources.push(id);
                     if around_open {
-                        if component.body != Some(below) {
+                        if whole || component.body != Some(below) {
                             around = sources.len() as u32;
                         }
-                        around_open = false;
+                        around_open = whole;
                     }
                 }
                 Kind::Row(_) => {}
+                Kind::Realized(_) => {
+                    if around_open {
+                        whole = true;
+                    }
+                }
             }
             below = id;
             next = slot.parent;

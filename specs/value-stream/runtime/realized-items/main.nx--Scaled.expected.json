@@ -1,0 +1,625 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 9,
+    "liveNodes": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 188,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 45
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 45
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 45
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 331
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Scaled"
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "contact"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "roster"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "ItemTemplate": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "ScaledRow"
+                  }
+                },
+                "ItemsSource": {
+                  "list": [
+                    {
+                      "fields": {
+                        "email": {
+                          "string": "ada@x.dev"
+                        },
+                        "name": {
+                          "string": "ada"
+                        },
+                        "weight": {
+                          "int": "1"
+                        }
+                      },
+                      "record": "Contact"
+                    },
+                    {
+                      "fields": {
+                        "email": {
+                          "string": "kai@x.dev"
+                        },
+                        "name": {
+                          "string": "kai"
+                        },
+                        "weight": {
+                          "int": "1"
+                        }
+                      },
+                      "record": "Contact"
+                    },
+                    {
+                      "fields": {
+                        "email": {
+                          "string": "lin@x.dev"
+                        },
+                        "name": {
+                          "string": "lin"
+                        },
+                        "weight": {
+                          "int": "1"
+                        }
+                      },
+                      "record": "Contact"
+                    }
+                  ]
+                }
+              },
+              "record": "List"
+            }
+          ]
+        },
+        "title": {
+          "string": "scaled"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "item": 0,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 7
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 7
+          },
+          {
+            "holeRun": 2,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 62
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "ScaledRow"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.divisor"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": false,
+      "item": 1,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 7
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 7
+          },
+          {
+            "holeRun": 2,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 62
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "ScaledRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "ada 10"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "lin 10"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 1
+        }
+      ],
+      "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 70,
+            "ops": 4
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "ScaledRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "ada@x.dev"
+                          },
+                          "name": {
+                            "string": "ada"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "kai@x.dev"
+                          },
+                          "name": {
+                            "string": "kai"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "lin@x.dev"
+                          },
+                          "name": {
+                            "string": "lin"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "scaled"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 2,
+      "itemFailures": [
+        {
+          "failure": {
+            "code": "nx-ir-division-by-zero"
+          },
+          "item": 0
+        },
+        {
+          "failure": {
+            "code": "nx-ir-division-by-zero"
+          },
+          "item": 1
+        }
+      ],
+      "items": [
+        {
+          "content": {
+            "empty": true
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "empty": true
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 1
+        }
+      ],
+      "liveNodes": 2,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 27,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 7
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "ScaledRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "ada@x.dev"
+                          },
+                          "name": {
+                            "string": "ada"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "kai@x.dev"
+                          },
+                          "name": {
+                            "string": "kai"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "lin@x.dev"
+                          },
+                          "name": {
+                            "string": "lin"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "scaled"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "items": [
+        {
+          "content": {
+            "empty": true
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "empty": true
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 1
+        }
+      ],
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 8,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "ada 5"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "lin 5"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 1
+        }
+      ],
+      "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 37,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 2,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 7
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 7
+          },
+          {
+            "holeRun": 4,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 62
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "ScaledRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "ada@x.dev"
+                          },
+                          "name": {
+                            "string": "ada"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "kai@x.dev"
+                          },
+                          "name": {
+                            "string": "kai"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "lin@x.dev"
+                          },
+                          "name": {
+                            "string": "lin"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "scaled"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

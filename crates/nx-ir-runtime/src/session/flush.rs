@@ -38,6 +38,8 @@ pub(crate) enum Change {
 /// Where the content of a block is in the stream.
 enum Sink {
     Root,
+    /// The whole content of a realized item.
+    Item(Id),
     /// The whole value of a stream hole.
     Value {
         instance: Id,
@@ -124,9 +126,12 @@ impl<'p> Engine<'p> {
         self.check_live()
     }
 
-    fn visit(&self, machine: &Machine<'p>, id: Id) -> Result<()> {
+    pub(crate) fn visit(&self, machine: &Machine<'p>, id: Id) -> Result<()> {
         if !machine.stack.within() {
             return machine.stack.value_too_deep();
+        }
+        if self.live.borrow().realized(id).is_some() {
+            return self.visit_item(machine, id);
         }
         let marked = {
             let mut live = self.live.borrow_mut();
@@ -157,6 +162,8 @@ impl<'p> Engine<'p> {
         for child in &children {
             self.visit(machine, *child)?;
         }
+        // The realized items of an instance's elements, after the instance's own content.
+        self.visit_items(machine, id)?;
         let mut live = self.live.borrow_mut();
         // A slot the pass has left is marked again only by a write that reached backwards.
         let behind = children.iter().any(|child| {
@@ -180,6 +187,7 @@ impl<'p> Engine<'p> {
         };
         match &slot.kind {
             Kind::Root(root) => root.child.iter().copied().collect(),
+            Kind::Realized(realized) => realized.body.iter().copied().collect(),
             Kind::Component(component) => component.body.iter().copied().collect(),
             Kind::Row(row) => row.body.iter().copied().collect(),
             Kind::Instance(instance) => match &*instance.stream {
@@ -209,7 +217,7 @@ impl<'p> Engine<'p> {
 
     /// Takes the mark of a computation: whether it is to run. One marked to be checked runs
     /// only when an input of its record does not hold in the environment of its place.
-    fn take_mark(&self, machine: &Machine<'p>, at: CompRef) -> Result<bool> {
+    pub(crate) fn take_mark(&self, machine: &Machine<'p>, at: CompRef) -> Result<bool> {
         let (mark, inputs, verified) = {
             let mut live = self.live.borrow_mut();
             let Some(comp) = live.comp_mut(at) else {
@@ -1014,7 +1022,7 @@ impl<'p> Engine<'p> {
                     }
                 }
                 Kind::Row(_) | Kind::Component(_) => {}
-                Kind::Instance(_) | Kind::Root(_) => break,
+                Kind::Instance(_) | Kind::Root(_) | Kind::Realized(_) => break,
             }
             at = parent;
         }
@@ -1034,6 +1042,7 @@ impl<'p> Engine<'p> {
             };
             match &slot.kind {
                 Kind::Root(_) => return Ok(Sink::Root),
+                Kind::Realized(_) => return Ok(Sink::Item(parent)),
                 Kind::Component(_) => {}
                 Kind::Row(_) => {
                     // The rows before this one in its for block.
@@ -1155,6 +1164,12 @@ impl<'p> Engine<'p> {
                     self.ops.borrow_mut().push(SOp::Root(value));
                 }
             }
+            // An item's content is written whole, once, after the flush has visited it.
+            Sink::Item(item) => {
+                if let Some(realized) = self.live.borrow_mut().realized_mut(item) {
+                    realized.dirty = true;
+                }
+            }
             Sink::Value { instance, hole } => {
                 let found = {
                     let live = self.live.borrow();
@@ -1174,8 +1189,10 @@ impl<'p> Engine<'p> {
                     return internal("A hole's node has no id.");
                 };
                 let value = self.hole_value(instance, info, hole);
+                let node = base.saturating_add(*node);
+                self.touched.borrow_mut().insert((node, shape.field));
                 self.ops.borrow_mut().push(SOp::Set {
-                    node: base.saturating_add(*node),
+                    node,
                     field: shape.field,
                     value,
                 });
@@ -1185,6 +1202,7 @@ impl<'p> Engine<'p> {
                 field,
                 offset,
             } => {
+                self.touched.borrow_mut().insert((node, field));
                 let mut ops = self.ops.borrow_mut();
                 for change in changes {
                     ops.push(match change {
@@ -1216,7 +1234,7 @@ impl<'p> Engine<'p> {
 
     // -------------------------------------------------------------------------------- dropping
 
-    fn forget(&self, at: CompRef, comp: &Comp) {
+    pub(crate) fn forget(&self, at: CompRef, comp: &Comp) {
         if !comp.inputs.is_empty() {
             self.links
                 .borrow_mut()
@@ -1309,6 +1327,7 @@ impl<'p> Engine<'p> {
         };
         match slot.kind {
             Kind::Root(_) => {}
+            Kind::Realized(realized) => self.drop_realized(id, *realized),
             Kind::Row(row) => {
                 if let Some(body) = row.body {
                     self.drop_slot(body, top);
@@ -1350,6 +1369,10 @@ impl<'p> Engine<'p> {
                 }
                 for block in instance.holes {
                     self.drop_slot(block, false);
+                }
+                // The items of its elements are released with it, before its nodes are freed.
+                for item in instance.realized {
+                    self.drop_slot(item, true);
                 }
             }
             Kind::Block(block) => {
@@ -1651,9 +1674,12 @@ impl<'p> Engine<'p> {
     /// template, string and token takes a new id from `0`. Component instances and their state
     /// are kept.
     pub(crate) fn reset(&self) -> Result<()> {
+        // A reset releases every realized item: the reset batch holds no item op.
+        self.drop_items();
         self.ops.borrow_mut().clear();
         self.frees.borrow_mut().clear();
         self.released.borrow_mut().clear();
+        self.orphans.borrow_mut().clear();
         {
             let mut live = self.live.borrow_mut();
             Arc::make_mut(&mut live.runs).clear();

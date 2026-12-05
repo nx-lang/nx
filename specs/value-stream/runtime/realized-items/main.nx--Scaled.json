@@ -1,0 +1,52 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "realized-items",
+  "root": "Scaled",
+  "steps": [
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 2,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "setEnvironment": {
+        "divisor": 0
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "flush": true
+    },
+    {
+      "setEnvironment": {
+        "divisor": 2
+      }
+    },
+    {
+      "flush": true
+    }
+  ]
+}

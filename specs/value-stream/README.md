@@ -104,6 +104,8 @@ A step is an object with one member:
 | `{ "dispatch": [{ "handler": k, "action": ... }] }` | Dispatch one batch. Each dispatch names its handler by `k`: the `k`-th handler value, from `0`, in the value the mirror holds when the step runs, in document order (pre-order, a node's fields ascending, list items in order). Its action is in the tagged form above. |
 | `{ "flush": true }` | Flush the session. |
 | `{ "reset": true }` | Reset the session. |
+| `{ "realizeItem": { "element": k, "template": "ItemTemplate", "items": "ItemsSource", "index": i, "item": "Item", "indexParam": "Index" } }` | Realize the item at `index` of an element's list. The element is the `k`-th node, from `0`, that has the `template` field, in document order in the value the mirror holds: the root first, then each realized item's content in ascending item id. `indexParam` may be left out. |
+| `{ "releaseItem": n }` | Release the item the `n`-th `realizeItem` step that realized a new item returned, from `0`. A step that failed or returned an item already realized is not counted. |
 
 A dispatch may name its handler by `"token": n` in place of `"handler": k`, to send a token the
 output does not hold.
@@ -121,6 +123,14 @@ is `false` wrote nothing:
 | `dispatch` | `effects`, each the emitting `component` and its `action`, and `stale`, how many dispatches named a token the session does not hold. Or `failure`. |
 | `flush` | `"batch": false` alone when nothing changed. A flush that failed records `failure` and `discarded`, the inputs since the last flush that the failure dropped: `{ "dispatch": sequence }`, `"setArguments"` or `"setEnvironment"`. |
 | `reset` | As a flush that wrote a batch; the mirror starts again from it. |
+| `realizeItem` | `item`, the realized item's id, and `new`, whether the step realized it. Or `failure`, which changes nothing. |
+| `releaseItem` | Nothing more. |
+
+An entry that wrote a batch also records `items` when the mirror holds realized items: each one's
+`item` id, the `element` type and `field` it is realized under, its `index`, and its `content` as
+a tagged value. A flush records `itemFailures` when realized items failed in it: each `item` and
+its `failure`. The `discarded` inputs of a failed flush name a realization as `{ "realizeItem": id }`
+and a release as `{ "releaseItem": id }`.
 
 A `failure` is the diagnostic's `code` and, for a resource limit, the `limit` it names. A start
 that fails records `"batch": false` and `failure`, and its `.nxcs` file is empty.
@@ -133,12 +143,14 @@ the corpus is regenerated: a lifecycle's batches name the handlers of one compon
 and a session's the handlers of the whole output, so they do not convert. The scripts of
 `session-updates` and `rows` exercise each kind of update (a branch that switches, rows added,
 dropped and moved by key and by position, an override computed from state, data that holds a
-component, a bound emit, new arguments and environment values, a refused argument, a reset); the
-others tap each handler of their output once, then one twice before a flush.
+component, a bound emit, new arguments and environment values, a refused argument, a reset). The
+scripts of `realized-items` realize and release items of templated lists. The others tap each
+handler of their output once, then one twice before a flush.
 
 After every flush and reset the runner also checks the session against its rebuild model: a mirror
 of `Session::rebuild`, the first batch of a session started from the same arguments, environment
-and state, must read what the session's mirror reads.
+and state, must read what the session's mirror reads. The rebuild realizes the same items again
+by their element's path, and reads the same realized items, with a failed item as `empty`.
 
 `cargo test -p nx-ir-runtime --test session_scripts` runs every script and compares the session's
 batches and the read-backs with these files byte for byte, and checks that `render_once` returns

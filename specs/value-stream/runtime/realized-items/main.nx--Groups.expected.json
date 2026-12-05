@@ -1,0 +1,2020 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 11,
+    "liveNodes": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 301,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 50
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 50
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 50
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 50
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 363
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Groups"
+        },
+        {
+          "call": 4,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "contact"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "roster"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Drop"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "ItemTemplate": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "GroupRow"
+                  }
+                },
+                "ItemsSource": {
+                  "list": [
+                    {
+                      "fields": {
+                        "contacts": {
+                          "list": [
+                            {
+                              "fields": {
+                                "email": {
+                                  "string": "ada@x.dev"
+                                },
+                                "name": {
+                                  "string": "ada"
+                                },
+                                "weight": {
+                                  "int": "1"
+                                }
+                              },
+                              "record": "Contact"
+                            },
+                            {
+                              "fields": {
+                                "email": {
+                                  "string": "kai@x.dev"
+                                },
+                                "name": {
+                                  "string": "kai"
+                                },
+                                "weight": {
+                                  "int": "1"
+                                }
+                              },
+                              "record": "Contact"
+                            },
+                            {
+                              "fields": {
+                                "email": {
+                                  "string": "lin@x.dev"
+                                },
+                                "name": {
+                                  "string": "lin"
+                                },
+                                "weight": {
+                                  "int": "1"
+                                }
+                              },
+                              "record": "Contact"
+                            }
+                          ]
+                        },
+                        "name": {
+                          "string": "g1"
+                        }
+                      },
+                      "record": "Group"
+                    },
+                    {
+                      "fields": {
+                        "contacts": {
+                          "list": [
+                            {
+                              "fields": {
+                                "email": {
+                                  "string": "zed@x.dev"
+                                },
+                                "name": {
+                                  "string": "zed"
+                                },
+                                "weight": {
+                                  "int": "1"
+                                }
+                              },
+                              "record": "Contact"
+                            }
+                          ]
+                        },
+                        "name": {
+                          "string": "g2"
+                        }
+                      },
+                      "record": "Group"
+                    }
+                  ]
+                }
+              },
+              "record": "List"
+            }
+          ]
+        },
+        "title": {
+          "string": "groups"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "item": 0,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 95
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "GroupRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": false,
+      "item": 1,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 95
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "GroupRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "ItemTemplate": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "CompactRow"
+                        }
+                      },
+                      "ItemsSource": {
+                        "list": [
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "ada@x.dev"
+                              },
+                              "name": {
+                                "string": "ada"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          },
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "kai@x.dev"
+                              },
+                              "name": {
+                                "string": "kai"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          },
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "lin@x.dev"
+                              },
+                              "name": {
+                                "string": "lin"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          }
+                        ]
+                      }
+                    },
+                    "record": "List"
+                  }
+                ]
+              },
+              "title": {
+                "string": "g1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "ItemTemplate": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "CompactRow"
+                        }
+                      },
+                      "ItemsSource": {
+                        "list": [
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "zed@x.dev"
+                              },
+                              "name": {
+                                "string": "zed"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          }
+                        ]
+                      }
+                    },
+                    "record": "List"
+                  }
+                ]
+              },
+              "title": {
+                "string": "g2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveNodes": 7,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 101,
+            "ops": 4
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Drop"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "GroupRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "contacts": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "ada@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "ada"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              },
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "kai@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "kai"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              },
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "lin@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "lin"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "string": "g1"
+                          }
+                        },
+                        "record": "Group"
+                      },
+                      {
+                        "fields": {
+                          "contacts": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "zed@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "zed"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "string": "g2"
+                          }
+                        },
+                        "record": "Group"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "groups"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "item": 2,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 5
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 5
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 43
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "CompactRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": false,
+      "item": 3,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 5
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 5
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 43
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "CompactRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": false,
+      "item": 4,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 5
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 5
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 43
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "CompactRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "ItemTemplate": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "CompactRow"
+                        }
+                      },
+                      "ItemsSource": {
+                        "list": [
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "ada@x.dev"
+                              },
+                              "name": {
+                                "string": "ada"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          },
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "kai@x.dev"
+                              },
+                              "name": {
+                                "string": "kai"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          },
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "lin@x.dev"
+                              },
+                              "name": {
+                                "string": "lin"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          }
+                        ]
+                      }
+                    },
+                    "record": "List"
+                  }
+                ]
+              },
+              "title": {
+                "string": "g1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "ItemTemplate": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "CompactRow"
+                        }
+                      },
+                      "ItemsSource": {
+                        "list": [
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "zed@x.dev"
+                              },
+                              "name": {
+                                "string": "zed"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          }
+                        ]
+                      }
+                    },
+                    "record": "List"
+                  }
+                ]
+              },
+              "title": {
+                "string": "g2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "kai"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 2
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "zed"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 3
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "ada"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 4
+        }
+      ],
+      "liveNodes": 10,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 74,
+            "ops": 6
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Drop"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "GroupRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "contacts": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "ada@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "ada"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              },
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "kai@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "kai"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              },
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "lin@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "lin"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "string": "g1"
+                          }
+                        },
+                        "record": "Group"
+                      },
+                      {
+                        "fields": {
+                          "contacts": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "zed@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "zed"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "string": "g2"
+                          }
+                        },
+                        "record": "Group"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "groups"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "ItemTemplate": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "CompactRow"
+                        }
+                      },
+                      "ItemsSource": {
+                        "list": [
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "zed@x.dev"
+                              },
+                              "name": {
+                                "string": "zed"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          }
+                        ]
+                      }
+                    },
+                    "record": "List"
+                  }
+                ]
+              },
+              "title": {
+                "string": "g2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "zed"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 3
+        }
+      ],
+      "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 22,
+            "ops": 6
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Drop"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "GroupRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "contacts": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "ada@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "ada"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              },
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "kai@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "kai"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              },
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "lin@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "lin"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "string": "g1"
+                          }
+                        },
+                        "record": "Group"
+                      },
+                      {
+                        "fields": {
+                          "contacts": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "zed@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "zed"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "string": "g2"
+                          }
+                        },
+                        "record": "Group"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "groups"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "item": 0,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 95
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "GroupRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "ItemTemplate": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "CompactRow"
+                        }
+                      },
+                      "ItemsSource": {
+                        "list": [
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "ada@x.dev"
+                              },
+                              "name": {
+                                "string": "ada"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          },
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "kai@x.dev"
+                              },
+                              "name": {
+                                "string": "kai"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          },
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "lin@x.dev"
+                              },
+                              "name": {
+                                "string": "lin"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          }
+                        ]
+                      }
+                    },
+                    "record": "List"
+                  }
+                ]
+              },
+              "title": {
+                "string": "g1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "ItemTemplate": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "CompactRow"
+                        }
+                      },
+                      "ItemsSource": {
+                        "list": [
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "zed@x.dev"
+                              },
+                              "name": {
+                                "string": "zed"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          }
+                        ]
+                      }
+                    },
+                    "record": "List"
+                  }
+                ]
+              },
+              "title": {
+                "string": "g2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "zed"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 3
+        }
+      ],
+      "liveNodes": 8,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 49,
+            "ops": 2
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Drop"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "GroupRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "contacts": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "ada@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "ada"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              },
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "kai@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "kai"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              },
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "lin@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "lin"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "string": "g1"
+                          }
+                        },
+                        "record": "Group"
+                      },
+                      {
+                        "fields": {
+                          "contacts": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "zed@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "zed"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "string": "g2"
+                          }
+                        },
+                        "record": "Group"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "groups"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "item": 2,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 5
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 5
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 43
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "CompactRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": false,
+      "item": 4,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 5
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 5
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 43
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "CompactRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "ItemTemplate": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "CompactRow"
+                        }
+                      },
+                      "ItemsSource": {
+                        "list": [
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "ada@x.dev"
+                              },
+                              "name": {
+                                "string": "ada"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          },
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "kai@x.dev"
+                              },
+                              "name": {
+                                "string": "kai"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          },
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "lin@x.dev"
+                              },
+                              "name": {
+                                "string": "lin"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          }
+                        ]
+                      }
+                    },
+                    "record": "List"
+                  }
+                ]
+              },
+              "title": {
+                "string": "g1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "ItemTemplate": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "CompactRow"
+                        }
+                      },
+                      "ItemsSource": {
+                        "list": [
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "zed@x.dev"
+                              },
+                              "name": {
+                                "string": "zed"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          }
+                        ]
+                      }
+                    },
+                    "record": "List"
+                  }
+                ]
+              },
+              "title": {
+                "string": "g2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "ada"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 2
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "zed"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 3
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "lin"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 4
+        }
+      ],
+      "liveNodes": 10,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 31,
+            "ops": 4
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Drop"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "GroupRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "contacts": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "ada@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "ada"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              },
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "kai@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "kai"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              },
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "lin@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "lin"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "string": "g1"
+                          }
+                        },
+                        "record": "Group"
+                      },
+                      {
+                        "fields": {
+                          "contacts": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "zed@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "zed"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "string": "g2"
+                          }
+                        },
+                        "record": "Group"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "groups"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "iteration": 2,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Groups"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 2,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "ItemTemplate": {
+                        "function": {
+                          "module": "main.nx",
+                          "name": "CompactRow"
+                        }
+                      },
+                      "ItemsSource": {
+                        "list": [
+                          {
+                            "fields": {
+                              "email": {
+                                "string": "zed@x.dev"
+                              },
+                              "name": {
+                                "string": "zed"
+                              },
+                              "weight": {
+                                "int": "1"
+                              }
+                            },
+                            "record": "Contact"
+                          }
+                        ]
+                      }
+                    },
+                    "record": "List"
+                  }
+                ]
+              },
+              "title": {
+                "string": "g2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "zed"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 3
+        }
+      ],
+      "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 46,
+            "ops": 8
+          }
+        ],
+        "sites": [
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 50
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "GroupRow"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Drop"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "GroupRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "contacts": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "email": {
+                                    "string": "zed@x.dev"
+                                  },
+                                  "name": {
+                                    "string": "zed"
+                                  },
+                                  "weight": {
+                                    "int": "1"
+                                  }
+                                },
+                                "record": "Contact"
+                              }
+                            ]
+                          },
+                          "name": {
+                            "string": "g2"
+                          }
+                        },
+                        "record": "Group"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "groups"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

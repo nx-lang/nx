@@ -1,0 +1,20 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx"
+  ],
+  "entrypoints": [
+    { "module": "main.nx", "function": "page" },
+    { "module": "main.nx", "function": "compact" },
+    { "module": "main.nx", "function": "row" }
+  ],
+  "lifecycles": [
+    { "module": "main.nx", "component": "Roster", "batches": [] },
+    { "module": "main.nx", "component": "Notes", "batches": [] },
+    { "module": "main.nx", "component": "Members", "batches": [] },
+    { "module": "main.nx", "component": "Things", "batches": [] },
+    { "module": "main.nx", "component": "Scaled", "batches": [] },
+    { "module": "main.nx", "component": "Groups", "batches": [] },
+    { "module": "main.nx", "component": "Captions", "batches": [] }
+  ]
+}

@@ -36,10 +36,10 @@
 
 ## 2. Session realized items
 
-- [ ] 2.1 Live tree: a realized item slot under an element node holding a block position for its
+- [x] 2.1 Live tree: a realized item slot under an element node holding a block position for its
       content, with item and index source cells, its key, and its template and items field ids.
       Realized items are recorded per element in realization order.
-- [ ] 2.2 `Session::realize_item(node, template, items, index, item, index_param) -> Result<u32>`:
+- [x] 2.2 `Session::realize_item(node, template, items, index, item, index_param) -> Result<u32>`:
       - validate (the `nx-session-item` refusals), checking the parameter names against the
         template field's declared function type;
       - evaluate at once against the session as the last flush left it, with state and root values
@@ -54,14 +54,14 @@
       A failure leaves the session unchanged. Node runs are taken as instances are built. Runs for
       content that is never written are released at the next batch, like freed runs, and a failed
       call restores the whole allocator.
-- [ ] 2.3 Environment and ownership: the realized item's position takes the element's environment,
+- [x] 2.3 Environment and ownership: the realized item's position takes the element's environment,
       plus the overrides of `provide` blocks in the function's body. A handler made in the function
       body outside a component has no owner. Its results are effects with component `None`, it runs
       in the environment of the realized item's position, and its written overrides are that
       position's override realized items.
-- [ ] 2.4 `Session::release_item(realized item)`: an input. The next flush detaches, frees and writes
+- [x] 2.4 `Session::release_item(realized item)`: an input. The next flush detaches, frees and writes
       `ITEM_RELEASE`. A realized item realized and released between flushes writes nothing.
-- [ ] 2.5 Flush: visit an element's realized items right after the element's own computations and
+- [x] 2.5 Flush: visit an element's realized items right after the element's own computations and
       content, in ascending id. Releasing, failing, rebuilding, a reset or a freed element releases
       nested realized items first, innermost first. When an element with realized items has its
       items field changed, compute every item's key from the item value's record type (key list from
@@ -71,19 +71,19 @@
       changed indexes, and release realized items whose key is gone. When the template field
       changes, rebuild each realized item with the same id. When an element is freed, release its
       realized items first.
-- [ ] 2.6 Failure: realized and released items join `DiscardedInput` (`Item(id)` for a realization
+- [x] 2.6 Failure: realized and released items join `DiscardedInput` (`Item(id)` for a realization
       and `ItemReleased(id)` for a release), the copy-on-write snapshot covers realized item tables,
       and a failed flush restores them.
-- [ ] 2.7 Encoding: write the new ops in the fixed order, count realized item nodes toward
+- [x] 2.7 Encoding: write the new ops in the fixed order, count realized item nodes toward
       `max_live_nodes`, and count strings in realized item content for string frees.
-- [ ] 2.8 Metered build: `realize_item` reports its sites like any call, and the meter report covers it.
-- [ ] 2.9 Realized item failures: a computation inside a realized item that fails during a flush
+- [x] 2.8 Metered build: `realize_item` reports its sites like any call, and the meter report covers it.
+- [x] 2.9 Realized item failures: a computation inside a realized item that fails during a flush
       (any diagnostic but `maxFuel`, `maxLiveNodes` or `maxBatchCells`) makes the realized item
       failed. Drop its content and instances, write `ITEM_REALIZE` with `empty`, keep it realized,
       commit the rest, and record the failure. `Session::item_failures()` returns the last
       successful flush's list. A failed realized item keeps its record of reads and is rebuilt when
       any of them changes.
-- [ ] 2.10 Reset releases every realized item (no realized item ops in the reset batch, realized
+- [x] 2.10 Reset releases every realized item (no realized item ops in the reset batch, realized
       item ids restart from `0`). `rebuild`, `rebuilt` and session clones carry realized items.
       Update the `Session` doc comment's list of inputs.
 
@@ -97,15 +97,15 @@
 - [ ] 3.2 `bindings/wasm`: the exports, `realizeItem({…})`, `releaseItem` and `itemFailures` on
       `NxSession` and `WasmSession`, with docs, and ABI `14`. Add a `session.test.ts` case that
       realizes an item over a templated list and reads it back with `HostMirror`.
-- [ ] 3.3 `crates/nx-api` re-exports, if it wraps the session.
+- [x] 3.3 `crates/nx-api` re-exports, if it wraps the session.
 
 ## 4. Conformance and tests
 
-- [ ] 4.1 Session scripts: add `realizeItem` and `releaseItem` steps to the runner (Rust) and to the
+- [x] 4.1 Session scripts: add `realizeItem` and `releaseItem` steps to the runner (Rust) and to the
       script format in `specs/value-stream/README.md`. Expected files record realized items and
       their values, realized item failures of a flush, and `realize_item` failures. `releaseItem`
       numbers count only `realizeItem` steps that realized a new item.
-- [ ] 4.2 Corpus program `realized-items` (new or under `specs/ir-conformance/`): a keyed and an
+- [x] 4.2 Corpus program `realized-items` (new or under `specs/ir-conformance/`): a keyed and an
       unkeyed templated list, a list mixing keyed and unkeyed records, a template with only `Item`,
       a stateful component in a realized item, a list in a `provide` block whose template reads the
       environment, a handler in a template body, and an `if` that removes the list. Scripts cover
@@ -119,7 +119,7 @@
       realized item healed by an environment change, an inherited key shared by two types, and a
       non-integer index parameter refused. Generate `.nxcs` and `.expected.json`.
 - [ ] 4.3 Unit tests for every scenario of the `reactive-runtime` delta not covered by 4.2.
-- [ ] 4.4 Rebuild model: hold realized items by element path, build them after their element at each
+- [x] 4.4 Rebuild model: hold realized items by element path, build them after their element at each
       build, take `realizeItem`/`releaseItem` steps, add the realized item step to identity paths,
       and treat a failed realized item as empty and reported.
 - [ ] 4.5 Session-vs-ordinary validation: for realized items whose list is not inside a `provide`

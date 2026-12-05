@@ -69,6 +69,7 @@ test("every golden batch decodes and encodes back to its bytes", () => {
 interface RuntimeStep {
   readonly batch?: boolean;
   readonly value?: unknown;
+  readonly items?: readonly unknown[] | undefined;
 }
 
 /** Every session script's recorded batches and expectations, by path. */
@@ -105,6 +106,7 @@ test("the mirror reads back what every session script recorded", () => {
       assert.deepStrictEqual(encodeBatch(decodeBatch(batch)), batch, golden.path);
       mirror.apply(batch);
       assert.deepStrictEqual(mirror.readTagged(), step.value, golden.path);
+      assert.deepStrictEqual(mirror.readItemsTagged(), step.items ?? [], golden.path);
     }
     assert.equal(next, batches.length, `${golden.path}: a batch belongs to no step`);
   }

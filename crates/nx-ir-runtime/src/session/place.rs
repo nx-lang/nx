@@ -66,7 +66,10 @@ impl<'p> Engine<'p> {
     fn ids(&self, count: u32) -> Result<u32> {
         let mut live = self.live.borrow_mut();
         match Arc::make_mut(&mut live.runs).allocate(count) {
-            Some(base) if base.checked_add(count).is_some_and(|end| end < NONE) => Ok(base),
+            Some(base) if base.checked_add(count).is_some_and(|end| end < NONE) => {
+                self.taken.borrow_mut().push((base, count));
+                Ok(base)
+            }
             _ => internal("The session ran out of node ids."),
         }
     }
@@ -681,12 +684,12 @@ impl<'p> Engine<'p> {
     ) -> Result<(Vec<Value>, bool)> {
         let value = match (ctx.field, ctx.result) {
             (Some(field), _) if normalize => self.normalized(machine, field, ctx.items, value)?,
-            (None, Some(function)) if normalize && !ctx.items => {
-                let (name, function) = machine.function(0, function)?;
+            (None, Some((module, function))) if normalize && !ctx.items => {
+                let (name, function) = machine.function(module, function)?;
                 match &function.result {
                     Some(ty) => {
                         let cx = Cx {
-                            module: 0,
+                            module,
                             declaration: 0,
                             depth: 0,
                         };
@@ -1277,6 +1280,7 @@ impl<'p> Engine<'p> {
                 base: NONE,
                 plain: Vec::new(),
                 holes: Vec::new(),
+                realized: Vec::new(),
             })),
         );
         self.number(id, owner);
@@ -2505,7 +2509,7 @@ impl<'p> Engine<'p> {
                     within: Some(site),
                     body: true,
                     ctx: Ctx {
-                        result: Some(index),
+                        result: Some((0, index)),
                         ..ctx
                     },
                 },

@@ -1,0 +1,182 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 9,
+    "liveNodes": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 150,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 51
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 51
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 51
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 367
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Captions"
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "contact"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "roster"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "ItemTemplate": {
+          "function": {
+            "module": "main.nx",
+            "name": "LabeledRow"
+          }
+        },
+        "ItemsSource": {
+          "list": [
+            {
+              "fields": {
+                "email": {
+                  "string": "ada@x.dev"
+                },
+                "name": {
+                  "string": "ada"
+                },
+                "weight": {
+                  "int": "1"
+                }
+              },
+              "record": "Contact"
+            },
+            {
+              "fields": {
+                "email": {
+                  "string": "kai@x.dev"
+                },
+                "name": {
+                  "string": "kai"
+                },
+                "weight": {
+                  "int": "1"
+                }
+              },
+              "record": "Contact"
+            },
+            {
+              "fields": {
+                "email": {
+                  "string": "lin@x.dev"
+                },
+                "name": {
+                  "string": "lin"
+                },
+                "weight": {
+                  "int": "1"
+                }
+              },
+              "record": "Contact"
+            }
+          ]
+        }
+      },
+      "record": "Labeled"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "failure": {
+        "code": "nx-session-item"
+      },
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "failure": {
+        "code": "nx-session-item"
+      },
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "failure": {
+        "code": "nx-session-item"
+      },
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "failure": {
+        "code": "nx-session-item"
+      },
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "failure": {
+        "code": "nx-session-item"
+      },
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    }
+  ]
+}

@@ -180,7 +180,19 @@ pub(crate) enum Type {
         may_be_empty: bool,
         may_be_many: bool,
     },
-    Function,
+    /// A function type, with its stated parameters, or `None` for a function reference type,
+    /// whose parameters are not stated.
+    Function(Option<Arc<[FunctionTypeParam]>>),
+}
+
+/// One parameter of a function type: its name, its type and whether it takes body content or
+/// is optional.
+#[derive(Debug)]
+pub(crate) struct FunctionTypeParam {
+    pub name: Arc<str>,
+    pub ty: Arc<Type>,
+    pub is_content: bool,
+    pub is_optional: bool,
 }
 
 impl Type {
@@ -1152,16 +1164,31 @@ impl<'a> Decoder<'a> {
                         depth.saturating_add(1),
                     )
                 }
-                // The checker related a function value to its type by name, so the runtime keeps
-                // nothing of a function type's parameters or result.
-                kinds::ty::FUNCTION => (Type::Function, 0),
+                // The checker related a function value to its type by name, so the runtime
+                // checks nothing of a function type at a boundary. A session binds a realized
+                // item's parameters by the names the type states, so those are kept.
+                kinds::ty::FUNCTION => {
+                    earlier(reader.next()?)?;
+                    let params = reader.list(|reader| {
+                        let name = self.string(reader.next()?)?;
+                        let (ty, _) = earlier(reader.next()?)?;
+                        let flags = i64::from(reader.next()?);
+                        Ok(FunctionTypeParam {
+                            name,
+                            ty,
+                            is_content: flags & 1 != 0,
+                            is_optional: flags & 2 != 0,
+                        })
+                    })?;
+                    (Type::Function(Some(params.into())), 0)
+                }
                 // A function reference type, `<function ... />: R`: its one operand is the
                 // result type, which has to name a type of the table. The boundary accepts any
                 // function of the linked program there, as it does at a function type, and
                 // compares no part of a signature, so the result is validated and not kept.
                 kinds::ty::ANY_FUNCTION => {
                     earlier(reader.next()?)?;
-                    (Type::Function, 0)
+                    (Type::Function(None), 0)
                 }
                 // `[7, base, low, high, flags]`: a numeric primitive and its bounds.
                 kinds::ty::CONSTRAINED => {

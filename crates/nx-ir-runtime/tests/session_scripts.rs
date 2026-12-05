@@ -10,7 +10,9 @@
 mod common;
 
 use common::{corpus_root, link, load_corpus, prepare_all, properties, CorpusProgram};
-use nx_ir_runtime::{DiscardedInput, Environment, NxIrRuntimeError, Session, SessionOptions};
+use nx_ir_runtime::{
+    DiscardedInput, Environment, NxIrRuntimeError, RealizeItem, Session, SessionOptions,
+};
 use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
 use serde_json::{json, Value as Json};
 use std::collections::BTreeMap;
@@ -159,12 +161,31 @@ fn wrote(
         "{at}: live nodes"
     );
     stream.extend_from_slice(batch);
-    json!({
+    let mut recorded = json!({
         "batch": true,
         "value": mirror.read_tagged(),
         "liveNodes": session.live_nodes(),
         "fuel": session.fuel_spent(),
-    })
+    });
+    with_items(session, mirror, &mut recorded);
+    recorded
+}
+
+/// Adds the realized items the mirror holds and the items the flush emptied, when there are
+/// any.
+fn with_items(session: &Session, mirror: &HostMirror, recorded: &mut Json) {
+    let items = mirror.read_items_tagged();
+    if items.as_array().is_some_and(|items| !items.is_empty()) {
+        recorded["items"] = items;
+    }
+    let failures: Vec<Json> = session
+        .item_failures()
+        .iter()
+        .map(|failure| json!({ "item": failure.item, "failure": code(&failure.error) }))
+        .collect();
+    if !failures.is_empty() {
+        recorded["itemFailures"] = Json::Array(failures);
+    }
 }
 
 /// Checks the session against the rebuild model: the output built again from the session's
@@ -187,6 +208,8 @@ fn discarded(inputs: &[DiscardedInput]) -> Json {
                 DiscardedInput::Dispatch(sequence) => json!({ "dispatch": sequence }),
                 DiscardedInput::Arguments => json!("setArguments"),
                 DiscardedInput::Environment => json!("setEnvironment"),
+                DiscardedInput::Item(item) => json!({ "realizeItem": item }),
+                DiscardedInput::ItemReleased(item) => json!({ "releaseItem": item }),
             })
             .collect(),
     )
@@ -226,8 +249,9 @@ fn step(
     mirror: &mut HostMirror,
     step: &Json,
     stream: &mut Vec<u8>,
+    realized: &mut Vec<u32>,
 ) -> Json {
-    let recorded = run_step(at, session, mirror, step, stream);
+    let recorded = run_step(at, session, mirror, step, stream, realized);
     with_meter(session, recorded)
 }
 
@@ -237,6 +261,7 @@ fn run_step(
     mirror: &mut HostMirror,
     step: &Json,
     stream: &mut Vec<u8>,
+    realized: &mut Vec<u32>,
 ) -> Json {
     let (kind, body) = step
         .as_object()
@@ -300,6 +325,45 @@ fn run_step(
                 Err(error) => json!({ "batch": false, "failure": code(&error) }),
             }
         }
+        // An element is named by its place among the nodes whose type has the template field.
+        "realizeItem" => {
+            let template = body["template"].as_str().expect("a template field");
+            let element = body["element"].as_u64().expect("an element") as usize;
+            let node = mirror
+                .nodes_with_field(template)
+                .get(element)
+                .copied()
+                .unwrap_or_else(|| panic!("{at}: the output has no element {element}"));
+            let before = session.realized_items();
+            match session.realize_item(RealizeItem {
+                node,
+                template,
+                items: body["items"].as_str().expect("an items field"),
+                index: body["index"].as_u64().expect("an index") as u32,
+                item: body["item"].as_str().expect("an item parameter"),
+                index_param: body.get("indexParam").and_then(Json::as_str),
+            }) {
+                Ok(item) => {
+                    let new = !before.contains(&item);
+                    if new {
+                        realized.push(item);
+                    }
+                    json!({ "batch": false, "item": item, "new": new })
+                }
+                Err(error) => json!({ "batch": false, "failure": code(&error) }),
+            }
+        }
+        // An item is named by the `realizeItem` step that realized it, among those that did.
+        "releaseItem" => {
+            let index = body.as_u64().expect("a realized item") as usize;
+            let item = *realized
+                .get(index)
+                .unwrap_or_else(|| panic!("{at}: no step realized item {index}"));
+            match session.release_item(item) {
+                Ok(()) => json!({ "batch": false }),
+                Err(error) => json!({ "batch": false, "failure": code(&error) }),
+            }
+        }
         "flush" => match session.flush() {
             Ok(Some(batch)) => {
                 let recorded = wrote(at, session, mirror, &batch, stream);
@@ -308,7 +372,9 @@ fn run_step(
             }
             Ok(None) => {
                 rebuilt(at, session, mirror);
-                json!({ "batch": false })
+                let mut recorded = json!({ "batch": false });
+                with_items(session, mirror, &mut recorded);
+                recorded
             }
             Err(failure) => json!({
                 "batch": false,
@@ -359,6 +425,7 @@ fn run(corpus: &BTreeMap<String, CorpusProgram>, script: &Json) -> (Vec<u8>, Jso
                 mirror.read_value(),
                 "{at}: render_once"
             );
+            let mut realized = Vec::new();
             let recorded: Vec<Json> = steps
                 .iter()
                 .enumerate()
@@ -369,6 +436,7 @@ fn run(corpus: &BTreeMap<String, CorpusProgram>, script: &Json) -> (Vec<u8>, Jso
                         &mut mirror,
                         found,
                         &mut stream,
+                        &mut realized,
                     )
                 })
                 .collect();

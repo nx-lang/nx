@@ -120,7 +120,7 @@ are held to their recorded results, counts and input sizes as every program is.
 
 Overwriting a cell of an image links and runs its whole program again, so that sweep grows with
 the square of a program's size. A program with an image above 20,480 bytes is left out of it, and
-the test names the programs it leaves out: the two large ones, `session-updates`, and the three that emit
+the test names the programs it leaves out: the two large ones, `session-updates`, `realized-items`, and the three that emit
 `@nx/color`'s `color.nx` image, and in the design programs also `@nx/design`'s `tokens.nx` and
 `palette.nx`, which are above the limit (`color-library`, `design-tokens` and
 `design-tokens-theme`). Another program that grows past the limit fails the test until it is added
