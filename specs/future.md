@@ -2360,19 +2360,24 @@ task 9.3 of `add-reactive-template-runtime`) builds a page of `n` rows with a ti
 then changes the title: one `set_arguments` and one flush that runs one hole and writes one `SET`.
 On 2026-12-05, in a native release build on a cloud x86-64 machine, median of 21:
 
-| Rows | `set_arguments` | Flush, one cell changed | Flush, nothing changed | Flush per row |
+| Rows | `set_arguments` | Flush, one cell changed | Flush per row | Flush with no input |
 | --- | --- | --- | --- | --- |
-| 1,000 | 51 µs | 105 µs | 99 µs | 105 ns |
-| 10,000 | 587 µs | 1.39 ms | 1.24 ms | 139 ns |
-| 100,000 | 18.5 ms | 35.9 ms | 36.7 ms | 359 ns |
+| 1,000 | 53 µs | 102 µs | 102 ns | 0.1 µs |
+| 10,000 | 661 µs | 1.28 ms | 128 ns | 0.4 µs |
+| 100,000 | 18.6 ms | 38.6 ms | 386 ns | 0.9 µs |
 
-A flush with nothing to do costs what the flush that changes one cell costs, so the whole of it is
-the per-call copy, not the update: about 0.1 µs a row for each call up to 10,000 rows, and three
-times that at 100,000, where the copy no longer fits the cache. `set_arguments` pays about half as
-much. So a keystroke on a page of 1,000 rows pays about 0.15 ms for copying, which is small
-beside a 16.7 ms frame, and on a page of 100,000 rows it pays about 55 ms, which is not. The
-per-row figure is well above one pointer copy: copying the slot vector also counts every slot's
-`Arc` up, and dropping the copy counts it down again.
+The flush runs one hole, so nearly all of its time is the per-call copy: about 0.1 µs a row for
+each call up to 10,000 rows, and three to four times that at 100,000, where the copy no longer fits
+the cache. `set_arguments` pays about half as much. So a keystroke on a page of 1,000 rows pays
+about 0.15 ms for copying, which is small beside a 16.7 ms frame, and on a page of 100,000 rows it
+pays about 57 ms, which is not. The per-row figure is well above one pointer copy: copying the slot
+vector also counts every slot's `Arc` up, and dropping the copy counts it down again.
+
+A flush with no input since the last one copies nothing: it returns at once, so a host that
+flushes after every event pays nothing for an event that changed nothing, such as a stale token.
+Before that early return it cost what the one-cell flush costs (99 µs, 1.24 ms and 36.7 ms), which
+is how the copy was first measured apart from the update. A dispatch that runs a handler still
+pays the copy, and so does its flush.
 
 **What would settle it.** Hold the slots and the tables in chunked persistent structures (an
 `im`-style vector and maps, or a hand-rolled chunked vector), so that a call copies only the chunks

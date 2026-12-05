@@ -223,7 +223,9 @@ fn rows(count: i64, samples: usize) {
     println!();
 }
 
-/// Starts a session for every session script, and gives the time of all of them together.
+/// Starts a session for every session script whose goldens record a first batch, and gives the
+/// time of all of them together. A root that the goldens record as starting and that does not
+/// start here ends the harness.
 fn corpus_build(samples: usize) {
     let runtime = specs().join("value-stream/runtime");
     let mut scripts: Vec<PathBuf> = Vec::new();
@@ -243,6 +245,15 @@ fn corpus_build(samples: usize) {
         }
     }
     scripts.sort();
+    let recorded = scripts.len();
+    // A script whose start the goldens record as a failure, a root past a limit, is no build.
+    scripts.retain(|path| {
+        let expected = path.with_extension("expected.json");
+        let expected: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(expected).expect("the expectations"))
+                .expect("the expectations");
+        expected["start"]["batch"] == serde_json::Value::Bool(true)
+    });
     let roots: Vec<(Program, String, BTreeMap<String, NxValue>, Environment)> = scripts
         .iter()
         .map(|path| {
@@ -273,23 +284,20 @@ fn corpus_build(samples: usize) {
         })
         .collect();
     let options = SessionOptions::default();
-    let (mut times, mut fuel, mut built) = (Vec::new(), 0, 0);
+    let (mut times, mut fuel) = (Vec::new(), 0);
     for _ in 0..samples {
         fuel = 0;
-        built = 0;
         let started = Instant::now();
         for (program, root, arguments, environment) in &roots {
-            if let Ok((session, _)) =
+            let (session, _) =
                 Session::start(program, root, arguments, environment.clone(), &options)
-            {
-                fuel += session.fuel_spent();
-                built += 1;
-            }
+                    .unwrap_or_else(|error| panic!("{root} does not start: {error:?}"));
+            fuel += session.fuel_spent();
         }
         times.push(started.elapsed());
     }
     println!(
-        "corpus build: {built} of {} session scripts started, median of {samples}",
+        "corpus build: the {} of {recorded} session scripts that start, median of {samples}",
         roots.len()
     );
     println!(

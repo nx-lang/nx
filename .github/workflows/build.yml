@@ -255,6 +255,12 @@ jobs:
         cargo clippy --locked -p nx-ir-runtime -p nx-api --all-targets --features nx-ir-runtime/metered,nx-api/metered -- -D warnings
         cargo test --locked -p nx-ir-runtime --features metered
         cargo test --locked -p nx-api --features metered --test codegen_parity ir_session
+    # The session harness asserts what its workloads do (the fuel of a one-cell flush, that an
+    # idle flush writes nothing, that every corpus root the goldens record as starting starts).
+    # A short run here fails the build on a crash or a failed assertion; its timings are not
+    # read. The `session-performance` job times the full run and reports only.
+    - name: 🧪 Run the session harness briefly
+      run: cargo run --locked -p nx-api --example session_bench -- --quick
     # A host that draws NX in a browser builds the runtime for WebAssembly: wasm32-unknown-emscripten
     # for a host that links C++, wasm32-wasip1 for one that does not. The runtime and the three
     # crates under it have to build for both with nothing but the target's standard library, which
@@ -399,6 +405,8 @@ jobs:
   # a flush that changes one cell of a large page (`crates/nx-api/examples/session_bench.rs`). It
   # reports the timings in the job summary and compares nothing: a shared runner is too noisy to
   # hold a threshold, and the event counts, which are not noisy, are pinned by the runtime goldens.
+  # So this job never fails the workflow; the harness's own assertions gate the build where the
+  # Rust tests run it with `--quick`.
   session-performance:
     name: ⏱ Session performance
     runs-on: ubuntu-latest
