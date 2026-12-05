@@ -1885,7 +1885,7 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
 - **The 10.3 and 10.4 SDK tests.** They drive real `DomApplier` and `HostMirror` instances and
   check that no session stream holds a kind-6 type in Rust, the TS mirror and the DOM applier.
 
-### 🟡 Fixed - RF65 A flush or reset that fails at `maxBatchCells` (or in encoding) still adds its site counts to the meter report
+### ✅ Verified - RF65 A flush or reset that fails at `maxBatchCells` (or in encoding) still adds its site counts to the meter report
 - **Severity:** Medium
 - **Evidence:** `Session::call` adds `finished.counts` as soon as the engine's work succeeds
   (`session/mod.rs:336`). `flush` and `reset` then run `batch(...)`, which can still fail at the
@@ -1912,8 +1912,9 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
   calls still add theirs on success. Test `a_failed_flush_or_reset_reports_nothing` (metered) fails
   a flush at `maxFuel`, a flush at `maxBatchCells` and a reset at `maxBatchCells`, and checks an
   empty report after each. The README and design.md statements are now true.
+- **Verification:** Verified at `c39b21bd`. `Session::call` no longer counts. `took` adds the counts only after `batch` succeeds in `flush` and `reset`, and on success in `dispatch` and `set_*`. A handler failure in `dispatch` returns before `took`. `a_failed_flush_or_reset_reports_nothing` covers `maxFuel`, `maxBatchCells` and a reset at `maxBatchCells`. `cargo test -p nx-ir-runtime --features metered --lib` passes (53 tests).
 
-### 🟡 Fixed - RF66 The 9.4 probe counts only hashed lookups, so linear by-name field lookups on the flush path are invisible
+### ✅ Verified - RF66 The 9.4 probe counts only hashed lookups, so linear by-name field lookups on the flush path are invisible
 - **Severity:** Low
 - **Evidence:** `probe::name_hash` is called only at `HashMap` lookups (`by_identity`, `by_name`,
   the environment index and `shapes`). The spec's requirement says the reactive path "SHALL NOT
@@ -1942,8 +1943,9 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
   conditional property. Not done: a third flush over `Props::Whole`. No corpus program a session
   script runs has such a node, the probe is private to the runtime crate's tests, which cannot
   compile NX source, and that path matches by name by design, so it would assert a non-zero count.
+- **Verification:** Verified. The positional match in `normalize_fields` is equivalent to the old by-name match. The fast path accepts only when every input field was consumed in strictly increasing declared order, so each input names a distinct declared field (no unknown field, no duplicate), and the field that `get_field` would find is the one matched. Any other input falls back to the old unknown-field check and by-name lookup: host records in another order, extra fields, duplicates, or a field out of place. Fields left out (optional, or with defaults) get `None` in both paths, so default and `require_explicit` handling is unchanged. The new `name_scans` and `member_reads` counters cover the linear lookups. The test pins 50 member reads and zero of everything else. The delta spec now names the two exemptions. Leaving out a `Props::Whole` flush is acceptable, because that path matches by name by design and the spec now says so.
 
-### 🟡 Fixed - RF67 `dispatch` and `set_arguments` drop the caches their engine call filled, so each dispatch hashes names again
+### ✅ Verified - RF67 `dispatch` and `set_arguments` drop the caches their engine call filled, so each dispatch hashes names again
 - **Severity:** Low
 - **Evidence:** `dispatch` (`mod.rs:540`) and `set_arguments`/`set_environment` (`mod.rs:352`,
   `:412`) keep `finished.live` and discard `finished.caches`. Only `start`, `flush` and `reset`
@@ -1966,8 +1968,9 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
   the same number of names, at most 9, on a page of 20 rows and of 80, build no name-keyed map and
   convert once; the delta spec gains the scenario. A second `set_arguments` is not asserted: binding
   root arguments resolves parameters by name by design.
+- **Verification:** Verified. `dispatch` and `set_*` keep their caches through `took`. The remaining 9 hashes per dispatch are fixed regardless of page size (20 vs 80 rows) and come from resolving the handler value's module, declaration and action by name. The spec constrains only the flush path, and design.md and the new scenario document the residue, so this is acceptable. Caching the resolution per held token would remove it later.
 
-### 🟡 Fixed - RF68 The wasm session's 512 KiB default rests on a wrong stack size, and 10.2a does not run on a small stack
+### ✅ Verified - RF68 The wasm session's 512 KiB default rests on a wrong stack size, and 10.2a does not run on a small stack
 - **Severity:** Medium
 - **Evidence:** `bindings/wasm/native/build.rs:15` links the module with
   `-zstack-size=16 MiB`. Yet `lib.rs:815` ("a mebibyte as the toolchain links it"), design.md
@@ -2007,8 +2010,9 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
   Node process with `--stack-size=246`, a native stack smaller than the default budget, shows the
   default budget trapping there (`NxHostCrashedError`) and a budget fitted to the stack, 128 KiB,
   ending the run naming `maxStackBytes` (`test/fixtures/session-small-stack.mjs`).
+- **Verification:** Verified. The rationale is corrected in `lib.rs`, design.md and the README. I built the module and ran `vitest run test/session.test.ts` (8 passed). I also ran the fixture under `--stack-size` 200, 246, 300, 400 and 492. With the default budget, every size up to 400 traps and 492 ends at `maxStackBytes`. With the 128 KiB budget, every size ends at `maxStackBytes`. This matches the measured ratio of about 1.17. At 246 the trap happens near 290 KiB of linear stack, about 43% below the 512 KiB default, so the test's `NxHostCrashedError` assertion would break only if V8's frames shrank sharply. It is acceptable, though it asserts a crash as the expected outcome. The new nx-ffi default is a separate problem (RF74).
 
-### 🟡 Fixed - RF69 Malformed session input from a JS host is reported as a module-internal error, not `NxEvaluationError`
+### ✅ Verified - RF69 Malformed session input from a JS host is reported as a module-internal error, not `NxEvaluationError`
 - **Severity:** Low
 - **Evidence:** `SessionError::Request` covers request JSON that does not parse, an unknown limit
   (`deny_unknown_fields`), and arguments or environment values that are not canonical `NxValue`.
@@ -2029,8 +2033,9 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
   not UTF-8, a result that does not serialize). Tests: `ffi_smoke.rs` (bad JSON, `maxfuel`, `{
   "$type": 5 }`, session usable after) and `session.test.ts` (the same through `startSession`,
   `setArguments` and `setEnvironment`, each an `NxEvaluationError`). Both READMEs name the code.
+- **Verification:** Verified. Unreadable request JSON, unknown members and non-canonical values become one `nx-session-request` diagnostic in both transports, through `SessionError::Diagnostics`. `Transport` is kept for non-UTF-8 bytes and serialization failures. The wasm `session.test.ts` case and the `ffi_smoke.rs` cases pass.
 
-### 🟡 Fixed - RF70 `with_session` claims a panic leaves the session at its last state, but `set_environment` and `dispatch` mutate before the engine call
+### ✅ Verified - RF70 `with_session` claims a panic leaves the session at its last state, but `set_environment` and `dispatch` mutate before the engine call
 - **Severity:** Low
 - **Evidence:** The comment at `nx-ffi/src/lib.rs:1025` says a panic part way through leaves the
   session at its last state, and the handle stays usable after `NxEvalStatus_Panic`. That is not
@@ -2054,8 +2059,9 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
   The comment in `with_session` says this and points to the test; the C README says the handle is
   usable after `NxEvalStatus_Panic`. The pin is in the runtime crate, since the FFI has no way to
   make the engine panic.
+- **Verification:** Verified. `set_environment` now marks a copy and assigns the environment and tree only after the call. `dispatch` advances `inbound` only after its call returns, success or failure, and not on a panic. `a_call_that_panics_leaves_the_session_as_it_was` pins both. Semantics are otherwise unchanged. Copy cost is unchanged for `flush`, `reset`, `dispatch` and `set_arguments`, each still one clone of the live tree. `set_environment` now clones it twice (RF75).
 
-### 🟡 Fixed - RF71 Section 11 docs miss two items 11.2 names and contradict the code in three places
+### ✅ Verified - RF71 Section 11 docs miss two items 11.2 names and contradict the code in three places
 - **Severity:** Low
 - **Evidence:**
   - **Two 11.2 items are missing from `docs/nx-ir-format.md`.** Task 11.2 asks it to say "that a
@@ -2090,8 +2096,9 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
   comment shows (`main.nx hole 3.0: holeRun 2`) and its prose puts iterations and key matches where
   the loop is. Its *Sessions* section opens with the React/SwiftUI framing and four differences,
   replacing the call-by-call description.
+- **Verification:** Verified. `nx-ir-format.md` now states the by-place environment rule and the `envContent` fuel. The `flushes` entry semantics, the regenerate commands and the README example are corrected, and the crate README's *Sessions* section opens with the React/SwiftUI framing. `openspec validate --strict` passes.
 
-### 🟡 Fixed - RF72 The session-performance CI job can never fail, so a broken harness goes unnoticed
+### ✅ Verified - RF72 The session-performance CI job can never fail, so a broken harness goes unnoticed
 - **Severity:** Low
 - **Evidence:** `build.yml` gives the `session-performance` job `continue-on-error: true`. The
   harness asserts behaviour, for example `fuel_spent() == 1` and "a flush with nothing to do
@@ -2109,8 +2116,9 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
   `session-performance` job keeps `continue-on-error` and only reports timings. `corpus_build` reads
   each script's expectations, times only the roots the goldens record as starting, and panics when
   one of those does not start.
+- **Verification:** Verified. The Rust test job runs `session_bench -- --quick` as a gating step. `corpus_build` panics when a root the goldens record as starting does not start. The timing job alone stays non-gating.
 
-### 🟡 Fixed - RF73 A flush with no inputs still copies the whole live tree
+### ✅ Verified - RF73 A flush with no inputs still copies the whole live tree
 - **Severity:** Low
 - **Evidence:** `flush` always runs `self.call(true, …)`, which clones `self.now.live` and
   `self.caches`, even when `self.inputs` is empty and nothing can be dirty. The harness and
@@ -2132,6 +2140,14 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
   and 0.9 µs at 1,000, 10,000 and 100,000 rows, down from 99 µs, 1.24 ms and 36.7 ms; the one-cell
   flush is 102 µs, 1.28 ms and 38.6 ms. `specs/future.md` has the new table and no longer attributes
   the idle flush to copy-on-write.
+- **Verification:** Verified. The early return relies on `inputs` being empty, and that implies nothing is dirty:
+  - `dispatch` and `set_environment` always record an input when they take a changed tree, including a dispatch whose handler changes nothing. That case just runs an empty update.
+  - `set_arguments` with equal values takes no tree and records nothing.
+  - A failed flush restores the flushed state and clears the inputs.
+  - `reset` does not take the shortcut.
+  - A stale-token dispatch records an input, so its flush runs the engine (fuel 0, no batch) rather than the shortcut. This is harmless, and the test passes either way.
+
+  The metered build still records an idle flush as `{0,0}`, which matches the corrected README.
 
 ### Questions
 - Should the native transports (`nx-ffi`) also lower the session's default `max_stack_bytes`? A .NET
@@ -2155,3 +2171,60 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
 - New findings: RF65 (Medium, a failed flush leaks its counts into the report), RF68 (Medium, the
   wasm stack default rests on a wrong stack size and 10.2a doesn't test a small stack), and RF66,
   RF67, RF69–RF73 (Low).
+
+## New Findings Discovered During 2026-12-05 08:15 Verification
+
+### 🔴 Open - RF74 The nx-ffi default stack budget of 256 KiB fails legitimate pages past about 33 nested components in release, and 7 in debug
+- **Severity:** Medium
+- **Evidence:** The fix for the RF68 question makes `nx_session_start` default to `maxStackBytes`
+  256 KiB (`crates/nx-ffi/src/lib.rs:1040`). That cuts off ordinary,
+  terminating trees.
+
+  Probe (temporary, reverted): start
+  `component <C n:int /> = { <div>{if n > 0 { <C n={n - 1} /> }}</div> }` through `nx_session_start`
+  with no options, raising `n` until the start fails.
+
+  | Build | Budget | Deepest `n` that starts |
+  | --- | --- | --- |
+  | Release | default 256 KiB | 33 |
+  | Release | 1 MiB | ≥ 99 |
+  | Debug | default 256 KiB | 7 |
+  | Debug | 1 MiB | 31 |
+
+  Every failure is `nx-ir-resource-limit` naming `maxStackBytes (262144)`. So an FFI host fails a
+  page about 34 components deep (wrapper, layout and list components add up quickly), far below
+  `max_component_depth` (100), which the docs present as the nesting limit. A host or test built
+  in debug fails at 8.
+
+  The trade-off (safety on a 512 KiB thread) is not stated in terms a host can act on. The header
+  says "raise it on a thread with a large stack that renders deeply nested output" but gives no
+  depth figure. The new test pins only the runaway case.
+- **Recommendation:** Pick the default from a measurement of bytes per nested component in a
+  release build, as the wasm default was. Either default to 512 KiB, as the wasm module does, which
+  still leaves a 1 MiB thread room, or keep 256 KiB and state the resulting depth in the header
+  and the C README ("about 30 nested components; raise `maxStackBytes` for deeper output"). Add an
+  `ffi_smoke` test that a 30-deep component chain starts on the default.
+
+### 🔴 Open - RF75 `set_environment` now copies the live tree twice
+- **Severity:** Low
+- **Evidence:** The RF70 fix copies the slot vector twice, and each copy is O(tree size):
+  - `let mut live = self.now.live.clone();` (`session/mod.rs:418`) marks a copy;
+  - `self.call(Some((environment.clone(), live.clone())), …)` (`:426`) copies it again for the engine.
+
+  The second copy is kept only for the `bound == false` branch. There the engine left the tree
+  unchanged, so `finished.live` would serve as well. Before the fix there was one copy. At 100,000
+  rows a copy costs about 18 ms (the `set_arguments` column of `specs/future.md`), so an
+  environment change pays about twice that before its flush. The one-cell timing in the RF70 fix
+  note measures `set_arguments` and `flush`, not this call.
+- **Recommendation:** Move `live` into the call (`Some((environment.clone(), live))`) and take
+  `finished.live` in both branches. Or have the `bound == false` path return the tree the engine
+  was given.
+
+## Verification Summary (2026-12-05 08:15, stage C round 1)
+- Checked at `c39b21bd`. Passing:
+  - `cargo test -p nx-ir-runtime --lib`, with and without `--features metered`;
+  - `cargo test -p nx-ffi`;
+  - `vitest run test/session.test.ts` on a freshly built module;
+  - the small-stack fixture under five native stack sizes;
+  - `openspec validate --strict`.
+- Verified: RF65 to RF73 (nine). Reopened: none. New: RF74 (Medium), RF75 (Low).
