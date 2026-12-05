@@ -492,6 +492,9 @@ pub(crate) struct EnvState {
     /// environment captures the entries of the levels up to the top as one list, built when one
     /// first does and shared by every handler that captures at that level after it.
     pub(crate) provided: Vec<Provided>,
+    /// How many levels of `provided` are the place's: a level above them is one the call
+    /// pushed itself.
+    pub(crate) provided_base: usize,
     pub roots: HashMap<EnvKey, Value>,
     /// The last result of each derived result the call evaluated, with what it read.
     pub(crate) derived: HashMap<crate::reuse::Derived, crate::reuse::Kept>,
@@ -1596,6 +1599,12 @@ impl<'p> Machine<'p> {
     /// evaluated around it, outermost first, as one shared list. Capturing costs nothing.
     pub(crate) fn captured_overrides(&self) -> Value {
         self.captured.set(true);
+        self.overrides_around()
+    }
+
+    /// The `$env` entries of the provides being evaluated here, as a handler made now would
+    /// capture them, for something that only holds them.
+    pub(crate) fn overrides_around(&self) -> Value {
         let state = self.env.borrow();
         let Some(top) = state.provided.last() else {
             return Value::empty();
@@ -1687,12 +1696,13 @@ impl<'p> Machine<'p> {
         around: &Value,
         work: impl FnOnce() -> Result<T>,
     ) -> Result<T> {
-        let (base, layers, ids, provided) = {
+        let (base, layers, ids, provided, provided_base) = {
             let mut state = self.env.borrow_mut();
             let base = state.base.min(state.layers.len()).min(state.ids.len());
             let layers = state.layers.split_off(base);
             let ids = state.ids.split_off(base);
-            (base, layers, ids, std::mem::take(&mut state.provided))
+            let provided = std::mem::take(&mut state.provided);
+            (base, layers, ids, provided, state.provided_base)
         };
         let entries: &[Value] = match environment {
             Value::Seq(items) => items,
@@ -1706,21 +1716,25 @@ impl<'p> Machine<'p> {
             Value::Seq(items) => Arc::clone(items),
             _ => Arc::from(Vec::new()),
         };
-        let outer = self.session.map(|session| session.move_to(place));
+        let outer = self
+            .session
+            .map(|session| session.move_to(place, Arc::clone(&around)));
         // The environment's entries are layers of the place for the length of the work: a read
         // of a value one of them sets is a read of the place's value, and is recorded as one.
         let result = self.with_run_environment(cx, node, entries, around, || {
             {
                 let mut state = self.env.borrow_mut();
                 state.base = state.layers.len();
+                state.provided_base = state.provided.len();
             }
             work()
         });
-        if let (Some(session), Some(outer)) = (self.session, outer) {
-            session.move_to(outer);
+        if let (Some(session), Some((place, around))) = (self.session, outer) {
+            session.move_to(place, around);
         }
         let mut state = self.env.borrow_mut();
         state.base = base;
+        state.provided_base = provided_base;
         state.truncate(base);
         state.layers.extend(layers);
         state.ids.extend(ids);

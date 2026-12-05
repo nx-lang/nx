@@ -384,9 +384,9 @@ moves its nodes instead of writing them again. A list that repeats a key fails w
 
 `Session::rebuilt` gives a session started now from this one's arguments, environment and state,
 with its first batch, without changing the session, and `Session::rebuild` the batch alone. A host
-does not need them; after every flush the tests compare what a mirror holds with that batch, the
-component state of the two (`Session::states`), and what a handler does when it is tapped in a
-clone of each.
+does not need them, and they are hidden from the crate's documentation; after every flush the
+tests compare what a mirror holds with that batch, the component state of the two
+(`Session::states`), and what a handler does when it is tapped in a clone of each.
 
 ## Limits
 

@@ -215,6 +215,12 @@ struct Held {
 ///
 /// <para>A clone is another session that holds what this one holds and shares nothing a later
 /// input changes: the tests tap a handler in a clone to see what it does.</para>
+///
+/// <para>A clone goes on from the same epoch, batch sequence, dispatch sequence and handler
+/// tokens as the session it was made from, so the batches of the two are numbered alike and
+/// are not one stream. A mirror applies the batches of one of them only: the batches of the
+/// other go to a mirror of their own, which starts from a batch [`reset`](Self::reset)
+/// returns.</para>
 #[derive(Debug, Clone)]
 pub struct Session {
     program: Program,
@@ -519,7 +525,9 @@ impl Session {
     /// root environment values and the state of each component instance, with every cache
     /// dropped. Returns the first batch of that build, whose value is the value a host's
     /// mirror reads after a flush. The tests check a session with it; the session is not
-    /// changed.
+    /// changed. It is no part of the session's interface: it is public only so the test crates
+    /// reach it.
+    #[doc(hidden)]
     pub fn rebuild(&self) -> Result<Vec<u8>> {
         Ok(self.rebuilt()?.1)
     }
@@ -528,7 +536,9 @@ impl Session {
     /// arguments, root environment values and component state, by identity path, and its first
     /// batch. Every handler of it is made by that build, so a handler of this session that a
     /// flush kept with something stale does other than the handler at the same place there.
-    /// The tests tap both and compare; the session is not changed.
+    /// The tests tap both and compare; the session is not changed. It is no part of the
+    /// session's interface: it is public only so the test crates reach it.
+    #[doc(hidden)]
     pub fn rebuilt(&self) -> Result<(Session, Vec<u8>)> {
         let seed = self.now.live.states();
         let (root, arguments) = (self.root.clone(), self.now.arguments.clone());
@@ -572,7 +582,9 @@ impl Session {
 
     /// The state of every component instance, for the tests to compare two sessions by: each
     /// instance by its identity path written out, with its state values as a host would see
-    /// them written.
+    /// them written. It is no part of the session's interface: it is public only so the test
+    /// crates reach it.
+    #[doc(hidden)]
     pub fn states(&self) -> BTreeMap<String, Vec<String>> {
         self.now.live.states_written()
     }

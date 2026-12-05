@@ -599,11 +599,10 @@ component <Page /> = {
     assert!(run.text().contains("reads box"));
     assert!(run.text().contains("tone page!"));
     assert!(matches!(ops.as_slice(), [Op::Set { .. }]), "{ops:?}");
-    // The page's override and the label that reads the state; and the box's content, which is
-    // made again because a handler in it would capture the page's override: the box's prop
-    // and its capture, and the box's hole that places it. The placed label finds its value
-    // through the box's override, which did not change: its record is checked and holds.
-    assert_eq!(run.session.fuel_spent(), 5);
+    // The page's override and the label that reads the state: the placed label finds its value
+    // through the box's override, which did not change. Nothing in the box's content can
+    // capture the page's override, so the content is not made again.
+    assert_eq!(run.session.fuel_spent(), 2);
 }
 
 #[test]
@@ -807,6 +806,33 @@ component <Placed /> = {
     <Label text={"saved " + saved} />
   </Panel>
 }
+let saver() = <Button label="Save" onTapped=<Seen mode={env.mode} /> />
+component <Called /> = {
+  state { tone:string = "a" }
+  <Panel>
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { <Box><Panel>{saver()}</Panel></Box> }}
+  </Panel>
+}
+component <Header /> = { <Label text={"header " + env.mode} /> }
+component <Body /> = { <Label text="body" /> }
+component <Readers /> = {
+  state { tone:string = "a" }
+  <Panel>
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { <Header /> <Body /> <Box><Label text="in the box" /></Box> }}
+  </Panel>
+}
+let plain = <Label text={"plain " + env.mode} />
+component <KeptPlain /> = {
+  state { n:int = 0 }
+  <Panel>
+    <Button label="More" onTapped=<State.Update n={n + 1} /> />
+    {provide env.mode={"b" + n} { plain }}
+    {provide env.mode="fixed" { plain }}
+    <Label text={"n " + n} />
+  </Panel>
+}
 component <Kept /> = {
   state { n:int = 0 }
   <Panel>
@@ -842,6 +868,44 @@ fn a_handler_in_placed_markup_follows_the_override_around_where_it_was_written()
     assert!(run.text().contains("saved a!!"), "{}", run.text());
 }
 
+#[test]
+fn a_handler_a_function_makes_in_placed_markup_follows_the_override_around_the_markup() {
+    // The handler is made by a hole of the content, through a call: the content's template
+    // shows no handler, and the function's body does.
+    let program = program(CAPTURED);
+    let mut run = Run::start(&program, "Called");
+    assert_eq!(seen(&run.tap(1)), ["a"]);
+    run.tap_and_flush(0);
+    assert_eq!(seen(&run.tap(1)), ["a!"]);
+}
+
+#[test]
+fn an_override_that_changes_runs_only_its_readers() {
+    let program = program(CAPTURED);
+    let mut run = Run::start(&program, "Readers");
+    let ops = run.tap_and_flush(0);
+    assert!(run.text().contains("header a!"));
+    assert!(matches!(ops.as_slice(), [Op::Set { .. }]), "{ops:?}");
+    // The override's computation and the header's hole. The scope's body, the other
+    // component and the content handed to the box hold nothing that captures the override,
+    // so none of them is made again.
+    assert_eq!(run.session.fuel_spent(), 2);
+}
+
+#[test]
+fn a_top_level_value_that_holds_markup_is_kept_across_flushes() {
+    let program = program(CAPTURED);
+    let mut run = Run::start(&program, "KeptPlain");
+    let ops = run.tap_and_flush(0);
+    let text = run.text();
+    assert!(text.contains("plain b1") && text.contains("plain fixed") && text.contains("n 1"));
+    assert_eq!(sets(&ops), 2, "{ops:?}");
+    // The override, the placed label that reads it, and the label that reads the state. The
+    // top-level value is not evaluated again: nothing in it captures the override, so the
+    // result kept at the build is the one both places hold.
+    assert_eq!(run.session.fuel_spent(), 3);
+}
+
 fn seen(outcome: &Dispatched) -> Vec<String> {
     outcome
         .effects
@@ -859,14 +923,20 @@ fn seen(outcome: &Dispatched) -> Vec<String> {
 #[test]
 fn a_kept_fragment_is_made_again_when_the_override_around_it_changes() {
     // The top-level value reads nothing of the environment itself, so only the overrides its
-    // fragment captured tell the result kept under one override from the one under another.
+    // fragment captured tell the result kept under one override from the one under another:
+    // they are a read of the result, and each place has its own.
     let program = program(CAPTURED);
     let mut run = Run::start(&program, "Kept");
     assert_eq!(seen(&run.tap(1)), ["b0"]);
     assert_eq!(seen(&run.tap(2)), ["fixed"]);
     run.tap_and_flush(0);
+    let spent = run.session.fuel_spent();
     assert_eq!(seen(&run.tap(1)), ["b1"]);
     assert_eq!(seen(&run.tap(2)), ["fixed"]);
+    assert_eq!(
+        spent, 4,
+        "the result under the override that did not change ran again"
+    );
 }
 
 /// A root whose default reads the environment, as a function's parameter and a component's prop.

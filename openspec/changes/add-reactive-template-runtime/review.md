@@ -1475,7 +1475,7 @@ complete: no tree-only name is left, and the build has no warnings. What remains
 
 ## New Findings Discovered During 2026-12-05 02:30 Verification
 
-### 🔴 Open - RF60 A fragment is made again whenever any override around it changes, which runs the provide scope's body and content computations that the spec says SHALL NOT run
+### 🟡 Fixed - RF60 A fragment is made again whenever any override around it changes, which runs the provide scope's body and content computations that the spec says SHALL NOT run
 - **Severity:** Medium
 - **Evidence:** Every fragment marks its computation as captured (`Machine::captured`, set by
   `captured_overrides`, which `Engine::fragment` calls unconditionally, `engine.rs:1045`). In
@@ -1507,8 +1507,25 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   let a top-level value that holds markup with no such content be kept again (RF51's verification
   note). If this is deferred, record the scenarios this breaks in *Left by stage B* and amend the
   spec, rather than leaving a test name that still says "does not run".
+- **Fix:** Whether a fragment can capture is found once per template node (`Statics::captures`,
+  `engine.rs`): the subtree holds a handler with the environment flag, an `envContent`, or a call
+  or top-level value reference whose body does (followed through names; a callee that is not a
+  name counts). `Engine::fragment` sets `captured` only then. The `Box` test spends 2 fuel again,
+  and `an_override_that_changes_runs_only_its_readers` pins the spec scenario at 2 fuel (the
+  override and the header's hole; the body, `<Body />` and the box's content do not run).
+  `a_handler_a_function_makes_in_placed_markup_follows_the_override_around_the_markup` covers a
+  handler reached through a call. Capturing computations are not filtered by key: a handler's
+  reads are not known until it is tapped, and environment values are found through defaults and
+  formulas that read other values, so a key filter would leave stale handlers (design.md, Stage
+  B, "A capture is not marked by key"). Departure 1 of the verification summary is resolved with
+  it: a kept result records the overrides it captured (`Input::Around`) and the environment its
+  data was made in (`Input::Place`) as inputs of its record, so a top-level value that holds
+  markup or a handler is kept again and a use under other overrides keeps its own
+  (`a_top_level_value_that_holds_markup_is_kept_across_flushes`, and the fuel assertion in
+  `a_kept_fragment_is_made_again_when_the_override_around_it_changes`). Both *Left by stage B*
+  entries are removed.
 
-### 🔴 Open - RF61 The rebuild model's hooks are public API with an unstable, internal format, and `Clone` on `Session` is undocumented for hosts
+### 🟡 Fixed - RF61 The rebuild model's hooks are public API with an unstable, internal format, and `Clone` on `Session` is undocumented for hosts
 - **Severity:** Low
 - **Evidence:** `Session::states()` (`mod.rs:576`) returns `BTreeMap<String, Vec<String>>`. Its
   keys are `Debug` renderings of internal identity paths (arena node, module, template and tnode
@@ -1527,6 +1544,12 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   dev-dependency and the crate's own tests enable. If `Clone` stays public, document that a clone
   is an independent producer: only one of the two may feed a given mirror, and a host that wants
   to fork must `reset` the clone (new epoch) before applying its batches elsewhere.
+- **Fix:** `Session::states`, `Session::rebuilt` and `Session::rebuild` are `#[doc(hidden)]`, with
+  a line each saying they are public only for the test crates; a `testing` feature would have to
+  be enabled by `nx-api`'s dev-dependency and by the crate's own integration tests, which
+  `#[doc(hidden)]` avoids. The doc of `Session` says a clone continues the same epoch, sequences
+  and tokens, that one mirror applies the batches of one of the two only, and that the other's
+  mirror starts from a `reset` batch.
 
 ## Verification Summary (2026-12-05 02:30, stage B round 1)
 - Checked against `66512f21`. Passing: `cargo test -p nx-ir-runtime` (all targets;

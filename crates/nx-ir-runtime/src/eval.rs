@@ -284,6 +284,8 @@ pub(crate) struct Machine<'p> {
     pub(crate) render_overridden: Cell<bool>,
     /// Whether the computation running captured the overrides written around it.
     pub(crate) captured: Cell<bool>,
+    /// Whether the computation running made data, which holds the environment it was made in.
+    pub(crate) made_data: Cell<bool>,
     /// The render's record of its prop and state slots, while a body is being rendered.
     render_slots: RefCell<RenderSlots>,
     /// The engine's meter, in a call the engine makes: the evaluator then reports each function
@@ -324,6 +326,7 @@ impl<'p> Machine<'p> {
             render_frame: Cell::new(0),
             render_overridden: Cell::new(false),
             captured: Cell::new(false),
+            made_data: Cell::new(false),
             render_slots: RefCell::new(RenderSlots::default()),
             metering: None,
             engine: None,

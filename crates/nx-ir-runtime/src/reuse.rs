@@ -158,6 +158,7 @@ impl Track {
     pub(crate) fn input(&mut self, input: Input) {
         let known = self.inputs.iter().any(|known| match (known, &input) {
             (Input::Edge(known), Input::Edge(new)) => known == new,
+            (Input::Around(_), Input::Around(_)) | (Input::Place(_), Input::Place(_)) => true,
             (
                 Input::Root { key: known, .. }
                 | Input::Override { key: known, .. }
@@ -407,6 +408,11 @@ impl EnvState {
         );
     }
 
+    /// Drops the call's last result of `derived` from its own reuse.
+    pub(crate) fn forget(&mut self, derived: &Derived) {
+        self.derived.remove(derived);
+    }
+
     /// The session's variant the call's last result of `derived` is.
     pub(crate) fn resolved(&self, derived: &Derived) -> Option<VariantId> {
         self.derived
@@ -472,12 +478,16 @@ impl Machine<'_> {
             }
             tracks
         };
-        // What the evaluation makes that captures the overrides around it, a fragment or a
-        // handler, is of this use: no read of the result's record stands for those overrides.
-        let around = self.captured.replace(false);
+        // What the evaluation makes may hold the overrides around the use, as a fragment or a
+        // handler that captures them does, or the environment of the use, as data does. No
+        // read stands for either, so each is an input of the result's record of its own.
+        let outer_captured = self.captured.replace(false);
+        let outer_data = self.made_data.replace(false);
         let result = work();
         let captured = self.captured.get() && self.engine.is_some();
-        self.captured.set(around || self.captured.get());
+        let data = self.made_data.get() && self.engine.is_some();
+        self.captured.set(outer_captured || self.captured.get());
+        self.made_data.set(outer_data || self.made_data.get());
         let (recording, track) = {
             let mut state = self.env.borrow_mut();
             let recording = state.evaluating.pop();
@@ -496,9 +506,18 @@ impl Machine<'_> {
             Some(track) => {
                 // A layer at or above where the evaluation began is its own.
                 let passed = track.low.filter(|position| *position < start);
-                let inputs: Arc<[Input]> = Arc::from(track.inputs);
+                // Under a provide the call pushed itself, what was captured is no place's.
+                let placed = !((captured || data) && self.provides_its_own());
+                let mut inputs = track.inputs;
+                if placed && captured {
+                    inputs.push(Input::Around(self.overrides_around()));
+                }
+                if let (true, true, Some(session)) = (placed, data, self.session) {
+                    inputs.push(Input::Place(session.place()));
+                }
+                let inputs: Arc<[Input]> = Arc::from(inputs);
                 let variant = match passed {
-                    None if !captured => self.keep(derived, &value, Arc::clone(&inputs))?,
+                    None if placed => self.keep(derived, &value, Arc::clone(&inputs))?,
                     _ => None,
                 };
                 Tracked {
@@ -515,7 +534,7 @@ impl Machine<'_> {
         // A fragment holds the environment it was made in, which is no read the result records:
         // a result that holds one is the result of this use only.
         let reusable =
-            !captured && (self.engine.is_none() || !crate::value::holds_fragment(&value));
+            !captured && !data && (self.engine.is_none() || !crate::value::holds_fragment(&value));
         if let Some(recording) = recording.filter(|recording| reusable && recording.start == start)
         {
             state.derived.insert(

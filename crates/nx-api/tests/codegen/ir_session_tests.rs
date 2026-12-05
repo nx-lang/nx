@@ -760,14 +760,17 @@ fn a_function_that_renders_itself_ends_at_the_stack_budget_of_a_small_stack() {
 #[test]
 fn a_loop_that_does_not_end_stops_at_the_fuel() {
     let program = program("let page(n: int) = <ul>{for i in 0..n { <li /> }}</ul>");
+    // A budget well under the default, which the options' own test holds at ten million: the
+    // loop is as endless to it, and a debug build reaches it in a moment.
     let options = SessionOptions {
         max_range_length: 1_000_000_000,
+        max_fuel: 200_000,
         ..SessionOptions::default()
     };
     let error = render_under(&program, "page", r#"{ "n": 100000000 }"#, &options)
         .expect_err("the loop is stopped");
     assert_eq!(limit(&error).name, "maxFuel");
-    assert_eq!(limit(&error).value, Some(10_000_000));
+    assert_eq!(limit(&error).value, Some(200_000));
 }
 
 #[test]

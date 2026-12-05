@@ -129,10 +129,10 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       instance, so each place instantiates it (#95 item 10). Test a top-level value placed under
       two overrides across a flush
       (stage B: test `a_top_level_value_placed_under_two_overrides_follows_each_across_a_flush`. A
-      result whose evaluation made a fragment or a handler is not kept: it is evaluated at each use,
-      and what used it runs when an override around it changes, test
-      `a_kept_fragment_is_made_again_when_the_override_around_it_changes`. Keeping it with the captured
-      overrides as a recorded read is left; see design.md, Stage B)
+      result whose evaluation captured overrides or made data records them as the inputs `Around`
+      and `Place`, so each place under other overrides keeps its own: tests
+      `a_kept_fragment_is_made_again_when_the_override_around_it_changes` and
+      `a_top_level_value_that_holds_markup_is_kept_across_flushes`. See design.md, Stage B)
 - [x] 4.3 Implement `flush`: mark through cells and kept-result edges, pre-order pass with
       dirty-subtree flags, record check before a run
 - [x] 4.4 Reconcile leaves by position; if blocks by selected branch; drop content (instances, state,

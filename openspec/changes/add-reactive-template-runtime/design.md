@@ -1036,16 +1036,29 @@ What stage B built, where it reads the design one way out of several, and where 
   `envProvide` inside its own expression runs when anything it watches changes, since its record
   cannot hold that read; so does one that made data, which holds the whole environment it was
   made in.
-- **A fragment is made again when an override written around it changes.** A handler in the
-  fragment captures that override (RF51), so the computation that made the fragment runs, the
-  leaf that places it keeps the instance and carries the new `around` to it, and the
-  computations inside that captured run. This is charged even when nothing in the fragment
-  captures: the engine does not know that before the holes run. In
-  `an_override_around_where_markup_was_written_does_not_run_its_placed_hole` the flush spends 5
-  fuel where the first stage B code spent 2 (the box's prop, its capture and the box's hole are
-  the three more); the placed label is still only checked. `Themed`'s two flushes that change the
-  override spend 3 where they spent 2, for the `Read` button's handler prop, and the golden's
-  `seen` is `dark` after it where it recorded the stale `light`.
+- **A fragment follows the overrides written around it only where its template can capture
+  them** (RF51, RF60). A handler in a fragment captures the overrides around where the fragment
+  was made, so a computation that made such a fragment has captured them: it runs when an entry
+  of a slot it watches changes, the leaf that places the fragment keeps the instance and carries
+  the new `around` to it, and the computations inside that captured run. Whether a fragment can
+  capture is a property of its template node, found once per node (`Statics::captures`): the
+  subtree holds a handler with the environment flag, a deferred piece (`envContent`), or a call
+  or a reference to a top-level value whose body does, followed through named functions and
+  top-level values; a call whose callee is not a name counts, since what it makes is not known.
+  A fragment whose template has none of these is not a capture, so a provide scope's body, a
+  component use and content handed to a component do not run when an override around them
+  changes: *An override that changes runs only its readers* holds
+  (`an_override_that_changes_runs_only_its_readers`), and
+  `an_override_around_where_markup_was_written_does_not_run_its_placed_hole` spends 2 fuel again.
+  `Themed`'s two flushes that change the override spend 3, for the `Read` button's handler prop,
+  which does capture it.
+- **A capture is not marked by key.** A reader is marked by the names its record holds because
+  the record is checked at its place before it runs. A handler has no record until it is
+  tapped: which values it will read is decided then, and a value of the environment is found
+  through defaults and formulas that read other values, so the names written in the handler's
+  body are not all it depends on. A computation that can capture therefore runs when any entry
+  of an override or stamp it watches changes. What bounds the cost is the property above and
+  the watcher set, which holds only the slots around the computation.
 - **A flush is one pass.** Every mark a computation places is on its own slot, where it is taken
   before the slot is left, or under it, where the pass has yet to come: a cell is written by the
   slot above its readers, and the watchers of a slot are under it. A default that reads a prop
@@ -1053,16 +1066,23 @@ What stage B built, where it reads the design one way out of several, and where 
   the mark is taken when the default's prop is reached, later in the same run, and does not mark
   the slot again. `update` visits the tree once and fails with an internal error if a slot it
   ran still holds a marked computation, or if a slot it has passed is marked again (RF55).
-- **A result whose evaluation captured overrides is not kept by the session** (task 4.2, a
-  departure). A top-level value that makes a fragment or a handler makes one that holds the
-  overrides around the use, and no read of the result's record stands for them: kept, the result
-  of the first use was handed to a use under other overrides, and a handler in it read the wrong
-  value (test `a_kept_fragment_is_made_again_when_the_override_around_it_changes`). Such a result
-  is evaluated at each use, as it was within one call already, and what used it is a computation
-  that captured, so it runs when an override around it changes. No scripted root's golden moved
-  for it.
-  Keeping it with the captured overrides as a recorded read is left (see *Left by stage B*).
-  Ordinary evaluation outside the engine reuses such a result within a call as before.
+- **A kept result records the overrides it captured as a read** (task 4.2, RF51). A top-level
+  value that makes a fragment or a handler makes one that holds the overrides around the use,
+  and no read of a value stands for them: kept without them, the result of the first use was
+  handed to a use under other overrides, and a handler in it read the wrong value. The record
+  of such a result has an input `Around`, the overrides a computation at the use captures, and
+  one whose evaluation made data has an input `Place`, the `$env` entries of the use. Each holds
+  at a place that gives the same list, by identity or as written; at another place the variant
+  is another's, and that place keeps a variant of its own. So a top-level value that holds
+  markup is kept across flushes (`a_top_level_value_that_holds_markup_is_kept_across_flushes`),
+  a use under an override that changed is evaluated again, and the use under one that did not
+  is not (`a_kept_fragment_is_made_again_when_the_override_around_it_changes`). A result whose
+  template cannot capture has no such input and is one result for every place. Within a call,
+  such a result is not taken by the call's own reuse, which tells uses apart by the values they
+  read, and it is neither kept nor taken under a provide the expression itself evaluates, where
+  what would be captured is no place's. A computation that takes such a result has captured, or
+  made data, as the evaluation would have. Ordinary evaluation outside the engine reuses such a
+  result within a call as before.
 - **A computation's environment is its place.** The provide scopes and stamps around a computation
   are layers of its place, as the host's entries were for a node of the instance tree: a read
   through one is an override-supplied input of the record, and a top-level value or default
@@ -1108,7 +1128,9 @@ What stage B built, where it reads the design one way out of several, and where 
 
 **The rebuild model and the tests**
 
-- **`Session::rebuilt` is the rebuild model's hook**, and it is public: it gives a session
+- **`Session::rebuilt` is the rebuild model's hook.** It, `Session::rebuild` and
+  `Session::states` are `pub` so the test crates reach them and `#[doc(hidden)]`, since they are no
+  part of the session's interface (RF61). `rebuilt` gives a session
   started from this session's arguments, environment and state, with its first batch
   (`Session::rebuild` gives the batch alone). State is found by identity path: block node, row
   key or position, leaf item, template or component, and for a leaf item that is a fragment the
@@ -1172,11 +1194,6 @@ What stage B built, where it reads the design one way out of several, and where 
 
 ### Left by stage B
 
-- **Keeping a result that holds a fragment or a handler, with the overrides it captured as a
-  recorded read** (task 4.2): see *Updates* above. The session evaluates such a result at each
-  use.
-- **Making a fragment again only when something in it captures the override that changed**: see
-  *Updates* above.
 - **Task 8.2 keeps three of the tree's tests as session tests** and the keyed and failure
   scenarios beside them (`ir_session_update_tests.rs`); the tree's other scenarios are covered by
   the scripts and the stress test against the rebuild model, not rewritten one by one.

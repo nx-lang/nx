@@ -856,7 +856,7 @@ fn reads_any(inputs: &[Input], keys: Option<&BTreeSet<EnvKey>>) -> bool {
         return !inputs.is_empty();
     };
     inputs.iter().any(|input| match input {
-        Input::Edge(_) => true,
+        Input::Edge(_) | Input::Around(_) | Input::Place(_) => true,
         Input::Root { key, edges } => keys.contains(key) || !edges.is_empty(),
         Input::Unchecked { key } => keys.contains(key),
         Input::Override { key, lookup, .. } => {

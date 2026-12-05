@@ -67,6 +67,52 @@ pub(crate) struct Statics {
     /// Every template of the program derived in the HTML namespace, which every call shares. A
     /// call derives for itself only the templates it meets in another namespace.
     streams: HashMap<Key, Arc<Stream>>,
+    /// Whether what each construction node makes can capture the overrides written around it,
+    /// found when the node is first made into a fragment.
+    captures: std::sync::Mutex<HashMap<(u32, u32), bool>>,
+}
+
+/// The search behind [`Statics::captures`]: over the nodes under `node`, and the bodies of the
+/// functions and top-level values they name, each declaration once.
+fn captures(program: &ProgramData, module: u32, node: u32) -> bool {
+    use crate::module::DeclarationKind;
+    let mut seen: HashSet<(u32, u32)> = HashSet::new();
+    let mut pending = vec![(module, node)];
+    while let Some((module, node)) = pending.pop() {
+        let Some(linked) = program.linked(module) else {
+            return true;
+        };
+        let Ok(found) = linked.module.node(node) else {
+            return true;
+        };
+        let named = |callee: u32| matches!(linked.module.node(callee), Ok(Node::Reference(_)));
+        match found {
+            Node::ActionHandler(handler) if handler.reads_environment => return true,
+            Node::EnvContent(_) => return true,
+            // A function that is a value: what it makes is not known here.
+            Node::Call { callee, .. } | Node::NamedCall { callee, .. } if !named(*callee) => {
+                return true;
+            }
+            Node::Reference(reference) => match program.resolve(module, reference) {
+                Ok((target, index, declaration)) => {
+                    let body = match &declaration.kind {
+                        DeclarationKind::Function(function) => Some(function.body),
+                        DeclarationKind::Value { value, .. } => Some(*value),
+                        _ => None,
+                    };
+                    if let Some(body) = body {
+                        if seen.insert((target, index)) {
+                            pending.push((target, body));
+                        }
+                    }
+                }
+                Err(_) => return true,
+            },
+            _ => {}
+        }
+        found.children(&mut |child| pending.push((module, child)));
+    }
+    false
 }
 
 fn template_error(module: &str, message: impl std::fmt::Display) -> NxIrRuntimeError {
@@ -128,7 +174,26 @@ impl Statics {
             schema,
             classes,
             streams,
+            captures: std::sync::Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Whether evaluating node `node` of `module`, or anything it holds, can capture the
+    /// overrides written around it: it holds a handler that reads the environment or a markup
+    /// formula, calls a function or reads a top-level value that does, or calls a function it
+    /// does not name. A fragment of such a node holds its `around` for something; the `around`
+    /// of any other is never read.
+    pub(crate) fn captures(&self, program: &ProgramData, module: u32, node: u32) -> bool {
+        if let Ok(known) = self.captures.lock() {
+            if let Some(known) = known.get(&(module, node)) {
+                return *known;
+            }
+        }
+        let found = captures(program, module, node);
+        if let Ok(mut known) = self.captures.lock() {
+            known.insert((module, node), found);
+        }
+        found
     }
 
     /// The program's schema, before any render adds an element type to its own copy.
@@ -877,7 +942,6 @@ pub(crate) struct Engine<'p> {
     /// How each component template node gives its props, by module, template and node.
     props: RefCell<HashMap<(u32, u32, u32), Rc<Props>>>,
     /// Whether the computation running made data, which holds the environment it was made in.
-    whole: Cell<bool>,
     /// The slots each lazy node reads, in ascending order.
     captures: RefCell<Captures>,
     /// How many forcings are under way: a forced construction is evaluated as ordinary
@@ -946,7 +1010,6 @@ impl<'p> Engine<'p> {
             derived: RefCell::new(caches.derived),
             tables: RefCell::new(HashMap::new()),
             props: RefCell::new(HashMap::new()),
-            whole: Cell::new(false),
             captures: RefCell::new(HashMap::new()),
             forcing: Cell::new(0),
             key_ns: Cell::new(namespace::HTML),
@@ -1042,10 +1105,15 @@ impl<'p> Engine<'p> {
             ),
             _ => return internal("A template node is not a construction."),
         };
-        let around = machine.captured_overrides();
+        // What the fragment holds of the overrides around it is read only by a handler or a
+        // markup formula made inside it: a construction that can make neither captures nothing.
+        let around = machine.overrides_around();
+        if self.statics.captures(self.program, cx.module, index) {
+            machine.captured.set(true);
+        }
         let environment = if is_data {
             // Data holds the whole environment it was made in, which no input stands for.
-            self.whole.set(true);
+            machine.made_data.set(true);
             self.made_in(&around)
         } else {
             Value::empty()
@@ -1821,10 +1889,11 @@ impl<'p> Engine<'p> {
         let outer_scope = self.scope.replace((environment.clone(), around_len));
         machine.begin_frame(&frame, framed.state);
         let outer_captured = machine.captured.replace(false);
-        let outer_whole = self.whole.replace(false);
+        let outer_whole = machine.made_data.replace(false);
         let result = machine.in_environment(cx, node, environment, around, || work(&mut frame));
         let (read, inputs) = machine.end_render();
-        let overridden = machine.render_overridden.replace(false) | self.whole.replace(outer_whole);
+        let overridden =
+            machine.render_overridden.replace(false) | machine.made_data.replace(outer_whole);
         let captured = machine.captured.replace(outer_captured);
         self.scope.replace(outer_scope);
         self.key_ns.set(outer_ns);
