@@ -2,7 +2,10 @@
 //! that create what they place.
 
 use super::encode::{SOp, Sv};
-use super::engine::{internal, Class, Engine, PlainInfo, Reads, Src, Stream, StreamInfo};
+use super::engine::{
+    internal, Class, Engine, PlainInfo, PropHoles, PropPart, PropTarget, Props, Reads, Src, Stream,
+    StreamInfo,
+};
 use super::identity::signature;
 use super::live::{
     Block, BlockKind, Cell, CellRef, Comp, CompRef, Component, Ctx, FieldRef, Held, Id, Instance,
@@ -21,9 +24,19 @@ use nx_value::NxValue;
 use nx_value_stream::schema::Declared;
 use nx_value_stream::wire::{float_bits, namespace};
 use std::collections::{BTreeMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 const MAX_COMPONENT_DEPTH: &str = "maxComponentDepth";
+
+/// The property a parent binds a handler for an emit under, as a diagnostic names it.
+struct HandlerProperty<'a>(&'a str);
+
+impl std::fmt::Display for HandlerProperty<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "on{}", self.0)
+    }
+}
 
 /// A block position to build: where its node is, what its computation is charged at and how its
 /// content is placed.
@@ -1812,20 +1825,354 @@ impl<'p> Engine<'p> {
             &construct.target.name,
             ns,
         )?;
+        let props = self.props_of(
+            machine,
+            cx,
+            fragment.template,
+            fragment.tnode,
+            fragment.node,
+        )?;
+        let computations = match &*props {
+            Props::Whole => 1,
+            Props::Holes(holes) => holes.computations(),
+        };
         if let Some(component) = self.live.borrow_mut().component_mut(id) {
-            component.plain.push(Plain {
-                comp: Comp::default(),
-                values: Vec::new(),
-            });
+            component.plain = (0..computations)
+                .map(|_| Plain {
+                    comp: Comp::default(),
+                    values: Vec::new(),
+                })
+                .collect();
         }
-        let descriptor = self.run_props(machine, id)?;
-        self.set_props(machine, id, &descriptor)?;
+        match &*props {
+            Props::Whole => {
+                let descriptor = self.run_props(machine, id)?;
+                self.set_props(machine, id, &descriptor)?;
+            }
+            Props::Holes(holes) => {
+                // The holes the construction wrote run first, then each default as its prop is
+                // reached, since a default may read the props before it. That is the order of
+                // the IR template's hole list.
+                for index in 0..computations {
+                    if !holes.holes.get(index).is_some_and(|hole| hole.default) {
+                        self.run_prop(machine, id, holes, index)?;
+                    }
+                }
+                for (prop, parts) in holes.props.iter().enumerate() {
+                    if let Some(default) = holes.default_of(parts) {
+                        self.run_prop(machine, id, holes, default)?;
+                    }
+                    let value = self.prop_value(machine, id, holes, prop)?;
+                    if let Some(found) = self.live.borrow_mut().component_mut(id) {
+                        found.props.push(Cell::new(value));
+                    }
+                }
+                self.set_emits(id, holes);
+            }
+        }
         self.start(machine, id)?;
         Ok(Placed::Component(id))
     }
 
-    /// Runs the computation of a component instance's template node: its construction, which
-    /// gives the descriptor whose fields are the props. Each hole of the node is one hole run.
+    /// How the template node of the component instance `id` gives its props.
+    pub(crate) fn props_at(&self, machine: &Machine<'p>, id: Id) -> Result<Rc<Props>> {
+        let (cx, template, tnode, node) = {
+            let live = self.live.borrow();
+            match live.made(id) {
+                Some(made) => (
+                    Cx {
+                        module: made.module,
+                        declaration: made.declaration,
+                        depth: 0,
+                    },
+                    made.template,
+                    made.tnode,
+                    made.node,
+                ),
+                None => return internal("A component instance has no construction."),
+            }
+        };
+        self.props_of(machine, cx, template, tnode, node)
+    }
+
+    /// Runs one computation of a component instance's template node and keeps what it gave: a
+    /// hole, which is one hole run, or the node's literals and child constructions. A hole that
+    /// alone gives a prop gives it normalized, and a handler property's hole gives the handler
+    /// checked against the emit.
+    pub(crate) fn run_prop(
+        &self,
+        machine: &Machine<'p>,
+        id: Id,
+        holes: &PropHoles,
+        index: usize,
+    ) -> Result<()> {
+        let (module, declaration, template, node, around, ns) = {
+            let live = self.live.borrow();
+            match live.made(id) {
+                Some(made) => (
+                    made.module,
+                    made.declaration,
+                    made.template,
+                    made.node,
+                    made.around.clone(),
+                    made.ns,
+                ),
+                None => return internal("A component instance has no construction."),
+            }
+        };
+        let (target, index_of) = match self.live.borrow().component(id) {
+            Some(component) => (component.module, component.index),
+            None => return internal("A component instance is gone."),
+        };
+        let cx = Cx {
+            module,
+            declaration,
+            depth: 0,
+        };
+        // A default that reads the props before it runs over the instance's props.
+        let over_props = holes
+            .holes
+            .get(index)
+            .is_some_and(|hole| hole.default && hole.reads);
+        let scope = self.live.borrow().scope_ref(id, over_props);
+        let environment = self.environment_of(id, true);
+        let (values, reads) = match holes.holes.get(index) {
+            Some(hole) => {
+                let site = Site::hole(module, template, holes.first.saturating_add(index as u32));
+                self.charge(machine, cx, node, site)?;
+                let (value, reads) = self.run(
+                    machine,
+                    cx,
+                    node,
+                    scope,
+                    &environment,
+                    &around,
+                    Some(site),
+                    ns,
+                    |frame| match hole.target {
+                        PropTarget::Emit(emit) => {
+                            let value = machine.eval(cx, frame, hole.node)?;
+                            self.emit_value(machine, (target, index_of), emit, value)
+                        }
+                        PropTarget::Prop(prop) => {
+                            let at = FieldRef {
+                                module: target,
+                                declaration: index_of,
+                                case: None,
+                                field: prop,
+                            };
+                            if hole.default {
+                                let default = (hole.node != NONE).then_some(hole.node);
+                                if !hole.reads {
+                                    return self
+                                        .default_value(machine, cx, frame, at, default, node);
+                                }
+                                let (field, _, _) = self.field(at)?;
+                                let Some(default) = default.or(field.default) else {
+                                    return internal("A default hole's field declares no default.");
+                                };
+                                let declared = Cx {
+                                    module: at.module,
+                                    declaration: at.declaration,
+                                    depth: 0,
+                                };
+                                return machine
+                                    .eval(declared, frame, default)
+                                    .and_then(|value| self.normalized(machine, at, false, value))
+                                    .map_err(|error| machine.default_failed(error));
+                            }
+                            let value = machine.eval(cx, frame, hole.node)?;
+                            match holes.props.get(prop as usize) {
+                                Some(parts) if parts.only_hole().is_some() => {
+                                    self.finish_prop(machine, at, parts.content, vec![value])
+                                }
+                                _ => Ok(value),
+                            }
+                        }
+                    },
+                )?;
+                (vec![Some(value)], reads)
+            }
+            None => self.run(
+                machine,
+                cx,
+                node,
+                scope,
+                &environment,
+                &around,
+                None,
+                ns,
+                |frame| {
+                    holes
+                        .fixed
+                        .iter()
+                        .map(|fixed| machine.eval(cx, frame, *fixed).map(Some))
+                        .collect::<Result<Vec<_>>>()
+                },
+            )?,
+        };
+        self.record(
+            CompRef {
+                slot: id,
+                index: index as u32,
+            },
+            reads,
+        );
+        if let Some(plain) = self
+            .live
+            .borrow_mut()
+            .component_mut(id)
+            .and_then(|component| component.plain.get_mut(index))
+        {
+            plain.values = values;
+        }
+        Ok(())
+    }
+
+    /// The handler a handler property's hole gave, checked as the construction's evaluation
+    /// checks it.
+    fn emit_value(
+        &self,
+        machine: &Machine<'p>,
+        (module, index): (u32, u32),
+        emit: u32,
+        value: Value,
+    ) -> Result<Value> {
+        let declaration = self
+            .program
+            .linked(module)
+            .and_then(|linked| linked.module.declaration(index));
+        let Some((name, DeclarationKind::Component(component))) =
+            declaration.map(|declaration| (&declaration.name, &declaration.kind))
+        else {
+            return internal("A component instance's declaration is no component.");
+        };
+        let Some(emit) = component.emits.get(emit as usize) else {
+            return internal("A template names an emit its component does not declare.");
+        };
+        let path = Labeled(name, " props");
+        let key = HandlerProperty(&emit.name);
+        machine
+            .emit_handler(module, name, emit, value, &path, &key)
+            .map(Value::Handler)
+    }
+
+    /// A prop's value from the values of its parts: the items of the content placed in order
+    /// and bound as content is, or the one value a property gave, normalized at the prop.
+    fn finish_prop(
+        &self,
+        machine: &Machine<'p>,
+        at: FieldRef,
+        content: bool,
+        values: Vec<Value>,
+    ) -> Result<Value> {
+        let value = if content {
+            let (field, _, _) = self.field(at)?;
+            let mut items = Vec::with_capacity(values.len());
+            for value in values {
+                match value {
+                    Value::Seq(elements) => items.extend(elements.iter().cloned()),
+                    other => items.push(other),
+                }
+            }
+            match items.pop() {
+                Some(only) if items.is_empty() && !field.ty.admits_many() => only,
+                Some(last) => {
+                    items.push(last);
+                    Value::seq(items)
+                }
+                None => Value::seq(items),
+            }
+        } else {
+            values.into_iter().next().unwrap_or_else(Value::empty)
+        };
+        self.normalized(machine, at, false, value)
+    }
+
+    /// The value of prop `prop` of the component instance `id`, from what the computations of
+    /// its template node gave.
+    pub(crate) fn prop_value(
+        &self,
+        machine: &Machine<'p>,
+        id: Id,
+        holes: &PropHoles,
+        prop: usize,
+    ) -> Result<Value> {
+        let Some(parts) = holes.props.get(prop) else {
+            return internal("A component's template node has no such prop.");
+        };
+        let (values, at) = {
+            let live = self.live.borrow();
+            let Some(component) = live.component(id) else {
+                return internal("A component instance is gone.");
+            };
+            let given = |index: usize, at: usize| {
+                component
+                    .plain
+                    .get(index)
+                    .and_then(|plain| plain.values.get(at).cloned())
+                    .flatten()
+                    .unwrap_or_else(Value::empty)
+            };
+            let values: Vec<Value> = parts
+                .parts
+                .iter()
+                .map(|part| match part {
+                    PropPart::Hole(hole) => given(*hole as usize, 0),
+                    PropPart::Fixed(fixed) => given(holes.holes.len(), *fixed as usize),
+                })
+                .collect();
+            let at = FieldRef {
+                module: component.module,
+                declaration: component.index,
+                case: None,
+                field: prop as u32,
+            };
+            (values, at)
+        };
+        if parts.only_hole().is_some() {
+            return Ok(values.into_iter().next().unwrap_or_else(Value::empty));
+        }
+        if parts.parts.is_empty() {
+            // A prop the construction leaves out that has no default is an empty optional.
+            let (field, name, _) = self.field(at)?;
+            if !field.is_required && field.ty.admits_empty() {
+                return Ok(Value::empty());
+            }
+            return fail(
+                "nx-ir-boundary-field",
+                format!("Missing required {name} props field '{}'.", field.name),
+            );
+        }
+        self.outside(|| self.finish_prop(machine, at, parts.content, values))
+    }
+
+    /// Writes a component instance's emit table from what its handler properties' holes gave.
+    pub(crate) fn set_emits(&self, id: Id, holes: &PropHoles) {
+        let mut live = self.live.borrow_mut();
+        let Some(component) = live.component_mut(id) else {
+            return;
+        };
+        component.emits = holes
+            .emits
+            .iter()
+            .map(|hole| {
+                let given = component
+                    .plain
+                    .get((*hole)? as usize)
+                    .and_then(|plain| plain.values.first().cloned())
+                    .flatten();
+                match given {
+                    Some(Value::Handler(handler)) => Some(handler),
+                    _ => None,
+                }
+            })
+            .collect();
+    }
+
+    /// Runs the one computation of a component instance's template node whose props are one
+    /// evaluation ([`Props::Whole`]): its construction, which gives the descriptor whose fields
+    /// are the props. Each hole of the node is one hole run.
     pub(crate) fn run_props(&self, machine: &Machine<'p>, id: Id) -> Result<Arc<Record>> {
         let (module, declaration, template, tnode, node, around, ns) = {
             let live = self.live.borrow();

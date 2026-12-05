@@ -26,7 +26,7 @@ use crate::module::{DeclarationKind, Node};
 use crate::program::ProgramData;
 use crate::value::ScopeRef;
 use crate::value::{Fragment, Record, Value};
-use nx_ir::kinds::template::{DEFAULT, ITEMS, VALUE};
+use nx_ir::kinds::template::{DEFAULT, HANDLER_FIELD, ITEMS, VALUE};
 use nx_ir::{NxIrArtifact, NxIrTemplate, NONE};
 use nx_value_stream::schema::Declared;
 use nx_value_stream::templates::{derive, Derivation, Derived, HoleSource, StreamTemplate};
@@ -398,6 +398,88 @@ pub(crate) enum Stream {
     Component,
 }
 
+/// How the template node of an authored component gives the component its props.
+#[derive(Debug)]
+pub(crate) enum Props {
+    /// A node with a spread: one computation of the whole construction, since the order and
+    /// precedence of a spread's entries and the plain properties are one evaluation.
+    Whole,
+    Holes(PropHoles),
+}
+
+/// The computations of a component's template node: one for each of its holes, in the IR
+/// template's hole order, and then one for its literals and child constructions when it has any.
+/// Every prop and emit is addressed by its index in the component's declaration, which is the
+/// field reference the template gives and the stream field index of the component's type.
+#[derive(Debug)]
+pub(crate) struct PropHoles {
+    /// The node's first hole in the IR template's hole list.
+    pub(crate) first: u32,
+    pub(crate) holes: Vec<PropHole>,
+    /// The nodes of the template node's static entries and of its child constructions.
+    pub(crate) fixed: Vec<u32>,
+    /// What gives each prop its value, in content order.
+    pub(crate) props: Vec<PropParts>,
+    /// The hole that gives each emit its handler.
+    pub(crate) emits: Vec<Option<u32>>,
+}
+
+impl PropHoles {
+    /// The default hole that gives the prop of `parts` its value, if one does.
+    pub(crate) fn default_of(&self, parts: &PropParts) -> Option<usize> {
+        let hole = parts.only_hole()? as usize;
+        self.holes.get(hole)?.default.then_some(hole)
+    }
+
+    /// How many computations the node has.
+    pub(crate) fn computations(&self) -> usize {
+        self.holes
+            .len()
+            .saturating_add(usize::from(!self.fixed.is_empty()))
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct PropHole {
+    /// The hole's expression, or `NONE` for the default of a declaration in a linked module.
+    pub(crate) node: u32,
+    pub(crate) default: bool,
+    /// For a default, whether it reads a prop declared before it: it then runs over the props.
+    pub(crate) reads: bool,
+    pub(crate) target: PropTarget,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PropTarget {
+    Prop(u32),
+    Emit(u32),
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct PropParts {
+    pub(crate) parts: Vec<PropPart>,
+    /// Whether the parts are the items of the construction's content.
+    pub(crate) content: bool,
+}
+
+impl PropParts {
+    /// The one hole whose computation gives the prop its whole value, normalized.
+    pub(crate) fn only_hole(&self) -> Option<u32> {
+        match self.parts.as_slice() {
+            [PropPart::Hole(hole)] => Some(*hole),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum PropPart {
+    /// A hole, by its offset among the node's holes.
+    Hole(u32),
+    /// A literal or a child construction, by its index among the node's fixed nodes.
+    Fixed(u32),
+}
+
 /// The declared field a stream field of the construction `node` of `module` is, for a record, a
 /// union case or an external component; `None` for an element and for a handler property.
 fn declared_field(
@@ -718,8 +800,16 @@ struct TypeTable {
 }
 
 impl TypeTable {
-    fn index(&self, name: &str) -> Option<usize> {
-        self.names.iter().position(|found| &**found == name)
+    /// The index of the field named `name`, which is at or after `from` in a record that holds
+    /// its fields in the type's order; before it in one that does not.
+    fn at_or_after(&self, from: usize, name: &str) -> Option<usize> {
+        let named = |(index, found): (usize, &Arc<str>)| (**found == *name).then_some(index);
+        let fields = self.names.iter().enumerate();
+        fields
+            .clone()
+            .skip(from)
+            .find_map(named)
+            .or_else(|| fields.take(from).find_map(named))
     }
 }
 
@@ -782,6 +872,8 @@ pub(crate) struct Engine<'p> {
     streams: RefCell<HashMap<Key, Arc<Stream>>>,
     derived: RefCell<HashSet<(u32, u32, u32)>>,
     tables: RefCell<HashMap<TypeKey, Rc<TypeTable>>>,
+    /// How each component template node gives its props, by module, template and node.
+    props: RefCell<HashMap<(u32, u32, u32), Rc<Props>>>,
     /// The slots each lazy node reads, in ascending order.
     captures: RefCell<Captures>,
     /// How many forcings are under way: a forced construction is evaluated as ordinary
@@ -849,6 +941,7 @@ impl<'p> Engine<'p> {
             streams: RefCell::new(caches.streams),
             derived: RefCell::new(caches.derived),
             tables: RefCell::new(HashMap::new()),
+            props: RefCell::new(HashMap::new()),
             captures: RefCell::new(HashMap::new()),
             forcing: Cell::new(0),
             key_ns: Cell::new(namespace::HTML),
@@ -1027,10 +1120,14 @@ impl<'p> Engine<'p> {
     ) -> Result<(Vec<(u32, Declared)>, bool)> {
         let table = self.table(key);
         let mut out = Vec::with_capacity(record.fields.len());
+        // A record holds its fields in its type's order, so the record and the table are walked
+        // side by side.
+        let mut next = 0usize;
         for (field, _) in &record.fields {
-            let Some(index) = table.index(field) else {
+            let Some(index) = table.at_or_after(next, field) else {
                 return internal(format!("{name} has no field {field}."));
             };
+            next = index.saturating_add(1);
             let hint = if &**field == ENV_FIELD {
                 Declared::Any
             } else {
@@ -1226,6 +1323,150 @@ impl<'p> Engine<'p> {
             return index;
         }
         Arc::make_mut(&mut self.schema.borrow_mut()).element_field(key, name)
+    }
+
+    /// How the component template node `tnode` of template `template` of `module`, whose
+    /// construction is `node`, gives its props: found once for the node.
+    pub(crate) fn props_of(
+        &self,
+        machine: &Machine<'p>,
+        cx: Cx,
+        template: u32,
+        tnode: u32,
+        node: u32,
+    ) -> Result<Rc<Props>> {
+        let key = (cx.module, template, tnode);
+        if let Some(found) = self.props.borrow().get(&key) {
+            return Ok(Rc::clone(found));
+        }
+        let props = Rc::new(
+            self.derive_props(machine, cx, template, tnode, node)?
+                .map_or(Props::Whole, Props::Holes),
+        );
+        self.props.borrow_mut().insert(key, Rc::clone(&props));
+        Ok(props)
+    }
+
+    /// The computations of a component's template node, or `None` when its props are one
+    /// evaluation.
+    fn derive_props(
+        &self,
+        machine: &Machine<'p>,
+        cx: Cx,
+        template: u32,
+        tnode: u32,
+        node: u32,
+    ) -> Result<Option<PropHoles>> {
+        let Some((_, ir)) = self.statics.template(cx.module, template) else {
+            return Ok(None);
+        };
+        let Some(found) = ir.nodes.get(tnode as usize) else {
+            return Ok(None);
+        };
+        let Node::Component(construct) = machine.node(cx, node)? else {
+            return internal("A component's template node is no component construction.");
+        };
+        let (module, _, declaration) = machine.resolve(cx, node, &construct.target)?;
+        let DeclarationKind::Component(component) = &declaration.kind else {
+            return internal("A component construction names no component.");
+        };
+        let content = component
+            .props
+            .iter()
+            .position(|field| field.is_content)
+            .filter(|_| !construct.content.is_empty());
+        let mut parts: Vec<Vec<(u32, PropPart)>> = vec![Vec::new(); component.props.len()];
+        let mut emits: Vec<Option<u32>> = vec![None; component.emits.len()];
+        let mut holes = Vec::with_capacity(found.hole_count as usize);
+        let listed = ir
+            .holes
+            .iter()
+            .skip(found.hole_start as usize)
+            .take(found.hole_count as usize);
+        for (offset, hole) in listed.enumerate() {
+            let offset = offset as u32;
+            let mut reads = false;
+            let handler = hole.field != NONE && hole.field & HANDLER_FIELD != 0;
+            let index = hole.field & !HANDLER_FIELD;
+            let target = match hole.kind {
+                VALUE if handler => {
+                    let Some(emit) = emits.get_mut(index as usize) else {
+                        return Ok(None);
+                    };
+                    *emit = Some(offset);
+                    PropTarget::Emit(index)
+                }
+                VALUE | ITEMS | DEFAULT if !handler => {
+                    let (Some(field), Some(entries)) = (
+                        component.props.get(index as usize),
+                        parts.get_mut(index as usize),
+                    ) else {
+                        return Ok(None);
+                    };
+                    if hole.kind == DEFAULT {
+                        // A default reads only props declared before it, and one a spread may
+                        // set is evaluated only when none did.
+                        let Some(default) =
+                            (hole.node != NONE).then_some(hole.node).or(field.default)
+                        else {
+                            return Ok(None);
+                        };
+                        let slots = machine.slots_read(module, default);
+                        if hole.extra != 0 || slots.iter().any(|(slot, _)| *slot >= index) {
+                            return Ok(None);
+                        }
+                        reads = !slots.is_empty();
+                    }
+                    entries.push((hole.position, PropPart::Hole(offset)));
+                    PropTarget::Prop(index)
+                }
+                _ => return Ok(None),
+            };
+            holes.push(PropHole {
+                node: hole.node,
+                default: hole.kind == DEFAULT,
+                reads,
+                target,
+            });
+        }
+        let mut fixed = Vec::new();
+        let statics = ir
+            .statics
+            .iter()
+            .skip(found.static_start as usize)
+            .take(found.static_count as usize)
+            .map(|entry| (entry.field, entry.position, entry.node));
+        let children = ir
+            .nodes
+            .iter()
+            .filter(|child| child.parent == tnode)
+            .map(|child| (child.field, child.position, child.node));
+        for (field, position, node) in statics.chain(children) {
+            let Some(entries) = parts.get_mut(field as usize) else {
+                return Ok(None);
+            };
+            entries.push((position, PropPart::Fixed(fixed.len() as u32)));
+            fixed.push(node);
+        }
+        let mut props = Vec::with_capacity(parts.len());
+        for (index, mut entries) in parts.into_iter().enumerate() {
+            let content = content == Some(index);
+            if entries.len() > 1 && !content {
+                return Ok(None);
+            }
+            entries.sort_by_key(|(position, _)| *position);
+            props.push(PropParts {
+                parts: entries.into_iter().map(|(_, part)| part).collect(),
+                content,
+            });
+        }
+        Ok(Some(PropHoles {
+            first: found.hole_start,
+            holes,
+            fixed,
+            props,
+            emits,
+        }))
     }
 
     fn table(&self, key: TypeKey) -> Rc<TypeTable> {

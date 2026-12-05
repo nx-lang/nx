@@ -394,40 +394,55 @@ impl<'p> Machine<'p> {
                 fields.push((key, value));
                 continue;
             };
-            if is_handler_record(&value) {
-                return fail(
-                    "nx-ir-boundary-field",
-                    format!("Unknown {path} field '{key}': an ActionHandler record names a handler only through a parent instance."),
-                );
-            }
-            let Value::Handler(handler) = value else {
-                return fail(
-                    "nx-ir-type",
-                    format!(
-                        "Expected {path}.{key} to be an action handler for {name}.{}.",
-                        emit.name
-                    ),
-                );
-            };
-            let component_key = format!("{}::{name}", self.program.identity(module));
-            if *handler.component != *component_key || handler.emit != emit.name {
-                // Two components of one name in different modules are told apart by their keys.
-                let (expected, got) = if handler.component_name == *name {
-                    (component_key.as_str(), &*handler.component)
-                } else {
-                    (&**name, &*handler.component_name)
-                };
-                return fail(
-                    "nx-ir-type",
-                    format!(
-                        "Expected {path}.{key} to be an action handler for {expected}.{}, got one for {got}.{}.",
-                        emit.name, handler.emit
-                    ),
-                );
-            }
+            let handler = self.emit_handler(module, name, emit, value, path, &key)?;
             handlers.push((key, handler));
         }
         Ok((fields, handlers))
+    }
+
+    /// The handler `value` binds for `emit` of the component `name` of `module`, given under the
+    /// property `key`: refused when it is no handler, or one made for another component or emit.
+    pub(crate) fn emit_handler(
+        &self,
+        module: u32,
+        name: &Arc<str>,
+        emit: &crate::module::Emit,
+        value: Value,
+        path: &dyn fmt::Display,
+        key: &dyn fmt::Display,
+    ) -> Result<Arc<Handler>> {
+        if is_handler_record(&value) {
+            return fail(
+                "nx-ir-boundary-field",
+                format!("Unknown {path} field '{key}': an ActionHandler record names a handler only through a parent instance."),
+            );
+        }
+        let Value::Handler(handler) = value else {
+            return fail(
+                "nx-ir-type",
+                format!(
+                    "Expected {path}.{key} to be an action handler for {name}.{}.",
+                    emit.name
+                ),
+            );
+        };
+        let component_key = format!("{}::{name}", self.program.identity(module));
+        if *handler.component != *component_key || handler.emit != emit.name {
+            // Two components of one name in different modules are told apart by their keys.
+            let (expected, got) = if handler.component_name == *name {
+                (component_key.as_str(), &*handler.component)
+            } else {
+                (&**name, &*handler.component_name)
+            };
+            return fail(
+                "nx-ir-type",
+                format!(
+                    "Expected {path}.{key} to be an action handler for {expected}.{}, got one for {got}.{}.",
+                    emit.name, handler.emit
+                ),
+            );
+        }
+        Ok(handler)
     }
 
     /// Constructs a host-supplied action against the record the emit declares, defaults and all.

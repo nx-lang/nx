@@ -969,13 +969,29 @@ What stage B built, where it reads the design one way out of several, and where 
   call succeeds. The kept results, the stream tables and the id runs are held the same way. What a
   host sees is what the design states: a failed flush goes back to the last flushed state, and a
   failed dispatch or `set_*` to the state before it. Task 5.4's journal is not written.
-- **One computation per IR hole**, with three exceptions. A stream node with a spread has one
+- **One computation per IR hole**, with two exceptions. A stream node with a spread has one
   *group* computation for its spreads, the plain properties a spread may also set, and its
-  conditional defaults, since their order and precedence are one evaluation. A component's template
-  node has one computation for all of its props, which charges one hole run for each IR hole, so
-  the metered scenario "1,000 hole runs at `selected`" counts right, but a prop that changed runs
-  the node's other props too. Their values are compared before they are written, so nothing below
-  wakes for a prop that came out the same. A value hole's content is one whole `SET`.
+  conditional defaults, since their order and precedence are one evaluation; an authored
+  component's template node with a spread is likewise one computation of its whole construction,
+  which charges one hole run for each IR hole (`Props::Whole`). A value hole's content is one whole
+  `SET`.
+- **A component's template node has one computation for each of its holes** (task 4.0,
+  `Props::Holes`, found once for the node from the IR template). A hole is addressed by the field
+  reference the template gives it, which is the index of the prop or of the emit in the
+  component's declaration and the stream field index of the component's type; no descriptor record
+  is built and no prop is read by name. A value hole gives its prop normalized, as the
+  construction's evaluation normalizes it; a handler property's hole gives the handler, checked
+  against the emit; a default hole evaluates the default, over the instance's own prop cells when
+  it reads a prop declared before it, so it runs again when that prop changes. The node's literals
+  and child constructions are one more computation, which reads nothing, is charged no hole run
+  and makes the child fragments again when the overrides written around the node change. A prop
+  made of several content items (child constructions, literals and items holes) is put together
+  from what those computations gave and normalized outside any of them. On a flush each marked
+  hole runs by itself, then each prop one of them gave is written, in declaration order, with each
+  default run as its prop is reached. Two things differ from the one evaluation this replaces. A
+  prop is normalized as its hole runs, not after every property has been evaluated, so when two
+  entries of one construction both fail, the earlier entry's failure is the one reported. And a
+  handler or a fragment a reading default makes belongs to the instance's own scope.
 - **A build fills the holes of an instance in stream order, a flush in IR hole order.** A plain
   computation (a default or a group) runs where its first hole stands among the stream holes, which
   is the order the build model evaluates in.
@@ -1060,6 +1076,18 @@ What stage B built, where it reads the design one way out of several, and where 
 - **The stress test is `crates/nx-ir-runtime/tests/session_stress.rs`**, not a test of `nx-api`: it
   runs every scripted root, so it needs no compiler. Its program for keyed rows, branches, data
   that holds components and overrides from state is the corpus program `session-updates`.
+- **Per-hole props move the fuel of update steps only** (task 4.0). No batch and no build's fuel
+  changes, and only the `rows` scripts move. A flush now runs the hole of the prop that reads what
+  changed, where it ran every hole of the component's node. `Page`, by step: 1, 11 to 5; 3, 13 to
+  7; 5, 7 to 6; 11, 13 to 11; 17, 11 to 5. `page`: 1, 14 to 6; 3, 16 to 8; 5, 7 to 6; 7, 17 to 15;
+  11, 13 to 11; 17, 14 to 6. The flushes that rebuild every row (37 and 49) and the one that
+  clears (1) are as they were.
+- **A data record's fields are found by walking its type's table once** (task 4.0). The name
+  search `TypeTable::index` is gone. A record of a declared type holds its fields in the type's
+  order, so `data_fields` walks the record and the table side by side, each field found at or
+  after the one before it. A record whose fields are out of that order, which only a host value in
+  an untyped position can be, starts the walk again from the table's first field for the field
+  that is out of place.
 - **Stage A's scripts moved in fuel only.** Their bytes are the same. A component's prop holes are
   hole runs now (`rows` `page` 55 to 67 and `Page` 43 to 52, `environment-handlers` 35 to 45 and 36
   to 46, `handlers` `Page` 20 to 22, `environment-placed-content` `unrendered` 9 to 10,
@@ -1080,8 +1108,6 @@ What stage B built, where it reads the design one way out of several, and where 
 
 ### Left by stage B
 
-- **Per-prop computations for a component's template node** (task 4.0): see above.
-- **The name search in a data type's table** (`TypeTable::index`, task 4.0) is still in the engine.
 - **Marking only the readers of the override cell that changed** (task 4.7): see above.
 - **Task 8.2 keeps three of the tree's tests as session tests** and the keyed and failure
   scenarios beside them (`ir_session_update_tests.rs`); the tree's other scenarios are covered by

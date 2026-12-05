@@ -107,13 +107,16 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       (moved from stage A, with the cell and emit-table parts of 3.5 and the fragment equality of
       3.2: a build that updates nothing has no reader for them; see design.md, Implementation
       notes)
-- [ ] 4.0 Instantiate by one computation per hole, each hole addressed by its stream field index;
+- [x] 4.0 Instantiate by one computation per hole, each hole addressed by its stream field index;
       delete the one-level evaluation of a stream node's construction, the reads of hole values by
       field name and the name search in a data type's table (`instance()`, `TypeTable::index`),
       so "The reactive path addresses fields by index" holds; keep the values, the op order and
       the bytes of the build goldens
-      (stage B: done but for two things, see design.md, Left by stage B: a component's template node is
-      one computation for all its props, and the name search `TypeTable::index` is still there)
+      (stage B: done, see design.md. A component's template node has one computation per hole,
+      and `TypeTable::index` is gone. Two evaluations of a whole construction stay: a node with a
+      spread, which is one group computation (for an authored component its props are then read
+      from the descriptor by name), and a stream node's default that reads a field before it
+      (`default_value`), which reads that default from the construction by name)
 - [x] 4.1 Record reads per computation in the direct-input form; reverse indexes from cells, root
       values, override cells and kept results. Where this narrows a fragment's captures so a
       state field only a handler body reads is referenced live and not copied, the same-fragment

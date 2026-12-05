@@ -648,3 +648,94 @@ component <Page /> = {
         "{text}"
     );
 }
+
+/// A page whose two cards take their props from its state: a title and a count from two fields,
+/// a default that reads the title, a handler, content of three parts, and, on the second card, a
+/// spread, which makes that card's props one computation.
+const CARDS: &str = r#"
+external component <Button label:string emits { Tapped { } } />
+external component <Label text:string />
+external component <Panel content children?:object+ />
+action Reset = { }
+component <Card title:string count:int = 0 note:string = {title + "!"} tone:string = "plain"
+    content body?:object+ emits { Reset } /> = {
+  <Panel>
+    <Label text={title + " " + count + " " + note + " " + tone} />
+    <Button label="reset" onTapped=<Reset /> />
+    {body}
+  </Panel>
+}
+component <Page /> = {
+  state { a:int = 0 b:int = 0 on:boolean = false }
+  <Panel>
+    <Button label="a" onTapped=<State.Update a={a + 1} /> />
+    <Button label="b" onTapped=<State.Update b={b + 1} /> />
+    <Button label="on" onTapped=<State.Update on={!on} /> />
+    <Card title={"t" + a} count={b} onReset=<State.Update a=0 b=0 />>
+      <Label text="fixed" />
+      {if on { <Label text={"a is " + a} /> }}
+      {for i in 0..b { <Label text={"item " + i} /> }}
+    </Card>
+    <Card title={"s" + a} if on { tone="warm" } />
+  </Panel>
+}
+"#;
+
+#[test]
+fn a_components_props_run_hole_by_hole() {
+    let program = program(CARDS);
+    let mut run = Run::start(&program, "Page");
+    assert!(run.text().contains("t0 0 t0! plain"), "{}", run.text());
+    assert!(run.text().contains("s0 0 s0! plain"));
+    // `b` changes: of the first card's holes its count and its loop run, and neither its title nor
+    // the default that reads it, and nothing of the second card's does. The loop is three runs
+    // with its one row, and the card's body runs its label and its content.
+    run.tap_and_flush(1);
+    let count = run.session.fuel_spent();
+    assert!(run.text().contains("t0 1 t0! plain"));
+    assert!(run.text().contains("item 0"));
+    // `a` changes: the first card's title runs, the default that reads it, and its label. The
+    // second card's four holes run together, and its label.
+    run.tap_and_flush(0);
+    let title = run.session.fuel_spent();
+    assert!(run.text().contains("t1 1 t1! plain"), "{}", run.text());
+    assert!(run.text().contains("s1 0 s1! plain"));
+    // The spread sets the tone, and a part of the content appears between the others.
+    run.tap_and_flush(2);
+    assert!(run.text().contains("s1 0 s1! warm"), "{}", run.text());
+    assert!(run.text().contains("a is 1"));
+    run.tap_and_flush(0);
+    assert!(run.text().contains("a is 2"));
+    assert!(run.text().contains("s2 0 s2! warm"));
+    // The card's handler runs against the page.
+    run.tap_and_flush(3);
+    assert!(run.text().contains("t0 0 t0! plain"), "{}", run.text());
+    assert_eq!((count, title), (7, 8));
+}
+
+#[test]
+fn a_host_record_out_of_its_types_order_is_placed_field_by_field() {
+    // A host value in an untyped position keeps the order its host form gave its fields, here
+    // by name, which is not the order `Entry` declares them in.
+    let program = program(
+        r#"
+external component <Panel content children?:object+ />
+type Entry = { name:string id:int }
+let show(item:object) = <Panel>{item}</Panel>
+"#,
+    );
+    let item = crate::ir_runtime_tests::json(r#"{ "$type": "Entry", "id": 7, "name": "seven" }"#);
+    let arguments = BTreeMap::from([("item".to_string(), item.clone())]);
+    let (_, batch) = Session::start(
+        &program,
+        "show",
+        &arguments,
+        Environment::default(),
+        &SessionOptions::default(),
+    )
+    .expect("the session starts");
+    let mut mirror = HostMirror::new();
+    mirror.apply(&batch).expect("the mirror applies the build");
+    let text = format!("{:?}", mirror.read_value());
+    assert!(text.contains("seven") && text.contains("Int(7)"), "{text}");
+}

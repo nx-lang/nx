@@ -3,7 +3,9 @@
 //! what changed.
 
 use super::encode::{hold_strings, release_strings, SOp, Sv};
-use super::engine::{internal, Engine, Entry, Src, Stream, StreamInfo};
+use super::engine::{
+    internal, Engine, Entry, PropPart, PropTarget, Props, Src, Stream, StreamInfo,
+};
 use super::identity::signature;
 use super::live::{
     BlockKind, CellRef, Comp, CompRef, Ctx, Id, Item, Kind, Mark, Placed, Slot, ROOT,
@@ -238,7 +240,7 @@ impl<'p> Engine<'p> {
         enum What {
             Block,
             Instance(Arc<Stream>, usize),
-            Component,
+            Component(usize),
             Other,
         }
         let what = {
@@ -248,7 +250,7 @@ impl<'p> Engine<'p> {
                 Some(Kind::Instance(instance)) => {
                     What::Instance(Arc::clone(&instance.stream), instance.plain.len())
                 }
-                Some(Kind::Component(_)) => What::Component,
+                Some(Kind::Component(component)) => What::Component(component.plain.len()),
                 _ => What::Other,
             }
         };
@@ -271,10 +273,71 @@ impl<'p> Engine<'p> {
                 }
                 Ok(())
             }
-            What::Component => {
-                if self.take_mark(machine, CompRef { slot: id, index: 0 })? {
-                    let descriptor = self.run_props(machine, id)?;
-                    self.set_props(machine, id, &descriptor)?;
+            What::Component(0) => Ok(()),
+            What::Component(count) => {
+                let props = self.props_at(machine, id)?;
+                let holes = match &*props {
+                    Props::Whole => {
+                        if self.take_mark(machine, CompRef { slot: id, index: 0 })? {
+                            let descriptor = self.run_props(machine, id)?;
+                            self.set_props(machine, id, &descriptor)?;
+                        }
+                        return Ok(());
+                    }
+                    Props::Holes(holes) => holes,
+                };
+                // Each marked hole runs by itself, and then the props and the handlers they give
+                // are written: a prop written the value it holds does not change. A default
+                // runs when its prop is reached, after the props it may read are written.
+                let mut changed = vec![false; holes.props.len()];
+                let mut emits = false;
+                for index in 0..count {
+                    let at = CompRef {
+                        slot: id,
+                        index: index as u32,
+                    };
+                    if holes.holes.get(index).is_some_and(|hole| hole.default)
+                        || !self.take_mark(machine, at)?
+                    {
+                        continue;
+                    }
+                    self.run_prop(machine, id, holes, index)?;
+                    match holes.holes.get(index).map(|hole| hole.target) {
+                        Some(PropTarget::Prop(prop)) => {
+                            if let Some(changed) = changed.get_mut(prop as usize) {
+                                *changed = true;
+                            }
+                        }
+                        Some(PropTarget::Emit(_)) => emits = true,
+                        None => {
+                            for (parts, changed) in holes.props.iter().zip(changed.iter_mut()) {
+                                *changed |= parts
+                                    .parts
+                                    .iter()
+                                    .any(|part| matches!(part, PropPart::Fixed(_)));
+                            }
+                        }
+                    }
+                }
+                for (prop, (parts, changed)) in holes.props.iter().zip(changed).enumerate() {
+                    let mut changed = changed;
+                    if let Some(default) = holes.default_of(parts) {
+                        let at = CompRef {
+                            slot: id,
+                            index: default as u32,
+                        };
+                        if self.take_mark(machine, at)? {
+                            self.run_prop(machine, id, holes, default)?;
+                            changed = true;
+                        }
+                    }
+                    if changed {
+                        let value = self.prop_value(machine, id, holes, prop)?;
+                        self.write(machine, CellRef::Prop(id, prop as u32), value)?;
+                    }
+                }
+                if emits {
+                    self.set_emits(id, holes);
                 }
                 Ok(())
             }

@@ -355,7 +355,7 @@
     },
     {
       "batch": true,
-      "fuel": 14,
+      "fuel": 6,
       "liveNodes": 30,
       "value": {
         "element": "div",
@@ -708,7 +708,7 @@
     },
     {
       "batch": true,
-      "fuel": 16,
+      "fuel": 8,
       "liveNodes": 30,
       "value": {
         "element": "div",
@@ -1061,7 +1061,7 @@
     },
     {
       "batch": true,
-      "fuel": 7,
+      "fuel": 6,
       "liveNodes": 30,
       "value": {
         "element": "div",
@@ -1414,7 +1414,7 @@
     },
     {
       "batch": true,
-      "fuel": 17,
+      "fuel": 15,
       "liveNodes": 30,
       "value": {
         "element": "div",
@@ -2344,7 +2344,7 @@
     },
     {
       "batch": true,
-      "fuel": 13,
+      "fuel": 11,
       "liveNodes": 50,
       "value": {
         "element": "div",
@@ -3398,7 +3398,7 @@
     },
     {
       "batch": true,
-      "fuel": 14,
+      "fuel": 6,
       "liveNodes": 30,
       "value": {
         "element": "div",
