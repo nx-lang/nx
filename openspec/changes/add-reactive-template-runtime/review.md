@@ -1210,7 +1210,7 @@ function whose stamps change; `set_environment`, then `reset`, then further taps
 (4.0) and the keyed move rule (7.2) read correctly against the spec text. The 8.1 removal is
 complete: no tree-only name is left, and the build has no warnings. What remains is under RF58.
 
-### 🟡 Fixed - RF51 A handler or fragment made under a provide scope keeps the old override after the override changes, and the `Themed` golden records the wrong value
+### ✅ Verified - RF51 A handler or fragment made under a provide scope keeps the old override after the override changes, and the `Themed` golden records the wrong value
 - **Severity:** High
 - **Evidence:** A construction at a leaf records no read (`place.rs:540`). Nothing therefore
   marks the leaf that made a fragment when a provide around it changes. The fragment's instance
@@ -1250,8 +1250,9 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   `a_kept_fragment_is_made_again_when_the_override_around_it_changes`; each fails with the marking
   turned off. Cost: a fragment is made again when an override written around it changes, whether or
   not something in it captures (`an_override_around_where_markup_was_written…` spends 5 fuel, was 2).
+- **Verification (2026-12-05):** Checked at `66512f21`. My review probes now pass. In reduced `Themed` (tap `Dark`, flush, tap `Read`) `seen` is `"dark"`. In `PLACED` with `Page`'s override taken from state, `Save` stores `"a!"` after `tone` becomes `"a!"`. The `Themed` golden is regenerated. I disabled the capture marking (`captures = false` in `Live::mark_watchers`). Then all three new tests and both probes fail, so the tests pin the fix. Not keeping a top-level result whose evaluation captured (`reuse.rs`) is correct, and it is recorded as a departure from 4.2 in *Left by stage B*. I accept it for stage B. Note one consequence: `Machine::captured` is set by **every** fragment (`engine.rs:1045`, `content.rs:135`), so no top-level value that holds markup is kept across flushes any more. The spec's "a top-level value SHALL be a kept derived result" therefore has to be met or amended before archive. The cost of the second departure, a fragment made again whenever an override around it changes, goes against normative spec scenarios; see RF60.
 
-### 🟡 Fixed - RF52 A root parameter or root-component prop default that reads the environment does not follow `set_environment`
+### ✅ Verified - RF52 A root parameter or root-component prop default that reads the environment does not follow `set_environment`
 - **Severity:** High
 - **Evidence:** design.md says "A root function's parameter defaults are computed when its
   arguments are bound, at `start` and at `set_arguments`, not as computations of the tree." The
@@ -1274,8 +1275,9 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   the call and changes nothing. Test `a_root_default_that_reads_the_environment_follows_set_environment`
   (function and component root; fails without the binding). `session-updates` has the root
   `localized` with `setEnvironment` and `setArguments` steps.
+- **Verification (2026-12-05):** Checked. All three of my probes follow `set_environment` and come back: a function root, a component root, and a default that reads a top-level value derived from `env.locale`. I suppressed the write of the rebound cells (`Ok((true, _)) => {}`). Then `a_root_default_that_reads_the_environment_follows_set_environment`, my probe and the `localized` script all fail. The stress test catches it too at 30 seeds (seed 5, `localized`), but not at the default 4. If rebinding fails, the call is refused and `before` is restored. That is correct.
 
-### 🟡 Fixed - RF53 The stress test's argument and environment changes are no-ops, so 8.3 and the README overstate what it covers
+### ✅ Verified - RF53 The stress test's argument and environment changes are no-ops, so 8.3 and the README overstate what it covers
 - **Severity:** Medium
 - **Evidence:** `tests/session_stress.rs:157-162` calls `session.set_arguments(&arguments)` and
   `session.set_environment(environment.clone())` with the script's own start values. The first
@@ -1296,8 +1298,9 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   `maxLiveNodes` a few nodes above the first build, so flushes fail and restore. The test counts
   environment changes, argument changes and failed flushes and fails if a default run has none of
   one. README and task 8.3's note are corrected.
+- **Verification (2026-12-05):** Checked. The default run reports 140 runs: 671 environment changes, 323 argument changes and 9 failed flushes, and the test fails if any of those counts is zero. With RF52's fix suppressed, `NX_SESSION_STRESS_SEEDS=30` fails on `session-updates/localized`. The README and task 8.3 are corrected.
 
-### 🟡 Fixed - RF54 The rebuild model cannot see a stale handler or wrongly kept state, so "flush matches rebuild" proves less than the tests and design.md say
+### ✅ Verified - RF54 The rebuild model cannot see a stale handler or wrongly kept state, so "flush matches rebuild" proves less than the tests and design.md say
 - **Severity:** Medium
 - **Evidence:** `Session::rebuild` (`mod.rs:501-519`) seeds each component's state from the
   session's own `states()` (`identity.rs:214-229`). The comparison (`Run::check`,
@@ -1322,8 +1325,9 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   `Step::Item` holds the path of the scope that made the item's fragment. The model still shares the
   engine's build and its kept results, so it did not see the kept-fragment fault of RF51; the test
   there asserts the effects directly.
+- **Verification (2026-12-05):** Checked. `Run::check` and the script and stress runners now compare three things against the model: the mirror, `states()` by path, and what each handler does in clones of the session and of the model. With RF51's marking disabled, the script runner fails on `Themed` as the fix note says. `Step::Item` now carries the creating scope's path. The remaining blind spot is stated in the fix note: the model shares the engine's build and kept results, so a fault in both is invisible. That is acceptable as written. The new public hooks are discussed under RF61.
 
-### 🟡 Fixed - RF55 A flush can make up to four passes, and a computation already visited can be marked and run again, against "one pass" and "no computation SHALL run more than once"
+### ✅ Verified - RF55 A flush can make up to four passes, and a computation already visited can be marked and run again, against "one pass" and "no computation SHALL run more than once"
 - **Severity:** Medium
 - **Evidence:** `Engine::update` (`flush.rs:105-118`) repeats the pre-order visit while the root is
   marked, up to four times, then fails with `internal`. The spec requires that "No computation SHALL
@@ -1354,8 +1358,9 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   (`Live::running`). `visit` fails with an internal error if a slot it ran still holds a marked
   computation, or if a slot it has passed is marked again; no test or stress run reaches either.
   design.md *Stage B* records the rule.
+- **Verification (2026-12-05):** Checked. `update` makes one pass. A mark on the slot being run is held through `Live::running` and must be taken before the slot is left. Marking a slot that has already been passed is an internal error. No test, script, stress run (including 30 seeds) or probe reaches either error. My probes were: the battery of branches, rows, value holes, placed content, nested defaults that read the environment, a component in a record, `set_environment` and `reset`; and formula and bundle overrides under an outer override from state. design.md records the rule.
 
-### 🟡 Fixed - RF56 Coarse environment marking (4.7) costs a check of every environment reader in the output for each override that changes, and the design's "nothing runs that the precise rule would not run" is not true of `overridden` readers
+### ✅ Verified - RF56 Coarse environment marking (4.7) costs a check of every environment reader in the output for each override that changes, and the design's "nothing runs that the precise rule would not run" is not true of `overridden` readers
 - **Severity:** Medium
 - **Evidence:** `Live::mark_environment` (`live.rs:688-694`) walks all of `environment_readers`.
   It is called once for each changed provide entry in a flush (`flush.rs:520-522`), so a `rows`
@@ -1376,8 +1381,9 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   `envProvide` or made data runs, as before, but only when a slot it watches changes.
   `set_environment` marks the root's watchers by the root values that changed. The design.md
   sentence is replaced.
+- **Verification (2026-12-05):** Checked. `environment_readers` and `mark_environment` are gone. Watchers hang on the slots their environment comes from. A provide entry marks only its own watchers, and only those whose record names a key the old or new entry sets, or holds an edge. I probed `provide env.space={n} { provide env.gap={env.space * 2} {...} }`, the bundle `dense` (`gap={env.space * 3}`) under `env.space={n}`, and the reverse nesting, plus `set_environment(space)`. Every flush matched the rebuild and the handler comparison. For readers the precise rule holds. Capturers, which now run on any change of an override around them whatever its key, are the subject of RF60.
 
-### 🟡 Fixed - RF57 The "data replaced whole" update path is never reached by any test, and if it is reachable it would write FREE ops that the mirror refuses
+### ✅ Verified - RF57 The "data replaced whole" update path is never reached by any test, and if it is reachable it would write FREE ops that the mirror refuses
 - **Severity:** Low
 - **Evidence:** `Sink::Data` (`flush.rs:1040-1043`) leads to `replace_item` (`flush.rs:1421-1464`).
   A temporary `eprintln!` in `replace_item` got **0 hits** over `session_scripts`,
@@ -1399,8 +1405,9 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   `sink_of` now fails with an internal error there. With the non-reset caller gone, `again_placed`,
   `again_block` and `again_instance` lost their `reset` and `top` parameters. design.md and task
   4.6's note say so.
+- **Verification (2026-12-05):** Checked. `Sink::Data` and `replace_item` are removed, and `sink_of` now fails internally there. The argument is right: a component body is one fixed construction, which `kept_instance` keeps, and a template instance writes to its own nodes. No probe, including components in records whose branches and rows change, reaches the new internal error.
 
-### 🟡 Fixed - RF58 Dead code left by stage B
+### ✅ Verified - RF58 Dead code left by stage B
 - **Severity:** Low
 - **Evidence:**
   - `override_run`'s `scope` parameter is `false` at all three call sites (`environment.rs:1516`,
@@ -1418,8 +1425,9 @@ complete: no tree-only name is left, and the build has no warnings. What remains
 - **Fix:** Removed `override_run` with its `scope` parameter, `Machine::node_run`,
   `Environment::with_roots`, the `whole` parameter of `changed` (no sink read it) and the stray doc
   line in `reuse.rs`.
+- **Verification (2026-12-05):** Checked. `override_run`, `node_run`, `with_roots`, `changed`'s `whole` and the stray doc line are gone. `cargo build -p nx-ir-runtime` gives no warnings. A scan of public and crate functions with no other reference finds only the existing public `Session::next_node`.
 
-### 🟡 Fixed - RF59 Several tests are weaker than the tasks they close
+### ✅ Verified - RF59 Several tests are weaker than the tasks they close
 - **Severity:** Low
 - **Evidence:**
   - Task 5.4 says "the failure lists discarded inputs, and the tests assert the list". The tests
@@ -1440,6 +1448,7 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   `session-updates` gained a record built from values. That showed the corpus comment was wrong: a
   record written with its element inline keeps its counter when placed whole, as design.md says, and
   only the one built from values drops it.
+- **Verification (2026-12-05):** Checked. Both failure tests assert the `discarded` entries (`ir_session_update_tests.rs:362`, `:506`). The placed-handler test asserts `reads dark` after the `Save` taps (`:486`). The 4.2 and 4.10 tests exist, and `Tabs` gained the record built from values.
 
 ## Questions
 - `Environment::enter` lets a host give overrides (`entries`) along with the root values. If
@@ -1463,3 +1472,76 @@ complete: no tree-only name is left, and the build has no warnings. What remains
 - The coarse environment marking breaks the one-pass rule and costs more than design.md says
   (RF55, RF56). The rest is cleanup and test gaps (RF57 to RF59).
 - New: RF51 and RF52 (High); RF53, RF54, RF55 and RF56 (Medium); RF57, RF58 and RF59 (Low).
+
+## New Findings Discovered During 2026-12-05 02:30 Verification
+
+### 🔴 Open - RF60 A fragment is made again whenever any override around it changes, which runs the provide scope's body and content computations that the spec says SHALL NOT run
+- **Severity:** Medium
+- **Evidence:** Every fragment marks its computation as captured (`Machine::captured`, set by
+  `captured_overrides`, which `Engine::fragment` calls unconditionally, `engine.rs:1045`). In
+  `Live::mark_watchers` (`live.rs`, the `captures` test) a captured watcher runs when any entry in
+  its `around` range changes, whatever key that entry sets and whether or not anything in the
+  fragment reads it. The leaf that makes the fragment then runs, `carry` writes the new `around`,
+  and every computation inside that made a fragment runs in turn. This chain covers all markup
+  written lexically under the provide, including content handed to components. design.md accepts
+  this ("the engine does not know that before the holes run"). It goes against these normative
+  `reactive-runtime` scenarios:
+  - *An override that changes runs only its readers*: "the provide scope's body … SHALL NOT run"
+    and "The scope's body SHALL NOT be evaluated again because an override changed" (spec lines
+    569-575, 588-593). The leaves of `<Header /> <Body />` now run on every change of `mode`.
+  - The precise rule of task 4.7 (#95 item 12). In
+    `an_override_around_where_markup_was_written_does_not_run_its_placed_hole`, `Box`'s prop, its
+    capture and its hole now run when only `Page`'s override changes: 5 fuel where 2 was right.
+  - *An unflagged handler ignores the provide scope around it*. That handler's own computation
+    still does not run, but the construction that holds it does.
+  Fuel is observable once stage C meters it, so a conforming runtime and this one would report
+  different costs for the same flush. The engine could in fact know beforehand. Whether a
+  fragment's `around` can matter is a static property of its template: it holds a handler node
+  with the environment flag, a deferred piece (`envContent`), or a construction in a hole that
+  does either.
+- **Recommendation:** Compute that property once per template node, as `Props`/`StreamInfo` are,
+  and set `captured` only for a fragment whose template has it. Better still, record the keys
+  that the flagged handlers and deferred pieces inside can capture, and pass them through
+  `mark_watchers` as readers' keys are passed. That restores fuel 2 in the `Box` test and keeps
+  the body of *An override that changes runs only its readers* from running. The same flag would
+  let a top-level value that holds markup with no such content be kept again (RF51's verification
+  note). If this is deferred, record the scenarios this breaks in *Left by stage B* and amend the
+  spec, rather than leaving a test name that still says "does not run".
+
+### 🔴 Open - RF61 The rebuild model's hooks are public API with an unstable, internal format, and `Clone` on `Session` is undocumented for hosts
+- **Severity:** Low
+- **Evidence:** `Session::states()` (`mod.rs:576`) returns `BTreeMap<String, Vec<String>>`. Its
+  keys are `Debug` renderings of internal identity paths (arena node, module, template and tnode
+  indices, `Step::Item { index, data, ordinal, … }`), and its values are state rendered as text.
+  The comment says it is "for the tests to compare two sessions by". It exposes the runtime's
+  internals as a string format with no stability, and every component's state to anyone holding
+  the session. `Session::rebuilt` (`mod.rs:531`) is public so that `nx-api`'s tests can use it.
+  It rebuilds with fresh caches and gives a second `Session` at epoch 0. A host that drives that
+  session as a real one gets a session whose token and sequence space overlaps the original's.
+  `#[derive(Clone)]` on `Session` is documented only as a test aid. A clone continues the same
+  epoch, batch sequence and token numbering. Two clones feeding one mirror would corrupt it, and
+  nothing says so. `Program::environment_names` is a reasonable read-only addition and is fine
+  public.
+- **Recommendation:** Put `states` and `rebuilt` (and `rebuild`, which design.md already lists as
+  a test hook) behind `#[doc(hidden)]`, or better behind a `testing` cargo feature that `nx-api`'s
+  dev-dependency and the crate's own tests enable. If `Clone` stays public, document that a clone
+  is an independent producer: only one of the two may feed a given mirror, and a host that wants
+  to fork must `reset` the clone (new epoch) before applying its batches elsewhere.
+
+## Verification Summary (2026-12-05 02:30, stage B round 1)
+- Checked against `66512f21`. Passing: `cargo test -p nx-ir-runtime` (all targets;
+  `session_stress` at the default 4 seeds and, with RF52's fix suppressed, failing at 30 seeds as
+  expected), and `cargo test -p nx-api --test codegen_parity ir_session` (55). My review probes
+  were re-run as temporary tests and removed: RF51's two, RF52's three roots, the battery, keyed
+  rows of mixed lengths, and new formula and bundle override probes. All pass, with the mirror,
+  state and handler comparison after every flush.
+- Each regression test was confirmed to fail with its fix suppressed: the RF51 marking (three
+  tests, `Themed` in the script runner, my probes) and the RF52 rebinding (the new test, the
+  `localized` script, the stress test at 30 seeds).
+- Verified: RF51, RF52, RF53, RF54, RF55, RF56, RF57, RF58, RF59.
+- Departures: (1) not keeping a top-level result that made a fragment or handler is sound for
+  stage B and recorded. But because every fragment counts as capturing, no markup-holding
+  top-level value is kept, which the spec's kept-result requirement must eventually meet. (2)
+  Making a fragment again on any change of an override around it is correct in value but goes
+  against normative spec scenarios; opened as RF60.
+- New: RF60 (Medium), RF61 (Low).
