@@ -307,9 +307,40 @@ function call and each loop iteration, and one for each piece of markup deferred
 `max_call_depth`, `max_component_depth`, `max_range_length`, `max_stack_bytes` and
 `max_input_size` are the limits of the same names below. The stack budget is measured from the
 start of the host's call, so a host with a small stack sets it to what is free and gets a
-diagnostic naming `maxStackBytes` where the build would have overflowed. Under the crate feature
-`metered`, `Session::take_meter_counts` and `Program::render_once_reported` give the count of each
-event at each source site. The crates released for hosts are built without it.
+diagnostic naming `maxStackBytes` where the build would have overflowed.
+
+### Metering
+
+Fuel is the guard every build has. The crate feature `metered` compiles the engine against a second
+meter that also counts each event at its source site, for tests and for finding what an update ran.
+`Session::take_meter_report` gives a `MeterReport` of the calls since the last one taken, and
+`Program::render_once_reported` the report of one render:
+
+```rust,ignore
+let (mut session, _first) = Session::start(&program, "Page", &arguments, environment, &options)?;
+session.dispatch(&select_row_7)?;
+session.flush().map_err(|failure| failure.error)?;
+let report = session.take_meter_report();
+for site in &report.sites {
+    // main.nx hole (template 3, hole 0): holeRun 2
+    println!("{} {:?} {}: {} {}", site.module, site.kind, site.index, site.event.name(), site.count);
+}
+println!("{} ops in {} cells", report.flushes[0].ops, report.flushes[0].cells);
+```
+
+A site is a template (instantiations), a hole of one (hole runs), an expression node (the run of a
+branch, loop body or other block, iterations and key matches), or a declaration: a component
+(instances and handler runs), a function (calls) or a top-level value (derived runs). The report is
+sorted by module, kind and index, and is the same for the same images and inputs, so the runtime
+goldens record one for every scripted call (`specs/value-stream/README.md`, *Meter reports*). A
+flush also records its op count, its cells and, outside the recorded form, the time it took. The two
+builds write the same batches. The crates released for hosts are built without the feature, and
+pay for none of it.
+
+`cargo run --release -p nx-api --example session_bench` is the performance harness: the rows page
+(create, select, update, swap, append, clear), a build of every scripted corpus root, and a flush
+that changes one cell of a page of 1,000 to 100,000 rows, which measures what a call costs
+whatever it changes. `--quick` runs each workload briefly.
 
 ## Sessions
 
@@ -772,7 +803,8 @@ lifecycle start against a model that shares no code with it (the root evaluated 
 value-evaluation methods, each authored component replaced by what the bare lifecycle renders),
 with `render_once` checked against the first batch in value and in fuel, and the session scripts
 of `specs/value-stream/runtime`, whose batches are pinned byte for byte
-(`tests/session_scripts.rs`); the engine's scenarios that compile NX source are in
+(`tests/session_scripts.rs`), with the meter reports beside them compared under
+`--features metered`, which CI also runs; the engine's scenarios that compile NX source are in
 `cargo test -p nx-api --test codegen_parity ir_session`. It also runs the conformance corpus in `specs/ir-conformance` (every
 entrypoint and lifecycle, with and without debug sections, with and without an origins report),
 `tests/origins.rs` (the origin of a record built in a loop, shown through a step, built by a

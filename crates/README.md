@@ -26,7 +26,7 @@ nx-value-stream -> nx-ir, nx-value
 | `nx-api` | External Rust entry point: flat foundation/formatting exports and `codegen`, `language_service`, `ir_runtime` namespaces |
 | `nx-ir` | Compiled image format, reader/writer and explainer |
 | `nx-value` | Canonical host values and their JSON/MessagePack encodings |
-| `nx-ir-runtime` | Preparing, linking and executing compiled images; component instance trees |
+| `nx-ir-runtime` | Preparing, linking and executing compiled images; reactive sessions that keep a root's output current as a value stream |
 | `nx-value-stream` | The value stream format: encoder, structural decoder, host mirror, reference producer and stream-template derivation |
 | `nx-cli`, `nx-ffi`, Node/WASM native bindings | CLI and transport adapters over `nx-api` |
 | `nx-lsp` | LSP protocol adapter directly over `nx-language-service` |

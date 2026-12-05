@@ -1243,3 +1243,91 @@ What stage B built, where it reads the design one way out of several, and where 
   the scripts and the stress test against the rebuild model, not rewritten one by one.
 - **`docs/nx-ir-format.md` still describes kept results in the tree's words** in *Results a session
   keeps*, and `specs/future.md` still has the tree's section, with a note. Section 11 rewrites both.
+
+### Stage C
+
+Stage C adds the site meter and its reports, exports the session through `nx-ffi` and the wasm
+module, and rewrites the documentation. The engine's batches are unchanged: no `.nxcs` golden
+moved.
+
+**Metering**
+
+- **The recorded report form.** A report is `{ "sites": [...], "flushes": [{ "ops", "cells" }] }`.
+  A site entry holds `module`, `kind` and what names the site (`template`, `template` and `hole`,
+  `node`, or `name` for a declaration), then one member for each event it counted
+  (`instantiation`, `holeRun`, `derivedRun`, `component`, `call`, `iteration`, `key`,
+  `handlerRun`). Sites are sorted by module in link order, kind (template, hole, node, component,
+  function, value), index, hole and name. `specs/value-stream/README.md` documents it. In Rust a
+  report is a flat `Vec<SiteCount>`, one entry for each site and event, in the same order. The
+  time of a flush is in `FlushCount::time` and is never written.
+- **A failed call reports nothing.** The counts of a call that fails are dropped with what it
+  built, so a report covers the calls that changed the session.
+- **`Session::take_meter_report` replaces `take_meter_counts`**, and `Rendered::report` replaces
+  `counts`. Nothing needed the bare counts.
+- **`render_once` reports are files of their own**, `specs/value-stream/render-once/<program>.json`,
+  one entry for each entrypoint and lifecycle start with its fuel and its report, or its failure.
+  They are not beside the session scripts because the TypeScript goldens test reads every
+  `*.expected.json` there as a script's expectations.
+- **Only the metered build writes or compares reports.** `NX_UPDATE_CORPUS=1` refuses to run
+  without `--features metered`. The default build compares every other member of the goldens, so
+  it still pins the batches, the values and the fuel. CI runs clippy and the runtime's tests in
+  both builds, and the session scenarios of `nx-api` under `metered`.
+- **`nx-api` has a `metered` feature** that turns on the runtime's, so the scenarios that compile
+  NX source can read reports (`tests/codegen/ir_session_meter_tests.rs`).
+- **The scenario "Selecting a row is counted in template terms" was amended** in the delta spec.
+  A selection runs two handlers, the row's and the page's, and enters a `class` branch at a `node`
+  site in the old and the new row; the scenario named one handler run and no branch.
+- **The counter of task 9.4 is a test-only probe** (`session/probe.rs`): a thread-local count of
+  name hashes (a lookup in a module's or the environment's name-keyed index), name-keyed maps
+  built (record comparison), and `NxValue` conversions at the API. It compiles to nothing outside
+  the crate's tests. A flush of the rows page and of a page that holds records counts zero of
+  each. Getting there needed two fixes, both small gaps of stage B:
+  - **A component's prop table and a handler's capture table are kept by the session**, in
+    `Caches`, not rebuilt by each call's engine. Each call derived them again by name.
+  - **A nominal reference caches where it resolved** (`Ref::found`, keyed by the linked module's
+    id), so normalizing a record of a named type no longer hashes the declaration's name on each
+    use.
+- **The harness is a Rust example**, `crates/nx-api/examples/session_bench.rs`, not a workload of
+  `runtime/typescript/bench`, which runs the TypeScript runtime and has no session to time. It is
+  in `nx-api` because the one-cell workload compiles its page from source. CI runs it in a job of
+  its own that reports and compares nothing: timings on a shared runner are noise, and the event
+  counts are pinned by the goldens.
+- **What copying on write costs.** A flush that changes one cell of a page of rows costs what a
+  flush with nothing to do costs: 105 µs at 1,000 rows, 1.4 ms at 10,000 and 36 ms at 100,000
+  (0.1 to 0.36 µs a row for each call), and `set_arguments` about half as much. `specs/future.md`
+  has the table and what would remove it. The rows page with components is slower again for each
+  call (2 ms a dispatch and 6 ms a selection flush at 1,000 rows, where the flush runs 1,000 hole
+  runs); nothing in this stage optimizes it.
+
+**Exposure**
+
+- **Values cross as canonical JSON**, in `nx-ffi` and in the wasm module. The start request is one
+  JSON object, `{ root, arguments?, environment?, options? }`, with the limits under the names
+  diagnostics give them; unknown members are refused. Dispatch answers
+  `{ "effects": [{ "component", "action" }], "stale": [token] }`. Batches cross as bytes. The glue
+  is `nx_api::session`, shared by both.
+- **A failed flush names what it dropped in the first diagnostic's `note`**
+  ("Discarded inputs: dispatch 0, setArguments."), and a diagnostic for a limit names it in `help`
+  ("The limit reached is maxFuel (200)."). `NxDiagnostic` has no member for either, and both
+  transports already serialize it.
+- **`nx_session_flush` leaves a null buffer** for a flush with nothing to say, and the wasm export
+  an empty payload. `nx_wasm_session_start` answers the handle as a little-endian `u32` followed by
+  the first batch, so one call returns both.
+- **ABI versions.** `NX_FFI_ABI_VERSION` is 15 and the .NET binding's `SupportedAbiVersion` with
+  it, though it wraps no session yet (phase 5). The wasm module's is 13, and the delta spec's
+  scenario "An older wrapper is rejected" names 13. `bindings/c/nx.h` was regenerated with
+  cbindgen 0.29.4, which also changed how the header spells the status enum for C23.
+- **The wasm module halves the default stack budget.** Its stack is a mebibyte of linear memory,
+  which is also the runtime's default `max_stack_bytes`, so the default could not stop a build
+  before a trap. A session started through the module defaults to 512 KiB, and a request may set
+  another. `nx_api::start_session` takes the defaults for that.
+- **The SDK's options are `limits`,** not `options`, in `startSession({ root, arguments,
+  environment, limits })`, and `firstBatch` is a property of the session.
+- **The module grew by a quarter**, from 5,055,403 to 6,385,570 bytes (1,688,670 to 2,151,665
+  gzipped): before this stage it linked no runtime at all. The design's alternative, a runtime-only module, stays open (Open Question 5).
+
+**Documentation**
+
+- **`specs/future.md`'s instance tree section became "The Session: what was left for later"**:
+  what the session settled, and what is still open (the TypeScript port, hosts to move, lazily
+  instantiated items, the bare lifecycle's dispatch skip, variant lookup order, phase 6).

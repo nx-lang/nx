@@ -13,6 +13,7 @@ golden's batches end to end, each a header whose cell count says where it ends. 
 | `hand/` | Hand-built streams for what a positional diff never writes: `INSTANCE` with the `RowView` template, `LIST_MOVE`, open records (one with an entry named `__proto__`), string frees, type extension, reset, U+FEFF and astral strings, i64 and small-int edges, node ids and a handler token that escape the packed cells' 28 bits, NaN, `-0.0`, a widened `float32`, every schema kind and namespaces. |
 | `dispatch/` | Dispatch batches, with the epoch, sequence and dispatches each encodes, one of them for a token that escapes. |
 | `runtime/<program>/` | Session scripts over conformance corpus programs, with the batches the Rust runtime's session writes for each and what a mirror reads after each step. See [Session scripts](#session-scripts). |
+| `render-once/` | One `<program>.json` for each conformance corpus program: the fuel and the meter report of `render_once` for every entrypoint and lifecycle start. See [Meter reports](#meter-reports). |
 | `refused/` | Batches every host must refuse, one per refusal the mirrors implement: string section, header, op, value and static errors (packed op words and tag cells with an unknown code, reserved bits set, an escape that was not needed or an int that should be small, at the small-int edges too), and sequence, epoch, liveness, ownership, schema and template errors, and dispatch batches the producer refuses. |
 
 In `producer/`, `diffs/` and `hand/`, an entry's `values` is the tagged value the mirror reads back
@@ -106,7 +107,8 @@ output does not hold.
 whose `batch` is `true` wrote the next batch of the `.nxcs` file, and its `value` is the tagged
 value a mirror reads once that batch is applied. It also records `liveNodes`, the nodes the output
 holds, and `fuel`, the costed events of the call: the build for `start`, and for a flush the
-computations it ran. An entry whose `batch` is `false` wrote nothing:
+computations it ran, and `meter`, the call's [meter report](#meter-reports). An entry whose `batch`
+is `false` wrote nothing:
 
 | Step | What its entry records |
 | --- | --- |
@@ -135,10 +137,52 @@ and state, must read what the session's mirror reads.
 
 `cargo test -p nx-ir-runtime --test session_scripts` runs every script and compares the session's
 batches and the read-backs with these files byte for byte, and checks that `render_once` returns
-what the mirror reads. `@nx-lang/value-stream`'s tests apply each `.nxcs` file to the JavaScript
-mirror and compare its read-backs with the same expectations. After an intended change to the
-engine, regenerate and review the diff:
+what the mirror reads. The default build compares everything but the `meter` members, and a build
+with `--features metered` compares those too. `@nx-lang/value-stream`'s tests apply each `.nxcs`
+file to the JavaScript mirror and compare its read-backs with the same expectations. After an
+intended change to the engine, regenerate with the metered build, which alone can write the
+reports, and review the diff:
 
 ```sh
-NX_UPDATE_CORPUS=1 cargo test -p nx-ir-runtime --test session_scripts
+NX_UPDATE_CORPUS=1 cargo test -p nx-ir-runtime --features metered --test session_scripts
+NX_UPDATE_CORPUS=1 cargo test -p nx-ir-runtime --features metered --lib every_corpus_root
 ```
+
+The second command writes `render-once/`.
+
+## Meter reports
+
+A meter report says what one call of the engine ran, by source site, and what it wrote. It is the
+same for the same images and inputs on every machine, so a change that makes an update run more
+shows up as a diff of these files.
+
+```json
+{
+  "sites": [
+    { "module": "main.nx", "kind": "template", "template": 3, "instantiation": 4 },
+    { "module": "main.nx", "kind": "hole", "template": 3, "hole": 0, "holeRun": 4 },
+    { "module": "main.nx", "kind": "node", "node": 41, "holeRun": 1, "iteration": 4, "key": 4 },
+    { "module": "main.nx", "kind": "component", "name": "Page", "component": 1, "handlerRun": 1 },
+    { "module": "main.nx", "kind": "function", "name": "label", "call": 4 },
+    { "module": "main.nx", "kind": "value", "name": "palette", "derivedRun": 1 }
+  ],
+  "flushes": [{ "ops": 6, "cells": 479 }]
+}
+```
+
+| Site `kind` | Named by | Events counted there |
+| --- | --- | --- |
+| `template` | `template`, its index in the module's templates section | `instantiation` |
+| `hole` | `template` and `hole`, the hole's index in it | `holeRun`, and `iteration` and `key` of a loop that is the hole's expression |
+| `node` | `node`, the expression's index in the module | `holeRun` for a block (a branch, a loop body, a sequence element, a provide body or override, a component's or the root's body, an `envContent` node), `iteration`, `key` |
+| `component` | `name` | `component` for each instance, `handlerRun`, and `iteration` and `key` of a loop in a state default |
+| `function` | `name` | `call`, and `iteration` and `key` of a loop in the function |
+| `value` | `name`, a top-level value, an environment default or an entry-module provide | `derivedRun` |
+
+A site appears once, with a member for each event it counted. Sites are sorted by module in link
+order, then kind in the order of the table, then index, hole and name. `flushes` has one entry for
+each batch the call wrote, with its op count and its cells. A call that fails reports nothing.
+
+`render-once/<program>.json` maps `module::entrypoint`, with `#case` for a lifecycle case, to
+`{ "fuel", "meter" }`, or to `{ "failure" }` for a root `render_once` refuses. The runtime's tests
+also check that `render_once` reports the sites `Session::start` does for the same root.

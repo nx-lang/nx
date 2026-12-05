@@ -277,40 +277,40 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
 
 ## 9. Stage C: metering
 
-- [ ] 9.1 Add `SiteMeter` and the meter report, sorted by module, kind and index, with `hole` and
+- [x] 9.1 Add `SiteMeter` and the meter report, sorted by module, kind and index, with `hole` and
       `node` sites as the spec assigns them
-- [ ] 9.2 Record reports in the runtime goldens for every script and for `render_once` of every corpus
+- [x] 9.2 Record reports in the runtime goldens for every script and for `render_once` of every corpus
       entrypoint; build and test with `--features metered` in CI. The reports show each
       `envContent` node as a hole run at its `node` site (#95 item 13)
-- [ ] 9.3 Add the rows page and a corpus build as workloads of the performance harness, including a
+- [x] 9.3 Add the rows page and a corpus build as workloads of the performance harness, including a
       flush that changes one cell of a large rows page, to measure what copying on write costs per
       call (design.md, Stage B; `specs/future.md`, the session's copy-on-write rollback)
-- [ ] 9.4 Add the test counter for name lookups and `NxValue` conversions in a flush
+- [x] 9.4 Add the test counter for name lookups and `NxValue` conversions in a flush
 
 ## 10. Stage C: exposure
 
-- [ ] 10.1 Add the `nx_session_*` exports to `nx-ffi`, regenerate the header, raise the ABI version,
+- [x] 10.1 Add the `nx_session_*` exports to `nx-ffi`, regenerate the header, raise the ABI version,
       and test a counter end to end from C-shaped calls
-- [ ] 10.2 Add the session exports to the wasm module and the `Session` wrapper to
+- [x] 10.2 Add the session exports to the wasm module and the `Session` wrapper to
       `@nx-lang/sdk-wasm`; raise the ABI version; report the module's size change
-- [ ] 10.2a Test the self-rendering function through the wasm module on `wasm32-wasip1` with a
+- [x] 10.2a Test the self-rendering function through the wasm module on `wasm32-wasip1` with a
       small stack: it fails naming `maxStackBytes` (moved from 3.13, which has no wasm host to
       run a session in before 10.2)
-- [ ] 10.3 Test in the SDK's suite: build a counter, apply batches with `DomApplier`, dispatch, flush
-- [ ] 10.4 Test that a session started through `nx-ffi` and through the SDK enters a root argument
+- [x] 10.3 Test in the SDK's suite: build a counter, apply batches with `DomApplier`, dispatch, flush
+- [x] 10.4 Test that a session started through `nx-ffi` and through the SDK enters a root argument
       that holds a `$content` record and places it, and that the Rust and TypeScript mirrors and
       `DomApplier` read a reference-producer stream with a type of kind `6` beside a session's
       stream, which holds none (#95 item 18)
 
 ## 11. Documentation
 
-- [ ] 11.1 Rewrite the runtime crate README's tree sections for the session, with a compiled example
-- [ ] 11.2 Update `docs/nx-ir-format.md` (cost, handlers, environment, Rust runtime) and
+- [x] 11.1 Rewrite the runtime crate README's tree sections for the session, with a compiled example
+- [x] 11.2 Update `docs/nx-ir-format.md` (cost, handlers, environment, Rust runtime) and
       `docs/nx-value-stream.md` (allocator, string frees, session op order, runtime goldens). Say
       there that a session reads the environment by place as ordinary evaluation does, what an
       `envContent` node costs in fuel, and that a session's stream holds no `$content` node
-- [ ] 11.3 Update `specs/future.md`, `specs/value-stream/README.md` and the wasm SDK README
-- [ ] 11.4 Run `openspec validate add-reactive-template-runtime --strict`
+- [x] 11.3 Update `specs/future.md`, `specs/value-stream/README.md` and the wasm SDK README
+- [x] 11.4 Run `openspec validate add-reactive-template-runtime --strict`
 - [ ] 11.5 As part of the archive step, in the same commit, edit by hand what a delta cannot: the
       Purpose of `reactivity` ("the records the instance tree keeps" becomes "a session keeps") and
       of `component-instance-tree` (retired, pointing to `reactive-runtime`)
