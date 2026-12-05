@@ -1,4 +1,17 @@
 {
+  "main.nx::localized": {
+    "source": "session-updates/main.nx::localized",
+    "values": [
+      {
+        "fields": {
+          "text": {
+            "string": "en"
+          }
+        },
+        "record": "Label"
+      }
+    ]
+  },
   "main.nx::page": {
     "source": "session-updates/main.nx::page",
     "values": [

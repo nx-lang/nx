@@ -1,6 +1,13 @@
 //! The session stress test: every session script's root is driven through random taps,
-//! flushes, resets and inputs, and after every flush the host's mirror must read what the
-//! rebuild model builds from the session's arguments, root values and component state.
+//! flushes, resets, argument changes and environment changes, and after every flush the session
+//! must agree with the rebuild model built from its arguments, root values and component state:
+//! in the value the host's mirror reads, in the component state it holds, and in what a handler
+//! of the output does when it is tapped.
+//!
+//! <para>An environment change draws a value for some of the environment values the program
+//! declares, from a small pool by the kind of the value's default, or clears them. An argument
+//! change draws from the arguments the root's script gives it. One run in three has a tight
+//! `maxLiveNodes`, so flushes that grow the output fail and the session restores.</para>
 //!
 //! <para>`NX_SESSION_STRESS_SEEDS` is how many seeds each root runs (default 4),
 //! `NX_SESSION_STRESS_ITERATIONS` how many steps a seed takes (default 40), and
@@ -9,29 +16,14 @@
 
 mod common;
 
+use common::model::{action, Random};
 use common::{corpus_root, link, load_corpus, prepare_all, properties, CorpusProgram};
-use nx_ir_runtime::{Environment, Session, SessionOptions};
-use nx_value_stream::wire::{occurrence, value_kind};
+use nx_ir_runtime::{Environment, Program, RuntimeOptions, Session, SessionOptions};
+use nx_value::NxValue;
 use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
 use std::fs;
-
-/// A small deterministic generator: the same seed gives the same run on every platform.
-struct Random(u64);
-
-impl Random {
-    fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
-
-    fn below(&mut self, bound: usize) -> usize {
-        (self.next() % bound.max(1) as u64) as usize
-    }
-}
 
 fn setting(name: &str, default: u64) -> u64 {
     std::env::var(name)
@@ -40,49 +32,94 @@ fn setting(name: &str, default: u64) -> u64 {
         .unwrap_or(default)
 }
 
-/// An action of the type a handler accepts, with a value for each field by its kind.
-fn action(mirror: &HostMirror, ty: u32, random: &mut Random) -> HostValue {
-    let found = &mirror.types()[ty as usize];
-    let fields = found
-        .fields
-        .iter()
-        .enumerate()
-        .filter_map(|(index, field)| {
-            let one = match field.value_kind {
-                value_kind::BOOL => HostValue::Bool(random.below(2) == 0),
-                value_kind::INT => HostValue::Int(random.below(5) as i64),
-                value_kind::FLOAT => HostValue::Float(random.below(5) as f64),
-                value_kind::STRING | value_kind::ANY => {
-                    HostValue::Str(["a", "b", "docs", ""][random.below(4)].to_string())
-                }
-                _ => return None,
-            };
-            Some((
-                index as u32,
-                match field.occurrence {
-                    occurrence::ONE | occurrence::OPTIONAL => one,
-                    _ => HostValue::List(vec![one]),
-                },
-            ))
-        })
-        .collect();
-    HostValue::Record { ty, fields }
+/// Another value of the kind of `like`, from a small pool, or `like` itself for a kind with no
+/// pool.
+fn drawn(like: &NxValue, random: &mut Random) -> NxValue {
+    match like {
+        NxValue::Bool(_) => NxValue::Bool(random.below(2) == 0),
+        NxValue::Int(_) | NxValue::Int32(_) => NxValue::Int(random.below(5) as i64),
+        NxValue::Float(_) | NxValue::Float32(_) => NxValue::Float(random.below(5) as f64),
+        NxValue::String(_) => NxValue::String(["a", "b", "fr", ""][random.below(4)].to_string()),
+        other => other.clone(),
+    }
 }
 
-/// Checks the mirror against the rebuild model.
-fn rebuilt(at: &str, session: &Session, mirror: &HostMirror) {
-    let batch = session
-        .rebuild()
-        .unwrap_or_else(|error| panic!("{at}: the rebuild fails: {error}"));
-    let mut model = HostMirror::new();
-    model
-        .apply(&batch)
-        .unwrap_or_else(|error| panic!("{at}: the mirror refuses the rebuild: {error}"));
-    let (read, built) = (mirror.read_tagged(), model.read_tagged());
-    assert!(
-        read == built,
-        "{at}: the mirror reads another value than the rebuild model:\n{read}\n{built}"
-    );
+/// What a run draws its inputs from: each declared environment value with its default, and
+/// each argument the root's script names with the values the script gives it.
+struct Pools {
+    environment: Vec<(String, NxValue)>,
+    arguments: Vec<(String, Vec<NxValue>)>,
+}
+
+impl Pools {
+    fn of(program: &Program, script: &Json) -> Pools {
+        let options = RuntimeOptions::default();
+        let environment = program
+            .environment_names()
+            .into_iter()
+            .filter_map(|name| {
+                let default = program.environment_value(&name, &options).ok()?;
+                Some((name, default))
+            })
+            .collect();
+        let mut arguments: Vec<(String, Vec<NxValue>)> = Vec::new();
+        let steps = script["steps"].as_array().into_iter().flatten();
+        let given = std::iter::once(script.get("arguments"))
+            .chain(steps.map(|step| step.get("setArguments")))
+            .flat_map(properties);
+        for (name, value) in given {
+            match arguments.iter_mut().find(|(held, _)| *held == name) {
+                Some((_, values)) => values.push(value),
+                None => arguments.push((name, vec![value])),
+            }
+        }
+        Pools {
+            environment,
+            arguments,
+        }
+    }
+
+    /// Root values for some of the declared environment values; the others are cleared.
+    fn environment(&self, random: &mut Random) -> Environment {
+        let mut roots = Vec::new();
+        for (name, default) in &self.environment {
+            if random.below(3) > 0 {
+                roots.push((name.clone(), drawn(default, random)));
+            }
+        }
+        Environment::root(roots)
+    }
+
+    /// Arguments for the root: each named one is a value its script gives, another of that
+    /// kind, or left out.
+    fn arguments(&self, random: &mut Random) -> BTreeMap<String, NxValue> {
+        let mut arguments = BTreeMap::new();
+        for (name, values) in &self.arguments {
+            let value = &values[random.below(values.len())];
+            match random.below(4) {
+                0 => {}
+                1 => {
+                    arguments.insert(name.clone(), drawn(value, random));
+                }
+                _ => {
+                    arguments.insert(name.clone(), value.clone());
+                }
+            }
+        }
+        arguments
+    }
+}
+
+/// Checks the session against the rebuild model, with up to two handlers tapped.
+fn rebuilt(at: &str, session: &Session, mirror: &HostMirror, random: &mut Random) {
+    let (first, second, actions) = (random.next(), random.next(), random.clone());
+    common::model::check(at, session, mirror, &actions, |count| {
+        if count == 0 {
+            Vec::new()
+        } else {
+            vec![first as usize % count, second as usize % count]
+        }
+    });
     assert_eq!(
         mirror.live_nodes() as u64,
         session.live_nodes(),
@@ -90,24 +127,39 @@ fn rebuilt(at: &str, session: &Session, mirror: &HostMirror) {
     );
 }
 
-fn run(at: &str, program: &nx_ir_runtime::Program, script: &Json, seed: u64, iterations: u64) {
+/// What a run saw, so the test can say that the inputs it is for took place.
+#[derive(Default)]
+struct Seen {
+    environment_changes: u64,
+    argument_changes: u64,
+    failed_flushes: u64,
+}
+
+fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, seen: &mut Seen) {
     let root = script["root"].as_str().expect("root");
     let arguments = properties(script.get("arguments"));
     let environment = Environment::root(properties(script.get("environment")));
-    let options = SessionOptions::default();
-    let Ok((mut session, batch)) =
+    let pools = Pools::of(program, script);
+    let mut random = Random::seeded(seed);
+    let mut options = SessionOptions::default();
+    let Ok((mut session, mut batch)) =
         Session::start(program, root, &arguments, environment.clone(), &options)
     else {
         return;
     };
+    if seed.is_multiple_of(3) {
+        // A tight run: the output may grow by a few nodes and no more.
+        options.max_live_nodes = session.live_nodes() + random.below(6) as u64;
+        (session, batch) = Session::start(program, root, &arguments, environment, &options)
+            .expect("the session starts again");
+    }
     let mut mirror = HostMirror::new();
     mirror.apply(&batch).expect("the first batch");
-    let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     for step in 0..iterations {
         // Steps are counted from one, so running that many steps of the seed again reaches it.
         let at = format!("session stress, seed {seed}, step {}, {at}", step + 1);
         match random.below(20) {
-            0..=10 => {
+            0..=8 => {
                 let handlers = mirror.handlers();
                 if handlers.is_empty() {
                     continue;
@@ -128,37 +180,53 @@ fn run(at: &str, program: &nx_ir_runtime::Program, script: &Json, seed: u64, ite
                 // A handler may fail: the dispatch then changes nothing.
                 let _ = session.dispatch(&bytes);
             }
-            11..=16 => match session.flush() {
+            9..=14 => match session.flush() {
                 Ok(batch) => {
                     if let Some(batch) = batch {
                         mirror
                             .apply(&batch)
                             .unwrap_or_else(|error| panic!("{at}: the mirror refuses: {error}"));
                     }
-                    rebuilt(&at, &session, &mirror);
+                    rebuilt(&at, &session, &mirror, &mut random);
                     // Nothing changed since: a second flush has nothing to say.
                     assert!(
                         matches!(session.flush(), Ok(None)),
                         "{at}: a flush after a flush writes a batch"
                     );
                 }
-                Err(_) => rebuilt(&at, &session, &mirror),
+                Err(_) => {
+                    seen.failed_flushes += 1;
+                    // The session is what the host's tree shows, and its inputs are gone.
+                    rebuilt(&at, &session, &mirror, &mut random);
+                    assert!(
+                        matches!(session.flush(), Ok(None)),
+                        "{at}: a flush after a failed flush writes a batch"
+                    );
+                }
             },
-            17 => match session.reset() {
+            15 => match session.reset() {
                 Ok(batch) => {
                     mirror = HostMirror::new();
                     mirror
                         .apply(&batch)
                         .unwrap_or_else(|error| panic!("{at}: the mirror refuses: {error}"));
-                    rebuilt(&at, &session, &mirror);
+                    rebuilt(&at, &session, &mirror, &mut random);
                 }
-                Err(_) => rebuilt(&at, &session, &mirror),
+                Err(_) => rebuilt(&at, &session, &mirror, &mut random),
             },
-            18 => {
-                let _ = session.set_arguments(&arguments);
+            16 | 17 => {
+                // A value the boundary refuses changes nothing.
+                if session.set_arguments(&pools.arguments(&mut random)).is_ok() {
+                    seen.argument_changes += 1;
+                }
             }
             _ => {
-                let _ = session.set_environment(environment.clone());
+                if session
+                    .set_environment(pools.environment(&mut random))
+                    .is_ok()
+                {
+                    seen.environment_changes += 1;
+                }
             }
         }
     }
@@ -192,6 +260,7 @@ fn every_script_root_survives_random_inputs() {
     }
     scripts.sort();
     let mut runs = 0;
+    let mut seen = Seen::default();
     for path in &scripts {
         let script: Json =
             serde_json::from_str(&fs::read_to_string(path).expect("a script")).expect("a script");
@@ -205,9 +274,18 @@ fn every_script_root_survives_random_inputs() {
             None => base..base + seeds,
         };
         for seed in range {
-            run(&at, &linked, &script, seed, iterations);
+            run(&at, &linked, &script, seed, iterations, &mut seen);
             runs += 1;
         }
     }
-    println!("{runs} runs of {iterations} steps");
+    println!(
+        "{runs} runs of {iterations} steps: {} environment changes, {} argument changes, {} failed flushes",
+        seen.environment_changes, seen.argument_changes, seen.failed_flushes
+    );
+    // The default settings reach each kind of input the test is for.
+    if only.is_none() && seeds >= 4 && iterations >= 40 {
+        assert!(seen.environment_changes > 0, "no environment change");
+        assert!(seen.argument_changes > 0, "no argument change");
+        assert!(seen.failed_flushes > 0, "no failed flush");
+    }
 }

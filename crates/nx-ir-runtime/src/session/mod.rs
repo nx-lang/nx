@@ -212,7 +212,10 @@ struct Held {
 /// [`set_environment`](Self::set_environment) and [`dispatch`](Self::dispatch) change source
 /// cells and write nothing. [`flush`](Self::flush) runs the computations whose inputs changed
 /// and returns one batch, or none when there is nothing to say.</para>
-#[derive(Debug)]
+///
+/// <para>A clone is another session that holds what this one holds and shares nothing a later
+/// input changes: the tests tap a handler in a clone to see what it does.</para>
+#[derive(Debug, Clone)]
 pub struct Session {
     program: Program,
     root: String,
@@ -362,10 +365,29 @@ impl Session {
                 keys.extend(self.program.environment_key(name));
             }
         }
+        // The host's own overrides are under every place, so a change of them reaches every
+        // reader of the environment; a change of root values reaches the readers of those.
+        let entries = !self.now.environment.same_entries(&environment);
+        let before = self.now.clone();
         self.now.environment = environment;
         let live = &mut self.now.live;
-        Arc::make_mut(&mut live.kept).change_roots(&keys);
-        live.mark_environment();
+        Arc::make_mut(&mut live.kept).change_roots(&keys, entries);
+        live.mark_watchers(live::ROOT, true, (!entries).then_some(&keys), false);
+        // The root's arguments are bound again: a default the host left to the program may
+        // read the environment, and no computation of the live tree stands for it.
+        let root = self.root.clone();
+        let arguments = self.now.arguments.clone();
+        let bound = self.call(false, |engine, machine| {
+            engine.set_arguments(machine, &root, &arguments)
+        });
+        match bound {
+            Ok((true, finished)) => self.now.live = finished.live,
+            Ok((false, _)) => {}
+            Err(error) => {
+                self.now = before;
+                return Err(error);
+            }
+        }
         self.inputs.push(DiscardedInput::Environment);
         Ok(())
     }
@@ -499,6 +521,15 @@ impl Session {
     /// mirror reads after a flush. The tests check a session with it; the session is not
     /// changed.
     pub fn rebuild(&self) -> Result<Vec<u8>> {
+        Ok(self.rebuilt()?.1)
+    }
+
+    /// The rebuild model as a session of its own: one started from this session's root
+    /// arguments, root environment values and component state, by identity path, and its first
+    /// batch. Every handler of it is made by that build, so a handler of this session that a
+    /// flush kept with something stale does other than the handler at the same place there.
+    /// The tests tap both and compare; the session is not changed.
+    pub fn rebuilt(&self) -> Result<(Session, Vec<u8>)> {
         let seed = self.now.live.states();
         let (root, arguments) = (self.root.clone(), self.now.arguments.clone());
         let ((), mut finished) = call(
@@ -507,14 +538,43 @@ impl Session {
             &self.options,
             Engine::caches(&self.program.data)?,
             Live::default(),
-            false,
+            true,
             |engine, machine| {
                 engine.seed.replace(Some(seed));
                 engine.root(machine, &root, &arguments)
             },
         )?;
         let ops = std::mem::take(&mut finished.ops);
-        Ok(batch(&mut finished, &ops, false, 0, &self.options)?.unwrap_or_default())
+        let bytes = batch(&mut finished, &ops, false, 0, &self.options)?.unwrap_or_default();
+        let now = Held {
+            arguments: self.now.arguments.clone(),
+            environment: self.now.environment.clone(),
+            live: finished.live,
+        };
+        Ok((
+            Session {
+                program: self.program.clone(),
+                root: self.root.clone(),
+                options: self.options.clone(),
+                flushed: now.clone(),
+                now,
+                inputs: Vec::new(),
+                epoch: 0,
+                inbound: 0,
+                caches: finished.caches,
+                fuel: finished.fuel,
+                #[cfg(feature = "metered")]
+                counts: finished.counts,
+            },
+            bytes,
+        ))
+    }
+
+    /// The state of every component instance, for the tests to compare two sessions by: each
+    /// instance by its identity path written out, with its state values as a host would see
+    /// them written.
+    pub fn states(&self) -> BTreeMap<String, Vec<String>> {
+        self.now.live.states_written()
     }
 
     /// Restores the session to what it held after its last successful flush, and reports the

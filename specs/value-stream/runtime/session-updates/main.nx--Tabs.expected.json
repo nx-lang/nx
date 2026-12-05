@@ -1,8 +1,8 @@
 {
   "start": {
     "batch": true,
-    "fuel": 32,
-    "liveNodes": 12,
+    "fuel": 39,
+    "liveNodes": 16,
     "value": {
       "fields": {
         "children": {
@@ -120,6 +120,44 @@
                 }
               },
               "record": "TabView"
+            },
+            {
+              "fields": {
+                "tab": {
+                  "fields": {
+                    "body": {
+                      "fields": {
+                        "children": {
+                          "list": [
+                            {
+                              "fields": {
+                                "label": {
+                                  "string": "More"
+                                },
+                                "onTapped": {
+                                  "action": "Button.Tapped",
+                                  "handler": 4,
+                                  "side": 0
+                                }
+                              },
+                              "record": "Button"
+                            }
+                          ]
+                        },
+                        "title": {
+                          "string": "count 11"
+                        }
+                      },
+                      "record": "Panel"
+                    },
+                    "title": {
+                      "string": "n"
+                    }
+                  },
+                  "record": "Tab"
+                }
+              },
+              "record": "TabView"
             }
           ]
         },
@@ -171,9 +209,22 @@
       "stale": 0
     },
     {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Counter.Changed",
+            "value": 12
+          },
+          "component": "Counter"
+        }
+      ],
+      "stale": 0
+    },
+    {
       "batch": true,
-      "fuel": 3,
-      "liveNodes": 12,
+      "fuel": 4,
+      "liveNodes": 16,
       "value": {
         "fields": {
           "children": {
@@ -291,6 +342,44 @@
                   }
                 },
                 "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "More"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 4,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "count 12"
+                          }
+                        },
+                        "record": "Panel"
+                      },
+                      "title": {
+                        "string": "n"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
               }
             ]
           },
@@ -308,8 +397,8 @@
     },
     {
       "batch": true,
-      "fuel": 6,
-      "liveNodes": 12,
+      "fuel": 13,
+      "liveNodes": 16,
       "value": {
         "fields": {
           "children": {
@@ -421,6 +510,44 @@
                       },
                       "title": {
                         "string": "fixed"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "More"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 4,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "count 11"
+                          }
+                        },
+                        "record": "Panel"
+                      },
+                      "title": {
+                        "string": "n!"
                       }
                     },
                     "record": "Tab"

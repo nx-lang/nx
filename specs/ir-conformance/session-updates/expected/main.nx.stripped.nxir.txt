@@ -1,7 +1,7 @@
-module main.nx fingerprint 8190658975749252918
+module main.nx fingerprint 4540591222179997818
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
 requires update-records-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 environment-v3 environment-v4
-entrypoints functions [entry first rest swapped tab sized page] components [Node Label Button Panel TabView Counter Toggle Listing Swatch Themed Tabs Tally Mixed]
+entrypoints functions [entry first rest swapped tab held sized localized page] components [Node Label Button Panel TabView Counter Toggle Listing Swatch Themed Tabs Tally Mixed]
 
 component Node abstract external
 
@@ -185,6 +185,9 @@ component Themed state Themed.State
 function tab(title: string, start: int): Tab =
   <Tab title=title body=<Counter start=start /> />
 
+function held(title: string, body: Node): Tab =
+  <Tab title=title body=body />
+
 component Tabs state Tabs.State
   state
     note: string = "n"
@@ -198,6 +201,7 @@ component Tabs state Tabs.State
       tab(note, 5).body
       <TabView tab=tab(note, 7) />
       <TabView tab=tab("fixed", 9) />
+      <TabView tab=held(note, <Counter start=11 />) />
     </Panel>
 
 component Tally state Tally.State
@@ -259,6 +263,9 @@ function sized(count: int, label: string = "sized") =
       <Label text=env.locale />
     }
   </Panel>
+
+function localized(label: string = env.locale) =
+  <Label text=label />
 
 function page() =
   sized(2, "page")
@@ -434,77 +441,89 @@ templates
       title={hole 0: value @225}
       body=<Counter> @227
         start={hole 1: value @226}
-  template @235 in Tabs handler @236
-    <Tabs.State.Update> @235
-      note={hole 0: value @234}
-  template @253 in Tabs
-    <Panel> @253
-      title={hole 0: value @230}
-      children[0]=<Button> @237
+  template @231 in held
+    <Tab> @231
+      title={hole 0: value @229}
+      body={hole 1: value @230}
+  template @238 in Tabs handler @239
+    <Tabs.State.Update> @238
+      note={hole 0: value @237}
+  template @259 in Tabs
+    <Counter> @259
+      start=11
+  template @262 in Tabs
+    <Panel> @262
+      title={hole 0: value @233}
+      children[0]=<Button> @240
         label="Note"
-        onTapped={hole 2: value @236}
-      children[1]={hole 1: items @242}
-      children[2]=<TabView> @247
-        tab={hole 3: value @246}
-      children[3]=<TabView> @252
-        tab={hole 4: value @251}
-  template @261 in Tally handler @262
-    <Tally.State.Update> @261
-      last={hole 0: value @260}
-  template @266 in Tally
-    <Panel> @266
-      title={hole 0: value @258}
-      children[0]=<Counter> @263
-        onChanged={hole 1: value @262}
+        onTapped={hole 2: value @239}
+      children[1]={hole 1: items @245}
+      children[2]=<TabView> @250
+        tab={hole 3: value @249}
+      children[3]=<TabView> @255
+        tab={hole 4: value @254}
+      children[4]=<TabView> @261
+        tab={hole 5: value @260}
+  template @270 in Tally handler @271
+    <Tally.State.Update> @270
+      last={hole 0: value @269}
+  template @275 in Tally
+    <Panel> @275
+      title={hole 0: value @267}
+      children[0]=<Counter> @272
+        onChanged={hole 1: value @271}
         start=0
-      children[1]=<Counter> @265
+      children[1]=<Counter> @274
         start=100
-  template @277 in Mixed
-    <@nx/prelude.nx:Range> @277
+  template @286 in Mixed
+    <@nx/prelude.nx:Range> @286
       #0=0
-      #1={hole 0: value @275}
+      #1={hole 0: value @284}
       #2=false
-  template @279 in Mixed
-    <li> @279
-      content[0]={hole 0: items @278}
-  template @289 in Mixed
-    <li> @289
+  template @288 in Mixed
+    <li> @288
+      content[0]={hole 0: items @287}
+  template @298 in Mixed
+    <li> @298
       content[0]="even"
-  template @295 in Mixed handler @296
-    <Mixed.State.Update> @295
-      n={hole 0: value @294}
-  template @307 in Mixed handler @308
-    <Mixed.State.Update> @307
-      n={hole 0: value @306}
-  template @311 in Mixed
-    <ul> @311
-      class={hole 0: value @271}
-      content[0]=<li> @273
+  template @304 in Mixed handler @305
+    <Mixed.State.Update> @304
+      n={hole 0: value @303}
+  template @316 in Mixed handler @317
+    <Mixed.State.Update> @316
+      n={hole 0: value @315}
+  template @320 in Mixed
+    <ul> @320
+      class={hole 0: value @280}
+      content[0]=<li> @282
         content[0]="first"
-      content[1]={hole 1: items @280}
-      content[2]=<li> @282
+      content[1]={hole 1: items @289}
+      content[2]=<li> @291
         content[0]="middle"
-      content[3]={hole 2: items @290}
-      content[4]=<Button> @297
+      content[3]={hole 2: items @299}
+      content[4]=<Button> @306
         label="Grow"
-        onTapped={hole 4: value @296}
-      content[5]=<Button> @309
+        onTapped={hole 4: value @305}
+      content[5]=<Button> @318
         label="Shrink"
-        onTapped={hole 5: value @308}
-      content[6]={hole 3: items @310}
-  template @317 in sized
-    <@nx/prelude.nx:Range> @317
+        onTapped={hole 5: value @317}
+      content[6]={hole 3: items @319}
+  template @326 in sized
+    <@nx/prelude.nx:Range> @326
       #0=0
-      #1={hole 0: value @315}
+      #1={hole 0: value @324}
       #2=false
-  template @319 in sized
-    <Counter> @319
-      start={hole 0: value @318}
-  template @322 in sized
-    <Label> @322
-      text={hole 0: value @321}
-  template @324 in sized
-    <Panel> @324
-      title={hole 0: value @313}
-      children[0]={hole 1: items @320}
-      children[1]={hole 2: items @323}
+  template @328 in sized
+    <Counter> @328
+      start={hole 0: value @327}
+  template @331 in sized
+    <Label> @331
+      text={hole 0: value @330}
+  template @333 in sized
+    <Panel> @333
+      title={hole 0: value @322}
+      children[0]={hole 1: items @329}
+      children[1]={hole 2: items @332}
+  template @336 in localized
+    <Label> @336
+      text={hole 0: value @335}

@@ -17,7 +17,7 @@ use crate::reuse::{Derived, ReadInfo, Track, TrackKind};
 use crate::update;
 use crate::value::{from_host, set_field, Value};
 use nx_value::NxValue;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// The reserved field of a component descriptor that carries the overrides around it.
@@ -161,12 +161,9 @@ impl Environment {
                 || entries_alike(&self.entries, &other.entries))
     }
 
-    /// This environment with `roots` in place of its root values and the same overrides.
-    pub fn with_roots(&self, roots: &Environment) -> Self {
-        Self {
-            roots: Arc::clone(&roots.roots),
-            entries: Arc::clone(&self.entries),
-        }
+    /// Whether `other` has the same overrides entered, as a host would see them written.
+    pub(crate) fn same_entries(&self, other: &Environment) -> bool {
+        Arc::ptr_eq(&self.entries, &other.entries) || entries_alike(&self.entries, &other.entries)
     }
 }
 
@@ -1431,39 +1428,43 @@ impl<'p> Machine<'p> {
         Ok(())
     }
 
-    /// One override's computation. For the engine each override of a provide scope is a
-    /// computation of its own, by its value's node: evaluating a value or a bundle, or capturing
-    /// a formula. Anywhere else an override is part of the computation that evaluates its node.
-    fn override_run<T>(
-        &self,
-        cx: Cx,
-        scope: bool,
-        value: u32,
-        work: impl FnOnce() -> Result<T>,
-    ) -> Result<T> {
-        if scope {
-            self.node_run(cx, value, work)
-        } else {
-            work()
-        }
+    /// Adds to `keys` the environment values that `$env` entries set, a bundle's with it.
+    /// Returns whether every entry was read: when one was not, any value may be set.
+    pub(crate) fn entry_keys(&self, entries: &[Value], keys: &mut BTreeSet<EnvKey>) -> bool {
+        let index = self.environment_index();
+        entries.iter().all(|entry| {
+            if let Some(nested) = field(entry, "bundle") {
+                return match nested {
+                    Value::Seq(nested) => self.entry_keys(nested, keys),
+                    _ => false,
+                };
+            }
+            match field(entry, "value") {
+                Some(Value::Str(name)) => match index.by_qualified(name) {
+                    Some(key) => {
+                        keys.insert(key);
+                        true
+                    }
+                    None => false,
+                },
+                _ => false,
+            }
+        })
     }
 
     /// The overrides of an `envProvide` or `envUpdate` node, evaluated in order outside it: a
-    /// formula captured, a bundle evaluated to its entries. `scope` is whether the node is a
-    /// provide scope of the engine.
+    /// formula captured, a bundle evaluated to its entries.
     fn eval_overrides(
         &self,
         cx: Cx,
         frame: &mut crate::eval::Frame,
         node: u32,
         overrides: &[Override],
-        scope: bool,
     ) -> Result<Vec<Evaluated>> {
         let mut out = Vec::with_capacity(overrides.len());
         for entry in overrides {
             let Some(target) = &entry.target else {
-                let bundle = self
-                    .override_run(cx, scope, entry.value, || self.eval(cx, frame, entry.value))?;
+                let bundle = self.eval(cx, frame, entry.value)?;
                 let items = self.bundle_items(cx, node, &bundle)?;
                 let mut entries = Vec::with_capacity(items.len());
                 self.entries_of(cx, node, &items, &mut entries)?;
@@ -1482,19 +1483,16 @@ impl<'p> Machine<'p> {
                     format!("'{}' is not an environment value.", target.name),
                 ));
             }
-            let source =
-                if entry.formula {
-                    Source::Formula(Arc::new(self.override_run(
-                        cx,
-                        scope,
-                        entry.value,
-                        || self.capture_formula(cx, frame, node, entry.value),
-                    )?))
-                } else {
-                    Source::Value(self.override_run(cx, scope, entry.value, || {
-                        self.eval(cx, frame, entry.value)
-                    })?)
-                };
+            let source = if entry.formula {
+                Source::Formula(Arc::new(self.capture_formula(
+                    cx,
+                    frame,
+                    node,
+                    entry.value,
+                )?))
+            } else {
+                Source::Value(self.eval(cx, frame, entry.value)?)
+            };
             out.push(Evaluated::Set((
                 (module, index),
                 entry.path.iter().cloned().collect(),
@@ -1513,7 +1511,7 @@ impl<'p> Machine<'p> {
         node: u32,
         entry: &Override,
     ) -> Result<Value> {
-        let evaluated = self.eval_overrides(cx, frame, node, std::slice::from_ref(entry), false)?;
+        let evaluated = self.eval_overrides(cx, frame, node, std::slice::from_ref(entry))?;
         match self.entry_values(&evaluated, true).pop() {
             Some(value) => Ok(value),
             None => self.fail(cx, node, "nx-ir-malformed", "An override gave no entry."),
@@ -1530,7 +1528,7 @@ impl<'p> Machine<'p> {
         overrides: &[Override],
         body: u32,
     ) -> Result<Value> {
-        let evaluated = self.eval_overrides(cx, frame, node, overrides, false)?;
+        let evaluated = self.eval_overrides(cx, frame, node, overrides)?;
         let entries = self.entry_values(&evaluated, true);
         let depth = {
             let mut state = self.env.borrow_mut();
@@ -1585,7 +1583,7 @@ impl<'p> Machine<'p> {
             let base = self.eval(cx, frame, base)?;
             entries.extend(self.bundle_items(cx, node, &base)?.iter().cloned());
         }
-        let evaluated = self.eval_overrides(cx, frame, node, overrides, false)?;
+        let evaluated = self.eval_overrides(cx, frame, node, overrides)?;
         entries.extend(self.entry_values(&evaluated, false));
         Ok(Value::record_from(
             Some(Arc::from(BUNDLE_TYPE)),
@@ -1597,6 +1595,7 @@ impl<'p> Machine<'p> {
     /// The overrides a handler made now captures: the `$env` entries of the provides being
     /// evaluated around it, outermost first, as one shared list. Capturing costs nothing.
     pub(crate) fn captured_overrides(&self) -> Value {
+        self.captured.set(true);
         let state = self.env.borrow();
         let Some(top) = state.provided.last() else {
             return Value::empty();
@@ -1958,6 +1957,20 @@ impl crate::program::Program {
         let value = machine.environment_value(cx, None, key)?;
         let meter = machine.meter(cx, None);
         machine.report(&value, None, &meter)
+    }
+
+    /// The environment values the program declares, each by its qualified name,
+    /// `identity::name`, which a host may always name a root value by, in order.
+    pub fn environment_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .data
+            .environment_index()
+            .qualified
+            .keys()
+            .map(|name| name.to_string())
+            .collect();
+        names.sort_unstable();
+        names
     }
 
     /// The qualified name's key of an environment value the program declares.

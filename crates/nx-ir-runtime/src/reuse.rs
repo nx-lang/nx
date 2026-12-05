@@ -145,7 +145,6 @@ impl Track {
         }
     }
 
-    /// The direct inputs the track recorded, in the order they were read.
     /// Whether a read under the track met a layer the call pushed itself.
     pub(crate) fn met_own_layer(&self) -> bool {
         self.low.is_some()
@@ -473,7 +472,12 @@ impl Machine<'_> {
             }
             tracks
         };
+        // What the evaluation makes that captures the overrides around it, a fragment or a
+        // handler, is of this use: no read of the result's record stands for those overrides.
+        let around = self.captured.replace(false);
         let result = work();
+        let captured = self.captured.get() && self.engine.is_some();
+        self.captured.set(around || self.captured.get());
         let (recording, track) = {
             let mut state = self.env.borrow_mut();
             let recording = state.evaluating.pop();
@@ -494,8 +498,8 @@ impl Machine<'_> {
                 let passed = track.low.filter(|position| *position < start);
                 let inputs: Arc<[Input]> = Arc::from(track.inputs);
                 let variant = match passed {
-                    None => self.keep(derived, &value, Arc::clone(&inputs))?,
-                    Some(_) => None,
+                    None if !captured => self.keep(derived, &value, Arc::clone(&inputs))?,
+                    _ => None,
                 };
                 Tracked {
                     variant,
@@ -510,7 +514,8 @@ impl Machine<'_> {
         state.add_use(&tracked);
         // A fragment holds the environment it was made in, which is no read the result records:
         // a result that holds one is the result of this use only.
-        let reusable = self.engine.is_none() || !crate::value::holds_fragment(&value);
+        let reusable =
+            !captured && (self.engine.is_none() || !crate::value::holds_fragment(&value));
         if let Some(recording) = recording.filter(|recording| reusable && recording.start == start)
         {
             state.derived.insert(

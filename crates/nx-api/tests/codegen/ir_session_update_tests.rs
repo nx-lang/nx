@@ -1,11 +1,16 @@
 //! The template engine's update path against NX source: each test compiles a small program,
 //! starts a session over a root, taps handlers of its output and reads the batch a flush writes.
 //!
-//! <para>After every flush the host's mirror is compared with the session's rebuild model: the
-//! first batch of a session started from the same arguments, environment and state.</para>
+//! <para>After every flush the session is compared with its rebuild model, a session started
+//! from the same arguments, environment and state: the host's mirror reads the value the model
+//! builds, the two hold the same component state, and each handler of the output does in a
+//! clone of the session what the handler at its place does in the model.</para>
 
 use crate::ir_runtime_tests::program;
-use nx_ir_runtime::{Environment, FlushFailure, Program, Session, SessionOptions};
+use nx_ir_runtime::{
+    DiscardedInput, Dispatched, Environment, FlushFailure, Program, Session, SessionOptions,
+};
+use nx_value::NxValue;
 use nx_value_stream::wire::Op;
 use nx_value_stream::{decode_batch, encode_dispatch, HostMirror, HostValue};
 use std::collections::BTreeMap;
@@ -37,32 +42,39 @@ impl Run {
         run
     }
 
-    /// The mirror reads what a session rebuilt from this one's state writes.
+    /// The session agrees with a session rebuilt from its state: in what the mirror reads, in
+    /// the state each component instance holds, and in what each handler of the output does.
     fn check(&self) {
-        let rebuilt = self.session.rebuild().expect("the session rebuilds");
-        let mut model = HostMirror::new();
-        model.apply(&rebuilt).expect("the mirror applies the model");
-        assert_eq!(self.mirror.read_tagged(), model.read_tagged());
+        let (model, rebuilt) = self.session.rebuilt().expect("the session rebuilds");
+        let mut built = HostMirror::new();
+        built.apply(&rebuilt).expect("the mirror applies the model");
+        assert_eq!(self.mirror.read_tagged(), built.read_tagged());
         assert_eq!(self.mirror.live_nodes() as u64, self.session.live_nodes());
+        assert_eq!(self.session.states(), model.states());
+        let (held, fresh) = (self.mirror.handlers(), built.handlers());
+        assert_eq!(held.len(), fresh.len());
+        for (index, (held, fresh)) in held.into_iter().zip(fresh).enumerate() {
+            let (mut kept, mut made) = (self.session.clone(), model.clone());
+            assert_eq!(
+                dispatched(&mut kept, held),
+                dispatched(&mut made, fresh),
+                "handler {index} leaves other effects than the model's"
+            );
+            assert_eq!(
+                kept.states(),
+                made.states(),
+                "handler {index} leaves other state than the model's"
+            );
+        }
     }
 
     /// Taps the handler that is `index`th in the output, in document order.
-    fn tap(&mut self, index: usize) {
+    fn tap(&mut self, index: usize) -> Dispatched {
         let handlers = self.mirror.handlers();
-        let (token, action) = *handlers
+        let handler = *handlers
             .get(index)
             .unwrap_or_else(|| panic!("the output has no handler {index}"));
-        let action = HostValue::Record {
-            ty: action,
-            fields: Vec::new(),
-        };
-        let bytes = encode_dispatch(
-            self.session.epoch(),
-            self.session.next_dispatch_sequence(),
-            &[(token, action)],
-        )
-        .expect("a dispatch batch");
-        self.session.dispatch(&bytes).expect("the dispatch runs");
+        dispatched(&mut self.session, handler).expect("the dispatch runs")
     }
 
     /// Flushes, applies the batch and gives its ops.
@@ -94,6 +106,24 @@ impl Run {
     fn text(&self) -> String {
         self.mirror.read_tagged().to_string()
     }
+}
+
+/// Dispatches an action with no fields to one handler, by its token and its action's type.
+/// Gives what the dispatch returns, or the code it fails with.
+fn dispatched(session: &mut Session, (token, action): (u32, u32)) -> Result<Dispatched, String> {
+    let action = HostValue::Record {
+        ty: action,
+        fields: Vec::new(),
+    };
+    let bytes = encode_dispatch(
+        session.epoch(),
+        session.next_dispatch_sequence(),
+        &[(token, action)],
+    )
+    .expect("a dispatch batch");
+    session
+        .dispatch(&bytes)
+        .map_err(|error| error.diagnostics[0].code.to_string())
 }
 
 fn moves(ops: &[Op]) -> Vec<(u32, u32)> {
@@ -329,7 +359,7 @@ fn a_repeated_key_fails_the_flush_and_leaves_the_session_as_it_was() {
             "{}",
             diagnostic.message
         );
-        assert_eq!(failure.discarded.len(), 1);
+        assert_eq!(failure.discarded, vec![DiscardedInput::Dispatch(0)]);
         // The session is as it was before the tap: its next flush writes nothing, and a tap
         // still reaches the list it showed.
         assert_eq!(run.text(), before);
@@ -451,6 +481,9 @@ fn a_handler_in_placed_markup_reads_where_it_was_written_and_runs_against_its_bu
     run.tap(1);
     run.tap_and_flush(1);
     assert!(run.text().contains("saved page 3"));
+    // The box that placed the markup is not the handler's owner: its state is as the first tap
+    // left it, so its override still is.
+    assert!(run.text().contains("reads dark"));
 }
 
 #[test]
@@ -468,7 +501,10 @@ fn a_flush_that_reaches_a_guard_writes_nothing_and_drops_its_inputs() {
     let diagnostic = &failure.error.diagnostics[0];
     assert_eq!(diagnostic.code, "nx-ir-resource-limit");
     assert_eq!(diagnostic.limit.expect("a limit").name, "maxLiveNodes");
-    assert_eq!(failure.discarded.len(), 2);
+    assert_eq!(
+        failure.discarded,
+        vec![DiscardedInput::Dispatch(0), DiscardedInput::Dispatch(1)]
+    );
     // Both taps are gone, the one that would have fitted too.
     assert_eq!(run.text(), before);
     assert!(run.session.flush().expect("the flush succeeds").is_none());
@@ -563,9 +599,11 @@ component <Page /> = {
     assert!(run.text().contains("reads box"));
     assert!(run.text().contains("tone page!"));
     assert!(matches!(ops.as_slice(), [Op::Set { .. }]), "{ops:?}");
-    // The page's override and the label that reads the state: the placed label finds its value
-    // through the box's override, which did not change.
-    assert_eq!(run.session.fuel_spent(), 2);
+    // The page's override and the label that reads the state; and the box's content, which is
+    // made again because a handler in it would capture the page's override: the box's prop
+    // and its capture, and the box's hole that places it. The placed label finds its value
+    // through the box's override, which did not change: its record is checked and holds.
+    assert_eq!(run.session.fuel_spent(), 5);
 }
 
 #[test]
@@ -738,4 +776,269 @@ let show(item:object) = <Panel>{item}</Panel>
     mirror.apply(&batch).expect("the mirror applies the build");
     let text = format!("{:?}", mirror.read_value());
     assert!(text.contains("seven") && text.contains("Int(7)"), "{text}");
+}
+
+/// An override computed from state, with a handler under it that reads the value it sets.
+const CAPTURED: &str = r#"
+external component <Button label:string emits { Tapped { } } />
+external component <Label text:string />
+external component <Panel content children?:object+ />
+environment mode: string = "light"
+action Seen = { mode:string }
+let reader = <Button label="Read" onTapped=<Seen mode={env.mode} /> />
+component <Box content body:object+ /> = { <Panel>{body}</Panel> }
+component <Direct /> = {
+  state { dark:boolean = false seen:string = "none" }
+  <Panel>
+    <Button label="Dark" onTapped=<State.Update dark={dark == false} /> />
+    {provide env.mode={if dark { "dark" } else { "light" }} {
+      <Button label="Read" onTapped=<State.Update seen={env.mode} /> />
+    }}
+    <Label text={"seen " + seen} />
+  </Panel>
+}
+component <Placed /> = {
+  state { tone:string = "a" saved:string = "none" }
+  <Panel>
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} {
+      <Box><Button label="Save" onTapped=<State.Update saved={env.mode} /> /></Box>
+    }}
+    <Label text={"saved " + saved} />
+  </Panel>
+}
+component <Kept /> = {
+  state { n:int = 0 }
+  <Panel>
+    <Button label="More" onTapped=<State.Update n={n + 1} /> />
+    {provide env.mode={"b" + n} { reader }}
+    {provide env.mode="fixed" { reader }}
+  </Panel>
+}
+"#;
+
+#[test]
+fn a_handler_under_an_override_that_changes_reads_the_new_value() {
+    let program = program(CAPTURED);
+    let mut run = Run::start(&program, "Direct");
+    run.tap_and_flush(1);
+    assert!(run.text().contains("seen light"));
+    // The override changes: the handler written under it captures the new entry.
+    run.tap_and_flush(0);
+    run.tap_and_flush(1);
+    assert!(run.text().contains("seen dark"), "{}", run.text());
+}
+
+#[test]
+fn a_handler_in_placed_markup_follows_the_override_around_where_it_was_written() {
+    let program = program(CAPTURED);
+    let mut run = Run::start(&program, "Placed");
+    // The builder's override changes: the markup it handed to the box is made again around it.
+    run.tap_and_flush(0);
+    run.tap_and_flush(1);
+    assert!(run.text().contains("saved a!"), "{}", run.text());
+    run.tap_and_flush(0);
+    run.tap_and_flush(1);
+    assert!(run.text().contains("saved a!!"), "{}", run.text());
+}
+
+fn seen(outcome: &Dispatched) -> Vec<String> {
+    outcome
+        .effects
+        .iter()
+        .map(|effect| match &effect.action {
+            NxValue::Record { properties, .. } => match properties.get("mode") {
+                Some(NxValue::String(mode)) => mode.clone(),
+                other => panic!("an effect with no mode: {other:?}"),
+            },
+            other => panic!("an effect that is no record: {other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn a_kept_fragment_is_made_again_when_the_override_around_it_changes() {
+    // The top-level value reads nothing of the environment itself, so only the overrides its
+    // fragment captured tell the result kept under one override from the one under another.
+    let program = program(CAPTURED);
+    let mut run = Run::start(&program, "Kept");
+    assert_eq!(seen(&run.tap(1)), ["b0"]);
+    assert_eq!(seen(&run.tap(2)), ["fixed"]);
+    run.tap_and_flush(0);
+    assert_eq!(seen(&run.tap(1)), ["b1"]);
+    assert_eq!(seen(&run.tap(2)), ["fixed"]);
+}
+
+/// A root whose default reads the environment, as a function's parameter and a component's prop.
+const DEFAULTED: &str = r#"
+external component <Label text:string />
+environment locale: string = "en"
+let greeting: string = { "hello " + env.locale }
+let page(label:string = {env.locale}, note:string = {greeting}) = <Label text={label + " " + note} />
+component <Root label:string = {env.locale} /> = { <Label text={"root " + label} /> }
+"#;
+
+fn locale(value: &str) -> Environment {
+    Environment::root([("locale", NxValue::String(value.to_string()))])
+}
+
+#[test]
+fn a_root_default_that_reads_the_environment_follows_set_environment() {
+    let program = program(DEFAULTED);
+    for (root, before, after) in [
+        ("page", "en hello en", "fr hello fr"),
+        ("Root", "root en", "root fr"),
+    ] {
+        let mut run = Run::start(&program, root);
+        assert!(run.text().contains(before), "{}", run.text());
+        run.session
+            .set_environment(locale("fr"))
+            .expect("the environment is set");
+        run.flush();
+        assert!(run.text().contains(after), "{}", run.text());
+        // An argument the host gives is not the default's to change.
+        let given = BTreeMap::from([("label".to_string(), NxValue::String("mine".to_string()))]);
+        run.session
+            .set_arguments(&given)
+            .expect("the arguments are set");
+        run.flush();
+        run.session
+            .set_environment(locale("de"))
+            .expect("the environment is set");
+        if root == "page" {
+            run.flush();
+            assert!(run.text().contains("mine hello de"), "{}", run.text());
+        } else {
+            assert!(run.session.flush().expect("the flush succeeds").is_none());
+            assert!(run.text().contains("root mine"), "{}", run.text());
+        }
+    }
+}
+
+#[test]
+fn overrides_a_host_enters_reach_their_readers_when_only_they_change() {
+    let program = program(
+        r#"
+external component <Label text:string />
+external component <Panel content children?:object+ />
+environment mode: string = "light"
+environment locale: string = "en"
+let suffix: string = { env.mode + "!" }
+component <Page /> = {
+  <Panel>
+    <Label text={"mode " + env.mode} />
+    <Label text={"kept " + suffix} />
+    <Label text={"locale " + env.locale} />
+    {provide env.mode="inner" { <Label text={"under " + env.mode} /> }}
+  </Panel>
+}
+"#,
+    );
+    let entered = |mode: &str| {
+        let descriptor = NxValue::from_json_str(&format!(
+            r#"{{"$type":"Page","$env":[{{"value":"main.nx::mode","path":[],"to":"{mode}"}}]}}"#
+        ))
+        .expect("a descriptor");
+        Environment::default()
+            .enter(&descriptor)
+            .expect("the overrides are entered")
+    };
+    let (session, batch) = Session::start(
+        &program,
+        "Page",
+        &BTreeMap::new(),
+        entered("one"),
+        &SessionOptions::default(),
+    )
+    .expect("the session starts");
+    let mut mirror = HostMirror::new();
+    mirror.apply(&batch).expect("the mirror applies the build");
+    let mut run = Run { session, mirror };
+    run.check();
+    let text = run.text();
+    assert!(
+        text.contains("mode one") && text.contains("kept one!"),
+        "{text}"
+    );
+    // The root values are the same; only an override the host entered differs.
+    run.session
+        .set_environment(entered("two"))
+        .expect("the environment is set");
+    let ops = run.flush();
+    let text = run.text();
+    assert!(
+        text.contains("mode two") && text.contains("kept two!"),
+        "{text}"
+    );
+    assert!(
+        text.contains("locale en") && text.contains("under inner"),
+        "{text}"
+    );
+    // The two readers of the value the override sets, and nothing else.
+    assert_eq!(sets(&ops), 2, "{ops:?}");
+    // The same overrides again change nothing.
+    run.session
+        .set_environment(entered("two"))
+        .expect("the environment is set");
+    assert!(run.session.flush().expect("the flush succeeds").is_none());
+}
+
+#[test]
+fn a_record_built_from_values_is_replaced_whole_and_one_written_inline_is_not() {
+    // `built` takes its element through a hole, so the record is data: it is kept, with the
+    // counter it holds, while it is equal as data, and replaced whole when its title changes.
+    // `inline` is written with its element inline, so it is a template of its own: a new title
+    // is one write to it, and its counter keeps its state.
+    let program = program(
+        r#"
+external component <Button label:string emits { Tapped { } } />
+external component <Label text:string />
+external component <Panel content children?:object+ />
+type Tab = { title:string body:object }
+external component <TabView tab:Tab />
+component <Counter start:int = 0 /> = {
+  state { count:int = {start} }
+  <Button label={"count " + count} onTapped=<State.Update count={count + 1} /> />
+}
+let built(title:string, body:object): Tab = <Tab title={title} body={body} />
+let inline(title:string, start:int): Tab = <Tab title={title} body=<Counter start={start} /> />
+component <Page /> = {
+  state { heading:string = "h" name:string = "t" }
+  <Panel>
+    <Button label="Heading" onTapped=<State.Update heading={heading + "!"} /> />
+    <Button label="Name" onTapped=<State.Update name={name + "?"} /> />
+    <Label text={heading} />
+    <TabView tab={built(name, <Counter start=5 />)} />
+    <TabView tab={inline(name, 50)} />
+  </Panel>
+}
+"#,
+    );
+    let mut run = Run::start(&program, "Page");
+    run.tap(2);
+    run.tap_and_flush(3);
+    let text = run.text();
+    assert!(
+        text.contains("count 6") && text.contains("count 51"),
+        "{text}"
+    );
+    // A sibling of the records changes: each is built again from arguments that did not
+    // change and is equal, so nothing of either is written.
+    let ops = run.tap_and_flush(0);
+    let text = run.text();
+    assert!(
+        text.contains("count 6") && text.contains("count 51"),
+        "{text}"
+    );
+    assert!(matches!(ops.as_slice(), [Op::Set { .. }]), "{ops:?}");
+    // The title changes: the record built from values is another record, and its counter
+    // starts again; the one written inline is written its title.
+    let ops = run.tap_and_flush(1);
+    let text = run.text();
+    assert!(
+        text.contains("count 5\"") && text.contains("count 51"),
+        "{text}"
+    );
+    assert!(text.matches("t?").count() == 2, "{text}");
+    assert!(creates(&ops) > 0 && frees(&ops) > 0, "{ops:?}");
 }

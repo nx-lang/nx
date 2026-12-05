@@ -120,8 +120,8 @@ that fails records `"batch": false` and `failure`, and its `.nxcs` file is empty
 
 Every component lifecycle of the conformance corpus has a script whose root is the component and
 whose arguments are the lifecycle's props, and a few function roots have one: the rows pages,
-roots that place authored components, and `session-updates` `sized`, which is written by hand
-because it takes an argument. A script's steps are written by hand, and the runner keeps them when
+roots that place authored components, and `session-updates` `sized` and `localized`, which are
+written by hand because they take an argument. A script's steps are written by hand, and the runner keeps them when
 the corpus is regenerated: a lifecycle's batches name the handlers of one component's own render
 and a session's the handlers of the whole output, so they do not convert. The scripts of
 `session-updates` and `rows` exercise each kind of update (a branch that switches, rows added,

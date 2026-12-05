@@ -14,7 +14,7 @@
     },
     "main.nx::Tabs": {
       "batches": [],
-      "initial": 93
+      "initial": 120
     },
     "main.nx::Tally": {
       "batches": [],
@@ -28,6 +28,7 @@
       "batches": [],
       "initial": 45
     },
+    "main.nx::localized": 9,
     "main.nx::page": 47,
     "main.nx::sized#two": 44
   }

@@ -59,9 +59,10 @@ returns a `tr`.
 `session-updates` holds bodies whose output changes shape when a session's host taps a handler or
 sets a root input: a branch that switches and drops what it held (`Toggle`), rows added, dropped
 and moved by the key of their type, by `key i` and as two items each (`Listing`), an override
-computed from state (`Themed`), data that holds a component (`Tabs`), an emit a parent binds
-(`Tally`), intrinsic content between static children (`Mixed`), and a root function with
-arguments (`sized`). Its session scripts and the session stress test drive it.
+computed from state (`Themed`), records that hold a component, written inline and built from
+values (`Tabs`), an emit a parent binds (`Tally`), intrinsic content between static children
+(`Mixed`), a root function with arguments (`sized`), and one whose default reads the environment
+(`localized`). Its session scripts and the session stress test drive it.
 
 `environment-placed-content` holds markup that reads the environment where its place is not known
 where it is written, so it is a markup formula run where its value is placed: passed as an argument,

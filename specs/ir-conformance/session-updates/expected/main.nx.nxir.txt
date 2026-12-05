@@ -1,62 +1,62 @@
-module main.nx fingerprint 8190658975749252918
+module main.nx fingerprint 4540591222179997818
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
 requires update-records-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 environment-v3 environment-v4
-entrypoints functions [entry first rest swapped tab sized page] components [Node Label Button Panel TabView Counter Toggle Listing Swatch Themed Tabs Tally Mixed]
+entrypoints functions [entry first rest swapped tab held sized localized page] components [Node Label Button Panel TabView Counter Toggle Listing Swatch Themed Tabs Tally Mixed]
 
-component Node abstract external @5:1-5:37
+component Node abstract external @6:1-6:37
 
-component Label external @6:1-6:54
+component Label external @7:1-7:54
   props
     text: string required
 
-component Button external @7:1-7:77
+component Button external @8:1-8:77
   props
     label: string required
   emits
     Tapped = Button.Tapped
 
-record Button.Tapped @7:62-7:72
+record Button.Tapped @8:62-8:72
 
-component Panel external @8:1-8:79
+component Panel external @9:1-9:79
   props
     title: string required
     content children: Node*
 
-record Entry @10:1-15:2
+record Entry @11:1-16:2
   id: int required
   name: string required
 
-record Model @16:1-16:33
+record Model @17:1-17:33
   entries: Entry*
 
-record Tab @17:1-17:38
+record Tab @18:1-18:38
   title: string required
   body: Node required
 
-component TabView external @18:1-18:52
+component TabView external @19:1-19:52
   props
     tab: Tab required
 
-environment mode: string @20:1-20:35 =
+environment mode: string @21:1-21:35 =
   "light"
 
-environment locale: string @21:1-21:34 =
+environment locale: string @22:1-22:34 =
   "en"
 
-function entry(i: int): Entry @23:1-23:63 =
+function entry(i: int): Entry @24:1-24:63 =
   <Entry id=i name=("entry " concat text<int>(i)) />
 
-function first(entries?: Entry+): Entry* @24:1-24:81 =
+function first(entries?: Entry+): Entry* @25:1-25:81 =
   for e, i in entries key e.id yield
     if (i eq 0) then
       e
 
-function rest(entries?: Entry+): Entry* @25:1-25:79 =
+function rest(entries?: Entry+): Entry* @26:1-26:79 =
   for e, i in entries key e.id yield
     if (i gt 0) then
       e
 
-function swapped(entries?: Entry+): Entry* @26:1-28:2 =
+function swapped(entries?: Entry+): Entry* @27:1-29:2 =
   for e, i in entries key e.id yield
     if (i eq 0) then
       for other, j in entries key other.id yield
@@ -68,7 +68,7 @@ function swapped(entries?: Entry+): Entry* @26:1-28:2 =
       else
         [e]
 
-component Counter state Counter.State @30:1-35:2
+component Counter state Counter.State @31:1-36:2
   props
     start: int = 0
   state
@@ -84,10 +84,10 @@ component Counter state Counter.State @30:1-35:2
       </Button>
     </Panel>
 
-record Counter.Changed @30:55-30:76
+record Counter.Changed @31:55-31:76
   value: int required
 
-component Toggle state Toggle.State @39:1-47:2
+component Toggle state Toggle.State @40:1-48:2
   state
     on: boolean = true
     shown: int = 0
@@ -116,7 +116,7 @@ component Toggle state Toggle.State @39:1-47:2
       </Button>
     </Panel>
 
-component Listing state Listing.State @50:1-61:2
+component Listing state Listing.State @51:1-62:2
   state
     model: Model = <Model entries=[entry(1), entry(2), entry(3)] />
     next: int = 4
@@ -150,11 +150,11 @@ component Listing state Listing.State @50:1-61:2
         [<Label text=e.name />, <Label text="-" />]
     </Panel>
 
-component Swatch @63:1-63:85
+component Swatch @64:1-64:85
   body =
     <Label text=((env.mode concat " ") concat env.locale) />
 
-component Themed state Themed.State @67:1-80:2
+component Themed state Themed.State @68:1-81:2
   state
     dark: boolean = false
     seen: string = ""
@@ -182,10 +182,13 @@ component Themed state Themed.State @67:1-80:2
       <Swatch />
     </Panel>
 
-function tab(title: string, start: int): Tab @82:1-82:93 =
+function tab(title: string, start: int): Tab @83:1-83:93 =
   <Tab title=title body=<Counter start=start /> />
 
-component Tabs state Tabs.State @87:1-95:2
+function held(title: string, body: Node): Tab @84:1-84:75 =
+  <Tab title=title body=body />
+
+component Tabs state Tabs.State @91:1-100:2
   state
     note: string = "n"
   body =
@@ -198,9 +201,10 @@ component Tabs state Tabs.State @87:1-95:2
       tab(note, 5).body
       <TabView tab=tab(note, 7) />
       <TabView tab=tab("fixed", 9) />
+      <TabView tab=held(note, <Counter start=11 />) />
     </Panel>
 
-component Tally state Tally.State @98:1-104:2
+component Tally state Tally.State @103:1-109:2
   state
     last: int = 0
   body =
@@ -213,7 +217,7 @@ component Tally state Tally.State @98:1-104:2
       <Counter start=100 />
     </Panel>
 
-component Mixed state Mixed.State @107:1-118:2
+component Mixed state Mixed.State @112:1-123:2
   state
     n: int = 1
   body =
@@ -251,7 +255,7 @@ component Mixed state Mixed.State @107:1-118:2
       n
     </ul>
 
-function sized(count: int, label: string = "sized") @120:1-125:2 =
+function sized(count: int, label: string = "sized") @125:1-130:2 =
   <Panel title=label>
     for i in <@nx/prelude.nx:Range start=0 end=count endInclusive=false /> yield
       <Counter start=i />
@@ -260,55 +264,58 @@ function sized(count: int, label: string = "sized") @120:1-125:2 =
     }
   </Panel>
 
-function page() @127:1-127:34 =
+function localized(label: string = env.locale) @134:1-134:68 =
+  <Label text=label />
+
+function page() @136:1-136:34 =
   sized(2, "page")
 
-record Counter.State @30:1-35:2
+record Counter.State @31:1-36:2
   count: int required
 
-record Counter.State.Update update of Counter.State @30:1-35:2
+record Counter.State.Update update of Counter.State @31:1-36:2
   count: int
 
-record Toggle.State @39:1-47:2
+record Toggle.State @40:1-48:2
   on: boolean required
   shown: int required
 
-record Toggle.State.Update update of Toggle.State @39:1-47:2
+record Toggle.State.Update update of Toggle.State @40:1-48:2
   on: boolean
   shown: int
 
-record Listing.State @50:1-61:2
+record Listing.State @51:1-62:2
   model: Model required
   next: int required
 
-record Listing.State.Update update of Listing.State @50:1-61:2
+record Listing.State.Update update of Listing.State @51:1-62:2
   model: Model
   next: int
 
-record Themed.State @67:1-80:2
+record Themed.State @68:1-81:2
   dark: boolean required
   seen: string required
 
-record Themed.State.Update update of Themed.State @67:1-80:2
+record Themed.State.Update update of Themed.State @68:1-81:2
   dark: boolean
   seen: string
 
-record Tabs.State @87:1-95:2
+record Tabs.State @91:1-100:2
   note: string required
 
-record Tabs.State.Update update of Tabs.State @87:1-95:2
+record Tabs.State.Update update of Tabs.State @91:1-100:2
   note: string
 
-record Tally.State @98:1-104:2
+record Tally.State @103:1-109:2
   last: int required
 
-record Tally.State.Update update of Tally.State @98:1-104:2
+record Tally.State.Update update of Tally.State @103:1-109:2
   last: int
 
-record Mixed.State @107:1-118:2
+record Mixed.State @112:1-123:2
   n: int required
 
-record Mixed.State.Update update of Mixed.State @107:1-118:2
+record Mixed.State.Update update of Mixed.State @112:1-123:2
   n: int
 
 templates
@@ -434,77 +441,89 @@ templates
       title={hole 0: value @225}
       body=<Counter> @227
         start={hole 1: value @226}
-  template @235 in Tabs handler @236
-    <Tabs.State.Update> @235
-      note={hole 0: value @234}
-  template @253 in Tabs
-    <Panel> @253
-      title={hole 0: value @230}
-      children[0]=<Button> @237
+  template @231 in held
+    <Tab> @231
+      title={hole 0: value @229}
+      body={hole 1: value @230}
+  template @238 in Tabs handler @239
+    <Tabs.State.Update> @238
+      note={hole 0: value @237}
+  template @259 in Tabs
+    <Counter> @259
+      start=11
+  template @262 in Tabs
+    <Panel> @262
+      title={hole 0: value @233}
+      children[0]=<Button> @240
         label="Note"
-        onTapped={hole 2: value @236}
-      children[1]={hole 1: items @242}
-      children[2]=<TabView> @247
-        tab={hole 3: value @246}
-      children[3]=<TabView> @252
-        tab={hole 4: value @251}
-  template @261 in Tally handler @262
-    <Tally.State.Update> @261
-      last={hole 0: value @260}
-  template @266 in Tally
-    <Panel> @266
-      title={hole 0: value @258}
-      children[0]=<Counter> @263
-        onChanged={hole 1: value @262}
+        onTapped={hole 2: value @239}
+      children[1]={hole 1: items @245}
+      children[2]=<TabView> @250
+        tab={hole 3: value @249}
+      children[3]=<TabView> @255
+        tab={hole 4: value @254}
+      children[4]=<TabView> @261
+        tab={hole 5: value @260}
+  template @270 in Tally handler @271
+    <Tally.State.Update> @270
+      last={hole 0: value @269}
+  template @275 in Tally
+    <Panel> @275
+      title={hole 0: value @267}
+      children[0]=<Counter> @272
+        onChanged={hole 1: value @271}
         start=0
-      children[1]=<Counter> @265
+      children[1]=<Counter> @274
         start=100
-  template @277 in Mixed
-    <@nx/prelude.nx:Range> @277
+  template @286 in Mixed
+    <@nx/prelude.nx:Range> @286
       #0=0
-      #1={hole 0: value @275}
+      #1={hole 0: value @284}
       #2=false
-  template @279 in Mixed
-    <li> @279
-      content[0]={hole 0: items @278}
-  template @289 in Mixed
-    <li> @289
+  template @288 in Mixed
+    <li> @288
+      content[0]={hole 0: items @287}
+  template @298 in Mixed
+    <li> @298
       content[0]="even"
-  template @295 in Mixed handler @296
-    <Mixed.State.Update> @295
-      n={hole 0: value @294}
-  template @307 in Mixed handler @308
-    <Mixed.State.Update> @307
-      n={hole 0: value @306}
-  template @311 in Mixed
-    <ul> @311
-      class={hole 0: value @271}
-      content[0]=<li> @273
+  template @304 in Mixed handler @305
+    <Mixed.State.Update> @304
+      n={hole 0: value @303}
+  template @316 in Mixed handler @317
+    <Mixed.State.Update> @316
+      n={hole 0: value @315}
+  template @320 in Mixed
+    <ul> @320
+      class={hole 0: value @280}
+      content[0]=<li> @282
         content[0]="first"
-      content[1]={hole 1: items @280}
-      content[2]=<li> @282
+      content[1]={hole 1: items @289}
+      content[2]=<li> @291
         content[0]="middle"
-      content[3]={hole 2: items @290}
-      content[4]=<Button> @297
+      content[3]={hole 2: items @299}
+      content[4]=<Button> @306
         label="Grow"
-        onTapped={hole 4: value @296}
-      content[5]=<Button> @309
+        onTapped={hole 4: value @305}
+      content[5]=<Button> @318
         label="Shrink"
-        onTapped={hole 5: value @308}
-      content[6]={hole 3: items @310}
-  template @317 in sized
-    <@nx/prelude.nx:Range> @317
+        onTapped={hole 5: value @317}
+      content[6]={hole 3: items @319}
+  template @326 in sized
+    <@nx/prelude.nx:Range> @326
       #0=0
-      #1={hole 0: value @315}
+      #1={hole 0: value @324}
       #2=false
-  template @319 in sized
-    <Counter> @319
-      start={hole 0: value @318}
-  template @322 in sized
-    <Label> @322
-      text={hole 0: value @321}
-  template @324 in sized
-    <Panel> @324
-      title={hole 0: value @313}
-      children[0]={hole 1: items @320}
-      children[1]={hole 2: items @323}
+  template @328 in sized
+    <Counter> @328
+      start={hole 0: value @327}
+  template @331 in sized
+    <Label> @331
+      text={hole 0: value @330}
+  template @333 in sized
+    <Panel> @333
+      title={hole 0: value @322}
+      children[0]={hole 1: items @329}
+      children[1]={hole 2: items @332}
+  template @336 in localized
+    <Label> @336
+      text={hole 0: value @335}

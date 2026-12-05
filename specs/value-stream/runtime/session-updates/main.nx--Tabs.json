@@ -40,6 +40,17 @@
       ]
     },
     {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 4
+        }
+      ]
+    },
+    {
       "flush": true
     },
     {

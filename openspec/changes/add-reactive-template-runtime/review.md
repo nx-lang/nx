@@ -1210,7 +1210,7 @@ function whose stamps change; `set_environment`, then `reset`, then further taps
 (4.0) and the keyed move rule (7.2) read correctly against the spec text. The 8.1 removal is
 complete: no tree-only name is left, and the build has no warnings. What remains is under RF58.
 
-### 🔴 Open - RF51 A handler or fragment made under a provide scope keeps the old override after the override changes, and the `Themed` golden records the wrong value
+### 🟡 Fixed - RF51 A handler or fragment made under a provide scope keeps the old override after the override changes, and the `Themed` golden records the wrong value
 - **Severity:** High
 - **Evidence:** A construction at a leaf records no read (`place.rs:540`). Nothing therefore
   marks the leaf that made a fragment when a provide around it changes. The fragment's instance
@@ -1237,8 +1237,21 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   mark `Run` on every computation under its body that captured an `around`. Regenerate the
   `Themed` golden, then add both probes as tests: the direct case and the placed case where the
   builder's override changes.
+- **Fix:** A computation that makes a fragment or a handler now records that it captured the overrides
+  around it (`Machine::captured`, set by `captured_overrides`; `Comp::captured`). It is a watcher of
+  the provide scopes and instances its `around` comes from (`Live::record`, `sources_of`). A provide
+  entry that changes runs the capturers under it (`mark_watchers`), the leaf's reconcile reaches
+  `carry`, and a new `around` runs the capturers inside the instance. A kept top-level result had the
+  same fault across places, so a result whose evaluation captured is no longer kept by the session
+  (`reuse.rs`, design.md *Stage B*, a departure from 4.2's "keep again"). The `Themed` golden is
+  regenerated: `seen` is `dark`, and the two override flushes spend 3 fuel where they spent 2. Tests
+  `a_handler_under_an_override_that_changes_reads_the_new_value`,
+  `a_handler_in_placed_markup_follows_the_override_around_where_it_was_written` and
+  `a_kept_fragment_is_made_again_when_the_override_around_it_changes`; each fails with the marking
+  turned off. Cost: a fragment is made again when an override written around it changes, whether or
+  not something in it captures (`an_override_around_where_markup_was_written…` spends 5 fuel, was 2).
 
-### 🔴 Open - RF52 A root parameter or root-component prop default that reads the environment does not follow `set_environment`
+### 🟡 Fixed - RF52 A root parameter or root-component prop default that reads the environment does not follow `set_environment`
 - **Severity:** High
 - **Evidence:** design.md says "A root function's parameter defaults are computed when its
   arguments are bound, at `start` and at `set_arguments`, not as computations of the tree." The
@@ -1255,8 +1268,14 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   option: in `set_environment`, bind the held arguments again and write the cells, so the equality
   cutoff keeps the cost down. Add a `session-updates` root whose default reads `env.locale`, with a
   `setEnvironment` step.
+- **Fix:** `set_environment` binds the held arguments again and writes the root's cells
+  (`Engine::set_arguments`), so a default that reads the environment, directly or through a top-level
+  value, follows; a cell written the value it holds marks nothing, and a binding that fails refuses
+  the call and changes nothing. Test `a_root_default_that_reads_the_environment_follows_set_environment`
+  (function and component root; fails without the binding). `session-updates` has the root
+  `localized` with `setEnvironment` and `setArguments` steps.
 
-### 🔴 Open - RF53 The stress test's argument and environment changes are no-ops, so 8.3 and the README overstate what it covers
+### 🟡 Fixed - RF53 The stress test's argument and environment changes are no-ops, so 8.3 and the README overstate what it covers
 - **Severity:** Medium
 - **Evidence:** `tests/session_stress.rs:157-162` calls `session.set_arguments(&arguments)` and
   `session.set_environment(environment.clone())` with the script's own start values. The first
@@ -1271,8 +1290,14 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   values the script's `setArguments` steps use. Also inject failures, for example by lowering
   `maxLiveNodes` or `maxFuel` for one flush, so that restore is exercised. Fix the README sentence
   until then.
+- **Fix:** The stress test draws environment values for the program's declared environment values
+  (new `Program::environment_names`), by the kind of each default, and clears others; arguments come
+  from the values the root's script gives, changed or left out. One seed in three runs with
+  `maxLiveNodes` a few nodes above the first build, so flushes fail and restore. The test counts
+  environment changes, argument changes and failed flushes and fails if a default run has none of
+  one. README and task 8.3's note are corrected.
 
-### 🔴 Open - RF54 The rebuild model cannot see a stale handler or wrongly kept state, so "flush matches rebuild" proves less than the tests and design.md say
+### 🟡 Fixed - RF54 The rebuild model cannot see a stale handler or wrongly kept state, so "flush matches rebuild" proves less than the tests and design.md say
 - **Severity:** Medium
 - **Evidence:** `Session::rebuild` (`mod.rs:501-519`) seeds each component's state from the
   session's own `states()` (`identity.rs:214-229`). The comparison (`Run::check`,
@@ -1288,8 +1313,17 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   action) and require the same effects and state patches. Add the creating scope to `Step::Item`.
   Alternatively, state in design.md that identity and handler capture are checked only by the
   goldens, and add goldens that do check them (RF51's probes).
+- **Fix:** `Session::rebuilt` gives the model as a session, `Session::states` the component state by
+  identity path, and `Session` is `Clone`. After every flush and reset the tests compare the mirror,
+  the state by path, and what each handler does (effects, then state) in a clone of the session and
+  in a clone of the model (`tests/common/model.rs`, `Run::check`): every handler in
+  `ir_session_update_tests.rs`, up to six in the script runner, two at random in the stress test.
+  With RF51's fix turned off the script runner fails on `Themed` at "handler 0 leaves other state".
+  `Step::Item` holds the path of the scope that made the item's fragment. The model still shares the
+  engine's build and its kept results, so it did not see the kept-fragment fault of RF51; the test
+  there asserts the effects directly.
 
-### 🔴 Open - RF55 A flush can make up to four passes, and a computation already visited can be marked and run again, against "one pass" and "no computation SHALL run more than once"
+### 🟡 Fixed - RF55 A flush can make up to four passes, and a computation already visited can be marked and run again, against "one pass" and "no computation SHALL run more than once"
 - **Severity:** Medium
 - **Evidence:** `Engine::update` (`flush.rs:105-118`) repeats the pre-order visit while the root is
   marked, up to four times, then fails with `internal`. The spec requires that "No computation SHALL
@@ -1314,8 +1348,14 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   its subtree. Take a default's mark in the same rerun without marking the slot. Then drop the
   loop, or `debug_assert!` that one pass leaves nothing marked. Record any remaining departure in
   design.md.
+- **Fix:** `update` makes one pass and no loop. A changed provide entry, stamp or carried layer marks
+  only the watchers of that slot, which are under it. A mark on the slot being run (a default marked
+  by its own component's prop write) sets no slot flag and is taken later in the same run
+  (`Live::running`). `visit` fails with an internal error if a slot it ran still holds a marked
+  computation, or if a slot it has passed is marked again; no test or stress run reaches either.
+  design.md *Stage B* records the rule.
 
-### 🔴 Open - RF56 Coarse environment marking (4.7) costs a check of every environment reader in the output for each override that changes, and the design's "nothing runs that the precise rule would not run" is not true of `overridden` readers
+### 🟡 Fixed - RF56 Coarse environment marking (4.7) costs a check of every environment reader in the output for each override that changes, and the design's "nothing runs that the precise rule would not run" is not true of `overridden` readers
 - **Severity:** Medium
 - **Evidence:** `Live::mark_environment` (`live.rs:688-694`) walks all of `environment_readers`.
   It is called once for each changed provide entry in a flush (`flush.rs:520-522`), so a `rows`
@@ -1330,8 +1370,14 @@ complete: no tree-only name is left, and the build has no warnings. What remains
 - **Recommendation:** Implement the precise rule from the override cells, or at least confine the
   marking to the changed provide's subtree (RF55). Until then, correct the design.md sentence, and
   record the cost in *Left by stage B*.
+- **Fix:** `mark_environment` and `environment_readers` are gone. Marking goes through the watchers
+  of the slot that changed, and by key: a watcher is checked only if its record names a value the
+  old or the new entry sets, or holds an edge to a kept result. One that read under its own
+  `envProvide` or made data runs, as before, but only when a slot it watches changes.
+  `set_environment` marks the root's watchers by the root values that changed. The design.md
+  sentence is replaced.
 
-### 🔴 Open - RF57 The "data replaced whole" update path is never reached by any test, and if it is reachable it would write FREE ops that the mirror refuses
+### 🟡 Fixed - RF57 The "data replaced whole" update path is never reached by any test, and if it is reachable it would write FREE ops that the mirror refuses
 - **Severity:** Low
 - **Evidence:** `Sink::Data` (`flush.rs:1040-1043`) leads to `replace_item` (`flush.rs:1421-1464`).
   A temporary `eprintln!` in `replace_item` got **0 hits** over `session_scripts`,
@@ -1347,8 +1393,14 @@ complete: no tree-only name is left, and the build has no warnings. What remains
 - **Recommendation:** Either show the path is unreachable and remove `Sink::Data`/`replace_item`,
   or build a case that reaches it, add it as a golden, and drop with `top = false` when the sink is
   data.
+- **Fix:** Unreachable, so removed: `Sink::Data` and `replace_item`. A component's body is one fixed
+  construction (the grammar allows nothing else), which `kept_instance` always keeps, and a template
+  instance writes to its own nodes, so no change reaches the list of a data field from inside it.
+  `sink_of` now fails with an internal error there. With the non-reset caller gone, `again_placed`,
+  `again_block` and `again_instance` lost their `reset` and `top` parameters. design.md and task
+  4.6's note say so.
 
-### 🔴 Open - RF58 Dead code left by stage B
+### 🟡 Fixed - RF58 Dead code left by stage B
 - **Severity:** Low
 - **Evidence:**
   - `override_run`'s `scope` parameter is `false` at all three call sites (`environment.rs:1516`,
@@ -1363,8 +1415,11 @@ complete: no tree-only name is left, and the build has no warnings. What remains
     `met_own_layer`, left from deleting `Track::inputs`.
 - **Recommendation:** Remove the `scope` parameter, `node_run` and `with_roots`. Narrow `changed`'s
   signature, or let the value and root sinks compute `whole` themselves. Delete the stray line.
+- **Fix:** Removed `override_run` with its `scope` parameter, `Machine::node_run`,
+  `Environment::with_roots`, the `whole` parameter of `changed` (no sink read it) and the stray doc
+  line in `reuse.rs`.
 
-### 🔴 Open - RF59 Several tests are weaker than the tasks they close
+### 🟡 Fixed - RF59 Several tests are weaker than the tasks they close
 - **Severity:** Low
 - **Evidence:**
   - Task 5.4 says "the failure lists discarded inputs, and the tests assert the list". The tests
@@ -1378,12 +1433,23 @@ complete: no tree-only name is left, and the build has no warnings. What remains
     read (RF51) and the record built by a function from its arguments.
 - **Recommendation:** Assert the `discarded` entries. Assert `"reads dark"` after the `Save` taps.
   Add the 4.2 test with RF51's fix and the 4.10 function-built record scenario.
+- **Fix:** The two failure tests assert the `discarded` entries (`Dispatch(0)`, and `Dispatch(0)`,
+  `Dispatch(1)`). The placed-handler test asserts `reads dark` after the `Save` taps. 4.2:
+  `a_kept_fragment_is_made_again_when_the_override_around_it_changes`. 4.10:
+  `a_record_built_from_values_is_replaced_whole_and_one_written_inline_is_not`, and `Tabs` in
+  `session-updates` gained a record built from values. That showed the corpus comment was wrong: a
+  record written with its element inline keeps its counter when placed whole, as design.md says, and
+  only the one built from values drops it.
 
 ## Questions
 - `Environment::enter` lets a host give overrides (`entries`) along with the root values. If
   `set_environment` changes only the entries, `keys` comes out empty (`mod.rs:353-366`), so
   `change_roots` invalidates nothing and only the coarse check runs. Is a session meant to accept
   an environment with entries? If yes, which test covers a change to entries only?
+  - **Answer (fix round):** Yes, entered overrides are a supported input. A `set_environment` that
+    changes them marks every watcher of the root to be checked and carries no kept result over as
+    valid (`Store::change_roots` with `entered`). Test
+    `overrides_a_host_enters_reach_their_readers_when_only_they_change`.
 
 ## Summary
 - Stage B is mostly sound. The arena is copied on write and restores correctly. Keyed and

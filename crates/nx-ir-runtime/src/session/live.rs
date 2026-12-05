@@ -9,6 +9,7 @@
 use super::encode::Sv;
 use super::engine::{Key, Stream};
 use super::meter::Site;
+use crate::environment::EnvKey;
 use crate::kept::Input;
 use crate::value::{Handler, ScopeRef, Value};
 use nx_value_stream::schema::Declared;
@@ -82,6 +83,15 @@ pub(crate) struct Comp {
     pub verified: u64,
     /// Whether it read a value through an override of its place, which its inputs do not hold.
     pub overridden: bool,
+    /// Whether it captured the overrides written around it, as a fragment or a handler that
+    /// reads the environment does.
+    pub captured: bool,
+    /// The slots its environment takes entries from, innermost first, when it reads or captures
+    /// the environment: the provide blocks around its place and the instances whose stamps,
+    /// layers or around are among them. Each of those slots holds it as a watcher.
+    pub sources: Vec<Id>,
+    /// How many of the first of `sources` give what it captures as the overrides around it.
+    pub around: u32,
 }
 
 /// What a fragment's place holds of it: where it was made and what it carried there.
@@ -287,6 +297,9 @@ pub(crate) struct Slot {
     /// For an instance a leaf's item placed: which of the instances placed for the item it is,
     /// in the order they were placed.
     pub ordinal: u32,
+    /// The computations whose environment takes entries from this slot: see [`Comp::sources`].
+    /// Shared, so a slot that is copied to be written does not copy them.
+    pub watchers: Arc<BTreeSet<CompRef>>,
     pub kind: Kind,
 }
 
@@ -338,9 +351,9 @@ pub(crate) struct Live {
     pub live_nodes: u64,
     /// The sequence number of the next batch.
     pub sequence: u32,
-    /// The computations that read the environment: every one is checked when an override or a
-    /// root value changes.
-    pub environment_readers: Arc<BTreeSet<CompRef>>,
+    /// The slot whose computations a flush is running: a mark one of them puts on another of
+    /// the same slot is taken before the slot is left, so it does not mark the slot again.
+    pub running: Option<Id>,
 }
 
 /// The slot the root is in.
@@ -353,6 +366,7 @@ impl Default for Live {
                 parent: None,
                 marked: false,
                 below: false,
+                watchers: Arc::new(BTreeSet::new()),
                 ordinal: 0,
                 kind: Kind::Root(Root::default()),
             }))],
@@ -363,7 +377,7 @@ impl Default for Live {
             kept: Arc::new(crate::kept::Store::default()),
             live_nodes: 0,
             sequence: 0,
-            environment_readers: Arc::new(BTreeSet::new()),
+            running: None,
         }
     }
 }
@@ -388,6 +402,7 @@ impl Live {
             marked: false,
             below: false,
             ordinal: 0,
+            watchers: Arc::new(BTreeSet::new()),
             kind,
         }));
         match Arc::make_mut(&mut self.free).pop() {
@@ -611,6 +626,9 @@ impl Live {
             return;
         }
         comp.mark = mark;
+        if self.running == Some(at.slot) {
+            return;
+        }
         let Some(slot) = self.get_mut(at.slot) else {
             return;
         };
@@ -629,16 +647,103 @@ impl Live {
         }
     }
 
-    /// Replaces what a computation read, moving it between the readers of the cells.
+    /// How many computations a slot holds.
+    pub(crate) fn computations(&self, id: Id) -> u32 {
+        let count = match self.get(id).map(|slot| &slot.kind) {
+            Some(Kind::Instance(instance)) => instance.plain.len(),
+            Some(Kind::Component(component)) => component.plain.len(),
+            Some(Kind::Block(block)) => match &block.kind {
+                BlockKind::Provide { comps, .. } => comps.len().saturating_add(1),
+                _ => 1,
+            },
+            _ => 0,
+        };
+        count as u32
+    }
+
+    /// Whether a computation of slot `id` is marked.
+    pub(crate) fn holds_mark(&self, id: Id) -> bool {
+        (0..self.computations(id)).any(|index| {
+            self.comp(CompRef { slot: id, index })
+                .is_some_and(|comp| comp.mark != Mark::Clean)
+        })
+    }
+
+    /// The slots the environment of a computation takes entries from, innermost first, and how
+    /// many of the first of them give the overrides written around it: the walks of the engine's
+    /// `environment_of` and `around_of`. The last is the root, for the host's own values and
+    /// overrides, which are under every place: a fragment made as data holds the layers above it
+    /// but not those.
+    fn sources_of(&self, at: CompRef) -> (Vec<Id>, u32) {
+        let mut sources = Vec::new();
+        let mut around = 0u32;
+        let mut around_open = true;
+        let mut layers_open = true;
+        let Some(slot) = self.get(at.slot) else {
+            return (sources, around);
+        };
+        let own = matches!(slot.kind, Kind::Instance(_) | Kind::Component(_));
+        let mut below = at.slot;
+        let mut next = if own { Some(at.slot) } else { slot.parent };
+        while let Some(id) = next {
+            let Some(slot) = self.get(id) else {
+                break;
+            };
+            match &slot.kind {
+                Kind::Root(_) => {
+                    sources.push(id);
+                    break;
+                }
+                _ if !layers_open => {}
+                Kind::Block(block) => {
+                    if let BlockKind::Provide { body, .. } = &block.kind {
+                        if *body == Some(below) {
+                            sources.push(id);
+                            if around_open {
+                                around = sources.len() as u32;
+                            }
+                        }
+                    }
+                }
+                Kind::Instance(instance) => {
+                    sources.push(id);
+                    if around_open {
+                        around = sources.len() as u32;
+                        around_open = false;
+                    }
+                    if instance.made.is_data {
+                        layers_open = false;
+                    }
+                }
+                Kind::Component(component) => {
+                    sources.push(id);
+                    if around_open {
+                        if component.body != Some(below) {
+                            around = sources.len() as u32;
+                        }
+                        around_open = false;
+                    }
+                }
+                Kind::Row(_) => {}
+            }
+            below = id;
+            next = slot.parent;
+        }
+        (sources, around)
+    }
+
+    /// Replaces what a computation read, moving it between the readers of the cells and the
+    /// watchers of the slots its environment comes from.
     pub(crate) fn record(
         &mut self,
         at: CompRef,
         cells: Vec<CellRef>,
         inputs: Arc<[Input]>,
         overridden: bool,
+        captured: bool,
     ) {
-        let old = match self.comp(at) {
-            Some(comp) => comp.cells.clone(),
+        let (old, watched) = match self.comp(at) {
+            Some(comp) => (comp.cells.clone(), comp.sources.clone()),
             None => return,
         };
         for cell in &old {
@@ -655,41 +760,107 @@ impl Live {
                 }
             }
         }
-        let reads_environment = overridden || !inputs.is_empty();
-        if reads_environment != self.environment_readers.contains(&at) {
-            let readers = Arc::make_mut(&mut self.environment_readers);
-            if reads_environment {
-                readers.insert(at);
-            } else {
-                readers.remove(&at);
+        // A slot never moves under another, so the slots a computation watches are the same
+        // for as long as it reads or captures the environment.
+        let (sources, around) = if overridden || captured || !inputs.is_empty() {
+            self.sources_of(at)
+        } else {
+            (Vec::new(), 0)
+        };
+        if sources != watched {
+            for source in &watched {
+                if let Some(slot) = self.get_mut(*source) {
+                    Arc::make_mut(&mut slot.watchers).remove(&at);
+                }
+            }
+            for source in &sources {
+                if let Some(slot) = self.get_mut(*source) {
+                    Arc::make_mut(&mut slot.watchers).insert(at);
+                }
             }
         }
         if let Some(comp) = self.comp_mut(at) {
             comp.cells = cells;
             comp.inputs = inputs;
             comp.overridden = overridden;
+            comp.captured = captured;
+            comp.sources = sources;
+            comp.around = around;
             comp.mark = Mark::Clean;
         }
     }
 
-    /// Forgets a computation that is being dropped: no cell names it any longer.
+    /// Forgets a computation that is being dropped: no cell and no slot names it any longer.
     pub(crate) fn forget(&mut self, at: CompRef, comp: &Comp) {
         for cell in &comp.cells {
             if let Some(cell) = self.cell_mut(*cell) {
                 cell.readers.remove(&at);
             }
         }
-        if comp.overridden || !comp.inputs.is_empty() {
-            Arc::make_mut(&mut self.environment_readers).remove(&at);
+        for source in &comp.sources {
+            // A source that is dropped with it is already gone.
+            if self
+                .get(*source)
+                .is_some_and(|slot| slot.watchers.contains(&at))
+            {
+                if let Some(slot) = self.get_mut(*source) {
+                    Arc::make_mut(&mut slot.watchers).remove(&at);
+                }
+            }
         }
     }
 
-    /// Marks every computation that read the environment to have its record checked.
-    pub(crate) fn mark_environment(&mut self) {
-        let readers: Vec<CompRef> = self.environment_readers.iter().copied().collect();
-        for reader in readers {
-            let overridden = self.comp(reader).is_some_and(|comp| comp.overridden);
-            self.mark(reader, if overridden { Mark::Run } else { Mark::Check });
+    /// Marks the computations that take from slot `source` what changed there. `keys` is the
+    /// environment values whose entries changed, or `None` when any may have: a computation
+    /// that read one of them, or a kept result, has its record checked. `around` is whether
+    /// the entries are also what a fragment or a handler made under the slot captures: a
+    /// computation that captured them runs.
+    pub(crate) fn mark_watchers(
+        &mut self,
+        source: Id,
+        environment: bool,
+        keys: Option<&BTreeSet<EnvKey>>,
+        around: bool,
+    ) {
+        let watchers = match self.get(source) {
+            Some(slot) => Arc::clone(&slot.watchers),
+            None => return,
+        };
+        for watcher in watchers.iter().copied() {
+            let Some(comp) = self.comp(watcher) else {
+                continue;
+            };
+            let captures = around
+                && comp.captured
+                && comp
+                    .sources
+                    .iter()
+                    .take(comp.around as usize)
+                    .any(|held| *held == source);
+            let mark = if captures || (environment && comp.overridden) {
+                Mark::Run
+            } else if environment && reads_any(&comp.inputs, keys) {
+                Mark::Check
+            } else {
+                continue;
+            };
+            self.mark(watcher, mark);
         }
     }
+}
+
+/// Whether a record's inputs may depend on one of `keys`: one that read such a value, wholly or
+/// through a lookup, or that used a kept result, whose own record says what it read.
+fn reads_any(inputs: &[Input], keys: Option<&BTreeSet<EnvKey>>) -> bool {
+    let Some(keys) = keys else {
+        return !inputs.is_empty();
+    };
+    inputs.iter().any(|input| match input {
+        Input::Edge(_) => true,
+        Input::Root { key, edges } => keys.contains(key) || !edges.is_empty(),
+        Input::Unchecked { key } => keys.contains(key),
+        Input::Override { key, lookup, .. } => {
+            keys.contains(key) || lookup.iter().any(|read| keys.contains(read))
+        }
+    })
 }

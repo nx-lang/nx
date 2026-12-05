@@ -165,20 +165,15 @@ fn wrote(
     })
 }
 
-/// Checks the mirror against the rebuild model: the output built again from the session's
-/// arguments, root values and component state.
+/// Checks the session against the rebuild model: the output built again from the session's
+/// arguments, root values and component state, and what its handlers do.
 fn rebuilt(at: &str, session: &Session, mirror: &HostMirror) {
-    let batch = session
-        .rebuild()
-        .unwrap_or_else(|error| panic!("{at}: the rebuild fails: {error}"));
-    let mut model = HostMirror::new();
-    model
-        .apply(&batch)
-        .unwrap_or_else(|error| panic!("{at}: the mirror refuses the rebuild: {error}"));
-    let (read, built) = (mirror.read_tagged(), model.read_tagged());
-    assert!(
-        read == built,
-        "{at}: the mirror reads another value than the rebuild model:\n{read}\n{built}"
+    common::model::check(
+        at,
+        session,
+        mirror,
+        &common::model::Random::seeded(1),
+        common::model::spread(6),
     );
 }
 

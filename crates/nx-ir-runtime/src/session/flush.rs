@@ -14,7 +14,7 @@ use super::place::Spec;
 use crate::error::Result;
 use crate::eval::{Cx, Machine};
 use crate::value::{Fragment, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// One change to the items of a block's content, at positions counted from the block's start.
@@ -48,11 +48,6 @@ enum Sink {
         node: u32,
         field: u32,
         offset: u32,
-    },
-    /// Inside a data item of a leaf, which is replaced whole.
-    Data {
-        leaf: Id,
-        item: usize,
     },
 }
 
@@ -93,28 +88,40 @@ impl<'p> Engine<'p> {
         Ok(true)
     }
 
-    /// Marks every computation that read the environment to have its record checked: an
-    /// override, a stamp or a root value changed.
-    pub(crate) fn mark_environment(&self) {
-        self.live.borrow_mut().mark_environment();
+    /// Marks the computations whose environment takes entries from slot `source`, where the
+    /// entries `old` gave way to `new`: the readers of the values those set have their records
+    /// checked, and with `around` what captured the entries runs.
+    pub(crate) fn mark_entries(
+        &self,
+        machine: &Machine<'p>,
+        source: Id,
+        old: &[Value],
+        new: &[Value],
+        around: bool,
+    ) {
+        let mut keys = BTreeSet::new();
+        let known = machine.entry_keys(old, &mut keys) && machine.entry_keys(new, &mut keys);
+        self.live
+            .borrow_mut()
+            .mark_watchers(source, true, known.then_some(&keys), around);
     }
 
     // ---------------------------------------------------------------------------------- flush
 
-    /// Runs every marked computation once, in the pre-order of the live tree.
+    /// Runs every marked computation once, in one pass over the live tree in pre-order. What a
+    /// computation marks is in its own slot, where it is taken before the slot is left, or
+    /// under it, where the pass has yet to come: a slot left behind marked is an error.
     pub(crate) fn update(&self, machine: &Machine<'p>) -> Result<()> {
-        for _ in 0..4 {
-            let stale = self
-                .live
-                .borrow()
-                .get(ROOT)
-                .is_some_and(|slot| slot.marked || slot.below);
-            if !stale {
-                return self.check_live();
-            }
-            self.visit(machine, ROOT)?;
+        self.visit(machine, ROOT)?;
+        let stale = self
+            .live
+            .borrow()
+            .get(ROOT)
+            .is_some_and(|slot| slot.marked || slot.below);
+        if stale {
+            return internal("A flush left a computation marked.");
         }
-        internal("A flush left a computation marked.")
+        self.check_live()
     }
 
     fn visit(&self, machine: &Machine<'p>, id: Id) -> Result<()> {
@@ -132,14 +139,35 @@ impl<'p> Engine<'p> {
             };
             let marked = slot.marked;
             slot.marked = false;
-            slot.below = false;
+            if marked {
+                live.running = Some(id);
+            }
             marked
         };
         if marked {
-            self.rerun(machine, id)?;
+            let ran = self.rerun(machine, id);
+            let mut live = self.live.borrow_mut();
+            live.running = None;
+            ran?;
+            if live.holds_mark(id) {
+                return internal("A flush left a computation of a slot it ran marked.");
+            }
         }
-        for child in self.children(id) {
-            self.visit(machine, child)?;
+        let children = self.children(id);
+        for child in &children {
+            self.visit(machine, *child)?;
+        }
+        let mut live = self.live.borrow_mut();
+        // A slot the pass has left is marked again only by a write that reached backwards.
+        let behind = children.iter().any(|child| {
+            live.get(*child)
+                .is_some_and(|slot| slot.marked || slot.below)
+        });
+        if behind || live.get(id).is_some_and(|slot| slot.marked) {
+            return internal("A flush marked a computation it had already passed.");
+        }
+        if let Some(slot) = live.get_mut(id) {
+            slot.below = false;
         }
         Ok(())
     }
@@ -400,7 +428,7 @@ impl<'p> Engine<'p> {
             let changed = self.reconcile(machine, block, &ctx, items, listed)?;
             // A field that goes between unset and empty changes with no item to show for it.
             if !changed && unset != was.is_none() {
-                self.changed(block, Vec::new(), true)?;
+                self.changed(block, Vec::new())?;
             }
         }
         Ok(())
@@ -470,7 +498,6 @@ impl<'p> Engine<'p> {
                             remove: removed,
                             insert,
                         }],
-                        false,
                     )?;
                 }
                 if let Some(body) = body {
@@ -485,7 +512,6 @@ impl<'p> Engine<'p> {
                 self.rerun_for(machine, id, &spec)
             }
             What::Provide(count) => {
-                let mut changed = false;
                 for index in 0..count {
                     if !self.take_mark(
                         machine,
@@ -511,14 +537,13 @@ impl<'p> Engine<'p> {
                     if let Some(block) = self.live.borrow_mut().block_mut(id) {
                         if let BlockKind::Provide { entries, .. } = &mut block.kind {
                             if let Some(slot) = entries.get_mut(index) {
-                                *slot = vec![entry];
+                                *slot = vec![entry.clone()];
                             }
                         }
                     }
-                    changed = true;
-                }
-                if changed {
-                    self.mark_environment();
+                    // Only what is under the scope takes the entry: the readers of the values
+                    // it sets, and the handlers and fragments made there, which capture it.
+                    self.mark_entries(machine, id, held.as_slice(), &[entry], true);
                 }
                 Ok(())
             }
@@ -718,7 +743,7 @@ impl<'p> Engine<'p> {
         }
         self.adjust(id, delta);
         if !changes.is_empty() {
-            self.changed(id, changes, false)?;
+            self.changed(id, changes)?;
         }
         for row in dropped {
             self.drop_row(row, true);
@@ -780,60 +805,29 @@ impl<'p> Engine<'p> {
         if same_stamps && same_around {
             return Ok(());
         }
-        if let Some(made) = self.live.borrow_mut().made_mut(id) {
-            made.stamps = fragment.stamps.clone();
-            made.around = fragment.around.clone();
-            made.environment = fragment.environment.clone();
-        }
+        let (old_stamps, data) = match self.live.borrow_mut().made_mut(id) {
+            Some(made) => {
+                made.around = fragment.around.clone();
+                made.environment = fragment.environment.clone();
+                (
+                    std::mem::replace(&mut made.stamps, fragment.stamps.clone()),
+                    made.is_data,
+                )
+            }
+            None => return Ok(()),
+        };
+        // Only what is under the instance takes these: the readers of the values the stamps
+        // set, and with a new around the handlers and fragments made in the instance's content,
+        // which capture it.
         if !same_stamps {
-            self.mark_environment();
+            if data {
+                self.live.borrow_mut().mark_watchers(id, true, None, false);
+            } else {
+                self.mark_entries(machine, id, &old_stamps, &fragment.stamps, false);
+            }
         }
         if !same_around {
-            // What a handler or a fragment made inside captures has changed: every computation
-            // of the instance's own content makes its value again.
-            let mut pending = vec![id];
-            while let Some(next) = pending.pop() {
-                let count = {
-                    let live = self.live.borrow();
-                    match live.get(next).map(|slot| &slot.kind) {
-                        Some(Kind::Instance(instance)) => instance.plain.len(),
-                        Some(Kind::Component(component)) => component.plain.len(),
-                        Some(Kind::Block(block)) => match &block.kind {
-                            BlockKind::Provide { comps, .. } => comps.len().saturating_add(1),
-                            _ => 1,
-                        },
-                        _ => 0,
-                    }
-                };
-                {
-                    let mut live = self.live.borrow_mut();
-                    for index in 0..count {
-                        live.mark(
-                            CompRef {
-                                slot: next,
-                                index: index as u32,
-                            },
-                            Mark::Run,
-                        );
-                    }
-                }
-                let is_block_or_root = next == id
-                    || matches!(
-                        self.live.borrow().get(next).map(|slot| &slot.kind),
-                        Some(Kind::Block(_) | Kind::Row(_))
-                    );
-                if is_block_or_root {
-                    for child in self.children(next) {
-                        let nested = matches!(
-                            self.live.borrow().get(child).map(|slot| &slot.kind),
-                            Some(Kind::Instance(_) | Kind::Component(_))
-                        );
-                        if !nested {
-                            pending.push(child);
-                        }
-                    }
-                }
-            }
+            self.live.borrow_mut().mark_watchers(id, false, None, true);
         }
         Ok(())
     }
@@ -943,7 +937,7 @@ impl<'p> Engine<'p> {
         self.adjust(id, i64::from(offset).saturating_sub(i64::from(old_len)));
         let changed = !changes.is_empty();
         if changed || was_listed != listed {
-            self.changed(id, changes, was_listed != listed)?;
+            self.changed(id, changes)?;
         }
         for placed in &dropped {
             self.drop_placed(placed, true);
@@ -1027,7 +1021,7 @@ impl<'p> Engine<'p> {
                     }
                     BlockKind::Leaf { items } => {
                         let mut found = false;
-                        for (index, item) in items.iter().enumerate() {
+                        for item in items {
                             let top = matches!(&item.placed,
                                 Placed::Instance(found) | Placed::Component(found) if *found == at);
                             if top {
@@ -1037,10 +1031,12 @@ impl<'p> Engine<'p> {
                             let mut inside = Vec::new();
                             placed_slots(&item.placed, &mut inside);
                             if inside.contains(&at) {
-                                return Ok(Sink::Data {
-                                    leaf: parent,
-                                    item: index,
-                                });
+                                // Inside data only a component's body lies in the list of
+                                // something else, and its one item is a fixed construction,
+                                // which a flush keeps: nothing under data changes in place.
+                                return internal(
+                                    "The content of a component held by data changed.",
+                                );
                             }
                             offset = offset.saturating_add(match &item.placed {
                                 Placed::Component(component) => live
@@ -1099,9 +1095,8 @@ impl<'p> Engine<'p> {
     }
 
     /// Writes the ops for changes to the content of block `id`, whose tree already holds the new
-    /// content. `whole` asks for a value hole or the root to be written even with no change to
-    /// an item: its shape changed.
-    pub(crate) fn changed(&self, id: Id, changes: Vec<Change>, whole: bool) -> Result<()> {
+    /// content. A value hole and the root are written whole, even with no change to an item.
+    pub(crate) fn changed(&self, id: Id, changes: Vec<Change>) -> Result<()> {
         match self.sink_of(id)? {
             Sink::Root => {
                 let child = self.live.borrow().root().and_then(|root| root.child);
@@ -1140,7 +1135,6 @@ impl<'p> Engine<'p> {
                 field,
                 offset,
             } => {
-                let _ = whole;
                 let mut ops = self.ops.borrow_mut();
                 for change in changes {
                     ops.push(match change {
@@ -1166,7 +1160,6 @@ impl<'p> Engine<'p> {
                     });
                 }
             }
-            Sink::Data { leaf, item } => self.replace_item(leaf, item)?,
         }
         Ok(())
     }
@@ -1414,104 +1407,46 @@ impl<'p> Engine<'p> {
         }
     }
 
-    /// Replaces item `item` of the leaf `leaf`, which is data that holds content that changed,
-    /// by the same data made again: data is never changed in place, and no kept node is placed
-    /// in new data, so every node under it is new. Component instances and their state are
-    /// kept.
-    fn replace_item(&self, leaf: Id, item: usize) -> Result<()> {
-        let old = match self.live.borrow().block(leaf).map(|block| &block.kind) {
-            Some(BlockKind::Leaf { items }) => items.get(item).map(|item| item.placed.clone()),
-            _ => None,
-        };
-        let Some(old) = old else {
-            return internal("A leaf holds no such item.");
-        };
-        let mut offset: u32 = 0;
-        if let Some(BlockKind::Leaf { items }) =
-            self.live.borrow().block(leaf).map(|block| &block.kind)
-        {
-            for before in items.iter().take(item) {
-                offset = offset.saturating_add(self.placed_len(&before.placed));
-            }
-        }
-        let removed = self.placed_len(&old);
-        let new = self.again_placed(&old, false, true)?;
-        let added = self.placed_len(&new);
-        let delta = i64::from(added).saturating_sub(i64::from(removed));
-        let mut insert = Vec::new();
-        self.refs_into(&new, &mut insert);
-        if let Some(block) = self.live.borrow_mut().block_mut(leaf) {
-            if let BlockKind::Leaf { items } = &mut block.kind {
-                if let Some(found) = items.get_mut(item) {
-                    found.placed = new;
-                }
-            }
-            block.len = i64::from(block.len).saturating_add(delta).max(0) as u32;
-        }
-        self.adjust(leaf, delta);
-        let change = match (removed, insert.len()) {
-            (1, 1) => Change::Set {
-                at: offset,
-                value: insert.pop().unwrap_or(Sv::Empty),
-            },
-            _ => Change::Splice {
-                at: offset,
-                remove: removed,
-                insert,
-            },
-        };
-        self.changed(leaf, vec![change], false)
-    }
-
     /// Writes again the ops that make what was placed for an item, with new node ids, and
-    /// returns what is placed now. `reset` is whether the session's ids were all given up, so
-    /// that nothing is freed and every string is counted again; `top` is whether the item is
-    /// detached itself.
-    pub(crate) fn again_placed(&self, placed: &Placed, reset: bool, top: bool) -> Result<Placed> {
+    /// returns what is placed now. A reset does this, which gave up every id of the session:
+    /// nothing is freed and every string is counted again.
+    pub(crate) fn again_placed(&self, placed: &Placed) -> Result<Placed> {
         Ok(match placed {
             Placed::Inline(value) => {
-                if reset {
-                    let mut live = self.live.borrow_mut();
-                    hold_strings(Arc::make_mut(&mut live.tables), value);
-                }
+                let mut live = self.live.borrow_mut();
+                hold_strings(Arc::make_mut(&mut live.tables), value);
                 Placed::Inline(value.clone())
             }
             Placed::List(items) => Placed::List(
                 items
                     .iter()
-                    .map(|item| self.again_placed(item, reset, top))
+                    .map(|item| self.again_placed(item))
                     .collect::<Result<_>>()?,
             ),
             Placed::Data {
-                node,
-                ty,
-                fields,
-                named,
+                ty, fields, named, ..
             } => {
-                if !reset {
-                    self.free(*node, 1, 1, top);
-                }
                 let fields = fields
                     .iter()
-                    .map(|(index, placed)| Ok((*index, self.again_placed(placed, reset, false)?)))
+                    .map(|(index, placed)| Ok((*index, self.again_placed(placed)?)))
                     .collect::<Result<Vec<_>>>()?;
                 let named = named
                     .iter()
                     .map(|(name, placed)| {
-                        if reset {
+                        {
                             let mut live = self.live.borrow_mut();
                             hold_strings(
                                 Arc::make_mut(&mut live.tables),
                                 &Sv::Str(Arc::clone(name)),
                             );
                         }
-                        Ok((Arc::clone(name), self.again_placed(placed, reset, false)?))
+                        Ok((Arc::clone(name), self.again_placed(placed)?))
                     })
                     .collect::<Result<Vec<_>>>()?;
                 self.create(*ty, fields, named)?
             }
             Placed::Instance(id) => {
-                self.again_instance(*id, reset, top)?;
+                self.again_instance(*id)?;
                 Placed::Instance(*id)
             }
             Placed::Component(id) => {
@@ -1521,7 +1456,7 @@ impl<'p> Engine<'p> {
                     .component(*id)
                     .and_then(|found| found.body);
                 if let Some(body) = body {
-                    self.again_block(body, reset, top)?;
+                    self.again_block(body)?;
                 }
                 Placed::Component(*id)
             }
@@ -1529,7 +1464,7 @@ impl<'p> Engine<'p> {
     }
 
     /// Writes again the ops that make the content of a block.
-    pub(crate) fn again_block(&self, id: Id, reset: bool, top: bool) -> Result<()> {
+    pub(crate) fn again_block(&self, id: Id) -> Result<()> {
         enum Next {
             Items(Vec<Placed>),
             Blocks(Vec<Id>),
@@ -1557,13 +1492,13 @@ impl<'p> Engine<'p> {
         match next {
             Next::Blocks(blocks) => {
                 for block in blocks {
-                    self.again_block(block, reset, top)?;
+                    self.again_block(block)?;
                 }
             }
             Next::Items(items) => {
                 let mut placed = Vec::with_capacity(items.len());
                 for item in &items {
-                    placed.push(self.again_placed(item, reset, top)?);
+                    placed.push(self.again_placed(item)?);
                 }
                 if let Some(block) = self.live.borrow_mut().block_mut(id) {
                     if let BlockKind::Leaf { items } = &mut block.kind {
@@ -1577,34 +1512,25 @@ impl<'p> Engine<'p> {
         Ok(())
     }
 
-    fn again_instance(&self, id: Id, reset: bool, top: bool) -> Result<()> {
+    fn again_instance(&self, id: Id) -> Result<()> {
         let found = {
             let live = self.live.borrow();
             live.instance(id).map(|instance| {
                 (
                     Arc::clone(&instance.stream),
                     instance.key,
-                    instance.base,
                     instance.holes.clone(),
                 )
             })
         };
-        let Some((stream, key, base, holes)) = found else {
+        let Some((stream, key, holes)) = found else {
             return internal("A template instance of the live tree is gone.");
         };
         let Stream::Template(info) = &*stream else {
             return internal("A template instance has no stream template.");
         };
-        if !reset {
-            self.free(
-                base,
-                info.addressable,
-                info.template.tnodes.len() as u64,
-                top,
-            );
-        }
         for block in holes {
-            self.again_block(block, reset, false)?;
+            self.again_block(block)?;
         }
         self.emit_instance(id, key, &stream, info)
     }
@@ -1706,7 +1632,7 @@ impl<'p> Engine<'p> {
             }
         };
         if let Some(body) = body {
-            self.again_block(body, true, false)?;
+            self.again_block(body)?;
         }
         let value = self.root_value(child);
         self.ops.borrow_mut().push(SOp::Root(value));

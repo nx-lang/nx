@@ -845,6 +845,8 @@ pub(crate) struct Reads {
     pub(crate) inputs: Arc<[Input]>,
     /// Whether a read met an override of the environment of the place, which no input stands for.
     pub(crate) overridden: bool,
+    /// Whether the run captured the overrides written around it.
+    pub(crate) captured: bool,
 }
 
 /// What a call leaves: the live tree, the caches, the ops it wrote, the id runs it let go of and
@@ -874,6 +876,8 @@ pub(crate) struct Engine<'p> {
     tables: RefCell<HashMap<TypeKey, Rc<TypeTable>>>,
     /// How each component template node gives its props, by module, template and node.
     props: RefCell<HashMap<(u32, u32, u32), Rc<Props>>>,
+    /// Whether the computation running made data, which holds the environment it was made in.
+    whole: Cell<bool>,
     /// The slots each lazy node reads, in ascending order.
     captures: RefCell<Captures>,
     /// How many forcings are under way: a forced construction is evaluated as ordinary
@@ -942,6 +946,7 @@ impl<'p> Engine<'p> {
             derived: RefCell::new(caches.derived),
             tables: RefCell::new(HashMap::new()),
             props: RefCell::new(HashMap::new()),
+            whole: Cell::new(false),
             captures: RefCell::new(HashMap::new()),
             forcing: Cell::new(0),
             key_ns: Cell::new(namespace::HTML),
@@ -1039,6 +1044,8 @@ impl<'p> Engine<'p> {
         };
         let around = machine.captured_overrides();
         let environment = if is_data {
+            // Data holds the whole environment it was made in, which no input stands for.
+            self.whole.set(true);
             self.made_in(&around)
         } else {
             Value::empty()
@@ -1813,9 +1820,12 @@ impl<'p> Engine<'p> {
         };
         let outer_scope = self.scope.replace((environment.clone(), around_len));
         machine.begin_frame(&frame, framed.state);
+        let outer_captured = machine.captured.replace(false);
+        let outer_whole = self.whole.replace(false);
         let result = machine.in_environment(cx, node, environment, around, || work(&mut frame));
         let (read, inputs) = machine.end_render();
-        let overridden = machine.render_overridden.replace(false);
+        let overridden = machine.render_overridden.replace(false) | self.whole.replace(outer_whole);
+        let captured = machine.captured.replace(outer_captured);
         self.scope.replace(outer_scope);
         self.key_ns.set(outer_ns);
         if let Some(outer_site) = outer_site {
@@ -1846,6 +1856,7 @@ impl<'p> Engine<'p> {
                     .map(Arc::from)
                     .unwrap_or_else(|| Arc::from(Vec::new())),
                 overridden,
+                captured,
             },
         ))
     }

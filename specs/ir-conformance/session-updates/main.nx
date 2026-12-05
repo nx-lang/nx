@@ -1,7 +1,8 @@
 // Session updates: bodies whose output changes shape when a host taps a handler, sets a root
 // argument or sets a root environment value. A branch that switches and drops what it held, rows
 // that are added, dropped and moved by key and by position, an override computed from state, data
-// that holds a component, an emit a parent binds, and a root function with arguments.
+// that holds a component, an emit a parent binds, a root function with arguments, and one whose
+// default reads the environment.
 abstract external component <Node />
 external component <Label extends Node text:string />
 external component <Button extends Node label:string emits { Tapped { } } />
@@ -80,10 +81,13 @@ component <Themed extends Node /> = {
 }
 
 let tab(title:string, start:int): Tab = <Tab title={title} body=<Counter start={start} /> />
+let held(title:string, body:Node): Tab = <Tab title={title} body={body} />
 
-// Data that holds a component. The body placed by itself keeps its counter when the title
-// changes; the record placed whole is other data then, and its counter starts again; the record
-// that does not change keeps its counter.
+// Records that hold a component. `tab` writes its element inline, so its record is a template of
+// its own: its body placed by itself and the record placed whole both keep their counter when the
+// title changes, which is one write. `held` takes its element as a value, so its record is data:
+// it is other data when the title changes, and its counter starts again. The record that does not
+// change keeps its counter.
 component <Tabs extends Node /> = {
   state { note:string = "n" }
   <Panel title={note}>
@@ -91,6 +95,7 @@ component <Tabs extends Node /> = {
     {tab(note, 5).body}
     <TabView tab={tab(note, 7)} />
     <TabView tab={tab("fixed", 9)} />
+    <TabView tab={held(note, <Counter start=11 />)} />
   </Panel>
 }
 
@@ -123,5 +128,9 @@ let sized(count:int, label:string = "sized") = {
     <Label text={env.locale} />
   </Panel>
 }
+
+// A root whose default reads the environment: it follows a root value the host sets until the
+// host gives the argument.
+let localized(label:string = {env.locale}) = <Label text={label} />
 
 let page() = { sized(2, "page") }

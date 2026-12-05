@@ -84,6 +84,9 @@ pub(crate) struct Store {
     next: VariantId,
     /// The revision at which each root value last changed: set, changed or cleared.
     roots: HashMap<EnvKey, u64>,
+    /// The revision at which the overrides the host entered last changed, which may set any
+    /// value: no root read made before it holds.
+    entered: u64,
     pub variants: HashMap<VariantId, Variant>,
     /// The variants of each kept result, in the order they were kept.
     by_derived: HashMap<Derived, Vec<VariantId>>,
@@ -100,15 +103,21 @@ pub(crate) struct Store {
 impl Store {
     /// The revision at which the root value of `key` last changed.
     fn root_revision(&self, key: EnvKey) -> u64 {
-        self.roots.get(&key).copied().unwrap_or(0)
+        self.roots.get(&key).copied().unwrap_or(0).max(self.entered)
     }
 
     /// Starts a new revision in which the root values of `keys` changed. The variants the
     /// indexes reach from them, transitively, are possibly stale. Everything else that was valid
-    /// at the revision before is valid at the new one, since nothing it read changed.
-    pub(crate) fn change_roots(&mut self, keys: &BTreeSet<EnvKey>) {
+    /// at the revision before is valid at the new one, since nothing it read changed. With
+    /// `entered` the overrides the host entered changed too, which are under every read, so
+    /// nothing is carried over: each record is checked when it is next used.
+    pub(crate) fn change_roots(&mut self, keys: &BTreeSet<EnvKey>, entered: bool) {
         let previous = self.revision;
         self.revision = self.revision.saturating_add(1);
+        if entered {
+            self.entered = self.revision;
+            return;
+        }
         for key in keys {
             self.roots.insert(*key, self.revision);
         }
@@ -121,7 +130,7 @@ impl Store {
             .collect();
         while let Some(user) = queue.pop() {
             match user {
-                // A session checks every computation that read the environment.
+                // A session marks the computations that read these values by their records.
                 User::Computation(..) => {}
                 User::Variant(id) => {
                     if stale_variants.insert(id) {

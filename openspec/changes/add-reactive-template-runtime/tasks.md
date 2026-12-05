@@ -128,8 +128,11 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       data fragment's environment among its recorded reads; it holds the fragment and never an
       instance, so each place instantiates it (#95 item 10). Test a top-level value placed under
       two overrides across a flush
-      (stage B: test `a_top_level_value_placed_under_two_overrides_follows_each_across_a_flush`; nothing
-      tests that a kept fragment's `around` is among the recorded reads)
+      (stage B: test `a_top_level_value_placed_under_two_overrides_follows_each_across_a_flush`. A
+      result whose evaluation made a fragment or a handler is not kept: it is evaluated at each use,
+      and what used it runs when an override around it changes, test
+      `a_kept_fragment_is_made_again_when_the_override_around_it_changes`. Keeping it with the captured
+      overrides as a recorded read is left; see design.md, Stage B)
 - [x] 4.3 Implement `flush`: mark through cells and kept-result edges, pre-order pass with
       dirty-subtree flags, record check before a run
 - [x] 4.4 Reconcile leaves by position; if blocks by selected branch; drop content (instances, state,
@@ -139,7 +142,8 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       if block's one splice; data replaced whole; whole-value `SET` and `ROOT` with kept nodes placed
       again; `FREE` last. Add a golden for each case
       (stage B: the cases are in the goldens of `session-updates`, `rows` and `handlers`, not one golden
-      for each)
+      for each. "Data replaced whole" for content that changes inside data cannot happen and its path
+      is removed; see design.md, Stage B)
 - [x] 4.7 Override cells for provide scopes and stamps; formula capture computations; readers marked
       through cells. A hole of a fragment placed by another instance is a reader under the scope
       around its place: an override change in the placing component marks it, and one around the
@@ -148,9 +152,9 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       use's content is a hole of the scope that wrote the use (item 16). Test each: `Box`'s
       override changes and only the placed `b`'s hole runs; `Page`'s override changes and it does
       not; a record's `title` follows `Page`'s override while its `b` follows `Box`'s
-      (stage B: any override change marks every computation that read the environment to be checked,
-      and one runs only when its record no longer holds; the three tests are in
-      `ir_session_update_tests.rs` and count the fuel of the precise rule. See design.md, Stage B)
+      (stage B: a changed override, stamp or root value marks only the computations that watch the
+      slot it is in and read a value it sets or captured it, in one pass; the three tests are in
+      `ir_session_update_tests.rs`. See design.md, Stage B)
 - [x] 4.8 `set_arguments` and `set_environment` with boundary checks and the equality cutoff
 - [x] 4.9 Write the rebuild model: identity paths (block steps, a leaf item's template and creating
       scope, a data item by value with steps inside it, the component's declaration last), a build at
@@ -160,17 +164,20 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       by another instance takes its steps from the placing instance (#95 item 9): test that a
       stateful component in content keeps its state while the placing component keeps the item and
       loses it when the placing component is replaced
-      (stage B: the hook is `Session::rebuild`, public, and it reads state by path from the session
-      and sets none from outside. The identity cases are in the scripts and the stress test over
-      `session-updates` (`Toggle`, `Listing`, `Tabs`) and in `ir_session_update_tests.rs`, not tests
-      of the paths themselves)
+      (stage B: the hook is `Session::rebuilt`, public, and it reads state by path from the session
+      and sets none from outside. A leaf item's step holds the path of the scope that made its
+      fragment. The tests compare the mirror, the state by path (`Session::states`) and what each
+      handler does between the session and the model. The identity cases are in the scripts and the
+      stress test over `session-updates` (`Toggle`, `Listing`, `Tabs`) and in
+      `ir_session_update_tests.rs`, not tests of the paths themselves)
 - [x] 4.10 Data equality with fragments inside, and replacing data with what it holds. Add as model
       tests and goldens: the two scenarios of a record built by a function from its arguments (a
       sibling field changes, the record stays equal); the record written with its element inline,
       which keeps state; and a component body that places `{tab.body}` (state kept) against one that
       places `{tab}` (state dropped)
-      (stage B: `{tab.body}` against `{tab}` is the `Tabs` script of `session-updates`; the record built
-      by a function from its arguments has no test of its own)
+      (stage B: the `Tabs` script of `session-updates` holds `{tab.body}`, a record written inline and
+      placed whole, and a record built from values, which alone drops its state; test
+      `a_record_built_from_values_is_replaced_whole_and_one_written_inline_is_not`)
 
 ## 5. Stage B: handlers, dispatch and failure
 
@@ -260,8 +267,9 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       `NX_SESSION_STRESS_*`, random failures and the no-op-op check; include runs of taps and
       environment changes with no flush between them, leaves whose item changes component, and
       records that hold components; positional rows until section 7
-      (stage B: it is `crates/nx-ir-runtime/tests/session_stress.rs`, over every scripted root; it has
-      no random failures)
+      (stage B: it is `crates/nx-ir-runtime/tests/session_stress.rs`, over every scripted root. It
+      draws environment values and arguments that differ, and one seed in three has a tight
+      `maxLiveNodes` so flushes fail)
 - [x] 8.4 Update `.github/workflows/thorough.yml` and the `InstanceTree` example in
       `scripts/verify-crates.mjs`
 

@@ -5,7 +5,8 @@
   ],
   "entrypoints": [
     { "module": "main.nx", "function": "page" },
-    { "module": "main.nx", "function": "sized", "case": "two", "arguments": [2] }
+    { "module": "main.nx", "function": "sized", "case": "two", "arguments": [2] },
+    { "module": "main.nx", "function": "localized" }
   ],
   "lifecycles": [
     { "module": "main.nx", "component": "Counter", "props": { "start": 3 }, "batches": [] },

@@ -19,17 +19,24 @@ pub(crate) enum Step {
     /// A hole of a template instance, by its stream index.
     Hole(u32),
     /// An item of a leaf, by its position; for something data holds, the data by value and
-    /// which of the things placed for it this is.
+    /// which of the things placed for it this is; for a fragment, the scope that made it, by
+    /// that scope's own path. A fragment of the same template made by another scope is another
+    /// item, as it is to a flush, which keeps an instance only for a fragment of its scope.
     Item {
         index: u32,
         data: Option<String>,
         ordinal: u32,
+        creator: Option<Vec<Step>>,
     },
     /// A template instance, by its template node.
     Instance(u32, u32, u32),
     /// A component instance, by its declaration.
     Component(u32, u32),
 }
+
+/// How many scopes a path follows from a fragment to the scope that made it, each through its
+/// own path.
+const MAX_CREATORS: u32 = 8;
 
 /// The item of a leaf being placed: the leaf, the item's position and value, and how many
 /// instances it has placed so far.
@@ -135,6 +142,21 @@ impl Live {
     /// The identity path of slot `id`. `placing` is the items being placed, innermost last,
     /// for a slot whose leaf does not hold its item yet.
     pub(crate) fn path_of(&self, id: Id, placing: &[Placing]) -> Vec<Step> {
+        self.path_within(id, placing, 0)
+    }
+
+    /// The path of the scope that made what slot `id` places, when a fragment did and its
+    /// scope still stands. A scope is made before what it makes, so the paths end; `depth`
+    /// bounds them all the same.
+    fn creator_of(&self, id: Id, placing: &[Placing], depth: u32) -> Option<Vec<Step>> {
+        let scope = self.made(id)?.creator?;
+        if depth >= MAX_CREATORS || scope.id == id || !self.alive(scope) {
+            return None;
+        }
+        Some(self.path_within(scope.id, placing, depth.saturating_add(1)))
+    }
+
+    fn path_within(&self, id: Id, placing: &[Placing], depth: u32) -> Vec<Step> {
         let mut steps = Vec::new();
         let mut at = id;
         while let Some(slot) = self.get(at) {
@@ -198,6 +220,7 @@ impl Live {
                                 index,
                                 data,
                                 ordinal: slot.ordinal,
+                                creator: self.creator_of(at, placing, depth),
                             });
                         }
                     }
@@ -208,6 +231,26 @@ impl Live {
         }
         steps.reverse();
         steps
+    }
+
+    /// The state of every component instance as the model tells instances apart: each identity
+    /// path written out, with the state values there as a host would see them written. Two
+    /// sessions that hold the same instances with the same state give the same map.
+    pub(crate) fn states_written(&self) -> std::collections::BTreeMap<String, Vec<String>> {
+        self.states()
+            .into_iter()
+            .map(|(path, values)| {
+                let values = values
+                    .iter()
+                    .map(|value| {
+                        let mut text = String::new();
+                        signature(value, &mut text);
+                        text
+                    })
+                    .collect();
+                (format!("{path:?}"), values)
+            })
+            .collect()
     }
 
     /// The state of every component instance, by its identity path.

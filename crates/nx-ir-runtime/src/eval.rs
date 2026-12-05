@@ -282,6 +282,8 @@ pub(crate) struct Machine<'p> {
     render_frame: Cell<usize>,
     /// Whether the render that ended last read a value through a layer the call pushed itself.
     pub(crate) render_overridden: Cell<bool>,
+    /// Whether the computation running captured the overrides written around it.
+    pub(crate) captured: Cell<bool>,
     /// The render's record of its prop and state slots, while a body is being rendered.
     render_slots: RefCell<RenderSlots>,
     /// The engine's meter, in a call the engine makes: the evaluator then reports each function
@@ -321,6 +323,7 @@ impl<'p> Machine<'p> {
             session: None,
             render_frame: Cell::new(0),
             render_overridden: Cell::new(false),
+            captured: Cell::new(false),
             render_slots: RefCell::new(RenderSlots::default()),
             metering: None,
             engine: None,
@@ -473,25 +476,6 @@ impl<'p> Machine<'p> {
         use crate::session::{Meter as _, Site, SiteKind};
         let site = Site::new(cx.module, SiteKind::Value, cx.declaration);
         self.costed(cx, None, site, |meter, site| meter.derived_run(site), work)
-    }
-
-    /// A computation the engine names by its node, run for the engine: one hole run at the node's
-    /// own site. An override of a provide scope is a computation of this kind.
-    pub(crate) fn node_run<T>(
-        &self,
-        cx: Cx,
-        node: u32,
-        work: impl FnOnce() -> Result<T>,
-    ) -> Result<T> {
-        use crate::session::{Meter as _, Site, SiteKind};
-        let site = Site::new(cx.module, SiteKind::Node, node);
-        self.costed(
-            cx,
-            Some(node),
-            site,
-            |meter, site| meter.hole_run(site),
-            work,
-        )
     }
 
     /// One `iteration` event for a loop body the evaluator runs, at the enclosing site.

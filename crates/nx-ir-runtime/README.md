@@ -225,8 +225,9 @@ each computation of the output runs in the environment its place gives it and re
 read: each root value, each value an override supplied, and an edge to each derived result the
 session kept for it. The session keeps top-level values, defaults and entry-module provides across
 flushes, so a palette is evaluated once for the whole output, not once for each reader.
-`Session::set_environment` replaces the root values, all or nothing, and the next flush runs again
-only the computations whose inputs changed. A kept result that comes back the same value stops the
+`Session::set_environment` replaces the root values, and the overrides entered with
+`Environment::enter`, all or nothing. The next flush runs again only the computations whose
+inputs changed; a root's default that reads the environment is computed again then too. A kept result that comes back the same value stops the
 change there.
 
 ## Rendering a root with templates
@@ -381,9 +382,11 @@ its key keeps its component instances and their state when the list is reordered
 moves its nodes instead of writing them again. A list that repeats a key fails with
 `nx-ir-duplicate-key`; `for m, i in members key i` matches rows by position.
 
-`Session::rebuild` writes the first batch of a session started now from this one's arguments,
-environment and state, without changing the session. A host does not need it; the tests compare
-it with what a mirror holds after every flush.
+`Session::rebuilt` gives a session started now from this one's arguments, environment and state,
+with its first batch, without changing the session, and `Session::rebuild` the batch alone. A host
+does not need them; after every flush the tests compare what a mirror holds with that batch, the
+component state of the two (`Session::states`), and what a handler does when it is tapped in a
+clone of each.
 
 ## Limits
 
@@ -785,9 +788,13 @@ the differential run against the interpreter, need the compiler and live in `nx-
 (`cargo test -p nx-api --test codegen_parity ir_session_update`). Beside them, a differential
 stress test (`cargo test -p nx-ir-runtime --test session_stress`) drives a session over every
 scripted root with seeded random taps, flushes, resets, argument changes and environment changes,
-and after each flush compares what a mirror holds with the rebuild model: the first batch of a
-session started from the same arguments, environment and state. A flush right after a flush must
-write nothing. `NX_SESSION_STRESS_SEEDS` and `NX_SESSION_STRESS_ITERATIONS` set how much it runs
+and after each flush checks it against the rebuild model, a session started from the same
+arguments, environment and state: a mirror reads the same value, the two hold the same component
+state, and two handlers drawn at random do the same in a clone of each. An environment change
+sets some of the environment values the program declares to values drawn by the kind of their
+defaults and clears the others; an argument change draws from the values the root's script gives
+it. One seed in three runs with `maxLiveNodes` just above the first build, so some flushes fail
+and the session restores. A flush right after a flush must write nothing. `NX_SESSION_STRESS_SEEDS` and `NX_SESSION_STRESS_ITERATIONS` set how much it runs
 (4 seeds of 40 steps for each root by default), `NX_SESSION_STRESS_BASE_SEED` the first seed (1 by
 default, so a pull request's run always tries the same seeds), and `NX_SESSION_STRESS_SEED` runs
 one seed. A failure names the seed, the step and the root. The nightly `thorough.yml` workflow

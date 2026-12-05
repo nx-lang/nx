@@ -565,7 +565,13 @@ impl<'p> Engine<'p> {
                 .push((at, old, Arc::clone(&reads.inputs)));
         }
         let revision = live.kept.revision;
-        live.record(at, reads.cells, reads.inputs, reads.overridden);
+        live.record(
+            at,
+            reads.cells,
+            reads.inputs,
+            reads.overridden,
+            reads.captured,
+        );
         if let Some(comp) = live.comp_mut(at) {
             comp.verified = revision;
         }
@@ -2264,9 +2270,21 @@ impl<'p> Engine<'p> {
             Some(Value::Seq(entries)) => entries.to_vec(),
             _ => Vec::new(),
         };
-        if let Some(found) = self.live.borrow_mut().component_mut(id) {
-            found.emits = emits;
-            found.carried = carried;
+        let old = match self.live.borrow_mut().component_mut(id) {
+            Some(found) => {
+                found.emits = emits;
+                std::mem::replace(&mut found.carried, carried.clone())
+            }
+            None => return Ok(()),
+        };
+        if !first
+            && !self.same(
+                machine,
+                &Value::seq(old.clone()),
+                &Value::seq(carried.clone()),
+            )?
+        {
+            self.mark_entries(machine, id, &old, &carried, false);
         }
         Ok(())
     }

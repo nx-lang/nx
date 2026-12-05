@@ -2,6 +2,8 @@
 
 #![allow(dead_code)]
 
+pub mod model;
+
 use nx_ir_runtime::{Environment, LinkOptions, PreparedModule, Program, RuntimeOptions};
 use nx_value::NxValue;
 use std::collections::BTreeMap;
