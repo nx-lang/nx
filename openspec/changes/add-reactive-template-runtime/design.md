@@ -1363,12 +1363,23 @@ moved.
   `maxStackBytes`), and in a child process with `--stack-size=246`, a native stack smaller than
   the default budget: there the default traps, and a budget fitted to the stack, 128 KiB, ends
   the run naming `maxStackBytes`. `nx_api::start_session` takes the defaults for that.
-- **`nx-ffi` lowers the default stack budget to 256 KiB** (the review's question). A native
-  caller is often a thread with half a mebibyte of stack (a macOS secondary thread, a managed
-  runtime's worker), part of it used when the call arrives, and an overflow ends the process,
-  where the runtime's default of a mebibyte could not stop it. A quarter leaves such a thread
-  half its stack. A host with more sets `maxStackBytes` in the request; the header and the C
-  README say so.
+- **`nx-ffi` lowers the default stack budget to 512 KiB**, from a measurement (the review's
+  question, then RF74). In a release build a component nested in itself uses about 8 KiB of
+  native stack for each level and a template instance about 4 KiB:
+
+  | Budget | Nested components | Nested template instances |
+  | --- | --- | --- |
+  | 256 KiB | 30 | 62 |
+  | 512 KiB | 62 | 125 |
+  | 1 MiB | 125 | 253 |
+
+  A debug build renders a quarter of that. Reaching the default `maxComponentDepth` of 100
+  needs about 820 KiB, and a thread given half a mebibyte of stack (a macOS secondary thread)
+  can spare about 256 KiB, so no one default both reaches the depth limit and is safe there.
+  256 KiB, tried first, failed ordinary pages past 30 components. 512 KiB renders about 60,
+  and is safe on a thread with a mebibyte of stack; the header and the C README state the depth
+  and tell a caller on a smaller stack to set `maxStackBytes` to what it has free. The runtime's
+  own default stays a mebibyte.
 - **The SDK's options are `limits`,** not `options`, in `startSession({ root, arguments,
   environment, limits })`, and `firstBatch` is a property of the session.
 - **The module grew by a quarter**, from 5,055,403 to 6,385,570 bytes (1,688,670 to 2,151,665

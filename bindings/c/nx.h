@@ -293,9 +293,15 @@ NxEvalStatus nx_codegen_nx_ir(const struct NxProgramArtifactHandle *program_arti
  * "arguments": { … }, "environment": { … }, "options": { "maxFuel": 1000 } }`. `root` names a
  * function or a component of the entry module; the arguments and the root environment values
  * are canonical JSON values by name; the options are the session's limits, by the names
- * diagnostics give them. Every key but `root` is optional. `maxStackBytes`, the native stack one
- * call may use, defaults to 256 KiB here: raise it on a thread with a large stack that renders
- * deeply nested output, and lower it on one with less to spare.
+ * diagnostics give them. Every key but `root` is optional.
+ *
+ * `maxStackBytes`, the native stack one call may use, defaults to 512 KiB here. In a release
+ * build that renders about 60 components nested in one another (about 8 KiB a level), or 125
+ * template instances, and output nested deeper fails with a diagnostic naming `maxStackBytes`.
+ * The calling thread must have that much stack free: call on a thread with at least a mebibyte
+ * of stack, or set `maxStackBytes` to what the thread has free (on a thread given 512 KiB,
+ * about 256 KiB, for about 30 nested components). Raise it, on a thread with the stack for it,
+ * to render deeper output: about 820 KiB reaches the default `maxComponentDepth` of 100.
  *
  * On success `out_handle` is the session and the payload is its first batch, value-stream bytes
  * that build the root's output. On error `out_handle` is null and the payload is the JSON

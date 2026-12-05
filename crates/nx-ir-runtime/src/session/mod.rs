@@ -422,14 +422,15 @@ impl Session {
         // read the environment, and no computation of the live tree stands for it.
         let root = self.root.clone();
         let arguments = self.now.arguments.clone();
-        let (bound, finished) = self.call(
-            Some((environment.clone(), live.clone())),
+        // The marked copy goes into the call, and the session takes the tree the call finished
+        // with: the marks, and the root's cells where binding changed one.
+        let (_, finished) = self.call(
+            Some((environment.clone(), live)),
             false,
             |engine, machine| engine.set_arguments(machine, &root, &arguments),
         )?;
-        let rebound = self.took(finished);
+        self.now.live = self.took(finished);
         self.now.environment = environment;
-        self.now.live = if bound { rebound } else { live };
         self.inputs.push(DiscardedInput::Environment);
         Ok(())
     }

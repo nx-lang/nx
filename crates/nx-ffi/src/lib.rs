@@ -1032,12 +1032,19 @@ unsafe fn with_session(
     finish_session_entry(out_buffer, result)
 }
 
-/// The stack budget of a session whose start request names none. It is a quarter of the
-/// runtime's own default, a mebibyte: a caller of this library is often a thread a managed
-/// runtime or an operating system gave half a mebibyte of stack, part of it used already when
-/// the call arrives, and an overflow there ends the process. A host with more to spare sets
-/// `maxStackBytes` in the request.
-const SESSION_STACK_BYTES: usize = 256 * 1024;
+/// The stack budget of a session whose start request names none: half the runtime's own
+/// default, a mebibyte.
+///
+/// <para>Measured in a release build, a component nested in itself uses about 8 KiB of stack
+/// for each level and a template instance about 4 KiB, so this budget renders about 60
+/// components, or 125 template instances, nested in one another; the runtime's default reaches
+/// its own `maxComponentDepth` of 100, and needs about 820 KiB for it. No one value both
+/// reaches that depth and fits a thread given half a mebibyte of stack, as a macOS secondary
+/// thread is. Half a mebibyte renders ordinary pages and leaves a thread with a mebibyte of
+/// stack, the usual least, as much again for the frames above the call. A caller on a smaller
+/// stack sets `maxStackBytes` to what it has free, and one that renders deeper output on a
+/// larger stack raises it.</para>
+const SESSION_STACK_BYTES: usize = 512 * 1024;
 
 /// Starts a reactive session over a program artifact.
 ///
@@ -1045,9 +1052,15 @@ const SESSION_STACK_BYTES: usize = 256 * 1024;
 /// "arguments": { … }, "environment": { … }, "options": { "maxFuel": 1000 } }`. `root` names a
 /// function or a component of the entry module; the arguments and the root environment values
 /// are canonical JSON values by name; the options are the session's limits, by the names
-/// diagnostics give them. Every key but `root` is optional. `maxStackBytes`, the native stack one
-/// call may use, defaults to 256 KiB here: raise it on a thread with a large stack that renders
-/// deeply nested output, and lower it on one with less to spare.
+/// diagnostics give them. Every key but `root` is optional.
+///
+/// `maxStackBytes`, the native stack one call may use, defaults to 512 KiB here. In a release
+/// build that renders about 60 components nested in one another (about 8 KiB a level), or 125
+/// template instances, and output nested deeper fails with a diagnostic naming `maxStackBytes`.
+/// The calling thread must have that much stack free: call on a thread with at least a mebibyte
+/// of stack, or set `maxStackBytes` to what the thread has free (on a thread given 512 KiB,
+/// about 256 KiB, for about 30 nested components). Raise it, on a thread with the stack for it,
+/// to render deeper output: about 820 KiB reaches the default `maxComponentDepth` of 100.
 ///
 /// On success `out_handle` is the session and the payload is its first batch, value-stream bytes
 /// that build the root's output. On error `out_handle` is null and the payload is the JSON

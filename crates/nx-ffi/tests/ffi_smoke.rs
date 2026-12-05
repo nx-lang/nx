@@ -1315,7 +1315,30 @@ fn a_self_rendering_root_ends_at_a_limit_on_the_default_stack_budget() {
     let diagnostics: Vec<NxDiagnostic> = serde_json::from_slice(&payload).expect("diagnostics");
     assert_eq!(
         diagnostics[0].help.as_deref(),
-        Some("The limit reached is maxStackBytes (262144).")
+        Some("The limit reached is maxStackBytes (524288).")
     );
     unsafe { nx_free_program_artifact(artifact) };
+}
+
+/// A page of components nested in one another starts on the default stack budget. A release
+/// build uses about 8 KiB of stack for each level, so the default 512 KiB renders about 60; a
+/// debug build uses about four times that, and renders 15.
+#[test]
+fn a_deep_page_starts_on_the_default_stack_budget() {
+    let depth = if cfg!(debug_assertions) { 12 } else { 50 };
+    let artifact =
+        session_artifact("component <C n:int /> = { <div>{if n > 0 { <C n={n - 1} /> }}</div> }");
+    let (session, status, first) = start_session(
+        artifact,
+        &format!(r#"{{ "root": "C", "arguments": {{ "n": {depth} }} }}"#),
+    );
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&first)
+    );
+    unsafe {
+        nx_session_free(session);
+        nx_free_program_artifact(artifact);
+    }
 }

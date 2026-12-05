@@ -65,7 +65,14 @@ canonical value) is the diagnostic `nx-session-request`. So does a call that ret
 A failed flush changes nothing, and its first diagnostic's `note` lists the inputs it dropped. Use
 a session from one thread at a time.
 
-The `maxStackBytes` option, the native stack one call may use, defaults to 256 KiB here, a quarter
-of the runtime's own default, so that a thread with half a mebibyte of stack ends a runaway build
-in a diagnostic and not an overflow. Raise it on a thread with a large stack that renders deeply
-nested output.
+The `maxStackBytes` option, the native stack one call may use, defaults to 512 KiB here. In a
+release build a nested component uses about 8 KiB of stack, so the default renders about 60
+components nested in one another, and deeper output fails with a diagnostic naming
+`maxStackBytes`, not an overflow. The calling thread must have that much stack free:
+
+| Calling thread's stack | What to do |
+| --- | --- |
+| 1 MiB or more | Nothing. Raise `maxStackBytes` for deeper output: about 820 KiB reaches the default `maxComponentDepth` of 100. |
+| 512 KiB (a macOS secondary thread) | Set `maxStackBytes` to what is free, about 256 KiB, which renders about 30 nested components. |
+
+A debug build of the library uses about four times the stack for each level.

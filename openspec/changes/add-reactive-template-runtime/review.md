@@ -2174,7 +2174,7 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
 
 ## New Findings Discovered During 2026-12-05 08:15 Verification
 
-### 🔴 Open - RF74 The nx-ffi default stack budget of 256 KiB fails legitimate pages past about 33 nested components in release, and 7 in debug
+### 🟡 Fixed - RF74 The nx-ffi default stack budget of 256 KiB fails legitimate pages past about 33 nested components in release, and 7 in debug
 - **Severity:** Medium
 - **Evidence:** The fix for the RF68 question makes `nx_session_start` default to `maxStackBytes`
   256 KiB (`crates/nx-ffi/src/lib.rs:1040`). That cuts off ordinary,
@@ -2204,8 +2204,20 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
   still leaves a 1 MiB thread room, or keep 256 KiB and state the resulting depth in the header
   and the C README ("about 30 nested components; raise `maxStackBytes` for deeper output"). Add an
   `ffi_smoke` test that a 30-deep component chain starts on the default.
+- **Fix:** Measured as the wasm default was. In a release build a component nested in itself uses
+  about 8 KiB of native stack for each level and a template instance about 4 KiB: 256 KiB renders 30
+  components (62 template instances), 512 KiB 62 (125) and 1 MiB 125 (253); a debug build renders a
+  quarter of that. Reaching `maxComponentDepth` 100 needs about 820 KiB, and a thread given 512 KiB
+  can spare about 256 KiB, so no one value does both. The default is now 512 KiB, and the
+  thread-stack requirement is documented: the header comment on `nx_session_start` and the C README
+  state the depth (about 60 nested components), say the calling thread needs a mebibyte of stack or
+  must set `maxStackBytes` to what it has free (about 256 KiB and 30 components on a 512 KiB
+  thread), and give 820 KiB for depth 100. design.md has the table.
+  `a_deep_page_starts_on_the_default_stack_budget` starts a chain of 50 components on the default in
+  release and 12 in debug, and the runaway test now expects `maxStackBytes (524288)`. The answer
+  under *Questions* above still names 256 KiB; this note supersedes it.
 
-### 🔴 Open - RF75 `set_environment` now copies the live tree twice
+### 🟡 Fixed - RF75 `set_environment` now copies the live tree twice
 - **Severity:** Low
 - **Evidence:** The RF70 fix copies the slot vector twice, and each copy is O(tree size):
   - `let mut live = self.now.live.clone();` (`session/mod.rs:418`) marks a copy;
@@ -2219,6 +2231,9 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
 - **Recommendation:** Move `live` into the call (`Some((environment.clone(), live))`) and take
   `finished.live` in both branches. Or have the `bound == false` path return the tree the engine
   was given.
+- **Fix:** `set_environment` moves the marked copy into the engine call and takes the tree the call
+  finished with in both cases, so the tree is copied once. Checked with the session scripts and the
+  stress test, which changes environments against the rebuild model, in both builds.
 
 ## Verification Summary (2026-12-05 08:15, stage C round 1)
 - Checked at `c39b21bd`. Passing:
