@@ -101,37 +101,52 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
 
 ## 4. Stage B: tracking and flush
 
-- [ ] 3.1 Add the arena, scopes, cells and owners; hold a component instance's props as cells and
+- [x] 3.1 Add the arena, scopes, cells and owners; hold a component instance's props as cells and
       its emit table; add the same-fragment test the engine uses wherever it compares cells:
       template, creating scope, captures, stamps and `around` (#95 item 6)
       (moved from stage A, with the cell and emit-table parts of 3.5 and the fragment equality of
       3.2: a build that updates nothing has no reader for them; see design.md, Implementation
       notes)
-- [ ] 4.0 Instantiate by one computation per hole, each hole addressed by its stream field index;
+- [x] 4.0 Instantiate by one computation per hole, each hole addressed by its stream field index;
       delete the one-level evaluation of a stream node's construction, the reads of hole values by
       field name and the name search in a data type's table (`instance()`, `TypeTable::index`),
       so "The reactive path addresses fields by index" holds; keep the values, the op order and
       the bytes of the build goldens
-- [ ] 4.1 Record reads per computation in the direct-input form; reverse indexes from cells, root
+      (stage B: done, see design.md. A component's template node has one computation per hole,
+      and `TypeTable::index` is gone. Two evaluations of a whole construction stay: a node with a
+      spread, which is one group computation (for an authored component its props are then read
+      from the descriptor by name), and a stream node's default that reads a field before it
+      (`default_value`), which reads that default from the construction by name)
+- [x] 4.1 Record reads per computation in the direct-input form; reverse indexes from cells, root
       values, override cells and kept results. Where this narrows a fragment's captures so a
       state field only a handler body reads is referenced live and not copied, the same-fragment
       test compares no such slot, as formula equality leaves it out. Stage A's `diff` and
       equality patterns already compare a deferred fragment as its formula (review RF45, RF49);
       keep the two tests in step
-- [ ] 4.2 Move kept derived results from the tree to the session (variants, revisions, validity
+- [x] 4.2 Move kept derived results from the tree to the session (variants, revisions, validity
       check, cutoff). Keep a result that holds a fragment again, with the fragment's `around` and a
       data fragment's environment among its recorded reads; it holds the fragment and never an
       instance, so each place instantiates it (#95 item 10). Test a top-level value placed under
       two overrides across a flush
-- [ ] 4.3 Implement `flush`: mark through cells and kept-result edges, pre-order pass with
+      (stage B: test `a_top_level_value_placed_under_two_overrides_follows_each_across_a_flush`. A
+      result whose evaluation captured overrides or made data records them as the inputs `Around`
+      and `Place`, so each place under other overrides keeps its own: tests
+      `a_kept_fragment_is_made_again_when_the_override_around_it_changes` and
+      `a_top_level_value_that_holds_markup_is_kept_across_flushes`. A result that holds a
+      fragment or a handler is kept for the scope that made it alone, test
+      `a_top_level_handler_two_components_use_belongs_to_each`. See design.md, Stage B)
+- [x] 4.3 Implement `flush`: mark through cells and kept-result edges, pre-order pass with
       dirty-subtree flags, record check before a run
-- [ ] 4.4 Reconcile leaves by position; if blocks by selected branch; drop content (instances, state,
+- [x] 4.4 Reconcile leaves by position; if blocks by selected branch; drop content (instances, state,
       tokens, nodes)
-- [ ] 4.5 Reconcile for blocks by position: item and index cells, trailing splice
-- [ ] 4.6 Write update ops in the fixed order: list offsets; a leaf's `LIST_SET`s and tail splice; an
+- [x] 4.5 Reconcile for blocks by position: item and index cells, trailing splice
+- [x] 4.6 Write update ops in the fixed order: list offsets; a leaf's `LIST_SET`s and tail splice; an
       if block's one splice; data replaced whole; whole-value `SET` and `ROOT` with kept nodes placed
       again; `FREE` last. Add a golden for each case
-- [ ] 4.7 Override cells for provide scopes and stamps; formula capture computations; readers marked
+      (stage B: the cases are in the goldens of `session-updates`, `rows` and `handlers`, not one golden
+      for each. "Data replaced whole" for content that changes inside data cannot happen and its path
+      is removed; see design.md, Stage B)
+- [x] 4.7 Override cells for provide scopes and stamps; formula capture computations; readers marked
       through cells. A hole of a fragment placed by another instance is a reader under the scope
       around its place: an override change in the placing component marks it, and one around the
       position where the fragment was made does not (#95 items 1 and 12). A data fragment's holes
@@ -139,8 +154,11 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       use's content is a hole of the scope that wrote the use (item 16). Test each: `Box`'s
       override changes and only the placed `b`'s hole runs; `Page`'s override changes and it does
       not; a record's `title` follows `Page`'s override while its `b` follows `Box`'s
-- [ ] 4.8 `set_arguments` and `set_environment` with boundary checks and the equality cutoff
-- [ ] 4.9 Write the rebuild model: identity paths (block steps, a leaf item's template and creating
+      (stage B: a changed override, stamp or root value marks only the computations that watch the
+      slot it is in and read a value it sets or captured it, in one pass; the three tests are in
+      `ir_session_update_tests.rs`. See design.md, Stage B)
+- [x] 4.8 `set_arguments` and `set_environment` with boundary checks and the equality cutoff
+- [x] 4.9 Write the rebuild model: identity paths (block steps, a leaf item's template and creating
       scope, a data item by value with steps inside it, the component's declaration last), a build at
       the start, at `flush` and at `reset` only, and a test-only hook that sets component state by
       path. Add the identity tests (branch switch, keyed reorder, positional shift, a leaf position
@@ -148,19 +166,28 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       by another instance takes its steps from the placing instance (#95 item 9): test that a
       stateful component in content keeps its state while the placing component keeps the item and
       loses it when the placing component is replaced
-- [ ] 4.10 Data equality with fragments inside, and replacing data with what it holds. Add as model
+      (stage B: the hook is `Session::rebuilt`, public, and it reads state by path from the session
+      and sets none from outside. A leaf item's step holds the path of the scope that made its
+      fragment. The tests compare the mirror, the state by path (`Session::states`) and what each
+      handler does between the session and the model. The identity cases are in the scripts and the
+      stress test over `session-updates` (`Toggle`, `Listing`, `Tabs`) and in
+      `ir_session_update_tests.rs`, not tests of the paths themselves)
+- [x] 4.10 Data equality with fragments inside, and replacing data with what it holds. Add as model
       tests and goldens: the two scenarios of a record built by a function from its arguments (a
       sibling field changes, the record stays equal); the record written with its element inline,
       which keeps state; and a component body that places `{tab.body}` (state kept) against one that
       places `{tab}` (state dropped)
+      (stage B: the `Tabs` script of `session-updates` holds `{tab.body}`, a record written inline and
+      placed whole, and a record built from values, which alone drops its state; test
+      `a_record_built_from_values_is_replaced_whole_and_one_written_inline_is_not`)
 
 ## 5. Stage B: handlers, dispatch and failure
 
-- [ ] 5.1 Handler computations: reads of captured cells, written overrides for flagged nodes, equality
+- [x] 5.1 Handler computations: reads of captured cells, written overrides for flagged nodes, equality
       and token keep or replace. A handler made by a hole of a fragment another instance placed
       captures the fragment's `around` and the provides inside the fragment, and its owner is the
       owner of the scope that made the fragment (#95 items 2 and 6)
-- [ ] 5.2 `dispatch`: whole-batch decode, owner lookup, live state, the environment rule between
+- [x] 5.2 `dispatch`: whole-batch decode, owner lookup, live state, the environment rule between
       flushes (flush-computed cells as left, sources live, nothing kept), deep forcing of every
       returned value, which is the settling of `environment-values` and runs the formulas a forced
       value holds, in the handler's environment (#95 item 8), result routing in order, emits
@@ -168,68 +195,84 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       handler in markup `Box` places still reads `"page"`; a tap in placed markup patches the
       builder and leaves `Box`'s state alone; markup a handler writes to state reads the handler's
       environment where it is later shown (the `environment-placed-handlers` lifecycle)
-- [ ] 5.3 State cells with the equality cutoff on patch
-- [ ] 5.4 Undo journal for cells, arena, records, kept results, outbound stream tables and counts;
+- [x] 5.3 State cells with the equality cutoff on patch
+- [x] 5.4 Undo journal for cells, arena, records, kept results, outbound stream tables and counts;
       failed dispatch and failed flush restore; buffered batch; the inbound dispatch sequence is not
       restored; the failure lists discarded inputs, and the tests assert the list
-- [ ] 5.5 `Session::reset`: flush pending inputs without a batch, then write the build; a failed reset
+      (stage B: by a copy-on-write snapshot of all of these, not a journal; see design.md, Stage B.
+      Tests: `a_repeated_key_fails_the_flush_and_leaves_the_session_as_it_was`,
+      `a_flush_that_reaches_a_guard_writes_nothing_and_drops_its_inputs`)
+- [x] 5.5 `Session::reset`: flush pending inputs without a batch, then write the build; a failed reset
       behaves as a failed flush
-- [ ] 5.6 Output guards (`maxLiveNodes`, `maxBatchCells`) and instance depth
+- [x] 5.6 Output guards (`maxLiveNodes`, `maxBatchCells`) and instance depth
 
 ## 6. Stage B: stream rules
 
-- [ ] 6.1 Change the node allocator to runs per length in `nx-value-stream`; update
+- [x] 6.1 Change the node allocator to runs per length in `nx-value-stream`; update
       `docs/nx-value-stream.md`; test that existing goldens are unchanged, and count comparisons in
       the fragmentation case
-- [ ] 6.2 Count string holders and write the freed section; test the counter and select-a-row cases
-- [ ] 6.3 Convert each corpus lifecycle to a session script; add update goldens for them and for the
+- [x] 6.2 Count string holders and write the freed section; test the counter and select-a-row cases
+- [x] 6.3 Convert each corpus lifecycle to a session script; add update goldens for them and for the
       `rows` program (create, select, update every tenth, swap, append, clear). The
       `environment-placed-handlers` lifecycle and the `environment-placed-content` scripts get
       steps with the others (#95 item 17), and the `Framed` script gets a tap whose `saved` reads
       `"page"`. Decide in `value-stream` whether a session leaves out a component's empty content
       field, as an element's `content` reads back absent, and then drop `without_empty_content`
       from the model comparison (review RF47)
+      (stage B: steps are written by hand, see design.md. `environment-placed-content` has no handler
+      to tap and keeps no steps. Decided: a session sends a component's empty content field as
+      `empty`, as it does an element's, and a mirror reads it back absent on both;
+      `without_empty_content` is dropped (review RF47))
 
 ## 7. Stage B: keyed rows (`add-type-keys` is merged, #94)
 
-- [ ] 7.1 Read the `for` node's key operand, which `add-type-keys` already links, captures and
+- [x] 7.1 Read the `for` node's key operand, which `add-type-keys` already links, captures and
       feature-lists (emit nothing new); evaluate each item's key once per run, with the item and index
       bound, before matching, its reads recorded by the iterable's computation; the `key` Meter hook
       and its fuel by the comparison rule for scalar, list and record keys; `nx-ir-duplicate-key`
       printing the key as written, naming the item's type or the loop, and suggesting `key i`
-- [ ] 7.2 Keyed reconcile: removes, the stated increasing-subsequence rule, `LIST_MOVE`, inserts
-- [ ] 7.3 Tests: append, swap (two moves), rotate (one move), reverse, a moved row of several items,
+- [x] 7.2 Keyed reconcile: removes, the stated increasing-subsequence rule, `LIST_MOVE`, inserts
+- [x] 7.3 Tests: append, swap (two moves), rotate (one move), reverse, a moved row of several items,
       component state kept across a reorder, `key i` matching as position does; goldens for each
-- [ ] 7.4 Add keyed rows to the stress program
+- [x] 7.4 Add keyed rows to the stress program
 - [x] 7.5 If `add-type-keys` will not be merged before archive, move the keyed requirement text and
       scenarios out of this change into it (not needed: it is merged, and its `keys` corpus program
       builds in stage A by position)
-- [ ] 7.6 Tests: duplicate scalar, composite and record keys, written and from a type's clause; the
+- [x] 7.6 Tests: duplicate scalar, composite and record keys, written and from a type's clause; the
       `key` event's fuel for each kind of key; a keyed image without `keys-v1` refused by `start`; the
       `keys` corpus program's `operations.json` unchanged
-- [ ] 7.7 Document in `docs/nx-ir-format.md` when a session evaluates a key and what it costs, and that
+      (stage B: the image without `keys-v1` is refused by the reader before a program links, so there
+      is no session test of it; see design.md)
+- [x] 7.7 Document in `docs/nx-ir-format.md` when a session evaluates a key and what it costs, and that
       a list of keyed items must not repeat a key, with `key i` as the opt-out
 
 ## 8. Stage B: remove the instance tree
 
-- [ ] 8.1 Delete `tree.rs`, its exports, the tree-only lifecycle entries and options, and
+- [x] 8.1 Delete `tree.rs`, its exports, the tree-only lifecycle entries and options, and
       `renders_at_every_check`; rewrite the `max_component_depth` docs in `eval.rs` for the session;
       assert `Session: Send` where `lib.rs` asserted `InstanceTree`. Delete what #95 added for the
       tree alone: the builder node noted on a formula and on a handler (`Note::builder`,
       `Handler::builder`, `Machine::running` and `building`), the formula tokens a tree render
       numbers and resolves, and the rebinding of handlers held in a formula's locals. The host form
       keeps its optional `token`, which is then ignored (#95 item 6)
-- [ ] 8.2 Rewrite `ir_instance_tree_tests.rs` as session scripts against the model; drop tests of keys,
+      (stage B: done. A stored instance's formula note is now its refusal alone, and a dispatch of
+      the bare lifecycle always renders, see design.md)
+- [x] 8.2 Rewrite `ir_instance_tree_tests.rs` as session scripts against the model; drop tests of keys,
       visits, passes and rebinding. Of the tests #95 added there, keep as session tests: markup
       handed to a component reads its place; a handler in placed markup reads where it was written
       and runs against its builder; a change at the place runs the placed hole and not the builder.
       Drop the tests of formula tokens and of equal markup of two builders, which a creating scope
       settles
-- [ ] 8.3 Rewrite the stress test as `ir_session_stress` against the rebuild model, with
+      (stage B: three of the tree's tests kept as session tests beside the keyed and failure scenarios;
+      the rest is covered by the scripts and the stress test, see design.md)
+- [x] 8.3 Rewrite the stress test as `ir_session_stress` against the rebuild model, with
       `NX_SESSION_STRESS_*`, random failures and the no-op-op check; include runs of taps and
       environment changes with no flush between them, leaves whose item changes component, and
       records that hold components; positional rows until section 7
-- [ ] 8.4 Update `.github/workflows/thorough.yml` and the `InstanceTree` example in
+      (stage B: it is `crates/nx-ir-runtime/tests/session_stress.rs`, over every scripted root. It
+      draws environment values and arguments that differ, and one seed in three has a tight
+      `maxLiveNodes` so flushes fail)
+- [x] 8.4 Update `.github/workflows/thorough.yml` and the `InstanceTree` example in
       `scripts/verify-crates.mjs`
 
 ## 9. Stage C: metering
@@ -239,7 +282,9 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
 - [ ] 9.2 Record reports in the runtime goldens for every script and for `render_once` of every corpus
       entrypoint; build and test with `--features metered` in CI. The reports show each
       `envContent` node as a hole run at its `node` site (#95 item 13)
-- [ ] 9.3 Add the rows page and a corpus build as workloads of the performance harness
+- [ ] 9.3 Add the rows page and a corpus build as workloads of the performance harness, including a
+      flush that changes one cell of a large rows page, to measure what copying on write costs per
+      call (design.md, Stage B; `specs/future.md`, the session's copy-on-write rollback)
 - [ ] 9.4 Add the test counter for name lookups and `NxValue` conversions in a flush
 
 ## 10. Stage C: exposure

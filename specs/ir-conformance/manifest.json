@@ -25,6 +25,7 @@
         "ranges",
         "rows",
         "rows-function",
+        "session-updates",
         "two-module"
       ],
       "and": [
@@ -47,7 +48,8 @@
         "occurrences",
         "parameter-defaults",
         "question-flow",
-        "rows"
+        "rows",
+        "session-updates"
       ],
       "div": [
         "argument-diagnostics",
@@ -73,7 +75,8 @@
         "question-flow",
         "ranges",
         "rows",
-        "rows-function"
+        "rows-function",
+        "session-updates"
       ],
       "fadd32": [
         "conversions"
@@ -95,7 +98,8 @@
       "gt": [
         "conditional-properties",
         "expressions",
-        "question-flow"
+        "question-flow",
+        "session-updates"
       ],
       "idiv": [
         "argument-diagnostics",
@@ -108,7 +112,8 @@
       "imod": [
         "expressions",
         "rows",
-        "rows-function"
+        "rows-function",
+        "session-updates"
       ],
       "le": [
         "design-tokens",
@@ -155,7 +160,8 @@
         "expressions",
         "generic-records",
         "geometry-library",
-        "rows"
+        "rows",
+        "session-updates"
       ]
     },
     "constants": {
@@ -212,6 +218,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "snippet",
         "templates",
         "trailing-element",
@@ -244,6 +251,7 @@
         "question-flow",
         "rows",
         "rows-function",
+        "session-updates",
         "snippet",
         "trailing-element",
         "two-module"
@@ -259,7 +267,8 @@
         "environment-placed-content",
         "environment-placed-handlers",
         "environment-reuse",
-        "environment-values-at-read"
+        "environment-values-at-read",
+        "session-updates"
       ],
       "function": [
         "agent-library",
@@ -303,6 +312,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "snippet",
         "templates",
         "trailing-element",
@@ -349,6 +359,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "templates",
         "two-module",
         "with-expressions"
@@ -540,6 +551,7 @@
         "question-flow",
         "rows",
         "rows-function",
+        "session-updates",
         "two-module"
       ],
       "array": [
@@ -570,6 +582,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "templates",
         "with-expressions"
       ],
@@ -608,6 +621,7 @@
         "ranges",
         "rows",
         "rows-function",
+        "session-updates",
         "two-module"
       ],
       "bool": [
@@ -624,6 +638,7 @@
         "ranges",
         "rows",
         "rows-function",
+        "session-updates",
         "snippet",
         "templates",
         "trailing-element",
@@ -663,6 +678,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "templates",
         "two-module",
         "with-expressions"
@@ -703,6 +719,7 @@
         "question-flow",
         "rows",
         "rows-function",
+        "session-updates",
         "snippet",
         "trailing-element",
         "two-module"
@@ -722,6 +739,7 @@
         "handlers",
         "rows",
         "rows-function",
+        "session-updates",
         "templates"
       ],
       "envContent": [
@@ -729,7 +747,8 @@
         "environment",
         "environment-placed-content",
         "environment-placed-handlers",
-        "environment-values-at-read"
+        "environment-values-at-read",
+        "session-updates"
       ],
       "envProvide": [
         "design-tokens",
@@ -742,7 +761,8 @@
         "environment-placed-content",
         "environment-placed-handlers",
         "environment-reuse",
-        "environment-values-at-read"
+        "environment-values-at-read",
+        "session-updates"
       ],
       "envRead": [
         "design-tokens",
@@ -755,7 +775,8 @@
         "environment-placed-content",
         "environment-placed-handlers",
         "environment-reuse",
-        "environment-values-at-read"
+        "environment-values-at-read",
+        "session-updates"
       ],
       "envUpdate": [
         "design-tokens-theme",
@@ -783,6 +804,7 @@
         "occurrence-lifting",
         "rows",
         "rows-function",
+        "session-updates",
         "with-expressions"
       ],
       "forRange": [
@@ -790,7 +812,8 @@
         "keys",
         "ranges",
         "rows",
-        "rows-function"
+        "rows-function",
+        "session-updates"
       ],
       "if": [
         "conditional-function-values",
@@ -805,6 +828,7 @@
         "question-flow",
         "rows",
         "rows-function",
+        "session-updates",
         "with-expressions"
       ],
       "ifIs": [
@@ -861,6 +885,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "two-module",
         "with-expressions"
       ],
@@ -911,6 +936,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "snippet",
         "templates",
         "trailing-element",
@@ -952,6 +978,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "templates",
         "two-module",
         "with-expressions"
@@ -996,6 +1023,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "snippet",
         "templates",
         "two-module",
@@ -1042,6 +1070,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "templates",
         "two-module",
         "with-expressions"
@@ -1092,6 +1121,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "snippet",
         "templates",
         "trailing-element",
@@ -1104,7 +1134,8 @@
         "function-values",
         "large-catalog",
         "parameter-defaults",
-        "question-flow"
+        "question-flow",
+        "session-updates"
       ],
       "unary": [
         "expressions"
@@ -1189,6 +1220,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "snippet",
         "trailing-element",
         "two-module",
@@ -1236,6 +1268,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "snippet",
         "templates",
         "trailing-element",
@@ -1276,6 +1309,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-updates",
         "snippet",
         "templates",
         "trailing-element",
@@ -1333,6 +1367,7 @@
     "records",
     "rows",
     "rows-function",
+    "session-updates",
     "snippet",
     "templates",
     "trailing-element",

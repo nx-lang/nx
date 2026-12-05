@@ -792,7 +792,7 @@ What stage A built, where it reads the design one way out of several, and what i
   evaluated again at each use, and each evaluation is a derived run. Either way a kept value never
   holds an instance: each place the fragment reaches instantiates it in that place's environment.
   Stage B's override cells make what the fragment holds a read, and the result can be kept again
-  (task 4.2).
+  (task 4.2; stage B does not keep it yet, see *Stage B*, *Updates*).
 - **Equality forces every fragment its operands hold; an operation that only reads whole values
   does not run deferred markup.** `==` and `!=` evaluate the fragments inside lists and records,
   at any depth, before they compare. They then run the markup formulas that placing the forced
@@ -924,16 +924,21 @@ What stage A built, where it reads the design one way out of several, and what i
   buttons read in each mode. The other 454 roots are compared, the `keys`,
   `environment-placed-content` and `environment-placed-handlers` programs among them: 425 build
   what the model builds and 29 fail as it does.
-- **The model comparison takes an external component's empty content field and a missing one as
-  one value.** An items hole always has a value, so a `Panel` whose content gave no items is an
-  instance whose `children` is `empty`, where the model's record, which the reference producer
-  sends field by field, has no `children` at all. The corpus first met this in
-  `environment-placed-handlers` (`<Panel>{kept}</Panel>` with `kept` unset). The comparison drops
-  a field from both sides only when it is the content field of a record type, by the type's
-  content flag in the mirror, and reads back empty (`without_empty_content`). Any other field
-  that is empty on one side and absent on the other is a difference, as it is on an update
-  record (review RF47). Whether a session should leave such a field out, as an element's
-  `content` reads back absent, is a `value-stream` question for stage B (task 6.3).
+- **A component's empty content field reads back absent** (review RF47, task 6.3). An items hole
+  always has a value, so a `Panel` whose content gave no items is an instance whose `children` is
+  `empty`, where the model's record, which the reference producer sends field by field, has no
+  `children` at all. The corpus first met this in `environment-placed-handlers`
+  (`<Panel>{kept}</Panel>` with `kept` unset). Stage A's comparison dropped such a field from both
+  sides (`without_empty_content`). Stage B settles it in the format: a session does not leave the
+  field out. It sends an items hole with no items as `empty` on an element and on a component
+  alike, which is also what a list op leaves when it removes the last item, so the field holds the
+  same thing after an update as after a build. A mirror reads a content field that holds `empty`
+  back as absent on both kinds of node, where it did so for an element only. Leaving the field out
+  of the batch instead would have needed a `SET` to nothing wherever a splice empties a
+  component's content, to keep an update equal to a rebuild. The wire bytes do not change. One
+  read-back does (`environment-placed-handlers` `Page`, whose two `Panel`s lose `children`), and
+  `without_empty_content` is gone from the comparison. An update record's `empty` field still
+  reads back present.
   `render_once` is compared with the first batch's read-back as before.
 - **Session scripts have no steps yet.** The format defines them, and every corpus lifecycle has a
   script that starts its component with the lifecycle's props. Converting each lifecycle batch to
@@ -951,3 +956,290 @@ What stage A built, where it reads the design one way out of several, and what i
   call, and the self-rendering function is tested on a native thread with a small stack, where it
   fails naming `maxStackBytes`. A run on `wasm32-wasip1` needs a wasm host that can start a
   session, which the module gets in stage C (task 10.2a).
+
+### Stage B
+
+What stage B built, where it reads the design one way out of several, and where it departs from it.
+
+**Structure**
+
+- **The live tree is an arena that is copied on write**, not one with an undo journal (decision 10).
+  Each slot is shared between the session's two copies of the tree, the one after its last flush
+  and the one with every input since; a call changes a copy and the session keeps it only when the
+  call succeeds. The kept results, the stream tables and the id runs are held the same way. What a
+  host sees is what the design states: a failed flush goes back to the last flushed state, and a
+  failed dispatch or `set_*` to the state before it. Task 5.4's journal is not written.
+  The cost: each call copies the slot vector, one pointer per slot, and the first write to a table
+  (the kept results, the stream tables) copies that table whole, so a call costs time in proportion
+  to the tree where a journal would cost time in proportion to the change. That is negligible for
+  trees of a few thousand slots; for very large trees with small updates it may show, and a chunked
+  persistent representation would bring the cost back to the change. Stage C's rows workload
+  (task 9.3) measures it; the option is recorded in `specs/future.md`.
+- **One computation per IR hole**, with two exceptions. A stream node with a spread has one
+  *group* computation for its spreads, the plain properties a spread may also set, and its
+  conditional defaults, since their order and precedence are one evaluation; an authored
+  component's template node with a spread is likewise one computation of its whole construction,
+  which charges one hole run for each IR hole (`Props::Whole`). A value hole's content is one whole
+  `SET`.
+- **A component's template node has one computation for each of its holes** (task 4.0,
+  `Props::Holes`, found once for the node from the IR template). A hole is addressed by the field
+  reference the template gives it, which is the index of the prop or of the emit in the
+  component's declaration and the stream field index of the component's type; no descriptor record
+  is built and no prop is read by name. A value hole gives its prop normalized, as the
+  construction's evaluation normalizes it; a handler property's hole gives the handler, checked
+  against the emit; a default hole evaluates the default, over the instance's own prop cells when
+  it reads a prop declared before it, so it runs again when that prop changes. The node's literals
+  and child constructions are one more computation, which reads nothing, is charged no hole run
+  and makes the child fragments again when the overrides written around the node change. A prop
+  made of several content items (child constructions, literals and items holes) is put together
+  from what those computations gave and normalized outside any of them. On a flush each marked
+  hole runs by itself, then each prop one of them gave is written, in declaration order, with each
+  default run as its prop is reached. Two things differ from the one evaluation this replaces. A
+  prop is normalized as its hole runs, not after every property has been evaluated, so when two
+  entries of one construction both fail, the earlier entry's failure is the one reported. And a
+  handler or a fragment a reading default makes belongs to the instance's own scope.
+- **A build fills the holes of an instance in stream order, a flush in IR hole order.** A plain
+  computation (a default or a group) runs where its first hole stands among the stream holes, which
+  is the order the build model evaluates in.
+- **An `array` or `envProvide` at a block position has no computation of its own**, as the table of
+  decision 4 says, but one that is a hole's expression still charges that hole's run, and a
+  provide's body is charged at its own site when it is a block or a leaf that computes.
+- **Items under a block are checked one by one.** A leaf's items are normalized against the item
+  type with the list's occurrence relaxed, because a branch or a row gives part of a list. The
+  occurrence of the whole list is not checked again when a row is added or dropped.
+
+**Updates**
+
+- **A leaf's item that is not exactly one node is replaced by a splice**, not a `LIST_SET`: a
+  component instance that yields no node or several has no one position to set.
+- **Data is never changed in place, and nothing inside it needs to be.** A template instance
+  inside a data value writes its holes to its own nodes. A component inside one has a body of one
+  fixed construction, which a flush always keeps, so the list of the data field that holds the
+  component never changes under it. The path that wrote a data item again when content inside it
+  changed shape (`Sink::Data`, `replace_item`) could not be reached and is removed (RF57);
+  `sink_of` fails with an internal error if a change ever arrives there. A `FREE` names only the
+  root of what was detached, since a mirror frees what that node holds.
+- **Strings are counted when a value is placed**, not when it is encoded, so a value written again
+  whole keeps its count. Type and template strings are pinned. A string no placed value holds is
+  freed as a range and forgotten; its id is not used again.
+- **A handler written again gets a new token**, and the old one is retired, so a tap sent before
+  the batch that replaced the handler is stale.
+- **`maxLiveNodes` is checked at the end of a build, a flush and a reset**, not at each node, so a
+  flush that drops rows before it adds some is measured by what it leaves.
+- **An override, stamp or root value that changes marks its readers only** (task 4.7). Each
+  computation that read the environment, or made a fragment or a handler that captures the
+  overrides around it, is registered as a *watcher* of the slots its environment takes entries
+  from: the provide scopes around it, the instances and components whose stamps and carried
+  layers are above it, and the root for the host's values. The walk is the one `environment_of`
+  and `around_of` make, and a slot never moves, so the set is fixed while the computation lives.
+  A provide entry that changes marks the watchers of that provide alone, which are all under its
+  body: one whose record names a value the old or the new entry sets (or holds an edge to a kept
+  result, whose own record decides) is marked to be checked, and runs only if its record no
+  longer holds at its place; one that captured the entry runs. A stamp or a carried layer that
+  changes marks the watchers of its instance the same way, and a new `around` marks the
+  computations of the instance's own content that captured it. `set_environment` marks the
+  root's watchers by the root values that changed. A computation that read a value through an
+  `envProvide` inside its own expression runs when anything it watches changes, since its record
+  cannot hold that read; so does one that made data, which holds the whole environment it was
+  made in.
+- **A fragment follows the overrides written around it only where its template can capture
+  them** (RF51, RF60). A handler in a fragment captures the overrides around where the fragment
+  was made, so a computation that made such a fragment has captured them: it runs when an entry
+  of a slot it watches changes, the leaf that places the fragment keeps the instance and carries
+  the new `around` to it, and the computations inside that captured run. Whether a fragment can
+  capture is a property of its template node, found once per node (`Statics::captures`): the
+  subtree holds a handler with the environment flag or a deferred piece (`envContent`), or uses
+  a declaration that evaluates one where the use is. The search follows every such
+  declaration, each once: a function's body and parameter defaults, a top-level value, the
+  field defaults of a record and of a union's cases, with their bases, and a component's prop
+  defaults (RF60: `<Saver />` whose prop default holds a handler). A read of an environment
+  value is evaluated where the read is, through its default, a formula or a bundle, so it
+  captures unless the value's declared type can hold nothing that does: text, a number, a
+  boolean, an enumeration, or a list of those (RF60: `env.saver` of type `object`). A call
+  whose callee is not a name captures, since what it makes is not known, and so does anything
+  the search cannot resolve. The rule errs toward capturing: a fragment wrongly counted costs
+  a run, and one wrongly left out keeps a stale handler.
+  A fragment whose template has none of these is not a capture, so a provide scope's body, a
+  component use and content handed to a component do not run when an override around them
+  changes: *An override that changes runs only its readers* holds
+  (`an_override_that_changes_runs_only_its_readers`), and
+  `an_override_around_where_markup_was_written_does_not_run_its_placed_hole` spends 2 fuel again.
+  `Themed`'s two flushes that change the override spend 3, for the `Read` button's handler prop,
+  which does capture it.
+- **An instance carries its around to the components its template uses** (RF64). A component
+  written in an element's template (`<Panel><Host>…</Host></Panel>`) is no computation's item:
+  the instance places it when it is built, from a fragment it makes of its own around, and the
+  component's prop computations capture what the component holds. So when a kept instance
+  takes a new around (`carry`), it writes that around to each such component as a leaf does to
+  an item it keeps (`carry_around`), which marks the component's computations that captured
+  and goes on to the components of the component's own uses. Every other position under an
+  instance is a computation whose watched slots reach the instance, and is marked there.
+  Without this a handler in the content of `Host` kept the overrides of the build
+  (`a_handler_in_content_of_a_component_under_an_element_follows_the_override_above`; the
+  script root `Nested`; and `handlers_under_random_nestings_follow_the_overrides_around_them`,
+  which nests provides, elements, components, content, branches and loops at random around
+  handlers that read the environment and compares every handler with the rebuild model's
+  after each flush).
+- **A capture is not marked by key.** A reader is marked by the names its record holds because
+  the record is checked at its place before it runs. A handler has no record until it is
+  tapped: which values it will read is decided then, and a value of the environment is found
+  through defaults and formulas that read other values, so the names written in the handler's
+  body are not all it depends on. A computation that can capture therefore runs when any entry
+  of an override or stamp it watches changes. What bounds the cost is the property above and
+  the watcher set, which holds only the slots around the computation.
+- **A flush is one pass.** Every mark a computation places is on its own slot, where it is taken
+  before the slot is left, or under it, where the pass has yet to come: a cell is written by the
+  slot above its readers, and the watchers of a slot are under it. A default that reads a prop
+  of its own component is marked by that prop's write while the component's slot is running;
+  the mark is taken when the default's prop is reached, later in the same run, and does not mark
+  the slot again. `update` visits the tree once and fails with an internal error if a slot it
+  ran still holds a marked computation, or if a slot it has passed is marked again (RF55).
+- **A kept result records the overrides it captured as a read** (task 4.2, RF51). A top-level
+  value that makes a fragment or a handler makes one that holds the overrides around the use,
+  and no read of a value stands for them: kept without them, the result of the first use was
+  handed to a use under other overrides, and a handler in it read the wrong value. The record
+  of such a result has an input `Around`, the overrides a computation at the use captures, and
+  one whose evaluation made data has an input `Place`, the `$env` entries of the use. Each holds
+  at a place that gives the same list, by identity or as written; at another place the variant
+  is another's, and that place keeps a variant of its own. So a top-level value that holds
+  markup is kept across flushes (`a_top_level_value_that_holds_markup_is_kept_across_flushes`),
+  a use under an override that changed is evaluated again, and the use under one that did not
+  is not (`a_kept_fragment_is_made_again_when_the_override_around_it_changes`). A result whose
+  template cannot capture has no such input and is one result for every place. Within a call,
+  such a result is not taken by the call's own reuse, which tells uses apart by the values they
+  read, and it is neither kept nor taken under a provide the expression itself evaluates, where
+  what would be captured is no place's. A computation that takes such a result has captured, or
+  made data, as the evaluation would have. Ordinary evaluation outside the engine reuses such a
+  result within a call as before.
+- **A kept result that holds a fragment or a handler is its scope's alone** (RF62). A fragment
+  holds the scope it was made in and a handler its owner, which is that scope's, so the result
+  of a top-level value that made either is kept with the scope of the computation that
+  evaluated it (`Variant::scope`), and only a computation of that scope takes it. Another
+  component that uses the same value evaluates it and keeps a variant of its own, so a handler
+  in it emits as that component
+  (`a_top_level_handler_two_components_use_belongs_to_each`). Such a result is not reused
+  within a call either. A record check runs outside every scope, so it never evaluates such a
+  result: a stale one leaves the edge stale and the computation that used it runs and
+  evaluates it in its own scope, and a result that turns out to hold a fragment or a handler
+  when a check evaluates it is not kept. The cost is the equality cutoff for these results: a
+  user of a stale one runs even when the new value would have been the same. A variant no
+  computation uses any longer is swept as before, so a scope that ends leaves none behind.
+- **A computation's environment is its place.** The provide scopes and stamps around a computation
+  are layers of its place, as the host's entries were for a node of the instance tree: a read
+  through one is an override-supplied input of the record, and a top-level value or default
+  evaluated under them is a kept result with a variant for that place. The kept session forgets
+  what it found valid when it moves to a computation with another environment. `design-tokens-theme`
+  `root` therefore spends one derived run fewer than in stage A, where a result evaluated under a
+  provide scope was not kept.
+
+**Dispatch, failure and reset**
+
+- **A dispatch runs without keeping derived results.** A handler's reads are not recorded, and
+  what it evaluates is kept only for the length of the call.
+- **A dispatch batch whose handler fails uses up its sequence number**, and every state is as it
+  was; a batch that is malformed or out of sequence does not, and the turn stays open.
+- **A root's defaults are computed when its arguments are bound**, at `start`, at
+  `set_arguments` and at `set_environment`, not as computations of the tree. A default may read
+  the environment, so `set_environment` binds the held arguments again and writes the root's
+  cells; a cell written the value it holds marks nothing (RF52). A `set_environment` whose
+  binding fails is refused and changes nothing.
+- **Overrides a host enters with `Environment::enter` are an input of the session.** A
+  `set_environment` that changes them, with or without the root values, marks every watcher of
+  the root to be checked, and no kept result is carried over as valid: the entries may set any
+  value, and a read made where none was set has only the root's revision to tell it by.
+- **`flush` returns `FlushFailure`**, the diagnostic with the list of inputs that were discarded
+  (each dispatch by its sequence number, `set_arguments`, `set_environment`), so a host can tell
+  what to send again.
+- **`reset` writes the build without running any computation.** It flushes pending inputs first
+  and then writes the tree it holds with new node ids.
+
+**Keyed rows**
+
+- **A position is a key.** A loop with no key runs the keyed rule with each item's position as its
+  key, which gives the positional scenario's ops: kept rows in place, one trailing splice.
+- **A repeated key is found before its `key` event is charged**, so the item that repeats costs
+  nothing, and the items before it cost their match.
+- **A key that is a construction is evaluated before it is matched**, as an operation that reads a
+  fragment does.
+- **A kept row's index cell is written as well as its item**, so a body that reads the index
+  follows a move.
+- **The refusal of a keyed image without `keys-v1` is the reader's** (`a for key requires keys-v1`,
+  from `add-type-keys`): `Program::link` never gets such an image, so `start` cannot be reached
+  with one, and task 7.6 adds no session test for it.
+
+**The rebuild model and the tests**
+
+- **`Session::rebuilt` is the rebuild model's hook.** It, `Session::rebuild` and
+  `Session::states` are `pub` so the test crates reach them and `#[doc(hidden)]`, since they are no
+  part of the session's interface (RF61). `rebuilt` gives a session
+  started from this session's arguments, environment and state, with its first batch
+  (`Session::rebuild` gives the batch alone). State is found by identity path: block node, row
+  key or position, leaf item, template or component, and for a leaf item that is a fragment the
+  path of the scope that made it, which is what a flush's keep rule tests. After every flush and
+  reset the tests check three things (RF54). The mirror reads what the model's mirror reads, by
+  the tagged reading, which leaves handler tokens out. The two hold the same state at the same
+  paths (`Session::states`). And each handler of the output, tapped in a clone of the session
+  and in a clone of the model, leaves the same effects and the same state: a handler a flush
+  kept with a stale capture, a stale override or another owner does other than the one a build
+  makes. The comparison covers the component each effect is emitted as. The model's build
+  evaluates a top-level value at every use and keeps and reuses no result (`Engine::fresh`), so
+  it owes nothing to the rules for sharing a result and a result handed to the wrong scope
+  shows as another owner (RF62). `ir_session_update_tests.rs` taps every handler, the script runner up to six spread
+  over the output, and the stress test two drawn at random.
+- **The rebuild model shares the engine's build.** It checks that updating reaches what building
+  gives, which is what a flush can get wrong. The build itself is checked by stage A's build model,
+  which shares no code with the engine.
+- **Lifecycle batches are not converted to steps mechanically** (task 6.3). A lifecycle's tokens
+  number the handlers of one component's own render, and a session's the handlers of the whole
+  output, so each script's steps are written by hand, naming a handler by its place in the output.
+  The runner keeps a script's steps when the corpus is regenerated.
+- **The stress test is `crates/nx-ir-runtime/tests/session_stress.rs`**, not a test of `nx-api`: it
+  runs every scripted root, so it needs no compiler. Its program for keyed rows, branches, data
+  that holds components and overrides from state is the corpus program `session-updates`. An
+  environment change draws a value for some of the program's declared environment values
+  (`Program::environment_names`), by the kind of each one's default, and clears the others; an
+  argument change draws from the values the root's script gives. One seed in three runs with
+  `maxLiveNodes` a few nodes above the first build, so flushes fail and restore. The test fails
+  if a default run sees no environment change, no argument change or no failed flush (RF53).
+- **`session-updates` gained two cases.** `Tabs` holds a record built from values (`held`), whose
+  counter starts again when its title changes, beside the records written with their element
+  inline, which keep theirs: the comment there had claimed the second kind was replaced. The
+  root `localized` has a default that reads `env.locale`, with `setEnvironment` and
+  `setArguments` steps.
+- **Per-hole props move the fuel of update steps only** (task 4.0). No batch and no build's fuel
+  changes, and only the `rows` scripts move. A flush now runs the hole of the prop that reads what
+  changed, where it ran every hole of the component's node. `Page`, by step: 1, 11 to 5; 3, 13 to
+  7; 5, 7 to 6; 11, 13 to 11; 17, 11 to 5. `page`: 1, 14 to 6; 3, 16 to 8; 5, 7 to 6; 7, 17 to 15;
+  11, 13 to 11; 17, 14 to 6. The flushes that rebuild every row (37 and 49) and the one that
+  clears (1) are as they were.
+- **A data record's fields are found by walking its type's table once** (task 4.0). The name
+  search `TypeTable::index` is gone. A record of a declared type holds its fields in the type's
+  order, so `data_fields` walks the record and the table side by side, each field found at or
+  after the one before it. A record whose fields are out of that order, which only a host value in
+  an untyped position can be, starts the walk again from the table's first field for the field
+  that is out of place.
+- **Stage A's scripts moved in fuel only.** Their bytes are the same. A component's prop holes are
+  hole runs now (`rows` `page` 55 to 67 and `Page` 43 to 52, `environment-handlers` 35 to 45 and 36
+  to 46, `handlers` `Page` 20 to 22, `environment-placed-content` `unrendered` 9 to 10,
+  `environment-placed-handlers` `Framed` 16 to 17), and `design-tokens-theme` `root` went from 103
+  to 102 as above.
+
+- **What #95 added for the tree alone is gone from the bare lifecycle** (task 8.1): the builder
+  noted on a formula and on a handler (`Note::builder`, `Handler::builder`, `NodeRef`),
+  `Machine::running` and `building`, the formula tokens a render numbered and resolved
+  (`Tokens::formulas`, `Render::formulas`), the reads a render recorded for the tree
+  (`Render::reads`), and the `tree` parameter of `initialize` and of the dispatch, with the
+  tracked machine and the render track only the tree's calls used. Three things follow. A
+  dispatch of the bare lifecycle always renders: the path that kept the render when no state field
+  it read changed was the tree's. A formula's note holds its refusal alone, and a stored instance
+  writes it as `refusal` on the record where it wrote `note`; a stored handler has no `builder`.
+  A `token` on a formula's host form is dropped as the value is entered, so it is no field of the
+  formula; the `$content` type of the value stream keeps its `token` field (decision 6 above).
+
+### Left by stage B
+
+- **Task 8.2 keeps three of the tree's tests as session tests** and the keyed and failure
+  scenarios beside them (`ir_session_update_tests.rs`); the tree's other scenarios are covered by
+  the scripts and the stress test against the rebuild model, not rewritten one by one.
+- **`docs/nx-ir-format.md` still describes kept results in the tree's words** in *Results a session
+  keeps*, and `specs/future.md` still has the tree's section, with a note. Section 11 rewrites both.

@@ -53,8 +53,8 @@ After the header, a producer batch holds five sections in this order, each one a
    record, union, union case, external component, authored component, element and content. Content
    (kind `6`) is the reserved `$content` type of a deferred markup formula, with module `none`,
    `ns` `0` and the fields `module`, `declaration`, `node`, `fingerprint`, `locals` (an open record
-   by local name), `$env` and `around` (records, `*`) and `token` (string, `?`: the token an
-   instance tree's render gives a formula it built, as it gives a handler one), in that order.
+   by local name), `$env` and `around` (records, `*`) and `token` (string, `?`: reserved, and
+   written by no runtime), in that order.
 3. **Templates.** Static structure with holes, described under [Templates](#templates).
 4. **Ops.** These change the value.
 5. **Freed strings.** `(first id, count)` ranges.
@@ -234,9 +234,12 @@ does not fit, the same value always encodes to the same bytes.
 Ids are plain u32 numbers, in a cell of their own or in a packed cell's operand, never pointers or
 offsets, so a batch means the same thing in another process or across a socket.
 
-- **Nodes.** A new node takes the lowest free id, and an `INSTANCE` takes the lowest run of free
-  ids that fits. An id freed in a batch becomes free from the next batch, so within one batch an id
-  always names one node.
+- **Nodes.** Ids are allocated and freed in runs: a `CREATE` takes a run of one, and an `INSTANCE`
+  a run of its addressable tnodes. A run of `n` takes the lowest-starting free run that was
+  allocated as a run of exactly `n`, and the `n` ids after the highest id the session has ever
+  allocated when there is none. A freed run becomes free whole, and is never split or joined with
+  another, so an allocation never searches the free runs of another length. A run freed in a batch
+  becomes free from the next batch, so within one batch an id always names one node.
 - **Strings, types and templates.** These are numbered from `0` in order of first use as the
   encoder writes the ops: depth-first and left to right, with a type after the types it names and
   its strings in entry order. They are never reused within a session.
@@ -278,7 +281,10 @@ Expected values are written in a tagged JSON form, so both mirrors compare exact
 - ints are decimal strings and floats are 16 hex digits of their bits, which keeps large ints, NaN
   and `-0.0` exact;
 - records name their type, and elements their tag and namespace;
-- handlers are numbered by order of first appearance.
+- handlers are numbered by order of first appearance;
+- a content field that holds `empty` is left out, on an element and on a component alike, so a
+  field whose content gave no items reads as one that was never set. On an update record it reads
+  `null`, as every `empty` field there does.
 
 The `refused/` goldens hold batches that every host must refuse, each after a prefix it applies,
 with the refusal's kind: structural (the decoder refuses it) or semantic (it decodes, and the mirror

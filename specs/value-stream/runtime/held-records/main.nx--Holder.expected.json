@@ -78,5 +78,350 @@
       "record": "Stack"
     }
   },
-  "steps": []
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 6,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "count": {
+                    "int": "1"
+                  },
+                  "item": {
+                    "fields": {
+                      "name": {
+                        "string": "first"
+                      }
+                    },
+                    "record": "Item"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Count"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Fresh"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "onChosen": {
+                    "action": "Chooser.Chosen",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Chooser"
+              }
+            ]
+          }
+        },
+        "record": "Stack"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 6,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "count": {
+                    "int": "1"
+                  },
+                  "item": {
+                    "fields": {
+                      "name": {
+                        "string": "spare"
+                      }
+                    },
+                    "record": "Item"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Count"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Fresh"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "onChosen": {
+                    "action": "Chooser.Chosen",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Chooser"
+              }
+            ]
+          }
+        },
+        "record": "Stack"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 6,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "count": {
+                    "int": "1"
+                  },
+                  "item": {
+                    "fields": {
+                      "name": {
+                        "string": "fresh"
+                      }
+                    },
+                    "record": "Item"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Count"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Fresh"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "onChosen": {
+                    "action": "Chooser.Chosen",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Chooser"
+              }
+            ]
+          }
+        },
+        "record": "Stack"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 6,
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "count": {
+                    "int": "3"
+                  },
+                  "item": {
+                    "fields": {
+                      "name": {
+                        "string": "fresh"
+                      }
+                    },
+                    "record": "Item"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Count"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Fresh"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "onChosen": {
+                    "action": "Chooser.Chosen",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Chooser"
+              }
+            ]
+          }
+        },
+        "record": "Stack"
+      }
+    },
+    {
+      "batch": false
+    }
+  ]
 }

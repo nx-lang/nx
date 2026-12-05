@@ -1,0 +1,394 @@
+{
+  "main.nx::Counter": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "More",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        }
+      ],
+      "title": "count 3"
+    }
+  },
+  "main.nx::Listing": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Add",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Drop",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Rotate",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-3"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Swap",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-4"
+          }
+        },
+        {
+          "$type": "Counter",
+          "start": 1
+        },
+        {
+          "$type": "Counter",
+          "start": 2
+        },
+        {
+          "$type": "Counter",
+          "start": 3
+        },
+        {
+          "$type": "Counter",
+          "start": 1
+        },
+        {
+          "$type": "Counter",
+          "start": 2
+        },
+        {
+          "$type": "Counter",
+          "start": 3
+        },
+        {
+          "$type": "Label",
+          "text": "entry 1"
+        },
+        {
+          "$type": "Label",
+          "text": "-"
+        },
+        {
+          "$type": "Label",
+          "text": "entry 2"
+        },
+        {
+          "$type": "Label",
+          "text": "-"
+        },
+        {
+          "$type": "Label",
+          "text": "entry 3"
+        },
+        {
+          "$type": "Label",
+          "text": "-"
+        }
+      ],
+      "title": "list"
+    }
+  },
+  "main.nx::Mixed": {
+    "batches": [],
+    "initial": {
+      "$type": "ul",
+      "class": "n1",
+      "content": [
+        {
+          "$type": "li",
+          "content": "first"
+        },
+        {
+          "$type": "li",
+          "content": 0
+        },
+        {
+          "$type": "li",
+          "content": "middle"
+        },
+        {
+          "$type": "Button",
+          "label": "Grow",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Shrink",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-2"
+          }
+        },
+        1
+      ]
+    }
+  },
+  "main.nx::Nested": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Tone",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Panel",
+          "children": [
+            {
+              "$env": [
+                {
+                  "path": [],
+                  "to": "a",
+                  "value": "main.nx::mode"
+                }
+              ],
+              "$type": "Frame",
+              "body": [
+                {
+                  "$type": "Button",
+                  "label": "Read",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Button.Tapped",
+                    "token": "h1-2"
+                  }
+                }
+              ]
+            }
+          ],
+          "title": "outer"
+        },
+        {
+          "$type": "Label",
+          "text": ""
+        }
+      ],
+      "title": "nested"
+    }
+  },
+  "main.nx::Tabs": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Note",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Counter",
+          "start": 5
+        },
+        {
+          "$type": "TabView",
+          "tab": {
+            "$type": "Tab",
+            "body": {
+              "$type": "Counter",
+              "start": 7
+            },
+            "title": "n"
+          }
+        },
+        {
+          "$type": "TabView",
+          "tab": {
+            "$type": "Tab",
+            "body": {
+              "$type": "Counter",
+              "start": 9
+            },
+            "title": "fixed"
+          }
+        },
+        {
+          "$type": "TabView",
+          "tab": {
+            "$type": "Tab",
+            "body": {
+              "$type": "Counter",
+              "start": 11
+            },
+            "title": "n"
+          }
+        }
+      ],
+      "title": "n"
+    }
+  },
+  "main.nx::Tally": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Counter",
+          "onChanged": {
+            "$type": "ActionHandler",
+            "action": "Counter.Changed",
+            "token": "h1-1"
+          },
+          "start": 0
+        },
+        {
+          "$type": "Counter",
+          "start": 100
+        }
+      ],
+      "title": "last 0"
+    }
+  },
+  "main.nx::Themed": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$env": [
+            {
+              "path": [],
+              "to": "light",
+              "value": "main.nx::mode"
+            }
+          ],
+          "$type": "Swatch"
+        },
+        {
+          "$type": "Button",
+          "label": "Read",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Dark",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Label",
+          "text": ""
+        },
+        {
+          "$type": "Swatch"
+        }
+      ],
+      "title": "theme"
+    }
+  },
+  "main.nx::Toggle": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Flip",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Counter",
+          "start": 1
+        },
+        {
+          "$type": "Button",
+          "label": "Show",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-2"
+          }
+        }
+      ],
+      "title": "on"
+    }
+  },
+  "main.nx::localized": {
+    "$type": "Label",
+    "text": "en"
+  },
+  "main.nx::page": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "Counter",
+        "start": 0
+      },
+      {
+        "$type": "Counter",
+        "start": 1
+      },
+      {
+        "$type": "Label",
+        "text": "en"
+      }
+    ],
+    "title": "page"
+  },
+  "main.nx::sized#two": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "Counter",
+        "start": 0
+      },
+      {
+        "$type": "Counter",
+        "start": 1
+      },
+      {
+        "$type": "Label",
+        "text": "en"
+      }
+    ],
+    "title": "sized"
+  }
+}

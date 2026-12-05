@@ -8,8 +8,8 @@
 mod common;
 
 use common::{corpus_root, link, load_corpus, prepare_all, properties, CorpusProgram};
-use nx_ir_runtime::{Environment, NxIrRuntimeError, Session, SessionOptions};
-use nx_value_stream::HostMirror;
+use nx_ir_runtime::{DiscardedInput, Environment, NxIrRuntimeError, Session, SessionOptions};
+use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
 use serde_json::{json, Value as Json};
 use std::collections::BTreeMap;
 use std::fs;
@@ -81,6 +81,218 @@ fn options(script: &Json) -> SessionOptions {
     options
 }
 
+/// A script's action, in the tagged form, as the host value a dispatch batch carries: types by
+/// the ids the mirror holds them under.
+fn host_value(mirror: &HostMirror, json: &Json) -> HostValue {
+    let object = json.as_object().expect("a tagged value");
+    if let Some(name) = object.get("record").and_then(Json::as_str) {
+        let (ty, found) = mirror
+            .types()
+            .iter()
+            .enumerate()
+            .find(|(_, ty)| ty.name == name)
+            .unwrap_or_else(|| panic!("the mirror holds no type '{name}'"));
+        let fields = object
+            .get("fields")
+            .and_then(Json::as_object)
+            .into_iter()
+            .flatten()
+            .map(|(field, value)| {
+                let index = found
+                    .fields
+                    .iter()
+                    .position(|declared| declared.name == *field)
+                    .unwrap_or_else(|| panic!("{name} has no field '{field}'"));
+                (index as u32, host_value(mirror, value))
+            })
+            .collect();
+        return HostValue::Record {
+            ty: ty as u32,
+            fields,
+        };
+    }
+    let (key, value) = object.iter().next().expect("a tagged value");
+    match key.as_str() {
+        "empty" => HostValue::Empty,
+        "bool" => HostValue::Bool(value.as_bool().expect("a bool")),
+        "int" => HostValue::Int(value.as_str().expect("an int").parse().expect("an int")),
+        "float" => HostValue::Float(f64::from_bits(
+            u64::from_str_radix(value.as_str().expect("a float"), 16).expect("a float"),
+        )),
+        "string" => HostValue::Str(value.as_str().expect("a string").to_string()),
+        "list" => HostValue::List(
+            value
+                .as_array()
+                .expect("a list")
+                .iter()
+                .map(|item| host_value(mirror, item))
+                .collect(),
+        ),
+        "open" => HostValue::Open(
+            value
+                .as_object()
+                .expect("an open record")
+                .iter()
+                .map(|(name, value)| (name.clone(), host_value(mirror, value)))
+                .collect(),
+        ),
+        other => panic!("a script's action holds no '{other}'"),
+    }
+}
+
+/// Applies a batch a step wrote, and records what the mirror reads.
+fn wrote(
+    at: &str,
+    session: &Session,
+    mirror: &mut HostMirror,
+    batch: &[u8],
+    stream: &mut Vec<u8>,
+) -> Json {
+    mirror
+        .apply(batch)
+        .unwrap_or_else(|error| panic!("{at}: the mirror refuses: {error}"));
+    assert_eq!(
+        mirror.live_nodes() as u64,
+        session.live_nodes(),
+        "{at}: live nodes"
+    );
+    stream.extend_from_slice(batch);
+    json!({
+        "batch": true,
+        "value": mirror.read_tagged(),
+        "liveNodes": session.live_nodes(),
+        "fuel": session.fuel_spent(),
+    })
+}
+
+/// Checks the session against the rebuild model: the output built again from the session's
+/// arguments, root values and component state, and what its handlers do.
+fn rebuilt(at: &str, session: &Session, mirror: &HostMirror) {
+    common::model::check(
+        at,
+        session,
+        mirror,
+        &common::model::Random::seeded(1),
+        common::model::spread(6),
+    );
+}
+
+fn discarded(inputs: &[DiscardedInput]) -> Json {
+    Json::Array(
+        inputs
+            .iter()
+            .map(|input| match input {
+                DiscardedInput::Dispatch(sequence) => json!({ "dispatch": sequence }),
+                DiscardedInput::Arguments => json!("setArguments"),
+                DiscardedInput::Environment => json!("setEnvironment"),
+            })
+            .collect(),
+    )
+}
+
+/// Runs one step of a script, and returns what is recorded for it.
+fn step(
+    at: &str,
+    session: &mut Session,
+    mirror: &mut HostMirror,
+    step: &Json,
+    stream: &mut Vec<u8>,
+) -> Json {
+    let (kind, body) = step
+        .as_object()
+        .and_then(|object| object.iter().next())
+        .unwrap_or_else(|| panic!("{at}: a step is an object with one member"));
+    match kind.as_str() {
+        "setArguments" => match session.set_arguments(&properties(Some(body))) {
+            Ok(()) => json!({ "batch": false }),
+            Err(error) => json!({ "batch": false, "failure": code(&error) }),
+        },
+        "setEnvironment" => {
+            match session.set_environment(Environment::root(properties(Some(body)))) {
+                Ok(()) => json!({ "batch": false }),
+                Err(error) => json!({ "batch": false, "failure": code(&error) }),
+            }
+        }
+        "dispatch" => {
+            let handlers = mirror.handlers();
+            let dispatches: Vec<(u32, HostValue)> = body
+                .as_array()
+                .expect("a dispatch step's dispatches")
+                .iter()
+                .map(|dispatch| {
+                    let token = match dispatch.get("token").and_then(Json::as_u64) {
+                        // A token no handler of the output has: one the session never sent.
+                        Some(token) => token as u32,
+                        None => {
+                            let index = dispatch["handler"].as_u64().expect("a handler") as usize;
+                            handlers
+                                .get(index)
+                                .unwrap_or_else(|| {
+                                    panic!("{at}: the output has no handler {index}")
+                                })
+                                .0
+                        }
+                    };
+                    (token, host_value(mirror, &dispatch["action"]))
+                })
+                .collect();
+            let bytes = encode_dispatch(
+                session.epoch(),
+                session.next_dispatch_sequence(),
+                &dispatches,
+            )
+            .expect("a dispatch batch");
+            match session.dispatch(&bytes) {
+                Ok(outcome) => {
+                    let effects: Vec<Json> = outcome
+                        .effects
+                        .iter()
+                        .map(|effect| {
+                            json!({
+                                "component": effect.component,
+                                "action": serde_json::from_str::<Json>(&common::json(&effect.action))
+                                    .expect("json"),
+                            })
+                        })
+                        .collect();
+                    json!({ "batch": false, "effects": effects, "stale": outcome.stale.len() })
+                }
+                Err(error) => json!({ "batch": false, "failure": code(&error) }),
+            }
+        }
+        "flush" => match session.flush() {
+            Ok(Some(batch)) => {
+                let recorded = wrote(at, session, mirror, &batch, stream);
+                rebuilt(at, session, mirror);
+                recorded
+            }
+            Ok(None) => {
+                rebuilt(at, session, mirror);
+                json!({ "batch": false })
+            }
+            Err(failure) => json!({
+                "batch": false,
+                "failure": code(&failure.error),
+                "discarded": discarded(&failure.discarded),
+            }),
+        },
+        "reset" => match session.reset() {
+            Ok(batch) => {
+                *mirror = HostMirror::new();
+                let recorded = wrote(at, session, mirror, &batch, stream);
+                rebuilt(at, session, mirror);
+                recorded
+            }
+            Err(failure) => json!({
+                "batch": false,
+                "failure": code(&failure.error),
+                "discarded": discarded(&failure.discarded),
+            }),
+        },
+        other => panic!("{at}: a script has no step '{other}'"),
+    }
+}
+
 /// Runs a script: the batches the session writes, end to end, and what is recorded beside them.
 fn run(corpus: &BTreeMap<String, CorpusProgram>, script: &Json) -> (Vec<u8>, Json) {
     let name = script["program"].as_str().expect("program");
@@ -94,41 +306,36 @@ fn run(corpus: &BTreeMap<String, CorpusProgram>, script: &Json) -> (Vec<u8>, Jso
     let environment = Environment::root(properties(script.get("environment")));
     let options = options(script);
     let steps = script["steps"].as_array().expect("steps");
-    assert!(
-        steps.is_empty(),
-        "{name}/{root}: the runner starts a session and runs no step yet"
-    );
+    let at = format!("{name}/{root}");
     let once = linked.render_once(root, &arguments, environment.clone(), &options);
     match Session::start(&linked, root, &arguments, environment, &options) {
-        Ok((session, batch)) => {
+        Ok((mut session, batch)) => {
             let mut mirror = HostMirror::new();
-            mirror
-                .apply(&batch)
-                .unwrap_or_else(|error| panic!("{name}/{root}: the mirror refuses: {error}"));
+            let mut stream = Vec::new();
+            let start = wrote(&at, &session, &mut mirror, &batch, &mut stream);
             assert_eq!(
-                mirror.live_nodes() as u64,
-                session.live_nodes(),
-                "{name}/{root}: live nodes"
-            );
-            assert_eq!(
-                once.unwrap_or_else(|error| panic!("{name}/{root}: render_once fails: {error}")),
+                once.unwrap_or_else(|error| panic!("{at}: render_once fails: {error}")),
                 mirror.read_value(),
-                "{name}/{root}: render_once"
+                "{at}: render_once"
             );
-            let expected = json!({
-                "start": {
-                    "batch": true,
-                    "value": mirror.read_tagged(),
-                    "liveNodes": session.live_nodes(),
-                    "fuel": session.fuel_spent(),
-                },
-                "steps": [],
-            });
-            (batch, expected)
+            let recorded: Vec<Json> = steps
+                .iter()
+                .enumerate()
+                .map(|(index, found)| {
+                    step(
+                        &format!("{at} step {index}"),
+                        &mut session,
+                        &mut mirror,
+                        found,
+                        &mut stream,
+                    )
+                })
+                .collect();
+            (stream, json!({ "start": start, "steps": recorded }))
         }
         Err(error) => {
             let once = once.expect_err("render_once fails where start does");
-            assert_eq!(code(&once), code(&error), "{name}/{root}: render_once");
+            assert_eq!(code(&once), code(&error), "{at}: render_once");
             (
                 Vec::new(),
                 json!({ "start": { "batch": false, "failure": code(&error) }, "steps": [] }),
@@ -226,7 +433,16 @@ fn every_session_script_writes_its_recorded_batches() {
     if updating() {
         for (path, script) in &given {
             fs::create_dir_all(path.parent().expect("a directory")).expect("the directory");
-            fs::write(path, pretty(script)).expect("the script");
+            // The steps of a script are written by hand, and kept.
+            let mut script = script.clone();
+            if let Some(steps) = fs::read_to_string(path)
+                .ok()
+                .and_then(|text| serde_json::from_str::<Json>(&text).ok())
+                .and_then(|on_disk| on_disk.get("steps").cloned())
+            {
+                script["steps"] = steps;
+            }
+            fs::write(path, pretty(&script)).expect("the script");
         }
     }
     let on_disk = scripts_on_disk();

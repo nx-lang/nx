@@ -194,6 +194,70 @@ impl HostMirror {
         }
     }
 
+    /// The handlers the value holds, each once, in document order: pre-order, a node's fields
+    /// ascending and list items in order, which is the order
+    /// [`read_tagged`](Self::read_tagged) numbers them in. Each is its token and the id of its
+    /// action type.
+    pub fn handlers(&self) -> Vec<(u32, u32)> {
+        let mut out = Vec::new();
+        if let Some(root) = &self.state.root {
+            self.collect_handlers(root, &mut out);
+        }
+        out
+    }
+
+    fn collect_handlers(&self, value: &MValue, out: &mut Vec<(u32, u32)>) {
+        match value {
+            MValue::Node(key) => {
+                let node = &self.state.nodes[key];
+                match node.ty {
+                    Some(ty) => self.collect_record_handlers(
+                        ty,
+                        node.fields.iter().map(|(f, v)| (*f, v)),
+                        out,
+                    ),
+                    None => node
+                        .named
+                        .values()
+                        .for_each(|value| self.collect_handlers(value, out)),
+                }
+            }
+            MValue::List(items) => items
+                .iter()
+                .for_each(|item| self.collect_handlers(item, out)),
+            MValue::Record { ty, fields } => {
+                self.collect_record_handlers(*ty, fields.iter().map(|(f, v)| (*f, v)), out)
+            }
+            MValue::Open(entries) => entries
+                .iter()
+                .for_each(|(_, value)| self.collect_handlers(value, out)),
+            MValue::Handler { token, action, .. }
+                if !out.iter().any(|(found, _)| found == token) =>
+            {
+                out.push((*token, *action));
+            }
+            _ => {}
+        }
+    }
+
+    fn collect_record_handlers<'v>(
+        &self,
+        ty: u32,
+        fields: impl Iterator<Item = (u32, &'v MValue)>,
+        out: &mut Vec<(u32, u32)>,
+    ) {
+        let ty = &self.state.types[ty as usize];
+        for (field, value) in fields {
+            match read_shape(ty, &ty.fields[field as usize], value) {
+                Shape::Omit | Shape::Null => {}
+                Shape::Single(item) | Shape::Value(item) => self.collect_handlers(item, out),
+                Shape::List(items) => items
+                    .iter()
+                    .for_each(|item| self.collect_handlers(item, out)),
+            }
+        }
+    }
+
     fn read(&self, value: &MValue) -> NxValue {
         match value {
             MValue::Empty => NxValue::empty(),
@@ -388,13 +452,14 @@ enum Shape<'v> {
 }
 
 /// How a field's value reads back: `empty` as the empty sequence (present and empty on an update
-/// record, absent on an element's content), and a list by the field's occurrence, or by the
-/// element content rule.
+/// record, absent on a content field, an element's or a component's), and a list by the field's
+/// occurrence, or by the element content rule.
 fn read_shape<'v>(ty: &MType, field: &MField, value: &'v MValue) -> Shape<'v> {
-    let element_content = ty.kind == type_kind::ELEMENT && field.flags & FIELD_FLAG_CONTENT != 0;
+    let content = field.flags & FIELD_FLAG_CONTENT != 0;
+    let element_content = ty.kind == type_kind::ELEMENT && content;
     match value {
         MValue::Empty if ty.flags & TYPE_FLAG_UPDATE != 0 => Shape::Null,
-        MValue::Empty if element_content => Shape::Omit,
+        MValue::Empty if content => Shape::Omit,
         MValue::List(items) => {
             let single = element_content
                 || field.occurrence == occurrence::ONE

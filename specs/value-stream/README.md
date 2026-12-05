@@ -99,19 +99,39 @@ A step is an object with one member:
 | `{ "flush": true }` | Flush the session. |
 | `{ "reset": true }` | Reset the session. |
 
+A dispatch may name its handler by `"token": n` in place of `"handler": k`, to send a token the
+output does not hold.
+
 `<script>.expected.json` holds a `start` entry and one entry of `steps` for each step. An entry
 whose `batch` is `true` wrote the next batch of the `.nxcs` file, and its `value` is the tagged
-value a mirror reads once that batch is applied. The `start` entry also records `liveNodes`, the
-nodes the output holds, and `fuel`, the costed events of the build. A start that fails records
-`"batch": false` and `failure`, the diagnostic's `code` and, for a resource limit, the `limit` it
-names; its `.nxcs` file is empty.
+value a mirror reads once that batch is applied. It also records `liveNodes`, the nodes the output
+holds, and `fuel`, the costed events of the call: the build for `start`, and for a flush the
+computations it ran. An entry whose `batch` is `false` wrote nothing:
+
+| Step | What its entry records |
+| --- | --- |
+| `setArguments`, `setEnvironment` | Nothing more, or `failure` when the values were refused. |
+| `dispatch` | `effects`, each the emitting `component` and its `action`, and `stale`, how many dispatches named a token the session does not hold. Or `failure`. |
+| `flush` | `"batch": false` alone when nothing changed. A flush that failed records `failure` and `discarded`, the inputs since the last flush that the failure dropped: `{ "dispatch": sequence }`, `"setArguments"` or `"setEnvironment"`. |
+| `reset` | As a flush that wrote a batch; the mirror starts again from it. |
+
+A `failure` is the diagnostic's `code` and, for a resource limit, the `limit` it names. A start
+that fails records `"batch": false` and `failure`, and its `.nxcs` file is empty.
 
 Every component lifecycle of the conformance corpus has a script whose root is the component and
-whose arguments are the lifecycle's props, and a few function roots have one: the two rows pages
-and roots that place authored components. The scripts here start a session and have no steps yet:
-the runner in `crates/nx-ir-runtime/tests/session_scripts.rs` runs the start, and the steps come
-with the session's dispatch and flush, when each lifecycle's batches become `dispatch` steps
-followed by `flush`.
+whose arguments are the lifecycle's props, and a few function roots have one: the rows pages,
+roots that place authored components, and `session-updates` `sized` and `localized`, which are
+written by hand because they take an argument. A script's steps are written by hand, and the runner keeps them when
+the corpus is regenerated: a lifecycle's batches name the handlers of one component's own render
+and a session's the handlers of the whole output, so they do not convert. The scripts of
+`session-updates` and `rows` exercise each kind of update (a branch that switches, rows added,
+dropped and moved by key and by position, an override computed from state, data that holds a
+component, a bound emit, new arguments and environment values, a refused argument, a reset); the
+others tap each handler of their output once, then one twice before a flush.
+
+After every flush and reset the runner also checks the session against its rebuild model: a mirror
+of `Session::rebuild`, the first batch of a session started from the same arguments, environment
+and state, must read what the session's mirror reads.
 
 `cargo test -p nx-ir-runtime --test session_scripts` runs every script and compares the session's
 batches and the read-backs with these files byte for byte, and checks that `render_once` returns

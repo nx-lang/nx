@@ -1,0 +1,40 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "session-updates",
+  "root": "localized",
+  "steps": [
+    {
+      "setEnvironment": {
+        "locale": "fr"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "setArguments": {
+        "label": "mine"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "setEnvironment": {
+        "locale": "de"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "setArguments": {}
+    },
+    {
+      "flush": true
+    }
+  ]
+}

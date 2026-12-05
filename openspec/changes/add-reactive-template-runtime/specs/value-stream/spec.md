@@ -49,7 +49,13 @@ authored-component descriptors as nodes of their component type, unrendered. The
 values back in a tagged form that keeps int and float distinct. `empty` SHALL read back as the empty
 sequence. A list field SHALL read back by its occurrence: one item binds as itself on a field of one
 or `?`, and as a list on `+` or `*`. An element's `content` SHALL read back as evaluation binds it:
-one item as itself, several as a list, and none as an absent field. Handler tokens SHALL be compared by order of first appearance.
+one item as itself, several as a list, and none as an absent field. A component's content field that
+holds `empty` SHALL read back as an absent field too, in the value and in the tagged form: a producer
+MAY send a content field that has no items as `empty` or leave it out, and a mirror SHALL read the two
+alike. A session sends an items hole that has no items as `empty` on every kind of node, and a list op
+that removes the last item leaves `empty`, so a content field reads the same after an update as after a
+build. A field of an update-record type that holds `empty` SHALL still read back present and empty.
+Handler tokens SHALL be compared by order of first appearance.
 
 `specs/value-stream/` SHALL hold five kinds of golden:
 

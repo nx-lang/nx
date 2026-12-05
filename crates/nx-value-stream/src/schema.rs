@@ -743,6 +743,11 @@ impl Schema {
         key
     }
 
+    /// The element type for a tag in a namespace, when one has been declared.
+    pub fn find_element_type(&self, ns: u32, tag: &str) -> Option<TypeKey> {
+        self.elements.get(&(ns, tag.to_string())).copied()
+    }
+
     /// The element type of a namespace and tag, made on first request from the merged shape.
     pub fn element_type(&mut self, ns: u32, tag: &str) -> TypeKey {
         if let Some(key) = self.elements.get(&(ns, tag.to_string())) {

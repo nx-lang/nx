@@ -13,7 +13,7 @@ use crate::update;
 use crate::usage::Usage;
 use crate::value::{
     get_field, holds_fragment, set_field, to_host_reporting, values_equal, CaseValue, Fields,
-    FunctionRef, Handler, NodeRef, Record, Tokens, Value,
+    FunctionRef, Handler, Record, Tokens, Value,
 };
 pub(crate) use meter::Meter;
 
@@ -29,15 +29,12 @@ use std::sync::Arc;
 pub struct RuntimeOptions {
     /// How deeply function calls may nest. 100 by default.
     pub max_call_depth: u32,
-    /// How deeply an [`InstanceTree`](crate::InstanceTree) may nest component instances, counting
-    /// the node a visit is for and every node above it. 100 by default.
+    /// How deeply a [`Session`](crate::Session) may nest component instances in one another,
+    /// counting the instance being created and every instance above it. 100 by default.
     ///
-    /// <para>Every [`visit`](crate::InstanceTree::visit) is a call of its own, so no limit on one
-    /// call stops a component that renders itself: each visit is shallow, and the tree grows
-    /// until the host's own walk runs out of stack. A visit that would put a node deeper than
-    /// this fails with `nx-ir-resource-limit` naming `maxComponentDepth`. How much stack a level
-    /// costs is the host's walk's to say, so a host with deep data and stack to spare may raise
-    /// it, and one on a small stack may lower it.</para>
+    /// <para>A session builds a component inside the call that places it, so a component that
+    /// renders itself nests within one call. A build or a flush that would put an instance deeper
+    /// than this fails with `nx-ir-resource-limit` naming `maxComponentDepth`.</para>
     pub max_component_depth: u32,
     /// The most integers one range may hold when a loop iterates it. One million by default.
     ///
@@ -278,11 +275,20 @@ pub(crate) struct Machine<'p> {
     /// The slots each handler node reads, in ascending order, by module and node: found from
     /// the image once, at no charge.
     handler_slots: RefCell<HandlerSlots>,
-    /// The instance tree's kept results and what has been found of them at the call's place, in
-    /// a call the tree makes: the call then tracks what it reads.
+    /// A session's kept results and what has been found of them at the call's place, in
+    /// a call the session makes: the call then tracks what it reads.
     pub(crate) session: Option<&'p crate::kept::Session<'p>>,
     /// The address of the frame of the body being rendered, while one is; zero otherwise.
     render_frame: Cell<usize>,
+    /// Whether the render that ended last read a value through a layer the call pushed itself.
+    pub(crate) render_overridden: Cell<bool>,
+    /// Whether the computation running captured the overrides written around it.
+    pub(crate) captured: Cell<bool>,
+    /// Whether the computation running made data, which holds the environment it was made in.
+    pub(crate) made_data: Cell<bool>,
+    /// Whether the evaluation under way made a fragment or a handler in a session's engine:
+    /// either belongs to the scope of the computation that made it.
+    pub(crate) made_scoped: Cell<bool>,
     /// The render's record of its prop and state slots, while a body is being rendered.
     render_slots: RefCell<RenderSlots>,
     /// The engine's meter, in a call the engine makes: the evaluator then reports each function
@@ -292,17 +298,13 @@ pub(crate) struct Machine<'p> {
     /// The engine, in a call it makes: a construction that yields a node is then a fragment
     /// until it is placed or forced.
     pub(crate) engine: Option<&'p crate::session::engine::Engine<'p>>,
-    /// The node that built each markup formula running, innermost last: a formula captured in a
-    /// run and a handler a run makes inherit it.
-    pub(crate) running: RefCell<Vec<Option<NodeRef>>>,
-    /// The instance-tree node this call renders, in a call the tree makes for one.
-    pub(crate) building: Cell<Option<NodeRef>>,
 }
 
 /// Which of a rendered body's prop and state slots the render read.
 #[derive(Debug, Default)]
 struct RenderSlots {
-    props: usize,
+    /// The slots of the owner's state, which a handler reads live and so does not read here.
+    state: std::ops::Range<usize>,
     read: Vec<bool>,
 }
 
@@ -325,11 +327,13 @@ impl<'p> Machine<'p> {
             handler_slots: RefCell::new(std::collections::HashMap::new()),
             session: None,
             render_frame: Cell::new(0),
+            render_overridden: Cell::new(false),
+            captured: Cell::new(false),
+            made_data: Cell::new(false),
+            made_scoped: Cell::new(false),
             render_slots: RefCell::new(RenderSlots::default()),
             metering: None,
             engine: None,
-            running: RefCell::new(Vec::new()),
-            building: Cell::new(None),
         }
     }
 
@@ -344,6 +348,19 @@ impl<'p> Machine<'p> {
             metering: Some(engine.metering()),
             engine: Some(engine),
             ..Self::new(program, options)
+        }
+    }
+
+    /// A machine for a call the engine makes that keeps derived results in `session`.
+    pub(crate) fn for_engine_keeping(
+        program: &'p ProgramData,
+        options: &'p RuntimeOptions,
+        engine: &'p crate::session::engine::Engine<'p>,
+        session: &'p crate::kept::Session<'p>,
+    ) -> Self {
+        Self {
+            session: Some(session),
+            ..Self::for_engine(program, options, engine)
         }
     }
 
@@ -468,25 +485,6 @@ impl<'p> Machine<'p> {
         self.costed(cx, None, site, |meter, site| meter.derived_run(site), work)
     }
 
-    /// A computation the engine names by its node, run for the engine: one hole run at the node's
-    /// own site. An override of a provide scope is a computation of this kind.
-    pub(crate) fn node_run<T>(
-        &self,
-        cx: Cx,
-        node: u32,
-        work: impl FnOnce() -> Result<T>,
-    ) -> Result<T> {
-        use crate::session::{Meter as _, Site, SiteKind};
-        let site = Site::new(cx.module, SiteKind::Node, node);
-        self.costed(
-            cx,
-            Some(node),
-            site,
-            |meter, site| meter.hole_run(site),
-            work,
-        )
-    }
-
     /// One `iteration` event for a loop body the evaluator runs, at the enclosing site.
     #[inline]
     fn metered_iteration(&self, cx: Cx, node: u32) -> Result<()> {
@@ -496,18 +494,6 @@ impl<'p> Machine<'p> {
         use crate::session::Meter as _;
         let site = metering.site();
         self.metered(cx, Some(node), |meter| meter.iteration(site))
-    }
-
-    /// A machine for a call the instance tree makes, with the tree's kept results in `session`.
-    pub(crate) fn with_session(
-        program: &'p ProgramData,
-        options: &'p RuntimeOptions,
-        session: &'p crate::kept::Session<'p>,
-    ) -> Self {
-        Self {
-            session: Some(session),
-            ..Self::new(program, options)
-        }
     }
 
     /// A machine at this one's place, with nothing of its own under way, that spends what this
@@ -521,7 +507,18 @@ impl<'p> Machine<'p> {
             stack: self.stack,
             ..Self::new(self.program, self.options)
         };
-        fork.begin_environment()?;
+        {
+            // The place's layers are the host's and, inside the engine, the ones of the
+            // environment the computation runs in.
+            let state = self.env.borrow();
+            let mut own = fork.env.borrow_mut();
+            let base = state.base.min(state.layers.len()).min(state.ids.len());
+            own.layers = state.layers.get(..base).unwrap_or_default().to_vec();
+            own.ids = state.ids.get(..base).unwrap_or_default().to_vec();
+            own.next_id = state.next_id;
+            own.base = base;
+            own.roots = state.roots.clone();
+        }
         fork.remaining.set(self.remaining.get());
         fork.nesting.set(self.nesting.get());
         Ok(fork)
@@ -532,50 +529,31 @@ impl<'p> Machine<'p> {
         self.remaining.set(fork.remaining.get());
     }
 
-    /// In a call that tracks, starts the render's own track, holding `seed` first: the direct
-    /// inputs of normalizing the props the render reads, whose defaults can read the environment.
-    /// It is started before the props are normalized, so what their defaults read is the render's.
-    pub(crate) fn begin_render_track(&self, seed: &[crate::kept::Input]) {
-        if self.session.is_none() {
-            return;
-        }
-        let mut track = crate::reuse::Track::new(crate::reuse::TrackKind::Render);
-        for input in seed {
-            track.input(input.clone());
-        }
-        self.env.borrow_mut().tracks.push(track);
-    }
-
-    /// Takes the render's track off while something that is not the render's is evaluated, such
-    /// as the defaults of the state, which are evaluated only when the node is created.
-    pub(crate) fn suspend_render_track(&self) -> Option<crate::reuse::Track> {
-        self.session?;
-        self.env.borrow_mut().tracks.pop()
-    }
-
-    /// Puts back the track [`suspend_render_track`](Self::suspend_render_track) took off.
-    pub(crate) fn resume_render_track(&self, track: Option<crate::reuse::Track>) {
-        if let Some(track) = track {
-            self.env.borrow_mut().tracks.push(track);
-        }
-    }
-
     /// Starts recording what the render of a body over `frame`, whose first `props` slots are
-    /// the props and the `state` after them the state, reads of them. In a call that tracks,
-    /// the render's own track was started with [`begin_render_track`](Self::begin_render_track).
+    /// the props and the `state` after them the state, reads of them.
     pub(crate) fn begin_render(&self, frame: &Frame, props: usize, state: usize) {
         self.render_frame.set(frame_address(frame));
         *self.render_slots.borrow_mut() = RenderSlots {
-            props,
+            state: props..props.saturating_add(state),
             read: vec![false; props.saturating_add(state)],
         };
     }
 
-    /// Takes on `spent` operations a check charged before this call, under the same budget, so
-    /// that the call's usage counts them.
-    pub(crate) fn take_on(&self, spent: u64) {
-        self.remaining
-            .set(self.remaining.get().saturating_sub(spent));
+    /// Starts recording which slots of `frame` a computation of the engine reads. `state` is the
+    /// slots of the owner's state, when the frame is a component body's: a handler made over
+    /// the frame reads those live when it runs, so capturing them is no read.
+    pub(crate) fn begin_frame(&self, frame: &Frame, state: std::ops::Range<usize>) {
+        self.render_frame.set(frame_address(frame));
+        *self.render_slots.borrow_mut() = RenderSlots {
+            state,
+            read: vec![false; frame.len()],
+        };
+        if self.session.is_some() {
+            self.env
+                .borrow_mut()
+                .tracks
+                .push(crate::reuse::Track::new(crate::reuse::TrackKind::Render));
+        }
     }
 
     /// Whether `frame` is the frame of the body being rendered.
@@ -589,7 +567,7 @@ impl<'p> Machine<'p> {
     pub(crate) fn note_render_slot(&self, slot: u32, props_only: bool) {
         let mut slots = self.render_slots.borrow_mut();
         let slot = slot as usize;
-        if props_only && slot >= slots.props {
+        if props_only && slots.state.contains(&slot) {
             return;
         }
         if let Some(read) = slots.read.get_mut(slot) {
@@ -606,6 +584,11 @@ impl<'p> Machine<'p> {
             return (slots.read, None);
         }
         let track = self.env.borrow_mut().tracks.pop();
+        self.render_overridden.set(
+            track
+                .as_ref()
+                .is_some_and(crate::reuse::Track::met_own_layer),
+        );
         let inputs = track
             .map(crate::reuse::Track::into_inputs)
             .unwrap_or_default();
@@ -714,7 +697,7 @@ impl<'p> Machine<'p> {
         }
     }
 
-    fn fail<T>(
+    pub(crate) fn fail<T>(
         &self,
         cx: Cx,
         node: u32,
@@ -1238,7 +1221,7 @@ impl<'p> Machine<'p> {
 
     /// The arm an `if … is` takes, or its `else`.
     #[inline(never)]
-    fn taken_arm(
+    pub(crate) fn taken_arm(
         &self,
         cx: Cx,
         frame: &mut Frame,
@@ -1494,7 +1477,7 @@ impl<'p> Machine<'p> {
         Ok(fields)
     }
 
-    fn boolean(&self, cx: Cx, node: u32, value: &Value, what: &str) -> Result<bool> {
+    pub(crate) fn boolean(&self, cx: Cx, node: u32, value: &Value, what: &str) -> Result<bool> {
         match value {
             Value::Bool(value) => Ok(*value),
             other => self.fail(
@@ -1944,6 +1927,52 @@ impl<'p> Machine<'p> {
         self.normalize(cx, &param.ty, value, &Path::Root(&&*param.name))
     }
 
+    /// The items a loop runs its body over, for the value its iterable gave, and whether the
+    /// loop's value is a list: a range's integers, a list's items, or the one item an optional
+    /// holds, whose body's value is the loop's value unchanged.
+    pub(crate) fn loop_items(
+        &self,
+        cx: Cx,
+        node: u32,
+        for_node: &ForNode,
+        iterable: Value,
+    ) -> Result<(Vec<Value>, bool)> {
+        if for_node.is_range {
+            let Some((start, count)) = integer_range(&iterable) else {
+                return self.fail(
+                    cx,
+                    node,
+                    "nx-ir-for",
+                    "For expression iterable must evaluate to a Range record with integer bounds.",
+                );
+            };
+            let limit = self.options.max_range_length;
+            if count > u128::from(limit) {
+                return self.fail_limit(
+                    cx,
+                    Some(node),
+                    Limit {
+                        name: "maxRangeLength",
+                        value: Some(limit),
+                    },
+                    format!(
+                        "Iterating this range would run the loop body {count} times, above the maxRangeLength limit of {limit}."
+                    ),
+                );
+            }
+            return Ok((
+                (0..count as i64)
+                    .map(|position| Value::Int(start.wrapping_add(position)))
+                    .collect(),
+                true,
+            ));
+        }
+        Ok(match iterable {
+            Value::Seq(items) => (items.to_vec(), true),
+            item => (vec![item], false),
+        })
+    }
+
     #[inline(never)]
     fn eval_for(&self, cx: Cx, frame: &mut Frame, node: u32, for_node: &ForNode) -> Result<Value> {
         let iterable = self.eval(cx, frame, for_node.iterable)?;
@@ -2320,6 +2349,9 @@ impl<'p> Machine<'p> {
             }
         }
         let environment = handler.reads_environment.then(|| self.captured_overrides());
+        if self.engine.is_some() {
+            self.made_scoped.set(true);
+        }
         self.handler(cx, node, handler, captured, environment)
             .map(|handler| Value::Handler(Arc::new(handler)))
     }
@@ -2381,7 +2413,7 @@ impl<'p> Machine<'p> {
             owner,
             captured,
             environment,
-            builder: self.running_elsewhere(),
+            scope: self.engine.and_then(|engine| engine.scope_now()),
         })
     }
 

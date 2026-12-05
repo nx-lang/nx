@@ -17,5 +17,60 @@
       "record": "Tap"
     }
   },
-  "steps": []
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 1,
+      "value": {
+        "fields": {
+          "count": {
+            "int": "1"
+          },
+          "onTapped": {
+            "action": "Control.Tapped",
+            "handler": 0,
+            "side": 0
+          }
+        },
+        "record": "Tap"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 1,
+      "value": {
+        "fields": {
+          "count": {
+            "int": "3"
+          },
+          "onTapped": {
+            "action": "Control.Tapped",
+            "handler": 0,
+            "side": 0
+          }
+        },
+        "record": "Tap"
+      }
+    },
+    {
+      "batch": false
+    }
+  ]
 }

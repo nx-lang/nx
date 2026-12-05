@@ -14,5 +14,30 @@
       "record": "Button"
     }
   },
-  "steps": []
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": false
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": false
+    },
+    {
+      "batch": false
+    }
+  ]
 }

@@ -56,6 +56,14 @@ host creates, appends to and clears, with a selection. In `rows` each row is an 
 tenth row and swaps two; in `rows-function` `RowView` is a function the loop body calls, which
 returns a `tr`.
 
+`session-updates` holds bodies whose output changes shape when a session's host taps a handler or
+sets a root input: a branch that switches and drops what it held (`Toggle`), rows added, dropped
+and moved by the key of their type, by `key i` and as two items each (`Listing`), an override
+computed from state (`Themed`), records that hold a component, written inline and built from
+values (`Tabs`), an emit a parent binds (`Tally`), intrinsic content between static children
+(`Mixed`), a root function with arguments (`sized`), and one whose default reads the environment
+(`localized`). Its session scripts and the session stress test drive it.
+
 `environment-placed-content` holds markup that reads the environment where its place is not known
 where it is written, so it is a markup formula run where its value is placed: passed as an argument,
 returned by a function, held by a top-level value, in a record field and in a list, each placed
@@ -109,7 +117,7 @@ are held to their recorded results, counts and input sizes as every program is.
 
 Overwriting a cell of an image links and runs its whole program again, so that sweep grows with
 the square of a program's size. A program with an image above 20,480 bytes is left out of it, and
-the test names the programs it leaves out: the two large ones, and the three that emit
+the test names the programs it leaves out: the two large ones, `session-updates`, and the three that emit
 `@nx/color`'s `color.nx` image, and in the design programs also `@nx/design`'s `tokens.nx` and
 `palette.nx`, which are above the limit (`color-library`, `design-tokens` and
 `design-tokens-theme`). Another program that grows past the limit fails the test until it is added

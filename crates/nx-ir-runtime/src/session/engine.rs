@@ -1,34 +1,36 @@
-//! The template engine's build path: fragments, template instances, component instances and the
-//! ops of a first batch.
+//! The template engine: what a call of a session holds while it runs, and how a computation is
+//! run.
 //!
 //! <para>The engine runs the evaluator with itself attached. A construction that is the root of
 //! a stream template, or of an authored component, then yields a [`Fragment`] and evaluates
-//! nothing. Placing a fragment instantiates its template: each stream node's construction is
-//! evaluated one level deep, in the frame the fragment captured and the environment of the
-//! place, and each hole's value is read from the result and placed in turn. An authored component
-//! is replaced by what its body places. What is placed is written as symbolic ops, children
-//! before parents, which [`encode`](super::encode) turns into a batch.</para>
+//! nothing. Placing a fragment instantiates its template in the live tree
+//! ([`live`](super::live)): one computation for each hole, run in the frame of the scope that made
+//! the fragment and the environment of the place. An authored component is replaced by what its
+//! body places. What is placed is written as symbolic ops, children before parents, which
+//! [`encode`](super::encode) turns into a batch.</para>
 //!
-//! <para>This is the build only. Nothing here records what a hole read or keeps a scope after the
-//! call: the tracked tree, and the flush that updates it, are built on these instantiation
-//! rules.</para>
+//! <para>A run records what it read: the cells of the scopes around it, and the environment
+//! values and kept results, in the direct-input form. The build is in [`place`](super::place),
+//! the flush that runs marked computations again in [`flush`](super::flush), and a handler's run
+//! in [`dispatch`](super::dispatch).</para>
 
-use super::encode::{SOp, Sv};
+use super::encode::SOp;
+use super::live::{BlockKind, Cell as LiveCell, CellRef, CompRef, FieldRef, Id, Kind, Live, ROOT};
 use super::meter::{Meter as _, Metering, Site, SiteKind};
-use super::options::{SessionOptions, MAX_INSTANCE_DEPTH, MAX_LIVE_NODES};
+use super::options::SessionOptions;
 use crate::environment::ENV_FIELD;
-use crate::error::{fail, fail_limit, Limit, NxIrRuntimeError, Result};
-use crate::eval::{bind, Caller, Cx, Frame, Machine};
-use crate::module::{ComponentDecl, DeclarationKind, Node};
-use crate::normalize::{Labeled, Path};
+use crate::error::{fail, NxIrRuntimeError, Result};
+use crate::eval::{bind, Cx, Frame, Machine};
+use crate::kept::Input;
+use crate::module::{DeclarationKind, Node, Ref, Type};
 use crate::program::ProgramData;
-use crate::value::{fields_from_host, get_field, Fields, Fragment, Record, Value};
-use nx_ir::kinds::template::{DEFAULT, ITEMS, SPREAD, VALUE};
+use crate::value::ScopeRef;
+use crate::value::{Fragment, Record, Value};
+use nx_ir::kinds::template::{DEFAULT, HANDLER_FIELD, ITEMS, VALUE};
 use nx_ir::{NxIrArtifact, NxIrTemplate, NONE};
-use nx_value::NxValue;
 use nx_value_stream::schema::Declared;
 use nx_value_stream::templates::{derive, Derivation, Derived, HoleSource, StreamTemplate};
-use nx_value_stream::wire::{float_bits, hole_kind, namespace, type_kind};
+use nx_value_stream::wire::{hole_kind, namespace, type_kind};
 use nx_value_stream::{Schema, TypeKey};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -37,7 +39,6 @@ use std::sync::Arc;
 
 /// The code of a failure in a templates section, or in what the engine made of one.
 const TEMPLATES: &str = "nx-ir-templates";
-const MAX_COMPONENT_DEPTH: &str = "maxComponentDepth";
 
 /// A derivation by the module, the template, the template node at its root and the namespace
 /// context it was derived in.
@@ -45,7 +46,7 @@ pub(crate) type Key = (u32, u32, u32, u32);
 
 /// What the engine does with a node when the evaluator reaches it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Class {
+pub(crate) enum Class {
     /// Ordinary evaluation.
     Plain,
     /// A construction that yields a fragment: a node of this template.
@@ -66,6 +67,122 @@ pub(crate) struct Statics {
     /// Every template of the program derived in the HTML namespace, which every call shares. A
     /// call derives for itself only the templates it meets in another namespace.
     streams: HashMap<Key, Arc<Stream>>,
+    /// Whether what each construction node makes can capture the overrides written around it,
+    /// found when the node is first made into a fragment.
+    captures: std::sync::Mutex<HashMap<(u32, u32), bool>>,
+}
+
+/// Whether a value of type `ty` can hold nothing that captures: text, a number, a boolean, an
+/// enumeration, or a list of those. Any other type may hold markup, a handler or a function.
+fn holds_no_capture(program: &ProgramData, module: u32, ty: &Type) -> bool {
+    use crate::module::Primitive;
+    match ty {
+        Type::Primitive(Primitive::Object) => false,
+        Type::Primitive(_) | Type::Constrained { .. } => true,
+        Type::Seq { item, .. } => holds_no_capture(program, module, item),
+        Type::Nominal(reference) => match program.resolve(module, reference) {
+            Ok((_, _, declaration)) => match &declaration.kind {
+                DeclarationKind::Union(union) => {
+                    union.bases.is_empty() && union.cases.iter().all(|case| case.is_constant)
+                }
+                _ => false,
+            },
+            Err(_) => false,
+        },
+        Type::UnknownPrimitive(_) | Type::Function => false,
+    }
+}
+
+/// The search behind [`Statics::captures`]: over the nodes under `node` and everything a use of
+/// a declaration they name evaluates where the use is, each declaration once. That is the body
+/// and the parameter defaults of a function, a top-level value, the field defaults of a record
+/// or a union's cases, and the prop defaults of a component. An environment value is read where
+/// the read is, through its default, a formula or a bundle, so a read of one captures unless its
+/// type can hold nothing that does. Anything the search cannot follow captures.
+fn captures(program: &ProgramData, module: u32, node: u32) -> bool {
+    use crate::module::Field;
+    let mut seen: HashSet<(u32, u32)> = HashSet::new();
+    let mut pending = vec![(module, node)];
+    // What a use of the declaration `reference` names evaluates at the use, or `None` when the
+    // use captures whatever that is.
+    let mut follow = |module: u32, reference: &Ref, pending: &mut Vec<(u32, u32)>| -> bool {
+        let mut references = vec![(module, reference.clone())];
+        while let Some((module, reference)) = references.pop() {
+            let Ok((target, index, declaration)) = program.resolve(module, &reference) else {
+                return false;
+            };
+            if !seen.insert((target, index)) {
+                continue;
+            }
+            let mut defaults = |fields: &[Field]| {
+                pending.extend(
+                    fields
+                        .iter()
+                        .filter_map(|field| Some((target, field.default?))),
+                );
+            };
+            match &declaration.kind {
+                DeclarationKind::Function(function) => {
+                    pending.push((target, function.body));
+                    pending.extend(
+                        function
+                            .params
+                            .iter()
+                            .filter_map(|param| Some((target, param.default?))),
+                    );
+                }
+                DeclarationKind::Value { value, .. } => pending.push((target, *value)),
+                DeclarationKind::Record(record) => {
+                    defaults(&record.fields);
+                    references.extend(record.bases.iter().map(|base| (target, base.clone())));
+                }
+                DeclarationKind::Component(component) => defaults(&component.props),
+                DeclarationKind::Union(union) => {
+                    for case in &union.cases {
+                        defaults(&case.fields);
+                    }
+                    references.extend(union.bases.iter().map(|base| (target, base.clone())));
+                }
+                DeclarationKind::Environment { ty, .. } => {
+                    if !holds_no_capture(program, target, ty) {
+                        return false;
+                    }
+                }
+                DeclarationKind::TypeAlias | DeclarationKind::Provides(_) => {}
+            }
+        }
+        true
+    };
+    while let Some((module, node)) = pending.pop() {
+        let Some(linked) = program.linked(module) else {
+            return true;
+        };
+        let Ok(found) = linked.module.node(node) else {
+            return true;
+        };
+        let named = |callee: u32| matches!(linked.module.node(callee), Ok(Node::Reference(_)));
+        let followed = match found {
+            Node::ActionHandler(handler) if handler.reads_environment => return true,
+            Node::EnvContent(_) => return true,
+            // A function that is a value: what it makes is not known here.
+            Node::Call { callee, .. } | Node::NamedCall { callee, .. } if !named(*callee) => {
+                return true;
+            }
+            Node::Reference(reference) | Node::EnvRead(reference) => {
+                follow(module, reference, &mut pending)
+            }
+            Node::Record(construct) | Node::Component(construct) => {
+                follow(module, &construct.target, &mut pending)
+            }
+            Node::UnionCase(construct) => follow(module, &construct.union, &mut pending),
+            _ => true,
+        };
+        if !followed {
+            return true;
+        }
+        found.children(&mut |child| pending.push((module, child)));
+    }
+    false
 }
 
 fn template_error(module: &str, message: impl std::fmt::Display) -> NxIrRuntimeError {
@@ -110,9 +227,9 @@ impl Statics {
                     .map_err(|error| template_error(identity, error.0))?;
                 classify(&derived, 0, index as u32, template, &mut table, &mut holes);
                 let at = (module as u32, index as u32, namespace::HTML);
-                register(&mut streams, &schema, at, template, derived, 0).ok_or_else(|| {
-                    template_error(identity, "a derived template names a node out of range")
-                })?;
+                register(program, &mut streams, &schema, at, template, derived, 0).ok_or_else(
+                    || template_error(identity, "a derived template names a node out of range"),
+                )?;
             }
             for (node, class) in holes {
                 set_class(&mut table, node, class);
@@ -127,7 +244,26 @@ impl Statics {
             schema,
             classes,
             streams,
+            captures: std::sync::Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Whether evaluating node `node` of `module`, or anything it holds, can capture the
+    /// overrides written around it: it holds a handler that reads the environment or a markup
+    /// formula, uses a declaration whose body or defaults do, reads an environment value that
+    /// may hold one, or calls a function it does not name. A fragment of such a node holds its
+    /// `around` for something; the `around` of any other is never read.
+    pub(crate) fn captures(&self, program: &ProgramData, module: u32, node: u32) -> bool {
+        if let Ok(known) = self.captures.lock() {
+            if let Some(known) = known.get(&(module, node)) {
+                return *known;
+            }
+        }
+        let found = captures(program, module, node);
+        if let Ok(mut known) = self.captures.lock() {
+            known.insert((module, node), found);
+        }
+        found
     }
 
     /// The program's schema, before any render adds an element type to its own copy.
@@ -144,7 +280,11 @@ impl Statics {
             .unwrap_or(Class::Plain)
     }
 
-    fn template(&self, module: u32, template: u32) -> Option<(&NxIrArtifact, &NxIrTemplate)> {
+    pub(crate) fn template(
+        &self,
+        module: u32,
+        template: u32,
+    ) -> Option<(&NxIrArtifact, &NxIrTemplate)> {
         let artifact = self.artifacts.get(module as usize)?;
         let template = artifact
             .templates
@@ -291,56 +431,281 @@ fn blocks(module: &crate::module::ModuleData, node: u32, table: &mut [Class]) {
 
 /// One entry of a content list as a template lays it out: one item, or the items of a hole.
 #[derive(Debug, Clone, Copy)]
-enum Entry {
+pub(crate) enum Entry {
     One,
-    /// The items the hole whose expression is this node gave.
+    /// The items the stream hole with this index gives.
     Hole(u32),
 }
 
-/// A content list's positions and, beside each, its entry.
+/// The positions of a content list's entries, and the entries.
 type Layout = (Vec<u32>, Arc<[Entry]>);
+
+/// A record the call replaced or dropped: the computation, the inputs its record held and the
+/// inputs it holds now.
+pub(crate) type Link = (CompRef, Arc<[Input]>, Arc<[Input]>);
 
 /// The slots each lazy node reads, by module and node.
 type Captures = HashMap<(u32, u32), Arc<[u32]>>;
 
+/// Where a stream hole's value comes from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Src {
+    /// A value or items hole: a block position at the IR hole's node.
+    Block { hole: u32, node: u32 },
+    /// An authored component: template node `tnode`, whose construction is `node`.
+    Component { tnode: u32, node: u32 },
+    /// An inline record that holds a hole, evaluated whole.
+    Inline { node: u32 },
+    /// What one of the instance's plain computations gives: a default, or field `at` of a spread
+    /// group.
+    Plain { plain: u32, at: u32 },
+}
+
 /// What the engine reads of one stream hole when it fills it.
 #[derive(Debug)]
-struct HoleInfo {
-    name: Arc<str>,
-    hint: Declared,
+pub(crate) struct HoleInfo {
+    pub(crate) hint: Declared,
     /// Whether the field is an element's content, whose value is always a list.
-    wraps: bool,
+    pub(crate) wraps: bool,
     /// For an items hole, the entries of its content list and which of them it is.
-    layout: Option<(Arc<[Entry]>, usize)>,
+    pub(crate) layout: Option<(Arc<[Entry]>, usize)>,
+    /// The declared field the hole's value is normalized at, for a node that is not an element.
+    pub(crate) field: Option<FieldRef>,
+    pub(crate) src: Src,
+}
+
+/// One field a spread group gives.
+#[derive(Debug)]
+pub(crate) struct GroupField {
+    pub(crate) name: Arc<str>,
+    pub(crate) field: Option<FieldRef>,
+    /// The conditional default, evaluated when no bag and no property set the field: its hole,
+    /// and its node when the declaration is this module's.
+    pub(crate) default: Option<(u32, Option<u32>)>,
+}
+
+/// A computation of a stream node that is no block position.
+#[derive(Debug)]
+pub(crate) enum PlainInfo {
+    /// A default hole: the declared default, evaluated in the declaration's frame. `construction`
+    /// is the node that leaves the field out.
+    Default {
+        hole: u32,
+        node: Option<u32>,
+        field: FieldRef,
+        construction: u32,
+    },
+    /// The spreads of one stream node, with the plain properties and conditional defaults of the
+    /// fields a bag can set, evaluated in the order the properties were written.
+    Group {
+        hole: u32,
+        /// Each property entry the group evaluates: the field of the group it sets, or `None`
+        /// for a spread, and its node.
+        entries: Vec<(Option<u32>, u32)>,
+        fields: Vec<GroupField>,
+    },
 }
 
 /// A stream template with what the engine needs to instantiate it.
 #[derive(Debug)]
 pub(crate) struct StreamInfo {
     pub(crate) template: StreamTemplate,
-    /// Each stream node's construction node.
-    nodes: Vec<u32>,
     /// The namespace context each stream node gives the content placed in it.
-    child_ns: Vec<u32>,
-    /// The spread and default holes of each stream node, charged when the node is evaluated.
-    upfront: Vec<Vec<u32>>,
-    holes: Vec<HoleInfo>,
-    addressable: u32,
+    pub(crate) child_ns: Vec<u32>,
+    /// The id each stream node takes, as an offset from the instance's base, for a node that is
+    /// addressable.
+    pub(crate) offsets: Vec<Option<u32>>,
+    pub(crate) holes: Vec<HoleInfo>,
+    pub(crate) plain: Vec<PlainInfo>,
+    /// The stream holes in the order of the IR template's hole list, which a flush visits them
+    /// in.
+    pub(crate) order: Vec<u32>,
+    /// The lowest IR hole each stream hole's source names.
+    pub(crate) first: Vec<u32>,
+    pub(crate) addressable: u32,
 }
 
 /// What a lazy node derives to.
 #[derive(Debug)]
 pub(crate) enum Stream {
-    Template(StreamInfo),
+    Template(Box<StreamInfo>),
     /// An authored component: its body's output goes in its place.
     Component,
 }
 
+/// How the template node of an authored component gives the component its props.
+#[derive(Debug)]
+pub(crate) enum Props {
+    /// A node with a spread: one computation of the whole construction, since the order and
+    /// precedence of a spread's entries and the plain properties are one evaluation.
+    Whole,
+    Holes(PropHoles),
+}
+
+/// The computations of a component's template node: one for each of its holes, in the IR
+/// template's hole order, and then one for its literals and child constructions when it has any.
+/// Every prop and emit is addressed by its index in the component's declaration, which is the
+/// field reference the template gives and the stream field index of the component's type.
+#[derive(Debug)]
+pub(crate) struct PropHoles {
+    /// The node's first hole in the IR template's hole list.
+    pub(crate) first: u32,
+    pub(crate) holes: Vec<PropHole>,
+    /// The nodes of the template node's static entries and of its child constructions.
+    pub(crate) fixed: Vec<u32>,
+    /// What gives each prop its value, in content order.
+    pub(crate) props: Vec<PropParts>,
+    /// The hole that gives each emit its handler.
+    pub(crate) emits: Vec<Option<u32>>,
+}
+
+impl PropHoles {
+    /// The default hole that gives the prop of `parts` its value, if one does.
+    pub(crate) fn default_of(&self, parts: &PropParts) -> Option<usize> {
+        let hole = parts.only_hole()? as usize;
+        self.holes.get(hole)?.default.then_some(hole)
+    }
+
+    /// How many computations the node has.
+    pub(crate) fn computations(&self) -> usize {
+        self.holes
+            .len()
+            .saturating_add(usize::from(!self.fixed.is_empty()))
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct PropHole {
+    /// The hole's expression, or `NONE` for the default of a declaration in a linked module.
+    pub(crate) node: u32,
+    pub(crate) default: bool,
+    /// For a default, whether it reads a prop declared before it: it then runs over the props.
+    pub(crate) reads: bool,
+    pub(crate) target: PropTarget,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PropTarget {
+    Prop(u32),
+    Emit(u32),
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct PropParts {
+    pub(crate) parts: Vec<PropPart>,
+    /// Whether the parts are the items of the construction's content.
+    pub(crate) content: bool,
+}
+
+impl PropParts {
+    /// The one hole whose computation gives the prop its whole value, normalized.
+    pub(crate) fn only_hole(&self) -> Option<u32> {
+        match self.parts.as_slice() {
+            [PropPart::Hole(hole)] => Some(*hole),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum PropPart {
+    /// A hole, by its offset among the node's holes.
+    Hole(u32),
+    /// A literal or a child construction, by its index among the node's fixed nodes.
+    Fixed(u32),
+}
+
+/// The declared field a stream field of the construction `node` of `module` is, for a record, a
+/// union case or an external component; `None` for an element and for a handler property.
+fn declared_field(
+    program: &ProgramData,
+    schema: &Schema,
+    module: u32,
+    node: u32,
+    ty: TypeKey,
+    field: u32,
+) -> Option<FieldRef> {
+    let linked = program.linked(module)?;
+    let found = schema.get(ty).fields.get(field as usize)?;
+    let by_name = |fields: &[crate::module::Field]| {
+        fields
+            .iter()
+            .position(|declared| *declared.name == *found.name)
+            .map(|index| index as u32)
+    };
+    match linked.module.node(node).ok()? {
+        Node::Record(construct) => {
+            let (module, declaration, found) = program.resolve(module, &construct.target).ok()?;
+            let DeclarationKind::Record(record) = &found.kind else {
+                return None;
+            };
+            Some(FieldRef {
+                module,
+                declaration,
+                case: None,
+                field: by_name(&record.fields)?,
+            })
+        }
+        Node::UnionCase(construct) => {
+            let (module, declaration, found) = program.resolve(module, &construct.union).ok()?;
+            let DeclarationKind::Union(union) = &found.kind else {
+                return None;
+            };
+            let case = union
+                .cases
+                .iter()
+                .position(|case| case.name == construct.case)?;
+            Some(FieldRef {
+                module,
+                declaration,
+                case: Some(case as u32),
+                field: by_name(&union.cases.get(case)?.fields)?,
+            })
+        }
+        Node::Component(construct) => {
+            let (module, declaration, found) = program.resolve(module, &construct.target).ok()?;
+            let DeclarationKind::Component(component) = &found.kind else {
+                return None;
+            };
+            Some(FieldRef {
+                module,
+                declaration,
+                case: None,
+                field: by_name(&component.props)?,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The lowest IR hole a stream hole's source names: where the hole stands in a flush's order.
+fn first_hole(source: &HoleSource, ir: &NxIrTemplate) -> u32 {
+    match source {
+        HoleSource::Hole { hole, .. } | HoleSource::SpreadField { hole, .. } => *hole as u32,
+        HoleSource::Component { tnode } | HoleSource::InlineRecord { tnode } => ir
+            .nodes
+            .get(*tnode)
+            .map_or(u32::MAX, |tnode| tnode.hole_start),
+        HoleSource::Merged(sources) => sources
+            .iter()
+            .map(|source| first_hole(source, ir))
+            .min()
+            .unwrap_or(u32::MAX),
+        HoleSource::Static { .. } => u32::MAX,
+    }
+}
+
 impl StreamInfo {
-    fn new(schema: &Schema, ir: &NxIrTemplate, template: StreamTemplate) -> Option<StreamInfo> {
+    fn new(
+        program: &ProgramData,
+        module: u32,
+        schema: &Schema,
+        ir: &NxIrTemplate,
+        template: StreamTemplate,
+    ) -> Option<StreamInfo> {
         let mut nodes = Vec::with_capacity(template.tnodes.len());
         let mut child_ns: Vec<u32> = Vec::with_capacity(template.tnodes.len());
-        let mut upfront = Vec::with_capacity(template.tnodes.len());
+        let mut offsets = Vec::with_capacity(template.tnodes.len());
         let mut addressable: u32 = 0;
         for tnode in &template.tnodes {
             let ir_tnode = ir.nodes.get(tnode.ir_tnode)?;
@@ -357,20 +722,11 @@ impl StreamInfo {
             } else {
                 ty.ns
             });
-            let start = ir_tnode.hole_start as usize;
-            let end = start.saturating_add(ir_tnode.hole_count as usize);
-            upfront.push(
-                (start..end)
-                    .filter(|hole| {
-                        ir.holes
-                            .get(*hole)
-                            .is_some_and(|hole| hole.kind == SPREAD || hole.kind == DEFAULT)
-                    })
-                    .map(|hole| hole as u32)
-                    .collect(),
-            );
             if tnode.addressable {
+                offsets.push(Some(addressable));
                 addressable = addressable.saturating_add(1);
+            } else {
+                offsets.push(None);
             }
         }
         // The entries of each content list, by stream node and field, in position order.
@@ -393,16 +749,12 @@ impl StreamInfo {
                     .push((position, Entry::One));
             }
         }
-        for hole in &template.holes {
+        for (index, hole) in template.holes.iter().enumerate() {
             if let Some(position) = hole.position {
-                let entry = match &hole.source {
-                    HoleSource::Hole { hole, .. } => Entry::Hole(ir.holes.get(*hole)?.node),
-                    _ => Entry::One,
-                };
                 lists
                     .entry((hole.tnode, hole.field))
                     .or_default()
-                    .push((position, entry));
+                    .push((position, Entry::Hole(index as u32)));
             }
         }
         let lists: BTreeMap<(u32, u32), Layout> = lists
@@ -414,9 +766,15 @@ impl StreamInfo {
                 (key, (positions, entries))
             })
             .collect();
+        let linked = program.linked(module)?;
+        let mut plain: Vec<PlainInfo> = Vec::new();
+        // The group of each stream node that has a spread, by stream node.
+        let mut groups: HashMap<u32, u32> = HashMap::new();
         let mut holes = Vec::with_capacity(template.holes.len());
         for hole in &template.holes {
-            let ty = schema.get(template.tnodes.get(hole.tnode as usize)?.ty);
+            let tnode = template.tnodes.get(hole.tnode as usize)?;
+            let construction = *nodes.get(hole.tnode as usize)?;
+            let ty = schema.get(tnode.ty);
             let field = ty.fields.get(hole.field as usize)?;
             let layout = match hole.position {
                 Some(position) if hole.kind == hole_kind::ITEMS => {
@@ -426,24 +784,148 @@ impl StreamInfo {
                 }
                 _ => None,
             };
+            let declared =
+                declared_field(program, schema, module, construction, tnode.ty, hole.field);
+            let src = match &hole.source {
+                HoleSource::Hole { hole: index, .. } => {
+                    let found = ir.holes.get(*index)?;
+                    if found.kind == DEFAULT {
+                        plain.push(PlainInfo::Default {
+                            hole: *index as u32,
+                            node: (found.node != NONE).then_some(found.node),
+                            field: declared?,
+                            construction,
+                        });
+                        Src::Plain {
+                            plain: plain.len().saturating_sub(1) as u32,
+                            at: 0,
+                        }
+                    } else {
+                        Src::Block {
+                            hole: *index as u32,
+                            node: found.node,
+                        }
+                    }
+                }
+                HoleSource::Component { tnode } => Src::Component {
+                    tnode: *tnode as u32,
+                    node: ir.nodes.get(*tnode)?.node,
+                },
+                HoleSource::InlineRecord { tnode } => Src::Inline {
+                    node: ir.nodes.get(*tnode)?.node,
+                },
+                HoleSource::SpreadField { .. }
+                | HoleSource::Merged(_)
+                | HoleSource::Static { .. } => {
+                    let group = match groups.get(&hole.tnode) {
+                        Some(group) => *group,
+                        None => {
+                            let properties: &[(Option<Arc<str>>, u32)] =
+                                match linked.module.node(construction).ok()? {
+                                    Node::Element(element) => &element.properties,
+                                    Node::Component(construct) | Node::Record(construct) => {
+                                        &construct.properties
+                                    }
+                                    Node::UnionCase(construct) => &construct.properties,
+                                    _ => return None,
+                                };
+                            plain.push(PlainInfo::Group {
+                                hole: first_hole(&hole.source, ir),
+                                entries: properties
+                                    .iter()
+                                    .filter(|(name, _)| name.is_none())
+                                    .map(|(_, node)| (None, *node))
+                                    .collect(),
+                                fields: Vec::new(),
+                            });
+                            let group = plain.len().saturating_sub(1) as u32;
+                            groups.insert(hole.tnode, group);
+                            group
+                        }
+                    };
+                    let mut sources = Vec::new();
+                    match &hole.source {
+                        HoleSource::Merged(merged) => sources.extend(merged.iter()),
+                        other => sources.push(other),
+                    }
+                    let default = sources.iter().find_map(|source| match source {
+                        HoleSource::Hole { hole, .. } => {
+                            let found = ir.holes.get(*hole)?;
+                            (found.kind == DEFAULT).then_some((
+                                *hole as u32,
+                                (found.node != NONE).then_some(found.node),
+                            ))
+                        }
+                        _ => None,
+                    });
+                    let PlainInfo::Group {
+                        entries, fields, ..
+                    } = plain.get_mut(group as usize)?
+                    else {
+                        return None;
+                    };
+                    let at = fields.len() as u32;
+                    fields.push(GroupField {
+                        name: Arc::from(field.name.as_str()),
+                        field: declared,
+                        default,
+                    });
+                    // The plain property that sets the field, in its place among the spreads.
+                    let properties: &[(Option<Arc<str>>, u32)] =
+                        match linked.module.node(construction).ok()? {
+                            Node::Element(element) => &element.properties,
+                            Node::Component(construct) | Node::Record(construct) => {
+                                &construct.properties
+                            }
+                            Node::UnionCase(construct) => &construct.properties,
+                            _ => return None,
+                        };
+                    let mut merged: Vec<(Option<u32>, u32)> = Vec::with_capacity(properties.len());
+                    for (name, node) in properties {
+                        match name {
+                            None => merged.push((None, *node)),
+                            Some(name) if **name == *field.name => merged.push((Some(at), *node)),
+                            Some(_) => {
+                                if let Some(found) = entries
+                                    .iter()
+                                    .find(|(target, found)| target.is_some() && found == node)
+                                {
+                                    merged.push(*found);
+                                }
+                            }
+                        }
+                    }
+                    *entries = merged;
+                    Src::Plain { plain: group, at }
+                }
+            };
             holes.push(HoleInfo {
-                name: Arc::from(field.name.as_str()),
                 hint: field.declared,
                 wraps: ty.kind == type_kind::ELEMENT && field.content,
                 layout,
+                field: declared,
+                src,
             });
         }
+        let first: Vec<u32> = template
+            .holes
+            .iter()
+            .map(|hole| first_hole(&hole.source, ir))
+            .collect();
+        let mut order: Vec<u32> = (0..template.holes.len() as u32).collect();
+        order.sort_by_key(|index| first.get(*index as usize).copied().unwrap_or(u32::MAX));
         Some(StreamInfo {
             template,
-            nodes,
             child_ns,
-            upfront,
+            offsets,
             holes,
+            plain,
+            first,
+            order,
             addressable,
         })
     }
 }
-
 /// A declared type's fields as the data encoder reads them: built once for the type.
 #[derive(Debug)]
 struct TypeTable {
@@ -453,41 +935,82 @@ struct TypeTable {
 }
 
 impl TypeTable {
-    fn index(&self, name: &str) -> Option<usize> {
-        self.names.iter().position(|found| &**found == name)
+    /// The index of the field named `name`, which is at or after `from` in a record that holds
+    /// its fields in the type's order; before it in one that does not.
+    fn at_or_after(&self, from: usize, name: &str) -> Option<usize> {
+        let named = |(index, found): (usize, &Arc<str>)| (**found == *name).then_some(index);
+        let fields = self.names.iter().enumerate();
+        fields
+            .clone()
+            .skip(from)
+            .find_map(named)
+            .or_else(|| fields.take(from).find_map(named))
     }
 }
 
-/// What a build wrote.
-#[derive(Debug, Default)]
-struct Output {
-    ops: Vec<SOp>,
-    next_node: u32,
-    live: u64,
+/// What a session keeps of a program between calls beside its live tree: the schema with the
+/// element types its output has used, and the templates derived outside the HTML namespace.
+#[derive(Debug, Clone)]
+pub(crate) struct Caches {
+    pub(crate) schema: Arc<Schema>,
+    streams: HashMap<Key, Arc<Stream>>,
+    derived: HashSet<(u32, u32, u32)>,
 }
 
-/// What a build made: the ops of the first batch and the schema they are typed against.
-pub(crate) struct Built {
+/// The computation running: the scope it runs in, the cell each slot of its frame was read from,
+/// and the cells it read beside its frame.
+struct Running {
+    scope: ScopeRef,
+    origins: Vec<Option<CellRef>>,
+    extra: Vec<CellRef>,
+}
+
+/// The frame of a scope: its slots, the cell each was bound from, and the slots of the owner's
+/// state when the frame is a component body's.
+pub(crate) struct Framed {
+    pub(crate) frame: Frame,
+    pub(crate) origins: Vec<Option<CellRef>>,
+    pub(crate) state: std::ops::Range<usize>,
+}
+
+/// What one run of a computation read.
+#[derive(Debug, Default)]
+pub(crate) struct Reads {
+    pub(crate) cells: Vec<CellRef>,
+    pub(crate) inputs: Arc<[Input]>,
+    /// Whether a read met an override of the environment of the place, which no input stands for.
+    pub(crate) overridden: bool,
+    /// Whether the run captured the overrides written around it.
+    pub(crate) captured: bool,
+}
+
+/// What a call leaves: the live tree, the caches, the ops it wrote, the id runs it let go of and
+/// what it spent.
+#[derive(Debug)]
+pub(crate) struct Finished {
+    pub(crate) live: Live,
+    pub(crate) caches: Caches,
     pub(crate) ops: Vec<SOp>,
-    pub(crate) schema: Schema,
-    pub(crate) next_node: u32,
-    pub(crate) live: u64,
+    pub(crate) released: Vec<(u32, u32)>,
+    pub(crate) links: Vec<Link>,
     pub(crate) fuel: u64,
     #[cfg(feature = "metered")]
     pub(crate) counts: Vec<(Site, super::meter::Event, u64)>,
 }
 
-/// One build of a root.
+/// One call of a session, or one render.
 pub(crate) struct Engine<'p> {
-    program: &'p ProgramData,
-    statics: &'p Statics,
-    options: &'p SessionOptions,
+    pub(crate) program: &'p ProgramData,
+    pub(crate) statics: &'p Statics,
+    pub(crate) options: &'p SessionOptions,
     metering: Metering,
-    schema: RefCell<Schema>,
+    pub(crate) schema: RefCell<Arc<Schema>>,
     /// The derivations made so far, and the templates and namespaces they were made for.
     streams: RefCell<HashMap<Key, Arc<Stream>>>,
     derived: RefCell<HashSet<(u32, u32, u32)>>,
     tables: RefCell<HashMap<TypeKey, Rc<TypeTable>>>,
+    /// How each component template node gives its props, by module, template and node.
+    props: RefCell<HashMap<(u32, u32, u32), Rc<Props>>>,
     /// The slots each lazy node reads, in ascending order.
     captures: RefCell<Captures>,
     /// How many forcings are under way: a forced construction is evaluated as ordinary
@@ -495,61 +1018,83 @@ pub(crate) struct Engine<'p> {
     forcing: Cell<u32>,
     /// The namespace context of the instantiation whose nodes are being evaluated.
     key_ns: Cell<u32>,
-    /// For each stream node being evaluated, the items each of its holes' expressions gave.
-    counts: RefCell<Vec<Vec<(u32, usize)>>>,
-    /// The environment of the component instance whose output is being placed: its `$env`
-    /// entries, outermost first.
-    place: RefCell<Value>,
+    pub(crate) live: RefCell<Live>,
+    /// The ops of the batch being written, the nodes it detached and the id runs they held.
+    pub(crate) ops: RefCell<Vec<SOp>>,
+    pub(crate) frees: RefCell<Vec<u32>>,
+    pub(crate) released: RefCell<Vec<(u32, u32)>>,
+    current: RefCell<Option<Running>>,
+    /// The records the call replaced or dropped: the computation, the inputs its record held
+    /// and the inputs it holds now, for the reverse indexes of the kept results.
+    pub(crate) links: RefCell<Vec<Link>>,
+    /// The items of leaves being placed, innermost last.
+    pub(crate) placing: RefCell<Vec<super::identity::Placing>>,
+    /// For a build of the rebuild model: the state each component instance starts with, by its
+    /// identity path, in place of its defaults.
+    pub(crate) seed: RefCell<Option<HashMap<Vec<super::identity::Step>, Vec<Value>>>>,
+    /// Whether every use of a top-level value evaluates it, with no result kept or reused: the
+    /// rebuild model's build, which so owes nothing to the rules for sharing a result.
+    pub(crate) fresh: Cell<bool>,
     /// The environment of the computation running, as `$env` entries, outermost first, and how
     /// many entries of what a handler would capture now were captured before it started. A
     /// fragment that is data takes its environment from the two.
     scope: RefCell<(Value, usize)>,
-    /// The body of the root entrypoint, when it is a function: its module and node.
-    root_body: Cell<Option<(u32, u32)>>,
-    instance_depth: Cell<u32>,
-    component_depth: Cell<u32>,
-    out: RefCell<Output>,
-    /// The handlers the build placed, in the order it placed them.
+    /// The handlers the call placed, in the order it placed them.
     #[cfg(test)]
     pub(crate) handlers: RefCell<Vec<Arc<crate::value::Handler>>>,
 }
 
-fn internal<T>(message: impl Into<String>) -> Result<T> {
+pub(crate) fn internal<T>(message: impl Into<String>) -> Result<T> {
     fail(TEMPLATES, message)
 }
 
 impl<'p> Engine<'p> {
+    /// The statics of a program, and the caches a new session starts with.
+    pub(crate) fn caches(program: &'p ProgramData) -> Result<Caches> {
+        let statics = Self::statics(program)?;
+        Ok(Caches {
+            schema: Arc::new(statics.schema.clone()),
+            streams: HashMap::new(),
+            derived: HashSet::new(),
+        })
+    }
+
+    fn statics(program: &'p ProgramData) -> Result<&'p Statics> {
+        match program.statics.get_or_init(|| Statics::build(program)) {
+            Ok(statics) => Ok(statics),
+            Err(error) => Err(error.clone()),
+        }
+    }
+
     pub(crate) fn new(
         program: &'p ProgramData,
         options: &'p SessionOptions,
-        next_node: u32,
+        caches: Caches,
+        live: Live,
     ) -> Result<Engine<'p>> {
-        let statics = match program.statics.get_or_init(|| Statics::build(program)) {
-            Ok(statics) => statics,
-            Err(error) => return Err(error.clone()),
-        };
         Ok(Engine {
             program,
-            statics,
+            statics: Self::statics(program)?,
             options,
             metering: Metering::new(options.max_fuel, Site::new(0, SiteKind::Value, 0)),
-            schema: RefCell::new(statics.schema.clone()),
-            streams: RefCell::new(HashMap::new()),
-            derived: RefCell::new(HashSet::new()),
+            schema: RefCell::new(caches.schema),
+            streams: RefCell::new(caches.streams),
+            derived: RefCell::new(caches.derived),
             tables: RefCell::new(HashMap::new()),
+            props: RefCell::new(HashMap::new()),
             captures: RefCell::new(HashMap::new()),
             forcing: Cell::new(0),
             key_ns: Cell::new(namespace::HTML),
-            counts: RefCell::new(Vec::new()),
-            place: RefCell::new(Value::empty()),
+            live: RefCell::new(live),
+            ops: RefCell::new(Vec::new()),
+            frees: RefCell::new(Vec::new()),
+            released: RefCell::new(Vec::new()),
+            current: RefCell::new(None),
+            links: RefCell::new(Vec::new()),
+            placing: RefCell::new(Vec::new()),
+            seed: RefCell::new(None),
+            fresh: Cell::new(false),
             scope: RefCell::new((Value::empty(), 0)),
-            root_body: Cell::new(None),
-            instance_depth: Cell::new(0),
-            component_depth: Cell::new(0),
-            out: RefCell::new(Output {
-                next_node,
-                ..Output::default()
-            }),
             #[cfg(test)]
             handlers: RefCell::new(Vec::new()),
         })
@@ -559,14 +1104,23 @@ impl<'p> Engine<'p> {
         &self.metering
     }
 
-    /// What the build wrote, once the root has been placed.
-    pub(crate) fn finish(self) -> Built {
-        let out = self.out.into_inner();
-        Built {
-            ops: out.ops,
-            schema: self.schema.into_inner(),
-            next_node: out.next_node,
-            live: out.live,
+    /// What the call leaves: the live tree, the caches, the ops it wrote and what it spent.
+    pub(crate) fn finish(self) -> Finished {
+        let mut frees = self.frees.into_inner();
+        frees.sort_unstable();
+        frees.dedup();
+        let mut ops = self.ops.into_inner();
+        ops.extend(frees.into_iter().map(SOp::Free));
+        Finished {
+            live: self.live.into_inner(),
+            caches: Caches {
+                schema: self.schema.into_inner(),
+                streams: self.streams.into_inner(),
+                derived: self.derived.into_inner(),
+            },
+            ops,
+            released: self.released.into_inner(),
+            links: self.links.into_inner(),
             fuel: self.metering.spent(),
             #[cfg(feature = "metered")]
             counts: self.metering.take_counts(),
@@ -588,80 +1142,23 @@ impl<'p> Engine<'p> {
             return None;
         }
         match self.statics.class(cx.module, index) {
-            Class::Plain => None,
             Class::Lazy { template, tnode } => {
                 Some(self.fragment(machine, cx, frame, index, template, tnode))
             }
-            Class::Hole { template, hole } => {
-                let site = Site::hole(cx.module, template, hole);
-                let result = self.charged(machine, cx, frame, index, site);
-                if let Ok(value) = &result {
-                    let items = match value {
-                        Value::Seq(items) => items.len(),
-                        _ => 1,
-                    };
-                    if let Some(counts) = self.counts.borrow_mut().last_mut() {
-                        counts.push((index, items));
-                    }
-                }
-                Some(result)
-            }
-            Class::Block => {
-                let site = Site::new(cx.module, SiteKind::Node, index);
-                Some(self.charged(machine, cx, frame, index, site))
-            }
+            // A block position is reached by the engine's own walk. The evaluator reaches one
+            // only inside a computation that evaluates it whole, which is no event.
+            Class::Plain | Class::Hole { .. } | Class::Block => None,
         }
     }
 
-    /// Whether an `envProvide` node is a provide scope: one at a block position (a hole's
-    /// expression, or a branch, loop body, sequence element or provide body nested in one), or the
-    /// body of a component or of the root entrypoint. Any other is evaluated inside its
-    /// computation as ordinary evaluation evaluates it, and so is every node of a forced
-    /// fragment.
-    pub(crate) fn provide_scope(&self, cx: Cx, node: u32) -> bool {
-        if self.forcing.get() > 0 {
-            return false;
-        }
-        if matches!(
-            self.statics.class(cx.module, node),
-            Class::Hole { .. } | Class::Block
-        ) {
-            return true;
-        }
-        // The root's own invocation only: a call of the root function from inside a hole is part
-        // of that hole's computation.
-        if cx.depth == 0 && self.root_body.get() == Some((cx.module, node)) {
-            return true;
-        }
-        let declaration = self
-            .program
-            .linked(cx.module)
-            .and_then(|linked| linked.module.declaration(cx.declaration));
-        matches!(
-            declaration.map(|declaration| &declaration.kind),
-            Some(DeclarationKind::Component(component)) if component.body == Some(node)
-        )
+    pub(crate) fn class_of(&self, module: u32, node: u32) -> Class {
+        self.statics.class(module, node)
     }
 
-    /// One hole run at `site`, which is the site of the loop iterations the node runs.
-    fn charged(
-        &self,
-        machine: &Machine<'p>,
-        cx: Cx,
-        frame: &mut Frame,
-        index: u32,
-        site: Site,
-    ) -> Result<Value> {
-        machine.metered(cx, Some(index), |meter| meter.hole_run(site))?;
-        let outer = self.metering.enter(site);
-        let result = machine.eval_plain(cx, frame, index);
-        self.metering.enter(outer);
-        result
-    }
-
-    /// The fragment a lazy node yields: what it constructs, the slots its nodes read as they
-    /// stand, and the overrides written around it. A fragment that is data, a record or a union
-    /// case, also takes the whole environment it is made in.
+    /// The fragment a lazy node yields: what it constructs, the scope it is made in, the slots
+    /// its nodes read that are no cells of that scope, as they stand, and the overrides written
+    /// around it. A fragment that is data, a record or a union case, also takes the whole
+    /// environment it is made in.
     fn fragment(
         &self,
         machine: &Machine<'p>,
@@ -681,16 +1178,36 @@ impl<'p> Engine<'p> {
             ),
             _ => return internal("A template node is not a construction."),
         };
-        let around = machine.captured_overrides();
+        // What the fragment holds of the overrides around it is read only by a handler or a
+        // markup formula made inside it: a construction that can make neither captures nothing.
+        let around = machine.overrides_around();
+        // The fragment belongs to the scope that made it, whatever it holds.
+        machine.made_scoped.set(true);
+        if self.statics.captures(self.program, cx.module, index) {
+            machine.captured.set(true);
+        }
         let environment = if is_data {
+            // Data holds the whole environment it was made in, which no input stands for.
+            machine.made_data.set(true);
             self.made_in(&around)
         } else {
             Value::empty()
         };
         let slots = self.slots(machine, cx.module, index);
+        let current = self.current.borrow();
+        // In the computation's own frame a slot that is a cell of the scope is read from there
+        // when a hole runs, and is no capture.
+        let through = current.is_some() && machine.is_render_frame(frame);
+        let origins: &[Option<CellRef>] = match &*current {
+            Some(running) if through => &running.origins,
+            _ => &[],
+        };
         let mut captured: Frame = Vec::new();
         for slot in slots.iter() {
             let slot = *slot as usize;
+            if matches!(origins.get(slot), Some(Some(_))) {
+                continue;
+            }
             if let Some(Some(value)) = frame.get(slot) {
                 bind(&mut captured, slot, value.clone())?;
             }
@@ -709,6 +1226,8 @@ impl<'p> Engine<'p> {
             stamps: Vec::new(),
             ns: (tnode != 0).then(|| self.key_ns.get()),
             deferred: None,
+            scope: current.as_ref().map(|running| running.scope),
+            through,
         })))
     }
 
@@ -732,54 +1251,46 @@ impl<'p> Engine<'p> {
         Value::seq(entries)
     }
 
-    /// Runs `work` as a computation whose environment is `environment` and no other, with
-    /// `around` as what a handler it makes captures before the provides it evaluates itself.
-    fn run_in<T>(
-        &self,
-        machine: &Machine<'p>,
-        cx: Cx,
-        node: u32,
-        environment: &Value,
-        around: &Value,
-        work: impl FnOnce() -> Result<T>,
-    ) -> Result<T> {
-        let captured = match around {
-            Value::Seq(items) => items.len(),
-            _ => 0,
-        };
-        let outer = self.scope.replace((environment.clone(), captured));
-        let result = machine.in_environment(cx, node, environment, around, work);
-        self.scope.replace(outer);
+    /// Runs `work` as no computation: what it makes belongs to no scope and what it reads is
+    /// recorded nowhere.
+    pub(crate) fn outside<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        let outer = self.current.take();
+        let result = work();
+        self.current.replace(outer);
         result
     }
 
-    /// The environment of a position in the output being placed: the placing instance's, then
-    /// `stamps`, the provide scopes around the position.
-    fn environment_at(&self, stamps: &[Value]) -> Value {
-        let place = self.place.borrow();
-        if stamps.is_empty() {
-            return place.clone();
+    /// The stream field index and declared type of each field of a record of type `key`, in the
+    /// record's order, and whether the type is a node's.
+    pub(crate) fn data_fields(
+        &self,
+        key: TypeKey,
+        name: &str,
+        record: &Record,
+    ) -> Result<(Vec<(u32, Declared)>, bool)> {
+        let table = self.table(key);
+        let mut out = Vec::with_capacity(record.fields.len());
+        // A record holds its fields in its type's order, so the record and the table are walked
+        // side by side.
+        let mut next = 0usize;
+        for (field, _) in &record.fields {
+            let Some(index) = table.at_or_after(next, field) else {
+                return internal(format!("{name} has no field {field}."));
+            };
+            next = index.saturating_add(1);
+            let hint = if &**field == ENV_FIELD {
+                Declared::Any
+            } else {
+                table.declared.get(index).copied().unwrap_or(Declared::Any)
+            };
+            out.push((index as u32, hint));
         }
-        let mut entries: Vec<Value> = match &*place {
-            Value::Seq(items) => items.to_vec(),
-            _ => Vec::new(),
-        };
-        entries.extend(stamps.iter().cloned());
-        Value::seq(entries)
+        Ok((out, table.is_node))
     }
 
-    /// The environment a fragment's holes run in: its place's for markup, and the one it was made
-    /// in for data.
-    fn environment_of(&self, machine: &Machine<'p>, fragment: &Fragment) -> Result<Value> {
-        let is_data = matches!(
-            machine.node(fragment_cx(fragment), fragment.node)?,
-            Node::Record(_) | Node::UnionCase(_)
-        );
-        Ok(if is_data {
-            fragment.environment.clone()
-        } else {
-            self.environment_at(&fragment.stamps)
-        })
+    /// The scope of the computation running, which a handler made now belongs to.
+    pub(crate) fn scope_now(&self) -> Option<ScopeRef> {
+        self.current.borrow().as_ref().map(|running| running.scope)
     }
 
     /// An `envContent` node: one hole run at the node's own site, and then its body, which is the
@@ -833,6 +1344,38 @@ impl<'p> Engine<'p> {
         slots
     }
 
+    /// The frame a fragment's nodes are evaluated in: its captures, and under them the cells of
+    /// the scope it was made in, as they stand. The computation running takes a read of each
+    /// such cell the fragment's nodes read.
+    fn fragment_frame(&self, machine: &Machine<'p>, fragment: &Fragment) -> Result<Frame> {
+        let mut frame = fragment.frame.clone();
+        let scope = match fragment.scope {
+            Some(scope) if fragment.through => scope,
+            _ => return Ok(frame),
+        };
+        if !self.live.borrow().alive(scope) {
+            return internal("A fragment outlived the scope it was made in.");
+        }
+        let framed = self.frame_of(scope)?;
+        let slots = self.slots(machine, fragment.module, fragment.node);
+        let mut current = self.current.borrow_mut();
+        for slot in slots.iter() {
+            let slot = *slot as usize;
+            if matches!(frame.get(slot), Some(Some(_))) {
+                continue;
+            }
+            if let Some(Some(value)) = framed.frame.get(slot) {
+                bind(&mut frame, slot, value.clone())?;
+                if let (Some(running), Some(Some(cell))) =
+                    (current.as_mut(), framed.origins.get(slot))
+                {
+                    running.extra.push(*cell);
+                }
+            }
+        }
+        Ok(frame)
+    }
+
     /// A fragment evaluated as ordinary evaluation evaluates its construction. Markup is
     /// evaluated in the environment of the operation that forces it, with the overrides stamped
     /// on it since inside, as a markup formula is run; data is evaluated in the environment it
@@ -843,7 +1386,7 @@ impl<'p> Engine<'p> {
             return Ok(value);
         };
         let cx = fragment_cx(&fragment);
-        let mut frame = fragment.frame.clone();
+        let mut frame = self.fragment_frame(machine, &fragment)?;
         let is_data = matches!(
             machine.node(cx, fragment.node)?,
             Node::Record(_) | Node::UnionCase(_)
@@ -873,7 +1416,13 @@ impl<'p> Engine<'p> {
     // ---------------------------------------------------------------------------- derivations
 
     /// What the node `(template, tnode)` of `module` derives to in the namespace context `ns`.
-    fn stream(&self, module: u32, template: u32, tnode: u32, ns: u32) -> Result<Arc<Stream>> {
+    pub(crate) fn stream(
+        &self,
+        module: u32,
+        template: u32,
+        tnode: u32,
+        ns: u32,
+    ) -> Result<Arc<Stream>> {
         let key = (module, template, tnode, ns);
         if let Some(stream) = self.statics.streams.get(&key) {
             return Ok(Arc::clone(stream));
@@ -886,9 +1435,15 @@ impl<'p> Engine<'p> {
             let Some((artifact, ir)) = self.statics.template(module, template) else {
                 return Err(template_error(&identity, "a fragment names no template"));
             };
-            let derived = derive(&mut self.schema.borrow_mut(), artifact, ir, ns)
-                .map_err(|error| template_error(&identity, error.0))?;
+            let derived = derive(
+                Arc::make_mut(&mut self.schema.borrow_mut()),
+                artifact,
+                ir,
+                ns,
+            )
+            .map_err(|error| template_error(&identity, error.0))?;
             register(
+                self.program,
                 &mut self.streams.borrow_mut(),
                 &self.schema.borrow(),
                 (module, template, ns),
@@ -906,163 +1461,162 @@ impl<'p> Engine<'p> {
         }
     }
 
-    // ------------------------------------------------------------------------------- placing
-
-    fn alive(&self, nodes: u64) -> Result<()> {
-        let mut out = self.out.borrow_mut();
-        out.live = out.live.saturating_add(nodes);
-        if out.live > self.options.max_live_nodes {
-            return fail_limit(
-                Limit {
-                    name: MAX_LIVE_NODES,
-                    value: Some(self.options.max_live_nodes),
-                },
-                format!(
-                    "The output holds more than the {} live nodes {MAX_LIVE_NODES} allows.",
-                    self.options.max_live_nodes
-                ),
-            );
+    pub(crate) fn element_type(&self, ns: u32, tag: &str) -> TypeKey {
+        if let Some(key) = self.schema.borrow().find_element_type(ns, tag) {
+            return key;
         }
-        Ok(())
+        Arc::make_mut(&mut self.schema.borrow_mut()).element_type(ns, tag)
     }
 
-    /// Takes a run of `count` node ids.
-    fn ids(&self, count: u32) -> Result<u32> {
-        let mut out = self.out.borrow_mut();
-        let base = out.next_node;
-        match base.checked_add(count) {
-            Some(next) if next < NONE => {
-                out.next_node = next;
-                Ok(base)
-            }
-            _ => internal("The session ran out of node ids."),
+    pub(crate) fn element_field(&self, key: TypeKey, name: &str) -> u32 {
+        if let Some(index) = self.schema.borrow().get(key).field_index(name) {
+            return index;
         }
+        Arc::make_mut(&mut self.schema.borrow_mut()).element_field(key, name)
     }
 
-    fn create(
-        &self,
-        ty: Option<TypeKey>,
-        fields: Vec<(u32, Sv)>,
-        named: Vec<(Arc<str>, Sv)>,
-    ) -> Result<Sv> {
-        self.alive(1)?;
-        let node = self.ids(1)?;
-        self.out.borrow_mut().ops.push(SOp::Create {
-            node,
-            ty,
-            fields,
-            named,
-        });
-        Ok(Sv::Node(node))
-    }
-
-    /// The value placed in a field, in a hole or at the root, with every fragment it holds
-    /// instantiated and every authored component's descriptor replaced by its body's output.
-    pub(crate) fn place(
+    /// How the component template node `tnode` of template `template` of `module`, whose
+    /// construction is `node`, gives its props: found once for the node.
+    pub(crate) fn props_of(
         &self,
         machine: &Machine<'p>,
-        value: &Value,
-        hint: Declared,
-        ns: u32,
-    ) -> Result<Sv> {
-        if !machine.stack.within() {
-            return machine.stack.value_too_deep();
+        cx: Cx,
+        template: u32,
+        tnode: u32,
+        node: u32,
+    ) -> Result<Rc<Props>> {
+        let key = (cx.module, template, tnode);
+        if let Some(found) = self.props.borrow().get(&key) {
+            return Ok(Rc::clone(found));
         }
-        Ok(match value {
-            Value::Bool(value) => Sv::Bool(*value),
-            Value::Int(value) => Sv::Int(*value),
-            Value::Float(value) => Sv::Float(float_bits(*value)),
-            Value::Str(text) => match self.schema.borrow().resolve_case(text, hint) {
-                Some((union, index)) => Sv::Case(union, index),
-                None => Sv::Str(Arc::clone(text)),
-            },
-            Value::Case(case) => match self.schema.borrow().resolve_case(&case.case, hint) {
-                Some((union, index)) => Sv::Case(union, index),
-                None => Sv::Str(Arc::clone(&case.case)),
-            },
-            Value::Seq(items) => {
-                let mut placed = Vec::with_capacity(items.len());
-                for item in items.iter() {
-                    self.place_items(machine, item, hint, ns, &mut placed)?;
+        let props = Rc::new(
+            self.derive_props(machine, cx, template, tnode, node)?
+                .map_or(Props::Whole, Props::Holes),
+        );
+        self.props.borrow_mut().insert(key, Rc::clone(&props));
+        Ok(props)
+    }
+
+    /// The computations of a component's template node, or `None` when its props are one
+    /// evaluation.
+    fn derive_props(
+        &self,
+        machine: &Machine<'p>,
+        cx: Cx,
+        template: u32,
+        tnode: u32,
+        node: u32,
+    ) -> Result<Option<PropHoles>> {
+        let Some((_, ir)) = self.statics.template(cx.module, template) else {
+            return Ok(None);
+        };
+        let Some(found) = ir.nodes.get(tnode as usize) else {
+            return Ok(None);
+        };
+        let Node::Component(construct) = machine.node(cx, node)? else {
+            return internal("A component's template node is no component construction.");
+        };
+        let (module, _, declaration) = machine.resolve(cx, node, &construct.target)?;
+        let DeclarationKind::Component(component) = &declaration.kind else {
+            return internal("A component construction names no component.");
+        };
+        let content = component
+            .props
+            .iter()
+            .position(|field| field.is_content)
+            .filter(|_| !construct.content.is_empty());
+        let mut parts: Vec<Vec<(u32, PropPart)>> = vec![Vec::new(); component.props.len()];
+        let mut emits: Vec<Option<u32>> = vec![None; component.emits.len()];
+        let mut holes = Vec::with_capacity(found.hole_count as usize);
+        let listed = ir
+            .holes
+            .iter()
+            .skip(found.hole_start as usize)
+            .take(found.hole_count as usize);
+        for (offset, hole) in listed.enumerate() {
+            let offset = offset as u32;
+            let mut reads = false;
+            let handler = hole.field != NONE && hole.field & HANDLER_FIELD != 0;
+            let index = hole.field & !HANDLER_FIELD;
+            let target = match hole.kind {
+                VALUE if handler => {
+                    let Some(emit) = emits.get_mut(index as usize) else {
+                        return Ok(None);
+                    };
+                    *emit = Some(offset);
+                    PropTarget::Emit(index)
                 }
-                if placed.is_empty() {
-                    Sv::Empty
-                } else {
-                    Sv::List(placed)
-                }
-            }
-            Value::Function(function) => Sv::Function {
-                module: Arc::clone(&function.module),
-                name: Arc::clone(&function.name),
-            },
-            Value::Handler(handler) => {
-                #[cfg(test)]
-                self.handlers.borrow_mut().push(Arc::clone(handler));
-                let action = self
-                    .schema
-                    .borrow()
-                    .resolve_type(&handler.action_name, Declared::Any);
-                match action {
-                    Some(action) => Sv::Handler { action },
-                    None => {
-                        return internal(format!(
-                            "A handler accepts '{}', which the schema does not hold.",
-                            handler.action_name
-                        ))
+                VALUE | ITEMS | DEFAULT if !handler => {
+                    let (Some(field), Some(entries)) = (
+                        component.props.get(index as usize),
+                        parts.get_mut(index as usize),
+                    ) else {
+                        return Ok(None);
+                    };
+                    if hole.kind == DEFAULT {
+                        // A default reads only props declared before it, and one a spread may
+                        // set is evaluated only when none did.
+                        let Some(default) =
+                            (hole.node != NONE).then_some(hole.node).or(field.default)
+                        else {
+                            return Ok(None);
+                        };
+                        let slots = machine.slots_read(module, default);
+                        if hole.extra != 0 || slots.iter().any(|(slot, _)| *slot >= index) {
+                            return Ok(None);
+                        }
+                        reads = !slots.is_empty();
                     }
+                    entries.push((hole.position, PropPart::Hole(offset)));
+                    PropTarget::Prop(index)
                 }
-            }
-            Value::Fragment(fragment) => self.instantiate(machine, fragment, ns)?,
-            Value::Record(record) => {
-                let name = record.type_name();
-                let authored = name.is_some_and(|name| self.program.is_component_name(name));
-                if name == Some(crate::content::CONTENT_TYPE) {
-                    self.formula(machine, record, hint, ns)?
-                } else if authored {
-                    self.descriptor(machine, record, &[], ns, false)?
-                } else {
-                    self.data(machine, record, hint, ns)?
-                }
-            }
-        })
-    }
-
-    /// Appends the items `value` places in a list: none for the empty value, each item of a
-    /// list, and any other value itself.
-    fn place_items(
-        &self,
-        machine: &Machine<'p>,
-        value: &Value,
-        hint: Declared,
-        ns: u32,
-        out: &mut Vec<Sv>,
-    ) -> Result<()> {
-        match self.place(machine, value, hint, ns)? {
-            Sv::Empty => {}
-            Sv::List(items) => out.extend(items),
-            other => out.push(other),
+                _ => return Ok(None),
+            };
+            holes.push(PropHole {
+                node: hole.node,
+                default: hole.kind == DEFAULT,
+                reads,
+                target,
+            });
         }
-        Ok(())
-    }
-
-    /// Places a markup formula, which only a host's value or forced data holds: its markup is
-    /// built as a fragment in the environment of the position, with its stamps on the result, and
-    /// the result is placed. Building it is no event; its template's instantiation and holes are.
-    fn formula(
-        &self,
-        machine: &Machine<'p>,
-        formula: &Record,
-        hint: Declared,
-        ns: u32,
-    ) -> Result<Sv> {
-        let mut run = machine.open_content(None, None, formula)?;
-        let environment = self.environment_at(&run.stamps);
-        let around = Value::Seq(Arc::clone(&run.around));
-        let value = self.run_in(machine, run.cx, run.node, &environment, &around, || {
-            machine.eval(run.cx, &mut run.frame, run.body)
-        })?;
-        let value = machine.stamp(run.cx, run.node, value, &run.stamps)?;
-        self.place(machine, &value, hint, ns)
+        let mut fixed = Vec::new();
+        let statics = ir
+            .statics
+            .iter()
+            .skip(found.static_start as usize)
+            .take(found.static_count as usize)
+            .map(|entry| (entry.field, entry.position, entry.node));
+        let children = ir
+            .nodes
+            .iter()
+            .filter(|child| child.parent == tnode)
+            .map(|child| (child.field, child.position, child.node));
+        for (field, position, node) in statics.chain(children) {
+            let Some(entries) = parts.get_mut(field as usize) else {
+                return Ok(None);
+            };
+            entries.push((position, PropPart::Fixed(fixed.len() as u32)));
+            fixed.push(node);
+        }
+        let mut props = Vec::with_capacity(parts.len());
+        for (index, mut entries) in parts.into_iter().enumerate() {
+            let content = content == Some(index);
+            if entries.len() > 1 && !content {
+                return Ok(None);
+            }
+            entries.sort_by_key(|(position, _)| *position);
+            props.push(PropParts {
+                parts: entries.into_iter().map(|(_, part)| part).collect(),
+                content,
+            });
+        }
+        Ok(Some(PropHoles {
+            first: found.hole_start,
+            holes,
+            fixed,
+            props,
+            emits,
+        }))
     }
 
     fn table(&self, key: TypeKey) -> Rc<TypeTable> {
@@ -1084,571 +1638,386 @@ impl<'p> Engine<'p> {
         table
     }
 
-    /// A record that is data: a declared record, case or external component by its type's field
-    /// indexes, an intrinsic element, or an open record by name. One that is a node, or holds
-    /// one, is created.
-    fn data(&self, machine: &Machine<'p>, record: &Record, hint: Declared, ns: u32) -> Result<Sv> {
-        let Some(name) = record.type_name() else {
-            return self.open(machine, None, record, ns);
-        };
-        let key = self.schema.borrow().resolve_type(name, hint);
-        let Some(key) = key else {
-            if self.schema.borrow().is_element_tag(name) {
-                return self.element(machine, name, record, ns);
-            }
-            return self.open(machine, Some(name), record, ns);
-        };
-        let table = self.table(key);
-        let mut fields = Vec::with_capacity(record.fields.len());
-        for (field, value) in &record.fields {
-            let Some(index) = table.index(field) else {
-                return internal(format!("{name} has no field {field}."));
+    // --------------------------------------------------------------------------------- scopes
+
+    /// The scope a computation of the block or row `id` runs in: the nearest row, template
+    /// instance or component body at or above it, or the root.
+    pub(crate) fn scope_at(&self, id: Id) -> ScopeRef {
+        let live = self.live.borrow();
+        let mut at = id;
+        loop {
+            let Some(slot) = live.get(at) else {
+                return live.scope_ref(ROOT, true);
             };
-            let hint = if &**field == ENV_FIELD {
-                Declared::Any
-            } else {
-                table.declared.get(index).copied().unwrap_or(Declared::Any)
+            match &slot.kind {
+                Kind::Row(_) => return live.scope_ref(at, true),
+                Kind::Instance(_) => return live.scope_ref(at, false),
+                Kind::Component(_) => return live.scope_ref(at, true),
+                Kind::Root(_) => return live.scope_ref(ROOT, true),
+                Kind::Block(_) => {}
+            }
+            match slot.parent {
+                Some(parent) => at = parent,
+                None => return live.scope_ref(ROOT, true),
+            }
+        }
+    }
+
+    /// The frame of a scope: each slot the scope binds, innermost first, down to the component
+    /// body, the root or a fragment made in a frame of its own.
+    pub(crate) fn frame_of(&self, scope: ScopeRef) -> Result<Framed> {
+        let live = self.live.borrow();
+        let mut frame: Frame = Vec::new();
+        let mut origins: Vec<Option<CellRef>> = Vec::new();
+        let mut state = 0..0;
+        let mut put =
+            |frame: &mut Frame, slot: u32, cell: &LiveCell, origin: CellRef| -> Result<()> {
+                let slot = slot as usize;
+                if matches!(frame.get(slot), Some(Some(_))) {
+                    return Ok(());
+                }
+                bind(frame, slot, cell.value.clone())?;
+                if origins.len() <= slot {
+                    origins.resize(slot.saturating_add(1), None);
+                }
+                if let Some(entry) = origins.get_mut(slot) {
+                    *entry = Some(origin);
+                }
+                Ok(())
             };
-            fields.push((index as u32, self.place(machine, value, hint, ns)?));
-        }
-        fields.sort_by_key(|(index, _)| *index);
-        if table.is_node || fields.iter().any(|(_, value)| value.holds_node()) {
-            self.create(Some(key), fields, Vec::new())
-        } else {
-            Ok(Sv::Record(key, fields))
-        }
-    }
-
-    fn element(&self, machine: &Machine<'p>, tag: &str, record: &Record, ns: u32) -> Result<Sv> {
-        let ns = match tag {
-            "svg" => namespace::SVG,
-            "math" => namespace::MATHML,
-            _ => ns,
-        };
-        let child_ns = if ns == namespace::SVG && tag == "foreignObject" {
-            namespace::HTML
-        } else {
-            ns
-        };
-        let key = self.schema.borrow_mut().element_type(ns, tag);
-        let mut fields = Vec::with_capacity(record.fields.len());
-        for (field, value) in &record.fields {
-            let index = self.schema.borrow_mut().element_field(key, field);
-            let is_content = self
-                .schema
-                .borrow()
-                .get(key)
-                .fields
-                .get(index as usize)
-                .is_some_and(|field| field.content);
-            let mut placed = self.place(machine, value, Declared::Any, child_ns)?;
-            if is_content && !matches!(placed, Sv::List(_) | Sv::Empty) {
-                placed = Sv::List(vec![placed]);
-            }
-            fields.push((index, placed));
-        }
-        fields.sort_by_key(|(index, _)| *index);
-        self.create(Some(key), fields, Vec::new())
-    }
-
-    fn open(
-        &self,
-        machine: &Machine<'p>,
-        name: Option<&str>,
-        record: &Record,
-        ns: u32,
-    ) -> Result<Sv> {
-        let mut entries: Vec<(Arc<str>, Sv)> =
-            Vec::with_capacity(record.fields.len().saturating_add(1));
-        if let Some(name) = name {
-            entries.push((
-                Arc::from(nx_value_stream::mirror::TYPE_ENTRY),
-                Sv::Str(Arc::from(name)),
-            ));
-        }
-        for (field, value) in &record.fields {
-            entries.push((
-                Arc::clone(field),
-                self.place(machine, value, Declared::Any, ns)?,
-            ));
-        }
-        entries.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
-        if entries.iter().any(|(_, value)| value.holds_node()) {
-            self.create(None, Vec::new(), entries)
-        } else {
-            Ok(Sv::Open(entries))
-        }
-    }
-
-    // ------------------------------------------------------------------------------ instances
-
-    fn deeper(&self, machine: &Machine<'p>, cx: Cx, node: u32) -> Result<u32> {
-        let depth = self.instance_depth.get();
-        if depth >= self.options.max_instance_depth {
-            return machine.fail_limit(
-                cx,
-                Some(node),
-                Limit {
-                    name: MAX_INSTANCE_DEPTH,
-                    value: Some(u64::from(self.options.max_instance_depth)),
-                },
-                format!(
-                    "Template instances nest more than the {} levels {MAX_INSTANCE_DEPTH} allows.",
-                    self.options.max_instance_depth
-                ),
-            );
-        }
-        self.instance_depth.set(depth.saturating_add(1));
-        Ok(depth)
-    }
-
-    /// Places a fragment: instantiates its template, or renders the component it describes.
-    fn instantiate(&self, machine: &Machine<'p>, fragment: &Fragment, ns: u32) -> Result<Sv> {
-        let key_ns = fragment.ns.unwrap_or(ns);
-        let stream = self.stream(fragment.module, fragment.template, fragment.tnode, key_ns)?;
-        let cx = placed_cx(fragment);
-        let depth = self.deeper(machine, cx, fragment.node)?;
-        let result = match &*stream {
-            Stream::Template(info) => {
-                let key = (fragment.module, fragment.template, fragment.tnode, key_ns);
-                self.instance(machine, fragment, key, &stream, info)
-            }
-            Stream::Component => self.component_fragment(machine, fragment, key_ns, ns),
-        };
-        self.instance_depth.set(depth);
-        result
-    }
-
-    /// Runs `work` with the nodes it evaluates belonging to an instantiation in `key_ns`.
-    fn within<T>(&self, key_ns: u32, work: impl FnOnce() -> Result<T>) -> Result<T> {
-        let outer = self.key_ns.replace(key_ns);
-        let result = work();
-        self.key_ns.set(outer);
-        result
-    }
-
-    fn instance(
-        &self,
-        machine: &Machine<'p>,
-        fragment: &Fragment,
-        key: Key,
-        stream: &Arc<Stream>,
-        info: &StreamInfo,
-    ) -> Result<Sv> {
-        let cx = placed_cx(fragment);
-        let site = Site::new(fragment.module, SiteKind::Template, fragment.template);
-        machine.metered(cx, Some(fragment.node), |meter| meter.instantiation(site))?;
-        // Each stream node's construction, one level deep: its holes run, its child nodes stay
-        // fragments.
-        let mut frame = fragment.frame.clone();
-        let mut records: Vec<Arc<Record>> = Vec::with_capacity(info.nodes.len());
-        let mut counts: Vec<Vec<(u32, usize)>> = Vec::with_capacity(info.nodes.len());
-        // Markup reads the environment of its place: the placing instance's, with the provide
-        // scopes around the position, which are the fragment's stamps, inside it.
-        let environment = self.environment_of(machine, fragment)?;
-        self.run_in(
-            machine,
-            cx,
-            fragment.node,
-            &environment,
-            &fragment.around,
-            || {
-                self.within(key.3, || {
-                    for (node, upfront) in info.nodes.iter().zip(&info.upfront) {
-                        for hole in upfront {
-                            let site = Site::hole(fragment.module, fragment.template, *hole);
-                            machine.metered(cx, Some(*node), |meter| meter.hole_run(site))?;
-                        }
-                        self.counts.borrow_mut().push(Vec::new());
-                        let outer = self.metering.enter(site);
-                        let value = machine.eval_plain(cx, &mut frame, *node);
-                        self.metering.enter(outer);
-                        counts.push(self.counts.borrow_mut().pop().unwrap_or_default());
-                        match value? {
-                            Value::Record(record) => records.push(record),
-                            _ => return internal("A stream node's construction gave no record."),
-                        }
+        let mut scope = scope;
+        loop {
+            let id = scope.id;
+            let Some(slot) = live.get(id) else {
+                return internal("A scope of the live tree is gone.");
+            };
+            match &slot.kind {
+                Kind::Root(root) => {
+                    for (index, (slot, cell)) in root.args.iter().enumerate() {
+                        put(&mut frame, *slot, cell, CellRef::Arg(index as u32))?;
                     }
-                    Ok(())
-                })
-            },
-        )?;
-        let mut values = Vec::with_capacity(info.holes.len());
-        for (hole, shape) in info.template.holes.iter().zip(&info.holes) {
-            let (Some(record), Some(counted), Some(child_ns)) = (
-                records.get(hole.tnode as usize),
-                counts.get(hole.tnode as usize),
-                info.child_ns.get(hole.tnode as usize).copied(),
-            ) else {
-                return internal("A stream hole names a node out of range.");
-            };
-            let field = get_field(&record.fields, &shape.name);
-            let value = match &shape.layout {
-                None => match field {
-                    None => Sv::Absent,
-                    Some(value) => {
-                        let value =
-                            machine.stamp(cx, fragment.node, value.clone(), &fragment.stamps)?;
-                        let placed = self.place(machine, &value, shape.hint, child_ns)?;
-                        if shape.wraps && !matches!(placed, Sv::List(_) | Sv::Empty) {
-                            Sv::List(vec![placed])
-                        } else {
-                            placed
-                        }
+                    break;
+                }
+                Kind::Row(row) => {
+                    put(&mut frame, row.item_slot, &row.item, CellRef::Item(id))?;
+                    if let Some(index_slot) = row.index_slot {
+                        put(&mut frame, index_slot, &row.index, CellRef::Index(id))?;
                     }
-                },
-                Some((entries, at)) => {
-                    let items: &[Value] = match field {
-                        None => &[],
-                        Some(Value::Seq(items)) => items,
-                        Some(other) => std::slice::from_ref(other),
+                    let Some(parent) = slot.parent else {
+                        break;
                     };
-                    let (start, length) = self.slice(fragment, entries, *at, counted, items)?;
-                    let mut placed = Vec::with_capacity(length);
-                    for item in items.iter().skip(start).take(length) {
-                        let item =
-                            machine.stamp(cx, fragment.node, item.clone(), &fragment.stamps)?;
-                        self.place_items(machine, &item, shape.hint, child_ns, &mut placed)?;
+                    drop(live);
+                    let scope = self.scope_at(parent);
+                    return self.frame_under(scope, frame, origins, state);
+                }
+                Kind::Component(component) if scope.body => {
+                    for (index, cell) in component.props.iter().enumerate() {
+                        put(
+                            &mut frame,
+                            index as u32,
+                            cell,
+                            CellRef::Prop(id, index as u32),
+                        )?;
                     }
-                    if placed.is_empty() {
-                        Sv::Empty
-                    } else {
-                        Sv::List(placed)
+                    let first = component.props.len();
+                    for (index, cell) in component.state.iter().enumerate() {
+                        put(
+                            &mut frame,
+                            first.saturating_add(index) as u32,
+                            cell,
+                            CellRef::State(id, index as u32),
+                        )?;
+                    }
+                    state = first..first.saturating_add(component.state.len());
+                    break;
+                }
+                Kind::Component(_) | Kind::Instance(_) => {
+                    let Some(made) = live.made(id) else {
+                        break;
+                    };
+                    for (index, (slot, cell)) in made.captures.iter().enumerate() {
+                        put(&mut frame, *slot, cell, CellRef::Capture(id, index as u32))?;
+                    }
+                    match made.creator {
+                        Some(creator) if made.through => scope = creator,
+                        _ => break,
                     }
                 }
-            };
-            values.push(value);
-        }
-        self.alive(info.nodes.len() as u64)?;
-        let base = self.ids(info.addressable)?;
-        self.out.borrow_mut().ops.push(SOp::Instance {
-            base,
-            key,
-            stream: Arc::clone(stream),
-            values,
-        });
-        Ok(Sv::Node(base))
-    }
-
-    /// Where an items hole's items are in its content list: the items of the entries before it,
-    /// and its own.
-    fn slice(
-        &self,
-        fragment: &Fragment,
-        entries: &[Entry],
-        at: usize,
-        counted: &[(u32, usize)],
-        items: &[Value],
-    ) -> Result<(usize, usize)> {
-        let mut start: usize = 0;
-        let mut length: usize = 0;
-        let mut total: usize = 0;
-        for (index, entry) in entries.iter().enumerate() {
-            let count = match entry {
-                Entry::One => 1,
-                Entry::Hole(node) => {
-                    match counted.iter().find(|(counted, _)| counted == node) {
-                        Some((_, count)) => *count,
-                        // A hole whose expression is a construction gives that one node.
-                        None if matches!(
-                            self.statics.class(fragment.module, *node),
-                            Class::Lazy { .. }
-                        ) =>
-                        {
-                            1
-                        }
-                        None => return internal("An items hole's expression was not evaluated."),
-                    }
-                }
-            };
-            if index < at {
-                start = start.saturating_add(count);
-            } else if index == at {
-                length = count;
+                Kind::Block(_) => return internal("A block is no scope."),
             }
-            total = total.saturating_add(count);
         }
-        if total != items.len() {
-            return internal(format!(
-                "A content list of '{}' holds {} items where its template lays out {total}.",
-                fragment.type_name,
-                items.len()
-            ));
-        }
-        Ok((start, length))
+        Ok(Framed {
+            frame,
+            origins,
+            state,
+        })
     }
 
-    // ----------------------------------------------------------------------------- components
-
-    /// A fragment that is an authored component: its descriptor is built as ordinary evaluation
-    /// builds it, with its content left as fragments, and the component is rendered from it.
-    fn component_fragment(
+    /// The rest of a frame: the slots `scope` and the scopes under it bind that `frame` does not
+    /// hold yet.
+    fn frame_under(
         &self,
-        machine: &Machine<'p>,
-        fragment: &Fragment,
-        key_ns: u32,
-        ns: u32,
-    ) -> Result<Sv> {
-        let cx = placed_cx(fragment);
-        let mut frame = fragment.frame.clone();
-        let environment = self.environment_at(&fragment.stamps);
-        let descriptor = self.run_in(
-            machine,
-            cx,
-            fragment.node,
-            &environment,
-            &fragment.around,
-            || self.within(key_ns, || machine.eval_plain(cx, &mut frame, fragment.node)),
-        )?;
-        match descriptor {
-            Value::Record(record) => self.descriptor(machine, &record, &fragment.stamps, ns, true),
-            _ => internal("A component's construction gave no descriptor."),
+        scope: ScopeRef,
+        mut frame: Frame,
+        mut origins: Vec<Option<CellRef>>,
+        state: std::ops::Range<usize>,
+    ) -> Result<Framed> {
+        let under = self.frame_of(scope)?;
+        for (slot, value) in under.frame.into_iter().enumerate() {
+            let Some(value) = value else {
+                continue;
+            };
+            if matches!(frame.get(slot), Some(Some(_))) {
+                continue;
+            }
+            bind(&mut frame, slot, value)?;
+            if origins.len() <= slot {
+                origins.resize(slot.saturating_add(1), None);
+            }
+            if let (Some(entry), Some(origin)) = (origins.get_mut(slot), under.origins.get(slot)) {
+                *entry = *origin;
+            }
         }
+        Ok(Framed {
+            frame,
+            origins,
+            state: if state.is_empty() { under.state } else { state },
+        })
     }
 
-    /// The declaration of the authored component named `name`: the entry module's, or the first
-    /// linked module's that declares one.
-    fn component_named(&self, name: &str) -> Option<(u32, u32, &'p ComponentDecl)> {
-        self.program
-            .modules
-            .iter()
-            .enumerate()
-            .find_map(|(module, linked)| {
-                let (index, declaration) = linked.module.find(name)?;
-                match &declaration.kind {
-                    DeclarationKind::Component(component) if component.body.is_some() => {
-                        Some((module as u32, index, component))
-                    }
-                    _ => None,
+    /// The component instance whose body, or a function it called, made the scope: the owner of
+    /// a handler made there. `None` for the root.
+    pub(crate) fn owner_of(&self, scope: ScopeRef) -> Option<Id> {
+        let mut scope = scope;
+        loop {
+            let next = {
+                let live = self.live.borrow();
+                if !live.alive(scope) {
+                    return None;
                 }
-            })
+                let slot = live.get(scope.id)?;
+                match &slot.kind {
+                    Kind::Root(_) | Kind::Block(_) => return None,
+                    Kind::Component(_) if scope.body => return Some(scope.id),
+                    Kind::Component(_) | Kind::Instance(_) => live.made(scope.id)?.creator?,
+                    Kind::Row(_) => {
+                        let parent = slot.parent?;
+                        drop(live);
+                        self.scope_at(parent)
+                    }
+                }
+            };
+            scope = next;
+        }
     }
 
-    /// Renders the component a descriptor names, with the descriptor's fields as its props, in
-    /// the environment of its place with the descriptor's `$env` entries and `stamps` inside it.
-    ///
-    /// <para>A fragment that is an authored component is built in the environment of its place,
-    /// as the holes of any markup are run, so `stamps` are layers of the build and of the
-    /// instance alike.</para>
-    ///
-    /// <para>A descriptor the engine has just built from its construction is `built`: its props
-    /// are normalized already. Any other may be a host's (one from forced data is normalized a
-    /// second time, which changes nothing), so its props are normalized as a
-    /// component's props are at the boundary (unknown fields refused, each prop checked, defaults
-    /// evaluated, handler properties split off) and its `$env` entries are checked to be this
-    /// program's.</para>
-    fn descriptor(
-        &self,
-        machine: &Machine<'p>,
-        record: &Record,
-        stamps: &[Value],
-        ns: u32,
-        built: bool,
-    ) -> Result<Sv> {
-        let name = record.type_name().unwrap_or_default();
-        let Some((module, index, component)) = self.component_named(name) else {
-            return fail(
-                "nx-ir-component",
-                format!("Component '{name}' was not found."),
-            );
+    /// The environment of the position of slot `child`, as `$env` entries, outermost first: the
+    /// provide scopes, the stamps of the template instances and the layers of the component
+    /// instances above it. `own` is whether the layers of `child` itself are among them, as they
+    /// are for the holes of an instance and the body of a component.
+    pub(crate) fn environment_of(&self, child: Id, own: bool) -> Value {
+        let live = self.live.borrow();
+        // Innermost first, each layer's entries in order.
+        let mut layers: Vec<&[Value]> = Vec::new();
+        let mut whole: Option<&Value> = None;
+        let mut below = child;
+        let mut at = if own {
+            Some(child)
+        } else {
+            live.get(child).and_then(|slot| slot.parent)
         };
-        let mut environment: Vec<Value> = match &*self.place.borrow() {
-            Value::Seq(items) => items.to_vec(),
+        while let Some(id) = at {
+            let Some(slot) = live.get(id) else {
+                break;
+            };
+            match &slot.kind {
+                Kind::Block(block) => {
+                    if let BlockKind::Provide { entries, body, .. } = &block.kind {
+                        if *body == Some(below) {
+                            for entry in entries.iter().rev() {
+                                layers.push(entry);
+                            }
+                        }
+                    }
+                }
+                Kind::Instance(instance) => {
+                    layers.push(&instance.made.stamps);
+                    if instance.made.is_data {
+                        whole = Some(&instance.made.environment);
+                        break;
+                    }
+                }
+                Kind::Component(component) => {
+                    // The body reads the layers a descriptor carried; the computations of the
+                    // component's own template node do not.
+                    if component.body == Some(below) {
+                        layers.push(&component.carried);
+                    }
+                    if let Some(made) = &component.made {
+                        layers.push(&made.stamps);
+                    }
+                }
+                Kind::Row(_) | Kind::Root(_) => {}
+            }
+            below = id;
+            at = slot.parent;
+        }
+        let mut entries: Vec<Value> = match whole {
+            Some(Value::Seq(items)) => items.to_vec(),
             _ => Vec::new(),
         };
-        environment.extend(stamps.iter().cloned());
-        if let Some(Value::Seq(carried)) = record.get(ENV_FIELD) {
-            environment.extend(carried.iter().cloned());
+        for layer in layers.iter().rev() {
+            entries.extend(layer.iter().cloned());
         }
-        let mut frame: Frame =
-            Vec::with_capacity(component.props.len().saturating_add(component.state.len()));
-        let environment = Value::seq(environment);
-        if built {
-            for field in component.props.iter() {
-                frame.push(Some(
-                    get_field(&record.fields, &field.name)
-                        .cloned()
-                        .unwrap_or_else(Value::empty),
-                ));
-            }
+        if entries.is_empty() {
+            Value::empty()
         } else {
-            let cx = Cx {
-                module,
-                declaration: index,
-                depth: 0,
-            };
-            let node = component.body.unwrap_or(0);
-            if let Some(carried) = record.get(ENV_FIELD) {
-                machine.check_captured_overrides(cx, node, carried)?;
-            }
-            let path = Labeled(name, " props");
-            let supplied: Fields = record
-                .fields
-                .iter()
-                .filter(|(field, _)| &**field != ENV_FIELD)
-                .cloned()
-                .collect();
-            // An `ActionHandler` record names a handler only through a parent instance, and a
-            // descriptor placed as data has none.
-            let supplied = machine.without_handler_records(supplied, &path)?;
-            let (props, _) = machine.split_handler_properties(module, index, supplied, &path)?;
-            self.run_in(machine, cx, node, &environment, &Value::empty(), || {
-                machine.normalize_fields(
-                    cx,
-                    &component.props,
-                    &props,
-                    &mut frame,
-                    &Path::Root(&path),
-                    false,
-                )
-            })?;
+            Value::seq(entries)
         }
-        self.component(
-            machine,
-            (module, index),
-            name,
-            component,
-            frame,
-            environment,
-            ns,
-        )
     }
 
-    /// One component instance: its state from its defaults, its body evaluated in `environment`,
-    /// and the body's value placed where the component stands.
+    /// The overrides written around the position of slot `child`, which a handler or a fragment
+    /// made there captures before the provides its own computation evaluates: the around of the
+    /// fragment whose instance the position is in, then the provide scopes between the two. A
+    /// component's body starts from nothing.
+    pub(crate) fn around_of(&self, child: Id, own: bool) -> Value {
+        let live = self.live.borrow();
+        let mut layers: Vec<&[Value]> = Vec::new();
+        let mut base: Option<&Value> = None;
+        let mut below = child;
+        let mut at = if own {
+            Some(child)
+        } else {
+            live.get(child).and_then(|slot| slot.parent)
+        };
+        while let Some(id) = at {
+            let Some(slot) = live.get(id) else {
+                break;
+            };
+            match &slot.kind {
+                Kind::Block(block) => {
+                    if let BlockKind::Provide { entries, body, .. } = &block.kind {
+                        if *body == Some(below) {
+                            for entry in entries.iter().rev() {
+                                layers.push(entry);
+                            }
+                        }
+                    }
+                }
+                Kind::Instance(instance) => {
+                    base = Some(&instance.made.around);
+                    break;
+                }
+                Kind::Component(component) => {
+                    if component.body != Some(below) {
+                        base = component.made.as_ref().map(|made| &made.around);
+                    }
+                    break;
+                }
+                Kind::Row(_) => {}
+                Kind::Root(_) => break,
+            }
+            below = id;
+            at = slot.parent;
+        }
+        if layers.is_empty() {
+            return base.cloned().unwrap_or_else(Value::empty);
+        }
+        let mut entries: Vec<Value> = match base {
+            Some(Value::Seq(items)) => items.to_vec(),
+            _ => Vec::new(),
+        };
+        for layer in layers.iter().rev() {
+            entries.extend(layer.iter().cloned());
+        }
+        Value::seq(entries)
+    }
+
+    /// Runs `work` as a computation of `scope` in `environment`, at `site`, over the scope's
+    /// frame, and returns what it gave with what it read.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn component(
+    pub(crate) fn run<T>(
         &self,
         machine: &Machine<'p>,
-        (module, index): (u32, u32),
-        name: &str,
-        component: &ComponentDecl,
-        mut frame: Frame,
-        environment: Value,
+        cx: Cx,
+        node: u32,
+        scope: ScopeRef,
+        environment: &Value,
+        around: &Value,
+        site: Option<Site>,
         ns: u32,
-    ) -> Result<Sv> {
-        let Some(body) = component.body.filter(|_| !component.is_abstract) else {
-            return fail(
-                "nx-ir-component",
-                format!("Component '{name}' cannot be rendered because it has no body."),
-            );
+        work: impl FnOnce(&mut Frame) -> Result<T>,
+    ) -> Result<(T, Reads)> {
+        let framed = self.frame_of(scope)?;
+        let mut frame = framed.frame;
+        let outer = self.current.replace(Some(Running {
+            scope,
+            origins: framed.origins,
+            extra: Vec::new(),
+        }));
+        let outer_site = site.map(|site| self.metering.enter(site));
+        let outer_ns = self.key_ns.replace(ns);
+        let around_len = match around {
+            Value::Seq(items) => items.len(),
+            _ => 0,
         };
-        let cx = Cx {
-            module,
-            declaration: index,
-            depth: 0,
-        };
-        let depth = self.component_depth.get();
-        if depth >= self.options.max_component_depth {
-            return machine.fail_limit(
-                cx,
-                None,
-                Limit {
-                    name: MAX_COMPONENT_DEPTH,
-                    value: Some(u64::from(self.options.max_component_depth)),
-                },
-                format!(
-                    "Component instances nest more than the {} levels {MAX_COMPONENT_DEPTH} allows.",
-                    self.options.max_component_depth
-                ),
-            );
+        let outer_scope = self.scope.replace((environment.clone(), around_len));
+        machine.begin_frame(&frame, framed.state);
+        let outer_captured = machine.captured.replace(false);
+        let outer_whole = machine.made_data.replace(false);
+        let outer_scoped = machine.made_scoped.replace(false);
+        let result = machine.in_environment(cx, node, environment, around, || work(&mut frame));
+        let (read, inputs) = machine.end_render();
+        let overridden =
+            machine.render_overridden.replace(false) | machine.made_data.replace(outer_whole);
+        let captured = machine.captured.replace(outer_captured);
+        machine.made_scoped.set(outer_scoped);
+        self.scope.replace(outer_scope);
+        self.key_ns.set(outer_ns);
+        if let Some(outer_site) = outer_site {
+            self.metering.enter(outer_site);
         }
-        let site = Site::new(module, SiteKind::Component, index);
-        machine.metered(cx, None, |meter| meter.component(site))?;
-        let outer_site = self.metering.enter(site);
-        // A handler the body makes captures the provides the body writes around it, and nothing
-        // of the instance's place.
-        let value = self.run_in(machine, cx, body, &environment, &Value::empty(), || {
-            let state_path = Labeled(name, " state");
-            machine.normalize_fields(
-                cx,
-                &component.state,
-                &[],
-                &mut frame,
-                &Path::Root(&state_path),
-                false,
-            )?;
-            // State is data: every fragment and markup formula a state default holds is
-            // evaluated here, in the component's environment, and never at a later place.
-            let first = component.props.len();
-            let state = frame.iter_mut().skip(first).take(component.state.len());
-            for value in state.flatten() {
-                machine.force_deep(value)?;
-                let held = std::mem::replace(value, Value::empty());
-                *value = machine.forcing(|| machine.settle(cx, held))?;
+        let running = self.current.replace(outer);
+        let value = result?;
+        let mut cells = Vec::new();
+        if let Some(running) = running {
+            for (slot, read) in read.iter().enumerate() {
+                if *read {
+                    if let Some(Some(cell)) = running.origins.get(slot) {
+                        cells.push(*cell);
+                    }
+                }
             }
-            // The body is one computation, at its node's own site.
-            let body_site = Site::new(module, SiteKind::Node, body);
-            machine.metered(cx, Some(body), |meter| meter.hole_run(body_site))?;
-            self.metering.enter(body_site);
-            machine.eval(cx, &mut frame, body)
-        });
-        self.metering.enter(outer_site);
-        let value = value?;
-        self.component_depth.set(depth.saturating_add(1));
-        let outer = self.place.replace(environment);
-        let placed = self.place(machine, &value, Declared::Any, ns);
-        self.place.replace(outer);
-        self.component_depth.set(depth);
-        placed
+            for cell in running.extra {
+                if !cells.contains(&cell) {
+                    cells.push(cell);
+                }
+            }
+        }
+        Ok((
+            value,
+            Reads {
+                cells,
+                inputs: inputs
+                    .map(Arc::from)
+                    .unwrap_or_else(|| Arc::from(Vec::new())),
+                overridden,
+                captured,
+            },
+        ))
     }
 
-    // ----------------------------------------------------------------------------------- root
-
-    /// Renders the root entrypoint `root` of the entry module with `arguments` by name, and
-    /// writes the op that makes its value the root.
-    pub(crate) fn root(
+    /// Charges one hole run at `site`.
+    pub(crate) fn charge(
         &self,
         machine: &Machine<'p>,
-        root: &str,
-        arguments: &BTreeMap<String, NxValue>,
+        cx: Cx,
+        node: u32,
+        site: Site,
     ) -> Result<()> {
-        let entry = &self.program.entry;
-        let placed = if let Some((index, _)) = entry.entrypoint(&entry.function_entrypoints, root) {
-            let site = Site::new(0, SiteKind::Function, index);
-            let outer = self.metering.enter(site);
-            let arguments = fields_from_host(arguments, &machine.stack)?;
-            // The root entrypoint's body is one computation, at its node's own site. The loops it
-            // runs are the function's.
-            let body = machine.function(0, index)?.1.body;
-            let cx = Cx {
-                module: 0,
-                declaration: index,
-                depth: 0,
-            };
-            machine.metered(cx, Some(body), |meter| {
-                meter.hole_run(Site::new(0, SiteKind::Node, body))
-            })?;
-            self.root_body.set(Some((0, body)));
-            let value = machine.invoke_by_name(0, index, &arguments, 0, Caller::Host);
-            self.metering.enter(outer);
-            self.place(machine, &value?, Declared::Any, namespace::HTML)?
-        } else if entry
-            .entrypoint(&entry.component_entrypoints, root)
-            .is_some()
-        {
-            let (index, _, component) = machine.component(root)?;
-            let normalized = machine.normalize_props(index, root, component, arguments, None)?;
-            self.component(
-                machine,
-                (0, index),
-                root,
-                component,
-                normalized.frame,
-                Value::empty(),
-                namespace::HTML,
-            )?
-        } else {
-            return fail(
-                "nx-ir-missing-entrypoint",
-                format!("Root entrypoint '{root}' was not found."),
-            );
-        };
-        self.out.borrow_mut().ops.push(SOp::Root(placed));
-        Ok(())
+        machine.metered(cx, Some(node), |meter| meter.hole_run(site))
     }
 }
-
 /// Where a forced fragment's construction is evaluated: in its declaration, at the call depth it
 /// was made at.
 fn fragment_cx(fragment: &Fragment) -> Cx {
@@ -1659,19 +2028,9 @@ fn fragment_cx(fragment: &Fragment) -> Cx {
     }
 }
 
-/// Where a placed fragment's holes run: in its declaration, at no call depth. The call that made
-/// the fragment has returned, so a hole's calls nest in nothing; how deeply placed fragments nest
-/// is the instance depth's to bound.
-fn placed_cx(fragment: &Fragment) -> Cx {
-    Cx {
-        module: fragment.module,
-        declaration: fragment.declaration,
-        depth: 0,
-    }
-}
-
 /// Records what each node of one derivation of template `(module, template)` in `ns` derives to.
 fn register(
+    program: &ProgramData,
     streams: &mut HashMap<Key, Arc<Stream>>,
     schema: &Schema,
     (module, template, ns): (u32, u32, u32),
@@ -1691,7 +2050,9 @@ fn register(
                     Arc::new(Stream::Component),
                 );
             }
-            Some(Stream::Template(StreamInfo::new(schema, ir, stream)?))
+            Some(Stream::Template(Box::new(StreamInfo::new(
+                program, module, schema, ir, stream,
+            )?)))
         }
         Derivation::ComponentBody { .. } => Some(Stream::Component),
         Derivation::Inline => None,
@@ -1700,7 +2061,15 @@ fn register(
         streams.insert((module, template, tnode as u32, ns), Arc::new(stream));
     }
     for (tnode, content) in derived.content {
-        register(streams, schema, (module, template, ns), ir, content, tnode)?;
+        register(
+            program,
+            streams,
+            schema,
+            (module, template, ns),
+            ir,
+            content,
+            tnode,
+        )?;
     }
     Some(())
 }

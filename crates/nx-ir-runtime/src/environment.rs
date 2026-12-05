@@ -17,7 +17,7 @@ use crate::reuse::{Derived, ReadInfo, Track, TrackKind};
 use crate::update;
 use crate::value::{from_host, set_field, Value};
 use nx_value::NxValue;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// The reserved field of a component descriptor that carries the overrides around it.
@@ -161,12 +161,9 @@ impl Environment {
                 || entries_alike(&self.entries, &other.entries))
     }
 
-    /// This environment with `roots` in place of its root values and the same overrides.
-    pub fn with_roots(&self, roots: &Environment) -> Self {
-        Self {
-            roots: Arc::clone(&roots.roots),
-            entries: Arc::clone(&self.entries),
-        }
+    /// Whether `other` has the same overrides entered, as a host would see them written.
+    pub(crate) fn same_entries(&self, other: &Environment) -> bool {
+        Arc::ptr_eq(&self.entries, &other.entries) || entries_alike(&self.entries, &other.entries)
     }
 }
 
@@ -495,12 +492,15 @@ pub(crate) struct EnvState {
     /// environment captures the entries of the levels up to the top as one list, built when one
     /// first does and shared by every handler that captures at that level after it.
     pub(crate) provided: Vec<Provided>,
+    /// How many levels of `provided` are the place's: a level above them is one the call
+    /// pushed itself.
+    pub(crate) provided_base: usize,
     pub roots: HashMap<EnvKey, Value>,
     /// The last result of each derived result the call evaluated, with what it read.
     pub(crate) derived: HashMap<crate::reuse::Derived, crate::reuse::Kept>,
     /// The derived results being evaluated, outermost first, with what each has read so far.
     pub(crate) evaluating: Vec<crate::reuse::Recording>,
-    /// In a call the instance tree makes, what the render, each derived evaluation and each read
+    /// In a call a session makes, what the render, each derived evaluation and each read
     /// under way has read, outermost first.
     pub(crate) tracks: Vec<crate::reuse::Track>,
 }
@@ -1431,39 +1431,43 @@ impl<'p> Machine<'p> {
         Ok(())
     }
 
-    /// One override's computation. For the engine each override of a provide scope is a
-    /// computation of its own, by its value's node: evaluating a value or a bundle, or capturing
-    /// a formula. Anywhere else an override is part of the computation that evaluates its node.
-    fn override_run<T>(
-        &self,
-        cx: Cx,
-        scope: bool,
-        value: u32,
-        work: impl FnOnce() -> Result<T>,
-    ) -> Result<T> {
-        if scope {
-            self.node_run(cx, value, work)
-        } else {
-            work()
-        }
+    /// Adds to `keys` the environment values that `$env` entries set, a bundle's with it.
+    /// Returns whether every entry was read: when one was not, any value may be set.
+    pub(crate) fn entry_keys(&self, entries: &[Value], keys: &mut BTreeSet<EnvKey>) -> bool {
+        let index = self.environment_index();
+        entries.iter().all(|entry| {
+            if let Some(nested) = field(entry, "bundle") {
+                return match nested {
+                    Value::Seq(nested) => self.entry_keys(nested, keys),
+                    _ => false,
+                };
+            }
+            match field(entry, "value") {
+                Some(Value::Str(name)) => match index.by_qualified(name) {
+                    Some(key) => {
+                        keys.insert(key);
+                        true
+                    }
+                    None => false,
+                },
+                _ => false,
+            }
+        })
     }
 
     /// The overrides of an `envProvide` or `envUpdate` node, evaluated in order outside it: a
-    /// formula captured, a bundle evaluated to its entries. `scope` is whether the node is a
-    /// provide scope of the engine.
+    /// formula captured, a bundle evaluated to its entries.
     fn eval_overrides(
         &self,
         cx: Cx,
         frame: &mut crate::eval::Frame,
         node: u32,
         overrides: &[Override],
-        scope: bool,
     ) -> Result<Vec<Evaluated>> {
         let mut out = Vec::with_capacity(overrides.len());
         for entry in overrides {
             let Some(target) = &entry.target else {
-                let bundle = self
-                    .override_run(cx, scope, entry.value, || self.eval(cx, frame, entry.value))?;
+                let bundle = self.eval(cx, frame, entry.value)?;
                 let items = self.bundle_items(cx, node, &bundle)?;
                 let mut entries = Vec::with_capacity(items.len());
                 self.entries_of(cx, node, &items, &mut entries)?;
@@ -1482,19 +1486,16 @@ impl<'p> Machine<'p> {
                     format!("'{}' is not an environment value.", target.name),
                 ));
             }
-            let source =
-                if entry.formula {
-                    Source::Formula(Arc::new(self.override_run(
-                        cx,
-                        scope,
-                        entry.value,
-                        || self.capture_formula(cx, frame, node, entry.value),
-                    )?))
-                } else {
-                    Source::Value(self.override_run(cx, scope, entry.value, || {
-                        self.eval(cx, frame, entry.value)
-                    })?)
-                };
+            let source = if entry.formula {
+                Source::Formula(Arc::new(self.capture_formula(
+                    cx,
+                    frame,
+                    node,
+                    entry.value,
+                )?))
+            } else {
+                Source::Value(self.eval(cx, frame, entry.value)?)
+            };
             out.push(Evaluated::Set((
                 (module, index),
                 entry.path.iter().cloned().collect(),
@@ -1502,6 +1503,22 @@ impl<'p> Machine<'p> {
             )));
         }
         Ok(out)
+    }
+
+    /// The `$env` entry one override of an `envProvide` node gives, evaluated outside the node:
+    /// what a provide scope of the engine holds in the override's cell.
+    pub(crate) fn override_entry(
+        &self,
+        cx: Cx,
+        frame: &mut crate::eval::Frame,
+        node: u32,
+        entry: &Override,
+    ) -> Result<Value> {
+        let evaluated = self.eval_overrides(cx, frame, node, std::slice::from_ref(entry))?;
+        match self.entry_values(&evaluated, true).pop() {
+            Some(value) => Ok(value),
+            None => self.fail(cx, node, "nx-ir-malformed", "An override gave no entry."),
+        }
     }
 
     /// An `envProvide` node: the overrides evaluated outside, the body inside them, and the
@@ -1514,10 +1531,7 @@ impl<'p> Machine<'p> {
         overrides: &[Override],
         body: u32,
     ) -> Result<Value> {
-        let scope = self
-            .engine
-            .is_some_and(|engine| engine.provide_scope(cx, node));
-        let evaluated = self.eval_overrides(cx, frame, node, overrides, scope)?;
+        let evaluated = self.eval_overrides(cx, frame, node, overrides)?;
         let entries = self.entry_values(&evaluated, true);
         let depth = {
             let mut state = self.env.borrow_mut();
@@ -1572,7 +1586,7 @@ impl<'p> Machine<'p> {
             let base = self.eval(cx, frame, base)?;
             entries.extend(self.bundle_items(cx, node, &base)?.iter().cloned());
         }
-        let evaluated = self.eval_overrides(cx, frame, node, overrides, false)?;
+        let evaluated = self.eval_overrides(cx, frame, node, overrides)?;
         entries.extend(self.entry_values(&evaluated, false));
         Ok(Value::record_from(
             Some(Arc::from(BUNDLE_TYPE)),
@@ -1584,6 +1598,13 @@ impl<'p> Machine<'p> {
     /// The overrides a handler made now captures: the `$env` entries of the provides being
     /// evaluated around it, outermost first, as one shared list. Capturing costs nothing.
     pub(crate) fn captured_overrides(&self) -> Value {
+        self.captured.set(true);
+        self.overrides_around()
+    }
+
+    /// The `$env` entries of the provides being evaluated here, as a handler made now would
+    /// capture them, for something that only holds them.
+    pub(crate) fn overrides_around(&self) -> Value {
         let state = self.env.borrow();
         let Some(top) = state.provided.last() else {
             return Value::empty();
@@ -1675,12 +1696,13 @@ impl<'p> Machine<'p> {
         around: &Value,
         work: impl FnOnce() -> Result<T>,
     ) -> Result<T> {
-        let (base, layers, ids, provided) = {
+        let (base, layers, ids, provided, provided_base) = {
             let mut state = self.env.borrow_mut();
             let base = state.base.min(state.layers.len()).min(state.ids.len());
             let layers = state.layers.split_off(base);
             let ids = state.ids.split_off(base);
-            (base, layers, ids, std::mem::take(&mut state.provided))
+            let provided = std::mem::take(&mut state.provided);
+            (base, layers, ids, provided, state.provided_base)
         };
         let entries: &[Value] = match environment {
             Value::Seq(items) => items,
@@ -1690,8 +1712,29 @@ impl<'p> Machine<'p> {
             Value::Seq(items) => Arc::clone(items),
             _ => Arc::from(Vec::new()),
         };
-        let result = self.with_run_environment(cx, node, entries, around, work);
+        let place: Arc<[Value]> = match environment {
+            Value::Seq(items) => Arc::clone(items),
+            _ => Arc::from(Vec::new()),
+        };
+        let outer = self
+            .session
+            .map(|session| session.move_to(place, Arc::clone(&around)));
+        // The environment's entries are layers of the place for the length of the work: a read
+        // of a value one of them sets is a read of the place's value, and is recorded as one.
+        let result = self.with_run_environment(cx, node, entries, around, || {
+            {
+                let mut state = self.env.borrow_mut();
+                state.base = state.layers.len();
+                state.provided_base = state.provided.len();
+            }
+            work()
+        });
+        if let (Some(session), Some((place, around))) = (self.session, outer) {
+            session.move_to(place, around);
+        }
         let mut state = self.env.borrow_mut();
+        state.base = base;
+        state.provided_base = provided_base;
         state.truncate(base);
         state.layers.extend(layers);
         state.ids.extend(ids);
@@ -1930,32 +1973,18 @@ impl crate::program::Program {
         machine.report(&value, None, &meter)
     }
 
-    /// Whether a node's record of its last render, found valid at revision `verified`, holds in
-    /// `options`' environment, the node's place, with the tree's kept results in `session`, and
-    /// the operations the check spent, which the lifecycle call that follows it takes on under
-    /// the same budget. A check that fails reports what it spent as the operation's usage.
-    pub(crate) fn record_holds(
-        &self,
-        record: &[crate::kept::Input],
-        verified: u64,
-        options: &crate::RuntimeOptions,
-        session: &crate::kept::Session<'_>,
-    ) -> Result<(bool, u64)> {
-        let machine = Machine::with_session(&self.data, options, session);
-        let result = machine
-            .begin_environment()
-            .and_then(|()| machine.record_holds(record, verified));
-        let spent = machine.used();
-        match result {
-            Ok(holds) => Ok((holds, spent.unwrap_or(0))),
-            Err(error) => {
-                if let Some(usage) = options.usage.as_deref() {
-                    usage.clear();
-                    usage.record(spent, None);
-                }
-                Err(error)
-            }
-        }
+    /// The environment values the program declares, each by its qualified name,
+    /// `identity::name`, which a host may always name a root value by, in order.
+    pub fn environment_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .data
+            .environment_index()
+            .qualified
+            .keys()
+            .map(|name| name.to_string())
+            .collect();
+        names.sort_unstable();
+        names
     }
 
     /// The qualified name's key of an environment value the program declares.

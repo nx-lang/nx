@@ -1016,7 +1016,7 @@ component <LocaleList items?:string+ emits { Picked { item:string locale:string 
 
 A dispatch runs each handler in the environment the host gives for the call, so a host gives the
 environment of the instance that created the handler. For an emit, the exact route is to dispatch
-the parent's `on<Emit>` token against the parent's instance, as the instance tree does. A host that
+the parent's `on<Emit>` token against the parent's instance, as a session of the Rust runtime does. A host that
 dispatches the emit against the child, in the child's environment, applies the overrides on the
 child's descriptor and the handler's captured ones one after the other: the same for an override
 that sets a value, but twice for one that reads the value it sets, such as
@@ -1134,11 +1134,9 @@ value of an `$env` entry, or in a handler's captured slots or overrides is writt
 `{ "$type": "$content", "module", "declaration", "node", "fingerprint", "locals", "$env"?,
 "around"? }`, with `fingerprint` as a decimal string, `locals` a record by local name in canonical
 form, and `$env` (the stamps) and `around` as lists of `$env` entries, each left out when empty.
-A formula an instance tree's render built also carries `token`, `c<generation>-<number>`, which
-names it in that render's output as a handler token names a handler: the node below takes the
-formula's builder from it as it enters its props, and a token that names no formula of the render
-above is refused with `nx-ir-handler-token`. The token is not a field of the formula and takes no
-part in equality. Hand a formula back as it was written.
+A formula's host form may also carry `token`, a string the retired instance tree wrote to name the
+formula's builder. No runtime writes one now, and one a host hands in is ignored: it is not a field
+of the formula and takes no part in equality.
 Entering one checks only its shape. A formula whose module is not in the program, whose fingerprint
 is not that module's or whose node is not an `envContent` node is refused with
 `nx-ir-boundary-type` when it runs. A host value holds a formula nowhere else, since outputs and
@@ -1200,20 +1198,22 @@ place of the old. A reused result's recorded values count as reads of every deri
 evaluated around the use, each with its token computed again below where that evaluation began.
 Comparing tokens costs nothing, so a reused result costs nothing beyond the node that asked for
 it: one operation for the `reference` or `envRead` node. Its nodes are not evaluated and its value
-is not checked against its type again. Outside the instance tree nothing is kept from one call to
+is not checked against its type again. Outside a session nothing is kept from one call to
 the next, so a call's count depends only on its images and input. A failure ends the call, so no
-failure is kept. For a call the instance tree makes, a reused result's use is added to the render's
-record of its inputs, as evaluating it would have added it.
+failure is kept. In a session, a reused result's use is added to the record of the computation that
+used it, as evaluating it would have added it.
 
 Reuse changes no result. Because it does less work, a call may stay under a call depth, native
 stack or operation limit that evaluating every use afresh would reach: a default evaluated near the
 top of a call and reused far down it is not evaluated at the depth of the deep read. Both runtimes
 reuse alike, so they reach the same limits.
 
-**Results the instance tree keeps.** The Rust instance tree also keeps derived results across the
-calls it makes. A top-level value, a default or an entry-module provide that a render evaluated is
-kept when none of the reads it made, at any depth, was supplied or capped by a layer the render
-pushed; a formula, and the bundle of a render's own `envProvide`, is reused within one call only.
+**Results a session keeps.** A session of the Rust runtime also keeps derived results across its
+flushes. A top-level value, a default or an entry-module provide that a computation evaluated is
+kept when none of the reads it made, at any depth, was supplied or capped by a layer the
+computation pushed itself; a formula, and the bundle of an `envProvide` inside an expression, is
+reused within one run of one computation only. The provide scopes and stamps around a computation
+are layers of its place, not layers it pushed.
 A kept result has a record of its *direct inputs* in the order it read them: a read no layer of
 its place sets is a root read, with an edge to the kept result that supplied it when a default or
 a provide did; a read a layer sets is an override-supplied read holding the value found; and a
@@ -1263,7 +1263,7 @@ what the tree holds.
 ## Evaluation cost
 
 The cost of an evaluation is counted in *operations*, and the count is a property of the images,
-the input and, for a call the instance tree makes, the state the tree holds: two runtimes that evaluate the same images with the same values and compute the
+the input: two runtimes that evaluate the same images with the same values and compute the
 same result count the same operations, in the same order. That is what lets a host give one
 evaluation a budget of operations and mean the same thing in every runtime. Six things cost
 operations:
@@ -1380,11 +1380,47 @@ Worked counts, which both runtimes' tests and the corpus pin:
 | `let passObject(o:object): object = { o }` | `{ "a": null, "b": [null, null], "c": [] }` | 9: the argument and the result checked, the `slot`, and six values written, the record, the empty value under `a`, the list under `b` and its two empty items, and the empty list under `c` |
 | `a == b` for two host objects at `object` | `{ "a": 1, "b": 2 }` and `{ "a": 1, "c": 2 }` | 4 for the comparison: the two records, the pair under `a`, and one for each of `b` and `c`, which only one holds |
 
-A loop's key (`for` and `forRange`, behind `keys-v1`) costs nothing. Neither runtime keeps rows by
-key yet, so neither evaluates the key: a keyed loop's value, and every operation its evaluation
-counts, are what the same loop gives without a key, and a key that would fail does not fail the
-loop. A runtime that comes to match rows by key will define when it evaluates the key and what that
-costs.
+A loop's key (`for` and `forRange`, behind `keys-v1`) costs nothing in a value evaluation. The
+value-evaluation APIs evaluate a loop for its value only, so they never evaluate the key: a keyed
+loop's value, and every operation its evaluation counts, are what the same loop gives without a key,
+and a key that would fail does not fail the loop.
+
+A session of the Rust runtime keeps the rows of a *for block* by key. A for block is a `for` or
+`forRange` at a block position: a hole on a stream node, a component's body, or a branch, loop body,
+sequence element or provide body nested in one. Each time the loop's iterable is computed, when the
+session is built and in every flush that runs it again, the session evaluates the key once for each
+item, in item order, with the item and its index bound, before it matches any item to a row and
+before it evaluates the body of a new row. The key's reads are reads of the iterable's computation,
+so a change to anything the key reads runs that computation again. A loop that is not a for block,
+such as one in a function that returns data, is evaluated for its value and its key is not.
+
+A key costs a session two things. Its nodes cost what any node of a computation costs: a call it
+makes is one `call` event. Matching one item's key to a row is one `key` event, which costs, in
+place of one unit of fuel, what the comparison rule above charges for comparing the key with an
+equal copy of itself:
+
+| Key | Fuel of one match |
+| --- | --- |
+| An integer, a boolean or a constant case | 1 |
+| A string | 1, and 1 more for every 64 UTF-16 code units |
+| A composite key, `key { a b }` | 1, and the cost of each part |
+| A record | 1, its type name and each field name twice by their length (nothing under 64 code units), and the cost of each field value |
+
+A list of keyed items must not repeat a key. An item whose key equals the key of an earlier item of
+the same run fails the build or the flush with `nx-ir-duplicate-key`, before the item is matched.
+The diagnostic prints the key as written (`7`, `["w1", "a@x.dev"]`,
+`MemberRef { workspace="w1" email="a@x.dev" }`) and says whose key it is: the key of the items' type,
+when the type's `key` clause gave it, or the loop's, when the loop wrote `key`. An image without its
+debug section can't tell the two apart, and the diagnostic then names the item's type and says the
+key is the loop's or that type's. Every loop over a keyed type has a key whether or not it writes
+one, so a list that repeats an item fails in a session. To match such a loop's rows by position,
+write the index as its key:
+
+```nx
+{for member, i in members key i { <MemberRow member={member} /> }}
+```
+
+A failed flush leaves the session as it was before the flush's inputs.
 
 ### Input size
 
@@ -2059,11 +2095,9 @@ expression-nesting limit and a stack budget as well as by the host's call-depth 
 budget is `RuntimeOptions::max_stack_bytes`: the native stack one call may use from where it
 began, a mebibyte by default, which a host whose stack is smaller sets to what it has free so that
 an evaluation that would overrun the stack ends in a diagnostic naming `maxStackBytes` and the
-budget in force. The crate also composes the instances of nested components into a tree that
-follows the program's output, as `InstanceTree`; the TypeScript runtime leaves that to its host.
-`RuntimeOptions::max_component_depth`, 100 by default, is how deeply that tree may nest component
-instances: each visit of the tree is a call of its own, so it is the limit a component that
-renders itself meets.
+budget in force. The crate also renders a root with every nested component in place and keeps that output current,
+as `Session`; the TypeScript runtime leaves that to its host. `RuntimeOptions::max_component_depth`,
+100 by default, is how deeply a session may nest component instances in one another.
 `RuntimeOptions::max_operations` is the operation budget, counted exactly as the TypeScript runtime
 counts it: the same images, input and budget stop at the same node.
 `RuntimeOptions::max_input_size` is the input limit of *Input size*, measured as the TypeScript

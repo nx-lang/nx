@@ -8,6 +8,7 @@
 //! `nx-value-stream` is not called: it stays a test oracle.</para>
 
 use super::engine::{Key, Stream};
+use super::live::{SentString, Tables};
 use nx_value::NxValue;
 use nx_value_stream::mirror::TYPE_ENTRY;
 use nx_value_stream::schema::Declared;
@@ -37,26 +38,15 @@ pub(crate) enum Sv {
     Record(TypeKey, Vec<(u32, Sv)>),
     /// Entries by name, in ascending UTF-8 order.
     Open(Vec<(Arc<str>, Sv)>),
+    /// A handler, by the handle the session holds it under.
     Handler {
         action: TypeKey,
+        handle: u32,
     },
     Function {
         module: Arc<str>,
         name: Arc<str>,
     },
-}
-
-impl Sv {
-    /// Whether the value holds a node at any depth.
-    pub(crate) fn holds_node(&self) -> bool {
-        match self {
-            Sv::Node(_) => true,
-            Sv::List(items) => items.iter().any(Sv::holds_node),
-            Sv::Record(_, fields) => fields.iter().any(|(_, value)| value.holds_node()),
-            Sv::Open(entries) => entries.iter().any(|(_, value)| value.holds_node()),
-            _ => false,
-        }
-    }
 }
 
 /// An op, before encoding.
@@ -76,30 +66,123 @@ pub(crate) enum SOp {
         stream: Arc<Stream>,
         values: Vec<Sv>,
     },
-}
-
-/// What a session has sent: the ids of its strings, types and templates, and its counters.
-#[derive(Debug, Default)]
-pub(crate) struct Sent {
-    strings: HashMap<Arc<str>, u32>,
-    types: HashMap<TypeKey, u32>,
-    templates: HashMap<Key, u32>,
-    next_token: u32,
-    /// The lowest node id never given out.
-    pub(crate) next_node: u32,
-    /// The sequence number of the next batch.
-    pub(crate) sequence: u32,
+    Set {
+        node: u32,
+        field: u32,
+        value: Sv,
+    },
+    ListSplice {
+        node: u32,
+        field: u32,
+        position: u32,
+        remove: u32,
+        values: Vec<Sv>,
+    },
+    ListSet {
+        node: u32,
+        field: u32,
+        position: u32,
+        value: Sv,
+    },
+    ListMove {
+        node: u32,
+        field: u32,
+        from: u32,
+        to: u32,
+    },
+    Free(u32),
 }
 
 /// One batch being encoded.
 struct Encoder<'a> {
     schema: &'a Schema,
-    sent: &'a mut Sent,
+    sent: &'a mut Tables,
     first_string: u32,
     strings: Vec<String>,
     types: Vec<TypeEntry>,
     templates: Vec<TemplateEntry>,
     in_progress: HashSet<TypeKey>,
+    /// Whether the strings being met are a type's or a template's, which hold them for the
+    /// session, and not a value's.
+    pinning: bool,
+}
+
+/// The id of a string, sent first if it was not. A type's or a template's use holds the string
+/// for the session; a value's is counted when the value is placed, and not here.
+fn string_id(
+    sent: &mut Tables,
+    first_string: u32,
+    strings: &mut Vec<String>,
+    text: &str,
+    pinning: bool,
+) -> u32 {
+    let next = first_string.saturating_add(u32::try_from(strings.len()).unwrap_or(u32::MAX));
+    if let Some(entry) = sent.strings.get_mut(text) {
+        entry.pinned |= pinning;
+        if let Some(id) = entry.id {
+            return id;
+        }
+        entry.id = Some(next);
+    } else {
+        sent.strings.insert(
+            Arc::from(text),
+            SentString {
+                id: Some(next),
+                count: 0,
+                pinned: pinning,
+            },
+        );
+    }
+    sent.next_string = next.saturating_add(1);
+    strings.push(text.to_string());
+    next
+}
+
+fn each_string(value: &Sv, visit: &mut dyn FnMut(&Arc<str>)) {
+    match value {
+        Sv::Str(text) => visit(text),
+        Sv::Function { module, name } => {
+            visit(module);
+            visit(name);
+        }
+        Sv::List(items) => items.iter().for_each(|item| each_string(item, visit)),
+        Sv::Record(_, fields) => fields
+            .iter()
+            .for_each(|(_, value)| each_string(value, visit)),
+        Sv::Open(entries) => {
+            for (name, value) in entries {
+                visit(name);
+                each_string(value, visit);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Counts every string occurrence in a value a live node now holds.
+pub(crate) fn hold_strings(sent: &mut Tables, value: &Sv) {
+    each_string(value, &mut |text| match sent.strings.get_mut(text) {
+        Some(entry) => entry.count = entry.count.saturating_add(1),
+        None => {
+            sent.strings.insert(
+                Arc::clone(text),
+                SentString {
+                    id: None,
+                    count: 1,
+                    pinned: false,
+                },
+            );
+        }
+    });
+}
+
+/// Takes back the count of every string occurrence in a value a live node no longer holds.
+pub(crate) fn release_strings(sent: &mut Tables, value: &Sv) {
+    each_string(value, &mut |text| {
+        if let Some(entry) = sent.strings.get_mut(text) {
+            entry.count = entry.count.saturating_sub(1);
+        }
+    });
 }
 
 /// A value the schema cannot describe. The build path types every value against the schema
@@ -108,7 +191,7 @@ pub(crate) type Unencodable = String;
 
 /// The session's id tables, as the schema's shared type order reads and gives them.
 struct Ids<'a> {
-    sent: &'a mut Sent,
+    sent: &'a mut Tables,
     first_string: u32,
     strings: &'a mut Vec<String>,
 }
@@ -125,29 +208,19 @@ impl TypeIds for Ids<'_> {
     }
 
     fn string(&mut self, text: &str) -> u32 {
-        if let Some(id) = self.sent.strings.get(text) {
-            return *id;
-        }
-        let id = self
-            .first_string
-            .saturating_add(u32::try_from(self.strings.len()).unwrap_or(u32::MAX));
-        self.sent.strings.insert(Arc::from(text), id);
-        self.strings.push(text.to_string());
-        id
+        string_id(self.sent, self.first_string, self.strings, text, true)
     }
 }
 
 impl Encoder<'_> {
-    fn ids(&mut self) -> Ids<'_> {
-        Ids {
-            sent: self.sent,
-            first_string: self.first_string,
-            strings: &mut self.strings,
-        }
-    }
-
     fn string(&mut self, text: &str) -> u32 {
-        self.ids().string(text)
+        string_id(
+            self.sent,
+            self.first_string,
+            &mut self.strings,
+            text,
+            self.pinning,
+        )
     }
 
     /// The wire id of a type, sent first if it was not, in the order the reference producer
@@ -185,9 +258,15 @@ impl Encoder<'_> {
                 fields: self.fields(fields)?,
             },
             Sv::Open(entries) => Wire::Open(self.named(entries)?),
-            Sv::Handler { action } => {
+            Sv::Handler { action, handle } => {
                 let token = self.sent.next_token;
                 self.sent.next_token = token.saturating_add(1);
+                if let Some(held) = self.sent.held.get_mut(handle) {
+                    if let Some(old) = held.token.replace(token) {
+                        self.sent.tokens.remove(&old);
+                    }
+                }
+                self.sent.tokens.insert(token, *handle);
                 Wire::Handler {
                     token,
                     side: 0,
@@ -222,7 +301,10 @@ impl Encoder<'_> {
     /// A static entry's value, which the derivation holds as the field's value at its type.
     fn static_value(&mut self, value: &NxValue, hint: Declared) -> Result<Wire, Unencodable> {
         let typed = type_static(self.schema, value, hint)?;
-        self.value(&typed)
+        let outer = std::mem::replace(&mut self.pinning, true);
+        let value = self.value(&typed);
+        self.pinning = outer;
+        value
     }
 
     /// The id of a stream template, defining it the first time it is instantiated.
@@ -311,6 +393,47 @@ impl Encoder<'_> {
                 template: self.template(*key, stream)?,
                 values: self.values(values)?,
             },
+            SOp::Set { node, field, value } => Op::Set {
+                node: *node,
+                field: *field,
+                value: self.value(value)?,
+            },
+            SOp::ListSplice {
+                node,
+                field,
+                position,
+                remove,
+                values,
+            } => Op::ListSplice {
+                node: *node,
+                field: *field,
+                position: *position,
+                remove: *remove,
+                values: self.values(values)?,
+            },
+            SOp::ListSet {
+                node,
+                field,
+                position,
+                value,
+            } => Op::ListSet {
+                node: *node,
+                field: *field,
+                position: *position,
+                value: self.value(value)?,
+            },
+            SOp::ListMove {
+                node,
+                field,
+                from,
+                to,
+            } => Op::ListMove {
+                node: *node,
+                field: *field,
+                from: *from,
+                to: *to,
+            },
+            SOp::Free(node) => Op::Free(*node),
         })
     }
 }
@@ -380,16 +503,18 @@ fn type_static(schema: &Schema, value: &NxValue, hint: Declared) -> Result<Sv, U
     })
 }
 
-/// Encodes one producer batch from `ops`, numbering what it defines in order of first use.
+/// Encodes one producer batch from `ops`, numbering what it defines in order of first use, and
+/// lists as freed every string no live value holds once the ops are applied. `None` when the
+/// batch would say nothing: no op, type, template, string or free.
 pub(crate) fn encode(
     schema: &Schema,
-    sent: &mut Sent,
+    sent: &mut Tables,
     ops: &[SOp],
     reset: bool,
     epoch: u32,
-) -> Result<Vec<u8>, Unencodable> {
-    let first_string = u32::try_from(sent.strings.len()).unwrap_or(u32::MAX);
-    let sequence = sent.sequence;
+    sequence: u32,
+) -> Result<Option<Vec<u8>>, Unencodable> {
+    let first_string = sent.next_string;
     let mut encoder = Encoder {
         schema,
         sent,
@@ -398,11 +523,46 @@ pub(crate) fn encode(
         types: Vec::new(),
         templates: Vec::new(),
         in_progress: HashSet::new(),
+        pinning: false,
     };
     let ops = ops
         .iter()
         .map(|op| encoder.op(op))
         .collect::<Result<Vec<_>, _>>()?;
+    let Encoder {
+        strings,
+        types,
+        templates,
+        ..
+    } = encoder;
+    let mut freed: Vec<u32> = sent
+        .strings
+        .values()
+        .filter(|entry| entry.count == 0 && !entry.pinned)
+        .filter_map(|entry| entry.id)
+        .collect();
+    // A string no value holds any more is forgotten, sent or not.
+    sent.strings
+        .retain(|_, entry| entry.count != 0 || entry.pinned);
+    freed.sort_unstable();
+    let mut frees: Vec<(u32, u32)> = Vec::new();
+    for id in freed {
+        match frees.last_mut() {
+            Some((first, count)) if first.saturating_add(*count) == id => {
+                *count = count.saturating_add(1);
+            }
+            _ => frees.push((id, 1)),
+        }
+    }
+    if !reset
+        && ops.is_empty()
+        && strings.is_empty()
+        && types.is_empty()
+        && templates.is_empty()
+        && frees.is_empty()
+    {
+        return Ok(None);
+    }
     let batch = Batch {
         header: Header {
             reset,
@@ -410,19 +570,99 @@ pub(crate) fn encode(
             epoch,
             sequence,
         },
-        strings: if encoder.strings.is_empty() {
+        strings: if strings.is_empty() {
             StringSection::empty()
         } else {
             StringSection {
                 first_id: first_string,
-                strings: encoder.strings,
+                strings,
             }
         },
-        types: encoder.types,
-        templates: encoder.templates,
+        types,
+        templates,
         ops,
-        frees: Vec::new(),
+        frees,
     };
-    sent.sequence = sequence.saturating_add(1);
-    Ok(batch.encode())
+    Ok(Some(batch.encode()))
+}
+
+/// A dispatch value as the runtime reads a host's value: strings from the batch's own table,
+/// types by the ids the session sent them with.
+pub(crate) fn dispatch_value(
+    schema: &Schema,
+    types: &HashMap<u32, TypeKey>,
+    value: &Wire,
+    strings: &[String],
+) -> Result<nx_value::NxValue, Unencodable> {
+    use nx_value::NxValue;
+    let string = |id: u32| {
+        strings
+            .get(id as usize)
+            .cloned()
+            .ok_or_else(|| format!("string {id} is not in the batch"))
+    };
+    let ty = |id: u32| {
+        types
+            .get(&id)
+            .copied()
+            .ok_or_else(|| format!("type {id} was not sent"))
+    };
+    Ok(match value {
+        Wire::Empty | Wire::Absent => NxValue::empty(),
+        Wire::Bool(value) => NxValue::Bool(*value),
+        Wire::Int(value) => NxValue::Int(*value),
+        Wire::Float(bits) => NxValue::Float(f64::from_bits(*bits)),
+        Wire::Str(id) => NxValue::String(string(*id)?),
+        Wire::Case { ty: union, index } => NxValue::String(
+            schema
+                .get(ty(*union)?)
+                .cases
+                .get(*index as usize)
+                .cloned()
+                .ok_or_else(|| "a case index is out of range".to_string())?,
+        ),
+        Wire::List(items) => NxValue::Array(
+            items
+                .iter()
+                .map(|item| dispatch_value(schema, types, item, strings))
+                .collect::<Result<_, _>>()?,
+        ),
+        Wire::Record { ty: record, fields } => {
+            let record = schema.get(ty(*record)?);
+            let mut properties = std::collections::BTreeMap::new();
+            for (field, value) in fields {
+                let found = record
+                    .fields
+                    .get(*field as usize)
+                    .ok_or_else(|| "a field is out of range".to_string())?;
+                properties.insert(
+                    found.name.clone(),
+                    dispatch_value(schema, types, value, strings)?,
+                );
+            }
+            NxValue::Record {
+                type_name: Some(record.name.clone()),
+                properties,
+            }
+        }
+        Wire::Open(entries) => {
+            let mut type_name = None;
+            let mut properties = std::collections::BTreeMap::new();
+            for (name, value) in entries {
+                let name = string(*name)?;
+                if let ("$type", Wire::Str(id)) = (name.as_str(), value) {
+                    type_name = Some(string(*id)?);
+                    continue;
+                }
+                properties.insert(name, dispatch_value(schema, types, value, strings)?);
+            }
+            NxValue::Record {
+                type_name,
+                properties,
+            }
+        }
+        Wire::Node(_) | Wire::Handler { .. } | Wire::Function { .. } => {
+            return Err("a dispatch value holds a node, handler or function".to_string())
+        }
+    })
 }

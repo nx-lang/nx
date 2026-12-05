@@ -1,0 +1,71 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 4,
+    "liveNodes": 1,
+    "value": {
+      "fields": {
+        "text": {
+          "string": "en"
+        }
+      },
+      "record": "Label"
+    }
+  },
+  "steps": [
+    {
+      "batch": false
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 1,
+      "value": {
+        "fields": {
+          "text": {
+            "string": "fr"
+          }
+        },
+        "record": "Label"
+      }
+    },
+    {
+      "batch": false
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 1,
+      "value": {
+        "fields": {
+          "text": {
+            "string": "mine"
+          }
+        },
+        "record": "Label"
+      }
+    },
+    {
+      "batch": false
+    },
+    {
+      "batch": false
+    },
+    {
+      "batch": false
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 1,
+      "value": {
+        "fields": {
+          "text": {
+            "string": "de"
+          }
+        },
+        "record": "Label"
+      }
+    }
+  ]
+}

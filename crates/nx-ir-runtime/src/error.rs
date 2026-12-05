@@ -42,7 +42,7 @@ pub struct Diagnostic {
 /// `maxOperations`, `maxInputSize`, `maxCallDepth`, `maxRangeLength` and `maxExpressionNesting`.
 /// The three only this runtime has are `maxStackBytes`, the native stack an evaluation may use,
 /// `maxValueNesting`, how deeply a value may nest at the host boundary or in component state, and
-/// `maxComponentDepth`, how deeply an instance tree may nest component instances.</para>
+/// `maxComponentDepth`, how deeply a session may nest component instances.</para>
 ///
 /// <para>A session and `render_once` add four: `maxFuel`, the costed events one call may make,
 /// `maxInstanceDepth`, how deeply template instances may nest in the live tree, `maxLiveNodes`,

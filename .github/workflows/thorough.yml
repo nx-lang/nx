@@ -1,6 +1,7 @@
-# The thorough run of the instance tree's differential stress test
-# (crates/nx-api/tests/codegen/ir_instance_tree_stress_tests.rs). The pull request build runs it at
-# its defaults, 20 fixed seeds of 30 steps; this runs 1000 seeds of 100 steps each night, from a
+# The thorough run of the session's differential stress test
+# (crates/nx-ir-runtime/tests/session_stress.rs), which taps, flushes, resets and sets the inputs of
+# every scripted root and compares the host's mirror with the rebuild model. The pull request build
+# runs it at its defaults, 4 fixed seeds of 40 steps; this runs 1000 seeds of 100 steps each night, from a
 # base seed that differs from run to run, so each night explores seeds no run has tried. A manual
 # run takes the seeds, the steps and the base seed as inputs, and runs against the branch picked
 # when it is started.
@@ -8,11 +9,11 @@
 # A failure, a panic in the runtime included, names its seed and step and gives the command that
 # runs it again locally, which the job summary repeats:
 #
-#   NX_TREE_STRESS_SEED=<seed> NX_TREE_STRESS_ITERATIONS=<step> \
-#     cargo test -p nx-api --test codegen_parity ir_instance_tree_stress
+#   NX_SESSION_STRESS_SEED=<seed> NX_SESSION_STRESS_ITERATIONS=<step> \
+#     cargo test -p nx-ir-runtime --test session_stress
 #
-# The whole run again: NX_TREE_STRESS_BASE_SEED=<base seed> NX_TREE_STRESS_SEEDS=1000
-# NX_TREE_STRESS_ITERATIONS=100. The log and the job summary give the base seed.
+# The whole run again: NX_SESSION_STRESS_BASE_SEED=<base seed> NX_SESSION_STRESS_SEEDS=1000
+# NX_SESSION_STRESS_ITERATIONS=100. The log and the job summary give the base seed.
 name: 🎲 Thorough tests
 
 on:
@@ -41,11 +42,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  tree-stress:
-    name: 🎲 Instance tree stress
+  session-stress:
+    name: 🎲 Session stress
     runs-on: ubuntu-latest
-    # The build takes about ten minutes without a cache, and the default run about eleven on a
-    # developer machine (7 ms a step), so an hour and a half leaves room for a slower runner.
+    # The build takes a few minutes without a cache, and the default run about half an hour on a
+    # developer machine (16 ms for one step of every root), so an hour and a half leaves room for a
+    # slower runner.
     timeout-minutes: 90
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
@@ -77,13 +79,13 @@ jobs:
         fi
         LAST_SEED=$((BASE_SEED + SEEDS - 1))
         {
-          echo "NX_TREE_STRESS_SEEDS=$SEEDS"
-          echo "NX_TREE_STRESS_ITERATIONS=$ITERATIONS"
-          echo "NX_TREE_STRESS_BASE_SEED=$BASE_SEED"
+          echo "NX_SESSION_STRESS_SEEDS=$SEEDS"
+          echo "NX_SESSION_STRESS_ITERATIONS=$ITERATIONS"
+          echo "NX_SESSION_STRESS_BASE_SEED=$BASE_SEED"
         } >> "$GITHUB_ENV"
         echo "Base seed ${BASE_SEED}: seeds ${BASE_SEED} to ${LAST_SEED}, ${ITERATIONS} steps each."
         {
-          echo "## Instance tree stress"
+          echo "## Session stress"
           echo
           echo "- Commit: \`${GITHUB_SHA}\`"
           echo "- Base seed: \`${BASE_SEED}\`"
@@ -92,27 +94,27 @@ jobs:
           echo "Reproduce the whole run:"
           echo
           echo "\`\`\`"
-          echo "NX_TREE_STRESS_BASE_SEED=${BASE_SEED} NX_TREE_STRESS_SEEDS=${SEEDS} \\"
-          echo "  NX_TREE_STRESS_ITERATIONS=${ITERATIONS} \\"
-          echo "  cargo test -p nx-api --test codegen_parity ir_instance_tree_stress"
+          echo "NX_SESSION_STRESS_BASE_SEED=${BASE_SEED} NX_SESSION_STRESS_SEEDS=${SEEDS} \\"
+          echo "  NX_SESSION_STRESS_ITERATIONS=${ITERATIONS} \\"
+          echo "  cargo test -p nx-ir-runtime --test session_stress"
           echo "\`\`\`"
         } >> "$GITHUB_STEP_SUMMARY"
       shell: bash
     - name: Build the tests
-      run: cargo test -p nx-api --test codegen_parity --locked --no-run
+      run: cargo test -p nx-ir-runtime --test session_stress --locked --no-run
     # `--nocapture` lets the test print the seeds it runs, as it read them.
     - name: 🎲 Run the stress test
       run: |
         set -o pipefail
-        cargo test -p nx-api --test codegen_parity --locked ir_instance_tree_stress -- --nocapture 2>&1 \
+        cargo test -p nx-ir-runtime --test session_stress --locked -- --nocapture 2>&1 \
           | tee "${RUNNER_TEMP}/stress.log"
       shell: bash
     - name: Name the failing seed in the summary
       if: failure()
       run: |
-        line=$(grep -m 1 'instance tree stress, seed' "${RUNNER_TEMP}/stress.log" || true)
+        line=$(grep -m 1 'session stress, seed' "${RUNNER_TEMP}/stress.log" || true)
         if [ -z "$line" ]; then
-          echo "::error::The instance tree stress test failed without naming a seed: see the log."
+          echo "::error::The session stress test failed without naming a seed: see the log."
           {
             echo
             echo "### Failed without naming a seed"
@@ -121,9 +123,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit 0
         fi
-        seed=$(sed -E 's/^.*instance tree stress, seed ([0-9]+), step ([0-9]+).*$/\1/' <<< "$line")
-        step=$(sed -E 's/^.*instance tree stress, seed ([0-9]+), step ([0-9]+).*$/\2/' <<< "$line")
-        echo "::error::The instance tree stress test failed on seed ${seed} at step ${step}."
+        seed=$(sed -E 's/^.*session stress, seed ([0-9]+), step ([0-9]+).*$/\1/' <<< "$line")
+        step=$(sed -E 's/^.*session stress, seed ([0-9]+), step ([0-9]+).*$/\2/' <<< "$line")
+        echo "::error::The session stress test failed on seed ${seed} at step ${step}."
         {
           echo
           echo "### Failed"
@@ -135,8 +137,8 @@ jobs:
           echo "Reproduce it:"
           echo
           echo "\`\`\`"
-          echo "NX_TREE_STRESS_SEED=${seed} NX_TREE_STRESS_ITERATIONS=${step} \\"
-          echo "  cargo test -p nx-api --test codegen_parity ir_instance_tree_stress"
+          echo "NX_SESSION_STRESS_SEED=${seed} NX_SESSION_STRESS_ITERATIONS=${step} \\"
+          echo "  cargo test -p nx-ir-runtime --test session_stress"
           echo "\`\`\`"
         } >> "$GITHUB_STEP_SUMMARY"
       shell: bash

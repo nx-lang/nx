@@ -1,7 +1,7 @@
-//! Derived results the instance tree keeps across renders, checked by revision.
+//! Derived results a session keeps across renders, checked by revision.
 //!
 //! <para>Within one call a derived result is reused while every value it read has the same token
-//! ([`crate::reuse`]). The instance tree keeps the results its renders evaluated beyond the call,
+//! ([`crate::reuse`]). A session keeps the results its renders evaluated beyond the call,
 //! as incremental engines such as Salsa do: each *variant* of a kept result records its direct
 //! inputs in the order it read them, the revision at which its value last changed and the
 //! revision at which it was last found valid. A root read holds while the root value has not
@@ -22,12 +22,12 @@ use crate::environment::{EnvKey, Layer};
 use crate::error::{Result, RESOURCE_LIMIT};
 use crate::eval::{Cx, Machine, Meter, Stack};
 use crate::reuse::Derived;
-use crate::value::{handlers_equal, Value};
+use crate::value::{handlers_equal, ScopeRef, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-/// Which variant of a kept result: a number no other variant of the tree has had.
+/// Which variant of a kept result: a number no other variant of the session has had.
 pub(crate) type VariantId = u64;
 
 /// One direct input of a node's record of its last render or of a variant's record.
@@ -53,12 +53,20 @@ pub(crate) enum Input {
     /// counts as changed at every check. The direct inputs of what it evaluated follow it in the
     /// record, so that a change of what they read reaches the record through the indexes.
     Unchecked { key: EnvKey },
+    /// What a kept result holds of the overrides written around the use that evaluated it: a
+    /// fragment or a handler in it captured them. It holds at a place whose computations
+    /// capture the same overrides.
+    Around(Value),
+    /// The environment a kept result's data was made in: the `$env` entries of the place. It
+    /// holds at a place with the same entries.
+    Place(Value),
 }
 
-/// What depends on a kept result or on a root value: a node, by key, or a variant.
+/// What depends on a kept result or on a root value: a computation or a variant.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum User {
-    Node(Arc<str>),
+    /// A computation of a session's live tree, by its slot and its index there.
+    Computation(u32, u32),
     Variant(VariantId),
 }
 
@@ -74,15 +82,21 @@ pub(crate) struct Variant {
     pub inputs: Arc<[Input]>,
     /// Whether the value was made in a call that collects origins, so its records carry them.
     pub origins: bool,
+    /// The scope whose computation made the value, when the value holds a fragment or a handler
+    /// made on the way: either belongs to that scope, so the result is that scope's alone.
+    pub scope: Option<ScopeRef>,
 }
 
-/// The tree's kept results, its revision counter and its reverse indexes.
+/// The session's kept results, its revision counter and its reverse indexes.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Store {
     pub revision: u64,
     next: VariantId,
     /// The revision at which each root value last changed: set, changed or cleared.
     roots: HashMap<EnvKey, u64>,
+    /// The revision at which the overrides the host entered last changed, which may set any
+    /// value: no root read made before it holds.
+    entered: u64,
     pub variants: HashMap<VariantId, Variant>,
     /// The variants of each kept result, in the order they were kept.
     by_derived: HashMap<Derived, Vec<VariantId>>,
@@ -99,20 +113,24 @@ pub(crate) struct Store {
 impl Store {
     /// The revision at which the root value of `key` last changed.
     fn root_revision(&self, key: EnvKey) -> u64 {
-        self.roots.get(&key).copied().unwrap_or(0)
+        self.roots.get(&key).copied().unwrap_or(0).max(self.entered)
     }
 
-    /// Starts a new revision in which the root values of `keys` changed, and returns what that
-    /// marks possibly stale: the nodes and variants the indexes reach from them, transitively.
-    /// Everything else that was valid at the revision before is valid at the new one, since
-    /// nothing it read changed.
-    pub(crate) fn change_roots(&mut self, keys: &BTreeSet<EnvKey>) -> BTreeSet<Arc<str>> {
+    /// Starts a new revision in which the root values of `keys` changed. The variants the
+    /// indexes reach from them, transitively, are possibly stale. Everything else that was valid
+    /// at the revision before is valid at the new one, since nothing it read changed. With
+    /// `entered` the overrides the host entered changed too, which are under every read, so
+    /// nothing is carried over: each record is checked when it is next used.
+    pub(crate) fn change_roots(&mut self, keys: &BTreeSet<EnvKey>, entered: bool) {
         let previous = self.revision;
         self.revision = self.revision.saturating_add(1);
+        if entered {
+            self.entered = self.revision;
+            return;
+        }
         for key in keys {
             self.roots.insert(*key, self.revision);
         }
-        let mut stale_nodes = BTreeSet::new();
         let mut stale_variants: BTreeSet<VariantId> = BTreeSet::new();
         let mut queue: Vec<User> = keys
             .iter()
@@ -122,9 +140,8 @@ impl Store {
             .collect();
         while let Some(user) = queue.pop() {
             match user {
-                User::Node(key) => {
-                    stale_nodes.insert(key);
-                }
+                // A session marks the computations that read these values by their records.
+                User::Computation(..) => {}
                 User::Variant(id) => {
                     if stale_variants.insert(id) {
                         queue.extend(self.users.get(&id).into_iter().flatten().cloned());
@@ -138,7 +155,6 @@ impl Store {
                 variant.verified = revision;
             }
         }
-        stale_nodes
     }
 
     /// Records that `user` holds `inputs`, in the reverse indexes.
@@ -177,7 +193,7 @@ impl Store {
     }
 
     /// Drops every variant no node's record and no other variant's record holds an edge to,
-    /// and in turn what only those held. Done when a tree operation ends, starting from the
+    /// and in turn what only those held. Done when a session operation ends, starting from the
     /// variants kept or left without a user since the last sweep, so it costs what changed.
     pub(crate) fn sweep(&mut self) {
         while let Some(id) = self.orphans.pop_first() {
@@ -232,7 +248,9 @@ fn edges_of(input: &Input) -> Vec<VariantId> {
     match input {
         Input::Root { edges, .. } => edges.to_vec(),
         Input::Edge(id) => vec![*id],
-        Input::Override { .. } | Input::Unchecked { .. } => Vec::new(),
+        Input::Override { .. } | Input::Unchecked { .. } | Input::Around(_) | Input::Place(_) => {
+            Vec::new()
+        }
     }
 }
 
@@ -247,7 +265,7 @@ fn keys_of(input: &Input) -> Vec<EnvKey> {
             }
             keys
         }
-        Input::Edge(_) => Vec::new(),
+        Input::Edge(_) | Input::Around(_) | Input::Place(_) => Vec::new(),
     }
 }
 
@@ -262,10 +280,10 @@ pub(crate) enum Validity {
     Other,
 }
 
-/// One tree operation's use of the store at one place: the tree's store, read in place and copied
-/// only when the operation keeps a result, the revisions at which variants were found valid, and
-/// what has been found of each variant there. What it found is committed when the operation
-/// succeeds.
+/// One session operation's use of the store at one place: the session's store, read in place and
+/// copied only when the operation keeps a result, the revisions at which variants were found
+/// valid, and what has been found of each variant there. What it found is committed when the
+/// operation succeeds.
 #[derive(Debug)]
 pub(crate) struct Session<'s> {
     base: &'s Store,
@@ -274,9 +292,13 @@ pub(crate) struct Session<'s> {
     /// The revision at which each variant was found valid in the session.
     verified: RefCell<HashMap<VariantId, u64>>,
     memo: RefCell<HashMap<VariantId, Validity>>,
+    /// The `$env` entries of the place the memo was found at, beyond the host's own.
+    place: RefCell<Arc<[Value]>>,
+    /// The overrides a computation at the place captures before any it evaluates itself.
+    around: RefCell<Arc<[Value]>>,
 }
 
-/// What a session changes in the tree's store.
+/// What a session changes in the session's store.
 #[derive(Debug)]
 pub(crate) struct Committed {
     store: Option<Store>,
@@ -290,7 +312,33 @@ impl<'s> Session<'s> {
             own: RefCell::new(None),
             verified: RefCell::new(HashMap::new()),
             memo: RefCell::new(HashMap::new()),
+            place: RefCell::new(Arc::from(Vec::new())),
+            around: RefCell::new(Arc::from(Vec::new())),
         }
+    }
+
+    /// Moves the session to the place whose `$env` entries are `place` and whose computations
+    /// capture `around`, and gives the one it stood at. What it found valid at another place is
+    /// forgotten, since a variant holds at one place and not at the next.
+    pub(crate) fn move_to(
+        &self,
+        place: Arc<[Value]>,
+        around: Arc<[Value]>,
+    ) -> (Arc<[Value]>, Arc<[Value]>) {
+        let same = |old: &Arc<[Value]>, new: &Arc<[Value]>| {
+            (old.is_empty() && new.is_empty()) || Arc::ptr_eq(old, new)
+        };
+        let old_place = self.place.replace(Arc::clone(&place));
+        let old_around = self.around.replace(Arc::clone(&around));
+        if !same(&old_place, &place) || !same(&old_around, &around) {
+            self.memo.borrow_mut().clear();
+        }
+        (old_place, old_around)
+    }
+
+    /// The `$env` entries of the place the session stands at.
+    pub(crate) fn place(&self) -> Value {
+        Value::Seq(Arc::clone(&self.place.borrow()))
     }
 
     /// What the session changed, for [`Store::commit`].
@@ -432,7 +480,7 @@ impl<'p> Machine<'p> {
     }
 
     /// The kept variant of `derived` this use may take, entered into the call's own reuse, or
-    /// `None` when the tree keeps none valid here or the machine keeps nothing.
+    /// `None` when the session keeps none valid here or the machine keeps nothing.
     pub(crate) fn take_kept(&self, derived: Derived, start: usize) -> Result<Option<Value>> {
         let Some(session) = self.session else {
             return Ok(None);
@@ -447,6 +495,26 @@ impl<'p> Machine<'p> {
             if self.pushed_touches(&leaves, start) {
                 continue;
             }
+            let scope =
+                session.read(|store| store.variants.get(&id).and_then(|variant| variant.scope));
+            if scope.is_some() && scope != self.scope_now() {
+                // Another scope's: a fragment or a handler in it belongs to that scope.
+                continue;
+            }
+            // A result that holds overrides or a place is valid where a computation of the
+            // place stands, and not under a provide the call pushed itself.
+            let (around, place) = session.read(|store| {
+                let inputs = store.variants.get(&id).map(|variant| &variant.inputs);
+                let holds =
+                    |test: fn(&Input) -> bool| inputs.is_some_and(|all| all.iter().any(test));
+                (
+                    holds(|input| matches!(input, Input::Around(_))),
+                    holds(|input| matches!(input, Input::Place(_))),
+                )
+            });
+            if (around || place) && self.provides_its_own() {
+                continue;
+            }
             if self.validity_here(id)? != Validity::Valid {
                 continue;
             }
@@ -457,7 +525,19 @@ impl<'p> Machine<'p> {
             };
             let mut state = self.env.borrow_mut();
             state.enter_kept(derived, start, value, id, leaves);
-            return Ok(state.reuse(&derived, start));
+            let taken = state.reuse(&derived, start);
+            if around || place || scope.is_some() {
+                // It is this place's or this scope's alone: the call's own reuse, which tells
+                // uses apart by what they read, does not take it. What used it holds what it
+                // holds.
+                state.forget(&derived);
+                drop(state);
+                self.captured.set(self.captured.get() || around);
+                self.made_data.set(self.made_data.get() || place);
+                self.made_scoped
+                    .set(self.made_scoped.get() || scope.is_some());
+            }
+            return Ok(taken);
         }
         Ok(None)
     }
@@ -561,7 +641,7 @@ impl<'p> Machine<'p> {
         match input {
             Input::Root { key, .. } => !self.place_sets(*key),
             Input::Override { key, .. } => self.place_sets(*key),
-            Input::Edge(_) | Input::Unchecked { .. } => true,
+            Input::Edge(_) | Input::Unchecked { .. } | Input::Around(_) | Input::Place(_) => true,
         }
     }
 
@@ -598,7 +678,44 @@ impl<'p> Machine<'p> {
                 })
             }
             Input::Unchecked { .. } => Ok(Validity::Stale),
+            Input::Around(recorded) => {
+                let around = Value::Seq(Arc::clone(&session.around.borrow()));
+                self.held_alike(recorded, &around)
+            }
+            Input::Place(recorded) => self.held_alike(recorded, &session.place()),
         }
+    }
+
+    /// Whether what a kept result holds of the environment, a list of `$env` entries, is what
+    /// the place gives: the result is another place's when it is not.
+    fn held_alike(&self, recorded: &Value, here: &Value) -> Result<Validity> {
+        let alike = match (recorded, here) {
+            (Value::Seq(left), Value::Seq(right)) if Arc::ptr_eq(left, right) => true,
+            _ => same_written(
+                recorded,
+                here,
+                false,
+                &self.meter(store_cx(), None),
+                &self.stack,
+            )?,
+        };
+        Ok(if alike {
+            Validity::Valid
+        } else {
+            Validity::Other
+        })
+    }
+
+    /// The scope of the computation a session's engine is running, if any.
+    pub(crate) fn scope_now(&self) -> Option<ScopeRef> {
+        self.engine.and_then(|engine| engine.scope_now())
+    }
+
+    /// Whether the call has pushed a provide of its own around where it stands, so what would
+    /// be captured here is not what the place gives.
+    pub(crate) fn provides_its_own(&self) -> bool {
+        let state = self.env.borrow();
+        state.provided.len() > state.provided_base
     }
 
     /// Whether what the lookup of `key` gives at the place is the same as `recorded` as a host
@@ -640,11 +757,19 @@ impl<'p> Machine<'p> {
             }),
             Validity::Other => Ok(Validity::Other),
             Validity::Stale => {
-                let Some(derived) =
-                    session.read(|store| store.variants.get(&edge).map(|variant| variant.derived))
-                else {
+                let Some((derived, scope)) = session.read(|store| {
+                    store
+                        .variants
+                        .get(&edge)
+                        .map(|variant| (variant.derived, variant.scope))
+                }) else {
                     return Ok(Validity::Other);
                 };
+                if scope.is_some() {
+                    // What it makes belongs to a scope, and a check runs in none: the
+                    // computation that used it evaluates it again, in its own scope.
+                    return Ok(Validity::Stale);
+                }
                 match self.derived(derived, || self.evaluate_derived(derived, 0)) {
                     Ok(_) => {}
                     Err(error) if is_limit(&error) => return Err(error),
@@ -671,6 +796,7 @@ impl<'p> Machine<'p> {
         derived: Derived,
         value: &Value,
         inputs: Arc<[Input]>,
+        scope: Option<ScopeRef>,
     ) -> Result<Option<VariantId>> {
         let Some(session) = self.session else {
             return Ok(None);
@@ -683,7 +809,15 @@ impl<'p> Machine<'p> {
             let memo = session.memo.borrow();
             store.by_derived.get(&derived).and_then(|ids| {
                 ids.iter()
-                    .find(|id| memo.get(id) == Some(&Validity::Stale))
+                    .find(|id| {
+                        // A stale variant of another scope is that scope's to replace.
+                        let other = store
+                            .variants
+                            .get(id)
+                            .and_then(|variant| variant.scope)
+                            .is_some_and(|held| Some(held) != scope);
+                        !other && memo.get(id) == Some(&Validity::Stale)
+                    })
                     .copied()
             })
         });
@@ -719,6 +853,7 @@ impl<'p> Machine<'p> {
                         }
                         variant.inputs = inputs;
                         variant.verified = revision;
+                        variant.scope = scope;
                     }
                 });
                 session.verified.borrow_mut().remove(&id);
@@ -738,6 +873,7 @@ impl<'p> Machine<'p> {
                         verified: revision,
                         inputs,
                         origins,
+                        scope,
                     },
                 );
                 store.by_derived.entry(derived).or_default().push(id);

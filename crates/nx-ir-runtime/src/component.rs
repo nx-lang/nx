@@ -6,19 +6,18 @@ use crate::eval::{
     NX_DEFAULT_MAX_STACK_BYTES,
 };
 use crate::input::Measure;
-use crate::kept::{Input, Session};
 use crate::module::{ComponentDecl, DeclarationKind, Node};
 use crate::normalize::{require_record, Labeled, Path};
 use crate::program::{Program, ProgramData};
 use crate::stored::{refuse, Stored};
 use crate::value::{
-    fields_from_host, fields_to_host, from_host, get_field, handlers_equal, to_host, token_text,
-    too_deep, Depths, Fields, Handler, NodeRef, Record, Tokens, Value, ACTION_HANDLER_TYPE,
-    HANDLER_INVOCATION_TYPE, MAX_VALUE_DEPTH,
+    fields_from_host, fields_to_host, from_host, get_field, handlers_equal, to_host, too_deep,
+    Depths, Fields, Handler, Record, Tokens, Value, ACTION_HANDLER_TYPE, HANDLER_INVOCATION_TYPE,
+    MAX_VALUE_DEPTH,
 };
 use nx_value::NxValue;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -34,46 +33,18 @@ pub(crate) struct InstanceData {
     /// The handlers the parent bound, by property name (`onTapped`). Never in the body's scope.
     pub handler_props: HandlerProps,
     pub state: Fields,
-    /// The render behind the instance's rendered output, shared by every instance that keeps it.
+    /// The render behind the instance's rendered output.
     pub render: Arc<Render>,
 }
 
-/// One render of a component's body: what its output's tokens name, and what it read.
-///
-/// <para>An instance whose dispatch or new props left its output as it was shares the render of
-/// the instance before it, so the instance tree finds it the same render: its handlers, its
-/// generation and its tokens. The props, the handlers bound for its emits and the state are the
-/// instance's own, outside the render.</para>
+/// One render of a component's body: what its output's tokens name. The props, the handlers bound
+/// for its emits and the state are the instance's own, outside the render.
 #[derive(Debug)]
 pub(crate) struct Render {
     /// The handlers in the rendered output, in the order their tokens number them.
     pub handlers: Vec<Arc<Handler>>,
     /// The render generation the tokens belong to.
     pub generation: u64,
-    /// The builder of each markup formula a tree render built that the rendered output holds, in
-    /// the order their tokens number them, in memory only: a child entering one of them from the
-    /// output's host form finds its builder here by its token.
-    pub formulas: Vec<NodeRef>,
-    /// The props and state fields the render read, in memory only: `None` for an instance
-    /// restored from storage, which counts as having read every one.
-    pub reads: Option<RenderReads>,
-}
-
-/// The props and state fields a render read, by name: a `slot` node of the body evaluated, a
-/// slot an override formula the body wrote captured, and, for props only, a slot a handler the
-/// body bound reads. A content parameter is one prop. A handler's state slots are not reads: in
-/// the instance tree every handler runs against its owner with the state live.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct RenderReads {
-    pub props: Vec<Arc<str>>,
-    pub state: Vec<Arc<str>>,
-}
-
-impl RenderReads {
-    /// Whether the render read the state field `name`.
-    pub(crate) fn read_state(&self, name: &str) -> bool {
-        self.state.iter().any(|read| &**read == name)
-    }
 }
 
 /// A component instance: what dispatch needs to run a batch against a component that
@@ -129,327 +100,6 @@ impl ComponentInstance {
     }
 }
 
-// What the instance tree reads of an instance. None of it is the host's to read: a host names a
-// handler by its token and never holds one.
-impl ComponentInstance {
-    /// Whether this is the very instance `other` is, not one that holds the same things: a token
-    /// names the same handler in both only then.
-    ///
-    /// <para>It is the render that is compared: an instance that took new state or new props and
-    /// kept its rendered output shares the render of the one before, so its tokens name the same
-    /// handlers.</para>
-    pub(crate) fn is(&self, other: &ComponentInstance) -> bool {
-        Arc::ptr_eq(&self.data.render, &other.data.render)
-    }
-
-    /// What the render behind the instance read of its props and state; `None` when unknown.
-    pub(crate) fn render_reads(&self) -> Option<&RenderReads> {
-        self.data.render.reads.as_ref()
-    }
-
-    /// The instance's normalized props.
-    pub(crate) fn props(&self) -> &Fields {
-        &self.data.props
-    }
-
-    /// The handlers the parent bound on the instance for its emits.
-    pub(crate) fn handler_props(&self) -> &HandlerProps {
-        &self.data.handler_props
-    }
-
-    /// This instance with other props and handlers bound for its emits, keeping its render.
-    pub(crate) fn with_props(&self, props: Fields, handler_props: HandlerProps) -> Self {
-        let data = &*self.data;
-        ComponentInstance {
-            data: Arc::new(InstanceData {
-                program: Arc::clone(&data.program),
-                component: Arc::clone(&data.component),
-                props,
-                handler_props,
-                state: data.state.clone(),
-                render: Arc::clone(&data.render),
-            }),
-        }
-    }
-
-    /// The handler the instance's rendered output holds under `token`.
-    pub(crate) fn handler(&self, token: &str) -> Option<&Arc<Handler>> {
-        self.data.handler(token)
-    }
-
-    /// The token under which the instance's rendered output holds `handler`, when it does.
-    ///
-    /// <para>The very handler, not one equal to it. A handler reaches another instance only by
-    /// being handed on, so within a tree of instances the one allocation is the one handler, and
-    /// two instances of a component with equal props and state hold handlers that are equal and
-    /// are not one: a tap on the inner of two such instances is not a tap on the outer.</para>
-    pub(crate) fn token_of(&self, handler: &Arc<Handler>) -> Option<String> {
-        let number = self
-            .data
-            .render
-            .handlers
-            .iter()
-            .position(|held| Arc::ptr_eq(held, handler))?;
-        Some(token_text(
-            self.data.render.generation,
-            number.saturating_add(1),
-        ))
-    }
-
-    /// The handler a parent bound on the instance under `property` (`onTapped`).
-    pub(crate) fn bound_handler(&self, property: &str) -> Option<&Arc<Handler>> {
-        self.data
-            .handler_props
-            .iter()
-            .find(|(name, _)| &**name == property)
-            .map(|(_, handler)| handler)
-    }
-}
-
-/// The handlers of a parent's earlier instance and the handlers of its current instance that
-/// replace them, by allocation, for rebinding a node that did not render again.
-///
-/// <para>Pairs are recorded first, from the places the two descriptors hold their handlers at.
-/// Substituting then extends the record: a handler that captures one being replaced is itself
-/// replaced by a copy that captures the replacement, and a handler found to capture none is
-/// remembered as kept. A list or record is remembered the same way, so a value many handlers
-/// capture is walked once, and each value walked costs one operation.</para>
-#[derive(Debug, Default)]
-pub(crate) struct Rebinding {
-    /// For each handler met, by address, the handler itself, which keeps the address in use, and
-    /// what replaces it; `None` when it is kept.
-    replaced: HashMap<usize, (Arc<Handler>, Option<Arc<Handler>>)>,
-    /// The same for each list and record met.
-    values: HashMap<usize, (Value, Option<Value>)>,
-}
-
-impl Rebinding {
-    /// Records that `new` replaces `old`. Fails, returning false, when `old` is already replaced
-    /// by another handler: the two descriptors then do not pair their handlers one to one. Two
-    /// earlier handlers replaced by one are allowed: a render that handed one handler to two
-    /// places writes it at both, as the new render does.
-    pub(crate) fn pair(&mut self, old: &Arc<Handler>, new: &Arc<Handler>) -> bool {
-        let replacement = (!Arc::ptr_eq(old, new)).then(|| Arc::clone(new));
-        match self.replaced.get(&address(old)) {
-            Some((_, existing)) => match (existing, &replacement) {
-                (None, None) => true,
-                (Some(existing), Some(new)) => Arc::ptr_eq(existing, new),
-                _ => false,
-            },
-            None => {
-                self.replaced
-                    .insert(address(old), (Arc::clone(old), replacement));
-                true
-            }
-        }
-    }
-
-    /// The handler that replaces `handler`, or `None` when it is kept.
-    fn handler(
-        &mut self,
-        handler: &Arc<Handler>,
-        depth: u32,
-        meter: &Meter<'_, '_>,
-        stack: &Stack,
-    ) -> Result<Option<Arc<Handler>>> {
-        if let Some((_, replacement)) = self.replaced.get(&address(handler)) {
-            return Ok(replacement.clone());
-        }
-        meter.charge(1)?;
-        let mut captured = None;
-        for (slot, value) in handler.captured.iter().enumerate() {
-            let Some(value) = value else { continue };
-            if let Some(value) = self.value(value, depth, meter, stack)? {
-                if let Some(entry) = captured
-                    .get_or_insert_with(|| handler.captured.clone())
-                    .get_mut(slot)
-                {
-                    *entry = Some(value);
-                }
-            }
-        }
-        // A handler held inside a captured override is replaced as one in a captured slot is.
-        let environment = match &handler.environment {
-            Some(value) => self.value(value, depth, meter, stack)?,
-            None => None,
-        };
-        let replacement = (captured.is_some() || environment.is_some()).then(|| {
-            Arc::new(Handler {
-                captured: captured.unwrap_or_else(|| handler.captured.clone()),
-                environment: environment.or_else(|| handler.environment.clone()),
-                ..Handler::clone(handler)
-            })
-        });
-        self.replaced
-            .insert(address(handler), (Arc::clone(handler), replacement.clone()));
-        Ok(replacement)
-    }
-
-    /// `value` with every handler replaced, or `None` when nothing in it is.
-    fn value(
-        &mut self,
-        value: &Value,
-        depth: u32,
-        meter: &Meter<'_, '_>,
-        stack: &Stack,
-    ) -> Result<Option<Value>> {
-        if depth > MAX_VALUE_DEPTH {
-            return too_deep();
-        }
-        if matches!(value, Value::Seq(_) | Value::Record(_)) && !stack.within() {
-            return stack.value_too_deep();
-        }
-        let deeper = depth.saturating_add(1);
-        let held = match value {
-            Value::Handler(handler) => {
-                return Ok(self
-                    .handler(handler, deeper, meter, stack)?
-                    .map(Value::Handler))
-            }
-            Value::Seq(items) => items.as_ptr() as usize,
-            Value::Record(record) => Arc::as_ptr(record) as usize,
-            _ => return Ok(None),
-        };
-        // An empty list holds nothing and may share its address with any other.
-        if matches!(value, Value::Seq(items) if items.is_empty()) {
-            return Ok(None);
-        }
-        if let Some((_, replacement)) = self.values.get(&held) {
-            return Ok(replacement.clone());
-        }
-        meter.charge(1)?;
-        let replacement = match value {
-            Value::Seq(items) => {
-                let mut changed: Option<Vec<Value>> = None;
-                for (index, item) in items.iter().enumerate() {
-                    if let Some(item) = self.value(item, deeper, meter, stack)? {
-                        if let Some(entry) =
-                            changed.get_or_insert_with(|| items.to_vec()).get_mut(index)
-                        {
-                            *entry = item;
-                        }
-                    }
-                }
-                changed.map(Value::seq)
-            }
-            Value::Record(record) => self
-                .fields(&record.fields, deeper, meter, stack)?
-                .map(|fields| Value::rebuilt(record, fields)),
-            _ => None,
-        };
-        self.values
-            .insert(held, (value.clone(), replacement.clone()));
-        Ok(replacement)
-    }
-
-    /// `fields` with every handler replaced, or `None` when nothing in them is.
-    fn fields(
-        &mut self,
-        fields: &Fields,
-        depth: u32,
-        meter: &Meter<'_, '_>,
-        stack: &Stack,
-    ) -> Result<Option<Fields>> {
-        let mut changed: Option<Fields> = None;
-        for (index, (_, value)) in fields.iter().enumerate() {
-            if let Some(value) = self.value(value, depth, meter, stack)? {
-                if let Some(entry) = changed.get_or_insert_with(|| fields.clone()).get_mut(index) {
-                    entry.1 = value;
-                }
-            }
-        }
-        Ok(changed)
-    }
-}
-
-fn address(handler: &Arc<Handler>) -> usize {
-    Arc::as_ptr(handler) as usize
-}
-
-impl ComponentInstance {
-    /// This instance with every handler `rebinding` replaces swapped for its replacement, in its
-    /// props, the handlers bound for its emits, its state, the handlers of its rendered output
-    /// and what its own handlers capture. Its generation and the order of its handlers are kept,
-    /// so every token of the output it rendered names the handler at the same place. `None`
-    /// when nothing in it is replaced.
-    pub(crate) fn rebound(
-        &self,
-        rebinding: &mut Rebinding,
-        meter: &Meter<'_, '_>,
-        stack: &Stack,
-    ) -> Result<Option<ComponentInstance>> {
-        let data = &*self.data;
-        let props = rebinding.fields(&data.props, 0, meter, stack)?;
-        let state = rebinding.fields(&data.state, 0, meter, stack)?;
-        let mut handler_props = None;
-        for (index, (_, handler)) in data.handler_props.iter().enumerate() {
-            if let Some(handler) = rebinding.handler(handler, 1, meter, stack)? {
-                if let Some(entry) = handler_props
-                    .get_or_insert_with(|| data.handler_props.clone())
-                    .get_mut(index)
-                {
-                    entry.1 = handler;
-                }
-            }
-        }
-        let mut handlers = None;
-        for (index, handler) in data.render.handlers.iter().enumerate() {
-            if let Some(handler) = rebinding.handler(handler, 1, meter, stack)? {
-                if let Some(entry) = handlers
-                    .get_or_insert_with(|| data.render.handlers.clone())
-                    .get_mut(index)
-                {
-                    *entry = handler;
-                }
-            }
-        }
-        if props.is_none() && state.is_none() && handler_props.is_none() && handlers.is_none() {
-            return Ok(None);
-        }
-        Ok(Some(ComponentInstance {
-            data: Arc::new(InstanceData {
-                program: Arc::clone(&data.program),
-                component: Arc::clone(&data.component),
-                props: props.unwrap_or_else(|| data.props.clone()),
-                handler_props: handler_props.unwrap_or_else(|| data.handler_props.clone()),
-                state: state.unwrap_or_else(|| data.state.clone()),
-                // A render none of whose handlers is replaced is the same render: its tokens
-                // name what they named.
-                render: match handlers {
-                    None => Arc::clone(&data.render),
-                    Some(handlers) => Arc::new(Render {
-                        handlers,
-                        generation: data.render.generation,
-                        reads: data.render.reads.clone(),
-                        formulas: data.render.formulas.clone(),
-                    }),
-                },
-            }),
-        }))
-    }
-}
-
-impl Program {
-    /// Runs `work`, the instance tree's comparison and rebinding of a kept node of `component`,
-    /// under `options`' operation budget, named after the component when it runs out, and its
-    /// stack budget.
-    ///
-    /// <para>It is not a lifecycle call: it leaves the usage and origins reports as they were,
-    /// and a visit that compares and then initializes the node spends a budget on each.</para>
-    pub(crate) fn metered<T>(
-        &self,
-        component: &str,
-        options: &RuntimeOptions,
-        work: impl FnOnce(&Meter<'_, '_>, &Stack) -> Result<T>,
-    ) -> Result<T> {
-        let machine = Machine::new(&self.data, options);
-        machine.begin_environment()?;
-        let (index, _, _) = machine.component(component)?;
-        let meter = machine.meter(entry_cx(index), None);
-        work(&meter, &machine.stack)
-    }
-}
-
 /// Whether two handlers a host holds are one handler. No evaluation pays for the comparison.
 ///
 /// <para>A handler a host was handed and hands back is the same allocation, which is the case
@@ -496,19 +146,6 @@ impl Render {
         }
         self.handlers.get(index.checked_sub(1)?)
     }
-
-    /// The builder of the markup formula a token of this render's output names.
-    fn formula(&self, token: &str) -> Option<NodeRef> {
-        let number = token
-            .strip_prefix('c')?
-            .strip_prefix(self.generation.to_string().as_str())?
-            .strip_prefix('-')?;
-        let index: usize = number.parse().ok()?;
-        if index.to_string() != number {
-            return None;
-        }
-        self.formulas.get(index.checked_sub(1)?).copied()
-    }
 }
 
 /// What to initialize a component with, beyond its props.
@@ -539,84 +176,6 @@ pub struct ComponentDispatchResult {
     pub effects: Vec<NxValue>,
     pub state: BTreeMap<String, NxValue>,
     pub instance: ComponentInstance,
-}
-
-/// What the instance tree's dispatch returns: as [`ComponentDispatchResult`], with no rendered
-/// output when the dispatch kept the instance's render.
-#[derive(Debug, Clone)]
-pub(crate) struct TrackedDispatch {
-    pub rendered: Option<NxValue>,
-    pub effects: Vec<NxValue>,
-    pub state: BTreeMap<String, NxValue>,
-    pub instance: ComponentInstance,
-}
-
-/// A component's props normalized, and the handlers bound for its emits, ready to initialize it
-/// from.
-#[derive(Debug, Clone)]
-pub(crate) struct NormalizedProps {
-    pub props: Fields,
-    pub handler_props: HandlerProps,
-    /// The direct inputs of normalizing them, in a call the instance tree made: what the
-    /// defaults read.
-    pub record: Vec<Input>,
-}
-
-/// What a call the instance tree makes brings beside its options.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct TreeCall<'a, 's> {
-    /// The tree's kept results.
-    pub session: &'a Session<'s>,
-    /// The operations a record check spent at the node ahead of the call, under the same
-    /// budget: the call starts with what the check left and reports them as its own.
-    pub spent: u64,
-    /// The direct inputs of normalizing the props the call starts from, when it does not
-    /// normalize them itself.
-    pub seed: &'a [Input],
-    /// Handlers the call may dispatch beside the instance's own, by token: a handler a placed
-    /// markup run made in a node below, which runs against the node that built the markup.
-    pub foreign: &'a [(String, Arc<Handler>)],
-    /// The node the call renders.
-    pub node: Option<NodeRef>,
-}
-
-/// A render's record in a call the instance tree makes: its direct inputs in the order it read
-/// them, normalizing its props first, and those of normalizing its props alone.
-#[derive(Debug, Default)]
-pub(crate) struct RenderRecord {
-    pub inputs: Vec<Input>,
-    pub props: Vec<Input>,
-}
-
-/// The props an initialization starts from.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum InitProps<'a> {
-    /// As the host gives them: normalized by the initialization.
-    Host(&'a BTreeMap<String, NxValue>),
-    /// Normalized already, by [`Program::normalize_component_props`].
-    Normalized(&'a NormalizedProps),
-}
-
-/// What a render read of its props and state, from the slots it read: the props first, then the
-/// state, in the order the component declares them.
-fn render_reads(component: &ComponentDecl, read: &[bool]) -> RenderReads {
-    let was_read = |slot: usize| read.get(slot).copied().unwrap_or(false);
-    RenderReads {
-        props: component
-            .props
-            .iter()
-            .enumerate()
-            .filter(|(slot, _)| was_read(*slot))
-            .map(|(_, field)| Arc::clone(&field.name))
-            .collect(),
-        state: component
-            .state
-            .iter()
-            .enumerate()
-            .filter(|(offset, _)| was_read(component.props.len().saturating_add(*offset)))
-            .map(|(_, field)| Arc::clone(&field.name))
-            .collect(),
-    }
 }
 
 /// The property a parent binds a handler for `emit` under: `onTapped` for `Tapped`.
@@ -673,50 +232,6 @@ fn resolve_parent_handlers(
                         parent.component
                     ),
                 ),
-            }
-        }
-        Value::Record(record)
-            if record.type_name() == Some(crate::content::CONTENT_TYPE)
-                && record
-                    .note
-                    .as_ref()
-                    .is_some_and(|note| note.token.is_some()) =>
-        {
-            // A formula the node above rendered carries a token naming its builder there. With
-            // no parent it is markup a host supplied, which the token says nothing about.
-            let token = record
-                .note
-                .as_ref()
-                .and_then(|note| note.token.clone())
-                .unwrap_or_default();
-            let builder = match parent {
-                None => None,
-                Some(parent) => match parent.render.formula(&token) {
-                    Some(builder) => Some(builder),
-                    None => {
-                        return fail(
-                            "nx-ir-handler-token",
-                            format!(
-                                "Unknown markup token '{token}' at {path} for the '{}' instance.",
-                                parent.component
-                            ),
-                        )
-                    }
-                },
-            };
-            let mut fields = Vec::with_capacity(record.fields.len());
-            for (name, item) in record.fields.iter() {
-                fields.push((
-                    Arc::clone(name),
-                    resolve_parent_handlers(item, parent, &Path::Field(path, name), deeper, stack)?,
-                ));
-            }
-            match Value::rebuilt(record, fields) {
-                Value::Record(rebuilt) => Ok(rebuilt.noted(|note| {
-                    note.token = None;
-                    note.builder = builder;
-                })),
-                other => Ok(other),
             }
         }
         Value::Record(record) => Ok(Value::record(
@@ -806,8 +321,6 @@ impl<'p> Machine<'p> {
             &Path::Root(&path),
             false,
         )?;
-        // A formula the node above built takes its builder back as it is entered.
-        let props = self.note_known(props)?;
         for (slot, field) in component.props.iter().enumerate() {
             if let (Some(value), Some(bound)) =
                 (get_field(&props, &field.name), frame.get_mut(slot))
@@ -820,31 +333,6 @@ impl<'p> Machine<'p> {
             handler_props,
             frame,
         })
-    }
-
-    /// Whether a state field a render read was patched to another value: each field in
-    /// `patched` the render read compared once, its value in `before` against its value in
-    /// `after`, as a host would see it written. A render whose reads are unknown read every one.
-    fn read_field_changed(
-        &self,
-        reads: Option<&RenderReads>,
-        patched: &[Arc<str>],
-        before: &Fields,
-        after: &Fields,
-        meter: &Meter<'_, 'p>,
-    ) -> Result<bool> {
-        let empty = Value::empty();
-        for field in patched {
-            if reads.is_some_and(|reads| !reads.read_state(field)) {
-                continue;
-            }
-            let old = get_field(before, field).unwrap_or(&empty);
-            let new = get_field(after, field).unwrap_or(&empty);
-            if !crate::kept::same_written(old, new, self.tracks_origins(), meter, &self.stack)? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 
     pub(crate) fn component(&self, name: &str) -> Result<(u32, &'p Arc<str>, &'p ComponentDecl)> {
@@ -906,40 +394,55 @@ impl<'p> Machine<'p> {
                 fields.push((key, value));
                 continue;
             };
-            if is_handler_record(&value) {
-                return fail(
-                    "nx-ir-boundary-field",
-                    format!("Unknown {path} field '{key}': an ActionHandler record names a handler only through a parent instance."),
-                );
-            }
-            let Value::Handler(handler) = value else {
-                return fail(
-                    "nx-ir-type",
-                    format!(
-                        "Expected {path}.{key} to be an action handler for {name}.{}.",
-                        emit.name
-                    ),
-                );
-            };
-            let component_key = format!("{}::{name}", self.program.identity(module));
-            if *handler.component != *component_key || handler.emit != emit.name {
-                // Two components of one name in different modules are told apart by their keys.
-                let (expected, got) = if handler.component_name == *name {
-                    (component_key.as_str(), &*handler.component)
-                } else {
-                    (&**name, &*handler.component_name)
-                };
-                return fail(
-                    "nx-ir-type",
-                    format!(
-                        "Expected {path}.{key} to be an action handler for {expected}.{}, got one for {got}.{}.",
-                        emit.name, handler.emit
-                    ),
-                );
-            }
+            let handler = self.emit_handler(module, name, emit, value, path, &key)?;
             handlers.push((key, handler));
         }
         Ok((fields, handlers))
+    }
+
+    /// The handler `value` binds for `emit` of the component `name` of `module`, given under the
+    /// property `key`: refused when it is no handler, or one made for another component or emit.
+    pub(crate) fn emit_handler(
+        &self,
+        module: u32,
+        name: &Arc<str>,
+        emit: &crate::module::Emit,
+        value: Value,
+        path: &dyn fmt::Display,
+        key: &dyn fmt::Display,
+    ) -> Result<Arc<Handler>> {
+        if is_handler_record(&value) {
+            return fail(
+                "nx-ir-boundary-field",
+                format!("Unknown {path} field '{key}': an ActionHandler record names a handler only through a parent instance."),
+            );
+        }
+        let Value::Handler(handler) = value else {
+            return fail(
+                "nx-ir-type",
+                format!(
+                    "Expected {path}.{key} to be an action handler for {name}.{}.",
+                    emit.name
+                ),
+            );
+        };
+        let component_key = format!("{}::{name}", self.program.identity(module));
+        if *handler.component != *component_key || handler.emit != emit.name {
+            // Two components of one name in different modules are told apart by their keys.
+            let (expected, got) = if handler.component_name == *name {
+                (component_key.as_str(), &*handler.component)
+            } else {
+                (&**name, &*handler.component_name)
+            };
+            return fail(
+                "nx-ir-type",
+                format!(
+                    "Expected {path}.{key} to be an action handler for {expected}.{}, got one for {got}.{}.",
+                    emit.name, handler.emit
+                ),
+            );
+        }
+        Ok(handler)
     }
 
     /// Constructs a host-supplied action against the record the emit declares, defaults and all.
@@ -989,7 +492,7 @@ impl<'p> Machine<'p> {
     /// component dispatches, `live` is that component and its working state, whose slots the
     /// body reads instead of what was captured. The result is one record or a non-empty list of
     /// them.
-    fn invoke_handler(
+    pub(crate) fn invoke_handler(
         &self,
         handler: &Handler,
         action: &Record,
@@ -1087,7 +590,7 @@ impl<'p> Machine<'p> {
     }
 
     /// Whether `value` is the update record of the state record with `state_key`.
-    fn is_update_record_for(&self, value: &Value, state_key: &str) -> bool {
+    pub(crate) fn is_update_record_for(&self, value: &Value, state_key: &str) -> bool {
         let Some(discriminator) = value.as_record().and_then(Record::type_name) else {
             return false;
         };
@@ -1212,18 +715,6 @@ impl Program {
         input: impl FnOnce(&mut Measure),
         body: impl FnOnce(&Machine<'_>) -> Result<T>,
     ) -> Result<T> {
-        self.call_in(options, None, input, body)
-    }
-
-    /// [`call`](Self::call) in a call the instance tree makes, with its kept results and what a
-    /// check spent ahead of it, when it gives them.
-    fn call_in<T>(
-        &self,
-        options: &RuntimeOptions,
-        tree: Option<TreeCall<'_, '_>>,
-        input: impl FnOnce(&mut Measure),
-        body: impl FnOnce(&Machine<'_>) -> Result<T>,
-    ) -> Result<T> {
         let usage = options.usage.as_deref();
         if let Some(usage) = usage {
             usage.clear();
@@ -1249,15 +740,7 @@ impl Program {
                 }
             }
         };
-        let machine = match tree {
-            Some(tree) => {
-                let machine = Machine::with_session(&self.data, options, tree.session);
-                machine.take_on(tree.spent);
-                machine.building.set(tree.node);
-                machine
-            }
-            None => Machine::new(&self.data, options),
-        };
+        let machine = Machine::new(&self.data, options);
         let result = machine.begin_environment().and_then(|()| body(&machine));
         if let Some(usage) = usage {
             usage.record(machine.used(), input_size);
@@ -1410,48 +893,10 @@ impl Program {
         init: &ComponentInit<'_>,
         options: &RuntimeOptions,
     ) -> Result<ComponentInitResult> {
-        self.initialize(name, InitProps::Host(props), init, options, None)
-            .map(|(result, _)| result)
-    }
-
-    /// The instance tree's initialization: from props as the host gives them or as
-    /// [`normalize_component_props`](Self::normalize_component_props) normalized them, with the
-    /// tree's kept results. Returns the render's record too.
-    pub(crate) fn initialize_tracked(
-        &self,
-        name: &str,
-        props: InitProps<'_>,
-        init: &ComponentInit<'_>,
-        options: &RuntimeOptions,
-        tree: TreeCall<'_, '_>,
-    ) -> Result<(ComponentInitResult, RenderRecord)> {
-        let tree = match props {
-            InitProps::Normalized(normalized) => TreeCall {
-                foreign: &[],
-                seed: &normalized.record,
-                ..tree
-            },
-            InitProps::Host(_) => tree,
-        };
-        self.initialize(name, props, init, options, Some(tree))
-            .map(|(result, record)| (result, record.unwrap_or_default()))
-    }
-
-    fn initialize(
-        &self,
-        name: &str,
-        props: InitProps<'_>,
-        init: &ComponentInit<'_>,
-        options: &RuntimeOptions,
-        tree: Option<TreeCall<'_, '_>>,
-    ) -> Result<(ComponentInitResult, Option<RenderRecord>)> {
-        self.call_in(
+        self.call(
             options,
-            tree,
             |input| {
-                if let InitProps::Host(props) = props {
-                    input.record(props);
-                }
+                input.record(props);
                 if let Some(state) = init.state {
                     input.record(state);
                 }
@@ -1468,37 +913,10 @@ impl Program {
                     belongs(&self.data, &parent.data.program, &parent.data.component)?;
                 }
                 let cx = entry_cx(index);
-                // What the props' defaults read is the render's.
-                machine.begin_render_track(tree.map(|tree| tree.seed).unwrap_or_default());
-                let (props, handler_props, mut frame) = match props {
-                    InitProps::Host(props) => {
-                        let normalized =
-                            machine.normalize_props(index, name, component, props, init.parent)?;
-                        (normalized.props, normalized.handler_props, normalized.frame)
-                    }
-                    InitProps::Normalized(normalized) => {
-                        let mut frame: Frame = Vec::with_capacity(
-                            component.props.len().saturating_add(component.state.len()),
-                        );
-                        for field in component.props.iter() {
-                            frame.push(Some(
-                                get_field(&normalized.props, &field.name)
-                                    .cloned()
-                                    .unwrap_or_else(Value::empty),
-                            ));
-                        }
-                        (
-                            normalized.props.clone(),
-                            normalized.handler_props.clone(),
-                            frame,
-                        )
-                    }
-                };
-                let track = machine.suspend_render_track();
-                let props_record = track
-                    .as_ref()
-                    .map(|track| track.inputs().to_vec())
-                    .unwrap_or_default();
+                let normalized =
+                    machine.normalize_props(index, name, component, props, init.parent)?;
+                let (props, handler_props, mut frame) =
+                    (normalized.props, normalized.handler_props, normalized.frame);
                 let state_path = Labeled(name, " state");
                 let state = match init.state {
                     None => machine.normalize_fields(
@@ -1519,78 +937,30 @@ impl Program {
                     )?,
                 };
                 let state = machine.settle_state(cx, component, state, &mut frame)?;
-                machine.resume_render_track(track);
                 let mut tokens = Tokens::new(1);
                 let output = machine.meter(cx, None);
                 machine.begin_render(&frame, component.props.len(), component.state.len());
                 let value = machine.eval(cx, &mut frame, body)?;
                 // Placing the output runs its markup formulas as part of the render.
                 let value = machine.place_output(cx, value)?;
-                let (read, record) = machine.end_render();
+                machine.end_render();
                 let rendered = machine.report(&value, Some(&mut tokens), &output)?;
-                Ok((
-                    ComponentInitResult {
-                        rendered,
-                        state: fields_to_host(&state, &output, &machine.stack)?,
-                        instance: ComponentInstance {
-                            data: Arc::new(InstanceData {
-                                program: Arc::clone(&self.data.images),
-                                component: Arc::clone(declared),
-                                props,
-                                handler_props,
-                                state,
-                                render: Arc::new(Render {
-                                    handlers: tokens.handlers,
-                                    formulas: tokens.formulas,
-                                    generation: 1,
-                                    reads: Some(render_reads(component, &read)),
-                                }),
+                Ok(ComponentInitResult {
+                    rendered,
+                    state: fields_to_host(&state, &output, &machine.stack)?,
+                    instance: ComponentInstance {
+                        data: Arc::new(InstanceData {
+                            program: Arc::clone(&self.data.images),
+                            component: Arc::clone(declared),
+                            props,
+                            handler_props,
+                            state,
+                            render: Arc::new(Render {
+                                handlers: tokens.handlers,
+                                generation: 1,
                             }),
-                        },
+                        }),
                     },
-                    record.map(|inputs| RenderRecord {
-                        inputs,
-                        props: props_record,
-                    }),
-                ))
-            },
-        )
-    }
-
-    /// Normalizes the props of a descriptor of `name` without rendering, charged as
-    /// initialization charges normalizing them: handler records resolved through `parent`,
-    /// handlers bound for emits split off, each prop checked and each default evaluated, with
-    /// what the defaults read recorded. The instance tree compares what a node's render read of
-    /// them with what it holds, and initializes the node from them when they differ.
-    pub(crate) fn normalize_component_props(
-        &self,
-        name: &str,
-        props: &BTreeMap<String, NxValue>,
-        parent: Option<&ComponentInstance>,
-        options: &RuntimeOptions,
-        tree: TreeCall<'_, '_>,
-    ) -> Result<NormalizedProps> {
-        self.call_in(
-            options,
-            Some(tree),
-            |input| {
-                input.record(props);
-            },
-            |machine| {
-                let (index, _, component) = machine.component(name)?;
-                if let Some(parent) = parent {
-                    belongs(&self.data, &parent.data.program, &parent.data.component)?;
-                }
-                machine.begin_render_track(&[]);
-                let normalized = machine.normalize_props(index, name, component, props, parent)?;
-                let record = machine
-                    .suspend_render_track()
-                    .map(crate::reuse::Track::into_inputs)
-                    .unwrap_or_default();
-                Ok(NormalizedProps {
-                    props: normalized.props,
-                    handler_props: normalized.handler_props,
-                    record,
                 })
             },
         )
@@ -1671,45 +1041,8 @@ impl Program {
         batch: &[NxValue],
         options: &RuntimeOptions,
     ) -> Result<ComponentDispatchResult> {
-        let (result, _) = self.dispatch(instance, batch, None, options)?;
-        Ok(ComponentDispatchResult {
-            rendered: result.rendered.unwrap_or(NxValue::Null),
-            effects: result.effects,
-            state: result.state,
-            instance: result.instance,
-        })
-    }
-
-    /// The instance tree's dispatch: the batch run as
-    /// [`dispatch_component_actions`](Self::dispatch_component_actions) runs it, with the tree's
-    /// kept results in `session`, and the body rendered only when the tree needs it. That is
-    /// when `must_render`, because the node's other records do not hold, or when a state field
-    /// the last render read was patched to another value, each field compared once, its value
-    /// at the end against its value at the start, charged as `diff` charges a field. Otherwise
-    /// nothing is rendered or written for the output, and the instance keeps its render. A
-    /// render's record starts with the tree's `seed`, what normalizing the instance's props read.
-    pub(crate) fn dispatch_tracked(
-        &self,
-        instance: &ComponentInstance,
-        batch: &[NxValue],
-        must_render: bool,
-        options: &RuntimeOptions,
-        tree: TreeCall<'_, '_>,
-    ) -> Result<(TrackedDispatch, Vec<Input>)> {
-        self.dispatch(instance, batch, Some((must_render, tree)), options)
-            .map(|(result, record)| (result, record.unwrap_or_default()))
-    }
-
-    fn dispatch(
-        &self,
-        instance: &ComponentInstance,
-        batch: &[NxValue],
-        tree: Option<(bool, TreeCall<'_, '_>)>,
-        options: &RuntimeOptions,
-    ) -> Result<(TrackedDispatch, Option<Vec<Input>>)> {
-        self.call_in(
+        self.call(
             options,
-            tree.map(|(_, tree)| tree),
             |input| {
                 input.values(batch);
             },
@@ -1732,8 +1065,6 @@ impl Program {
                 let mut working = instance.state.clone();
                 let mut effects = Vec::new();
                 let mut depths = Depths::default();
-                // The state fields a patch of the batch supplied.
-                let mut patched: Vec<Arc<str>> = Vec::new();
 
                 for (position, entry) in batch.iter().enumerate() {
                     let path = Position("dispatch entry ", position, "");
@@ -1748,13 +1079,7 @@ impl Program {
                         ),
                             );
                         };
-                        let foreign = tree.and_then(|(_, tree)| {
-                            tree.foreign
-                                .iter()
-                                .find(|(known, _)| known == token)
-                                .map(|(_, handler)| handler)
-                        });
-                        let Some(handler) = instance.handler(token).or(foreign) else {
+                        let Some(handler) = instance.handler(token) else {
                             return fail(
                                 "nx-ir-handler-token",
                                 format!(
@@ -1777,11 +1102,6 @@ impl Program {
                                             machine.is_update_record_for(&result, state_key)
                                         }) =>
                                 {
-                                    for (field, _) in &patch.fields {
-                                        if !patched.contains(field) {
-                                            patched.push(Arc::clone(field));
-                                        }
-                                    }
                                     working = machine.patch_state(
                                         index,
                                         name,
@@ -1835,46 +1155,6 @@ impl Program {
                 }
 
                 let output = machine.meter(entry_cx(index), None);
-                let render = match tree {
-                    None => true,
-                    Some((must_render, _)) => {
-                        must_render
-                            || machine.read_field_changed(
-                                instance.render.reads.as_ref(),
-                                &patched,
-                                &instance.state,
-                                &working,
-                                &output,
-                            )?
-                    }
-                };
-                let effects_to_host = |effects: &[Value]| {
-                    effects
-                        .iter()
-                        .map(|effect| to_host(effect, None, &output, &machine.stack))
-                        .collect::<Result<Vec<_>>>()
-                };
-                if !render {
-                    return Ok((
-                        TrackedDispatch {
-                            rendered: None,
-                            effects: effects_to_host(&effects)?,
-                            state: fields_to_host(&working, &output, &machine.stack)?,
-                            instance: ComponentInstance {
-                                data: Arc::new(InstanceData {
-                                    program: Arc::clone(&instance.program),
-                                    component: Arc::clone(&instance.component),
-                                    props: instance.props.clone(),
-                                    handler_props: instance.handler_props.clone(),
-                                    state: working,
-                                    render: Arc::clone(&instance.render),
-                                }),
-                            },
-                        },
-                        None,
-                    ));
-                }
-
                 // The body sees the declared props and the state, as it did at initialization. A
                 // field the instance carries no entry for is an empty optional.
                 let mut frame: Frame =
@@ -1895,35 +1175,32 @@ impl Program {
                 }
                 let generation = instance.render.generation.saturating_add(1);
                 let mut tokens = Tokens::new(generation);
-                machine.begin_render_track(tree.map(|(_, tree)| tree.seed).unwrap_or_default());
                 machine.begin_render(&frame, component.props.len(), component.state.len());
                 let value = machine.eval(entry_cx(index), &mut frame, body)?;
                 let value = machine.place_output(entry_cx(index), value)?;
-                let (read, record) = machine.end_render();
+                machine.end_render();
                 let rendered = machine.report(&value, Some(&mut tokens), &output)?;
-                Ok((
-                    TrackedDispatch {
-                        rendered: Some(rendered),
-                        effects: effects_to_host(&effects)?,
-                        state: fields_to_host(&working, &output, &machine.stack)?,
-                        instance: ComponentInstance {
-                            data: Arc::new(InstanceData {
-                                program: Arc::clone(&instance.program),
-                                component: Arc::clone(&instance.component),
-                                props: instance.props.clone(),
-                                handler_props: instance.handler_props.clone(),
-                                state: working,
-                                render: Arc::new(Render {
-                                    handlers: tokens.handlers,
-                                    formulas: tokens.formulas,
-                                    generation,
-                                    reads: Some(render_reads(component, &read)),
-                                }),
+                Ok(ComponentDispatchResult {
+                    rendered,
+                    effects: effects
+                        .iter()
+                        .map(|effect| to_host(effect, None, &output, &machine.stack))
+                        .collect::<Result<Vec<_>>>()?,
+                    state: fields_to_host(&working, &output, &machine.stack)?,
+                    instance: ComponentInstance {
+                        data: Arc::new(InstanceData {
+                            program: Arc::clone(&instance.program),
+                            component: Arc::clone(&instance.component),
+                            props: instance.props.clone(),
+                            handler_props: instance.handler_props.clone(),
+                            state: working,
+                            render: Arc::new(Render {
+                                handlers: tokens.handlers,
+                                generation,
                             }),
-                        },
+                        }),
                     },
-                    record,
-                ))
+                })
             },
         )
     }
@@ -2090,90 +1367,5 @@ struct Position(&'static str, usize, &'static str);
 impl fmt::Display for Position {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}{}{}", self.0, self.1, self.2)
-    }
-}
-
-#[cfg(test)]
-mod rebinding_tests {
-    use super::*;
-
-    fn handler(node: u32) -> Arc<Handler> {
-        Arc::new(Handler {
-            module: Arc::from("main"),
-            declaration: Arc::from("Page"),
-            node,
-            component: Arc::from("main::Card"),
-            component_name: Arc::from("Card"),
-            emit: Arc::from("Logged"),
-            action_name: Arc::from("Card.Logged"),
-            owner: Some(Arc::from("main::Page")),
-            captured: Vec::new(),
-            environment: None,
-            builder: None,
-        })
-    }
-
-    #[test]
-    fn an_old_handler_replaced_by_two_new_ones_is_refused() {
-        let (old, first, second) = (handler(1), handler(1), handler(1));
-        let mut rebinding = Rebinding::default();
-        assert!(rebinding.pair(&old, &first));
-        assert!(rebinding.pair(&old, &first));
-        assert!(!rebinding.pair(&old, &second));
-    }
-
-    #[test]
-    fn two_old_handlers_replaced_by_one_new_one_are_allowed() {
-        let (one, two, new) = (handler(1), handler(1), handler(1));
-        let mut rebinding = Rebinding::default();
-        assert!(rebinding.pair(&one, &new));
-        assert!(rebinding.pair(&two, &new));
-    }
-
-    #[test]
-    fn a_handler_held_in_captured_overrides_is_replaced() {
-        let (old, new, kept) = (handler(1), handler(1), handler(3));
-        let entry = |held: &Arc<Handler>| {
-            Value::seq(vec![Value::record(
-                None,
-                vec![
-                    (Arc::from("value"), Value::Str(Arc::from("main::mode"))),
-                    (Arc::from("path"), Value::empty()),
-                    (Arc::from("to"), Value::Handler(Arc::clone(held))),
-                ],
-            )])
-        };
-        let holder = Arc::new(Handler {
-            node: 2,
-            captured: vec![Some(Value::Handler(Arc::clone(&kept)))],
-            environment: Some(entry(&old)),
-            ..Handler::clone(&handler(2))
-        });
-        let mut rebinding = Rebinding::default();
-        assert!(rebinding.pair(&old, &new));
-        let stack = Stack::begin(NX_DEFAULT_MAX_STACK_BYTES);
-        let replaced = rebinding
-            .handler(&holder, 0, &Meter::free(), &stack)
-            .unwrap()
-            .expect("the holder is replaced");
-        let Some(Value::Seq(entries)) = &replaced.environment else {
-            panic!("{:?}", replaced.environment)
-        };
-        let Value::Record(record) = &entries[0] else {
-            panic!("{entries:?}")
-        };
-        assert!(matches!(record.get("to"), Some(Value::Handler(held)) if Arc::ptr_eq(held, &new)));
-        // The slots, which hold nothing replaced, are kept as they were.
-        assert!(
-            matches!(&replaced.captured[..], [Some(Value::Handler(held))] if Arc::ptr_eq(held, &kept))
-        );
-    }
-
-    #[test]
-    fn a_kept_handler_and_a_replaced_one_do_not_mix() {
-        let (old, new) = (handler(1), handler(1));
-        let mut rebinding = Rebinding::default();
-        assert!(rebinding.pair(&old, &old));
-        assert!(!rebinding.pair(&old, &new));
     }
 }

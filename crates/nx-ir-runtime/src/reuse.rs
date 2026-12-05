@@ -18,15 +18,15 @@
 //! <para>A reused result's reads are reads of every derived result being evaluated around the use,
 //! with their tokens computed again over the layers below where each began.</para>
 //!
-//! <para>In a call the instance tree makes, the call also *tracks* what it reads, for the tree's
+//! <para>In a call a session makes, the call also *tracks* what it reads, for the session's
 //! records ([`crate::kept`]): each derived evaluation, each environment read and the render
 //! itself keeps its direct inputs in the order it read them, the values it read at any depth,
-//! and the lowest layer the call pushed itself that a read under it met. A result the tree does
+//! and the lowest layer the call pushed itself that a read under it met. A result the session does
 //! not keep, such as a formula or one evaluated under the render's own overrides, and a formula
 //! entry of an entry-module bundle, which is evaluated inside the read, give their direct inputs
 //! to what encloses them, so a record holds every read at any depth that no kept result stands
 //! for. A reused result adds to what encloses its use exactly what evaluating it added, so the
-//! tree's records come out alike whether a result was evaluated or reused.</para>
+//! session's records come out alike whether a result was evaluated or reused.</para>
 
 use crate::environment::{EnvKey, EnvState, Layer};
 use crate::error::Result;
@@ -85,7 +85,7 @@ pub(crate) struct Kept {
 /// What a derived result's use adds to what encloses it, in a call that tracks.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Tracked {
-    /// The tree's variant of the result, when it may be kept.
+    /// The session's variant of the result, when it may be kept.
     variant: Option<VariantId>,
     /// The lowest layer the call pushed, below where the evaluation began, that a read in it
     /// met: such a result is not kept.
@@ -93,7 +93,7 @@ pub(crate) struct Tracked {
     /// The values the evaluation read at any depth, but for those a layer the call pushed
     /// supplied wholly. `None` in a call that does not track.
     leaves: Option<Arc<BTreeSet<EnvKey>>>,
-    /// The direct inputs of a result the tree does not keep, which its use gives to what
+    /// The direct inputs of a result the session does not keep, which its use gives to what
     /// encloses it in place of an edge.
     inputs: Option<Arc<[Input]>>,
 }
@@ -145,9 +145,9 @@ impl Track {
         }
     }
 
-    /// The direct inputs the track has recorded so far, in the order they were read.
-    pub(crate) fn inputs(&self) -> &[Input] {
-        &self.inputs
+    /// Whether a read under the track met a layer the call pushed itself.
+    pub(crate) fn met_own_layer(&self) -> bool {
+        self.low.is_some()
     }
 
     /// The direct inputs the track recorded, in the order they were read.
@@ -158,6 +158,7 @@ impl Track {
     pub(crate) fn input(&mut self, input: Input) {
         let known = self.inputs.iter().any(|known| match (known, &input) {
             (Input::Edge(known), Input::Edge(new)) => known == new,
+            (Input::Around(_), Input::Around(_)) | (Input::Place(_), Input::Place(_)) => true,
             (
                 Input::Root { key: known, .. }
                 | Input::Override { key: known, .. }
@@ -280,7 +281,7 @@ impl EnvState {
     }
 
     /// Adds to the innermost track what a derived result's use adds: its variant as an edge,
-    /// or, for a result the tree does not keep, its direct inputs; the lowest layer the call
+    /// or, for a result the session does not keep, its direct inputs; the lowest layer the call
     /// pushed that it met; and the values it read.
     fn add_use(&mut self, tracked: &Tracked) {
         let Some(top) = self.tracks.last_mut() else {
@@ -377,7 +378,7 @@ impl EnvState {
         }
     }
 
-    /// Enters variant `variant` of the tree's kept results into the call's reuse as the result
+    /// Enters variant `variant` of the session's kept results into the call's reuse as the result
     /// of `derived`, as if it had been evaluated at the call's start: its reads with the tokens
     /// they have at a use that begins at `start`.
     pub(crate) fn enter_kept(
@@ -407,7 +408,12 @@ impl EnvState {
         );
     }
 
-    /// The tree's variant the call's last result of `derived` is.
+    /// Drops the call's last result of `derived` from its own reuse.
+    pub(crate) fn forget(&mut self, derived: &Derived) {
+        self.derived.remove(derived);
+    }
+
+    /// The session's variant the call's last result of `derived` is.
     pub(crate) fn resolved(&self, derived: &Derived) -> Option<VariantId> {
         self.derived
             .get(derived)
@@ -442,23 +448,29 @@ impl Machine<'_> {
     /// `derived`'s kept result when it can be reused here, or else `work` evaluated, kept and
     /// returned. A failure ends the call, so it is never kept.
     ///
-    /// <para>In a call the instance tree makes, a result the call has not kept may be taken
-    /// from the tree's, and one the call evaluates is offered to the tree.</para>
+    /// <para>In a call a session makes, a result the call has not kept may be taken
+    /// from the session's, and one the call evaluates is offered to the session.</para>
     pub(crate) fn derived(
         &self,
         derived: Derived,
         work: impl FnOnce() -> Result<Value>,
     ) -> Result<Value> {
+        // The rebuild model evaluates every use.
+        let fresh = self.engine.is_some_and(|engine| engine.fresh.get());
         let start = {
             let mut state = self.env.borrow_mut();
             let start = state.layers.len();
-            if let Some(value) = state.reuse(&derived, start) {
-                return Ok(value);
+            if !fresh {
+                if let Some(value) = state.reuse(&derived, start) {
+                    return Ok(value);
+                }
             }
             start
         };
-        if let Some(value) = self.take_kept(derived, start)? {
-            return Ok(value);
+        if !fresh {
+            if let Some(value) = self.take_kept(derived, start)? {
+                return Ok(value);
+            }
         }
         let tracks = {
             let mut state = self.env.borrow_mut();
@@ -472,7 +484,22 @@ impl Machine<'_> {
             }
             tracks
         };
+        // What the evaluation makes may hold the overrides around the use, as a fragment or a
+        // handler that captures them does, or the environment of the use, as data does. No
+        // read stands for either, so each is an input of the result's record of its own.
+        let outer_captured = self.captured.replace(false);
+        let outer_data = self.made_data.replace(false);
+        let outer_scoped = self.made_scoped.replace(false);
         let result = work();
+        let captured = self.captured.get() && self.engine.is_some();
+        let data = self.made_data.get() && self.engine.is_some();
+        self.captured.set(outer_captured || self.captured.get());
+        self.made_data.set(outer_data || self.made_data.get());
+        // A fragment or a handler made on the way belongs to the scope of the computation
+        // running, so the result is kept for that scope alone, and outside any scope not at all.
+        let scoped = self.made_scoped.get() && self.engine.is_some();
+        self.made_scoped.set(outer_scoped || self.made_scoped.get());
+        let scope = if scoped { self.scope_now() } else { None };
         let (recording, track) = {
             let mut state = self.env.borrow_mut();
             let recording = state.evaluating.pop();
@@ -491,10 +518,21 @@ impl Machine<'_> {
             Some(track) => {
                 // A layer at or above where the evaluation began is its own.
                 let passed = track.low.filter(|position| *position < start);
-                let inputs: Arc<[Input]> = Arc::from(track.inputs);
+                // Under a provide the call pushed itself, what was captured is no place's.
+                let placed = !((captured || data) && self.provides_its_own())
+                    && !(scoped && scope.is_none())
+                    && !fresh;
+                let mut inputs = track.inputs;
+                if placed && captured {
+                    inputs.push(Input::Around(self.overrides_around()));
+                }
+                if let (true, true, Some(session)) = (placed, data, self.session) {
+                    inputs.push(Input::Place(session.place()));
+                }
+                let inputs: Arc<[Input]> = Arc::from(inputs);
                 let variant = match passed {
-                    None => self.keep(derived, &value, Arc::clone(&inputs))?,
-                    Some(_) => None,
+                    None if placed => self.keep(derived, &value, Arc::clone(&inputs), scope)?,
+                    _ => None,
                 };
                 Tracked {
                     variant,
@@ -509,7 +547,11 @@ impl Machine<'_> {
         state.add_use(&tracked);
         // A fragment holds the environment it was made in, which is no read the result records:
         // a result that holds one is the result of this use only.
-        let reusable = self.engine.is_none() || !crate::value::holds_fragment(&value);
+        let reusable = !captured
+            && !data
+            && !scoped
+            && !fresh
+            && (self.engine.is_none() || !crate::value::holds_fragment(&value));
         if let Some(recording) = recording.filter(|recording| reusable && recording.start == start)
         {
             state.derived.insert(

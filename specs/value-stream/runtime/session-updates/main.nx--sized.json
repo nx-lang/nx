@@ -1,0 +1,71 @@
+{
+  "arguments": {
+    "count": 2
+  },
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "session-updates",
+  "root": "sized",
+  "steps": [
+    {
+      "setArguments": {
+        "count": 3
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "setEnvironment": {
+        "locale": "fr"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "setArguments": {
+        "count": 1,
+        "label": "one"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "setArguments": {
+        "count": 1,
+        "label": "one"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "setArguments": {
+        "label": "none"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "reset": true
+    }
+  ]
+}

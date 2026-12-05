@@ -738,16 +738,17 @@ type Shape =
 
 /**
  * How a field's value reads back: `empty` as the empty sequence (present and empty on an update
- * record, absent on an element's content), and a list by the field's occurrence or by the element
- * content rule.
+ * record, absent on a content field, an element's or a component's), and a list by the field's
+ * occurrence or by the element content rule.
  */
 function readShape(type: MType, field: MField, value: MValue): Shape {
-  const elementContent = type.kind === TypeKind.element && (field.flags & FIELD_FLAG_CONTENT) !== 0;
+  const content = (field.flags & FIELD_FLAG_CONTENT) !== 0;
+  const elementContent = type.kind === TypeKind.element && content;
   if (value.k === "empty") {
     if ((type.flags & TYPE_FLAG_UPDATE) !== 0) {
       return { s: "null" };
     }
-    if (elementContent) {
+    if (content) {
       return { s: "omit" };
     }
   }

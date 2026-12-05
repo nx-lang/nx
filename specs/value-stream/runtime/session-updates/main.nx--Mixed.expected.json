@@ -1,0 +1,461 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 12,
+    "liveNodes": 6,
+    "value": {
+      "element": "ul",
+      "fields": {
+        "class": {
+          "string": "n1"
+        },
+        "content": {
+          "list": [
+            {
+              "element": "li",
+              "fields": {
+                "content": {
+                  "string": "first"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "li",
+              "fields": {
+                "content": {
+                  "int": "0"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "li",
+              "fields": {
+                "content": {
+                  "string": "middle"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Grow"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Shrink"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "int": "1"
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 8,
+      "liveNodes": 8,
+      "value": {
+        "element": "ul",
+        "fields": {
+          "class": {
+            "string": "n2"
+          },
+          "content": {
+            "list": [
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "string": "first"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "int": "0"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "int": "1"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "string": "middle"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "string": "even"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Grow"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Shrink"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "int": "2"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 7,
+      "liveNodes": 8,
+      "value": {
+        "element": "ul",
+        "fields": {
+          "class": {
+            "string": "n3"
+          },
+          "content": {
+            "list": [
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "string": "first"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "int": "0"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "int": "1"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "int": "2"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "string": "middle"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Grow"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Shrink"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "int": "3"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveNodes": 8,
+      "value": {
+        "element": "ul",
+        "fields": {
+          "class": {
+            "string": "n2"
+          },
+          "content": {
+            "list": [
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "string": "first"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "int": "0"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "int": "1"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "string": "middle"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "string": "even"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Grow"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Shrink"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "int": "2"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 4,
+      "liveNodes": 6,
+      "value": {
+        "element": "ul",
+        "fields": {
+          "class": {
+            "string": "n0"
+          },
+          "content": {
+            "list": [
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "string": "first"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "string": "middle"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "li",
+                "fields": {
+                  "content": {
+                    "string": "even"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Grow"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Shrink"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "int": "0"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "stale": 0
+    },
+    {
+      "batch": false
+    }
+  ]
+}

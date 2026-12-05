@@ -1,10 +1,15 @@
 //! The template engine: a root entrypoint rendered once, or kept as a session that writes
 //! value-stream batches.
 
+mod dispatch;
 mod encode;
 pub(crate) mod engine;
+mod flush;
+mod identity;
+mod live;
 pub(crate) mod meter;
 mod options;
+mod place;
 
 pub use meter::{ActiveMeter, GuardMeter, Meter, Site, SiteKind};
 #[cfg(feature = "metered")]
@@ -18,24 +23,21 @@ use crate::environment::Environment;
 use crate::error::{fail, fail_limit, Limit, Result};
 use crate::eval::Machine;
 use crate::program::{Program, ProgramData};
-use encode::{encode, Sent};
-use engine::{Built, Engine};
+use encode::{encode, SOp};
+use engine::{Caches, Engine, Finished};
+use live::Live;
 use nx_value::NxValue;
 use nx_value_stream::HostMirror;
 use options::MAX_BATCH_CELLS;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-/// Builds the output of a root entrypoint: the ops of a first batch.
-///
-/// <para>The native stack the build may use is measured from here, the start of the host's
-/// call.</para>
-fn build(
-    program: &ProgramData,
-    root: &str,
+/// Refuses inputs larger than the options allow.
+fn measure(
     arguments: &BTreeMap<String, NxValue>,
-    environment: Environment,
+    environment: &Environment,
     options: &SessionOptions,
-) -> Result<Built> {
+) -> Result<()> {
     if let Some(limit) = options.max_input_size {
         let mut measure = crate::input::Measure::new(Some(limit));
         measure.record(arguments);
@@ -44,21 +46,81 @@ fn build(
         }
         measure.finish()?;
     }
-    let runtime = options.runtime(environment);
-    let engine = Engine::new(program, options, 0)?;
-    {
-        let machine = Machine::for_engine(program, &runtime, &engine);
-        machine.begin_environment()?;
-        engine.root(&machine, root, arguments)?;
-    }
-    Ok(engine.finish())
+    Ok(())
 }
 
-/// Encodes a build as one batch, within the batch size the options allow.
-fn first_batch(built: &Built, sent: &mut Sent, options: &SessionOptions) -> Result<Vec<u8>> {
-    let bytes = match encode(&built.schema, sent, &built.ops, false, 0) {
+/// Runs one call of the engine over a snapshot of a live tree, and returns what the call gave
+/// with what it left.
+///
+/// <para>The native stack the call may use is measured from here, the start of the host's
+/// call.</para>
+fn call<T>(
+    program: &ProgramData,
+    environment: Environment,
+    options: &SessionOptions,
+    caches: Caches,
+    live: Live,
+    keeping: bool,
+    work: impl for<'e, 'p> FnOnce(&'e Engine<'p>, &'e Machine<'p>) -> Result<T>,
+) -> Result<(T, Finished)> {
+    let runtime = options.runtime(environment);
+    let store = Arc::clone(&live.kept);
+    let kept = crate::kept::Session::new(&store);
+    let engine = Engine::new(program, options, caches, live)?;
+    let value = {
+        let machine = if keeping {
+            Machine::for_engine_keeping(program, &runtime, &engine, &kept)
+        } else {
+            Machine::for_engine(program, &runtime, &engine)
+        };
+        machine.begin_environment()?;
+        work(&engine, &machine)?
+    };
+    let mut finished = engine.finish();
+    if keeping {
+        // What the call kept, and the records it wrote, in the reverse indexes.
+        let store = Arc::make_mut(&mut finished.live.kept);
+        store.commit(kept.into_changes());
+        for (at, old, new) in finished.links.drain(..) {
+            let user = crate::kept::User::Computation(at.slot, at.index);
+            store.unlink(&user, &old);
+            store.link(&user, &new);
+        }
+        store.sweep();
+    }
+    Ok((value, finished))
+}
+
+/// Encodes the ops of a call as one batch, within the batch size the options allow, and gives
+/// back the id runs the call let go of. Returns no batch when there is nothing to say.
+fn batch(
+    finished: &mut Finished,
+    ops: &[SOp],
+    reset: bool,
+    epoch: u32,
+    options: &SessionOptions,
+) -> Result<Option<Vec<u8>>> {
+    let live = &mut finished.live;
+    let sequence = live.sequence;
+    let bytes = match encode(
+        &finished.caches.schema,
+        Arc::make_mut(&mut live.tables),
+        ops,
+        reset,
+        epoch,
+        sequence,
+    ) {
         Ok(bytes) => bytes,
         Err(message) => return fail("nx-ir-templates", message),
+    };
+    if !finished.released.is_empty() {
+        let runs = Arc::make_mut(&mut live.runs);
+        for (base, length) in finished.released.drain(..) {
+            runs.release(base, length);
+        }
+    }
+    let Some(bytes) = bytes else {
+        return Ok(None);
     };
     let cells = (bytes.len() / 4) as u64;
     if cells > options.max_batch_cells {
@@ -73,7 +135,8 @@ fn first_batch(built: &Built, sent: &mut Sent, options: &SessionOptions) -> Resu
             ),
         );
     }
-    Ok(bytes)
+    live.sequence = live.sequence.saturating_add(1);
+    Ok(Some(bytes))
 }
 
 /// What [`Program::render_once_reported`] returns: the rendered value and what rendering it
@@ -88,20 +151,91 @@ pub struct Rendered {
     pub counts: Vec<(Site, Event, u64)>,
 }
 
+/// An action a dispatch left for the host: no handler of the tree took it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Effect {
+    /// The component whose instance produced the action, or `None` for the root entrypoint.
+    pub component: Option<String>,
+    pub action: NxValue,
+}
+
+/// What [`Session::dispatch`] returns.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Dispatched {
+    /// The effects, in the order they were produced.
+    pub effects: Vec<Effect>,
+    /// The tokens the session does not hold, which ran nothing.
+    pub stale: Vec<u32>,
+}
+
+/// An input a failed flush discarded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiscardedInput {
+    /// A dispatch batch, by its sequence number.
+    Dispatch(u32),
+    Arguments,
+    Environment,
+}
+
+/// A flush or a reset that failed: the runtime's diagnostics, and the inputs since the last
+/// successful flush, in order, which the session discarded.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlushFailure {
+    pub error: crate::NxIrRuntimeError,
+    pub discarded: Vec<DiscardedInput>,
+}
+
+impl std::fmt::Display for FlushFailure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.error.fmt(formatter)
+    }
+}
+
+impl std::error::Error for FlushFailure {}
+
+/// What a session holds that a failed flush restores.
+#[derive(Debug, Clone)]
+struct Held {
+    arguments: BTreeMap<String, NxValue>,
+    environment: Environment,
+    live: Live,
+}
+
 /// A root entrypoint rendered and kept: the producer of one value stream.
 ///
 /// <para>[`start`](Self::start) renders the root and returns the first batch, which a host
-/// applies to its mirror of the output. The session holds what it has sent: the ids of its
-/// strings, types and templates, and its node ids.</para>
-#[derive(Debug)]
+/// applies to its mirror of the output. The session holds the live tree the batch describes:
+/// its template instances, component instances and their state, what each computation read, and
+/// the ids of what it has sent.</para>
+///
+/// <para>A session changes only through inputs: [`set_arguments`](Self::set_arguments),
+/// [`set_environment`](Self::set_environment) and [`dispatch`](Self::dispatch) change source
+/// cells and write nothing. [`flush`](Self::flush) runs the computations whose inputs changed
+/// and returns one batch, or none when there is nothing to say.</para>
+///
+/// <para>A clone is another session that holds what this one holds and shares nothing a later
+/// input changes: the tests tap a handler in a clone to see what it does.</para>
+///
+/// <para>A clone goes on from the same epoch, batch sequence, dispatch sequence and handler
+/// tokens as the session it was made from, so the batches of the two are numbered alike and
+/// are not one stream. A mirror applies the batches of one of them only: the batches of the
+/// other go to a mirror of their own, which starts from a batch [`reset`](Self::reset)
+/// returns.</para>
+#[derive(Debug, Clone)]
 pub struct Session {
     program: Program,
     root: String,
-    arguments: BTreeMap<String, NxValue>,
-    environment: Environment,
     options: SessionOptions,
-    sent: Sent,
-    live_nodes: u64,
+    /// What the session holds now, with every input since the last flush.
+    now: Held,
+    /// What it held after its last successful flush: the host's tree.
+    flushed: Held,
+    /// The inputs since the last successful flush.
+    inputs: Vec<DiscardedInput>,
+    epoch: u32,
+    /// The sequence number the next dispatch batch must carry.
+    inbound: u32,
+    caches: Caches,
     fuel: u64,
     #[cfg(feature = "metered")]
     counts: Vec<(Site, Event, u64)>,
@@ -121,25 +255,412 @@ impl Session {
         environment: Environment,
         options: &SessionOptions,
     ) -> Result<(Session, Vec<u8>)> {
-        let built = build(&program.data, root, arguments, environment.clone(), options)?;
-        let mut sent = Sent::default();
-        sent.next_node = built.next_node;
-        let batch = first_batch(&built, &mut sent, options)?;
+        measure(arguments, &environment, options)?;
+        let caches = Engine::caches(&program.data)?;
+        let ((), mut finished) = call(
+            &program.data,
+            environment.clone(),
+            options,
+            caches,
+            Live::default(),
+            true,
+            |engine, machine| engine.root(machine, root, arguments),
+        )?;
+        let ops = std::mem::take(&mut finished.ops);
+        let bytes = batch(&mut finished, &ops, false, 0, options)?.unwrap_or_default();
+        let now = Held {
+            arguments: arguments.clone(),
+            environment,
+            live: finished.live,
+        };
         Ok((
             Session {
                 program: program.clone(),
                 root: root.to_string(),
-                arguments: arguments.clone(),
-                environment,
                 options: options.clone(),
-                sent,
-                live_nodes: built.live,
-                fuel: built.fuel,
+                flushed: now.clone(),
+                now,
+                inputs: Vec::new(),
+                epoch: 0,
+                inbound: 0,
+                caches: finished.caches,
+                fuel: finished.fuel,
                 #[cfg(feature = "metered")]
-                counts: built.counts,
+                counts: finished.counts,
             },
-            batch,
+            bytes,
         ))
+    }
+
+    /// Runs one call of the engine over the session as it stands. A call that fails leaves the
+    /// session as it was.
+    fn call<T>(
+        &mut self,
+        keeping: bool,
+        work: impl for<'e, 'p> FnOnce(&'e Engine<'p>, &'e Machine<'p>) -> Result<T>,
+    ) -> Result<(T, Finished)> {
+        let result = call(
+            &self.program.data,
+            self.now.environment.clone(),
+            &self.options,
+            self.caches.clone(),
+            self.now.live.clone(),
+            keeping,
+            work,
+        );
+        if let Ok((_, finished)) = &result {
+            self.fuel = finished.fuel;
+            #[cfg(feature = "metered")]
+            self.counts.extend(finished.counts.iter().cloned());
+        }
+        result
+    }
+
+    /// Gives the root new arguments, by name, checked as [`start`](Self::start) checks them.
+    /// An argument set to the value it holds changes nothing. Nothing is written until the next
+    /// [`flush`](Self::flush).
+    pub fn set_arguments(&mut self, arguments: &BTreeMap<String, NxValue>) -> Result<()> {
+        measure(arguments, &self.now.environment, &self.options)?;
+        let root = self.root.clone();
+        let (changed, finished) = self.call(false, |engine, machine| {
+            engine.set_arguments(machine, &root, arguments)
+        })?;
+        self.now.arguments = arguments.clone();
+        if changed {
+            self.now.live = finished.live;
+            self.inputs.push(DiscardedInput::Arguments);
+        }
+        Ok(())
+    }
+
+    /// Gives the session new root environment values, checked as [`start`](Self::start) checks
+    /// them. A value set to the one it holds, and a value cleared that was not set, change
+    /// nothing. Nothing is written until the next [`flush`](Self::flush).
+    pub fn set_environment(&mut self, environment: Environment) -> Result<()> {
+        measure(&self.now.arguments, &environment, &self.options)?;
+        if self.now.environment.same_written(&environment) {
+            return Ok(());
+        }
+        let runtime = self.options.runtime(environment.clone());
+        let new = self.program.root_values(&environment, &runtime)?;
+        let old = self.program.root_values(
+            &self.now.environment,
+            &self.options.runtime(self.now.environment.clone()),
+        )?;
+        let mut keys = std::collections::BTreeSet::new();
+        let same = |left: &crate::value::Value, right: &crate::value::Value| {
+            crate::kept::same_written(
+                left,
+                right,
+                false,
+                &crate::eval::Meter::uncharged(&self.program.data),
+                &crate::eval::Stack::begin(self.options.max_stack_bytes),
+            )
+        };
+        for (name, value) in &new {
+            let unchanged = match old.iter().find(|(held, _)| held == name) {
+                Some((_, held)) => same(held, value)?,
+                None => false,
+            };
+            if !unchanged {
+                keys.extend(self.program.environment_key(name));
+            }
+        }
+        for (name, _) in &old {
+            if !new.iter().any(|(set, _)| set == name) {
+                keys.extend(self.program.environment_key(name));
+            }
+        }
+        // The host's own overrides are under every place, so a change of them reaches every
+        // reader of the environment; a change of root values reaches the readers of those.
+        let entries = !self.now.environment.same_entries(&environment);
+        let before = self.now.clone();
+        self.now.environment = environment;
+        let live = &mut self.now.live;
+        Arc::make_mut(&mut live.kept).change_roots(&keys, entries);
+        live.mark_watchers(live::ROOT, true, (!entries).then_some(&keys), false);
+        // The root's arguments are bound again: a default the host left to the program may
+        // read the environment, and no computation of the live tree stands for it.
+        let root = self.root.clone();
+        let arguments = self.now.arguments.clone();
+        let bound = self.call(false, |engine, machine| {
+            engine.set_arguments(machine, &root, &arguments)
+        });
+        match bound {
+            Ok((true, finished)) => self.now.live = finished.live,
+            Ok((false, _)) => {}
+            Err(error) => {
+                self.now = before;
+                return Err(error);
+            }
+        }
+        self.inputs.push(DiscardedInput::Environment);
+        Ok(())
+    }
+
+    /// Takes a dispatch batch from the host, whole or not at all, and runs its dispatches in
+    /// order: each held token's handler against its owner, with what it returns routed as it
+    /// comes. Returns the effects and the tokens the session does not hold. Nothing is written
+    /// until the next [`flush`](Self::flush).
+    ///
+    /// <para>A batch that is malformed, from a later epoch or out of sequence is refused and
+    /// not taken. A batch whose handler fails is taken, so the host's next batch follows it,
+    /// and leaves every state as it was.</para>
+    pub fn dispatch(&mut self, bytes: &[u8]) -> Result<Dispatched> {
+        let stream = |error: nx_value_stream::wire::StreamError| {
+            crate::NxIrRuntimeError::new("nx-ir-dispatch", error.0)
+        };
+        let batch = nx_value_stream::wire::decode_dispatch(bytes).map_err(stream)?;
+        let mut outcome = Dispatched::default();
+        if batch.header.epoch < self.epoch {
+            outcome
+                .stale
+                .extend(batch.dispatches.iter().map(|dispatch| dispatch.token));
+            return Ok(outcome);
+        }
+        if batch.header.epoch > self.epoch {
+            return fail(
+                "nx-ir-dispatch",
+                format!(
+                    "A dispatch from epoch {}, after the session's epoch {}.",
+                    batch.header.epoch, self.epoch
+                ),
+            );
+        }
+        if batch.header.sequence != self.inbound {
+            return fail(
+                "nx-ir-dispatch",
+                format!(
+                    "Expected dispatch sequence {}, received {}.",
+                    self.inbound, batch.header.sequence
+                ),
+            );
+        }
+        // Every held dispatch's value is converted and checked before the batch is taken.
+        let types: std::collections::HashMap<u32, nx_value_stream::TypeKey> = self
+            .now
+            .live
+            .tables
+            .types
+            .iter()
+            .map(|(key, id)| (*id, *key))
+            .collect();
+        let mut events: Vec<(u32, NxValue)> = Vec::new();
+        for (index, dispatch) in batch.dispatches.iter().enumerate() {
+            let tables = &self.now.live.tables;
+            let Some(held) = tables
+                .tokens
+                .get(&dispatch.token)
+                .and_then(|handle| tables.held.get(handle))
+            else {
+                outcome.stale.push(dispatch.token);
+                continue;
+            };
+            let value = encode::dispatch_value(
+                &self.caches.schema,
+                &types,
+                &dispatch.value,
+                &batch.strings.strings,
+            )
+            .map_err(|message| {
+                crate::NxIrRuntimeError::new(
+                    "nx-ir-dispatch",
+                    format!("Dispatch {index}: {message}."),
+                )
+            })?;
+            let sent = match &value {
+                NxValue::Record { type_name, .. } => type_name.as_deref(),
+                _ => None,
+            };
+            if sent != Some(&*held.handler.action_name) {
+                return fail(
+                    "nx-ir-dispatch",
+                    format!(
+                        "Dispatch {index}: token {} takes a {} record.",
+                        dispatch.token, held.handler.action_name
+                    ),
+                );
+            }
+            events.push((dispatch.token, value));
+        }
+        if let Some(limit) = self.options.max_input_size {
+            let mut measure = crate::input::Measure::new(Some(limit));
+            for (_, value) in &events {
+                measure.value(value);
+            }
+            measure.finish()?;
+        }
+        let sequence = self.inbound;
+        self.inbound = self.inbound.saturating_add(1);
+        let (effects, finished) = self.call(false, |engine, machine| {
+            let mut produced = Vec::new();
+            for (token, value) in &events {
+                let Some(handler) = engine.held(*token) else {
+                    continue;
+                };
+                let action = crate::value::from_host(value, &machine.stack)?;
+                let Some(action) = action.as_record() else {
+                    return fail("nx-ir-dispatch", "A dispatch value is no record.");
+                };
+                engine.run_handler(machine, &handler, action, 0, &mut produced)?;
+            }
+            let meter = crate::eval::Meter::uncharged(engine.program);
+            produced
+                .iter()
+                .map(|(component, action)| {
+                    Ok(Effect {
+                        component: component.as_ref().map(|name| name.to_string()),
+                        action: crate::value::to_host(action, None, &meter, &machine.stack)?,
+                    })
+                })
+                .collect::<Result<Vec<Effect>>>()
+        })?;
+        self.now.live = finished.live;
+        self.inputs.push(DiscardedInput::Dispatch(sequence));
+        outcome.effects = effects;
+        Ok(outcome)
+    }
+
+    /// Builds the output again from the session's source cells alone: the root arguments, the
+    /// root environment values and the state of each component instance, with every cache
+    /// dropped. Returns the first batch of that build, whose value is the value a host's
+    /// mirror reads after a flush. The tests check a session with it; the session is not
+    /// changed. It is no part of the session's interface: it is public only so the test crates
+    /// reach it.
+    #[doc(hidden)]
+    pub fn rebuild(&self) -> Result<Vec<u8>> {
+        Ok(self.rebuilt()?.1)
+    }
+
+    /// The rebuild model as a session of its own: one started from this session's root
+    /// arguments, root environment values and component state, by identity path, and its first
+    /// batch. Every handler of it is made by that build, so a handler of this session that a
+    /// flush kept with something stale does other than the handler at the same place there.
+    /// The tests tap both and compare; the session is not changed. It is no part of the
+    /// session's interface: it is public only so the test crates reach it.
+    #[doc(hidden)]
+    pub fn rebuilt(&self) -> Result<(Session, Vec<u8>)> {
+        let seed = self.now.live.states();
+        let (root, arguments) = (self.root.clone(), self.now.arguments.clone());
+        let ((), mut finished) = call(
+            &self.program.data,
+            self.now.environment.clone(),
+            &self.options,
+            Engine::caches(&self.program.data)?,
+            Live::default(),
+            true,
+            |engine, machine| {
+                engine.seed.replace(Some(seed));
+                engine.fresh.set(true);
+                engine.root(machine, &root, &arguments)
+            },
+        )?;
+        let ops = std::mem::take(&mut finished.ops);
+        let bytes = batch(&mut finished, &ops, false, 0, &self.options)?.unwrap_or_default();
+        let now = Held {
+            arguments: self.now.arguments.clone(),
+            environment: self.now.environment.clone(),
+            live: finished.live,
+        };
+        Ok((
+            Session {
+                program: self.program.clone(),
+                root: self.root.clone(),
+                options: self.options.clone(),
+                flushed: now.clone(),
+                now,
+                inputs: Vec::new(),
+                epoch: 0,
+                inbound: 0,
+                caches: finished.caches,
+                fuel: finished.fuel,
+                #[cfg(feature = "metered")]
+                counts: finished.counts,
+            },
+            bytes,
+        ))
+    }
+
+    /// The state of every component instance, for the tests to compare two sessions by: each
+    /// instance by its identity path written out, with its state values as a host would see
+    /// them written. It is no part of the session's interface: it is public only so the test
+    /// crates reach it.
+    #[doc(hidden)]
+    pub fn states(&self) -> BTreeMap<String, Vec<String>> {
+        self.now.live.states_written()
+    }
+
+    /// Restores the session to what it held after its last successful flush, and reports the
+    /// inputs since as discarded.
+    fn fail_flush(&mut self, error: crate::NxIrRuntimeError) -> FlushFailure {
+        self.now = self.flushed.clone();
+        FlushFailure {
+            error,
+            discarded: std::mem::take(&mut self.inputs),
+        }
+    }
+
+    /// Runs the computations whose inputs changed since the last flush, each once and in tree
+    /// order, and returns one batch that brings the host's tree up to date, or `None` when
+    /// there is nothing to say: no op, type, template, string or free.
+    ///
+    /// <para>A flush that fails writes nothing and restores the session to what it held after
+    /// its last successful flush, so every input since is discarded and the host's tree is
+    /// still the session's output. The failure lists the discarded inputs.</para>
+    pub fn flush(&mut self) -> std::result::Result<Option<Vec<u8>>, FlushFailure> {
+        let epoch = self.epoch;
+        let options = self.options.clone();
+        let result = self
+            .call(true, |engine, machine| engine.update(machine))
+            .and_then(|((), mut finished)| {
+                let ops = std::mem::take(&mut finished.ops);
+                let bytes = batch(&mut finished, &ops, false, epoch, &options)?;
+                Ok((bytes, finished))
+            });
+        match result {
+            Ok((bytes, finished)) => {
+                self.now.live = finished.live;
+                self.caches = finished.caches;
+                self.flushed = self.now.clone();
+                self.inputs.clear();
+                Ok(bytes)
+            }
+            Err(error) => Err(self.fail_flush(error)),
+        }
+    }
+
+    /// Brings the live tree up to date as [`flush`](Self::flush) does, writing no batch for it,
+    /// and returns a reset batch that builds the tree's output from nothing: new node, type,
+    /// template, string and token ids from `0`, sequence `0` and the next epoch. Component
+    /// instances and their state are kept. A reset that fails leaves the session as a failed
+    /// flush does.
+    pub fn reset(&mut self) -> std::result::Result<Vec<u8>, FlushFailure> {
+        let epoch = self.epoch.saturating_add(1);
+        let options = self.options.clone();
+        let result = self
+            .call(true, |engine, machine| {
+                engine.update(machine)?;
+                engine.reset()
+            })
+            .and_then(|((), mut finished)| {
+                let ops = std::mem::take(&mut finished.ops);
+                // The runs a reset gave up are free already.
+                finished.released.clear();
+                let bytes = batch(&mut finished, &ops, true, epoch, &options)?;
+                Ok((bytes.unwrap_or_default(), finished))
+            });
+        match result {
+            Ok((bytes, finished)) => {
+                self.now.live = finished.live;
+                self.caches = finished.caches;
+                self.flushed = self.now.clone();
+                self.inputs.clear();
+                self.epoch = epoch;
+                self.inbound = 0;
+                Ok(bytes)
+            }
+            Err(error) => Err(self.fail_flush(error)),
+        }
     }
 
     /// The program the session renders.
@@ -154,12 +675,12 @@ impl Session {
 
     /// The root's arguments, by name.
     pub fn arguments(&self) -> &BTreeMap<String, NxValue> {
-        &self.arguments
+        &self.now.arguments
     }
 
-    /// The root environment the session was started with.
+    /// The root environment the session holds.
     pub fn environment(&self) -> &Environment {
-        &self.environment
+        &self.now.environment
     }
 
     /// The limits the session runs under.
@@ -169,17 +690,27 @@ impl Session {
 
     /// How many nodes the output holds.
     pub fn live_nodes(&self) -> u64 {
-        self.live_nodes
+        self.now.live.live_nodes
     }
 
-    /// The lowest node id the session has not given out.
+    /// The lowest node id the session has never given out.
     pub fn next_node(&self) -> u32 {
-        self.sent.next_node
+        self.now.live.runs.next_fresh()
     }
 
     /// The sequence number of the session's next batch.
     pub fn next_sequence(&self) -> u32 {
-        self.sent.sequence
+        self.now.live.sequence
+    }
+
+    /// The session's epoch: how many times it was reset.
+    pub fn epoch(&self) -> u32 {
+        self.epoch
+    }
+
+    /// The sequence number the host's next dispatch batch must carry.
+    pub fn next_dispatch_sequence(&self) -> u32 {
+        self.inbound
     }
 
     /// The fuel the session's last call spent.
@@ -227,10 +758,21 @@ impl Program {
         environment: Environment,
         options: &SessionOptions,
     ) -> Result<Rendered> {
-        let built = build(&self.data, root, arguments, environment, options)?;
-        let batch = first_batch(&built, &mut Sent::default(), options)?;
+        measure(arguments, &environment, options)?;
+        let caches = Engine::caches(&self.data)?;
+        let ((), mut finished) = call(
+            &self.data,
+            environment,
+            options,
+            caches,
+            Live::default(),
+            true,
+            |engine, machine| engine.root(machine, root, arguments),
+        )?;
+        let ops = std::mem::take(&mut finished.ops);
+        let bytes = batch(&mut finished, &ops, false, 0, options)?.unwrap_or_default();
         let mut mirror = HostMirror::new();
-        if let Err(error) = mirror.apply(&batch) {
+        if let Err(error) = mirror.apply(&bytes) {
             return fail(
                 "nx-ir-templates",
                 format!("The rendered output is not a value stream: {error}."),
@@ -238,9 +780,9 @@ impl Program {
         }
         Ok(Rendered {
             value: mirror.read_value(),
-            fuel: built.fuel,
+            fuel: finished.fuel,
             #[cfg(feature = "metered")]
-            counts: built.counts,
+            counts: finished.counts,
         })
     }
 }
@@ -294,7 +836,13 @@ mod tests {
             Program::prepare(std::fs::read(image).expect("the image")).expect("the program");
         let options = SessionOptions::default();
         let runtime = options.runtime(crate::Environment::default());
-        let engine = Engine::new(&program.data, &options, 0).expect("the engine");
+        let engine = Engine::new(
+            &program.data,
+            &options,
+            Engine::caches(&program.data).expect("the caches"),
+            Live::default(),
+        )
+        .expect("the engine");
         let machine = Machine::for_engine(&program.data, &runtime, &engine);
         machine.begin_environment().expect("the environment");
         engine
@@ -323,7 +871,13 @@ mod tests {
             Program::prepare(std::fs::read(image).expect("the image")).expect("the program");
         let options = SessionOptions::default();
         let runtime = options.runtime(crate::Environment::default());
-        let engine = Engine::new(&program.data, &options, 0).expect("the engine");
+        let engine = Engine::new(
+            &program.data,
+            &options,
+            Engine::caches(&program.data).expect("the caches"),
+            Live::default(),
+        )
+        .expect("the engine");
         let machine = Machine::for_engine(&program.data, &runtime, &engine);
         machine.begin_environment().expect("the environment");
         engine
