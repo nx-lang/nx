@@ -18,7 +18,7 @@ use nx_ir::{
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
-const KNOWN_FEATURES: [&str; 17] = [
+const KNOWN_FEATURES: [&str; 18] = [
     nx_ir::NX_IR_REQUIRED_FEATURE_CONDITIONAL_PROPERTIES_V1,
     "standard-color-v2",
     nx_ir::NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1,
@@ -32,6 +32,7 @@ const KNOWN_FEATURES: [&str; 17] = [
     nx_ir::NX_IR_REQUIRED_FEATURE_KEYS_V1,
     NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
     NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1,
+    nx_ir::NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1,
     nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
     nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2,
     nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3,
@@ -296,6 +297,9 @@ pub(crate) struct RecordDecl {
     pub bases: Arc<[Ref]>,
     pub is_abstract: bool,
     pub update_target: Option<Ref>,
+    /// The indexes of the fields of the type's key clause, its own or inherited, in written
+    /// order. Empty for a type without one.
+    pub key_fields: Arc<[u32]>,
 }
 
 #[derive(Debug)]
@@ -1298,6 +1302,12 @@ impl<'a> Decoder<'a> {
                 bases: self.references(&mut reader)?,
                 is_abstract: reader.next()? != 0,
                 update_target: self.optional_reference(&mut reader)?,
+                // The image validated the list when it was opened.
+                key_fields: if reader.finished() {
+                    Arc::from([])
+                } else {
+                    Arc::from(reader.list(|reader| reader.next())?)
+                },
             }),
             declaration::COMPONENT => {
                 let props = self.fields(&mut reader, types)?;

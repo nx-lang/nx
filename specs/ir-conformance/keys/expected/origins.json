@@ -1,4 +1,5 @@
 {
+  "app/main.nx::admins": [],
   "app/main.nx::byIndex": [],
   "app/main.nx::capturedByKey": [],
   "app/main.nx::composite": [],
@@ -8,9 +9,9 @@
   "app/main.nx::notes": [],
   "app/main.nx::present": [],
   "app/main.nx::root": [
-    {"path": "", "module": "app/main.nx", "start": 2332, "end": 2361},
-    {"path": "/people/0", "module": "app/main.nx", "start": 866, "end": 911},
-    {"path": "/people/1", "module": "app/main.nx", "start": 914, "end": 961}
+    {"path": "", "module": "app/main.nx", "start": 2689, "end": 2718},
+    {"path": "/people/0", "module": "app/main.nx", "start": 1088, "end": 1133},
+    {"path": "/people/1", "module": "app/main.nx", "start": 1136, "end": 1183}
   ],
   "app/main.nx::shapes": [],
   "app/main.nx::single": [],

@@ -264,7 +264,7 @@ declarations use the names the language gives them: `User.Update`, `User.Propert
 | --- | --- | --- |
 | 0 | function | `[0, str, [[str, type, node?, flags]...], node, type?, flags]` — name, parameters (name, type, default, flags: bit 0 content, bit 1 optional), body, declared result type and result flags. A parameter declared `p?:T` is typed by its read type, `T?` (`T*` for `p?:T+`), and sets the optional bit, so a call that leaves it out binds the empty value. A default is a node of the function's frame. See *Parameters a call leaves out* and *Results*. |
 | 1 | value | `[1, str, node, type?]` — name, value and declared type. See *Results*. |
-| 2 | record | `[2, str, [field...], [ref...], isAbstract, ref?]` — name, fields, abstract bases nearest first, `0` or `1`, and the update target when the record is a derived `T.Update`: the record, action or state record it patches. |
+| 2 | record | `[2, str, [field...], [ref...], isAbstract, ref?, [int...]?]` — name, fields, abstract bases nearest first, `0` or `1`, the update target when the record is a derived `T.Update`: the record, action or state record it patches, and the record's *key fields* when its type has a key clause, its own or an inherited one: the indexes into the flattened field list of the clause's fields, in the clause's written order. The list is a trailing operand, present only in a module that lists `record-keys-v1`; it is never empty, names each field once, and a derived record carries none. A runtime that realizes items reads an item's key from it; any other runtime validates it and ignores it. |
 | 3 | component | `[3, str, [field...], [field...], node?, flags, [[str, ref]...], ref?]` — name, props, state, body (absent for an external component), flags: bit 0 abstract, bit 1 external, the emits: each an emit's local name and a reference to its action record, inherited emits included, in declaration order, and the component's state record, `<Component>.State`. An inherited emit's reference names the module that declared it. The state record is present only when the image emits it, which it does when the module references the state record, its update record or its property union; a component whose state no handler patches and nothing names has none. The state fields stay in the component's own list, with their defaults, since the state record carries none. |
 | 4 | union | `[4, str, [[str, [field...], isConstant]...], [ref...], ref?]` — name, cases (name, fields, `0` or `1`), abstract bases, and the property target when the union is a derived `T.Property`. |
 | 5 | typeAlias | `[5, str]` — name only. |
@@ -820,7 +820,9 @@ function reference type (kind `6`) lists `function-reference-type-v1`, so that a
 predates the kind refuses the module by name rather than as malformed, and lists
 `function-values-v1` too only on that feature's own terms; one that contains a `forRange`
 lists `ranges-v1`; one that contains a `for` or `forRange` node with a key lists `keys-v1`, and a
-reader refuses as malformed a module that holds a key without listing it; one that contains an `exists`, `optionalMember` or `coalesce` node, or an `ifIs`
+reader refuses as malformed a module that holds a key without listing it; one that declares a
+record with a key-field list lists `record-keys-v1`, and a reader refuses as malformed a module
+that holds such a list without listing it; one that contains an `exists`, `optionalMember` or `coalesce` node, or an `ifIs`
 arm with the `{}` pattern, lists `occurrence-v1`; one that contains a `standardMath` node lists
 `standard-math-v1`; a `standardColor` node lists `standard-color-v2`; one whose type table holds a
 `constrained` entry, or whose nodes hold a `check` or an `interval`, lists `constraints-v1`; one that

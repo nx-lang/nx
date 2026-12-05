@@ -1,5 +1,6 @@
-module shared/model.nx fingerprint 9254826075120637681
+module shared/model.nx fingerprint 1851090977863044608
+requires record-keys-v1
 entrypoints functions [] components []
 
-record Keyed abstract
+record Keyed abstract key [0]
   slug: string required

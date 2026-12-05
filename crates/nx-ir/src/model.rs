@@ -38,6 +38,11 @@ pub const NX_IR_REQUIRED_FEATURE_RANGES_V1: &str = "ranges-v1";
 /// that keeps rows by key evaluates, so a runtime that predates keys refuses the module by name.
 pub const NX_IR_REQUIRED_FEATURE_KEYS_V1: &str = "keys-v1";
 
+/// Required by a module holding a record declaration with a trailing key-field list, the fields of
+/// the type's key clause, which a session keys realized items by, so a runtime that predates the
+/// list refuses the module by name.
+pub const NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1: &str = "record-keys-v1";
+
 /// The feature a module lists when its nodes use a presence operator (`x?`, `x?.m`, `x ?? y`) or
 /// a match arm carries the `{}` pattern, so a runtime that predates them refuses it by name.
 pub const NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1: &str = "occurrence-v1";

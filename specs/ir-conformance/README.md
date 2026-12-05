@@ -96,7 +96,10 @@ whose loop carries none, and, in `capturedByKey`, two handlers whose only read o
 loop's key. No runtime evaluates a key yet, so every other value and count is what the same loop
 gives without one. The key is still a child for every walk but evaluation, so each handler captures
 the local its key reads, and two made with different values of it are not equal: `capturedByKey` is
-`false`. `shared/model.nx` iterates nothing and lists no feature.
+`false`. Its keyed records carry their key fields behind `record-keys-v1`: a key of one field and
+of two, a key whose written order is not the fields' order (`Tenant`), inherited keys, which a
+record carries in its base's order, and a record with no key, which carries no list.
+`shared/model.nx` iterates nothing, so it lists `record-keys-v1` and not `keys-v1`.
 `color-library` reads every named color of `@nx/color`, each a construction whose channels are
 `float32` literals, and calls most of the library's conversions and adjustments, so the template
 expander reaches every template of its `color.nx`. Its entrypoints are cases, like its first.

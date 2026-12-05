@@ -10,6 +10,7 @@ import {
   NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
   NX_IR_REQUIRED_FEATURE_RANGES_V1,
   NX_IR_REQUIRED_FEATURE_KEYS_V1,
+  NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1,
   NX_IR_RUNTIME_ABI,
   NX_IR_SCHEMA_VERSION,
   NX_PRELUDE_MODULE_IDENTITY,
@@ -290,7 +291,11 @@ class ArtifactBuilder {
     return index;
   }
 
-  record(name: string, fields: readonly Cells[], options: { bases?: Cells[]; abstract?: boolean; updateTarget?: Cells } = {}): number {
+  record(
+    name: string,
+    fields: readonly Cells[],
+    options: { bases?: Cells[]; abstract?: boolean; updateTarget?: Cells; keyFields?: readonly number[] } = {},
+  ): number {
     return this.declaration([
       declarationKinds.record,
       this.str(name),
@@ -298,6 +303,7 @@ class ArtifactBuilder {
       ...this.list(options.bases ?? []),
       options.abstract === true ? 1 : 0,
       ...(options.updateTarget ?? [NX_IR_NONE, NX_IR_NONE]),
+      ...(options.keyFields === undefined ? [] : [options.keyFields.length, ...options.keyFields]),
     ]);
   }
 
@@ -1970,6 +1976,35 @@ test("a loop key without keys-v1 is refused as malformed", () => {
   assertEqual(refused.ok, false);
   if (!refused.ok) {
     assertEqual(refused.diagnostics[0]!.message.includes("keys-v1"), true);
+  }
+});
+
+/** A module that declares `Member { key <keyFields> email, name }` and a `root` that yields 1. */
+function keyedRecord(keyFields: readonly number[], features: readonly string[]): Uint8Array {
+  const b = new ArtifactBuilder("main.nx");
+  const string = b.primitive("string");
+  b.record("Member", [b.field("email", string, { required: true }), b.field("name", string, { required: true })], {
+    keyFields,
+  });
+  b.fn("root", b.int(1));
+  return b.build({ requiredFeatures: features });
+}
+
+test("a record's key fields are validated and change no value", () => {
+  const program = prepareNxIrProgram(keyedRecord([1, 0], [NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1]));
+  assertEqual(evaluateFunction(program, "root"), 1);
+  const refusals: [readonly number[], readonly string[], string][] = [
+    [[0], [], "record-keys-v1"],
+    [[], [NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1], "empty key-field list"],
+    [[2], [NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1], "not one of its 2 fields"],
+    [[0, 0], [NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1], "twice"],
+  ];
+  for (const [keyFields, features, message] of refusals) {
+    const refused = tryPrepareNxIrProgram(keyedRecord(keyFields, features));
+    assertEqual(refused.ok, false);
+    if (!refused.ok) {
+      assertEqual(refused.diagnostics[0]!.message.includes(message), true);
+    }
   }
 });
 
