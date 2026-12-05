@@ -1,15 +1,16 @@
 ## ADDED Requirements
 
 ### Requirement: A record declaration carries its key fields behind `record-keys-v1`
-A record declaration whose type has a key clause, its own or inherited (`type-keys`), SHALL carry its
-key fields as a trailing list of the declaration's field indexes, in the key clause's written order.
-A module that holds such a declaration SHALL list the required feature `record-keys-v1`, and a module
-that holds none SHALL NOT. The compiler SHALL write the list for every record declaration it emits
-whose type has a key clause, whether or not a loop of the program uses the key. A reader SHALL validate
-the list as it validates the declaration's other indexes: each index names a field of the declaration,
-none repeats, and the list is not empty. It SHALL refuse a declaration with a key list in a module
-that does not list `record-keys-v1`, with the malformed-image diagnostic naming the feature. A runtime
-that does not key session cells SHALL accept the feature and ignore the list after validating it.
+A record declaration whose type has a key clause, its own or inherited (`type-keys`), SHALL carry
+its key fields as a trailing list of the declaration's field indexes, in the key clause's written
+order. A module that holds such a declaration SHALL list the required feature `record-keys-v1`, and
+a module that holds none SHALL NOT. The compiler SHALL write the list for every record declaration
+it emits whose type has a key clause, whether or not a loop of the program uses the key. A reader
+SHALL validate the list as it validates the declaration's other indexes: each index names a field of
+the declaration, none repeats, and the list is not empty. It SHALL refuse a declaration with a key
+list in a module that does not list `record-keys-v1`, with the malformed-image diagnostic naming the
+feature. A runtime that does not key session realized items SHALL accept the feature and ignore the
+list after validating it.
 
 #### Scenario: A keyed record declares its key fields
 - **WHEN** a module declares `type Contact = { key email name: string email: string }` and emits its

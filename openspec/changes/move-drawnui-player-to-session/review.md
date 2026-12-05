@@ -1,5 +1,7 @@
 # Review: move-drawnui-player-to-session
 
+> **Note:** after this review, the change renamed "cell" to "realized item" (`open_cell`/`close_cell` → `realize_item`/`release_item`, `CELL`/`CELL_INDEX`/`CELL_CLOSE` → `ITEM_REALIZE`/`ITEM_INDEX`/`ITEM_RELEASE`, `nx-session-cell` → `nx-session-item`, cell failures → item failures). The findings below keep the old names.
+
 ## Scope
 **Reviewed artifacts:** `proposal.md`, `design.md`, `tasks.md`, and the spec deltas for `reactive-runtime`, `value-stream`, `sdk-wasm`, `fiddle-nx-rust-language`, and, added by the fixes, `nx-ir-format` and `dom-applier`. The change is spec-only so far, so this is a review of the artifacts, not of an implementation. Three verification passes followed the first review, on commits `6aef6f21`, `9bc3223e` and `e4ce504e`.  
 **Reviewed code:** read for consistency only: `openspec/specs/{reactive-runtime,value-stream,sdk-wasm,fiddle-nx-rust-language,function-types,component-type-parameters,type-keys,nx-ir-format,ir-templates,dom-applier}/spec.md`, `crates/nx-ir-runtime/src/session/{mod,live,flush,place,options}.rs`, `crates/nx-value-stream/src/wire.rs`, `crates/nx-ir/src/{model,image}.rs`, `crates/nx-program/src/{artifacts,schema}.rs`, `crates/nx-ffi/src/lib.rs`, `bindings/wasm/native/src/lib.rs`. The fiddle repository was not available; fiddle findings rest on the description in `design.md`.  
