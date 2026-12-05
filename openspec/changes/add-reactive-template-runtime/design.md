@@ -924,16 +924,21 @@ What stage A built, where it reads the design one way out of several, and what i
   buttons read in each mode. The other 454 roots are compared, the `keys`,
   `environment-placed-content` and `environment-placed-handlers` programs among them: 425 build
   what the model builds and 29 fail as it does.
-- **The model comparison takes an external component's empty content field and a missing one as
-  one value.** An items hole always has a value, so a `Panel` whose content gave no items is an
-  instance whose `children` is `empty`, where the model's record, which the reference producer
-  sends field by field, has no `children` at all. The corpus first met this in
-  `environment-placed-handlers` (`<Panel>{kept}</Panel>` with `kept` unset). The comparison drops
-  a field from both sides only when it is the content field of a record type, by the type's
-  content flag in the mirror, and reads back empty (`without_empty_content`). Any other field
-  that is empty on one side and absent on the other is a difference, as it is on an update
-  record (review RF47). Whether a session should leave such a field out, as an element's
-  `content` reads back absent, is a `value-stream` question for stage B (task 6.3).
+- **A component's empty content field reads back absent** (review RF47, task 6.3). An items hole
+  always has a value, so a `Panel` whose content gave no items is an instance whose `children` is
+  `empty`, where the model's record, which the reference producer sends field by field, has no
+  `children` at all. The corpus first met this in `environment-placed-handlers`
+  (`<Panel>{kept}</Panel>` with `kept` unset). Stage A's comparison dropped such a field from both
+  sides (`without_empty_content`). Stage B settles it in the format: a session does not leave the
+  field out. It sends an items hole with no items as `empty` on an element and on a component
+  alike, which is also what a list op leaves when it removes the last item, so the field holds the
+  same thing after an update as after a build. A mirror reads a content field that holds `empty`
+  back as absent on both kinds of node, where it did so for an element only. Leaving the field out
+  of the batch instead would have needed a `SET` to nothing wherever a splice empties a
+  component's content, to keep an update equal to a rebuild. The wire bytes do not change. One
+  read-back does (`environment-placed-handlers` `Page`, whose two `Panel`s lose `children`), and
+  `without_empty_content` is gone from the comparison. An update record's `empty` field still
+  reads back present.
   `render_once` is compared with the first batch's read-back as before.
 - **Session scripts have no steps yet.** The format defines them, and every corpus lifecycle has a
   script that starts its component with the lifecycle's props. Converting each lifecycle batch to

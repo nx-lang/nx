@@ -42,11 +42,7 @@
               "record": "Button"
             },
             {
-              "fields": {
-                "children": {
-                  "empty": true
-                }
-              },
+              "fields": {},
               "record": "Panel"
             },
             {
@@ -122,11 +118,7 @@
                 "record": "Button"
               },
               {
-                "fields": {
-                  "children": {
-                    "empty": true
-                  }
-                },
+                "fields": {},
                 "record": "Panel"
               },
               {

@@ -208,8 +208,9 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       field, as an element's `content` reads back absent, and then drop `without_empty_content`
       from the model comparison (review RF47)
       (stage B: steps are written by hand, see design.md. `environment-placed-content` has no handler
-      to tap and keeps no steps. Not decided: whether a session leaves out a component's empty
-      content field, so `without_empty_content` stays in the model comparison (review RF47))
+      to tap and keeps no steps. Decided: a session sends a component's empty content field as
+      `empty`, as it does an element's, and a mirror reads it back absent on both;
+      `without_empty_content` is dropped (review RF47))
 
 ## 7. Stage B: keyed rows (`add-type-keys` is merged, #94)
 

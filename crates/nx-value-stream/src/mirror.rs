@@ -452,13 +452,14 @@ enum Shape<'v> {
 }
 
 /// How a field's value reads back: `empty` as the empty sequence (present and empty on an update
-/// record, absent on an element's content), and a list by the field's occurrence, or by the
-/// element content rule.
+/// record, absent on a content field, an element's or a component's), and a list by the field's
+/// occurrence, or by the element content rule.
 fn read_shape<'v>(ty: &MType, field: &MField, value: &'v MValue) -> Shape<'v> {
-    let element_content = ty.kind == type_kind::ELEMENT && field.flags & FIELD_FLAG_CONTENT != 0;
+    let content = field.flags & FIELD_FLAG_CONTENT != 0;
+    let element_content = ty.kind == type_kind::ELEMENT && content;
     match value {
         MValue::Empty if ty.flags & TYPE_FLAG_UPDATE != 0 => Shape::Null,
-        MValue::Empty if element_content => Shape::Omit,
+        MValue::Empty if content => Shape::Omit,
         MValue::List(items) => {
             let single = element_content
                 || field.occurrence == occurrence::ONE

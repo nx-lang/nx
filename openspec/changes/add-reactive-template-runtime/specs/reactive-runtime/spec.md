@@ -1177,8 +1177,9 @@ its place. Ordinary evaluation and the lifecycle place markup formulas (`nx-ir-f
 formula is captured, stamped and placed"), so the model's values read the environment of each place
 with no rule of its own. The lifecycle hands a child the markup in its props as `$content` records,
 which the model SHALL pass to the child's initialization unchanged. Where an instance's content gives
-no items, the model's record has no content field and the session's instance holds the field empty;
-the comparison SHALL take the two as one value. It needs no identity and evaluates no key, and it
+no items, the model's record has no content field and the session's instance holds the field `empty`;
+a mirror reads the two back alike (`value-stream`, "A reference producer, mirror and goldens define the
+format's meaning"), so the comparison SHALL make no allowance of its own. It needs no identity and evaluates no key, and it
 SHALL be compared with every first batch
 and every `render_once` that does not fail with `nx-ir-duplicate-key`. A build model that fails naming
 `maxCallDepth` SHALL NOT be compared: it evaluates a root as one evaluation, so its calls nest through

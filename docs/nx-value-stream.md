@@ -281,7 +281,10 @@ Expected values are written in a tagged JSON form, so both mirrors compare exact
 - ints are decimal strings and floats are 16 hex digits of their bits, which keeps large ints, NaN
   and `-0.0` exact;
 - records name their type, and elements their tag and namespace;
-- handlers are numbered by order of first appearance.
+- handlers are numbered by order of first appearance;
+- a content field that holds `empty` is left out, on an element and on a component alike, so a
+  field whose content gave no items reads as one that was never set. On an update record it reads
+  `null`, as every `empty` field there does.
 
 The `refused/` goldens hold batches that every host must refuse, each after a prefix it applies,
 with the refusal's kind: structural (the decoder refuses it) or semantic (it decodes, and the mirror
