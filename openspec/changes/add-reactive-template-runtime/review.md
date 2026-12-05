@@ -1475,7 +1475,7 @@ complete: no tree-only name is left, and the build has no warnings. What remains
 
 ## New Findings Discovered During 2026-12-05 02:30 Verification
 
-### 🟡 Fixed - RF60 A fragment is made again whenever any override around it changes, which runs the provide scope's body and content computations that the spec says SHALL NOT run
+### 🔴 Open - RF60 A fragment is made again whenever any override around it changes, which runs the provide scope's body and content computations that the spec says SHALL NOT run
 - **Severity:** Medium
 - **Evidence:** Every fragment marks its computation as captured (`Machine::captured`, set by
   `captured_overrides`, which `Engine::fragment` calls unconditionally, `engine.rs:1045`). In
@@ -1524,8 +1524,36 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   (`a_top_level_value_that_holds_markup_is_kept_across_flushes`, and the fuel assertion in
   `a_kept_fragment_is_made_again_when_the_override_around_it_changes`). Both *Left by stage B*
   entries are removed.
+- **Verification (2026-12-05, round 2):** Reopened, and now **High**: the fix introduces stale handlers. Checked at
+  `c9f065aa`.
+  - **What holds.** The fuel and spec-scenario part works. `an_override_that_changes_runs_only_its_readers`
+    and the `Box` test (2 fuel) pass. Both fail when `Statics::captures` is forced to `true`, so
+    they pin the precise behaviour.
+  - **The no-key-filter reasoning is sound.** A handler's reads are decided when it is tapped, and
+    a value can be reached through defaults and formulas. A capturer is bounded by the template
+    property and by its watcher set instead.
+  - **The template search is incomplete.** It descends only into the construction's own nodes and
+    the bodies of the named functions and top-level values they reference (`engine.rs`,
+    `fn captures`). Two declarations whose evaluation is reached from a fragment and can make a
+    capturing handler are not followed:
+    1. **A component's prop defaults.** Take
+       `component <Saver body:object = <Button onTapped=<Saver.Saved mode={env.mode} /> /> emits { Saved { mode:string } } />`,
+       used as `provide env.mode={tone} { <Saver /> }`. Change `tone` from `"a"` to `"a!"`, flush,
+       and tap the button. The session emits `mode: "a"` and the model emits `"a!"`, so
+       `Run::check` fails with "handler 1 leaves other effects than the model's".
+    2. **An environment value's default.** Take
+       `environment saver: object = <Button onTapped=<Saved mode={env.mode} /> />`, placed as
+       `provide env.mode={tone} { <Panel>{env.saver}</Panel> }`. It fails the same way: `"a"`
+       against `"a!"`.
+  - **Both are regressions.** Each probe passes with `captures` forced to `true`, which is
+    the behaviour of `66512f21`. The same gap is likely through an entry-module provide or bundle
+    whose formula holds such markup, and through a component construction's spread.
+  - **Recommendation.** Follow component declarations' prop defaults when the construction is a
+    `Node::Component`, and treat a read of an environment value as capturing when its default, an
+    entry-module provide or a bundle entry can capture. The simplest conservative rule is that any
+    environment read captures. Add both probes as tests.
 
-### 🟡 Fixed - RF61 The rebuild model's hooks are public API with an unstable, internal format, and `Clone` on `Session` is undocumented for hosts
+### ✅ Verified - RF61 The rebuild model's hooks are public API with an unstable, internal format, and `Clone` on `Session` is undocumented for hosts
 - **Severity:** Low
 - **Evidence:** `Session::states()` (`mod.rs:576`) returns `BTreeMap<String, Vec<String>>`. Its
   keys are `Debug` renderings of internal identity paths (arena node, module, template and tnode
@@ -1550,6 +1578,11 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   `#[doc(hidden)]` avoids. The doc of `Session` says a clone continues the same epoch, sequences
   and tokens, that one mirror applies the batches of one of the two only, and that the other's
   mirror starts from a `reset` batch.
+- **Verification (2026-12-05, round 2):** Checked. `rebuild`, `rebuilt` and `states` are `#[doc(hidden)]`, each with a line
+  saying it is public only for the test crates. That is an acceptable alternative to a feature.
+  The `Session` doc now says a clone continues the same epoch, sequences and tokens, and that a
+  second mirror must start from a `reset` batch. `Program::environment_names` stays public, which
+  is fine. One leftover is filed as RF63.
 
 ## Verification Summary (2026-12-05 02:30, stage B round 1)
 - Checked against `66512f21`. Passing: `cargo test -p nx-ir-runtime` (all targets;
@@ -1568,3 +1601,63 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   Making a fragment again on any change of an override around it is correct in value but goes
   against normative spec scenarios; opened as RF60.
 - New: RF60 (Medium), RF61 (Low).
+
+## New Findings Discovered During 2026-12-05 03:20 Verification
+
+### 🔴 Open - RF62 A kept top-level result that holds a handler is shared between components, so the handler runs as the first user's, and one re-evaluated during a record check loses its owner
+- **Severity:** High
+- **Evidence:** `c9f065aa` keeps a result that captured (`reuse.rs`, `None if placed => keep`),
+  with `Input::Around` (the overrides captured) and `Input::Place` (the data's place) as its only
+  place-specific inputs (`kept.rs`, `held_alike`). But a handler, and a fragment, made by the
+  result also holds the *scope* it was made in (`fragment.scope`, the handler's owner). No input
+  records that scope, so any use with equal overrides takes the variant another scope made.
+  Probes (temporary, removed):
+  - **Two components.**
+    `let save = <Button onTapped=<Saved mode={env.mode} /> />`,
+    `component <A emits { Saved {...} } /> = { <Panel>{save}</Panel> }` and the same for `B`,
+    rendered as `<Panel><A /><B /></Panel>`. Tapping `B`'s button gives
+    `Effect { component: Some("A") }` straight after `start`. With the old rule (no keeping when
+    `captured || data`) it gives `Some("B")`. The rebuild model makes the same mistake, so
+    `Run::check` cannot see it.
+  - **A record check after `set_environment`.**
+    `let card = <Tab title={env.mode} body=<Button onTapped=<Saved mode={env.mode} /> /> />` is
+    placed under `provide env.mode="a"`, under `provide env.mode={"b" + n}` and with no override,
+    in `Page`. After three taps, `set_environment(mode = "dk")` and a flush, the handler of the
+    uncovered use emits with `component: None`, where the model has `Some("Page")`.
+    `Run::check` fails: "handler 3 leaves other effects than the model's". The likely cause is
+    that the variant is evaluated again during `take_mark`'s record check, which runs
+    `outside(...)` any computation's scope, and the leaf then takes that ownerless variant.
+  - **Both are regressions.** With the keep condition restored, both probes pass.
+- **Recommendation:** Make the scope part of what the variant holds: an `Input` (or a key of the
+  variant) for the creating scope or the owner, whenever the result captured or made a fragment
+  or handler. Or keep such a result per owner. Never evaluate a capturing result outside a
+  computation's scope for a check: treat it as `Other` there, so the reading computation
+  evaluates it in its own scope. Add both probes as tests, the first comparing effects with a
+  session that does not keep, because the model shares the fault.
+
+### 🔴 Open - RF63 A doc line of the removed `whole` field is left above `Engine::captures`
+- **Severity:** Low
+- **Evidence:** `engine.rs:944-946`: "Whether the computation running made data, which holds the
+  environment it was made in." now sits above `/// The slots each lazy node reads…` on the
+  `captures` field. The field it described moved to `Machine::made_data`.
+- **Recommendation:** Delete the line.
+
+## Verification Summary (2026-12-05 03:20, stage B round 2)
+- Checked against `c9f065aa`. Passing: `cargo test -p nx-ir-runtime` (all targets) and
+  `cargo test -p nx-api --test codegen_parity ir_session` (61 besides my probes).
+- RF51's four tests and `Themed` in the script runner still fail with the capture marking
+  switched off. The new RF60 tests fail with `Statics::captures` forced to `true`.
+- On the coordinator's points:
+  1. **No key filter.** The reason is sound. The template search is not complete, so RF60 is
+     reopened (prop defaults, environment defaults).
+  2. **`Input::Around` and `Input::Place`.** A result is reused only under equal overrides and
+     place, and it is evaluated again when they change: a top-level handler under two overrides
+     and a root override, compared by effects, passes. The inputs leave out the creating scope,
+     which is RF62.
+  3. **No keeping under a provide the expression evaluates itself.** Acceptable: it costs time,
+     never correctness.
+  4. **The fuel cap in `a_loop_that_does_not_end_stops_at_the_fuel`** (10,000,000 to 200,000).
+     Acceptable: the default is still asserted in `the_session_guards_default_as_the_capability_states`
+     (`mod.rs:948`), and the test still proves a loop stops at `maxFuel`.
+  5. **RF51's regression tests** still fail without the fix.
+- Verified: RF61. Reopened: RF60. New: RF62 (High), RF63 (Low).
