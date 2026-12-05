@@ -18,15 +18,15 @@
 //! <para>A reused result's reads are reads of every derived result being evaluated around the use,
 //! with their tokens computed again over the layers below where each began.</para>
 //!
-//! <para>In a call the instance tree makes, the call also *tracks* what it reads, for the tree's
+//! <para>In a call a session makes, the call also *tracks* what it reads, for the session's
 //! records ([`crate::kept`]): each derived evaluation, each environment read and the render
 //! itself keeps its direct inputs in the order it read them, the values it read at any depth,
-//! and the lowest layer the call pushed itself that a read under it met. A result the tree does
+//! and the lowest layer the call pushed itself that a read under it met. A result the session does
 //! not keep, such as a formula or one evaluated under the render's own overrides, and a formula
 //! entry of an entry-module bundle, which is evaluated inside the read, give their direct inputs
 //! to what encloses them, so a record holds every read at any depth that no kept result stands
 //! for. A reused result adds to what encloses its use exactly what evaluating it added, so the
-//! tree's records come out alike whether a result was evaluated or reused.</para>
+//! session's records come out alike whether a result was evaluated or reused.</para>
 
 use crate::environment::{EnvKey, EnvState, Layer};
 use crate::error::Result;
@@ -85,7 +85,7 @@ pub(crate) struct Kept {
 /// What a derived result's use adds to what encloses it, in a call that tracks.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Tracked {
-    /// The tree's variant of the result, when it may be kept.
+    /// The session's variant of the result, when it may be kept.
     variant: Option<VariantId>,
     /// The lowest layer the call pushed, below where the evaluation began, that a read in it
     /// met: such a result is not kept.
@@ -93,7 +93,7 @@ pub(crate) struct Tracked {
     /// The values the evaluation read at any depth, but for those a layer the call pushed
     /// supplied wholly. `None` in a call that does not track.
     leaves: Option<Arc<BTreeSet<EnvKey>>>,
-    /// The direct inputs of a result the tree does not keep, which its use gives to what
+    /// The direct inputs of a result the session does not keep, which its use gives to what
     /// encloses it in place of an edge.
     inputs: Option<Arc<[Input]>>,
 }
@@ -281,7 +281,7 @@ impl EnvState {
     }
 
     /// Adds to the innermost track what a derived result's use adds: its variant as an edge,
-    /// or, for a result the tree does not keep, its direct inputs; the lowest layer the call
+    /// or, for a result the session does not keep, its direct inputs; the lowest layer the call
     /// pushed that it met; and the values it read.
     fn add_use(&mut self, tracked: &Tracked) {
         let Some(top) = self.tracks.last_mut() else {
@@ -378,7 +378,7 @@ impl EnvState {
         }
     }
 
-    /// Enters variant `variant` of the tree's kept results into the call's reuse as the result
+    /// Enters variant `variant` of the session's kept results into the call's reuse as the result
     /// of `derived`, as if it had been evaluated at the call's start: its reads with the tokens
     /// they have at a use that begins at `start`.
     pub(crate) fn enter_kept(
@@ -408,7 +408,7 @@ impl EnvState {
         );
     }
 
-    /// The tree's variant the call's last result of `derived` is.
+    /// The session's variant the call's last result of `derived` is.
     pub(crate) fn resolved(&self, derived: &Derived) -> Option<VariantId> {
         self.derived
             .get(derived)
@@ -443,8 +443,8 @@ impl Machine<'_> {
     /// `derived`'s kept result when it can be reused here, or else `work` evaluated, kept and
     /// returned. A failure ends the call, so it is never kept.
     ///
-    /// <para>In a call the instance tree makes, a result the call has not kept may be taken
-    /// from the tree's, and one the call evaluates is offered to the tree.</para>
+    /// <para>In a call a session makes, a result the call has not kept may be taken
+    /// from the session's, and one the call evaluates is offered to the session.</para>
     pub(crate) fn derived(
         &self,
         derived: Derived,

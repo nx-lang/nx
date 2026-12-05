@@ -13,7 +13,7 @@ use crate::update;
 use crate::usage::Usage;
 use crate::value::{
     get_field, holds_fragment, set_field, to_host_reporting, values_equal, CaseValue, Fields,
-    FunctionRef, Handler, NodeRef, Record, Tokens, Value,
+    FunctionRef, Handler, Record, Tokens, Value,
 };
 pub(crate) use meter::Meter;
 
@@ -275,8 +275,8 @@ pub(crate) struct Machine<'p> {
     /// The slots each handler node reads, in ascending order, by module and node: found from
     /// the image once, at no charge.
     handler_slots: RefCell<HandlerSlots>,
-    /// The instance tree's kept results and what has been found of them at the call's place, in
-    /// a call the tree makes: the call then tracks what it reads.
+    /// A session's kept results and what has been found of them at the call's place, in
+    /// a call the session makes: the call then tracks what it reads.
     pub(crate) session: Option<&'p crate::kept::Session<'p>>,
     /// The address of the frame of the body being rendered, while one is; zero otherwise.
     render_frame: Cell<usize>,
@@ -291,11 +291,6 @@ pub(crate) struct Machine<'p> {
     /// The engine, in a call it makes: a construction that yields a node is then a fragment
     /// until it is placed or forced.
     pub(crate) engine: Option<&'p crate::session::engine::Engine<'p>>,
-    /// The node that built each markup formula running, innermost last: a formula captured in a
-    /// run and a handler a run makes inherit it.
-    pub(crate) running: RefCell<Vec<Option<NodeRef>>>,
-    /// The instance-tree node this call renders, in a call the tree makes for one.
-    pub(crate) building: Cell<Option<NodeRef>>,
 }
 
 /// Which of a rendered body's prop and state slots the render read.
@@ -329,8 +324,6 @@ impl<'p> Machine<'p> {
             render_slots: RefCell::new(RenderSlots::default()),
             metering: None,
             engine: None,
-            running: RefCell::new(Vec::new()),
-            building: Cell::new(None),
         }
     }
 
@@ -512,18 +505,6 @@ impl<'p> Machine<'p> {
         self.metered(cx, Some(node), |meter| meter.iteration(site))
     }
 
-    /// A machine for a call the instance tree makes, with the tree's kept results in `session`.
-    pub(crate) fn with_session(
-        program: &'p ProgramData,
-        options: &'p RuntimeOptions,
-        session: &'p crate::kept::Session<'p>,
-    ) -> Self {
-        Self {
-            session: Some(session),
-            ..Self::new(program, options)
-        }
-    }
-
     /// A machine at this one's place, with nothing of its own under way, that spends what this
     /// one has left of its budget and its stack: for checking a kept result in the middle of an
     /// evaluation. What it spends is this machine's once [`absorb`](Self::absorb)ed.
@@ -557,37 +538,8 @@ impl<'p> Machine<'p> {
         self.remaining.set(fork.remaining.get());
     }
 
-    /// In a call that tracks, starts the render's own track, holding `seed` first: the direct
-    /// inputs of normalizing the props the render reads, whose defaults can read the environment.
-    /// It is started before the props are normalized, so what their defaults read is the render's.
-    pub(crate) fn begin_render_track(&self, seed: &[crate::kept::Input]) {
-        if self.session.is_none() {
-            return;
-        }
-        let mut track = crate::reuse::Track::new(crate::reuse::TrackKind::Render);
-        for input in seed {
-            track.input(input.clone());
-        }
-        self.env.borrow_mut().tracks.push(track);
-    }
-
-    /// Takes the render's track off while something that is not the render's is evaluated, such
-    /// as the defaults of the state, which are evaluated only when the node is created.
-    pub(crate) fn suspend_render_track(&self) -> Option<crate::reuse::Track> {
-        self.session?;
-        self.env.borrow_mut().tracks.pop()
-    }
-
-    /// Puts back the track [`suspend_render_track`](Self::suspend_render_track) took off.
-    pub(crate) fn resume_render_track(&self, track: Option<crate::reuse::Track>) {
-        if let Some(track) = track {
-            self.env.borrow_mut().tracks.push(track);
-        }
-    }
-
     /// Starts recording what the render of a body over `frame`, whose first `props` slots are
-    /// the props and the `state` after them the state, reads of them. In a call that tracks,
-    /// the render's own track was started with [`begin_render_track`](Self::begin_render_track).
+    /// the props and the `state` after them the state, reads of them.
     pub(crate) fn begin_render(&self, frame: &Frame, props: usize, state: usize) {
         self.render_frame.set(frame_address(frame));
         *self.render_slots.borrow_mut() = RenderSlots {
@@ -611,13 +563,6 @@ impl<'p> Machine<'p> {
                 .tracks
                 .push(crate::reuse::Track::new(crate::reuse::TrackKind::Render));
         }
-    }
-
-    /// Takes on `spent` operations a check charged before this call, under the same budget, so
-    /// that the call's usage counts them.
-    pub(crate) fn take_on(&self, spent: u64) {
-        self.remaining
-            .set(self.remaining.get().saturating_sub(spent));
     }
 
     /// Whether `frame` is the frame of the body being rendered.
@@ -2474,7 +2419,6 @@ impl<'p> Machine<'p> {
             owner,
             captured,
             environment,
-            builder: self.running_elsewhere(),
             scope: self.engine.and_then(|engine| engine.scope_now()),
         })
     }

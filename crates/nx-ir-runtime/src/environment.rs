@@ -500,7 +500,7 @@ pub(crate) struct EnvState {
     pub(crate) derived: HashMap<crate::reuse::Derived, crate::reuse::Kept>,
     /// The derived results being evaluated, outermost first, with what each has read so far.
     pub(crate) evaluating: Vec<crate::reuse::Recording>,
-    /// In a call the instance tree makes, what the render, each derived evaluation and each read
+    /// In a call a session makes, what the render, each derived evaluation and each read
     /// under way has read, outermost first.
     pub(crate) tracks: Vec<crate::reuse::Track>,
 }

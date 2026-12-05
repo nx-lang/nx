@@ -112,18 +112,9 @@ pub(crate) struct Record {
     /// The node that constructed the record. It is set only in calls given an origins report, and
     /// a record rebuilt from this one keeps it in any call. It takes no part in equality.
     pub origin: Option<Origin>,
-    /// The runtime's own note on a markup formula: what entering found and the node that built
-    /// it. It takes no part in equality, the host form or the value stream, and a record rebuilt
+    /// The runtime's own note on a markup formula: what entering found. It takes no part in equality, the host form or the value stream, and a record rebuilt
     /// from this one keeps it.
     pub note: Option<Arc<Note>>,
-}
-
-/// An instance-tree node: the tree, which no other tree shares, and the node's identity in it,
-/// which no other node of the tree has had.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct NodeRef {
-    pub tree: u64,
-    pub id: u64,
 }
 
 /// What the runtime notes on a markup formula beside its fields.
@@ -132,22 +123,12 @@ pub(crate) struct Note {
     /// Set when a host entered the formula for a prop or position whose type its markup does not
     /// build: the refusal its first run reports.
     pub refusal: Option<String>,
-    /// The instance-tree node whose render built the formula, when a tree render built it.
-    pub builder: Option<NodeRef>,
-    /// The token the formula's host form carried as a host entered it, until entering resolves
-    /// it against the output of the node above: see [`formula_token_text`].
-    pub token: Option<Arc<str>>,
 }
 
 impl Record {
     /// The refusal entering noted on this formula, if any.
     pub(crate) fn refusal(&self) -> Option<&str> {
         self.note.as_ref().and_then(|note| note.refusal.as_deref())
-    }
-
-    /// The instance-tree node that built this formula, if one did.
-    pub(crate) fn builder(&self) -> Option<NodeRef> {
-        self.note.as_ref().and_then(|note| note.builder)
     }
 
     /// This record with `note` changed by `change`.
@@ -200,9 +181,6 @@ pub(crate) struct Handler {
     /// For a handler whose node reads the environment, the overrides of the provides around it
     /// when it was made, as a list of `$env` entries, outermost first; `None` for any other.
     pub environment: Option<Value>,
-    /// For a handler a markup formula's run made at a node other than the one that built it, the
-    /// instance-tree node that built the formula: the node the handler runs against.
-    pub builder: Option<NodeRef>,
     /// In a session, the scope whose computation made the handler. It takes no part in equality.
     pub scope: Option<ScopeRef>,
 }
@@ -752,36 +730,15 @@ fn from_host_at(value: &NxValue, depth: u32, stack: &Stack) -> Result<Value> {
         NxValue::Record {
             type_name,
             properties,
-        } if type_name.as_deref() == Some(crate::content::CONTENT_TYPE)
-            && properties.contains_key(FORMULA_TOKEN_FIELD) =>
-        {
-            // A formula's token is not one of its fields: it is noted for entering to resolve.
-            let token = match properties.get(FORMULA_TOKEN_FIELD) {
-                Some(NxValue::String(token)) => Arc::from(token.as_str()),
-                _ => Arc::from(""),
-            };
-            let fields = properties
-                .iter()
-                .filter(|(name, _)| name.as_str() != FORMULA_TOKEN_FIELD)
-                .map(|(name, value)| {
-                    Ok((
-                        Arc::from(name.as_str()),
-                        from_host_at(value, deeper, stack)?,
-                    ))
-                })
-                .collect::<Result<Fields>>()?;
-            match Value::record(type_name.as_deref().map(Arc::from), fields) {
-                Value::Record(record) => record.noted(|note| note.token = Some(token)),
-                other => other,
+        } => {
+            let mut fields = fields_from_host_at(properties, deeper, stack)?;
+            // A formula's host form may carry a token, which is not one of its fields and which
+            // no runtime reads: it is ignored.
+            if type_name.as_deref() == Some(crate::content::CONTENT_TYPE) {
+                fields.retain(|(name, _)| &**name != FORMULA_TOKEN_FIELD);
             }
+            Value::record(type_name.as_deref().map(Arc::from), fields)
         }
-        NxValue::Record {
-            type_name,
-            properties,
-        } => Value::record(
-            type_name.as_deref().map(Arc::from),
-            fields_from_host_at(properties, deeper, stack)?,
-        ),
     })
 }
 
@@ -807,9 +764,6 @@ fn fields_from_host_at(
 pub(crate) struct Tokens {
     pub generation: u64,
     pub handlers: Vec<Arc<Handler>>,
-    /// The builder of each markup formula a tree render built that the output holds, in the
-    /// order their tokens number them.
-    pub formulas: Vec<NodeRef>,
 }
 
 impl Tokens {
@@ -817,19 +771,12 @@ impl Tokens {
         Self {
             generation,
             handlers: Vec::new(),
-            formulas: Vec::new(),
         }
     }
 }
 
-/// The token of the `number`th markup formula of a generation's rendered output that a tree
-/// render built, counting from one.
-pub(crate) fn formula_token_text(generation: u64, number: usize) -> String {
-    format!("c{generation}-{number}")
-}
-
-/// The field a markup formula's host form carries its token in.
-pub(crate) const FORMULA_TOKEN_FIELD: &str = "token";
+/// The field a markup formula's host form may carry a token in, which is ignored.
+const FORMULA_TOKEN_FIELD: &str = "token";
 
 /// The token of the `number`th handler of a generation's rendered output, counting from one.
 pub(crate) fn token_text(generation: u64, number: usize) -> String {
@@ -1025,15 +972,6 @@ fn to_host_at(
                 };
                 properties.insert(String::from(&**name), written);
             }
-            // A formula a tree render built carries a token, as a handler does, by which the
-            // node below finds that builder as it enters it.
-            if let (Some(builder), Some(tokens)) = (record.builder(), walk.tokens.as_mut()) {
-                tokens.formulas.push(builder);
-                properties.insert(
-                    FORMULA_TOKEN_FIELD.to_string(),
-                    NxValue::String(formula_token_text(tokens.generation, tokens.formulas.len())),
-                );
-            }
             NxValue::Record {
                 type_name: record.type_name().map(str::to_string),
                 properties,
@@ -1110,7 +1048,6 @@ mod tests {
                 owner: None,
                 captured: vec![Some(value)],
                 environment: None,
-                builder: None,
                 scope: None,
             })
         };

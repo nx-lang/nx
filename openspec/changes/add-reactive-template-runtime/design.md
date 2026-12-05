@@ -1061,15 +1061,23 @@ What stage B built, where it reads the design one way out of several, and where 
   `environment-placed-handlers` `Framed` 16 to 17), and `design-tokens-theme` `root` went from 103
   to 102 as above.
 
+- **What #95 added for the tree alone is gone from the bare lifecycle** (task 8.1): the builder
+  noted on a formula and on a handler (`Note::builder`, `Handler::builder`, `NodeRef`),
+  `Machine::running` and `building`, the formula tokens a render numbered and resolved
+  (`Tokens::formulas`, `Render::formulas`), the reads a render recorded for the tree
+  (`Render::reads`), and the `tree` parameter of `initialize` and of the dispatch, with the
+  tracked machine and the render track only the tree's calls used. Three things follow. A
+  dispatch of the bare lifecycle always renders: the path that kept the render when no state field
+  it read changed was the tree's. A formula's note holds its refusal alone, and a stored instance
+  writes it as `refusal` on the record where it wrote `note`; a stored handler has no `builder`.
+  A `token` on a formula's host form is dropped as the value is entered, so it is no field of the
+  formula; the `$content` type of the value stream keeps its `token` field (decision 6 above).
+
 ### Left by stage B
 
 - **Per-prop computations for a component's template node** (task 4.0): see above.
 - **The name search in a data type's table** (`TypeTable::index`, task 4.0) is still in the engine.
 - **Marking only the readers of the override cell that changed** (task 4.7): see above.
-- **The rest of task 8.1.** `tree.rs`, its exports, tests and the functions only it called are
-  gone. What #95 added for the tree alone is still in the bare lifecycle, where nothing reaches it
-  any more: the builder noted on a formula and on a handler, `Machine::running` and `building`,
-  the formula tokens of a render, and the `tree` parameter of `initialize` and of the dispatch.
 - **Task 8.2 keeps three of the tree's tests as session tests** and the keyed and failure
   scenarios beside them (`ir_session_update_tests.rs`); the tree's other scenarios are covered by
   the scripts and the stress test against the rebuild model, not rewritten one by one.

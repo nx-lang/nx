@@ -235,16 +235,15 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
 
 ## 8. Stage B: remove the instance tree
 
-- [ ] 8.1 Delete `tree.rs`, its exports, the tree-only lifecycle entries and options, and
+- [x] 8.1 Delete `tree.rs`, its exports, the tree-only lifecycle entries and options, and
       `renders_at_every_check`; rewrite the `max_component_depth` docs in `eval.rs` for the session;
       assert `Session: Send` where `lib.rs` asserted `InstanceTree`. Delete what #95 added for the
       tree alone: the builder node noted on a formula and on a handler (`Note::builder`,
       `Handler::builder`, `Machine::running` and `building`), the formula tokens a tree render
       numbers and resolves, and the rebinding of handlers held in a formula's locals. The host form
       keeps its optional `token`, which is then ignored (#95 item 6)
-      (stage B: `tree.rs`, its exports, its tests and the functions only it called are deleted, the
-      docs and the `Send` assertion changed. Left: what #95 added for the tree alone, from
-      `Note::builder` on, and the `tree` parameter of the bare lifecycle's calls)
+      (stage B: done. A stored instance's formula note is now its refusal alone, and a dispatch of
+      the bare lifecycle always renders, see design.md)
 - [x] 8.2 Rewrite `ir_instance_tree_tests.rs` as session scripts against the model; drop tests of keys,
       visits, passes and rebinding. Of the tests #95 added there, keep as session tests: markup
       handed to a component reads its place; a handler in placed markup reads where it was written

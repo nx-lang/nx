@@ -1,7 +1,7 @@
-//! Derived results the instance tree keeps across renders, checked by revision.
+//! Derived results a session keeps across renders, checked by revision.
 //!
 //! <para>Within one call a derived result is reused while every value it read has the same token
-//! ([`crate::reuse`]). The instance tree keeps the results its renders evaluated beyond the call,
+//! ([`crate::reuse`]). A session keeps the results its renders evaluated beyond the call,
 //! as incremental engines such as Salsa do: each *variant* of a kept result records its direct
 //! inputs in the order it read them, the revision at which its value last changed and the
 //! revision at which it was last found valid. A root read holds while the root value has not
@@ -27,7 +27,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-/// Which variant of a kept result: a number no other variant of the tree has had.
+/// Which variant of a kept result: a number no other variant of the session has had.
 pub(crate) type VariantId = u64;
 
 /// One direct input of a node's record of its last render or of a variant's record.
@@ -77,7 +77,7 @@ pub(crate) struct Variant {
     pub origins: bool,
 }
 
-/// The tree's kept results, its revision counter and its reverse indexes.
+/// The session's kept results, its revision counter and its reverse indexes.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Store {
     pub revision: u64,
@@ -174,7 +174,7 @@ impl Store {
     }
 
     /// Drops every variant no node's record and no other variant's record holds an edge to,
-    /// and in turn what only those held. Done when a tree operation ends, starting from the
+    /// and in turn what only those held. Done when a session operation ends, starting from the
     /// variants kept or left without a user since the last sweep, so it costs what changed.
     pub(crate) fn sweep(&mut self) {
         while let Some(id) = self.orphans.pop_first() {
@@ -259,10 +259,10 @@ pub(crate) enum Validity {
     Other,
 }
 
-/// One tree operation's use of the store at one place: the tree's store, read in place and copied
-/// only when the operation keeps a result, the revisions at which variants were found valid, and
-/// what has been found of each variant there. What it found is committed when the operation
-/// succeeds.
+/// One session operation's use of the store at one place: the session's store, read in place and
+/// copied only when the operation keeps a result, the revisions at which variants were found
+/// valid, and what has been found of each variant there. What it found is committed when the
+/// operation succeeds.
 #[derive(Debug)]
 pub(crate) struct Session<'s> {
     base: &'s Store,
@@ -275,7 +275,7 @@ pub(crate) struct Session<'s> {
     place: RefCell<Arc<[Value]>>,
 }
 
-/// What a session changes in the tree's store.
+/// What a session changes in the session's store.
 #[derive(Debug)]
 pub(crate) struct Committed {
     store: Option<Store>,
@@ -444,7 +444,7 @@ impl<'p> Machine<'p> {
     }
 
     /// The kept variant of `derived` this use may take, entered into the call's own reuse, or
-    /// `None` when the tree keeps none valid here or the machine keeps nothing.
+    /// `None` when the session keeps none valid here or the machine keeps nothing.
     pub(crate) fn take_kept(&self, derived: Derived, start: usize) -> Result<Option<Value>> {
         let Some(session) = self.session else {
             return Ok(None);

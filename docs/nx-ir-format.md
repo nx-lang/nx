@@ -1134,11 +1134,9 @@ value of an `$env` entry, or in a handler's captured slots or overrides is writt
 `{ "$type": "$content", "module", "declaration", "node", "fingerprint", "locals", "$env"?,
 "around"? }`, with `fingerprint` as a decimal string, `locals` a record by local name in canonical
 form, and `$env` (the stamps) and `around` as lists of `$env` entries, each left out when empty.
-A formula's host form may also carry `token`, `c<generation>-<number>`, which named the formula's
-builder in the output of the instance tree the Rust runtime had. No runtime writes one now. One a
-host hands in is resolved against the render above, and a token that names no formula of that
-render is refused with `nx-ir-handler-token`. The token is not a field of the formula and takes no
-part in equality. Hand a formula back as it was written.
+A formula's host form may also carry `token`, a string the retired instance tree wrote to name the
+formula's builder. No runtime writes one now, and one a host hands in is ignored: it is not a field
+of the formula and takes no part in equality.
 Entering one checks only its shape. A formula whose module is not in the program, whose fingerprint
 is not that module's or whose node is not an `envContent` node is refused with
 `nx-ir-boundary-type` when it runs. A host value holds a formula nowhere else, since outputs and
