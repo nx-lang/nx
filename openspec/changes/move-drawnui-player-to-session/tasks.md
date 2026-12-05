@@ -89,12 +89,12 @@
 
 ## 3. Transports
 
-- [ ] 3.1 `crates/nx-ffi`: `nx_session_realize_item(handle, node, template, items, index, item,
+- [x] 3.1 `crates/nx-ffi`: `nx_session_realize_item(handle, node, template, items, index, item,
       index_param, out_item)`, `nx_session_release_item(handle, realized item)` and
       `nx_session_item_failures(handle)`. Raise `NX_FFI_ABI_VERSION` to `16` and the .NET
       `SupportedAbiVersion` to match. Add a C test that realizes an item, flushes and checks the
       `ITEM_REALIZE` op.
-- [ ] 3.2 `bindings/wasm`: the exports, `realizeItem({…})`, `releaseItem` and `itemFailures` on
+- [x] 3.2 `bindings/wasm`: the exports, `realizeItem({…})`, `releaseItem` and `itemFailures` on
       `NxSession` and `WasmSession`, with docs, and ABI `14`. Add a `session.test.ts` case that
       realizes an item over a templated list and reads it back with `HostMirror`.
 - [x] 3.3 `crates/nx-api` re-exports, if it wraps the session.

@@ -459,6 +459,43 @@ cross as canonical JSON, the form `@nx-lang/ir-runtime` uses. The limits are tho
 `SessionOptions` in [`crates/nx-ir-runtime`](../../crates/nx-ir-runtime/README.md), under the names
 its diagnostics use (`maxFuel`, `maxLiveNodes`, `maxStackBytes` and the rest).
 
+### Realized items
+
+A host that shows a few items of a long list realizes them one at a time, as a virtualized list in
+React or SwiftUI renders its visible rows. The list is an external component with an items field
+and a field that holds a template function:
+
+```nx
+external component <List TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
+```
+
+```ts
+const item = session.realizeItem({
+  node, // the list's node id in the value stream
+  template: "ItemTemplate",
+  items: "ItemsSource",
+  index: 12,
+  item: "Item",
+  indexParam: "Index"
+});
+mirror.apply(session.flush()!); // ITEM_REALIZE carries the item's content
+session.releaseItem(item);
+```
+
+It differs from those lists in three ways:
+
+- **The host decides what is realized.** The session builds content only for the items the host
+  asked for, and never realizes or releases one by itself, except to release an item whose key
+  left the list or whose element was removed.
+- **Items are matched by the key of their record type.** When the list changes, a realized item
+  follows the item with the same key (its position, for a type without a key) and the batch says
+  its new index in `ITEM_INDEX`.
+- **State lasts until release.** A component in an item's content keeps its state while the item
+  is realized, however far the host scrolls.
+
+An item whose content fails in a flush is emptied and stays realized, and the rest of the flush
+goes through. `session.itemFailures()` lists the items the last flush emptied, with diagnostics.
+
 `maxStackBytes` defaults to 512 KiB here, half the runtime's own default. It is measured on the
 module's linear-memory stack (16 MiB, never the limit) and stands for the engine's native stack,
 which a module can neither raise nor measure and whose overflow is a trap that ends the host. In
@@ -517,8 +554,9 @@ The names and shapes match `@nx-lang/sdk-node`, so code can move between the two
 ## ABI
 
 The module exports `nx_wasm_abi_version`, which the loader checks before any other call and refuses
-when it disagrees, naming both versions. The current version is 13, which added the
-`nx_wasm_session_*` exports. Version 4 added library
+when it disagrees, naming both versions. The current version is 14, which added
+`nx_wasm_session_realize_item`, `nx_wasm_session_release_item` and
+`nx_wasm_session_item_failures`; 13 added the other `nx_wasm_session_*` exports. Version 4 added library
 registries (`nx_wasm_registry_new`, `nx_wasm_registry_load`, `nx_wasm_registry_free`), build
 contexts (`nx_wasm_build_context_new`, `nx_wasm_build_context_free`) and
 `nx_wasm_workspace_validate`, and gave `nx_wasm_workspace_build` a build-context handle argument
@@ -534,7 +572,7 @@ and `nx_wasm_program_type_schema`; 7 added `nx_wasm_snapshot_source_tree`; 8 add
 | `nx_wasm_registry_new`, `nx_wasm_registry_load`, `nx_wasm_registry_free`, `nx_wasm_build_context_new`, `nx_wasm_build_context_free` | Library registries and build contexts |
 | `nx_wasm_snapshot_new`, `nx_wasm_snapshot_hover`, `nx_wasm_snapshot_completions`, `nx_wasm_snapshot_diagnostics`, `nx_wasm_snapshot_document_symbols`, `nx_wasm_snapshot_source_tree`, `nx_wasm_snapshot_free` | Language snapshots |
 | `nx_wasm_ir_explain` | Explaining an image |
-| `nx_wasm_session_start`, `nx_wasm_session_set_arguments`, `nx_wasm_session_set_environment`, `nx_wasm_session_dispatch`, `nx_wasm_session_flush`, `nx_wasm_session_reset`, `nx_wasm_session_free` | Reactive sessions |
+| `nx_wasm_session_start`, `nx_wasm_session_set_arguments`, `nx_wasm_session_set_environment`, `nx_wasm_session_dispatch`, `nx_wasm_session_realize_item`, `nx_wasm_session_release_item`, `nx_wasm_session_item_failures`, `nx_wasm_session_flush`, `nx_wasm_session_reset`, `nx_wasm_session_free` | Reactive sessions |
 
 Arguments cross as UTF-8 JSON in buffers from `nx_wasm_alloc`, or as an image's bytes for
 `nx_wasm_ir_explain`; every operation answers with a pointer to a `{ status, ptr, len }` record

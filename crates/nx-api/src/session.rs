@@ -308,16 +308,26 @@ pub fn session_realize_item(
     request_json: &str,
 ) -> Result<u32, SessionError> {
     let asked: RealizeItemRequest = request(request_json, "The item request")?;
-    session
-        .realize_item(RealizeItem {
+    session_realize(
+        session,
+        RealizeItem {
             node: asked.node,
             template: &asked.template,
             items: &asked.items,
             index: asked.index,
             item: &asked.item,
             index_param: asked.index_param.as_deref(),
-        })
-        .map_err(runtime)
+        },
+    )
+}
+
+/// Realizes one item of an element's list, and returns the realized item's id. The next flush
+/// writes its content.
+pub fn session_realize(
+    session: &mut Session,
+    request: RealizeItem<'_>,
+) -> Result<u32, SessionError> {
+    session.realize_item(request).map_err(runtime)
 }
 
 /// Releases a realized item by its id. The next flush frees its content.

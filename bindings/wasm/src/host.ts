@@ -45,7 +45,9 @@ import type {
   NxLanguageSnapshotOptions,
   NxLibraryInput,
   NxParameterSchema,
+  NxRealizeItemOptions,
   NxSessionDispatched,
+  NxSessionItemFailure,
   NxSessionOptions,
   NxSourceBuildOptions,
   NxTextSpan,
@@ -358,6 +360,31 @@ export interface NxSession {
 
   /** Gives the session new root environment values, as canonical JSON values by name. */
   setEnvironment(values: Readonly<Record<string, unknown>>): void;
+
+  /**
+   * Realizes one item of a templated list, as a virtualized list in React or SwiftUI renders a
+   * visible row: calls the function the element's template field holds with one item, and
+   * answers with the realized item's id. The next `flush` writes the content in an
+   * `ITEM_REALIZE` op and keeps it current from then on.
+   *
+   * <para>Unlike those lists, the host decides which items are realized. Realized items are
+   * matched by the key of the item's record type when the list changes, and an item's component
+   * state lasts until `releaseItem`. An item already realized for the same key and index answers
+   * with its id.</para>
+   *
+   * @throws NxEvaluationError when the request names something the element does not have
+   *   (`nx-session-item`) or the template fails. The session is as it was.
+   */
+  realizeItem(options: NxRealizeItemOptions): number;
+
+  /** Releases a realized item by its id. The next `flush` frees its content and its state. */
+  releaseItem(item: number): void;
+
+  /**
+   * The realized items the last successful flush emptied because their content failed. Each
+   * stays realized, and a later flush builds it again when what it read changes.
+   */
+  itemFailures(): readonly NxSessionItemFailure[];
 
   /**
    * Runs what the inputs since the last flush changed, and answers with one batch that brings the
@@ -935,6 +962,33 @@ class WasmSession implements NxSession {
       (exports, pointer, length) =>
         exports.nx_wasm_session_set_environment(handle, pointer, length),
       encoder.encode(JSON.stringify(values))
+    );
+  }
+
+  realizeItem(options: NxRealizeItemOptions): number {
+    const handle = this.#live();
+    return this.#host.callWithBytes<number>(
+      "nx_wasm_session_realize_item",
+      (exports, pointer, length) => exports.nx_wasm_session_realize_item(handle, pointer, length),
+      encoder.encode(JSON.stringify(options))
+    );
+  }
+
+  releaseItem(item: number): void {
+    const handle = this.#live();
+    this.#host.callForBytes(
+      "nx_wasm_session_release_item",
+      (exports) => exports.nx_wasm_session_release_item(handle, item),
+      noBytes
+    );
+  }
+
+  itemFailures(): readonly NxSessionItemFailure[] {
+    const handle = this.#live();
+    return this.#host.callWithBytes<NxSessionItemFailure[]>(
+      "nx_wasm_session_item_failures",
+      (exports) => exports.nx_wasm_session_item_failures(handle),
+      noBytes
     );
   }
 
