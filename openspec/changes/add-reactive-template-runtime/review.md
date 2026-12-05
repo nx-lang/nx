@@ -1475,7 +1475,7 @@ complete: no tree-only name is left, and the build has no warnings. What remains
 
 ## New Findings Discovered During 2026-12-05 02:30 Verification
 
-### 🟡 Fixed - RF60 A fragment is made again whenever any override around it changes, which runs the provide scope's body and content computations that the spec says SHALL NOT run
+### ✅ Verified - RF60 A fragment is made again whenever any override around it changes, which runs the provide scope's body and content computations that the spec says SHALL NOT run
 - **Severity:** Medium
 - **Evidence:** Every fragment marks its computation as captured (`Machine::captured`, set by
   `captured_overrides`, which `Engine::fragment` calls unconditionally, `engine.rs:1045`). In
@@ -1562,6 +1562,18 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   `a_handler_a_prop_default_makes_follows_the_override_around_the_use` and
   `a_handler_an_environment_default_makes_follows_the_override_around_the_read`; both fail with
   the new arms taken out, and the precise tests fail with `captures` forced to `true`.
+- **Verification (2026-12-05, round 3):** Checked at `dfb75d2b`. My two round-2 probes (the prop
+  default and the environment default, each tapped after the override changes) pass, and so do the
+  round-1 probes (default markup, owner across two components, a top-level value under two
+  overrides with `set_environment`). The search now follows function bodies and parameter
+  defaults, top-level values, record and case field defaults with their bases, and prop defaults.
+  An unresolved reference captures. `holds_no_capture` is sound: only primitives other than
+  `object`, constrained primitives, lists of those, and unions whose cases are all constant count
+  as safe. It is conservative. A record type, an alias or `object` always counts as capturing, so
+  an environment read of a record type loses keeping. That costs time, never correctness. The
+  `Box` test still passes at 2 fuel. A wider battery with rows, a toggle, a record prop, a root
+  change and `reset` agrees with the model. It found one gap in the propagation of the overrides
+  around a component's props, which predates this fix: RF64.
 
 ### ✅ Verified - RF61 The rebuild model's hooks are public API with an unstable, internal format, and `Clone` on `Session` is undocumented for hosts
 - **Severity:** Low
@@ -1614,7 +1626,7 @@ complete: no tree-only name is left, and the build has no warnings. What remains
 
 ## New Findings Discovered During 2026-12-05 03:20 Verification
 
-### 🟡 Fixed - RF62 A kept top-level result that holds a handler is shared between components, so the handler runs as the first user's, and one re-evaluated during a record check loses its owner
+### ✅ Verified - RF62 A kept top-level result that holds a handler is shared between components, so the handler runs as the first user's, and one re-evaluated during a record check loses its owner
 - **Severity:** High
 - **Evidence:** `c9f065aa` keeps a result that captured (`reuse.rs`, `None if placed => keep`),
   with `Input::Around` (the overrides captured) and `Input::Place` (the data's place) as its only
@@ -1659,14 +1671,41 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   handed to a host component, in either order, with its title read beside it, and its `body`
   placed), so that test passes with and without the fix; it pins the owner and the value all
   the same.
+- **Verification (2026-12-05, round 3):** Checked at `dfb75d2b`. The first probe (two components)
+  passes and gives `Some("B")`. The implementer's test did not match my second probe. Its
+  `Cards` declares no `emits`, its action is `Seen`, and only the title reads `env.mode`; the
+  button label is static. My probe's root component declares `emits { Saved { mode:string } }`,
+  and both the title and the label read `env.mode`. I added my probe source as written
+  (`OWNED_PAGE`) to the end of
+  `a_kept_record_that_holds_a_handler_keeps_its_owner_when_a_root_value_changes` (test code only).
+  It taps `More` three times, sets `mode = "dk"`, flushes, and asserts the uncovered use's handler
+  emits `"dk"` as `Page`'s. With `crates/nx-ir-runtime/src` from `aca5ce3e`, it fails:
+  "handler 3 leaves other effects than the model's", `component: None` against `Some("Page")`.
+  At `dfb75d2b` it passes. On the mechanisms:
+  - **`Variant::scope`.** `take_kept` skips another scope's variant and tries the next. `keep`
+    replaces only its own scope's stale variant. A variant whose scope is dropped loses its users
+    and is swept. Two uses in one scope under different overrides are still told apart by
+    `Input::Around`.
+  - **`edge_holds` returns `Stale` for a scoped variant without evaluating it.** This is what
+    fixes the record-check path.
+  - **`Engine::fresh`** keeps and reuses nothing in the model, so the model no longer shares a
+    keeping fault. It still shares the evaluator and the build code, but that is inherent to a
+    rebuild oracle. It caught RF64.
+  - **The equality cutoff** is lost only for scoped results: a reader marked `Check` through
+    such an edge always runs. A reader is marked only when a key it read changed, and a result
+    that made a handler or fragment would usually be re-placed anyway, since each new one has a
+    fresh token. That is acceptable for now. A reader of a large markup constant that reads one
+    environment value is the costly case. It is worth a fuel test later, not a finding.
 
-### 🟡 Fixed - RF63 A doc line of the removed `whole` field is left above `Engine::captures`
+### ✅ Verified - RF63 A doc line of the removed `whole` field is left above `Engine::captures`
 - **Severity:** Low
 - **Evidence:** `engine.rs:944-946`: "Whether the computation running made data, which holds the
   environment it was made in." now sits above `/// The slots each lazy node reads…` on the
   `captures` field. The field it described moved to `Machine::made_data`.
 - **Recommendation:** Delete the line.
 - **Fix:** Deleted.
+- **Verification (2026-12-05, round 3):** Checked. The `Statics::captures` and `Engine::captures`
+  doc lines describe their own fields. The stale line is gone.
 
 ## Verification Summary (2026-12-05 03:20, stage B round 2)
 - Checked against `c9f065aa`. Passing: `cargo test -p nx-ir-runtime` (all targets) and
@@ -1687,3 +1726,61 @@ complete: no tree-only name is left, and the build has no warnings. What remains
      (`mod.rs:948`), and the test still proves a loop stops at `maxFuel`.
   5. **RF51's regression tests** still fail without the fix.
 - Verified: RF61. Reopened: RF60. New: RF62 (High), RF63 (Low).
+
+## New Findings Discovered During 2026-12-05 03:40 Verification
+
+### 🔴 Open - RF64 A handler in a component's content keeps the old overrides when a provide above the component's parent element changes
+- **Severity:** High
+- **Evidence:** This fails at `dfb75d2b` and already at `aca5ce3e`, so the RF60 and RF62 fixes did not
+  introduce it. Probe (temporary, removed):
+  ```nx
+  let save = <Button label="s" onTapped=<Saved mode={env.mode} /> />
+  component <Host content body?:object+ /> = { <Panel>{body}</Panel> }
+  component <Page emits { Saved { mode:string } } /> = {
+    state { tone:string = "a" }
+    <Panel>
+      <Button label="tone" onTapped=<State.Update tone={tone + "?"} /> />
+      {provide env.mode={tone} { <Panel><Host>{save}</Host></Panel> }}
+    </Panel>
+  }
+  ```
+  Tap `tone`, flush and run `Run::check`. It fails with "handler 1 leaves other effects than the
+  model's": the session emits `mode: "a"` and the model emits `"a?"`. These shapes fail the same way:
+  - the button written inline in `<Host>` (with `Page.Saved`), so no kept result is involved;
+  - a function result instead of `save`;
+  - the value passed as a named prop (`<Host body={save} />`);
+  - a label that reads `env.mode`. The mirror then matches, because the label updates, but the
+    handler stays stale.
+
+  These shapes pass: `<Host>{save}</Host>` placed directly as the provide's body, with no `Panel`
+  between them; and `{save}` placed under the `Panel` with no component.
+- **Likely cause:** `Live::sources_of` (`live.rs`) starts a component's prop computation at the
+  component slot itself. It sets `around = 1` there and closes the around. So the prop hole that
+  makes the handler counts only the component as giving its overrides. When the provide's value
+  changes, `mark_watchers(provide, …, around = true)` reaches the hole only through its
+  `environment`/`overridden` arms, not the capture arm. The `Panel` instance's `made.around` is
+  updated (`flush.rs` around line 806), but nothing updates the `Host` slot's around, or marks the
+  computations whose around is that slot's. When the provide's body *is* the component, the body's
+  around update marks the hole, which is why the direct shape passes.
+- **Recommendation:** When an instance's around changes, carry the change to the component slots
+  directly in its content, and mark their captured computations. Alternatively, have
+  `sources_of` give a component's prop computations the caller's around: the sources up to the
+  nearest enclosing instance or provide, not the component alone. Add the probe and the inline
+  shape as tests, using `Run::check`.
+
+## Verification Summary (2026-12-05 03:40, stage B round 3)
+- Checked against `dfb75d2b`. The exact RF60 and RF62 probes were re-run and pass.
+- The implementer's RF62 test did not match my second probe. I added the probe source to it
+  (test code only). It fails with the runtime of `aca5ce3e` and passes at `dfb75d2b`.
+- On the coordinator's points:
+  1. **The broadened capture search** is complete for the declarations a use evaluates. It is
+     conservative for record, alias and `object` environment types. No hole found.
+  2. **Scoped kept variants** hold up in a battery of rows, toggles, a record prop, two override
+     levels, a root change and `reset`. No hole found.
+  3. **A record check never evaluates a scoped result.** This is correct, and it is what fixes
+     the ownerless handler.
+  4. **The independent rebuild model** (`Engine::fresh`) no longer shares the keeping fault, and
+     it exposed RF64.
+  5. **The lost equality cutoff** for scoped results is acceptable. It costs reruns only for
+     readers already marked by a key they read.
+- Verified: RF60, RF62, RF63. Reopened: none. New: RF64 (High, predates the round-3 fix).

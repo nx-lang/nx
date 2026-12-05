@@ -996,6 +996,28 @@ component <Cards /> = {
 }
 "#;
 
+/// The reviewer's probe for RF62, as written: the record's button reads the root value in its
+/// label, and the root component emits the action its handler returns.
+const OWNED_PAGE: &str = r#"
+external component <Button label:string emits { Tapped { } } />
+external component <Label text:string />
+external component <Panel content children?:object+ />
+environment mode: string = "light"
+action Saved = { mode:string }
+type Tab = { title:string body:object }
+external component <TabView tab:Tab />
+let card = <Tab title={"t " + env.mode} body=<Button label={"b " + env.mode} onTapped=<Saved mode={env.mode} /> /> />
+component <Page emits { Saved { mode:string } } /> = {
+  state { n:int = 0 }
+  <Panel>
+    <Button label="More" onTapped=<State.Update n={n + 1} /> />
+    {provide env.mode="a" { <TabView tab={card} /> }}
+    {provide env.mode={"b" + n} { <TabView tab={card} /> }}
+    <TabView tab={card} />
+  </Panel>
+}
+"#;
+
 fn owners(outcome: &Dispatched) -> Vec<Option<String>> {
     outcome
         .effects
@@ -1061,6 +1083,23 @@ fn a_kept_record_that_holds_a_handler_keeps_its_owner_when_a_root_value_changes(
         assert_eq!(seen(&uncovered), ["dk"], "{root}");
         assert_eq!(owners(&uncovered), [Some(root.to_string())], "{root}");
     }
+    // The reviewer's probe: after the root value changes, the uncovered use's handler is
+    // still `Page`'s and reads the new value.
+    let page = crate::ir_runtime_tests::program(OWNED_PAGE);
+    let mut run = Run::start(&page, "Page");
+    for _ in 0..3 {
+        run.tap_and_flush(0);
+    }
+    run.session
+        .set_environment(Environment::root([(
+            "mode",
+            NxValue::String("dk".to_string()),
+        )]))
+        .expect("the environment is set");
+    run.flush();
+    let uncovered = run.tap(3);
+    assert_eq!(seen(&uncovered), ["dk"]);
+    assert_eq!(owners(&uncovered), [Some("Page".to_string())]);
 }
 
 /// A root whose default reads the environment, as a function's parameter and a component's prop.
