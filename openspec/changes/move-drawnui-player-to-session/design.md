@@ -151,8 +151,10 @@ Closing, failing or rebuilding a cell first closes the cells nested in its conte
 
 A cell's node runs are taken when `open_cell` builds its instances, as the engine takes runs at
 instance creation anywhere. Tokens, strings, types and templates are numbered when the flush writes
-the ops. A cell opened and closed between two flushes, or discarded by a failed flush, writes nothing
-and gives its runs back at once, as if it had never taken them.
+the ops. One rule covers every run taken for content that is never written (a cell closed before a
+flush, a cell that fails mid-visit or fails again after healing, a nested cell closed before its first
+`CELL`): the run is released when the next batch is written, as the engine releases freed runs today.
+A failed call restores the whole allocator, high-water mark included, with the rest of the session.
 
 Cell ids are given out by the session when `open_cell` is called: the lowest id that is not open,
 not waiting for its open to be written, and not closed since the last written batch. An id that a
@@ -282,7 +284,7 @@ and after, against the 709 µs baseline for 65 controls.
 - [Cells kept open while scrolled away grow the live tree] → The player caps open cells at 1,000 and
   closes the least recently bound. `open_cell` checks `max_live_nodes` itself.
 - [Every item's key is evaluated on each items change while cells are open] → One `key` event per
-  item, the same as a keyed `for`. Task 4.6 measures it on 10,000 items.
+  item, the same as a keyed `for`. Task 4.7 measures it on 10,000 items.
 - [The items list still crosses whole] → The cost was there before. Range transfer is left for later
   and noted in `specs/future.md`.
 - [Stream version `2` breaks any host pinned to version 1] → No released host reads the stream yet.

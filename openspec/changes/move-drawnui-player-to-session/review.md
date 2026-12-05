@@ -186,20 +186,23 @@
 
 ## New Findings Discovered During 2026-12-05 21:00 Verification
 
-### 🔴 Open - RF26 "Returns its runs at once" is not defined for a failed flush or for a cell that fails mid-flush
+### 🟡 Fixed - RF26 "Returns its runs at once" is not defined for a failed flush or for a cell that fails mid-flush
 - **Severity:** Medium
 - **Evidence:** "A cell closed, or discarded by a failed flush, before its ops are written SHALL return its runs at once … without lowering the highest id the session has allocated." A failed flush restores "the outbound stream tables" to the last successful flush ("A failed call changes nothing"; `self.now = self.flushed.clone()` in `session/mod.rs:639`), which does lower the high-water mark, so the two requirements disagree on the next ids after a failed flush that discarded an opened cell. The rule also covers only cells closed or discarded: nothing says what happens to runs taken inside a flush for content that is then dropped unwritten, as when a cell fails part-way through its visit ("its content and the instances in it SHALL be dropped"), is healed and fails again, or a nested cell is closed before its first `CELL`. Each choice gives different node ids in later batches, which the goldens pin.
 - **Recommendation:** State one rule: a run taken for an instance whose ops are never written returns to the free runs at once, wherever that happens (close before a flush, a cell that fails in a flush, a nested cell closed unwritten), and the high-water mark stays; a failed flush is the one exception, restoring the allocator whole with the rest of the session. Add the mid-flush failure case to the corpus script that pins node-id order.
+- **Fix:** One rule (owner's): a run taken for content whose ops are never written (closed before a flush, failed mid-visit, failed again after healing, nested cell closed before its first `CELL`) is released when the next batch is written, as freed runs are, and is free from the batch after it; a failed call restores the whole allocator, high-water mark included. Stated in "A host opens a cell…" and design Decision 4; corpus script 4.2 adds a mid-visit failure to the node-id-order case.
 
-### 🔴 Open - RF27 Tasks 1.2 and 2.5 still describe cells after the main tree in ascending id
+### 🟡 Fixed - RF27 Tasks 1.2 and 2.5 still describe cells after the main tree in ascending id
 - **Severity:** Low
 - **Evidence:** `tasks.md` 1.2 ("cells after the main tree in ascending id, then `CELL_INDEX`, then `CELL_CLOSE`") and 2.5 ("visit cells after the main tree, in ascending id") contradict the tree order the spec and Decision 4 now give, and say nothing of closing nested cells innermost first. The ids `4.35` and `6.15` also sit out of sequence between `4.3`/`4.4` and `6.1`/`6.2`.
 - **Recommendation:** Reword 1.2 and 2.5 to the visit order, add nested-cell closing to 2.5 (close, fail, rebuild, reset, element freed), and renumber the two inserted tasks.
+- **Fix:** Tasks 1.2 and 2.5 now give the visit order (an element's cells right after it, ascending id; `CELL_INDEX` in visit order; `CELL_CLOSE` nested first) and nested-cell closing on close, fail, rebuild, reset and freed element. Sections 4 and 6 renumbered; design's bench reference updated to 4.7.
 
-### 🔴 Open - RF28 A kept cell's new item is not checked against the item parameter's type
+### 🟡 Fixed - RF28 A kept cell's new item is not checked against the item parameter's type
 - **Severity:** Low
 - **Evidence:** `open_cell` now checks the item "as a call boundary checks an argument", but when the items field changes, a matched cell has "its item … written to its cells" with no check. A position-keyed cell on a non-generic control (`Rows: object*` with `<function Item:Contact />`) can so receive an item the function's parameter does not admit.
 - **Recommendation:** Apply the same check when a flush writes a kept cell's item; a mismatch fails that cell (emptied and reported), as any failure inside a cell does. Add a scenario.
+- **Fix:** A kept cell's new item is checked against the item parameter as `open_cell` checks it; a mismatch fails that cell (emptied and reported). Requirement text, scenario and task 2.5.
 
 ## Questions
 - The four questions of the first pass were answered by the owner decisions applied in `6aef6f21` (RF1, RF2, RF3, RF7).

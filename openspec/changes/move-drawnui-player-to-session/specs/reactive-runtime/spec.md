@@ -28,9 +28,11 @@ and SHALL check the stack budget measured from the call, the component and insta
 SHALL return the cell's id and hold the result as the cell's content, which the next flush writes.
 The node runs of the cell's instances SHALL be taken when `open_cell` evaluates, as instances take
 them anywhere, and tokens, strings, types and templates SHALL be numbered when the flush writes the
-ops. A cell closed, or discarded by a failed flush, before its ops are written SHALL return its runs
-at once to the free runs, usable by the next allocation, as if never taken, without lowering the
-highest id the session has allocated. The
+ops. A run taken for content whose ops are never written, whether its cell is closed before a flush,
+fails part-way through a visit, fails again after healing, or is a nested cell closed before its first
+`CELL`, SHALL be released when the next batch is written, as the runs of freed nodes are, and SHALL
+be free from the batch after it. A failed call SHALL restore the whole allocator, the highest id the
+session has allocated included, with the rest of the session. The
 id SHALL be the lowest that is not open, not waiting for its open to be written, and not closed since
 the last batch the session wrote.
 
@@ -92,6 +94,12 @@ cell with fresh state.
   node, and the host flushes
 - **THEN** the new main-tree node SHALL take the run after `12`
 
+#### Scenario: A kept cell's new item that its parameter does not admit fails the cell
+- **WHEN** a position-keyed cell of a control whose items field is `object*` and whose template is
+  `<function Item:Contact />` has its item replaced by a string
+- **THEN** the flush SHALL fail that cell, write its content as `empty` and report it, and commit the
+  rest
+
 #### Scenario: An unknown parameter name is refused
 - **WHEN** the host opens a cell with `item` `Row` and the template's type has no parameter `Row`
 - **THEN** `open_cell` SHALL refuse with `nx-session-cell`
@@ -119,7 +127,8 @@ When a flush finds the items field of an element with open cells changed, it SHA
 item's key in item order, and an item whose key equals an earlier item's key SHALL fail the flush
 with `nx-ir-duplicate-key`. It SHALL then match the element's open cells by key. A matched cell SHALL
 be kept: its item and index SHALL be written to its cells, which notifies only the computations that
-read a cell that changed, and a changed index SHALL be written as `CELL_INDEX`. A cell whose key is
+read a cell that changed, and an item the item parameter's declared type does not admit, checked as
+`open_cell` checks it, SHALL fail that cell, and a changed index SHALL be written as `CELL_INDEX`. A cell whose key is
 gone SHALL be closed by that flush. When the template field holds another function value, each open
 cell of it SHALL be built again, with the same id and without the state it had. When the element is
 detached and freed, its open cells SHALL be closed in the same batch. A host MAY open a cell on an

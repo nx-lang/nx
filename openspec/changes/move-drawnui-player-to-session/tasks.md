@@ -15,8 +15,9 @@
 
 - [ ] 1.1 `crates/nx-value-stream`: raise the header version to `2`. Add `CELL` (11), `CELL_INDEX` (12)
       and `CELL_CLOSE` (13) to the wire codes, encoder and decoder. Refuse version `1`.
-- [ ] 1.2 Encoder support for the cell ops in the session's order: cells after the main tree in
-      ascending id, then `CELL_INDEX`, then `CELL_CLOSE`, then `FREE`s.
+- [ ] 1.2 Encoder support for the cell ops in the session's order: each `CELL` after its visit (an
+      element's cells right after the element, in ascending id), then `CELL_INDEX` in visit order, then
+      `CELL_CLOSE` with nested cells first, then `FREE`s.
 - [ ] 1.3 Rust `HostMirror`: hold open cells (element node, field, index, content). Count cell content
       as placed. Refuse every invalid case the requirement lists (element not live or not an element,
       foreign field, id open elsewhere, index or close of a cell that is not open, element freed with
@@ -47,8 +48,9 @@
       - allocate the cell id by the session rule (lowest not open, not pending, not closed since the
         last written batch).
 
-      A failure leaves the session unchanged. Node runs are taken as instances are built; a cell
-      closed or discarded before its ops are written returns them at once.
+      A failure leaves the session unchanged. Node runs are taken as instances are built. Runs for
+      content that is never written are released at the next batch, like freed runs, and a failed
+      call restores the whole allocator.
 - [ ] 2.3 Environment and ownership: the cell's position takes the element's environment, plus the
       overrides of `provide` blocks in the function's body. A handler made in the function body
       outside a component has no owner. Its results are effects with component `None`, it runs in the
@@ -56,10 +58,13 @@
       cells.
 - [ ] 2.4 `Session::close_cell(cell)`: an input. The next flush detaches, frees and writes
       `CELL_CLOSE`. A cell opened and closed between flushes writes nothing.
-- [ ] 2.5 Flush: visit cells after the main tree, in ascending id. When an element with open cells
+- [ ] 2.5 Flush: visit an element's open cells right after the element's own computations and content,
+      in ascending id. Closing, failing, rebuilding, a reset or a freed element closes nested cells
+      first, innermost first. When an element with open cells
       has its items field changed, compute every item's key from the item value's record type (key
       list from the image, else position; one `key` event each; `nx-ir-duplicate-key` on a repeat),
-      match open cells, write item and index
+      match open cells, check each kept cell's new item against the item parameter (a mismatch fails
+      the cell), write item and index
       cells, emit `CELL_INDEX` for changed indexes, and close cells whose key is gone. When the
       template field changes, rebuild each open cell with the same id. When an element is freed,
       close its cells first.
@@ -105,19 +110,19 @@
       switch templates, close, open-and-close before a flush, a duplicate key at open, a template that
       fails at open, a cell that fails in a later flush and is rebuilt, the unknown-parameter refusal,
       a reset with cells open, a flush failure that discards an open, an open followed by a dispatch
-      that creates a main-tree node (node-id order), cells nested in a cell's content (visit and
+      that creates a main-tree node, and a cell that fails mid-visit (node-id order), cells nested in a cell's content (visit and
       close order), a failed cell healed by an environment change, an inherited key shared by two
       types, and a non-integer index parameter refused. Generate `.nxcs` and `.expected.json`.
 - [ ] 4.3 Unit tests for every scenario of the `reactive-runtime` delta not covered by 4.2.
-- [ ] 4.35 Rebuild model: hold open cells by element path, build them after their element at each
+- [ ] 4.4 Rebuild model: hold open cells by element path, build them after their element at each
       build, take `openCell`/`closeCell` steps, add the cell step to identity paths, and treat a failed
       cell as empty and reported.
-- [ ] 4.4 Session-vs-ordinary validation: for cells whose list is not inside a `provide` block, a
+- [ ] 4.5 Session-vs-ordinary validation: for cells whose list is not inside a `provide` block, a
       cell's content equals `call_function` of the template with the bound arguments. A
       `provide`-scoped case is checked against a hand-written expected value.
-- [ ] 4.5 Stress test: extend the session stress test with random cell opens and closes, and random
+- [ ] 4.6 Stress test: extend the session stress test with random cell opens and closes, and random
       item edits under open cells.
-- [ ] 4.6 `session_bench`: a list of 10,000 keyed items with 20 open cells. Measure an edit to one
+- [ ] 4.7 `session_bench`: a list of 10,000 keyed items with 20 open cells. Measure an edit to one
       item and an insert at `0` (which computes every key), and record both numbers in the PR.
 
 ## 5. Docs and future notes
@@ -142,20 +147,20 @@
       `feature/template-runtime` by path (`nx-ir-runtime`, `nx-value`, `nx-value-stream`). Record in
       the manifest's comment that this state must not merge into main. Build the images with
       `@nx-lang/sdk-wasm` from the same checkout.
-- [ ] 6.15 Move the fiddle's `nx` language `@nx-lang/*` pins to packs built from the same checkout,
+- [ ] 6.2 Move the fiddle's `nx` language `@nx-lang/*` pins to packs built from the same checkout,
       since the compiler writes `record-keys-v1`. Run the fiddle's TypeScript tests.
-- [ ] 6.2 Before changing code, run `the_walk_an_event_costs` and record the per-event numbers.
-- [ ] 6.3 Replace `InstanceTree` and its passes with `Session::start("root", …)`. The player keeps
+- [ ] 6.3 Before changing code, run `the_walk_an_event_costs` and record the per-event numbers.
+- [ ] 6.4 Replace `InstanceTree` and its passes with `Session::start("root", …)`. The player keeps
       `RuntimeOptions`-equivalent `SessionOptions` (fuel, stack budget from
       `emscripten_stack_get_free`).
-- [ ] 6.4 Op applier: a node-id map to `Drawn` entries, each keeping its set properties, children and
+- [ ] 6.5 Op applier: a node-id map to `Drawn` entries, each keeping its set properties, children and
       cell hosts. `CREATE`/`INSTANCE` build controls, `SET`
       goes through the generated setters (absent means default), list ops become child operations,
       `FREE` drops, and the cell ops drive cell hosts. Keep the "same hooks or rebuild in place" rule
       on handler-field and templated-ness changes. After `CELL_INDEX`, call `items_changed` for the
       affected indexes. Keep `LEFT_OUT`, the "NX: no X" stand-in, `DesignerAction`, and the
       once-per-program notices.
-- [ ] 6.5 Events:
+- [ ] 6.6 Events:
       - clone the `Session` (also before each cell bind), build a dispatch batch with `nx-value-stream`'s encoder, and call
         `dispatch` and then `flush`;
       - decode the batch and update the node-id, token and cell tables at once;
@@ -165,20 +170,20 @@
       - tag hooks with the session's generation and drop events from an earlier program.
 
       Remove `rebind`. Route effects and cell failures to the console as today.
-- [ ] 6.6 Cells: in `bind_cell`, open a cell for (node, `ItemTemplate`, `ItemsSource`, index, the
+- [ ] 6.7 Cells: in `bind_cell`, open a cell for (node, `ItemTemplate`, `ItemsSource`, index, the
       catalog's item and index parameter names), flush, and draw it. Keep cells open across
       recycling, up to 1,000, closing the least recently bound past that. Never close a cell a batch
       closed. Reopen cells a failed flush discarded on their next bind. Remove the second tree, `cell_render`,
       `drop_cell_nodes` and the items comparison. Name a failing template once and leave the cell
       empty.
-- [ ] 6.7 Runs: start a new session per run. Apply its first batch to a `HostMirror`, match the read
+- [ ] 6.8 Runs: start a new session per run. Apply its first batch to a `HostMirror`, match the read
       value against the standing controls by position with `takes`, remap node ids and tokens, drop
       the old cells, and reset DrawnUI's items.
-- [ ] 6.8 Nesting: count controls from the node map, with cells continuing their list's depth. Keep
+- [ ] 6.9 Nesting: count controls from the node map, with cells continuing their list's depth. Keep
       `MAX_NESTING`, and drop component counting in favor of the session's `maxComponentDepth`.
-- [ ] 6.9 Keep the `patches`, `mounts` and `last_event_costs` counters meaningful (patches are setter
+- [ ] 6.10 Keep the `patches`, `mounts` and `last_event_costs` counters meaningful (patches are setter
       calls and mounts are control builds).
-- [ ] 6.10 Tests: keep all 27 headless tests passing, rewritten where they read tree keys. Add a
+- [ ] 6.11 Tests: keep all 27 headless tests passing, rewritten where they read tree keys. Add a
       `HostMirror` check after every batch in the tests, plus tests for env tokens in cells, cell
       state across an insert with a keyed item type, a handler in a template body, a control that
       gains a bound event or a template, two events in one frame where the first changes the
@@ -186,9 +191,9 @@
       resets cell state, the open-cell cap, and a cell that fails after a handler changes its
       item. Run `npm run test:nx:rust` and
       `browser-check.mjs`.
-- [ ] 6.11 Run `the_walk_an_event_costs` again and record both numbers in the fiddle PR, set against
+- [ ] 6.12 Run `the_walk_an_event_costs` again and record both numbers in the fiddle PR, set against
       the 709 µs / 65 controls baseline.
-- [ ] 6.12 Open the fiddle PR as a draft. It merges only after an NX release carries the session and
+- [ ] 6.13 Open the fiddle PR as a draft. It merges only after an NX release carries the session and
       the pins move to published crates.
 
 ## 7. Archive
