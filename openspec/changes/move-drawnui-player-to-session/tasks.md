@@ -2,34 +2,34 @@
 
 ## 0. Record keys in the image
 
-- [ ] 0.1 `crates/nx-ir`: a trailing key-field list on record declarations, behind the required
+- [x] 0.1 `crates/nx-ir`: a trailing key-field list on record declarations, behind the required
       feature `record-keys-v1`, written and read. Validation follows the `nx-ir-format` delta.
-- [ ] 0.2 The compiler writes the list for every emitted record declaration whose type has a key
+- [x] 0.2 The compiler writes the list for every emitted record declaration whose type has a key
       clause, own or inherited, in written order.
-- [ ] 0.3 The TypeScript IR runtime's reader accepts `record-keys-v1` and validates the list, then
+- [x] 0.3 The TypeScript IR runtime's reader accepts `record-keys-v1` and validates the list, then
       ignores it.
-- [ ] 0.4 Corpus: a keyed record, an inherited composite key, a record without a key, and a refused
+- [x] 0.4 Corpus: a keyed record, an inherited composite key, a record without a key, and a refused
       image without the feature. Regenerate the corpus.
 
 ## 1. Value stream version 2 and realized item ops
 
-- [ ] 1.1 `crates/nx-value-stream`: raise the header version to `2`. Add `ITEM_REALIZE` (11),
+- [x] 1.1 `crates/nx-value-stream`: raise the header version to `2`. Add `ITEM_REALIZE` (11),
       `ITEM_INDEX` (12) and `ITEM_RELEASE` (13) to the wire codes, encoder and decoder. Refuse
       version `1`.
-- [ ] 1.2 Encoder support for the realized-item ops in the session's order: each `ITEM_REALIZE`
+- [x] 1.2 Encoder support for the realized-item ops in the session's order: each `ITEM_REALIZE`
       after its visit (an element's realized items right after the element, in ascending id), then
       `ITEM_INDEX` in visit order, then `ITEM_RELEASE` with nested realized items first, then
       `FREE`s.
-- [ ] 1.3 Rust `HostMirror`: hold realized items (element node, field, index, content). Count
+- [x] 1.3 Rust `HostMirror`: hold realized items (element node, field, index, content). Count
       realized item content as placed. Refuse every invalid case the requirement lists (element not
       live or not an element, foreign field, id realized elsewhere, index or release of an item that
       is not realized, element freed with realized items, by its own `FREE` or inside a freed
       subtree, detached content left unfreed). Don't check how realized item ids are allocated. Add
       `realized items()` / `realized item(id)` and read realized item values back in both value
       forms. A reset releases every realized item.
-- [ ] 1.4 `packages/value-stream`: the same in the JavaScript wire, mirror and types. `packages/web`
+- [x] 1.4 `packages/value-stream`: the same in the JavaScript wire, mirror and types. `packages/web`
       `DomApplier` refuses realized item ops before applying anything (`dom-applier` delta).
-- [ ] 1.5 Goldens under `specs/value-stream/`: hand-built streams that realize, replace, re-index
+- [x] 1.5 Goldens under `specs/value-stream/`: hand-built streams that realize, replace, re-index
       and release items, reuse a released id, and reset with items realized; refused goldens for
       each refusal in 1.3. Both mirrors read and refuse them alike. Update
       `specs/value-stream/README.md` and `docs/nx-value-stream.md`.

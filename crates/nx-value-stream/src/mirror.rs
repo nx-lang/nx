@@ -86,6 +86,17 @@ pub struct MNode {
     pub placed: bool,
 }
 
+/// A realized item: a content slot a producer realized for an element node, beside its fields.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MItem {
+    /// The element node's wire id.
+    pub node: u32,
+    /// The element's field the item belongs to.
+    pub field: u32,
+    pub index: u32,
+    pub content: MValue,
+}
+
 #[derive(Debug, Clone, Default)]
 struct State {
     started: bool,
@@ -96,6 +107,9 @@ struct State {
     templates: Vec<MTemplate>,
     nodes: HashMap<NodeKey, MNode>,
     root: Option<MValue>,
+    /// The realized items by id, and how many each element node holds.
+    items: BTreeMap<u32, MItem>,
+    item_nodes: HashMap<NodeKey, u32>,
     next_anonymous: NodeKey,
     freed_now: HashSet<u32>,
 }
@@ -175,6 +189,52 @@ impl HostMirror {
         self.state.root.as_ref()
     }
 
+    /// The realized items, in ascending id.
+    pub fn realized_items(&self) -> impl Iterator<Item = (u32, &MItem)> {
+        self.state.items.iter().map(|(id, item)| (*id, item))
+    }
+
+    /// A realized item by id.
+    pub fn realized_item(&self, id: u32) -> Option<&MItem> {
+        self.state.items.get(&id)
+    }
+
+    /// A realized item's content read back as [`read_value`](Self::read_value) reads the root.
+    pub fn read_item_value(&self, id: u32) -> Option<NxValue> {
+        self.state
+            .items
+            .get(&id)
+            .map(|item| self.read(&item.content))
+    }
+
+    /// The realized items in tagged JSON, in ascending id: each item's id, its element's type
+    /// name, its field's name, its index and its content. Handler tokens are numbered by first
+    /// appearance after those of the root.
+    pub fn read_items_tagged(&self) -> Json {
+        let mut tokens = HashMap::new();
+        if let Some(root) = &self.state.root {
+            self.tagged(root, &mut tokens);
+        }
+        let items: Vec<Json> = self
+            .state
+            .items
+            .iter()
+            .map(|(id, item)| {
+                let ty = self.state.nodes[&NodeKey::from(item.node)]
+                    .ty
+                    .map(|ty| &self.state.types[ty as usize]);
+                json!({
+                    "item": id,
+                    "element": ty.map(|ty| ty.name.clone()),
+                    "field": ty.map(|ty| ty.fields[item.field as usize].name.clone()),
+                    "index": item.index,
+                    "content": self.tagged(&item.content, &mut tokens),
+                })
+            })
+            .collect();
+        Json::Array(items)
+    }
+
     /// The value read back: nodes resolved, `empty` as the empty sequence, and list fields by
     /// their occurrence and the element content rule. With no root, the empty value.
     pub fn read_value(&self) -> NxValue {
@@ -196,12 +256,15 @@ impl HostMirror {
 
     /// The handlers the value holds, each once, in document order: pre-order, a node's fields
     /// ascending and list items in order, which is the order
-    /// [`read_tagged`](Self::read_tagged) numbers them in. Each is its token and the id of its
-    /// action type.
+    /// [`read_tagged`](Self::read_tagged) numbers them in; the root first, and then each
+    /// realized item's content in ascending id. Each is its token and the id of its action type.
     pub fn handlers(&self) -> Vec<(u32, u32)> {
         let mut out = Vec::new();
         if let Some(root) = &self.state.root {
             self.collect_handlers(root, &mut out);
+        }
+        for item in self.state.items.values() {
+            self.collect_handlers(&item.content, &mut out);
         }
         out
     }
@@ -1046,17 +1109,91 @@ impl State {
                     }
                     Some(_) => {}
                 }
-                self.release(key);
+                self.release(key)?;
+            }
+            Op::ItemRealize {
+                node,
+                field,
+                item,
+                index,
+                value,
+            } => {
+                let key = NodeKey::from(*node);
+                let ty = match self.nodes.get(&key) {
+                    None => return err(format!("ITEM_REALIZE on node {node}, which is not live")),
+                    Some(found) => found.ty.map(|ty| &self.types[ty as usize]),
+                };
+                let Some(ty) = ty.filter(|ty| {
+                    matches!(ty.kind, type_kind::ELEMENT | type_kind::EXTERNAL_COMPONENT)
+                }) else {
+                    return err(format!(
+                        "ITEM_REALIZE on node {node}, which is not of an element type"
+                    ));
+                };
+                if *field as usize >= ty.fields.len() {
+                    return err(format!(
+                        "ITEM_REALIZE: field {field} of node {node} is out of range"
+                    ));
+                }
+                let value = self.resolve(value, true)?;
+                match self.items.get(item) {
+                    Some(held) if held.node != *node || held.field != *field => {
+                        return err(format!(
+                            "ITEM_REALIZE of item {item}, which is realized under node {} field {}",
+                            held.node, held.field
+                        ));
+                    }
+                    Some(held) => {
+                        let old = held.content.clone();
+                        self.detach(&old)?;
+                    }
+                    None => *self.item_nodes.entry(key).or_default() += 1,
+                }
+                self.place(&value)?;
+                self.items.insert(
+                    *item,
+                    MItem {
+                        node: *node,
+                        field: *field,
+                        index: *index,
+                        content: value,
+                    },
+                );
+            }
+            Op::ItemIndex { item, index } => match self.items.get_mut(item) {
+                Some(held) => held.index = *index,
+                None => return err(format!("ITEM_INDEX of item {item}, which is not realized")),
+            },
+            Op::ItemRelease(item) => {
+                let Some(held) = self.items.remove(item) else {
+                    return err(format!(
+                        "ITEM_RELEASE of item {item}, which is not realized"
+                    ));
+                };
+                self.detach(&held.content)?;
+                let key = NodeKey::from(held.node);
+                if let Some(count) = self.item_nodes.get_mut(&key) {
+                    *count -= 1;
+                    if *count == 0 {
+                        self.item_nodes.remove(&key);
+                    }
+                }
             }
         }
         Ok(())
     }
 
-    /// Releases a node and every node in its fields.
-    fn release(&mut self, key: NodeKey) {
+    /// Releases a node and every node in its fields. A node that holds realized items cannot be
+    /// released: the items are released first.
+    fn release(&mut self, key: NodeKey) -> Result<()> {
         let Some(node) = self.nodes.remove(&key) else {
-            return;
+            return Ok(());
         };
+        if self.item_nodes.contains_key(&key) {
+            return err(format!(
+                "FREE releases node {key}, which has realized items"
+            ));
+        }
         if key < ANONYMOUS_BASE {
             self.freed_now.insert(key as u32);
         }
@@ -1065,8 +1202,9 @@ impl State {
             collect_nodes(value, &mut children);
         }
         for child in children {
-            self.release(child);
+            self.release(child)?;
         }
+        Ok(())
     }
 
     fn instance(&mut self, base: u32, template: u32, values: &[Value]) -> Result<()> {
@@ -1184,7 +1322,8 @@ impl State {
         Ok(())
     }
 
-    /// Every live node is placed or the root, and reachable from the root once.
+    /// Every live node is placed, the root or a realized item's content, and reachable from one
+    /// of those once.
     fn check_end(&self) -> Result<()> {
         let mut unplaced: Vec<NodeKey> = self
             .nodes
@@ -1204,6 +1343,9 @@ impl State {
         if let Some(root) = &self.root {
             collect_nodes(root, &mut stack);
         }
+        for item in self.items.values() {
+            collect_nodes(&item.content, &mut stack);
+        }
         while let Some(key) = stack.pop() {
             if !seen.insert(key) {
                 return err(format!("node {key} is reached twice"));
@@ -1214,7 +1356,9 @@ impl State {
             }
         }
         if seen.len() != self.nodes.len() {
-            return err("some live nodes are placed in a cycle the root does not reach");
+            return err(
+                "some live nodes are placed in a cycle neither the root nor a realized item reaches",
+            );
         }
         Ok(())
     }

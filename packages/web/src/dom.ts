@@ -12,6 +12,7 @@ import {
   FIELD_FLAG_CONTENT,
   HoleKind,
   StreamError,
+  isItemOp,
   TypeKind,
   ValueKind,
   decodeBatch,
@@ -222,6 +223,13 @@ export class DomApplier {
 
   applyBatch(batch: Batch): void {
     this.checkHeader(batch.header);
+    // A DOM host realizes no items: it shows every item of a list, so it refuses the ops whole,
+    // before it applies anything.
+    const itemOp = batch.ops.findIndex(isItemOp);
+    if (itemOp !== -1) {
+      this.broken = `op ${itemOp}: a DOM host does not take realized-item ops`;
+      throw new StreamError(this.broken);
+    }
     if (batch.header.reset) {
       this.clear();
     }
@@ -750,6 +758,8 @@ export class DomApplier {
       case "free":
         this.release(op.node);
         return;
+      default:
+        throw new StreamError("a DOM host does not take realized-item ops");
     }
   }
 

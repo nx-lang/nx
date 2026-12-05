@@ -42,7 +42,7 @@
   "bad-version": {
     "kind": "structural",
     "refusedAt": 0,
-    "source": "A header with version 2.",
+    "source": "A header with version 1.",
     "values": []
   },
   "bool-operand": {
@@ -261,6 +261,392 @@
     "source": "An int written as a 64-bit int that is -2^27, the least small int.",
     "values": []
   },
+  "item-content-leaked": {
+    "kind": "semantic",
+    "refusedAt": 588,
+    "source": "ITEM_RELEASE whose batch neither frees nor places the item's content.",
+    "values": [
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      }
+    ]
+  },
+  "item-element-freed": {
+    "kind": "semantic",
+    "refusedAt": 588,
+    "source": "FREE of an element with a realized item that no op released.",
+    "values": [
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      }
+    ]
+  },
+  "item-element-freed-in-subtree": {
+    "kind": "semantic",
+    "refusedAt": 612,
+    "source": "FREE of a node whose content holds a list with a realized item that no op released.",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "fields": {
+              "ItemTemplate": {
+                "function": {
+                  "module": "hand.nx",
+                  "name": "RowView"
+                }
+              },
+              "ItemsSource": {
+                "list": [
+                  {
+                    "string": "a"
+                  },
+                  {
+                    "string": "b"
+                  },
+                  {
+                    "string": "c"
+                  }
+                ]
+              }
+            },
+            "record": "List"
+          }
+        },
+        "ns": 0
+      },
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "fields": {
+              "ItemTemplate": {
+                "function": {
+                  "module": "hand.nx",
+                  "name": "RowView"
+                }
+              },
+              "ItemsSource": {
+                "list": [
+                  {
+                    "string": "a"
+                  },
+                  {
+                    "string": "b"
+                  },
+                  {
+                    "string": "c"
+                  }
+                ]
+              }
+            },
+            "record": "List"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "item-element-not-live": {
+    "kind": "semantic",
+    "refusedAt": 496,
+    "source": "ITEM_REALIZE on a node that is not live.",
+    "values": [
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      }
+    ]
+  },
+  "item-foreign-field": {
+    "kind": "semantic",
+    "refusedAt": 496,
+    "source": "ITEM_REALIZE naming a field the element's type does not have.",
+    "values": [
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      }
+    ]
+  },
+  "item-index-not-realized": {
+    "kind": "semantic",
+    "refusedAt": 496,
+    "source": "ITEM_INDEX of an item that is not realized.",
+    "values": [
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      }
+    ]
+  },
+  "item-not-element": {
+    "kind": "semantic",
+    "refusedAt": 500,
+    "source": "ITEM_REALIZE on a record node, which is not of an element type.",
+    "values": [
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "r"
+                  }
+                },
+                "record": "Row"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      }
+    ]
+  },
+  "item-realized-elsewhere": {
+    "kind": "semantic",
+    "refusedAt": 588,
+    "source": "ITEM_REALIZE of a realized id under another field of its element.",
+    "values": [
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      }
+    ]
+  },
+  "item-release-not-realized": {
+    "kind": "semantic",
+    "refusedAt": 496,
+    "source": "ITEM_RELEASE of an item that is not realized.",
+    "values": [
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      }
+    ]
+  },
   "leaked-node": {
     "kind": "semantic",
     "refusedAt": 256,
@@ -389,6 +775,61 @@
           }
         },
         "ns": 0
+      }
+    ]
+  },
+  "reset-with-item-op": {
+    "kind": "structural",
+    "refusedAt": 588,
+    "source": "A reset batch that holds a realized-item op: a reset releases every item.",
+    "values": [
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
       }
     ]
   },

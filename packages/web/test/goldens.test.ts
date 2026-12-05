@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
-import { TypeKind, decodeBatch, splitBatches } from "@nx-lang/value-stream";
+import { TypeKind, decodeBatch, isItemOp, splitBatches } from "@nx-lang/value-stream";
 import { DomApplier } from "../src/dom.js";
 import { goldenFile, goldensDir, readJson } from "./support.js";
 
@@ -18,18 +18,38 @@ function read(golden: { dir: URL; name: string }): Uint8Array {
   return new Uint8Array(readFileSync(new URL(encodeURIComponent(goldenFile(golden.name)), golden.dir)));
 }
 
-test("the DOM applier applies every golden stream", () => {
+/**
+ * Applies a stream. A DOM host realizes no items, so the first batch that holds a realized-item op
+ * is refused whole: the DOM stays as it was and the applier is broken. Returns whether one was.
+ */
+function applyStream(applier: DomApplier, container: Element, stream: Uint8Array, what: string): boolean {
+  for (const batch of splitBatches(stream)) {
+    if (decodeBatch(batch).ops.some(isItemOp)) {
+      const before = container.innerHTML;
+      assert.throws(() => applier.apply(batch), /realized-item ops/, what);
+      assert.equal(container.innerHTML, before, what);
+      assert.match(applier.brokenReason ?? "", /realized-item ops/, what);
+      return true;
+    }
+    applier.apply(batch);
+  }
+  assert.equal(applier.brokenReason, null, what);
+  return false;
+}
+
+test("the DOM applier applies every golden stream, and refuses a batch with a realized-item op", () => {
   const { document } = new JSDOM("<!doctype html><body></body>").window;
   const goldens = streamGoldens();
   assert.ok(goldens.length > 300, `only ${goldens.length} goldens`);
+  let refused = 0;
   for (const golden of goldens) {
     const container = document.createElement("div");
     const applier = new DomApplier(container);
-    for (const batch of splitBatches(read(golden))) {
-      applier.apply(batch);
+    if (applyStream(applier, container, read(golden), `${golden.dir.pathname}${golden.name}`)) {
+      refused += 1;
     }
-    assert.equal(applier.brokenReason, null, `${golden.dir.pathname}${golden.name}`);
   }
+  assert.ok(refused > 0, "no golden holds a realized-item op");
 });
 
 function definesContentType(stream: Uint8Array): boolean {
@@ -62,11 +82,8 @@ test("the DOM applier applies a producer stream with a content type and every se
       }
       const stream = new Uint8Array(readFileSync(new URL(`${program}/${file}`, root)));
       assert.equal(definesContentType(stream), false, `${program}/${file}`);
-      const applier = new DomApplier(document.createElement("div"));
-      for (const batch of splitBatches(stream)) {
-        applier.apply(batch);
-      }
-      assert.equal(applier.brokenReason, null, `${program}/${file}`);
+      const container = document.createElement("div");
+      applyStream(new DomApplier(container), container, stream, `${program}/${file}`);
       sessions += 1;
     }
   }

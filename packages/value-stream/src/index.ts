@@ -13,6 +13,7 @@ export {
   SMALL_INT_MAX,
   SMALL_INT_MIN,
   StreamError,
+  isItemOp,
   Tag,
   TYPE_FLAG_UPDATE,
   TypeKind,
@@ -37,4 +38,4 @@ export {
 } from "./wire.js";
 export { encodeBatch, writeValue } from "./encode.js";
 export { CellWriter, compareCodePoints, encodeDispatch, type DispatchInput, type DispatchValue } from "./dispatch.js";
-export { HostMirror, TYPE_ENTRY, setOwn, type MField, type MNode, type MType, type MValue, type Tagged } from "./mirror.js";
+export { HostMirror, TYPE_ENTRY, setOwn, type MField, type MItem, type MNode, type MType, type MValue, type Tagged } from "./mirror.js";
