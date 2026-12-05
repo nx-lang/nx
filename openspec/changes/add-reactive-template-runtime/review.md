@@ -2174,7 +2174,7 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
 
 ## New Findings Discovered During 2026-12-05 08:15 Verification
 
-### 🟡 Fixed - RF74 The nx-ffi default stack budget of 256 KiB fails legitimate pages past about 33 nested components in release, and 7 in debug
+### ✅ Verified - RF74 The nx-ffi default stack budget of 256 KiB fails legitimate pages past about 33 nested components in release, and 7 in debug
 - **Severity:** Medium
 - **Evidence:** The fix for the RF68 question makes `nx_session_start` default to `maxStackBytes`
   256 KiB (`crates/nx-ffi/src/lib.rs:1040`). That cuts off ordinary,
@@ -2216,8 +2216,27 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
   `a_deep_page_starts_on_the_default_stack_budget` starts a chain of 50 components on the default in
   release and 12 in debug, and the runaway test now expects `maxStackBytes (524288)`. The answer
   under *Questions* above still names 256 KiB; this note supersedes it.
+- **Verification:** Verified at `3de40cbf`. Re-probed through `nx_session_start` (temporary, reverted):
 
-### 🟡 Fixed - RF75 `set_environment` now copies the live tree twice
+  | Shape and budget | Release | Debug |
+  | --- | --- | --- |
+  | Self-nesting component, default 512 KiB | 67 deep | 15 deep |
+  | Self-nesting component, 256 KiB | 33 | 7 |
+  | Self-nesting component, 820 KiB | stops at `maxComponentDepth (100)` | — |
+  | Self-nesting template function, 512 KiB | 131 | 26 |
+
+  Every other stop names `maxStackBytes`. These numbers match the documented figures: "about 60
+  components / 125 template instances", "about 30 at 256 KiB", "820 KiB reaches 100", and debug
+  "about a quarter" (measured 22%). The header and C README carry the same figures and the
+  thread-stack requirement, and the regenerated `nx.h` matches cbindgen 0.29.4 byte for byte.
+
+  `a_deep_page_starts_on_the_default_stack_budget` is meaningful in both builds, because each
+  depth fails on the old 256 KiB default (12 > 7 in debug, 50 > 33 in release) and passes on
+  512 KiB. Debug has only 3 levels of headroom (12 vs 15), which is acceptable for a regression
+  guard. One nit: the design.md table's "1 MiB → 125 components" row is an extrapolation that
+  `maxComponentDepth` (100) caps.
+
+### ✅ Verified - RF75 `set_environment` now copies the live tree twice
 - **Severity:** Low
 - **Evidence:** The RF70 fix copies the slot vector twice, and each copy is O(tree size):
   - `let mut live = self.now.live.clone();` (`session/mod.rs:418`) marks a copy;
@@ -2234,6 +2253,11 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
 - **Fix:** `set_environment` moves the marked copy into the engine call and takes the tree the call
   finished with in both cases, so the tree is copied once. Checked with the session scripts and the
   stress test, which changes environments against the rebuild model, in both builds.
+- **Verification:** Verified. `set_environment` now moves the marked copy into the call and takes
+  `finished.live`, so the tree is copied once. When binding changes nothing, the engine leaves the
+  given tree as it was, and that tree is the one taken. `cargo test -p nx-ir-runtime` (all targets,
+  including session scripts and the stress test), `--features metered --lib` and
+  `nx-api --features metered --test codegen_parity ir_session` (70 tests) pass.
 
 ## Verification Summary (2026-12-05 08:15, stage C round 1)
 - Checked at `c39b21bd`. Passing:
@@ -2243,3 +2267,16 @@ call sites. Also `nx-api/src/session.rs`, `nx-ffi/src/lib.rs`, `ffi_smoke.rs`, `
   - the small-stack fixture under five native stack sizes;
   - `openspec validate --strict`.
 - Verified: RF65 to RF73 (nine). Reopened: none. New: RF74 (Medium), RF75 (Low).
+
+## Verification Summary (2026-12-05 08:50, stage C round 2)
+- Checked at `3de40cbf`. Passing:
+  - `cargo test -p nx-ffi`, plus the deep-page test in release;
+  - `cargo test -p nx-ir-runtime` (all targets) and `--features metered --lib`;
+  - `cargo test -p nx-api --features metered --test codegen_parity ir_session`;
+  - the header regeneration check.
+- Verified: RF74, RF75. Reopened: none.
+- Final sweep: every stage C finding, RF65 to RF75, is `✅ Verified`. The fix rounds introduced
+  no new issue: the all-or-nothing `Session::call`, `took`, the idle-flush shortcut, positional
+  field matching, `nx-session-request` and both stack defaults hold. Tasks 9.1 to 11.4 are done,
+  and 11.5 belongs to the archive step.
+- **Stage C is clean.**
