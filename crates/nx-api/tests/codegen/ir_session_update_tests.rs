@@ -1388,7 +1388,8 @@ impl Shapes {
     }
 
     /// An element that holds handlers which read the environment, under `depth` wrappers drawn
-    /// from elements, components, content, provides, branches and loops.
+    /// from elements, components with and without state, content, provides, branches with and
+    /// without an `else`, and loops by position and by a key whose order changes.
     fn element(&mut self, depth: usize) -> String {
         if depth == 0 {
             return match self.below(5) {
@@ -1402,7 +1403,16 @@ impl Shapes {
             };
         }
         let inner = self.element(depth - 1);
-        match self.below(12) {
+        match self.below(16) {
+            12 => format!("<Keep>{inner}</Keep>"),
+            13 => format!(
+                "<Panel>{{if flag {{ {inner} }} else {{ {} }}}}</Panel>",
+                self.element(depth - 1)
+            ),
+            14 => format!("<Panel>{{for x in order(rev) key x {{ {inner} }}}}</Panel>"),
+            15 => {
+                format!("<Panel>{{for x in order(rev) key x {{ <Keep>{inner}</Keep> }}}}</Panel>")
+            }
             0 | 1 => format!("<Panel>{inner}</Panel>"),
             2 => format!("<Panel>{inner}{}</Panel>", self.element(depth - 1)),
             3 | 4 => format!("<Host>{inner}</Host>"),
@@ -1420,7 +1430,7 @@ impl Shapes {
 #[test]
 fn handlers_under_random_nestings_follow_the_overrides_around_them() {
     // Provides, elements, components, content, branches and loops nested at random around
-    // handlers that read the environment, and random taps: after every flush each handler of
+    // handlers that read the environment, with random taps, root values and resets: after every flush each handler of
     // the output does what the rebuild model's does (RF64).
     let setting = |name: &str, default: u64| {
         std::env::var(name)
@@ -1449,6 +1459,11 @@ component <Reader emits {{ Saved {{ mode:string }} }} /> = {{
 }}
 component <Host content body?:object+ /> = {{ <Panel>{{body}}</Panel> }}
 component <Outer content body?:object+ /> = {{ <Panel><Host>{{body}}</Host></Panel> }}
+component <Keep content body?:object+ /> = {{
+  state {{ c:int = 0 }}
+  <Panel><Button label={{"c" + c}} onTapped=<State.Update c={{c + 1}} /> />{{body}}</Panel>
+}}
+let order(rev:boolean): int* = {{ if rev {{ 3 1 2 }} else {{ 1 2 3 }} }}
 component <Provider content body?:object+ /> = {{
   state {{ own:string = "p" }}
   <Panel>
@@ -1457,12 +1472,13 @@ component <Provider content body?:object+ /> = {{
   </Panel>
 }}
 component <Page emits {{ Saved {{ mode:string }} }} /> = {{
-  state {{ tone:string = "a" other:string = "b" flag:boolean = true n:int = 1 }}
+  state {{ tone:string = "a" other:string = "b" flag:boolean = true n:int = 1 rev:boolean = false }}
   <Panel>
     <Button label="tone" onTapped=<State.Update tone={{tone + "?"}} /> />
     <Button label="other" onTapped=<State.Update other={{other + "!"}} /> />
     <Button label="flag" onTapped=<State.Update flag={{flag == false}} /> />
     <Button label="n" onTapped=<State.Update n={{if n > 1 {{ 1 }} else {{ 2 }}}} /> />
+    <Button label="rev" onTapped=<State.Update rev={{rev == false}} /> />
     {{provide env.mode={{tone}} {{ {body} }}}}
     {body}
   </Panel>
@@ -1473,14 +1489,37 @@ component <Page emits {{ Saved {{ mode:string }} }} /> = {{
         let mut run = Run::start(&program, "Page");
         run.check();
         for step in 0..14 {
-            // The page's own four buttons half the time, any handler otherwise.
+            // A root value the host sets or a reset now and then; otherwise a tap, of the
+            // page's own five buttons half the time and of any handler the other half.
             let handlers = run.mirror.handlers().len();
-            let index = if shapes.below(2) == 0 {
-                shapes.below(4)
-            } else {
-                shapes.below(handlers)
-            };
-            run.tap(index);
+            let mut index = usize::MAX;
+            match shapes.below(10) {
+                0 => {
+                    let name = ["mode", "other"][shapes.below(2)];
+                    let value = ["dim", "lit", "o"][shapes.below(3)];
+                    run.session
+                        .set_environment(Environment::root([(
+                            name,
+                            NxValue::String(value.to_string()),
+                        )]))
+                        .expect("the environment is set");
+                }
+                1 => {
+                    let rebuilt = run.session.reset().expect("the reset succeeds");
+                    run.mirror = HostMirror::new();
+                    run.mirror
+                        .apply(&rebuilt)
+                        .expect("the mirror applies the reset");
+                }
+                draw => {
+                    index = if draw < 6 {
+                        shapes.below(5)
+                    } else {
+                        shapes.below(handlers)
+                    };
+                    run.tap(index);
+                }
+            }
             let flushed = run.session.flush();
             let bytes =
                 flushed.unwrap_or_else(|error| panic!("seed {seed} step {step}: {error}\n{body}"));
@@ -1495,5 +1534,122 @@ component <Page emits {{ Saved {{ mode:string }} }} /> = {{
                 std::panic::resume_unwind(panic);
             }
         }
+    }
+}
+
+/// One shape of the round 4 probes: `body` under an element under a provide whose value follows
+/// state, with a component that keeps a counter, tapped through a fixed walk of the output.
+fn walked_under_a_provide(name: &str, body: &str, declarations: &str) {
+    let source = format!(
+        r#"
+external component <Button label:string emits {{ Tapped {{ }} }} />
+external component <Panel content children?:object+ />
+environment mode: string = "light"
+environment other: string = "o"
+action Saved = {{ mode:string }}
+component <Host content body?:object+ /> = {{ <Panel>{{body}}</Panel> }}
+component <Keep content body?:object+ /> = {{
+  state {{ c:int = 0 }}
+  <Panel><Button label={{"c" + c}} onTapped=<State.Update c={{c + 1}} /> />{{body}}</Panel>
+}}
+let order(rev:boolean): int* = {{ if rev {{ 3 1 2 }} else {{ 1 2 3 }} }}
+let short(rev:boolean): int* = {{ if rev {{ 3 1 }} else {{ 1 2 3 }} }}
+{declarations}
+component <Page emits {{ Saved {{ mode:string }} }} /> = {{
+  state {{ tone:string = "a" rev:boolean = false flag:boolean = true other:string = "b" }}
+  <Panel>
+    <Button label="tone" onTapped=<State.Update tone={{tone + "?"}} /> />
+    <Button label="rev" onTapped=<State.Update rev={{rev == false}} /> />
+    <Button label="flag" onTapped=<State.Update flag={{flag == false}} /> />
+    <Button label="other" onTapped=<State.Update other={{other + "!"}} /> />
+    {{provide env.mode={{tone}} {{ <Panel>{body}</Panel> }}}}
+  </Panel>
+}}
+"#
+    );
+    let program = program(&source);
+    let mut run = Run::start(&program, "Page");
+    for (step, tap) in [0usize, 1, 0, 4, 1, 0, 2, 0, 2, 3, 0, 1, 5, 0, 6, 1, 0]
+        .into_iter()
+        .enumerate()
+    {
+        let handlers = run.mirror.handlers().len();
+        run.tap(tap % handlers);
+        if let Some(bytes) = run.session.flush().expect("the flush succeeds") {
+            run.mirror
+                .apply(&bytes)
+                .expect("the mirror applies the batch");
+        }
+        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run.check()));
+        if let Err(panic) = checked {
+            eprintln!("{name}, step {step}");
+            std::panic::resume_unwind(panic);
+        }
+    }
+}
+
+#[test]
+fn handlers_under_kept_rows_branches_and_stateful_components_follow_the_override_above() {
+    let button = r#"<Button label="s" onTapped=<Page.Saved mode={env.mode + env.other} /> />"#;
+    let row = r#"<Button label={"r" + x} onTapped=<Page.Saved mode={env.mode + x} /> />"#;
+    let wrap = r#"component <Wrap emits { Saved { mode:string } } /> = {
+  <Panel><Panel><Host>
+    <Button label="w" onTapped=<Wrap.Saved mode={env.mode + env.other} /> />
+  </Host></Panel></Panel>
+}"#;
+    let shapes = [
+        (
+            "keyed rows that reorder",
+            format!(
+                "{{for x in order(rev) key x {{ <Panel><Keep><Panel><Host>{row}</Host></Panel></Keep></Panel> }}}}"
+            ),
+            "",
+        ),
+        (
+            "keyed rows that are components",
+            format!(
+                "{{for x in order(rev) key x {{ <Keep><Panel><Host>{button}</Host></Panel></Keep> }}}}"
+            ),
+            "",
+        ),
+        (
+            "rows by position that shorten",
+            format!(
+                "{{for x in short(rev) {{ <Panel><Keep><Panel><Host>{button}</Host></Panel></Keep></Panel> }}}}"
+            ),
+            "",
+        ),
+        (
+            "deep",
+            format!(
+                "<Panel><Panel><Keep><Panel><Panel><Host><Panel><Host><Panel>{button}</Panel></Host></Panel></Host></Panel></Panel></Keep></Panel></Panel>"
+            ),
+            "",
+        ),
+        (
+            "a branch with an else",
+            format!(
+                "{{if flag {{ <Panel><Keep><Host>{button}</Host></Keep></Panel> }} else {{ <Panel><Host><Keep>{button}</Keep></Host></Panel> }}}}"
+            ),
+            "",
+        ),
+        (
+            "an inner provide",
+            format!(
+                "<Panel>{{provide env.other={{other}} {{ <Panel><Keep><Panel><Host>{button}</Host></Panel></Keep></Panel> }}}}</Panel>"
+            ),
+            "",
+        ),
+        (
+            "a provide in a stateful component's content",
+            format!(
+                "<Keep><Panel>{{provide env.other={{other}} {{ <Panel><Host>{button}</Host></Panel> }}}}</Panel></Keep>"
+            ),
+            "",
+        ),
+        ("a component's own body", "<Wrap />".to_string(), wrap),
+    ];
+    for (name, body, declarations) in shapes {
+        walked_under_a_provide(name, &body, declarations);
     }
 }
