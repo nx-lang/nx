@@ -1729,7 +1729,7 @@ complete: no tree-only name is left, and the build has no warnings. What remains
 
 ## New Findings Discovered During 2026-12-05 03:40 Verification
 
-### 🟡 Fixed - RF64 A handler in a component's content keeps the old overrides when a provide above the component's parent element changes
+### ✅ Verified - RF64 A handler in a component's content keeps the old overrides when a provide above the component's parent element changes
 - **Severity:** High
 - **Evidence:** This fails at `dfb75d2b` and already at `aca5ce3e`, so the RF60 and RF62 fixes did not
   introduce it. Probe (temporary, removed):
@@ -1786,6 +1786,35 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   random taps and the model check after each flush (24 seeds by default,
   `NX_SESSION_SHAPE_SEEDS` and `NX_SESSION_SHAPE_BASE_SEED` for more; it lives in `nx-api`'s
   tests because it compiles NX source). All three fail with `carry_around` switched off.
+- **Verification (2026-12-05, round 4):** Checked at `f0f1cf31`. My RF64 probe and all its
+  shapes pass. These failed at `dfb75d2b`: the top-level value, the labelled value, a function
+  result, a named prop, and the inline button.
+  - **`carry_around` is complete for the class.** It covers every component hole of a kept
+    template instance, and `carry` recurses through nested uses. Every other position under an
+    instance is a computation that watches the instance, as the fix says. Eight deeper probes
+    (temporary, removed) pass. They mix `tone`, `rev`, `flag` and `other` taps, the `Keep`
+    counters, and the model check after every flush. Seven of them fail at `dfb75d2b`, so they
+    exercise the bug:
+    - keyed rows of `<Panel><Keep><Panel><Host>…` under the provide, reordered (`for x in
+      order(rev) key x`) between override changes, with each row's state kept;
+    - keyed rows whose item is the stateful component itself;
+    - unkeyed rows that shrink from three to two;
+    - nine levels of elements and components alternating around the button;
+    - an `if`/`else` swapping two element and component nestings;
+    - an inner provide of another value under an element, with both values changing;
+    - a provide inside a stateful component's content;
+    - a component whose own body nests elements and a `Host` (`Wrap`), which also passed before.
+  - **The random-nesting generator exercises what it claims.** I printed the 24 default seeds.
+    They cover provides of both values, elements, `Host`, `Host body=`, `Outer`, `Provider`
+    (a component that provides its own state), branches and loops, at depth 1 to 5. Several put
+    an element between the page's provide and a component (seeds 1, 4, 6, 13, 19 and 20). Seed 1
+    fails at `dfb75d2b`, and 600 more seeds (25 to 624) pass at `f0f1cf31`. It has gaps, which
+    the probes above cover:
+    - loops are unkeyed, and their body ignores the index, so rows never reorder;
+    - branches have no `else`;
+    - `set_environment` and `reset` are not drawn.
+
+    Adding keyed loops with a reorder tap would make it a stronger guard. That is not a finding.
 
 ## Verification Summary (2026-12-05 03:40, stage B round 3)
 - Checked against `dfb75d2b`. The exact RF60 and RF62 probes were re-run and pass.
@@ -1803,3 +1832,14 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   5. **The lost equality cutoff** for scoped results is acceptable. It costs reruns only for
      readers already marked by a key they read.
 - Verified: RF60, RF62, RF63. Reopened: none. New: RF64 (High, predates the round-3 fix).
+
+## Verification Summary (2026-12-05 04:30, stage B round 4)
+- Checked against `f0f1cf31`. Passing: `cargo test -p nx-ir-runtime` (all targets, including the
+  `Nested` script root and the stress test) and `cargo test -p nx-api --test codegen_parity`
+  (372 tests).
+- RF64 is verified. `carry_around` held up under deeper nesting, reordered kept instances, and
+  keyed rows of stateful components under elements. The random-nesting generator covers its
+  stated shapes and catches RF64 when the fix is reverted.
+- Final sweep: every finding RF1 to RF64 is `✅ Verified` or `✅ Resolved`, and tasks 4 to 8 are
+  all checked. No new findings.
+- **Stage B is clean.**
