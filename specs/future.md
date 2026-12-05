@@ -2426,6 +2426,29 @@ functions out, so the corpus does not cover them.
 the order of operations and any intermediate `float32` rounding of a channel, make them agree,
 then do the same for `toOklch`. Then add both functions back to `operations()`.
 
+## The Session's Copy-On-Write Rollback: A Chunked Representation If Large Trees Need It
+
+`add-reactive-template-runtime` (stage B) makes a failed flush, dispatch or `set_*` go back to the
+state before it by copying on write, not with an undo journal. The live tree
+(`crates/nx-ir-runtime/src/session/live.rs`) is a flat `Vec<Option<Arc<Slot>>>`: each call first
+copies that vector, one pointer per slot, and a slot is duplicated only when the call first writes
+it. The kept results, the stream tables, the free list and the generations are each one `Arc`, so
+the first write to one of them in a call copies the whole table.
+
+**The cost.** A journal pays only for what a call changes. Copying on write pays for the size of
+the tree on every call, plus the whole of each table the call writes. For trees of hundreds to a
+few thousand slots that is a few microseconds, below the cost of one hole run. For a very large
+tree with a small update, such as 100,000 rows where one label changes, the call costs time in
+proportion to the tree; the kept-results store, copied whole on its first write, is the likelier
+hot spot. The upside is that a copy cannot miss an undo the way a journal that forgets one write
+can.
+
+**What would settle it.** Measure first: time a flush that changes one cell of a large rows page
+in the performance harness (task 9.3 of `add-reactive-template-runtime` adds the rows workload).
+If the copying shows up, hold the slots and the tables in chunked persistent structures (an
+`im`-style vector and maps, or a hand-rolled chunked vector), so that a call copies only the chunks
+it touches and the cost follows the size of the change. Behaviour and the API stay as they are.
+
 ## Environment Values, Design Tokens, Color And Named Values
 
 These follow-ups live in [`env-future.md`](env-future.md): what `add-environment-values`,

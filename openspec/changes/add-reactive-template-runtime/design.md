@@ -969,6 +969,12 @@ What stage B built, where it reads the design one way out of several, and where 
   call succeeds. The kept results, the stream tables and the id runs are held the same way. What a
   host sees is what the design states: a failed flush goes back to the last flushed state, and a
   failed dispatch or `set_*` to the state before it. Task 5.4's journal is not written.
+  The cost: each call copies the slot vector, one pointer per slot, and the first write to a table
+  (the kept results, the stream tables) copies that table whole, so a call costs time in proportion
+  to the tree where a journal would cost time in proportion to the change. That is negligible for
+  trees of a few thousand slots; for very large trees with small updates it may show, and a chunked
+  persistent representation would bring the cost back to the change. Stage C's rows workload
+  (task 9.3) measures it; the option is recorded in `specs/future.md`.
 - **One computation per IR hole**, with two exceptions. A stream node with a spread has one
   *group* computation for its spreads, the plain properties a spread may also set, and its
   conditional defaults, since their order and precedence are one evaluation; an authored

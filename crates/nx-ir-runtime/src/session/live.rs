@@ -5,6 +5,10 @@
 //! `Send` and a call that fails restores the tree by putting back the one it started from. Each
 //! slot is shared until a call first writes it, so that copy costs one pointer per slot and a call
 //! pays for the slots it changes.</para>
+//!
+//! <para>A call still copies the slot vector and, on its first write, each whole shared table, so
+//! its cost grows with the tree as well as with the change. `specs/future.md` records a chunked
+//! representation for when large trees need it.</para>
 
 use super::encode::Sv;
 use super::engine::{Key, Stream};

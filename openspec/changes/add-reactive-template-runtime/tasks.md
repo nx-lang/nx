@@ -282,7 +282,9 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
 - [ ] 9.2 Record reports in the runtime goldens for every script and for `render_once` of every corpus
       entrypoint; build and test with `--features metered` in CI. The reports show each
       `envContent` node as a hole run at its `node` site (#95 item 13)
-- [ ] 9.3 Add the rows page and a corpus build as workloads of the performance harness
+- [ ] 9.3 Add the rows page and a corpus build as workloads of the performance harness, including a
+      flush that changes one cell of a large rows page, to measure what copying on write costs per
+      call (design.md, Stage B; `specs/future.md`, the session's copy-on-write rollback)
 - [ ] 9.4 Add the test counter for name lookups and `NxValue` conversions in a flush
 
 ## 10. Stage C: exposure
