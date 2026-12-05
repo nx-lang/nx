@@ -107,7 +107,7 @@
       stateful component in a cell, a list in a
       `provide` block whose template reads the environment, a handler in a template body, and an
       `if` that removes the list. Scripts cover open, insert before an open cell, remove an item,
-      switch templates, close, open-and-close before a flush, a duplicate key at open, a template that
+      switch templates, close, open-and-close before a flush (with a node created in the following flush, to pin when the runs are released), a duplicate key at open, a template that
       fails at open, a cell that fails in a later flush and is rebuilt, the unknown-parameter refusal,
       a reset with cells open, a flush failure that discards an open, an open followed by a dispatch
       that creates a main-tree node, and a cell that fails mid-visit (node-id order), cells nested in a cell's content (visit and

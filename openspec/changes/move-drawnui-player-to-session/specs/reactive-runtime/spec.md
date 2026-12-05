@@ -30,8 +30,8 @@ The node runs of the cell's instances SHALL be taken when `open_cell` evaluates,
 them anywhere, and tokens, strings, types and templates SHALL be numbered when the flush writes the
 ops. A run taken for content whose ops are never written, whether its cell is closed before a flush,
 fails part-way through a visit, fails again after healing, or is a nested cell closed before its first
-`CELL`, SHALL be released when the next batch is written, as the runs of freed nodes are, and SHALL
-be free from the batch after it. A failed call SHALL restore the whole allocator, the highest id the
+`CELL`, SHALL be released at the next successful flush or reset, whether or not it writes a batch,
+as the runs of freed nodes are, and SHALL be free from the call after it. A failed call SHALL restore the whole allocator, the highest id the
 session has allocated included, with the rest of the session. The
 id SHALL be the lowest that is not open, not waiting for its open to be written, and not closed since
 the last batch the session wrote.

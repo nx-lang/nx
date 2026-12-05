@@ -218,10 +218,11 @@
 
 ## New Findings Discovered During 2026-12-05 21:40 Verification
 
-### 🔴 Open - RF29 When an unwritten run is released by a flush that writes no batch is not stated
+### 🟡 Fixed - RF29 When an unwritten run is released by a flush that writes no batch is not stated
 - **Severity:** Low
 - **Evidence:** "A run taken for content whose ops are never written … SHALL be released when the next batch is written … and SHALL be free from the batch after it." A cell opened and closed before a flush writes nothing, so that flush may return no batch at all (the scenario "A cell opened and closed before a flush writes nothing"). The engine releases `finished.released` inside `batch()` before it finds there is nothing to send (`crates/nx-ir-runtime/src/session/mod.rs:117`), so the runs would be free for the very next flush, while the text reads as "held until a batch is actually written". The two give different node ids in the next batch, and the corpus script for this scenario pins them.
 - **Recommendation:** Say "released at the next successful flush or reset, whether or not it writes a batch", and have the open-and-close script create a node in the following flush so the golden pins the choice.
+- **Fix:** The spec and Decision 4 now say "released at the next successful flush or reset, whether or not it writes a batch"; task for the open-and-close script extended to create a node in the following flush.
 
 ## Questions
 - None open. The questions of the earlier passes were answered by the owner decisions listed under Scope.

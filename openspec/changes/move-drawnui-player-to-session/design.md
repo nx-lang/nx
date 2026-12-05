@@ -153,7 +153,8 @@ A cell's node runs are taken when `open_cell` builds its instances, as the engin
 instance creation anywhere. Tokens, strings, types and templates are numbered when the flush writes
 the ops. One rule covers every run taken for content that is never written (a cell closed before a
 flush, a cell that fails mid-visit or fails again after healing, a nested cell closed before its first
-`CELL`): the run is released when the next batch is written, as the engine releases freed runs today.
+`CELL`): the run is released at the next successful flush or reset, whether or not it writes a batch, as the
+engine releases freed runs today.
 A failed call restores the whole allocator, high-water mark included, with the rest of the session.
 
 Cell ids are given out by the session when `open_cell` is called: the lowest id that is not open,
