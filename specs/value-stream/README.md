@@ -181,7 +181,9 @@ shows up as a diff of these files.
 
 A site appears once, with a member for each event it counted. Sites are sorted by module in link
 order, then kind in the order of the table, then index, hole and name. `flushes` has one entry for
-each batch the call wrote, with its op count and its cells. A call that fails reports nothing.
+each `start`, `flush` and `reset` that succeeded, with the op count and the cells of its batch, or
+`0` and `0` for a flush that had nothing to write. A `dispatch` or a `set` call that succeeds adds
+its site counts and no entry. A call that fails reports nothing: no site count and no entry.
 
 `render-once/<program>.json` maps `module::entrypoint`, with `#case` for a lifecycle case, to
 `{ "fuel", "meter" }`, or to `{ "failure" }` for a root `render_once` refuses. The runtime's tests

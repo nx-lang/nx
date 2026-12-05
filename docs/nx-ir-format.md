@@ -2090,9 +2090,14 @@ as `Session`; the TypeScript runtime leaves that to its host. A session writes a
 (`docs/nx-value-stream.md`), and takes dispatches, new root arguments and new root environment
 values between flushes. It places every piece of deferred markup itself, so its stream never holds a
 `$content` record, and a `$content` record a host passes back in a root argument is placed where
-the program puts it. A session counts *fuel* in place of operations, one unit for each event of the
-template engine (a template instantiated, a hole or nested block run, a derived result evaluated, a
-component instance, a call, a loop iteration, a handler run) and the cost of each key match above;
+the program puts it. A session reads the environment by place, as ordinary evaluation does (*Environment
+values*): markup reads the values of the place it is put in, and a record, a handler and text read
+them where they are written. A session counts *fuel* in place of operations, one unit for each event
+of the template engine (a template instantiated, a hole or nested block run, a derived result
+evaluated, a component instance, a call, a loop iteration, a handler run) and the cost of each key
+match above. An `envContent` node costs one unit where it is evaluated, for deferring its markup;
+placing the markup later costs nothing of its own, and the markup's template and holes are charged
+at the place, as any template's are;
 `SessionOptions::max_fuel` bounds one call, and the crate's README lists the events and the other
 session limits. `RuntimeOptions::max_component_depth`,
 100 by default, is how deeply a session may nest component instances in one another.

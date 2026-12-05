@@ -1261,7 +1261,9 @@ moved.
   report is a flat `Vec<SiteCount>`, one entry for each site and event, in the same order. The
   time of a flush is in `FlushCount::time` and is never written.
 - **A failed call reports nothing.** The counts of a call that fails are dropped with what it
-  built, so a report covers the calls that changed the session.
+  built, so a report covers the calls that changed the session. A flush or a reset takes its
+  counts only once its batch is encoded and within `maxBatchCells`, so one whose batch is refused
+  reports none either (review RF65).
 - **`Session::take_meter_report` replaces `take_meter_counts`**, and `Rendered::report` replaces
   `counts`. Nothing needed the bare counts.
 - **`render_once` reports are files of their own**, `specs/value-stream/render-once/<program>.json`,
@@ -1277,24 +1279,51 @@ moved.
 - **The scenario "Selecting a row is counted in template terms" was amended** in the delta spec.
   A selection runs two handlers, the row's and the page's, and enters a `class` branch at a `node`
   site in the old and the new row; the scenario named one handler run and no branch.
-- **The counter of task 9.4 is a test-only probe** (`session/probe.rs`): a thread-local count of
-  name hashes (a lookup in a module's or the environment's name-keyed index), name-keyed maps
-  built (record comparison), and `NxValue` conversions at the API. It compiles to nothing outside
-  the crate's tests. A flush of the rows page and of a page that holds records counts zero of
-  each. Getting there needed two fixes, both small gaps of stage B:
+- **The counter of task 9.4 is a test-only probe** (`session/probe.rs`): thread-local counts of
+  name hashes (a lookup in a module's or the environment's name-keyed index), name scans (a field
+  found by comparing names, in `get_field`, `set_field` and a spread bag's entries), member reads
+  (the evaluator answering `row.id`, counted apart), name-keyed maps built (record comparison),
+  and `NxValue` conversions at the API. It compiles to nothing outside the crate's tests. A flush
+  that selects a row and one that replaces a held record count zero of each but the member reads,
+  one for each row whose `selected` hole reads `row.id`. The delta spec now says what is outside
+  the claim: member reads in a hole's own expression, and the by-name match of a descriptor to
+  props where a node gives them through a spread or a conditional property (`Props::Whole`). No
+  corpus program a session script runs has such a node, so no third flush covers that path
+  (review RF66). Getting to zero needed three fixes:
   - **A component's prop table and a handler's capture table are kept by the session**, in
-    `Caches`, not rebuilt by each call's engine. Each call derived them again by name.
+    `Caches`, not rebuilt by each call's engine. Every call that succeeds keeps the caches it
+    filled, `dispatch` and the `set` calls included (RF67).
   - **A nominal reference caches where it resolved** (`Ref::found`, keyed by the linked module's
     id), so normalizing a record of a named type no longer hashes the declaration's name on each
     use.
+  - **Normalizing a record matches fields in declared order by position.** A record the runtime
+    built holds its fields in declared order, and `normalize_fields` takes them in one pass;
+    input in another order, as a host may give it, is matched by name as before.
+- **A dispatch still hashes a fixed number of names**, nine on the rows page whatever its size:
+  a handler value names its module, its declaration and its action so that it serializes, and
+  running one finds each by name. The spec's zero covers a flush; a scenario now pins the
+  dispatch's count as fixed. A state update also normalizes the whole state record, not only the
+  fields it patches, which is the larger cost of a dispatch on a page that holds its rows in
+  state; neither is changed here.
+- **A flush with no input returns at once**, without copying the tree (RF73). Nothing can be
+  dirty then: every call that changes the session records an input. The metered build still
+  records the flush, with no ops and no cells.
+- **A call changes the session only when its engine work is done.** `set_environment` marks a
+  copy of the live tree and `dispatch` takes its sequence number after the call, so a panic part
+  way through leaves the session as it was, which a test pins with a test-only panic point
+  (RF70). `nx-ffi` therefore leaves the handle usable after `NxEvalStatus_Panic`.
+- **The harness's assertions gate CI and its timings do not.** The Rust test job runs it with
+  `--quick`, so a crash, a failed assertion or a corpus root that should start and does not
+  fails the build; the `session-performance` job times the full run and only reports (RF72).
 - **The harness is a Rust example**, `crates/nx-api/examples/session_bench.rs`, not a workload of
   `runtime/typescript/bench`, which runs the TypeScript runtime and has no session to time. It is
   in `nx-api` because the one-cell workload compiles its page from source. CI runs it in a job of
   its own that reports and compares nothing: timings on a shared runner are noise, and the event
   counts are pinned by the goldens.
-- **What copying on write costs.** A flush that changes one cell of a page of rows costs what a
-  flush with nothing to do costs: 105 µs at 1,000 rows, 1.4 ms at 10,000 and 36 ms at 100,000
-  (0.1 to 0.36 µs a row for each call), and `set_arguments` about half as much. `specs/future.md`
+- **What copying on write costs.** A flush that changes one cell of a page of rows costs 102 µs
+  at 1,000 rows, 1.3 ms at 10,000 and 39 ms at 100,000 (0.1 to 0.39 µs a row for each call),
+  nearly all of it the copy, and `set_arguments` about half as much. A flush with no input costs
+  under a microsecond since RF73. `specs/future.md`
   has the table and what would remove it. The rows page with components is slower again for each
   call (2 ms a dispatch and 6 ms a selection flush at 1,000 rows, where the flush runs 1,000 hole
   runs); nothing in this stage optimizes it.
@@ -1310,6 +1339,10 @@ moved.
   ("Discarded inputs: dispatch 0, setArguments."), and a diagnostic for a limit names it in `help`
   ("The limit reached is maxFuel (200)."). `NxDiagnostic` has no member for either, and both
   transports already serialize it.
+- **A request a host wrote that cannot be read is a diagnostic, `nx-session-request`,** in both
+  transports: JSON that does not parse, a member or limit the call does not have, a value that
+  is no canonical value. Only what the transport itself cannot carry (bytes that are not UTF-8,
+  a result that does not serialize) is a transport error (RF69).
 - **`nx_session_flush` leaves a null buffer** for a flush with nothing to say, and the wasm export
   an empty payload. `nx_wasm_session_start` answers the handle as a little-endian `u32` followed by
   the first batch, so one call returns both.
@@ -1317,10 +1350,25 @@ moved.
   it, though it wraps no session yet (phase 5). The wasm module's is 13, and the delta spec's
   scenario "An older wrapper is rejected" names 13. `bindings/c/nx.h` was regenerated with
   cbindgen 0.29.4, which also changed how the header spells the status enum for C23.
-- **The wasm module halves the default stack budget.** Its stack is a mebibyte of linear memory,
-  which is also the runtime's default `max_stack_bytes`, so the default could not stop a build
-  before a trap. A session started through the module defaults to 512 KiB, and a request may set
-  another. `nx_api::start_session` takes the defaults for that.
+- **The wasm module's default stack budget is 512 KiB, chosen from a measurement** (RF68). The
+  budget is measured on the module's linear-memory stack, which `build.rs` links at 16 MiB and
+  which never runs out first. What traps is the engine's native stack, which the module cannot
+  measure. Measured in Node 22 over a function and a component that render themselves, with the
+  nesting limits out of the way: the engine traps when the linear-memory stack has used about
+  1.17 times the native stack's size (about 1,150 KiB on V8's default 984 KB stack, 580 KiB on
+  half of it, 300 KiB on a quarter). So the runtime's default, a mebibyte, sits just under the
+  trap on a default stack, and 512 KiB is under half of it and still stops a run on a native stack
+  of half the size. It allows about 150 nested component instances or 400 template instances.
+  The SDK tests run the default budget on the default stack (a diagnostic naming
+  `maxStackBytes`), and in a child process with `--stack-size=246`, a native stack smaller than
+  the default budget: there the default traps, and a budget fitted to the stack, 128 KiB, ends
+  the run naming `maxStackBytes`. `nx_api::start_session` takes the defaults for that.
+- **`nx-ffi` lowers the default stack budget to 256 KiB** (the review's question). A native
+  caller is often a thread with half a mebibyte of stack (a macOS secondary thread, a managed
+  runtime's worker), part of it used when the call arrives, and an overflow ends the process,
+  where the runtime's default of a mebibyte could not stop it. A quarter leaves such a thread
+  half its stack. A host with more sets `maxStackBytes` in the request; the header and the C
+  README say so.
 - **The SDK's options are `limits`,** not `options`, in `startSession({ root, arguments,
   environment, limits })`, and `firstBatch` is a property of the session.
 - **The module grew by a quarter**, from 5,055,403 to 6,385,570 bytes (1,688,670 to 2,151,665
