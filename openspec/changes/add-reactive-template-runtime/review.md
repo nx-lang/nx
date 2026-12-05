@@ -1729,7 +1729,7 @@ complete: no tree-only name is left, and the build has no warnings. What remains
 
 ## New Findings Discovered During 2026-12-05 03:40 Verification
 
-### 🔴 Open - RF64 A handler in a component's content keeps the old overrides when a provide above the component's parent element changes
+### 🟡 Fixed - RF64 A handler in a component's content keeps the old overrides when a provide above the component's parent element changes
 - **Severity:** High
 - **Evidence:** This fails at `dfb75d2b` and already at `aca5ce3e`, so the RF60 and RF62 fixes did not
   introduce it. Probe (temporary, removed):
@@ -1767,6 +1767,25 @@ complete: no tree-only name is left, and the build has no warnings. What remains
   `sources_of` give a component's prop computations the caller's around: the sources up to the
   nearest enclosing instance or provide, not the component alone. Add the probe and the inline
   shape as tests, using `Run::check`.
+- **Fix:** A component used in an instance's template is placed once, at the build, from a
+  fragment the instance makes of its own around (`fill_hole`, `Src::Component`); it is no
+  computation, so nothing watched the instance for it. `carry` now calls `carry_around`
+  (`flush.rs`) when a kept instance's around changes: each component hole's item takes a
+  fragment with the new around and is carried as a leaf carries an item it keeps, which updates
+  the component's `made.around`, marks its computations that captured, and recurses through
+  nested uses. Looking for the same class: every other position under an instance (holes,
+  blocks, rows, provides, plain defaults) is a computation whose watched slots reach the
+  instance, so `mark_watchers` on the instance already reaches it; the component hole was the
+  one position filled without a computation. Tests:
+  `a_handler_in_content_of_a_component_under_an_element_follows_the_override_above` (the probe,
+  its four failing shapes, the passing one, and six more: two elements deep, a component in a
+  component, a component whose body nests one, under a branch, a loop and an inner provide);
+  the script root `Nested` in `session-updates`, which the runtime's script runner and stress
+  test now drive; and `handlers_under_random_nestings_follow_the_overrides_around_them`, a
+  seeded generator of nested provide, element, component, content, branch and loop shapes with
+  random taps and the model check after each flush (24 seeds by default,
+  `NX_SESSION_SHAPE_SEEDS` and `NX_SESSION_SHAPE_BASE_SEED` for more; it lives in `nx-api`'s
+  tests because it compiles NX source). All three fail with `carry_around` switched off.
 
 ## Verification Summary (2026-12-05 03:40, stage B round 3)
 - Checked against `dfb75d2b`. The exact RF60 and RF62 probes were re-run and pass.

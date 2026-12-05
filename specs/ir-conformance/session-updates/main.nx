@@ -80,6 +80,26 @@ component <Themed extends Node /> = {
   </Panel>
 }
 
+component <Frame extends Node content body?:Node+ /> = { <Panel title="frame">{body}</Panel> }
+
+// A handler in content handed to a component that is under an element under an override computed
+// from state: the element's instance carries the new override to the component its template uses,
+// so the handler reads what the last flush computed.
+component <Nested extends Node /> = {
+  state { tone:string = "a" seen:string = "" }
+  <Panel title="nested">
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {
+      provide env.mode={tone} {
+        <Panel title="outer">
+          <Frame><Button label="Read" onTapped=<State.Update seen={env.mode} /> /></Frame>
+        </Panel>
+      }
+    }
+    <Label text={seen} />
+  </Panel>
+}
+
 let tab(title:string, start:int): Tab = <Tab title={title} body=<Counter start={start} /> />
 let held(title:string, body:Node): Tab = <Tab title={title} body={body} />
 

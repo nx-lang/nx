@@ -150,6 +150,55 @@
       ]
     }
   },
+  "main.nx::Nested": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Tone",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Panel",
+          "children": [
+            {
+              "$env": [
+                {
+                  "path": [],
+                  "to": "a",
+                  "value": "main.nx::mode"
+                }
+              ],
+              "$type": "Frame",
+              "body": [
+                {
+                  "$type": "Button",
+                  "label": "Read",
+                  "onTapped": {
+                    "$type": "ActionHandler",
+                    "action": "Button.Tapped",
+                    "token": "h1-2"
+                  }
+                }
+              ]
+            }
+          ],
+          "title": "outer"
+        },
+        {
+          "$type": "Label",
+          "text": ""
+        }
+      ],
+      "title": "nested"
+    }
+  },
   "main.nx::Tabs": {
     "batches": [],
     "initial": {

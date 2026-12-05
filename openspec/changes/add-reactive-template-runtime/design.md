@@ -1060,6 +1060,20 @@ What stage B built, where it reads the design one way out of several, and where 
   `an_override_around_where_markup_was_written_does_not_run_its_placed_hole` spends 2 fuel again.
   `Themed`'s two flushes that change the override spend 3, for the `Read` button's handler prop,
   which does capture it.
+- **An instance carries its around to the components its template uses** (RF64). A component
+  written in an element's template (`<Panel><Host>…</Host></Panel>`) is no computation's item:
+  the instance places it when it is built, from a fragment it makes of its own around, and the
+  component's prop computations capture what the component holds. So when a kept instance
+  takes a new around (`carry`), it writes that around to each such component as a leaf does to
+  an item it keeps (`carry_around`), which marks the component's computations that captured
+  and goes on to the components of the component's own uses. Every other position under an
+  instance is a computation whose watched slots reach the instance, and is marked there.
+  Without this a handler in the content of `Host` kept the overrides of the build
+  (`a_handler_in_content_of_a_component_under_an_element_follows_the_override_above`; the
+  script root `Nested`; and `handlers_under_random_nestings_follow_the_overrides_around_them`,
+  which nests provides, elements, components, content, branches and loops at random around
+  handlers that read the environment and compares every handler with the rebuild model's
+  after each flush).
 - **A capture is not marked by key.** A reader is marked by the names its record holds because
   the record is checked at its place before it runs. A handler has no record until it is
   tapped: which values it will read is decided then, and a value of the environment is found

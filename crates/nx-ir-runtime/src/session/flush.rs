@@ -828,6 +828,56 @@ impl<'p> Engine<'p> {
         }
         if !same_around {
             self.live.borrow_mut().mark_watchers(id, false, None, true);
+            self.carry_around(machine, id, &fragment.around)?;
+        }
+        Ok(())
+    }
+
+    /// Carries a template instance's new around to the components its template uses. Such a
+    /// component is no computation's item: it was placed from a fragment the instance made of
+    /// its own around when it was built, so nothing else brings it the new one, and its prop
+    /// computations capture what the component holds (RF64).
+    fn carry_around(&self, machine: &Machine<'p>, id: Id, around: &Value) -> Result<()> {
+        let uses: Vec<(Id, usize, Id, Arc<Fragment>)> = {
+            let live = self.live.borrow();
+            let Some(instance) = live.instance(id) else {
+                return Ok(());
+            };
+            let Stream::Template(info) = &*instance.stream else {
+                return Ok(());
+            };
+            let mut uses = Vec::new();
+            for (hole, block) in info.holes.iter().zip(&instance.holes) {
+                if !matches!(hole.src, Src::Component { .. }) {
+                    continue;
+                }
+                let Some(BlockKind::Leaf { items }) = live.block(*block).map(|block| &block.kind)
+                else {
+                    continue;
+                };
+                for (index, item) in items.iter().enumerate() {
+                    if let (Value::Fragment(fragment), Placed::Component(component)) =
+                        (&item.value, &item.placed)
+                    {
+                        uses.push((*block, index, *component, Arc::clone(fragment)));
+                    }
+                }
+            }
+            uses
+        };
+        for (block, index, component, fragment) in uses {
+            let mut fragment = (*fragment).clone();
+            fragment.around = around.clone();
+            let fragment = Arc::new(fragment);
+            self.carry(machine, component, &fragment)?;
+            let mut live = self.live.borrow_mut();
+            if let Some(BlockKind::Leaf { items }) =
+                live.block_mut(block).map(|block| &mut block.kind)
+            {
+                if let Some(item) = items.get_mut(index) {
+                    item.value = Value::Fragment(fragment);
+                }
+            }
         }
         Ok(())
     }

@@ -12,6 +12,10 @@
       "batches": [],
       "initial": 64
     },
+    "main.nx::Nested": {
+      "batches": [],
+      "initial": 58
+    },
     "main.nx::Tabs": {
       "batches": [],
       "initial": 120

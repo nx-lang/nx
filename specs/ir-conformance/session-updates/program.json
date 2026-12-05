@@ -13,6 +13,7 @@
     { "module": "main.nx", "component": "Toggle", "batches": [] },
     { "module": "main.nx", "component": "Listing", "batches": [] },
     { "module": "main.nx", "component": "Themed", "batches": [] },
+    { "module": "main.nx", "component": "Nested", "batches": [] },
     { "module": "main.nx", "component": "Tabs", "batches": [] },
     { "module": "main.nx", "component": "Tally", "batches": [] },
     { "module": "main.nx", "component": "Mixed", "batches": [] }

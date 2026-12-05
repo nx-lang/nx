@@ -1275,3 +1275,225 @@ component <Page /> = {
     assert!(text.matches("t?").count() == 2, "{text}");
     assert!(creates(&ops) > 0 && frees(&ops) > 0, "{ops:?}");
 }
+
+/// One shape of RF64: `body` under an element under a provide whose value follows state. After
+/// the value changes, every handler of the output does what the rebuild model's does.
+fn nested_under_a_provide(name: &str, declarations: &str, body: &str) {
+    let source = format!(
+        r#"
+external component <Button label:string emits {{ Tapped {{ }} }} />
+external component <Panel content children?:object+ />
+environment mode: string = "light"
+action Saved = {{ mode:string }}
+{declarations}
+component <Host content body?:object+ /> = {{ <Panel>{{body}}</Panel> }}
+component <Outer content body?:object+ /> = {{ <Panel><Host>{{body}}</Host></Panel> }}
+component <Page emits {{ Saved {{ mode:string }} }} /> = {{
+  state {{ tone:string = "a" }}
+  <Panel>
+    <Button label="tone" onTapped=<State.Update tone={{tone + "?"}} /> />
+    {{provide env.mode={{tone}} {{ <Panel>{body}</Panel> }}}}
+  </Panel>
+}}
+"#
+    );
+    let program = program(&source);
+    let mut run = Run::start(&program, "Page");
+    for round in 1..=2 {
+        run.tap(0);
+        if let Some(bytes) = run.session.flush().expect("the flush succeeds") {
+            run.mirror
+                .apply(&bytes)
+                .expect("the mirror applies the batch");
+        }
+        run.check();
+        let expected = format!("a{}", "?".repeat(round));
+        let last = run.mirror.handlers().len() - 1;
+        assert_eq!(seen(&run.tap(last)), [expected], "{name}");
+    }
+}
+
+#[test]
+fn a_handler_in_content_of_a_component_under_an_element_follows_the_override_above() {
+    let save = r#"let save = <Button label="s" onTapped=<Saved mode={env.mode} /> />"#;
+    let labelled = r#"let save = <Button label={env.mode} onTapped=<Saved mode={env.mode} /> />"#;
+    let function = r#"let save(x:int) = <Button label="s" onTapped=<Saved mode={env.mode} /> />"#;
+    let inline = r#"<Button label="s" onTapped=<Page.Saved mode={env.mode} /> />"#;
+    let shapes = [
+        ("a top-level value", save, "<Host>{save}</Host>".to_string()),
+        (
+            "one that reads the value",
+            labelled,
+            "<Host>{save}</Host>".to_string(),
+        ),
+        (
+            "a function's result",
+            function,
+            "<Host>{save(1)}</Host>".to_string(),
+        ),
+        ("a named prop", save, "<Host body={save} />".to_string()),
+        ("no component", save, "{save}".to_string()),
+        ("written inline", "", format!("<Host>{inline}</Host>")),
+        (
+            "inline, reading the value",
+            "",
+            r#"<Host><Button label={env.mode} onTapped=<Page.Saved mode={env.mode} /> /></Host>"#
+                .to_string(),
+        ),
+        (
+            "two elements deep",
+            "",
+            format!("<Panel><Host>{inline}</Host></Panel>"),
+        ),
+        (
+            "a component in a component",
+            "",
+            format!("<Host><Host>{inline}</Host></Host>"),
+        ),
+        (
+            "a component whose body nests one",
+            "",
+            format!("<Outer>{inline}</Outer>"),
+        ),
+        (
+            "under a branch",
+            "",
+            format!("{{if true {{ <Panel><Host>{inline}</Host></Panel> }}}}"),
+        ),
+        (
+            "under a loop",
+            "",
+            format!("{{for i in 0..2 {{ <Panel><Host>{inline}</Host></Panel> }}}}"),
+        ),
+        (
+            "under an inner provide of another value",
+            "environment other: string = \"o\"",
+            format!("{{provide env.other=\"p\" {{ <Panel><Host>{inline}</Host></Panel> }}}}"),
+        ),
+    ];
+    for (name, declarations, body) in shapes {
+        nested_under_a_provide(name, declarations, &body);
+    }
+}
+
+/// A small generator for the shapes test: xorshift, so a seed names its program and its taps.
+struct Shapes(u64);
+
+impl Shapes {
+    fn below(&mut self, limit: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % limit.max(1) as u64) as usize
+    }
+
+    /// An element that holds handlers which read the environment, under `depth` wrappers drawn
+    /// from elements, components, content, provides, branches and loops.
+    fn element(&mut self, depth: usize) -> String {
+        if depth == 0 {
+            return match self.below(5) {
+                0 => "<Panel>{save}</Panel>".to_string(),
+                1 => "<Panel>{made(1)}</Panel>".to_string(),
+                2 => "<Reader />".to_string(),
+                3 => r#"<Button label={env.mode} onTapped=<Page.Saved mode={env.mode + env.other} /> />"#
+                    .to_string(),
+                _ => r#"<Button label="s" onTapped=<Page.Saved mode={env.mode + env.other} /> />"#
+                    .to_string(),
+            };
+        }
+        let inner = self.element(depth - 1);
+        match self.below(12) {
+            0 | 1 => format!("<Panel>{inner}</Panel>"),
+            2 => format!("<Panel>{inner}{}</Panel>", self.element(depth - 1)),
+            3 | 4 => format!("<Host>{inner}</Host>"),
+            5 => format!("<Host body={inner} />"),
+            6 => format!("<Outer>{inner}</Outer>"),
+            7 => format!("<Provider>{inner}</Provider>"),
+            8 => format!("<Panel>{{provide env.mode={{tone}} {{ {inner} }}}}</Panel>"),
+            9 => format!("<Panel>{{provide env.other={{other}} {{ {inner} }}}}</Panel>"),
+            10 => format!("<Panel>{{if flag {{ {inner} }}}}</Panel>"),
+            _ => format!("<Panel>{{for i in 0..n {{ {inner} }}}}</Panel>"),
+        }
+    }
+}
+
+#[test]
+fn handlers_under_random_nestings_follow_the_overrides_around_them() {
+    // Provides, elements, components, content, branches and loops nested at random around
+    // handlers that read the environment, and random taps: after every flush each handler of
+    // the output does what the rebuild model's does (RF64).
+    let setting = |name: &str, default: u64| {
+        std::env::var(name)
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(default)
+    };
+    let seeds = setting("NX_SESSION_SHAPE_SEEDS", 24);
+    let base = setting("NX_SESSION_SHAPE_BASE_SEED", 1);
+    for seed in base..base + seeds {
+        let mut shapes = Shapes(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        let depth = 1 + shapes.below(5);
+        let body = shapes.element(depth);
+        let source = format!(
+            r#"
+external component <Button label:string emits {{ Tapped {{ }} }} />
+external component <Label text:string />
+external component <Panel content children?:object+ />
+environment mode: string = "light"
+environment other: string = "o"
+action Saved = {{ mode:string }}
+let save = <Button label="save" onTapped=<Saved mode={{env.mode + env.other}} /> />
+let made(x:int) = <Button label={{env.other}} onTapped=<Saved mode={{env.other + env.mode}} /> />
+component <Reader emits {{ Saved {{ mode:string }} }} /> = {{
+  <Button label="reader" onTapped=<Reader.Saved mode={{env.mode + env.other}} /> />
+}}
+component <Host content body?:object+ /> = {{ <Panel>{{body}}</Panel> }}
+component <Outer content body?:object+ /> = {{ <Panel><Host>{{body}}</Host></Panel> }}
+component <Provider content body?:object+ /> = {{
+  state {{ own:string = "p" }}
+  <Panel>
+    <Button label="own" onTapped=<State.Update own={{own + "+"}} /> />
+    {{provide env.other={{own}} {{ body }}}}
+  </Panel>
+}}
+component <Page emits {{ Saved {{ mode:string }} }} /> = {{
+  state {{ tone:string = "a" other:string = "b" flag:boolean = true n:int = 1 }}
+  <Panel>
+    <Button label="tone" onTapped=<State.Update tone={{tone + "?"}} /> />
+    <Button label="other" onTapped=<State.Update other={{other + "!"}} /> />
+    <Button label="flag" onTapped=<State.Update flag={{flag == false}} /> />
+    <Button label="n" onTapped=<State.Update n={{if n > 1 {{ 1 }} else {{ 2 }}}} /> />
+    {{provide env.mode={{tone}} {{ {body} }}}}
+    {body}
+  </Panel>
+}}
+"#
+        );
+        let program = program(&source);
+        let mut run = Run::start(&program, "Page");
+        run.check();
+        for step in 0..14 {
+            // The page's own four buttons half the time, any handler otherwise.
+            let handlers = run.mirror.handlers().len();
+            let index = if shapes.below(2) == 0 {
+                shapes.below(4)
+            } else {
+                shapes.below(handlers)
+            };
+            run.tap(index);
+            let flushed = run.session.flush();
+            let bytes =
+                flushed.unwrap_or_else(|error| panic!("seed {seed} step {step}: {error}\n{body}"));
+            if let Some(bytes) = bytes {
+                run.mirror
+                    .apply(&bytes)
+                    .unwrap_or_else(|error| panic!("seed {seed} step {step}: {error:?}\n{body}"));
+            }
+            let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run.check()));
+            if let Err(panic) = checked {
+                eprintln!("seed {seed} step {step} tapped {index}:\n{body}");
+                std::panic::resume_unwind(panic);
+            }
+        }
+    }
+}
