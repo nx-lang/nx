@@ -272,12 +272,22 @@ impl Record {
         get_field(&self.fields, name)
     }
 
+    /// The value of the member an expression reads by name.
+    pub(crate) fn member(&self, name: &str) -> Option<&Value> {
+        crate::session::probe::member_read();
+        self.fields
+            .iter()
+            .find(|(key, _)| &**key == name)
+            .map(|(_, value)| value)
+    }
+
     pub(crate) fn type_name(&self) -> Option<&str> {
         self.type_name.as_deref()
     }
 }
 
 pub(crate) fn get_field<'a>(fields: &'a [(Arc<str>, Value)], name: &str) -> Option<&'a Value> {
+    crate::session::probe::name_scan();
     fields
         .iter()
         .find(|(key, _)| &**key == name)
@@ -286,6 +296,7 @@ pub(crate) fn get_field<'a>(fields: &'a [(Arc<str>, Value)], name: &str) -> Opti
 
 /// Sets a field, replacing a value already stored under the name where it stands.
 pub(crate) fn set_field(fields: &mut Fields, name: Arc<str>, value: Value) {
+    crate::session::probe::name_scan();
     match fields.iter_mut().find(|(key, _)| *key == name) {
         Some(entry) => entry.1 = value,
         None => fields.push((name, value)),

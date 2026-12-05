@@ -1165,10 +1165,24 @@ built once for the type. The session SHALL NOT call the reference producer: it s
 and the value rules with it, and the reference producer stays a test oracle. `NxValue` SHALL be built only at the API: for root arguments, root
 environment values, effects, diagnostics and `render_once`'s result.
 
+Two matches of names are outside that path and MAY remain. A member read in a hole's own expression
+(`row.id`) is the evaluator's, which finds the member among the record's fields by its name. And a
+component whose template node gives its props through a spread or a conditional property takes them
+as one computation of the whole descriptor, whose fields are matched to the declared props by name.
+Neither hashes a name or builds a map.
+
 #### Scenario: A flush builds no name-keyed map
-- **WHEN** the test build counts name hashes, name-keyed maps built and `NxValue` conversions during
-  a flush that selects a row, and during one that replaces an inline `RowData` record in a field
+- **WHEN** the test build counts name hashes, fields found by comparing names outside a member
+  read, name-keyed maps built and `NxValue` conversions during a flush that selects a row, and during
+  one that replaces an inline `RowData` record in a field
 - **THEN** every count SHALL be `0` in both
+- **AND** the member reads counted apart SHALL be one for each row whose `selected` hole ran
+
+#### Scenario: A dispatch hashes a fixed number of names
+- **WHEN** the test build counts the same things during the second and third dispatch that select a
+  row, on a page of 20 rows and on one of 80
+- **THEN** the name hashes SHALL be the same small number in all of them, the names a handler value
+  carries so that it serializes, and no name-keyed map SHALL be built
 
 ### Requirement: The session is validated against ordinary evaluation
 The repository's tests SHALL check the engine against two models that keep no cache. The *build

@@ -13,6 +13,7 @@ use super::live::{
 };
 use super::meter::{Meter as _, Site, SiteKind};
 use super::options::MAX_INSTANCE_DEPTH;
+use super::probe;
 use crate::environment::ENV_FIELD;
 use crate::error::{fail, Limit, Result};
 use crate::eval::{bind, Caller, Cx, Frame, Machine};
@@ -1638,6 +1639,7 @@ impl<'p> Engine<'p> {
                                         );
                                     };
                                     for (name, value) in &bag.fields {
+                                        probe::name_scan();
                                         let at =
                                             fields.iter().position(|field| field.name == *name);
                                         if let Some(slot) = at.and_then(|at| values.get_mut(at)) {

@@ -561,21 +561,40 @@ impl<'p> Machine<'p> {
         path: &Path<'_>,
         require_explicit: bool,
     ) -> Result<Fields> {
-        for (key, _) in input {
-            if !fields.iter().any(|field| field.name == *key) {
-                return fail(
-                    "nx-ir-boundary-field",
-                    format!("Unknown {path} field '{key}'."),
-                );
+        // A record the runtime built holds its fields in declared order, some left out. Those
+        // are matched in one pass, by position, with no lookup by name. Input in any other
+        // order, as a host may give it, is matched by name.
+        let mut given: Vec<Option<&Value>> = Vec::with_capacity(fields.len());
+        let mut next = 0;
+        for field in fields {
+            match input.get(next) {
+                Some((name, value)) if *name == field.name => {
+                    given.push(Some(value));
+                    next = next.saturating_add(1);
+                }
+                _ => given.push(None),
+            }
+        }
+        if next != input.len() {
+            for (key, _) in input {
+                if !fields.iter().any(|field| field.name == *key) {
+                    return fail(
+                        "nx-ir-boundary-field",
+                        format!("Unknown {path} field '{key}'."),
+                    );
+                }
+            }
+            for (slot, field) in given.iter_mut().zip(fields) {
+                *slot = get_field(input, &field.name);
             }
         }
         let first_slot = frame.len();
         // Every field takes a slot: one allocation for all of them.
         frame.reserve(fields.len());
         let mut output = Vec::with_capacity(fields.len());
-        for (offset, field) in fields.iter().enumerate() {
+        for (offset, (field, given)) in fields.iter().zip(given).enumerate() {
             let at = Path::Field(path, &field.name);
-            let value = match (get_field(input, &field.name), field.default) {
+            let value = match (given, field.default) {
                 (Some(value), _) => self.normalize(cx, &field.ty, value.clone(), &at)?,
                 (None, Some(default)) if !require_explicit => self
                     .eval(cx, frame, default)

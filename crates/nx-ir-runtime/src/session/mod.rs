@@ -314,28 +314,44 @@ impl Session {
         ))
     }
 
-    /// Runs one call of the engine over the session as it stands. A call that fails leaves the
+    /// Runs one call of the engine over a copy of the session as it stands, or over `held` when
+    /// the call tries an environment and a live tree the session has not taken yet. It changes
+    /// nothing of the session but the fuel it reports: the caller takes what the call finished
+    /// with once the whole call has succeeded, so a call that fails, or panics, leaves the
     /// session as it was.
     fn call<T>(
         &mut self,
+        held: Option<(Environment, Live)>,
         keeping: bool,
         work: impl for<'e, 'p> FnOnce(&'e Engine<'p>, &'e Machine<'p>) -> Result<T>,
     ) -> Result<(T, Finished)> {
+        probe::panic_point();
+        let (environment, live) =
+            held.unwrap_or_else(|| (self.now.environment.clone(), self.now.live.clone()));
         let result = call(
             &self.program.data,
-            self.now.environment.clone(),
+            environment,
             &self.options,
             self.caches.clone(),
-            self.now.live.clone(),
+            live,
             keeping,
             work,
         );
         if let Ok((_, finished)) = &result {
             self.fuel = finished.fuel;
-            #[cfg(feature = "metered")]
-            self.counted.add(&finished.counts);
         }
         result
+    }
+
+    /// Takes what a successful call left besides the live tree: the caches it filled, which
+    /// hold only what the program gives and so are kept whatever the call changed, and, in the
+    /// `metered` build, its counts.
+    /// Returns the live tree the call finished with.
+    fn took(&mut self, finished: Finished) -> Live {
+        self.caches = finished.caches;
+        #[cfg(feature = "metered")]
+        self.counted.add(&finished.counts);
+        finished.live
     }
 
     /// Gives the root new arguments, by name, checked as [`start`](Self::start) checks them.
@@ -344,12 +360,13 @@ impl Session {
     pub fn set_arguments(&mut self, arguments: &BTreeMap<String, NxValue>) -> Result<()> {
         measure(arguments, &self.now.environment, &self.options)?;
         let root = self.root.clone();
-        let (changed, finished) = self.call(false, |engine, machine| {
+        let (changed, finished) = self.call(None, false, |engine, machine| {
             engine.set_arguments(machine, &root, arguments)
         })?;
+        let live = self.took(finished);
         self.now.arguments = arguments.clone();
         if changed {
-            self.now.live = finished.live;
+            self.now.live = live;
             self.inputs.push(DiscardedInput::Arguments);
         }
         Ok(())
@@ -396,26 +413,23 @@ impl Session {
         // The host's own overrides are under every place, so a change of them reaches every
         // reader of the environment; a change of root values reaches the readers of those.
         let entries = !self.now.environment.same_entries(&environment);
-        let before = self.now.clone();
-        self.now.environment = environment;
-        let live = &mut self.now.live;
+        // The change is made to a copy of the live tree, which the session takes only when the
+        // whole call has succeeded.
+        let mut live = self.now.live.clone();
         Arc::make_mut(&mut live.kept).change_roots(&keys, entries);
         live.mark_watchers(live::ROOT, true, (!entries).then_some(&keys), false);
         // The root's arguments are bound again: a default the host left to the program may
         // read the environment, and no computation of the live tree stands for it.
         let root = self.root.clone();
         let arguments = self.now.arguments.clone();
-        let bound = self.call(false, |engine, machine| {
-            engine.set_arguments(machine, &root, &arguments)
-        });
-        match bound {
-            Ok((true, finished)) => self.now.live = finished.live,
-            Ok((false, _)) => {}
-            Err(error) => {
-                self.now = before;
-                return Err(error);
-            }
-        }
+        let (bound, finished) = self.call(
+            Some((environment.clone(), live.clone())),
+            false,
+            |engine, machine| engine.set_arguments(machine, &root, &arguments),
+        )?;
+        let rebound = self.took(finished);
+        self.now.environment = environment;
+        self.now.live = if bound { rebound } else { live };
         self.inputs.push(DiscardedInput::Environment);
         Ok(())
     }
@@ -513,8 +527,7 @@ impl Session {
             measure.finish()?;
         }
         let sequence = self.inbound;
-        self.inbound = self.inbound.saturating_add(1);
-        let (effects, finished) = self.call(false, |engine, machine| {
+        let ran = self.call(None, false, |engine, machine| {
             let mut produced = Vec::new();
             for (token, value) in &events {
                 let Some(handler) = engine.held(*token) else {
@@ -536,8 +549,11 @@ impl Session {
                     })
                 })
                 .collect::<Result<Vec<Effect>>>()
-        })?;
-        self.now.live = finished.live;
+        });
+        // The batch is taken whether or not its handlers succeeded.
+        self.inbound = self.inbound.saturating_add(1);
+        let (effects, finished) = ran?;
+        self.now.live = self.took(finished);
         self.inputs.push(DiscardedInput::Dispatch(sequence));
         outcome.effects = effects;
         Ok(outcome)
@@ -636,10 +652,18 @@ impl Session {
     pub fn flush(&mut self) -> std::result::Result<Option<Vec<u8>>, FlushFailure> {
         #[cfg(feature = "metered")]
         let started = std::time::Instant::now();
+        // With no input since the last flush nothing can have changed, so there is nothing to
+        // run and no copy of the tree to make.
+        if self.inputs.is_empty() {
+            self.fuel = 0;
+            #[cfg(feature = "metered")]
+            self.counted.wrote(None, started.elapsed());
+            return Ok(None);
+        }
         let epoch = self.epoch;
         let options = self.options.clone();
         let result = self
-            .call(true, |engine, machine| engine.update(machine))
+            .call(None, true, |engine, machine| engine.update(machine))
             .and_then(|((), mut finished)| {
                 let ops = std::mem::take(&mut finished.ops);
                 let bytes = batch(&mut finished, &ops, false, epoch, &options)?;
@@ -647,6 +671,8 @@ impl Session {
             });
         match result {
             Ok((bytes, _ops, finished)) => {
+                // The counts are taken only now: a flush whose batch was refused reports none.
+                let live = self.took(finished);
                 #[cfg(feature = "metered")]
                 self.counted.wrote(
                     bytes
@@ -654,8 +680,7 @@ impl Session {
                         .map(|bytes| (_ops as u64, (bytes.len() / 4) as u64)),
                     started.elapsed(),
                 );
-                self.now.live = finished.live;
-                self.caches = finished.caches;
+                self.now.live = live;
                 self.flushed = self.now.clone();
                 self.inputs.clear();
                 Ok(bytes)
@@ -675,7 +700,7 @@ impl Session {
         let epoch = self.epoch.saturating_add(1);
         let options = self.options.clone();
         let result = self
-            .call(true, |engine, machine| {
+            .call(None, true, |engine, machine| {
                 engine.update(machine)?;
                 engine.reset()
             })
@@ -688,13 +713,13 @@ impl Session {
             });
         match result {
             Ok((bytes, _ops, finished)) => {
+                let live = self.took(finished);
                 #[cfg(feature = "metered")]
                 self.counted.wrote(
                     Some((_ops as u64, (bytes.len() / 4) as u64)),
                     started.elapsed(),
                 );
-                self.now.live = finished.live;
-                self.caches = finished.caches;
+                self.now.live = live;
                 self.flushed = self.now.clone();
                 self.inputs.clear();
                 self.epoch = epoch;
@@ -938,15 +963,12 @@ mod tests {
         assert!(!written.contains("\"box\""), "{written}");
     }
 
-    /// Starts a corpus component, taps the `handler`th handler of its output with an action of
-    /// no fields, and returns what a flush counted of the things the reactive path must not
-    /// do, with the ops the flush wrote.
-    fn flush_counts(
+    /// A session over a corpus component with a mirror of its output.
+    fn corpus_session(
         corpus: &str,
         root: &str,
         arguments: &[(&str, NxValue)],
-        handler: usize,
-    ) -> (probe::Counts, Vec<nx_value_stream::wire::Op>) {
+    ) -> (Session, HostMirror) {
         let image = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
             "../../specs/ir-conformance/{corpus}/expected/main.nx.nxir"
         ));
@@ -956,7 +978,7 @@ mod tests {
             .iter()
             .map(|(name, value)| (name.to_string(), value.clone()))
             .collect();
-        let (mut session, batch) = Session::start(
+        let (session, batch) = Session::start(
             &program,
             root,
             &arguments,
@@ -966,12 +988,36 @@ mod tests {
         .expect("the session starts");
         let mut mirror = HostMirror::new();
         mirror.apply(&batch).expect("the mirror applies the build");
+        (session, mirror)
+    }
+
+    /// A dispatch batch for the `handler`th handler of the mirror's output, with an action of
+    /// no fields.
+    fn tap(session: &Session, mirror: &HostMirror, handler: usize) -> Vec<u8> {
         let (token, action) = mirror.handlers()[handler];
         let action = nx_value_stream::HostValue::Record {
             ty: action,
             fields: Vec::new(),
         };
-        let bytes = nx_value_stream::encode_dispatch(0, 0, &[(token, action)]).expect("a batch");
+        nx_value_stream::encode_dispatch(
+            session.epoch(),
+            session.next_dispatch_sequence(),
+            &[(token, action)],
+        )
+        .expect("a batch")
+    }
+
+    /// Starts a corpus component, taps the `handler`th handler of its output, and returns what
+    /// a flush counted of the things the reactive path must not do, with the ops the flush
+    /// wrote.
+    fn flush_counts(
+        corpus: &str,
+        root: &str,
+        arguments: &[(&str, NxValue)],
+        handler: usize,
+    ) -> (probe::Counts, Vec<nx_value_stream::wire::Op>) {
+        let (mut session, mut mirror) = corpus_session(corpus, root, arguments);
+        let bytes = tap(&session, &mirror, handler);
         session.dispatch(&bytes).expect("the dispatch runs");
         probe::take();
         let batch = session
@@ -987,18 +1033,161 @@ mod tests {
     }
 
     /// The reactive path addresses fields by index: a flush that selects a row, and one that
-    /// replaces an inline record in a field, hash no name, build no name-keyed map and convert
-    /// no value to or from `NxValue`.
+    /// replaces an inline record in a field, hash no name, build no name-keyed map, convert no
+    /// value to or from `NxValue`, and find no field by comparing names on the way from a
+    /// hole's value to an op.
+    ///
+    /// <para>Two things compare names and are outside that claim. A member read in a hole's
+    /// own expression (`row.id`) is the evaluator's, counted apart: selecting a row runs the
+    /// `selected` hole of each of the fifty rows, which reads one member. And a component
+    /// given its props through a spread or a conditional property takes them as one
+    /// computation of the whole descriptor, whose fields are matched to the props by name;
+    /// neither scenario has one, and it would count as name scans here.</para>
     #[test]
-    fn a_flush_hashes_no_name_builds_no_name_keyed_map_and_converts_no_value() {
+    fn a_flush_hashes_no_name_scans_no_field_builds_no_name_keyed_map_and_converts_no_value() {
         // The rows page: the page's five commands come first, then one for each row.
         let (counts, ops) = flush_counts("rows", "Page", &[("count", NxValue::Int(50))], 5 + 7);
         assert_eq!(ops.len(), 1, "{ops:?}");
-        assert_eq!(counts, probe::Counts::default());
+        assert_eq!(
+            counts,
+            probe::Counts {
+                member_reads: 50,
+                ..probe::Counts::default()
+            }
+        );
         // `Holder` swaps the `Item` record its `Panel` holds in a field for another.
         let (counts, ops) = flush_counts("held-records", "Holder", &[], 1);
         assert!(!ops.is_empty());
         assert_eq!(counts, probe::Counts::default());
+    }
+
+    /// What the second and the third selection of a row count in their dispatch, on a page of
+    /// `rows` rows.
+    fn dispatch_counts(rows: i64) -> Vec<probe::Counts> {
+        let (mut session, mut mirror) =
+            corpus_session("rows", "Page", &[("count", NxValue::Int(rows))]);
+        let mut counts = Vec::new();
+        for row in [7, 9, 11] {
+            let bytes = tap(&session, &mirror, 5 + row);
+            probe::take();
+            session.dispatch(&bytes).expect("the dispatch runs");
+            counts.push(probe::take());
+            let batch = session
+                .flush()
+                .expect("the flush succeeds")
+                .expect("a batch");
+            mirror.apply(&batch).expect("the mirror applies the flush");
+        }
+        counts.split_off(1)
+    }
+
+    /// A dispatch keeps the caches it fills, so one that follows another derives nothing
+    /// again. What it still hashes is a fixed number of names, whatever the size of the page: a
+    /// handler value names its module, its declaration and its action so that it serializes,
+    /// and running one finds each by name. It builds no name-keyed map, and it converts once,
+    /// at the API, where the action comes in.
+    #[test]
+    fn a_dispatch_hashes_a_fixed_number_of_names() {
+        let (small, large) = (dispatch_counts(20), dispatch_counts(80));
+        for counts in small.iter().chain(&large) {
+            assert_eq!(
+                counts.name_hashes, small[0].name_hashes,
+                "{small:?} {large:?}"
+            );
+            assert!(counts.name_hashes <= 9, "{counts:?}");
+            assert_eq!((counts.name_maps, counts.conversions), (0, 1), "{counts:?}");
+        }
+    }
+
+    /// A flush with no input since the last one runs nothing and writes nothing.
+    #[test]
+    fn a_flush_with_no_input_runs_nothing() {
+        let (mut session, mirror) = corpus_session("rows", "Page", &[("count", NxValue::Int(5))]);
+        assert_eq!(session.flush().expect("the flush succeeds"), None);
+        // A stale token runs nothing either, and its flush is as idle.
+        let (_, action) = mirror.handlers()[0];
+        let action = nx_value_stream::HostValue::Record {
+            ty: action,
+            fields: Vec::new(),
+        };
+        let bytes = nx_value_stream::encode_dispatch(0, 0, &[(9_999, action)]).expect("a batch");
+        assert_eq!(
+            session.dispatch(&bytes).expect("the dispatch").stale,
+            [9_999]
+        );
+        assert_eq!(session.flush().expect("the flush succeeds"), None);
+        assert_eq!(session.fuel_spent(), 0);
+    }
+
+    /// A call that panics part way leaves the session as it was: nothing of it is changed until
+    /// the engine's work is done.
+    #[test]
+    fn a_call_that_panics_leaves_the_session_as_it_was() {
+        let (mut session, mirror) = corpus_session("session-updates", "Themed", &[]);
+        let before = session.rebuild().expect("the rebuild");
+        let panics = |work: &mut dyn FnMut()| {
+            probe::panic_next_call();
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).is_err()
+        };
+
+        let environment = Environment::root([("locale".to_string(), NxValue::String("fr".into()))]);
+        assert!(panics(&mut || {
+            let _ = session.set_environment(environment.clone());
+        }));
+        assert!(session.environment().same_written(&Environment::default()));
+
+        let bytes = tap(&session, &mirror, 0);
+        assert!(panics(&mut || {
+            let _ = session.dispatch(&bytes);
+        }));
+        assert_eq!(session.next_dispatch_sequence(), 0);
+
+        // Nothing was taken as an input, and the output is what it was.
+        assert_eq!(session.flush().expect("the flush succeeds"), None);
+        assert_eq!(session.rebuild().expect("the rebuild"), before);
+
+        // The same calls then go through.
+        session
+            .set_environment(environment)
+            .expect("the environment");
+        session.dispatch(&bytes).expect("the dispatch runs");
+        assert!(session.flush().expect("the flush succeeds").is_some());
+    }
+
+    /// A flush or a reset that fails reports nothing: not when the engine's work fails, and not
+    /// when the batch it made is refused for its size.
+    #[cfg(feature = "metered")]
+    #[test]
+    fn a_failed_flush_or_reset_reports_nothing() {
+        for (limit, reset) in [
+            ("maxFuel", false),
+            ("maxBatchCells", false),
+            ("maxBatchCells", true),
+        ] {
+            let (mut session, mirror) =
+                corpus_session("rows", "Page", &[("count", NxValue::Int(50))]);
+            // Select a row, which a flush answers with two hole runs' worth of work.
+            let bytes = tap(&session, &mirror, 5 + 7);
+            session.dispatch(&bytes).expect("the dispatch runs");
+            session.take_meter_report();
+            match limit {
+                "maxFuel" => session.options.max_fuel = 1,
+                _ => session.options.max_batch_cells = 1,
+            }
+            let failure = if reset {
+                session.reset().expect_err("the reset fails")
+            } else {
+                session.flush().expect_err("the flush fails")
+            };
+            let reached = failure.error.diagnostics[0].limit.map(|limit| limit.name);
+            assert_eq!(reached, Some(limit));
+            let report = session.take_meter_report();
+            assert_eq!(
+                (report.sites.len(), report.flushes.len()),
+                (0, 0),
+                "{limit}"
+            );
+        }
     }
 
     /// The counters count: the calls at the API, which convert, are seen.
