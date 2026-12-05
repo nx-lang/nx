@@ -247,6 +247,14 @@ jobs:
     # lockfile this one is meant to check.
     - name: 🧪 Test the Rust workspace
       run: cargo test --workspace --locked
+    # The `metered` build compiles the template engine against its site meter. It writes the same
+    # batches as the default build, and only it can check the meter reports the runtime goldens
+    # record (`specs/value-stream/runtime/`).
+    - name: 🧪 Test the template engine under the site meter
+      run: |
+        cargo clippy --locked -p nx-ir-runtime -p nx-api --all-targets --features nx-ir-runtime/metered,nx-api/metered -- -D warnings
+        cargo test --locked -p nx-ir-runtime --features metered
+        cargo test --locked -p nx-api --features metered --test codegen_parity ir_session
     # A host that draws NX in a browser builds the runtime for WebAssembly: wasm32-unknown-emscripten
     # for a host that links C++, wasm32-wasip1 for one that does not. The runtime and the three
     # crates under it have to build for both with nothing but the target's standard library, which
@@ -386,3 +394,20 @@ jobs:
       with:
         name: runtime-performance
         path: runtime/typescript/bench/out/*.json
+
+  # Times the Rust runtime's session over the rows page, a build of every scripted corpus root and
+  # a flush that changes one cell of a large page (`crates/nx-api/examples/session_bench.rs`). It
+  # reports the timings in the job summary and compares nothing: a shared runner is too noisy to
+  # hold a threshold, and the event counts, which are not noisy, are pinned by the runtime goldens.
+  session-performance:
+    name: ⏱ Session performance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+    - name: ⏱ Time the session workloads
+      shell: bash # For `pipefail`: the step fails when the harness does, not when `tee` does.
+      run: |
+        cargo run --release --locked -p nx-api --example session_bench | tee report.txt
+        { echo '## Session performance'; echo; echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
