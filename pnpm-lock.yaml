@@ -51,12 +51,24 @@ importers:
       '@nx-lang/sdk-node':
         specifier: workspace:*
         version: link:../node
+      '@nx-lang/value-stream':
+        specifier: workspace:*
+        version: link:../../packages/value-stream
+      '@nx-lang/web':
+        specifier: workspace:*
+        version: link:../../packages/web
+      '@types/jsdom':
+        specifier: ^21.1.7
+        version: 21.1.7
       '@types/node':
         specifier: ^22.20.0
         version: 22.20.1
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
+      jsdom:
+        specifier: ^26.1.0
+        version: 26.1.0
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -88,15 +100,6 @@ importers:
       ai:
         specifier: ^7.0.0
         version: 7.0.127(zod@4.6.5)
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-
-  packages/value-stream:
-    devDependencies:
-      '@types/node':
-        specifier: ^22.20.0
-        version: 22.20.1
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -192,6 +195,15 @@ importers:
       '@nx-lang/sdk-wasm':
         specifier: workspace:*
         version: link:../../bindings/wasm
+      '@types/node':
+        specifier: ^22.20.0
+        version: 22.20.1
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/value-stream:
+    devDependencies:
       '@types/node':
         specifier: ^22.20.0
         version: 22.20.1

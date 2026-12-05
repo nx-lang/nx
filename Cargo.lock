@@ -1020,6 +1020,7 @@ dependencies = [
  "nx-api",
  "nx-ir",
  "nx-value",
+ "nx-value-stream",
  "rmp-serde",
  "serde",
  "serde_json",

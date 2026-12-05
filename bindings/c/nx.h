@@ -13,12 +13,12 @@
 #endif
 
 
-#define NX_FFI_ABI_VERSION 14
+#define NX_FFI_ABI_VERSION 15
 
 enum NxEvalStatus
-#ifdef __cplusplus
+#if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
   : uint32_t
-#endif // __cplusplus
+#endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
   NxEvalStatus_Ok = 0,
   NxEvalStatus_Error = 1,
@@ -26,7 +26,11 @@ enum NxEvalStatus
   NxEvalStatus_Panic = 255,
 };
 #ifndef __cplusplus
+#if __STDC_VERSION__ >= 202311L
+typedef enum NxEvalStatus NxEvalStatus;
+#else
 typedef uint32_t NxEvalStatus;
+#endif // __STDC_VERSION__ >= 202311L
 #endif // __cplusplus
 
 typedef struct NxLibraryRegistryHandle NxLibraryRegistryHandle;
@@ -34,6 +38,11 @@ typedef struct NxLibraryRegistryHandle NxLibraryRegistryHandle;
 typedef struct NxProgramArtifactHandle NxProgramArtifactHandle;
 
 typedef struct NxProgramBuildContextHandle NxProgramBuildContextHandle;
+
+/**
+ * A reactive session over a program artifact: the producer of one value stream.
+ */
+typedef struct NxSessionHandle NxSessionHandle;
 
 typedef struct NxBuffer {
   uint8_t *ptr;
@@ -276,6 +285,127 @@ NxEvalStatus nx_codegen_nx_ir(const struct NxProgramArtifactHandle *program_arti
                               const uint8_t *options_ptr,
                               size_t options_len,
                               struct NxBuffer *out_buffer);
+
+/**
+ * Starts a reactive session over a program artifact.
+ *
+ * `request_ptr` and `request_len` describe the request as UTF-8 JSON: `{ "root": "Counter",
+ * "arguments": { … }, "environment": { … }, "options": { "maxFuel": 1000 } }`. `root` names a
+ * function or a component of the entry module; the arguments and the root environment values
+ * are canonical JSON values by name; the options are the session's limits, by the names
+ * diagnostics give them. Every key but `root` is optional.
+ *
+ * On success `out_handle` is the session and the payload is its first batch, value-stream bytes
+ * that build the root's output. On error `out_handle` is null and the payload is the JSON
+ * diagnostics. The session copies what it needs of the artifact, which may be freed before it.
+ *
+ * # Safety
+ *
+ * `program_artifact_ptr` must be a program artifact this library returned and has not yet freed.
+ *
+ * `request_ptr`/`request_len` must describe one readable region of that many bytes.
+ *
+ * `out_handle` must point to a writable pointer; the session written to it is released with
+ * [`nx_session_free`]. `out_buffer` must point to a writable `NxBuffer` the caller owns; the
+ * payload written to it is released with [`nx_free_buffer`].
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_start(const struct NxProgramArtifactHandle *program_artifact_ptr,
+                              const uint8_t *request_ptr,
+                              size_t request_len,
+                              struct NxSessionHandle **out_handle,
+                              struct NxBuffer *out_buffer);
+
+/**
+ * Gives a session's root new arguments: a UTF-8 JSON object of canonical values by name.
+ * Nothing is written until the next [`nx_session_flush`]. On success the payload is null; on
+ * error it is the JSON diagnostics and the session is as it was.
+ *
+ * # Safety
+ *
+ * `handle` must be a session this library returned and has not yet freed, used by one call at a
+ * time. `arguments_ptr`/`arguments_len` must describe one readable region of that many bytes.
+ * `out_buffer` must point to a writable `NxBuffer` the caller owns.
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_set_arguments(struct NxSessionHandle *handle,
+                                      const uint8_t *arguments_ptr,
+                                      size_t arguments_len,
+                                      struct NxBuffer *out_buffer);
+
+/**
+ * Gives a session new root environment values: a UTF-8 JSON object of canonical values by name.
+ * Nothing is written until the next [`nx_session_flush`]. On success the payload is null; on
+ * error it is the JSON diagnostics and the session is as it was.
+ *
+ * # Safety
+ *
+ * As [`nx_session_set_arguments`].
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_set_environment(struct NxSessionHandle *handle,
+                                        const uint8_t *environment_ptr,
+                                        size_t environment_len,
+                                        struct NxBuffer *out_buffer);
+
+/**
+ * Gives a session a dispatch batch, the value-stream bytes a host encodes for the handlers it
+ * taps, and runs each handler. Nothing is written until the next [`nx_session_flush`].
+ *
+ * On success the payload is UTF-8 JSON, `{ "effects": [{ "component", "action" }], "stale":
+ * [token] }`: the actions no handler of the output took, each with the component that produced
+ * it, and the tokens the session does not hold. On error it is the JSON diagnostics and every
+ * state is as it was.
+ *
+ * # Safety
+ *
+ * `handle` must be a session this library returned and has not yet freed, used by one call at a
+ * time. `batch_ptr`/`batch_len` must describe one readable region of that many bytes.
+ * `out_buffer` must point to a writable `NxBuffer` the caller owns.
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_dispatch(struct NxSessionHandle *handle,
+                                 const uint8_t *batch_ptr,
+                                 size_t batch_len,
+                                 struct NxBuffer *out_buffer);
+
+/**
+ * Runs what a session's inputs since its last flush changed. On success the payload is one
+ * batch that brings the host's tree up to date, or a null buffer when there is nothing to say.
+ * On error it is the JSON diagnostics, whose first note names the inputs the session discarded,
+ * and the session is what it was after its last successful flush.
+ *
+ * # Safety
+ *
+ * `handle` must be a session this library returned and has not yet freed, used by one call at a
+ * time. `out_buffer` must point to a writable `NxBuffer` the caller owns.
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_flush(struct NxSessionHandle *handle,
+                              struct NxBuffer *out_buffer);
+
+/**
+ * Flushes a session without a batch for it, and answers with a reset batch that builds its
+ * output from nothing, in the next epoch. A host that lost its tree applies it to an empty one.
+ * On error the payload is the JSON diagnostics, as [`nx_session_flush`] gives them.
+ *
+ * # Safety
+ *
+ * As [`nx_session_flush`].
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_reset(struct NxSessionHandle *handle,
+                              struct NxBuffer *out_buffer);
+
+/**
+ * Releases a session.
+ *
+ * # Safety
+ *
+ * `handle` must be a session this library returned and has not yet freed, or null. It must not
+ * be used again afterwards.
+ */
+NX_FFI_EXPORT void nx_session_free(struct NxSessionHandle *handle);
 
 #ifdef __cplusplus
 }  // extern "C"

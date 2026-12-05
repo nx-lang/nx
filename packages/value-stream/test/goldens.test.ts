@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { encodeDispatch, type DispatchValue } from "../src/dispatch.js";
 import { encodeBatch } from "../src/encode.js";
 import { HostMirror } from "../src/mirror.js";
-import { StreamError, decodeBatch, decodeDispatch, floatFromHex, splitBatches } from "../src/wire.js";
+import { StreamError, TypeKind, decodeBatch, decodeDispatch, floatFromHex, splitBatches } from "../src/wire.js";
 import { goldenFile, goldensDir, readJson } from "./support.js";
 
 interface Golden {
@@ -94,6 +94,30 @@ test("the mirror reads back what every session script recorded", () => {
       assert.deepStrictEqual(mirror.readTagged(), step.value, golden.path);
     }
     assert.equal(next, batches.length, `${golden.path}: a batch belongs to no step`);
+  }
+});
+
+function definesContentType(stream: Uint8Array): boolean {
+  return splitBatches(stream).some((batch) => decodeBatch(batch).types.some((type) => type.kind === TypeKind.content));
+}
+
+// The reference producer writes a `$content` record where a value holds markup that waits for a
+// place. A session places every such formula itself, so no session stream defines the type.
+test("the mirror reads a content type from a producer stream, and no session stream holds one", () => {
+  const withContent = streamGoldens().filter(
+    (golden) =>
+      golden.dir.pathname.endsWith("/producer/environment-placed-content/") && definesContentType(read(golden))
+  );
+  assert.ok(withContent.length > 0, "no producer golden holds a content type");
+  for (const golden of withContent) {
+    const mirror = new HostMirror();
+    for (const batch of splitBatches(read(golden))) {
+      mirror.apply(batch);
+    }
+    assert.deepStrictEqual(mirror.readTagged(), golden.values.at(-1), golden.name);
+  }
+  for (const golden of runtimeGoldens()) {
+    assert.equal(definesContentType(golden.stream), false, golden.path);
   }
 });
 

@@ -42,3 +42,22 @@ same descriptors plus an explicit entry identity. The function copies any data n
 artifact into NX-owned memory before returning. Static NX errors or a missing entry serialize
 diagnostics and return `NxEvalStatus_Error`; malformed pointers, invalid UTF-8, malformed logical
 identities, or duplicate normalized identities return `NxEvalStatus_InvalidArgument`.
+
+## Session APIs
+
+A session renders a root of a program artifact and keeps its output current as a value stream
+(`docs/nx-value-stream.md`):
+
+| Function | What it does |
+| --- | --- |
+| `nx_session_start` | Starts a session from a JSON request, `{ "root", "arguments"?, "environment"?, "options"? }`, and returns its handle and the first batch. |
+| `nx_session_dispatch` | Takes a dispatch batch and runs its handlers. Answers `{ "effects": [...], "stale": [...] }` as JSON. |
+| `nx_session_set_arguments`, `nx_session_set_environment` | Replace the root's arguments or the root environment values, given as a JSON object by name. |
+| `nx_session_flush` | Returns one batch for the inputs since the last flush, or a null buffer when nothing changed. |
+| `nx_session_reset` | Returns a batch that builds the whole output again. |
+| `nx_session_free` | Releases the session. The artifact may be freed before it. |
+
+Values are canonical JSON and batches are bytes; every buffer is released with `nx_free_buffer`.
+A call that fails returns `NxEvalStatus_Error` with JSON diagnostics and leaves the handle usable.
+A failed flush changes nothing, and its first diagnostic's `note` lists the inputs it dropped. Use
+a session from one thread at a time.

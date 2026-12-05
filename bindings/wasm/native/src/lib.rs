@@ -1,4 +1,4 @@
-//! WebAssembly ABI for the NX compiler, NX IR codegen and language service.
+//! WebAssembly ABI for the NX compiler, NX IR codegen, language service and reactive session.
 //!
 //! <para>The module exchanges UTF-8 JSON with its loader: every operation takes at most one JSON
 //! argument in the module's own memory and returns a pointer to a result record whose payload is
@@ -16,6 +16,7 @@ use std::alloc::{alloc, dealloc, Layout};
 use std::ptr;
 
 use nx_api::codegen::{emit_nx_ir, write_nx_ir_bundle, NxIrEmitOptions};
+use nx_api::ir_runtime::{Session, SessionOptions};
 use nx_api::language_service::{
     DocumentInput, DocumentUri, SnapshotError, SourceEdit, SourceTreeOptions, TextPosition,
     WorkspaceSnapshot,
@@ -25,14 +26,18 @@ use nx_api::{
     load_program_artifact_from_source, program_artifact_function_schema_json,
     program_artifact_type_schema_json, validate_workspace, FormatValueError, LibraryRegistry,
     NxDiagnostic, NxLibraryModule, NxLibrarySource, NxSeverity, NxWorkspace, NxWorkspaceModule,
-    ProgramArtifact, ProgramBuildContext, SchemaQueryError,
+    ProgramArtifact, ProgramBuildContext, SchemaQueryError, SessionError,
 };
 use nx_ir::explain_nx_ir_image;
 use serde::{Deserialize, Serialize};
 
+/// The stack budget of a session whose start request names none: half the mebibyte of stack the
+/// toolchain links the module with.
+const SESSION_STACK_BYTES: usize = 512 * 1024;
+
 /// ABI version the loader checks before it makes any other call. Bump it whenever an export's
 /// signature, a status code or a payload shape changes.
-pub const ABI_VERSION: u32 = 12;
+pub const ABI_VERSION: u32 = 13;
 
 /// The operation succeeded; the payload is its JSON result.
 pub const STATUS_OK: u32 = 0;
@@ -427,6 +432,110 @@ pub unsafe extern "C" fn nx_wasm_program_free(handle: *mut ProgramArtifact) {
     }
 }
 
+/// Starts a reactive session over the artifact `handle` names, from `{ root, arguments?,
+/// environment?, options? }` JSON: the root entrypoint of the entry module, its arguments and the
+/// root environment values as canonical values by name, and the session's limits by the names
+/// diagnostics give them. The payload is not JSON: four bytes, the session's handle as a
+/// little-endian `u32`, then the first batch, value-stream bytes that build the root's output.
+/// The session copies what it needs of the artifact, which may be released before it.
+///
+/// # Safety
+/// `handle` must be a live handle from [`nx_wasm_program_build`] or [`nx_wasm_workspace_build`];
+/// `ptr` and `len` must describe UTF-8 bytes in the module's memory.
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_start(
+    handle: *mut ProgramArtifact,
+    ptr: *const u8,
+    len: usize,
+) -> *mut NxWasmResult {
+    into_result(session_start(&*handle, argument(ptr, len)))
+}
+
+/// Gives the root of the session `handle` names new arguments, a JSON object of canonical values
+/// by name. The payload is empty. Nothing is written until [`nx_wasm_session_flush`].
+///
+/// # Safety
+/// `handle` must be a live handle from [`nx_wasm_session_start`]; `ptr` and `len` must describe
+/// UTF-8 bytes in the module's memory.
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_set_arguments(
+    handle: *mut Session,
+    ptr: *const u8,
+    len: usize,
+) -> *mut NxWasmResult {
+    into_result(argument(ptr, len).and_then(|arguments| {
+        session_result(nx_api::session_set_arguments(&mut *handle, arguments)).map(|()| Vec::new())
+    }))
+}
+
+/// Gives the session `handle` names new root environment values, a JSON object of canonical
+/// values by name. The payload is empty. Nothing is written until [`nx_wasm_session_flush`].
+///
+/// # Safety
+/// As [`nx_wasm_session_set_arguments`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_set_environment(
+    handle: *mut Session,
+    ptr: *const u8,
+    len: usize,
+) -> *mut NxWasmResult {
+    into_result(argument(ptr, len).and_then(|environment| {
+        session_result(nx_api::session_set_environment(&mut *handle, environment))
+            .map(|()| Vec::new())
+    }))
+}
+
+/// Gives the session `handle` names a dispatch batch, the value-stream bytes a host encodes for
+/// the handlers it taps, and answers with `{ effects: [{ component, action }], stale: [token] }`
+/// JSON. Nothing is written until [`nx_wasm_session_flush`].
+///
+/// # Safety
+/// `handle` must be a live handle from [`nx_wasm_session_start`]; `ptr` and `len` must describe
+/// bytes in the module's memory.
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_dispatch(
+    handle: *mut Session,
+    ptr: *const u8,
+    len: usize,
+) -> *mut NxWasmResult {
+    into_result(bytes_argument(ptr, len).and_then(|batch| {
+        session_result(nx_api::session_dispatch(&mut *handle, batch)).map(String::into_bytes)
+    }))
+}
+
+/// Flushes the session `handle` names. The payload is not JSON: one batch that brings the host's
+/// tree up to date, or nothing when there is nothing to say. A flush that fails answers with
+/// diagnostics, whose first note names the inputs the session discarded, and the session goes on
+/// from its last successful flush.
+///
+/// # Safety
+/// `handle` must be a live handle from [`nx_wasm_session_start`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_flush(handle: *mut Session) -> *mut NxWasmResult {
+    into_result(session_result(nx_api::session_flush(&mut *handle)).map(Option::unwrap_or_default))
+}
+
+/// Flushes the session `handle` names without a batch for it, and answers with a reset batch that
+/// builds its output from nothing, in the next epoch. The payload is the batch's bytes.
+///
+/// # Safety
+/// `handle` must be a live handle from [`nx_wasm_session_start`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_reset(handle: *mut Session) -> *mut NxWasmResult {
+    into_result(session_result(nx_api::session_reset(&mut *handle)))
+}
+
+/// Releases the session `handle` names.
+///
+/// # Safety
+/// `handle` must be a live handle from [`nx_wasm_session_start`] and must not be used afterwards.
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_free(handle: *mut Session) {
+    if !handle.is_null() {
+        drop(Box::from_raw(handle));
+    }
+}
+
 /// Analyzes `{ documents: [{ uri, source, identity?, version? }], implicitImports }` JSON and
 /// answers with the snapshot's handle.
 ///
@@ -700,6 +809,29 @@ fn program_format_value(
         Err(FormatValueError::Request(message)) => Err(internal_error(message)),
         Err(FormatValueError::Value(diagnostics)) => Err(evaluation_error(diagnostics)),
     }
+}
+
+fn session_start(program: &ProgramArtifact, argument: Result<&str, OperationError>) -> Operation {
+    // The module's stack is linear memory of a fixed size, a mebibyte as the toolchain links
+    // it, and an overflow is a trap that ends the host. So a session's stack budget defaults
+    // to half of it, which leaves room for the frames above the call.
+    let defaults = SessionOptions {
+        max_stack_bytes: SESSION_STACK_BYTES,
+        ..SessionOptions::default()
+    };
+    let (session, batch) = session_result(nx_api::start_session(program, argument?, defaults))?;
+    let handle = Box::into_raw(Box::new(session)) as usize as u32;
+    let mut payload = Vec::with_capacity(4 + batch.len());
+    payload.extend_from_slice(&handle.to_le_bytes());
+    payload.extend_from_slice(&batch);
+    Ok(payload)
+}
+
+fn session_result<T>(result: Result<T, SessionError>) -> Result<T, OperationError> {
+    result.map_err(|error| match error {
+        SessionError::Request(message) => internal_error(message),
+        SessionError::Diagnostics(diagnostics) => evaluation_error(diagnostics),
+    })
 }
 
 fn schema_query_error(error: SchemaQueryError) -> OperationError {

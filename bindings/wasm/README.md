@@ -1,15 +1,15 @@
 # @nx-lang/sdk-wasm
 
-Browser and Node access to the NX compiler, NX IR generation, and the language service, through one
-WebAssembly module. No server, no native addon.
+Browser and Node access to the NX compiler, NX IR generation, the language service and a reactive
+session over a built program, through one WebAssembly module. No server, no native addon.
 
-This package is separate from `@nx-lang/ir-runtime` under `runtime/typescript`: use `@nx-lang/sdk-wasm`
-when JavaScript needs to *compile* NX source or answer editor queries over it, and the IR runtime when
-JavaScript only needs to *execute* an already persisted NX IR image. It also evaluates a program's
-`root()` to NX text, the form `nxlang run` prints, for showing a value to a person. Filesystem-backed
-workflows — library registries loaded from disk, workspace directories, `root()` evaluation to JSON
-values — belong to [`@nx-lang/sdk-node`](../node/README.md); this package sees only the source text
-it is handed, including the sources of the libraries a host loads into a registry.
+A session runs UI from a program built in the same module: it renders a root and keeps the output
+current as a value stream (see [Sessions](#sessions)). That is the only execution here. To evaluate
+a function, or to run an already persisted NX IR image, use `@nx-lang/ir-runtime` under
+`runtime/typescript`; `artifact.formatValue` then spells its result as NX text. Filesystem-backed
+workflows, such as library registries loaded from disk and workspace directories, belong to
+[`@nx-lang/sdk-node`](../node/README.md); this package sees only the source text it is handed,
+including the sources of the libraries a host loads into a registry.
 
 ## Scope
 
@@ -23,6 +23,7 @@ it is handed, including the sources of the libraries a host loads into a registr
 | JSON Schema and documentation for a function or a type     | Deriving schemas from an NX IR image         |
 | Hover, completions, diagnostics, document symbols          | Threads, streaming, incremental analysis     |
 | An in-process `NxLanguageService` over host documents      |                                              |
+| A reactive session that keeps a root's output current      | One-shot evaluation (use the IR runtime)     |
 
 Everything here answers over in-memory documents. Nothing needs a file to exist.
 
@@ -406,6 +407,63 @@ text `nxlang ir explain` prints, with every table index resolved, and throws `Nx
 for bytes that are not an image this build reads. The layout is documented in
 `docs/nx-ir-format.md`.
 
+## Sessions
+
+`artifact.startSession(options)` renders a root, a function or a component of the entry module, and
+keeps its output current. The model is the one React and SwiftUI use: the output is a function of
+the root's arguments, the environment and component state; a handler changes state; and only what
+depends on a change runs again. A session differs from them in three ways:
+
+- **The output is a value stream, not a tree of objects.** `session.firstBatch` and each
+  `session.flush()` are batches of [`docs/nx-value-stream.md`](../../docs/nx-value-stream.md), which
+  `DomApplier` of `@nx-lang/web` applies to a DOM and `HostMirror` of `@nx-lang/value-stream` to a
+  plain structure.
+- **Nothing is written until the host flushes.** `dispatch`, `setArguments` and `setEnvironment`
+  only record inputs. `flush()` returns one batch for all of them, or `undefined` when nothing
+  changed.
+- **A failed flush changes nothing.** It throws `NxEvaluationError`, the session is what it was
+  after its last successful flush, and the first diagnostic's `note` lists the inputs it dropped.
+  A limit that was reached is named in `help`.
+
+```ts
+import { createNxHost } from "@nx-lang/sdk-wasm";
+import { DomApplier } from "@nx-lang/web";
+
+using artifact = host.buildProgramArtifact(source, { fileName: "main.nx" });
+using session = artifact.startSession({
+  root: "Counter",
+  arguments: { start: 2 },
+  environment: { unit: "taps" },
+  limits: { maxFuel: 1_000_000 }
+});
+
+const applier = new DomApplier(container, {
+  // A tapped handler comes back as a dispatch batch. Actions no handler took are effects.
+  send: (bytes) => {
+    for (const effect of session.dispatch(bytes).effects) {
+      console.log(effect.component, effect.action);
+    }
+    const batch = session.flush();
+    if (batch !== undefined) {
+      applier.apply(batch);
+    }
+  },
+  components: { Button: (context) => makeButton(context) }
+});
+applier.apply(session.firstBatch);
+```
+
+`session.reset()` returns a batch that builds the whole output again, for a host that lost its
+copy. A session holds what it needs of the program, so the artifact may be disposed first. Values
+cross as canonical JSON, the form `@nx-lang/ir-runtime` uses. The limits are those of
+`SessionOptions` in [`crates/nx-ir-runtime`](../../crates/nx-ir-runtime/README.md), under the names
+its diagnostics use (`maxFuel`, `maxLiveNodes`, `maxStackBytes` and the rest). The module's stack is
+a mebibyte of linear memory, so `maxStackBytes` defaults to half of that here: output that nests
+too deeply fails with a diagnostic naming it, where an overflow would trap and end the host.
+
+The package offers a session and no one-shot evaluation: to evaluate a function for its value, run
+its image with `@nx-lang/ir-runtime`.
+
 ## A trap ends the host; the caller replaces it
 
 The module targets `wasm32-wasip1`, where a panic aborts rather than unwinds. A panic or an
@@ -449,7 +507,8 @@ The names and shapes match `@nx-lang/sdk-node`, so code can move between the two
 ## ABI
 
 The module exports `nx_wasm_abi_version`, which the loader checks before any other call and refuses
-when it disagrees, naming both versions. The current version is 9. Version 4 added library
+when it disagrees, naming both versions. The current version is 13, which added the
+`nx_wasm_session_*` exports. Version 4 added library
 registries (`nx_wasm_registry_new`, `nx_wasm_registry_load`, `nx_wasm_registry_free`), build
 contexts (`nx_wasm_build_context_new`, `nx_wasm_build_context_free`) and
 `nx_wasm_workspace_validate`, and gave `nx_wasm_workspace_build` a build-context handle argument
@@ -465,12 +524,17 @@ and `nx_wasm_program_type_schema`; 7 added `nx_wasm_snapshot_source_tree`; 8 add
 | `nx_wasm_registry_new`, `nx_wasm_registry_load`, `nx_wasm_registry_free`, `nx_wasm_build_context_new`, `nx_wasm_build_context_free` | Library registries and build contexts |
 | `nx_wasm_snapshot_new`, `nx_wasm_snapshot_hover`, `nx_wasm_snapshot_completions`, `nx_wasm_snapshot_diagnostics`, `nx_wasm_snapshot_document_symbols`, `nx_wasm_snapshot_source_tree`, `nx_wasm_snapshot_free` | Language snapshots |
 | `nx_wasm_ir_explain` | Explaining an image |
+| `nx_wasm_session_start`, `nx_wasm_session_set_arguments`, `nx_wasm_session_set_environment`, `nx_wasm_session_dispatch`, `nx_wasm_session_flush`, `nx_wasm_session_reset`, `nx_wasm_session_free` | Reactive sessions |
 
 Arguments cross as UTF-8 JSON in buffers from `nx_wasm_alloc`, or as an image's bytes for
 `nx_wasm_ir_explain`; every operation answers with a pointer to a `{ status, ptr, len }` record
 whose payload is UTF-8 JSON, except that `nx_wasm_program_nx_ir` answers with an NX IR bundle (a
 `u32` header length, a JSON header `[{ identity, metadata, offset, length }]`, padding to four
-bytes, then the images), released through `nx_wasm_result_free` before the call returns. Handles
+bytes, then the images), released through `nx_wasm_result_free` before the call returns. A session
+batch crosses as value-stream bytes: `nx_wasm_session_dispatch` takes one,
+`nx_wasm_session_flush` and `nx_wasm_session_reset` answer with one (an empty payload when a flush
+has nothing to say), and `nx_wasm_session_start` answers with the session's handle as a
+little-endian `u32` followed by the first batch. Handles
 to artifacts, snapshots, registries and build contexts are opaque to the loader, and a build
 context is refused by any host but the one that created it.
 

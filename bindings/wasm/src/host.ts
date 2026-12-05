@@ -45,6 +45,8 @@ import type {
   NxLanguageSnapshotOptions,
   NxLibraryInput,
   NxParameterSchema,
+  NxSessionDispatched,
+  NxSessionOptions,
   NxSourceBuildOptions,
   NxTextSpan,
   NxTypeSchema,
@@ -305,8 +307,73 @@ export interface NxProgramArtifact {
   typeSchema(reference: NxDeclarationRef, options?: NxTypeSchemaOptions): NxTypeSchema;
 
   /**
+   * Starts a reactive session over this program: renders `options.root` and keeps it, so that
+   * later inputs change only what they reach. The session's `firstBatch` builds the output.
+   *
+   * <para>The session copies what it needs of the program, so it stays usable after the artifact
+   * is disposed.</para>
+   *
+   * @throws NxEvaluationError when the root does not render, with the runtime's diagnostics.
+   * @throws NxDisposedResourceError when this artifact has already been disposed.
+   * @throws NxHostCrashedError when the module traps, or has already trapped.
+   */
+  startSession(options: NxSessionOptions): NxSession;
+
+  /**
    * Releases the artifact inside the module. Calling `dispose` more than once is allowed.
    */
+  dispose(): void;
+
+  [Symbol.dispose](): void;
+}
+
+/**
+ * A root entrypoint rendered and kept: the producer of one value stream, run by the Rust IR
+ * runtime inside the module.
+ *
+ * <para>Batches are the binary value stream (`docs/nx-value-stream.md`): apply them with
+ * `DomApplier` from `@nx-lang/web` or `HostMirror` from `@nx-lang/value-stream`, and encode a
+ * dispatch with that package's `encodeDispatch`. Every batch is a `Uint8Array` the caller owns.
+ * The inputs (`setArguments`, `setEnvironment`, `dispatch`) write nothing; `flush` does.</para>
+ *
+ * <para>A call that fails throws `NxEvaluationError` and leaves the session usable. A failed
+ * `flush` or `reset` goes back to the last successful flush, and its first diagnostic's note
+ * names the inputs it discarded.</para>
+ */
+export interface NxSession {
+  /** The batch that builds the root's output: apply it first. */
+  readonly firstBatch: Uint8Array;
+
+  /**
+   * Runs the handlers a dispatch batch names, each against its component, and answers with the
+   * actions no handler took and the tokens the session does not hold.
+   *
+   * @param batch The bytes `encodeDispatch` of `@nx-lang/value-stream` writes.
+   * @throws NxEvaluationError when the batch is refused or a handler fails.
+   */
+  dispatch(batch: Uint8Array): NxSessionDispatched;
+
+  /** Gives the root new arguments, as canonical JSON values by name. */
+  setArguments(values: Readonly<Record<string, unknown>>): void;
+
+  /** Gives the session new root environment values, as canonical JSON values by name. */
+  setEnvironment(values: Readonly<Record<string, unknown>>): void;
+
+  /**
+   * Runs what the inputs since the last flush changed, and answers with one batch that brings the
+   * host's tree up to date, or `undefined` when there is nothing to say.
+   *
+   * @throws NxEvaluationError when a computation fails or reaches a limit.
+   */
+  flush(): Uint8Array | undefined;
+
+  /**
+   * Flushes without a batch for it, and answers with a reset batch that builds the output from
+   * nothing in the next epoch, for a host that lost its tree.
+   */
+  reset(): Uint8Array;
+
+  /** Releases the session inside the module. Calling `dispose` more than once is allowed. */
   dispose(): void;
 
   [Symbol.dispose](): void;
@@ -769,6 +836,29 @@ class WasmProgramArtifact implements NxProgramArtifact {
     return normalizeTypeSchema(raw);
   }
 
+  startSession(options: NxSessionOptions): NxSession {
+    const handle = this.#live();
+    const operation = "nx_wasm_session_start";
+    const payload = this.#host.callForBytes(
+      operation,
+      (exports, pointer, length) => exports.nx_wasm_session_start(handle, pointer, length),
+      encoder.encode(
+        JSON.stringify({
+          root: options.root,
+          arguments: options.arguments ?? {},
+          environment: options.environment ?? {},
+          options: options.limits ?? {}
+        })
+      )
+    );
+    if (payload.length < 4) {
+      throw new NxWasmError(`${operation} answered with no session handle.`);
+    }
+    // Four bytes of handle, then the first batch.
+    const session = new DataView(payload.buffer, payload.byteOffset, 4).getUint32(0, true);
+    return new WasmSession(this.#host, session, payload.slice(4));
+  }
+
   dispose(): void {
     const handle = this.#handle;
     if (handle === undefined) {
@@ -786,6 +876,104 @@ class WasmProgramArtifact implements NxProgramArtifact {
   #live(): number {
     if (this.#handle === undefined) {
       throw new NxDisposedResourceError("NxProgramArtifact");
+    }
+    return this.#handle;
+  }
+}
+
+const noBytes = new Uint8Array(0);
+
+class WasmSession implements NxSession {
+  readonly #host: WasmHost;
+  #handle: number | undefined;
+  readonly firstBatch: Uint8Array;
+
+  constructor(host: WasmHost, handle: number, firstBatch: Uint8Array) {
+    this.#host = host;
+    this.#handle = handle;
+    this.firstBatch = firstBatch;
+  }
+
+  dispatch(batch: Uint8Array): NxSessionDispatched {
+    const handle = this.#live();
+    const raw = asRecord(
+      this.#host.callWithBytes<unknown>(
+        "nx_wasm_session_dispatch",
+        (exports, pointer, length) => exports.nx_wasm_session_dispatch(handle, pointer, length),
+        batch
+      ),
+      "dispatch result"
+    );
+    const effects = Array.isArray(raw["effects"]) ? raw["effects"] : [];
+    const stale = Array.isArray(raw["stale"]) ? raw["stale"] : [];
+    return {
+      effects: effects.map((effect) => {
+        const record = asRecord(effect, "effect");
+        const component = record["component"];
+        return {
+          component: typeof component === "string" ? component : null,
+          action: record["action"]
+        };
+      }),
+      stale: stale.map(Number)
+    };
+  }
+
+  setArguments(values: Readonly<Record<string, unknown>>): void {
+    const handle = this.#live();
+    this.#host.callForBytes(
+      "nx_wasm_session_set_arguments",
+      (exports, pointer, length) => exports.nx_wasm_session_set_arguments(handle, pointer, length),
+      encoder.encode(JSON.stringify(values))
+    );
+  }
+
+  setEnvironment(values: Readonly<Record<string, unknown>>): void {
+    const handle = this.#live();
+    this.#host.callForBytes(
+      "nx_wasm_session_set_environment",
+      (exports, pointer, length) =>
+        exports.nx_wasm_session_set_environment(handle, pointer, length),
+      encoder.encode(JSON.stringify(values))
+    );
+  }
+
+  flush(): Uint8Array | undefined {
+    const handle = this.#live();
+    const batch = this.#host.callForBytes(
+      "nx_wasm_session_flush",
+      (exports) => exports.nx_wasm_session_flush(handle),
+      noBytes
+    );
+    return batch.length === 0 ? undefined : batch;
+  }
+
+  reset(): Uint8Array {
+    const handle = this.#live();
+    return this.#host.callForBytes(
+      "nx_wasm_session_reset",
+      (exports) => exports.nx_wasm_session_reset(handle),
+      noBytes
+    );
+  }
+
+  dispose(): void {
+    const handle = this.#handle;
+    if (handle === undefined) {
+      return;
+    }
+
+    this.#handle = undefined;
+    this.#host.free("nx_wasm_session_free", (exports) => exports.nx_wasm_session_free(handle));
+  }
+
+  [Symbol.dispose](): void {
+    this.dispose();
+  }
+
+  #live(): number {
+    if (this.#handle === undefined) {
+      throw new NxDisposedResourceError("NxSession");
     }
     return this.#handle;
   }

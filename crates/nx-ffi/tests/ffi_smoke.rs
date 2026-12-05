@@ -945,3 +945,335 @@ fn ir_after_build(program: *mut NxProgramArtifactHandle) -> (NxEvalStatus, Vec<u
     let status = unsafe { nx_codegen_nx_ir(program, options.as_ptr(), options.len(), &mut out) };
     (status, copy_and_free_buffer(out))
 }
+
+// ---------------------------------------------------------------------------- the session
+
+use nx_ffi::{
+    nx_session_dispatch, nx_session_flush, nx_session_free, nx_session_reset,
+    nx_session_set_arguments, nx_session_set_environment, nx_session_start, NxSessionHandle,
+};
+use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
+
+const COUNTER: &str = r#"
+external component <Label text:string />
+external component <Button label:string emits { Tapped { } } />
+external component <Stack content children:object+ />
+environment unit: string = "taps"
+
+component <Counter start:int = 0 emits { Changed { value:int } } /> = {
+  state { count:int = {start} }
+  <Stack>
+    <Label text={count + " " + env.unit} />
+    <Button label="More" onTapped={<State.Update count={count + 1} /> <Counter.Changed value={count + 1} />} />
+    <Button label="Loop" onTapped=<State.Update count={count + 1000} /> />
+    {for i in 0..count { <Label text={"" + i} /> }}
+  </Stack>
+}
+"#;
+
+/// A program artifact for `source`, built through the C ABI.
+fn session_artifact(source: &str) -> *mut NxProgramArtifactHandle {
+    let build_context = create_empty_build_context();
+    let (artifact, status, payload) =
+        build_program_artifact_handle(build_context, source, "main.nx");
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&payload)
+    );
+    unsafe { nx_free_program_build_context(build_context) };
+    artifact
+}
+
+fn start_session(
+    artifact: *mut NxProgramArtifactHandle,
+    request: &str,
+) -> (*mut NxSessionHandle, NxEvalStatus, Vec<u8>) {
+    let mut handle: *mut NxSessionHandle = std::ptr::null_mut();
+    let mut out = empty_buffer();
+    let status = unsafe {
+        nx_session_start(
+            artifact,
+            request.as_ptr(),
+            request.len(),
+            &mut handle as *mut *mut NxSessionHandle,
+            &mut out as *mut NxBuffer,
+        )
+    };
+    (handle, status, copy_and_free_buffer(out))
+}
+
+/// A session call that takes bytes: its status, and its payload with whether it was null.
+fn session_call(
+    call: unsafe extern "C" fn(
+        *mut NxSessionHandle,
+        *const u8,
+        usize,
+        *mut NxBuffer,
+    ) -> NxEvalStatus,
+    session: *mut NxSessionHandle,
+    input: &[u8],
+) -> (NxEvalStatus, Vec<u8>) {
+    let mut out = empty_buffer();
+    let status = unsafe {
+        call(
+            session,
+            input.as_ptr(),
+            input.len(),
+            &mut out as *mut NxBuffer,
+        )
+    };
+    (status, copy_and_free_buffer(out))
+}
+
+fn flush(session: *mut NxSessionHandle) -> (NxEvalStatus, Option<Vec<u8>>) {
+    let mut out = empty_buffer();
+    let status = unsafe { nx_session_flush(session, &mut out as *mut NxBuffer) };
+    let written = !out.ptr.is_null();
+    let bytes = copy_and_free_buffer(out);
+    (status, written.then_some(bytes))
+}
+
+/// Taps the `index`th handler of the mirror's value with an action of no fields.
+fn tap(session: *mut NxSessionHandle, mirror: &HostMirror, sequence: u32, index: usize) -> Vec<u8> {
+    let (token, action) = mirror.handlers()[index];
+    let action = HostValue::Record {
+        ty: action,
+        fields: Vec::new(),
+    };
+    let batch = encode_dispatch(0, sequence, &[(token, action)]).expect("a dispatch batch");
+    let (status, payload) = session_call(nx_session_dispatch, session, &batch);
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&payload)
+    );
+    payload
+}
+
+fn first_text(mirror: &HostMirror) -> String {
+    let value: serde_json::Value =
+        serde_json::from_str(&mirror.read_value().to_json_string().expect("json")).expect("json");
+    value["children"][0]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no text in {value}"))
+        .to_string()
+}
+
+fn diagnostic_codes(payload: &[u8]) -> Vec<String> {
+    let diagnostics: Vec<NxDiagnostic> = serde_json::from_slice(payload)
+        .unwrap_or_else(|error| panic!("{error}: {}", String::from_utf8_lossy(payload)));
+    diagnostics
+        .into_iter()
+        .map(|diagnostic| diagnostic.code.unwrap_or_default())
+        .collect()
+}
+
+#[test]
+fn a_c_host_drives_a_counter() {
+    let artifact = session_artifact(COUNTER);
+    let (session, status, first) = start_session(
+        artifact,
+        r#"{ "root": "Counter", "arguments": { "start": 2 } }"#,
+    );
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&first)
+    );
+    assert!(!session.is_null());
+    // The session holds what it needs of the artifact.
+    unsafe { nx_free_program_artifact(artifact) };
+
+    let mut mirror = HostMirror::new();
+    mirror.apply(&first).expect("the first batch applies");
+    assert_eq!(first_text(&mirror), "2 taps");
+
+    // A tap: the handler's effect comes back, and nothing is written until the flush.
+    let effects = tap(session, &mirror, 0, 0);
+    let effects: serde_json::Value = serde_json::from_slice(&effects).expect("json");
+    assert_eq!(
+        effects,
+        serde_json::json!({
+            "effects": [{ "component": "Counter", "action": { "$type": "Counter.Changed", "value": 3 } }],
+            "stale": []
+        })
+    );
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    mirror
+        .apply(&batch.expect("the flush writes a batch"))
+        .expect("the batch applies");
+    assert_eq!(first_text(&mirror), "3 taps");
+
+    // A flush with nothing to say leaves the buffer null.
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    assert_eq!(batch, None);
+
+    // New arguments change nothing a component already read into its state; a new root
+    // environment value reaches its reader.
+    let (status, payload) = session_call(nx_session_set_arguments, session, br#"{ "start": 9 }"#);
+    assert!(matches!(status, NxEvalStatus::Ok) && payload.is_empty());
+    let (status, payload) = session_call(
+        nx_session_set_environment,
+        session,
+        br#"{ "unit": "clicks" }"#,
+    );
+    assert!(matches!(status, NxEvalStatus::Ok) && payload.is_empty());
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    mirror
+        .apply(&batch.expect("a batch"))
+        .expect("the batch applies");
+    assert_eq!(first_text(&mirror), "3 clicks");
+
+    // A reset builds the output again from nothing, in the next epoch.
+    let mut out = empty_buffer();
+    let status = unsafe { nx_session_reset(session, &mut out as *mut NxBuffer) };
+    assert!(matches!(status, NxEvalStatus::Ok));
+    let mut rebuilt = HostMirror::new();
+    rebuilt
+        .apply(&copy_and_free_buffer(out))
+        .expect("the reset batch applies to an empty mirror");
+    assert_eq!(rebuilt.read_value(), mirror.read_value());
+
+    unsafe { nx_session_free(session) };
+}
+
+#[test]
+fn a_failed_flush_leaves_the_session_handle_usable() {
+    let artifact = session_artifact(COUNTER);
+    let (session, status, first) = start_session(
+        artifact,
+        r#"{ "root": "Counter", "options": { "maxFuel": 200 } }"#,
+    );
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&first)
+    );
+    unsafe { nx_free_program_artifact(artifact) };
+    let mut mirror = HostMirror::new();
+    mirror.apply(&first).expect("the first batch applies");
+
+    // "Loop" adds a thousand to the count, and the body renders a row for each: more than the
+    // fuel allows.
+    tap(session, &mirror, 0, 1);
+    let (status, payload) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Error));
+    let payload = payload.expect("the diagnostics");
+    assert_eq!(diagnostic_codes(&payload), ["nx-ir-resource-limit"]);
+    let diagnostics: Vec<NxDiagnostic> = serde_json::from_slice(&payload).expect("diagnostics");
+    assert_eq!(
+        diagnostics[0].help.as_deref(),
+        Some("The limit reached is maxFuel (200).")
+    );
+    assert_eq!(
+        diagnostics[0].note.as_deref(),
+        Some("In main.nx::Counter. Discarded inputs: dispatch 0.")
+    );
+
+    // The session is what it was after its last flush, and goes on.
+    tap(session, &mirror, 1, 0);
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    mirror
+        .apply(&batch.expect("a batch"))
+        .expect("the batch applies");
+    assert_eq!(first_text(&mirror), "1 taps");
+
+    unsafe { nx_session_free(session) };
+}
+
+#[test]
+fn a_session_call_refuses_what_it_cannot_read() {
+    let artifact = session_artifact(COUNTER);
+    // No root of that name: diagnostics, and no handle.
+    let (session, status, payload) = start_session(artifact, r#"{ "root": "Missing" }"#);
+    assert!(matches!(status, NxEvalStatus::Error));
+    assert!(session.is_null());
+    assert!(!diagnostic_codes(&payload).is_empty());
+    // A request that is not JSON.
+    let (session, status, payload) = start_session(artifact, "{");
+    assert!(matches!(status, NxEvalStatus::Error));
+    assert!(session.is_null());
+    assert_eq!(diagnostic_codes(&payload), ["ffi-error"]);
+
+    let (session, status, _) = start_session(artifact, r#"{ "root": "Counter" }"#);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    // Bytes that are no dispatch batch are refused, and the session goes on.
+    let (status, payload) = session_call(nx_session_dispatch, session, &[1, 2, 3]);
+    assert!(matches!(status, NxEvalStatus::Error));
+    assert_eq!(diagnostic_codes(&payload), ["nx-ir-dispatch"]);
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    assert_eq!(batch, None);
+
+    // Null handles are refused, and freeing one does nothing.
+    let mut out = empty_buffer();
+    let status = unsafe { nx_session_flush(std::ptr::null_mut(), &mut out as *mut NxBuffer) };
+    assert!(matches!(status, NxEvalStatus::InvalidArgument));
+    unsafe {
+        nx_session_free(std::ptr::null_mut());
+        nx_session_free(session);
+        nx_free_program_artifact(artifact);
+    }
+}
+
+/// A root argument that holds a markup formula in host form, a `$content` record, is entered
+/// as the runtime enters one and placed where the program puts it. The session's stream holds
+/// no content type.
+#[test]
+fn a_session_places_a_content_record_a_host_passes_as_a_root_argument() {
+    const BOXED: &str = r#"
+environment mode: string = "light"
+component <Box content body:object+ /> = { <div>{provide env.mode="box" { body }}</div> }
+let boxed() = <Box><b>{env.mode}</b></Box>
+"#;
+    // What ordinary evaluation hands a host for the box's content.
+    let descriptor = {
+        let artifact = nx_api::build_program_artifact_from_source(
+            BOXED,
+            "main.nx",
+            &nx_api::ProgramBuildContext::empty(),
+        )
+        .expect("the program builds");
+        nx_api::link_program_artifact(&artifact)
+            .expect("the program links")
+            .evaluate_function("boxed", &[], &nx_api::ir_runtime::RuntimeOptions::default())
+            .expect("the function evaluates")
+    };
+    let nx_value::NxValue::Record { properties, .. } = &descriptor else {
+        panic!("a descriptor: {descriptor:?}");
+    };
+    let body = properties["body"].to_json_string().expect("json");
+    assert!(body.contains(r#""$type":"$content""#), "{body}");
+
+    let artifact = session_artifact(BOXED);
+    let request = format!(r#"{{ "root": "Box", "arguments": {{ "body": {body} }} }}"#);
+    let (session, status, first) = start_session(artifact, &request);
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&first)
+    );
+    let batch = nx_value_stream::decode_batch(&first).expect("a batch");
+    assert!(
+        batch
+            .types
+            .iter()
+            .all(|ty| ty.kind != nx_value_stream::wire::type_kind::CONTENT),
+        "a session's stream holds no content type"
+    );
+    let mut mirror = HostMirror::new();
+    mirror.apply(&first).expect("the first batch applies");
+    assert_eq!(
+        mirror.read_value().to_json_string().expect("json"),
+        r#"{"$type":"div","content":{"$type":"b","content":"box"}}"#
+    );
+    unsafe {
+        nx_session_free(session);
+        nx_free_program_artifact(artifact);
+    }
+}

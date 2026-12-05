@@ -22,4 +22,5 @@ base64 = "0.22"
 
 [dev-dependencies]
 nx-value = { workspace = true }
+nx-value-stream = { workspace = true }
 tempfile = "3"
