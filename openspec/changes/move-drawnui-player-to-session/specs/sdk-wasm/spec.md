@@ -28,9 +28,10 @@ native export SHALL be reflected in a new ABI version and corresponding wrapper 
 The SDK SHALL start a session of `reactive-runtime` over a program artifact it built, for a root
 entrypoint with arguments and root environment values in the SDK's value form, and SHALL return a
 session object with `dispatch`, `setArguments`, `setEnvironment`, `openCell`, `closeCell`, `flush`,
-`reset` and `dispose`. `openCell(node, template, items, index)` SHALL name the element by its stream
-node id and its fields by name, and SHALL return the cell's id; `closeCell(cell)` SHALL return
-nothing.
+`reset` and `dispose`, and a `cellFailures` property. `openCell({ node, template, items, index, item,
+indexParam })` SHALL name the element by its stream node id and its fields and parameters by name,
+and SHALL return the cell's id. `closeCell(cell)` SHALL return nothing. `cellFailures` SHALL hold the
+cell failures of the last successful flush, each a cell id and the SDK's diagnostics.
 The first batch and each flush's batch SHALL be returned as a `Uint8Array` the caller owns, copied
 out of the module's memory before the result is released, and a flush that writes no batch SHALL
 return `undefined`. `dispatch` SHALL take the bytes `@nx-lang/value-stream` encodes and SHALL return
@@ -60,6 +61,6 @@ raise the ABI version, and the SDK SHALL still expose no `evaluateNx()`.
 
 #### Scenario: A page opens a cell
 - **WHEN** a page starts a session whose root renders a templated list, applies the first batch with
-  `HostMirror` from `@nx-lang/value-stream`, calls `openCell` for index `0` and then `flush`
+  `HostMirror` from `@nx-lang/value-stream`, calls `openCell` for index `0` with `item` `Item`, and then `flush`
 - **THEN** `openCell` SHALL return a cell id, and the mirror SHALL read that cell's content back after
   applying the flush's batch

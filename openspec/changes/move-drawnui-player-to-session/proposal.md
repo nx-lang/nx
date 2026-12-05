@@ -21,18 +21,23 @@ block draws light tokens), and a cell's state lives outside anything the session
   function-valued property (`ItemTemplate`), called for one item of one of the element's list
   properties (`ItemsSource`). The cell is part of the live tree. It is placed under the element, in
   the environment of the element's position, and is kept up to date like any other output. Its ops
-  go in the same batches. A cell is keyed by its item's key when the item type has one, and by
-  position otherwise. A change to the items keeps cells whose key remains, moves their index, and
-  closes cells whose item is gone. A host closes a cell when it no longer wants it.
-- **Stream ops for cells.** The value stream gets `CELL`, `CELL_INDEX` and `CELL_CLOSE`, and its
-  version goes to `2`. The Rust and JavaScript mirrors hold cells beside the root. `DomApplier`
-  refuses them.
+  go in the same batches. The host names the function's item and index parameters. A cell is keyed
+  by its item value's record type key clause, and by position otherwise. A change to the items keeps
+  cells whose key remains, moves their index, and closes cells whose item is gone. A cell that fails
+  in a later flush is emptied and reported, and the rest of the flush commits. A reset closes every
+  cell. A host closes a cell when it no longer wants it.
+- **Record keys in the image.** Record declarations carry their key fields behind `record-keys-v1`,
+  so the session can key items whose static type is a type parameter.
+- **Stream ops for cells.** The value stream gets `CELL`, `CELL_INDEX` and `CELL_CLOSE` (codes
+  11–13), and its version goes to `2`. The Rust and JavaScript mirrors hold cells beside the root.
+  `DomApplier` refuses them.
 - **Every transport.** `Session::open_cell` and `close_cell` in Rust, `nx_session_open_cell` and
   `nx_session_close_cell` in the C ABI (ABI 16), and `openCell` and `closeCell` on the wasm SDK's
-  session (ABI 14).
+  session (ABI 14). Each transport can read the last flush's cell failures.
 - **The fiddle's `nx-rust` player runs a session.** It applies batches straight to DrawnUI for Rust
   controls by node id, sends events as dispatch batches, and opens a cell for each cell DrawnUI
-  binds. It keeps what the player promises today: the player stays loaded, scroll positions survive
+  binds. Each run is still a new session; controls are kept across runs by one positional match of
+  the new session's first value. It keeps what the player promises today: the player stays loaded, scroll positions survive
   edits, a control whose bound events change is replaced, stale events do nothing, the draw after an
   event is deferred, unsupported members are named once, and nesting is limited. It loses the second
   tree, the `rebind` walk and the 100,000-item comparison of `ItemsSource` on every patch.
@@ -53,7 +58,10 @@ None.
 
 ### Modified Capabilities
 
-- `reactive-runtime`: cells; a failed call and the C ABI cover them.
+- `reactive-runtime`: cells, cell keys, cell failures, reset, and the input, handler, dispatch,
+  flush-order, op-order, string, failure, C ABI and script requirements that name them.
+- `nx-ir-format`: record key fields behind `record-keys-v1`.
+- `dom-applier`: refuses cell ops.
 - `value-stream`: version `2`, the cell ops, and cells in the mirrors.
 - `sdk-wasm`: the session's `openCell` and `closeCell`.
 - `fiddle-nx-rust-language`: the player runs a session, and cells get the list's environment.
@@ -64,6 +72,7 @@ None.
   cell keys, closing cells when an element or its item leaves, and encoding the new ops.
 - `crates/nx-value-stream` and `packages/value-stream`: the version, the ops, mirror cells, and new
   goldens. `packages/web`'s `DomApplier` refuses cell ops.
+- `crates/nx-ir`, the compiler and the TypeScript reader: record key fields.
 - `crates/nx-ffi` and `bindings/wasm`: the exports, and the ABI versions (the .NET
   `SupportedAbiVersion` follows the FFI).
 - `specs/value-stream/runtime/`: session scripts with cell steps.

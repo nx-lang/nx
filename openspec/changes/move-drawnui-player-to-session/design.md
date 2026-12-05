@@ -50,8 +50,8 @@ in `src/lib.rs`) does this today:
 
 ### Decision 1: A cell is an output of the session, opened by the host
 
-`Session::open_cell(node, template, items, index)` names a placed element by its stream node id, a
-function-valued property and a list-valued property by name, and an item's position. The session
+`Session::open_cell` names a placed element by its stream node id, a function-valued property and a
+list-valued property by name, an item's position, and the function's parameters (Decision 2). The session
 evaluates the template now, holds the result as a cell under the element, and returns the cell's id.
 Its ops are written by the next flush, like any other input's. From then on, the cell is ordinary
 output: its holes are tracked computations, its components are instances with state, and a change
@@ -69,138 +69,209 @@ Alternatives:
 - *Calling the function outside the session*, as the player does today. This keeps the bug where
   cells don't get the list's environment, and leaves cell state untracked.
 
-### Decision 2: The host names both properties; the function type binds the arguments
+### Decision 2: The host names the properties and the parameters
 
-The host passes the template property and the items property by name, because a control can have
-several of each (`DataTable` has `Rows` with `RowTemplate`, and a catalog may add more). The session
-reads the template property's declared function type from the image. It binds the parameter whose
-declared type is the items property's item type to the item, and an `int` parameter, when there is
-one, to the index. `<function Item:TItem Index:int />` over `ItemsSource?:TItem+` binds `Item` and
-`Index`. A function that declares fewer parameters (`CompactRow` with only `Item`) is called with
-the ones it declares, as `call_function` does today. A function type with any other required
-parameter, or where neither the item nor the index can be told apart (an `int` item with an `int`
-index), refuses the call with `nx-session-cell`.
+The host passes the template property, the items property, the index, and the names of the
+function type's item parameter and, optionally, its index parameter: `open_cell(node, template,
+items, index, item, index_param)`. The session checks the names against the template property's
+declared function type. The item parameter must be one of its parameters, and the index parameter,
+when given, another. Any other parameter of the type that is required refuses the call with
+`nx-session-cell`. The function value is then called with the parameters it declares, as
+`call_function` binds a function to a function type today, so `CompactRow`, which takes only `Item`,
+works.
+
+Names are what function types match by (`function-types`), and the catalog generator already knows
+them. Binding by declared type looked simpler, but type parameters are erased in the image
+(`TItem` reads as `object`), so the session would compare erased entries, and an `int` item beside an
+`int` index couldn't be told apart.
 
 Alternatives:
 
-- *The session finds the items property itself*, as the element's only list property whose item type
-  matches. This works until a control has two, and then fails for a reason the author can't see.
-- *Fixed parameter names `Item` and `Index`*. The catalog uses those names, but the language binds
-  function parameters by name *and* lets a type use any name, so types are the rule that holds.
-- *The host passes the arguments.* This is general, but the host would have to send the item back
-  across the boundary. The session already holds it.
+- *Binding by declared type.* Explained above.
+- *The session finds the items property itself* as the element's only list property. This fails
+  when a control has two.
 
-### Decision 3: A cell is keyed like a `for` row
+### Decision 3: A cell is keyed by its item value's record type
 
-A cell's key is its item's key when the item type has a key clause (`add-type-keys`), and its index
-otherwise, the same as a `for` block's rows. Opening a cell whose key is already open returns the
-open cell. When the items property changes, the session matches open cells by key. A matched cell is
-kept, its item and index cells are written (so only what reads them runs again), and a changed index
-is written as `CELL_INDEX`. A cell whose key is gone is closed in the same flush. A duplicate key
-fails the flush with `nx-ir-duplicate-key`, as a `for` does. When the template property changes to
-another function, every open cell of it is built again in place, with the same id and no state, as a
-different component at a place starts over. When the element leaves the tree, its cells close before
-it is freed.
+The session keys a cell by the item *value's* runtime type. When the item is a record whose type has a
+key clause, its own or inherited, the key is the type and the values of its key fields in written
+order. Otherwise the key is the item's position, as a `for` without a key uses position. The two kinds
+never compare equal, so a list that mixes keyed and unkeyed records keys each item by the rule for its
+own type. A repeated type key fails with `nx-ir-duplicate-key`, as it does in a `for`. A position
+can't repeat.
 
-Keyed cells mean a component in a cell keeps its state when the item moves. Today the player loses
-every cell's state whenever the items change at all.
+The key can't come from the element's static item type, because `ItemsSource?:TItem+` is a type
+parameter that leaves no trace below type checking. So the image has to carry key clauses per record
+type. An `nx-ir-format` delta adds each record declaration's key fields, as field indexes in written
+order, behind a new required feature, `record-keys-v1`. The compiler writes them, and readers
+validate them.
 
-Alternative: *by index only*, as the player keys cells today. It is simpler, but state jumps to
-another item after an insert.
+Opening a cell whose key matches an open cell returns that cell when its index is also the same. When
+the index differs, two items share a key, and the call refuses with `nx-ir-duplicate-key`.
 
-### Decision 4: Three ops and stream version `2`
+When the items property changes and the element has open cells, the session evaluates every item's
+key (one `key` event each, charged as a row key is), matches open cells by key, writes each kept
+cell's item and index cells, writes `CELL_INDEX` for each changed index, and closes cells whose key
+is gone. When the template property changes to another function, every open cell of it is built
+again in place, with the same id and no state, as a different component at a place starts over.
+When the element leaves the tree, its cells close before the `FREE` that releases it.
+
+Keyed cells keep a component's state when its item moves. Today the player loses every cell's state
+whenever the items change at all.
+
+Alternatives:
+
+- *A key node that the compiler writes at the element for the items property.* This needs a new IR
+  operand per property and still has no type to read a key clause from, since `TItem` is erased.
+- *Index keys only.* Simpler, but state jumps to another item after an insert.
+
+### Decision 4: Three ops, stream version `2`, and where cells go in a batch
 
 | Code | Op | Operand | Then |
 | --- | --- | --- | --- |
-| 10 | `CELL` | template field | element node, cell, index, value |
-| 11 | `CELL_INDEX` | `0` | cell, index |
-| 12 | `CELL_CLOSE` | `0` | cell |
+| 11 | `CELL` | template field | element node, cell, index, value |
+| 12 | `CELL_INDEX` | `0` | cell, index |
+| 13 | `CELL_CLOSE` | `0` | cell |
 
-`CELL` places a value as the content of a cell. A new id opens the cell, and an open id replaces its
-content, detaching the nodes it held, as `ROOT` does. `CELL_CLOSE` detaches the cell's content and
-forgets the id. Both must be followed in the same batch by `FREE` of what they detached, unless it is
-placed again. A cell's content is one placement, like the root, so a node there is live. Cell ids are
-their own id space: the lowest free id, freed for reuse from the next batch, like node ids of a run of
-one. A cell names its element node and field, so a host can find the control it belongs to, but the
-cell is not in the element's fields, so reading the element's value does not change. The ops come
-after the ops that build the content's nodes, in the order the cells were opened, followed by
-`CELL_INDEX` ops and then `CELL_CLOSE` ops in ascending cell id.
+`10` is `DISPATCH` in dispatch batches, so the cell ops start at `11` so that one code never has two
+meanings.
 
-The header's version becomes `2`. A version-1 stream has no meaning for these codes, and with no
-compatibility to keep, one version is simpler than a feature flag.
+`CELL` places a value as a cell's content. A new id opens the cell, and an open id replaces its
+content, as `ROOT` does. `CELL_CLOSE` detaches the content and forgets the id. A cell's content is one
+placement, like the root. It is not one of the element's fields, so the element's value doesn't
+change when a cell opens.
+
+A flush visits the main tree first, then each open cell in ascending cell id, each in its own
+pre-order. A cell's ops follow the same rules as the root's: creation ops first, then one `CELL` that
+writes its content whole whenever the cell opened, was rebuilt, or an item of its content was added,
+removed, replaced or moved. After the last cell come every `CELL_INDEX` and then every `CELL_CLOSE`,
+each in ascending cell id, and then the `FREE`s. A cell that was opened and closed between two
+flushes writes nothing. Node ids and tokens are given out when ops are written, so it uses none.
+
+Cell ids are given out by the session when `open_cell` is called: the lowest id that is not open,
+not waiting for its open to be written, and not closed since the last written batch. An id that a
+failed flush discards becomes free again. A host doesn't check the allocation rule. It only refuses
+an open of an id that is already open.
+
+The header's version becomes `2`. There is no compatibility to keep.
 
 Alternatives:
 
-- *A reserved field on the element* holding a list of cells. The element's value would then change
-  whenever a cell opened, and every host reading values would see cells that aren't part of the
-  program's output.
-- *A separate stream per cell.* See Decision 1.
+- *A reserved field on the element holding its cells.* The element's value would change whenever a
+  cell opened, and every host reading values would see cells that aren't part of the program's
+  output.
+- *Codes 10–12, with codes counted per direction.* This works, but it invites a wrong error message
+  in a tool that dumps batches.
 
-### Decision 5: Opening evaluates now, so one failing template fails alone
+### Decision 5: Opening evaluates now, and a cell that fails later is emptied
 
-`open_cell` evaluates the template in its own call, under its own fuel. A template that fails returns
-the diagnostic and leaves the session as it was, so the host can leave that one cell empty and
-continue, which is what the fiddle promises. The opened cell is an input until the next flush: a
-flush that fails later discards it with the other inputs, and lists it as `DiscardedInput::Cell`.
-`close_cell` is an input and evaluates nothing.
+`open_cell` evaluates the template in its own call. It evaluates against the session as the last
+flush left it, the same as a handler between flushes: override cells, stamps, prop cells and
+captures as computed then, and state and root values live. It has its own fuel, and checks the stack
+budget, the component and instance depths and `max_live_nodes` itself. A failure returns the
+diagnostic and changes nothing, so the host leaves that one cell empty. The opened cell is an input
+until the next flush. A flush that fails for another reason discards it, along with the other
+inputs, as `DiscardedInput::Cell`. The player opens such a cell again the next time DrawnUI binds it.
 
-Alternative: *build at the next flush.* This is simpler, but one bad item would then fail every flush
-until the host closed the cell, and the host couldn't tell which input was at fault.
+A cell that fails *after* it opened is isolated too. When a computation inside a cell fails during a
+flush, the cell is *failed*: its content and instances are dropped, a `CELL` writes `empty` as its
+content, it stays open, and the rest of the flush commits. The flush's cell failures, each a cell id
+and its diagnostic, can be read after the flush: `cell_failures()` in Rust, `nx_session_cell_failures`
+in C, and `cellFailures` on the wasm session. A failed cell is not evaluated again until its item or
+the template changes, which rebuilds it, or the host closes it. The guards that bound the whole call
+(`maxFuel`, `maxLiveNodes`, `maxBatchCells`) still fail the flush, because the cell isn't the only
+thing that used them up.
 
-### Decision 6: Limits continue from the element
+`close_cell` is an input and evaluates nothing. Reopening a key whose close is waiting opens a new
+cell with fresh state.
 
-A cell's component depth and instance depth start at the element's depth, the same as the player's
-cells continue the list's nesting today. Its nodes count toward `max_live_nodes`. `open_cell` charges
-its own call's fuel, and a flush charges the cell's computations like any others. A handler written
-in a template body, outside any component, belongs to no instance, like a handler made by the root
-entrypoint: what it returns is a host effect. Its environment is the element's position, with the
-overrides where the template is written.
+Alternative: *a later failure fails the flush.* This breaks the fiddle's promise that a template that
+fails for one item leaves the rest of the drawing standing. One bad item would block every update.
 
-### Decision 7: The player applies ops directly, keyed by node id
+### Decision 6: Limits, environment and handlers in cells
 
-The player replaces its tree walk and positional diff with an op applier. It keeps a map from node id
-to its `Drawn` entry:
+A cell's component and instance depths continue from its element's, the same as the player's cells
+continue the list's nesting today. Its nodes count toward `max_live_nodes`.
+
+A cell's position has its element's environment. Markup in the template sees that environment, plus
+any `provide` blocks in the template's own body around it. A handler written in the template body,
+outside any component, belongs to no instance, like a root handler: what it returns is a host effect
+with no component name. It runs in the environment of the element's position, as the last flush left
+it. When it carries the environment flag, its computation reads that position's override cells, so it
+gets a new token when they change. A handler inside a component in the cell belongs to that component,
+as anywhere.
+
+### Decision 7: Reset closes every cell
+
+`reset` brings the tree up to date, closes every open cell, discarding its state, and writes a reset
+batch with no cell ops. Cell ids start again from `0` in the new epoch. A host that resets has lost
+its tree anyway, so it opens again the cells it shows. Keeping cells across a reset would mean keeping
+cell ids while every other id restarts from `0`.
+
+### Decision 8: The player keeps controls across runs by position, and applies ops within a run
+
+Each run is a new program, so a new session from its initial state. No component or cell state
+survives an edited run. To keep controls (and scroll positions) across runs, the player applies the
+new session's first batch to a `HostMirror`, reads the rendered value, and matches it by position
+against its drawn controls with today's `takes` rule. This is the only place the positional diff
+stays. Kept controls take the new node ids and tokens. The old session's cells are dropped, and the
+player resets DrawnUI's items, so the cells DrawnUI binds again open cells in the new session.
+
+Within a session the player applies ops directly. It keeps a map from node id to its `Drawn` entry,
+and each entry keeps what a rebuild needs: the node's set properties, its children, and its cell hosts.
 
 - `CREATE` and `INSTANCE` build controls.
 - `SET` calls the generated setter, with an absent value meaning "back to the default".
-- `LIST_SPLICE`, `LIST_SET` and `LIST_MOVE` on a container's content become `add_child`,
-  `replace_child`, `remove` and moves.
+- List ops on a container's content become child operations.
 - `FREE` drops the entry.
-- `CELL` builds or replaces a cell host's child, `CELL_INDEX` updates the player's index map, and
-  `CELL_CLOSE` empties it.
+- `CELL`, `CELL_INDEX` and `CELL_CLOSE` drive cell hosts. After `CELL_INDEX`, the player tells
+  DrawnUI which indexes changed so it binds them again.
 
-A `SET` that changes which events a control binds (a handler field going between absent and present)
-rebuilds the control in place, because DrawnUI fixes hooks at build time. Changing a token on a bound
-event only rewrites the token. Handler tokens are values in the stream, so `rebind` goes away: a
-dispatch retires a token only through the batch that replaces it. The deferred draw stays, because
-no setter may touch the firing control during its own event.
+A control is rebuilt in place when a `SET` changes which events it binds, or whether it is templated,
+because DrawnUI fixes those when it builds a control. Changing only a token rewrites the token.
 
-The player decodes batches with `nx-value-stream` and keeps a `HostMirror` beside its controls in its
-tests only, to check after every batch that what it drew reads back as the session's value.
+Applying a batch has two halves:
 
-Alternative: *apply each batch to `HostMirror`, read the whole value back, and keep the positional
-diff.* This is the smallest change to the player, but it walks the whole drawing after every event,
-which is the cost this phase exists to remove.
+1. *At flush time*, the player decodes the batch and updates its tables: node ids, tokens and cells.
+   It touches no control, so a second event in the same frame finds the fresh token.
+2. *At the deferred draw*, it changes the controls.
 
-### Decision 8: The fiddle side is staged, and built against a checkout
+The player resolves ids through its tables as of the last flushed batch. It tags every hook with the
+session's generation, so an event from a control of an earlier program is dropped before it reaches
+the session, where tokens restart from `0`. It never closes a cell that a batch already closed.
+
+Before each event, the player clones its `Session` (cheap: the tree is copied on write). It checks
+the decoded batch's nesting (`MAX_NESTING`, 128 controls, with cells continuing their list's depth).
+When the batch is too deep, it restores the clone, draws nothing, and reports the diagnostic, so the
+session never runs ahead of the drawing. Components are bounded by the session's defaults
+(`maxComponentDepth` 100, `maxInstanceDepth` 500), which the player doesn't change.
+
+The player keeps at most 1,000 cells open. Past that, it closes the cells bound least recently, and
+their state is lost, as in any recycling list.
+
+The player keeps a `HostMirror` beside its controls in its tests, to check after every batch that what
+it drew reads back as the session's value.
+
+Alternative: *apply each batch to `HostMirror`, read the value back, and diff by position on every
+event.* This is the smallest change, but it walks the whole drawing per event, which is the cost this
+phase exists to remove.
+
+### Decision 9: The fiddle side is staged, and built against a checkout
 
 The NX part comes first and is reviewed and merged into `feature/template-runtime`. The fiddle part is
 done through Remote Control on the owner's machine, on a fiddle branch whose `Cargo.toml` names the NX
-crates by path to a sibling checkout of the feature branch, as the fiddle's spec already allows. That
-branch merges into the fiddle's main only once an NX release carries the session.
-`the_walk_an_event_costs` is run before and after, and both numbers go in the PR, set against the 709
-µs baseline for 65 controls.
+crates by path to a sibling checkout, as the fiddle's spec allows. That branch merges into the
+fiddle's main only once an NX release carries the session. `the_walk_an_event_costs` is run before
+and after, against the 709 µs baseline for 65 controls.
 
 ## Risks / Trade-offs
 
-- [The player keeps cells open while scrolled away, so a long scroll grows the live tree] → This is
-  what the player does today with its second tree. `max_live_nodes` bounds it. A host that wants
-  less memory closes cells, and loses their state, which is the same trade-off a recycling list
-  makes anywhere.
+- [Cells kept open while scrolled away grow the live tree] → The player caps open cells at 1,000 and
+  closes the least recently bound. `open_cell` checks `max_live_nodes` itself.
+- [Every item's key is evaluated on each items change while cells are open] → One `key` event per
+  item, the same as a keyed `for`. Task 4.6 measures it on 10,000 items.
 - [The items list still crosses whole] → The cost was there before. Range transfer is left for later
   and noted in `specs/future.md`.
-- [Type-based argument binding refuses a template whose item type is `int`] → The refusal names the
-  problem. DrawnUI's catalog has no such template.
 - [Stream version `2` breaks any host pinned to version 1] → No released host reads the stream yet.
 
 ## Migration Plan

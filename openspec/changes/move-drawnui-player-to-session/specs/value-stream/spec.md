@@ -56,9 +56,11 @@ An op SHALL be an op word, whose operand is given below, and its other operands:
 | 7 | `LIST_SET` | field | node, position, value |
 | 8 | `LIST_MOVE` | field | node, from, to |
 | 9 | `FREE` | node | nothing |
-| 10 | `CELL` | field | element node, cell, index, value |
-| 11 | `CELL_INDEX` | `0` | cell, index |
-| 12 | `CELL_CLOSE` | `0` | cell |
+| 11 | `CELL` | field | element node, cell, index, value |
+| 12 | `CELL_INDEX` | `0` | cell, index |
+| 13 | `CELL_CLOSE` | `0` | cell |
+
+Code `10` SHALL be reserved for `DISPATCH` in dispatch batches, so no code has two meanings.
 
 `CREATE` with type `none` SHALL make an open-record node, and `SET_NAMED` SHALL be used only on such
 a node. `CREATE`'s pairs SHALL be in ascending field order. `LIST_MOVE` SHALL remove the item at
@@ -108,42 +110,130 @@ host SHALL refuse an op that would detach such a node.
 - **WHEN** a batch writes `CELL_CLOSE` for an open cell and does not free or place its content
 - **THEN** a host validating semantics SHALL refuse the batch
 
+### Requirement: Ids are transport-safe and assigned deterministically
+Nodes, cells, types, templates, strings and handler tokens SHALL be referred to only by u32 ids. A batch
+SHALL NOT contain a pointer, a memory offset or anything else that has meaning only in the
+producer's process. Node `0` SHALL be a valid id. Node ids SHALL be allocated and freed in *runs*: a
+`CREATE` allocates a run of one, and an `INSTANCE` a run of its addressable tnodes. A run of `n` SHALL
+take the lowest-starting free run that was allocated as a run of exactly `n`, and, when there is
+none, the `n` ids that follow the highest id the session has ever allocated. A freed run SHALL become
+free whole, from the next batch, and SHALL never be split or joined with another. Type, template and string ids SHALL be assigned from
+`0` and SHALL NOT be reused within a session. Their order of first use SHALL be the order in which
+the encoder meets them while it writes the batch's ops in order, walking each value depth-first and
+left to right, including the values of `INSTANCE` holes. A type SHALL get its id after the types its
+entry names (a union case's union, a handler field's action type). A type's or template's strings
+SHALL be met when its entry is first needed, in entry order: module, name, field names, then case
+names for a type, and static strings in entry order for a template. A handler token SHALL be unique
+within a session and SHALL NOT be reused. A handler SHALL keep its token only while it stays in the
+value, the root's or a cell's content: a handler that leaves it and later returns SHALL get a new
+token, so a dispatch that names its old token is stale. Cell ids SHALL be a space of their own, which
+the producer assigns by its own rule (`reactive-runtime`), and a host SHALL NOT check how they are
+assigned.
+
+#### Scenario: A batch applies the same over a socket
+- **WHEN** a batch is copied byte for byte to another process and applied to a host that has
+  applied the session's earlier batches
+- **THEN** that host SHALL reach the same state as a host in the producer's process
+
+#### Scenario: A freed id is reused in the next batch
+- **WHEN** nodes `0` to `9` exist, batch `5` frees node `4`, and batch `6` creates one node
+- **THEN** the new node SHALL have id `4`
+
+#### Scenario: An instance reuses a freed run of its own length
+- **WHEN** ids `0` to `40` have been allocated, batch `5` frees a row instance whose run is `12` to
+  `14` and a single node `20`, and batch `6` writes an `INSTANCE` of three addressable tnodes and
+  then one of four
+- **THEN** the first SHALL take base `12` and the second base `41`
+- **AND** a `CREATE` in batch `6` SHALL take id `20`
+
+#### Scenario: Allocation does not scan the free ids
+- **WHEN** every other row of 10,000 rows has been freed, each a run of three, and a batch then
+  creates 5,000 instances of four addressable tnodes
+- **THEN** no allocation SHALL examine each free run: counted in a test build, the free runs an
+  allocation compares SHALL be at most logarithmic in the free runs of its own length, and none of
+  another length
+
+### Requirement: A reference producer, mirror and goldens define the format's meaning
+The `nx-value-stream` crate SHALL provide an encoder, a decoder, a host mirror and a reference
+producer. The reference producer SHALL take the linked program's schema and two values, and write
+`CREATE`, `SET`, `SET_NAMED`, `LIST_SPLICE`, `LIST_SET` and `FREE` by a positional diff. It encodes
+authored-component descriptors as nodes of their component type, unrendered. The mirror SHALL read
+values back in a tagged form that keeps int and float distinct. `empty` SHALL read back as the empty
+sequence. A list field SHALL read back by its occurrence: one item binds as itself on a field of one
+or `?`, and as a list on `+` or `*`. An element's `content` SHALL read back as evaluation binds it:
+one item as itself, several as a list, and none as an absent field. A component's content field that
+holds `empty` SHALL read back as an absent field too, in the value and in the tagged form: a producer
+MAY send a content field that has no items as `empty` or leave it out, and a mirror SHALL read the two
+alike. A session sends an items hole that has no items as `empty` on every kind of node, and a list op
+that removes the last item leaves `empty`, so a content field reads the same after an update as after a
+build. A field of an update-record type that holds `empty` SHALL still read back present and empty.
+Handler tokens SHALL be compared by order of first appearance.
+
+`specs/value-stream/` SHALL hold five kinds of golden:
+
+- producer goldens: a build stream for every corpus function entrypoint result, and positional
+  diffs of value pairs;
+- hand-built streams covering `INSTANCE`, `LIST_MOVE`, open records, string frees, type extension,
+  reset, and cells opened, replaced, re-indexed, closed and closed by a reset;
+- dispatch batches;
+- runtime goldens, under `runtime/`: for each session script, in the form `reactive-runtime`
+  defines, the batches a session writes, the value and the open cells after each step and the meter
+  report;
+- refused batches: a prefix of batches that apply, then one batch that every host refuses, with its
+  kind: structural, which the decoder refuses, or semantic, which decodes and the mirror refuses;
+  and dispatch batches, with kind dispatch, that a producer's dispatch decoder refuses.
+
+Each golden SHALL store the batch bytes and the expected values in a tagged JSON form, with ints as
+decimal strings and floats as 16-hex-digit bits. The Rust and JavaScript mirrors SHALL both read
+every golden back to its expected values.
+
+#### Scenario: Every corpus result round-trips
+- **WHEN** the reference producer encodes a corpus entrypoint's result and the mirror applies it
+- **THEN** the mirror's value SHALL equal the result, including unrendered component descriptors
+
+#### Scenario: Both mirrors agree on the goldens
+- **WHEN** the Rust and JavaScript mirrors apply the same golden stream
+- **THEN** both SHALL read back the recorded values, with ints and floats kept distinct
+
+#### Scenario: Both mirrors refuse the same batches
+- **WHEN** the Rust and JavaScript mirrors apply a refused golden
+- **THEN** both SHALL apply its prefix, refuse its last batch with the recorded kind, and stay
+  unchanged
+
+#### Scenario: A runtime golden reads back the rendered value
+- **WHEN** either mirror applies a runtime golden's batches
+- **THEN** after each batch it SHALL read back the recorded value, in which every authored component
+  is replaced by its rendered output
+
 ## ADDED Requirements
 
 ### Requirement: Cells are contents a producer places beside an element
-A *cell* SHALL be a content slot that a producer opens for an element node: a value that a host
-draws inside that element's control, which is not one of the element's fields. `CELL` SHALL name the
+A *cell* SHALL be a content slot that a producer opens for an element node: a value a host draws
+inside that element's control, which is not one of the element's fields. `CELL` SHALL name the
 element node, the element's field the cell belongs to (its operand), the cell id, the item index and
 the content value. A `CELL` with an id that is not open SHALL open the cell. A `CELL` with an open id
-SHALL replace its content, and its element node and field SHALL be the ones it was opened with.
-`CELL_INDEX` SHALL set an open cell's index. `CELL_CLOSE` SHALL close an open cell. A host SHALL refuse
-a `CELL` whose element node is not live or is not of an element type, whose field is not a field of
-that type, or that names an open cell under another element or field, and SHALL refuse `CELL_INDEX`
-and `CELL_CLOSE` of a cell that is not open. A node freed while it has open cells SHALL make the
-batch invalid. Cell ids SHALL be u32 ids of their own space: an open SHALL take the lowest id that is
-free, and a closed id SHALL be free from the next batch. In a batch, the `CELL` ops SHALL follow the
-ops that create their content, `CELL_INDEX` ops SHALL follow every `CELL`, in ascending cell id, and
-`CELL_CLOSE` ops SHALL follow those, in ascending cell id, before the `FREE` of what they detached.
-A reset SHALL close every cell.
+SHALL replace its content, and SHALL name the element node and field it was opened with.
+`CELL_INDEX` SHALL set an open cell's index, and `CELL_CLOSE` SHALL close an open cell. A host SHALL
+refuse a `CELL` whose element node is not live or is not of an element type, whose field is not a
+field of that type, or that names an open cell under another element or field, and SHALL refuse
+`CELL_INDEX` and `CELL_CLOSE` of a cell that is not open. A batch that frees a node with open cells,
+by its own `FREE` or as part of a freed node's subtree, SHALL be refused. A reset SHALL close every
+cell, and a reset batch SHALL hold no cell op.
 
 The Rust and JavaScript mirrors SHALL keep open cells, each with its element node, field, index and
 content, and SHALL read a cell's content back as they read the root. A cell's content SHALL NOT appear
-in its element's value. `DomApplier` SHALL refuse a batch that holds a cell op, naming it, since a DOM
-element has no cells.
+in its element's value.
 
 #### Scenario: Both mirrors read a cell back
 - **WHEN** the Rust and JavaScript mirrors apply a golden that opens a cell for a list node
 - **THEN** both SHALL read back the cell's element node, field, index and content, and the list's
   value SHALL be what it was before the cell opened
 
-#### Scenario: A closed id is reused in the next batch
-- **WHEN** cells `0` to `2` are open, batch `5` closes cell `1`, and batch `6` opens one cell
-- **THEN** the new cell SHALL have id `1`
-
-#### Scenario: A list freed with an open cell is refused
-- **WHEN** a batch frees a list node and does not close its open cell first
+#### Scenario: A list freed inside a subtree with an open cell is refused
+- **WHEN** a batch frees a `Stack` node whose content holds a list node with an open cell, and closes
+  no cell
 - **THEN** a host validating semantics SHALL refuse the batch
 
-#### Scenario: A page refuses cells
-- **WHEN** `DomApplier` applies a batch with a `CELL` op
-- **THEN** it SHALL refuse the batch with an error naming `CELL`
+#### Scenario: A reset closes the mirror's cells
+- **WHEN** a mirror with two open cells applies a reset batch
+- **THEN** it SHALL hold no cell
