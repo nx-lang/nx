@@ -311,6 +311,6 @@ Each task names the items of that change's "Changes #92 needs" it covers; design
       `envContent` node costs in fuel, and that a session's stream holds no `$content` node
 - [x] 11.3 Update `specs/future.md`, `specs/value-stream/README.md` and the wasm SDK README
 - [x] 11.4 Run `openspec validate add-reactive-template-runtime --strict`
-- [ ] 11.5 As part of the archive step, in the same commit, edit by hand what a delta cannot: the
+- [x] 11.5 As part of the archive step, in the same commit, edit by hand what a delta cannot: the
       Purpose of `reactivity` ("the records the instance tree keeps" becomes "a session keeps") and
       of `component-instance-tree` (retired, pointing to `reactive-runtime`)

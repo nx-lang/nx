@@ -287,8 +287,9 @@ and no string, and SHALL take time linear in the cells it reads, or `n log n` wh
 tnode's entries to the node's, so that an image a stranger supplies cannot make opening it
 quadratic.
 
-What a template assumes about a declaration in a linked module SHALL be checked by the test suite in
-this change, not when a runtime links: the field references into it, the constness of its union
+What a template assumes about a declaration in a linked module SHALL be checked when the Rust runtime
+links a program, and a template that fails SHALL make linking fail with `nx-ir-templates-link`,
+naming the module, the template and the declaration: the field references into it, the constness of its union
 cases, whether a literal is the field's value at the field's type, which field is its content field
 and whether that field admits many items, which fields have a default, and its emits. The TypeScript
 runtime SHALL keep skipping the section.
@@ -315,6 +316,11 @@ runtime SHALL keep skipping the section.
 - **WHEN** the corpus damage sweep overwrites any cell of a swept image's templates section
 - **THEN** the reader SHALL refuse the image or read it as valid
 - **AND** SHALL NOT fail in any other way
+
+#### Scenario: A template compiled against another revision of a linked module is refused
+- **WHEN** module `app` was compiled against a `lib` whose `Button` has `size:int = 2`, and is linked
+  with `allow_version_mismatch` against a `lib` whose `Button` has no default for `size`
+- **THEN** linking SHALL fail with `nx-ir-templates-link`, naming `app`, the template and `Button`
 
 #### Scenario: The TypeScript runtime skips the section
 - **WHEN** the TypeScript runtime prepares an image with a templates section
@@ -410,4 +416,44 @@ the template beneath it until the formula is run.
 - **THEN** the `main` and `Box` template nodes SHALL be one template, and `Box`'s content SHALL hold
   one items hole whose node is the `envContent` node
 - **AND** the `b` SHALL be the root of a template of its own
+
+### Requirement: One helper says what a node constructs
+The format crate SHALL provide one resolver that says, for a construction node of a module, what it
+constructs and how its fields are addressed: the declaration or the element tag and shape, the union
+case and whether it is constant, the flattened field list or prop list, the emit a handler property
+names, the content field and whether it admits many items, which fields have a default, and whether a
+literal is a field's value at its type. The compiler's template extractor, the reader's validation,
+`ir explain`, the stream-template derivation of `value-stream`, the test expander and the Rust
+runtime's engine SHALL all use it, and none SHALL keep a copy of its rules. The resolver SHALL be
+written once over a small interface that answers what it asks of a module (a node's operands, a
+declaration's fields, props, emits and defaults, a union's cases), which the image's cells implement
+for every consumer that reads an image and the compiler's model implements for the extractor, whose
+module is not yet an image and whose linked declarations come from the checked program.
+The link-time checks SHALL be the resolver's answers for the linked module compared with the
+template's.
+
+An `envContent` node (kind `33`, behind `environment-v4`) constructs nothing. The resolver SHALL
+answer for it as for any node that is no construction, and every consumer SHALL take it as the
+format defines it: a hole's node whose body is the root of a template of its own ("An `envContent`
+node is a hole"). The reader's validation and the link-time checks SHALL accept it under that rule,
+the stream-template derivation SHALL derive its body's template like any other, and the engine SHALL
+yield the fragment of that template where the node is evaluated, with no computation for the node
+itself.
+
+#### Scenario: A rule changed in one place changes every consumer
+- **WHEN** one table-driven test runs a set of fixture modules through the resolver over the
+  compiler's model and over the same modules' images
+- **THEN** both SHALL give the same answer for every construction node and field
+- **AND** a search of the six consumers SHALL find no other code that reads a construction's
+  declaration, content field or defaults
+
+#### Scenario: Deferred markup resolves alike in every consumer
+- **WHEN** the table-driven test runs a fixture module, and the `environment-placed-content` corpus
+  program, whose markup is wrapped in `envContent` nodes
+- **THEN** the resolver SHALL give the same answers over the compiler's model, the images and their
+  decoded models, and a session over the images SHALL start
+
+#### Scenario: The image is unchanged
+- **WHEN** the corpus images are regenerated after the consumers move to the resolver
+- **THEN** every image SHALL be byte-identical
 

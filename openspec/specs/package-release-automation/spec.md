@@ -4,9 +4,7 @@
 Define how NX package registry publication is coordinated from verified CI and GitHub Release
 artifacts, including tag-driven draft releases, production publication, deployment environments,
 registry authentication, artifact-based pull request testing, and maintainer runbooks.
-
 ## Requirements
-
 ### Requirement: Release versioning uses MinVer
 NX SHALL use MinVer CLI as the single CI version source for package release artifacts and preview
 artifacts in this release pipeline. The pipeline SHALL remove Nerdbank.GitVersioning/`nbgv` from
@@ -280,23 +278,23 @@ that GitHub Release is published.
 
 ### Requirement: Rust runtime crates ship on the package release track
 The package release track SHALL publish to crates.io the crates a Rust host needs to run compiled
-NX, which are the image format crate `nx-ir`, the host value crate `nx-value` and the runtime crate
-`nx-ir-runtime`, and no other crate. Pull request and `main` builds SHALL package each of the three
-and verify that the packaged crate builds, without publishing. A release tag SHALL package them at
+NX, which are the image format crate `nx-ir`, the host value crate `nx-value`, the value-stream crate
+`nx-value-stream` and the runtime crate `nx-ir-runtime`, and no other crate. Pull request and `main`
+builds SHALL package each of the four and verify that the packaged crate builds, without publishing. A release tag SHALL package them at
 the tag's version, each depending on the others at exactly that version, and SHALL attach the
 packaged `.crate` files to the draft GitHub Release with their checksums in the release manifest.
-Publishing the release SHALL publish the three to crates.io from the `production` environment in
+Publishing the release SHALL publish the four to crates.io from the `production` environment in
 dependency order, SHALL verify that each crate the registry then serves is byte for byte the
 attached file, and SHALL skip a version the registry already has as an idempotent retry. Every
 other crate of the workspace SHALL be marked so that it cannot be published.
 
 #### Scenario: Pull request builds package the runtime crates
 - **WHEN** a pull request build runs
-- **THEN** CI SHALL package `nx-ir`, `nx-value` and `nx-ir-runtime`, SHALL build each from its
+- **THEN** CI SHALL package `nx-ir`, `nx-value`, `nx-value-stream` and `nx-ir-runtime`, SHALL build each from its
   packaged contents alone, and SHALL upload the `.crate` files for inspection without publishing
 
 #### Scenario: A packaged crate that depends on the checkout fails the build
-- **WHEN** a change makes one of the three crates read a file outside its own directory at build
+- **WHEN** a change makes one of the four crates read a file outside its own directory at build
   time, or depend on a crate that is not published
 - **THEN** the pull request build SHALL fail in the packaging step
 
@@ -304,12 +302,13 @@ other crate of the workspace SHALL be marked so that it cannot be published.
 - **WHEN** a maintainer pushes a valid release tag
 - **THEN** CI SHALL attach one `.crate` file per runtime crate to the draft GitHub Release, each
   carrying the tag's version
-- **AND** the packaged manifest of `nx-ir-runtime` SHALL depend on `nx-ir` and `nx-value` at exactly
-  that version
+- **AND** the packaged manifest of `nx-ir-runtime` SHALL depend on `nx-ir`, `nx-value` and
+  `nx-value-stream` at exactly that version, and that of `nx-value-stream` on `nx-ir` and `nx-value`
 
 #### Scenario: Publishing a release publishes the runtime crates
 - **WHEN** a human publishes the GitHub Release
-- **THEN** the publish workflow SHALL publish `nx-ir` and `nx-value` before `nx-ir-runtime`
+- **THEN** the publish workflow SHALL publish `nx-ir` and `nx-value`, then `nx-value-stream`, then
+  `nx-ir-runtime`
 - **AND** a failure of the crates.io publication SHALL NOT stop NuGet, npm or extension publication,
   nor they it
 
@@ -324,7 +323,7 @@ other crate of the workspace SHALL be marked so that it cannot be published.
 - **AND** its build SHALL NOT compile a crate of the NX compiler
 
 #### Scenario: Another workspace crate cannot be published by mistake
-- **WHEN** a maintainer runs the publish command for a workspace crate other than the three
+- **WHEN** a maintainer runs the publish command for a workspace crate other than the four
 - **THEN** the command SHALL refuse because the crate is marked unpublishable
 
 #### Scenario: crates.io publishing is documented
@@ -333,3 +332,9 @@ other crate of the workspace SHALL be marked so that it cannot be published.
   and the first publication of a new crate name that has to precede it
 - **AND** the runbook SHALL list crates.io among the registries to confirm after a release and SHALL
   describe repairing a failed crates.io publication from the same release
+
+#### Scenario: The value-stream crate packages without the compiler
+- **WHEN** `nx-value-stream` is packaged
+- **THEN** the packaged crate SHALL build from its contents alone, and its manifest SHALL name no
+  crate of the NX compiler, its development dependencies on them being left out of the package
+
