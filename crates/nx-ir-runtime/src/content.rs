@@ -66,7 +66,12 @@ impl<'p> Machine<'p> {
         let Some(Value::Int(node)) = formula.get("node") else {
             return None;
         };
-        let module = self.program.by_identity.get(identity).copied()?;
+        let module = {
+            crate::session::probe::name_hash();
+            &self.program.by_identity
+        }
+        .get(identity)
+        .copied()?;
         let linked = self.program.linked(module)?;
         let Ok(Node::EnvContent(body)) = linked.module.node(u32::try_from(*node).ok()?) else {
             return None;
@@ -164,7 +169,12 @@ impl<'p> Machine<'p> {
         else {
             return Err("it is not {module, declaration, node, fingerprint, locals}".to_string());
         };
-        let Some(module) = self.program.by_identity.get(identity).copied() else {
+        let Some(module) = {
+            crate::session::probe::name_hash();
+            &self.program.by_identity
+        }
+        .get(identity)
+        .copied() else {
             return Err(format!("module '{identity}' is not in the program"));
         };
         let Some(linked) = self.program.linked(module) else {
@@ -482,7 +492,12 @@ impl ProgramData {
         declaration: &str,
         node: i64,
     ) -> Option<Vec<Arc<str>>> {
-        let module = self.by_identity.get(identity).copied()?;
+        let module = {
+            crate::session::probe::name_hash();
+            &self.by_identity
+        }
+        .get(identity)
+        .copied()?;
         let linked = self.linked(module)?;
         let (_, found) = linked.module.find(declaration)?;
         let Ok(Node::EnvContent(body)) = linked.module.node(u32::try_from(node).ok()?) else {

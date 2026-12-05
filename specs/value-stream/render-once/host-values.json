@@ -1,0 +1,198 @@
+{
+  "main.nx::bound#list": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 11
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "count"
+        }
+      ]
+    }
+  },
+  "main.nx::greeting#long": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 44,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 4
+        }
+      ]
+    }
+  },
+  "main.nx::held#longName": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 37,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1
+        }
+      ]
+    }
+  },
+  "main.nx::held#record": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 35,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1
+        }
+      ]
+    }
+  },
+  "main.nx::held#text": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 49,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1
+        }
+      ]
+    }
+  },
+  "main.nx::held#wideInteger": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 32,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1
+        }
+      ]
+    }
+  },
+  "main.nx::listed#one": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 16,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 0
+        }
+      ]
+    }
+  },
+  "main.nx::listed#three": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 0
+        }
+      ]
+    }
+  },
+  "main.nx::same#firstItem": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 7
+        }
+      ]
+    }
+  },
+  "main.nx::same#unlikeNames": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 7
+        }
+      ]
+    }
+  }
+}

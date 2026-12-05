@@ -1,0 +1,652 @@
+{
+  "main.nx::colors": {
+    "fuel": 59,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 600,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 118
+        },
+        {
+          "call": 55,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "oklch"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.color"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.colorMode"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/palette.nx",
+          "name": "standardPalette"
+        }
+      ]
+    }
+  },
+  "main.nx::colors#dark": {
+    "fuel": 58,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 562,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 118
+        },
+        {
+          "call": 55,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "oklch"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.color"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/palette.nx",
+          "name": "standardPalette"
+        }
+      ]
+    }
+  },
+  "main.nx::componentFollowsCore": {
+    "fuel": 65,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 104,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 340
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 343
+        },
+        {
+          "call": 55,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "oklch"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.color"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.colorMode"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.font"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.radius"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.space"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.text"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "ui.nx",
+          "name": "env.button"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/palette.nx",
+          "name": "standardPalette"
+        }
+      ]
+    }
+  },
+  "main.nx::contrast": {
+    "fuel": 89,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 263,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 117
+        },
+        {
+          "call": 10,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "check"
+        },
+        {
+          "call": 10,
+          "kind": "function",
+          "module": "@nx/math/math.nx",
+          "name": "round"
+        },
+        {
+          "call": 10,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "contrastRatio"
+        },
+        {
+          "call": 55,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "oklch"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.color"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.colorMode"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/palette.nx",
+          "name": "standardPalette"
+        }
+      ]
+    }
+  },
+  "main.nx::contrast#dark": {
+    "fuel": 88,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 263,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 117
+        },
+        {
+          "call": 10,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "check"
+        },
+        {
+          "call": 10,
+          "kind": "function",
+          "module": "@nx/math/math.nx",
+          "name": "round"
+        },
+        {
+          "call": 10,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "contrastRatio"
+        },
+        {
+          "call": 55,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "oklch"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.color"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/palette.nx",
+          "name": "standardPalette"
+        }
+      ]
+    }
+  },
+  "main.nx::graysInSrgb": {
+    "fuel": 80,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 26,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 11,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 467
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "grays"
+        },
+        {
+          "call": 11,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "inGamut"
+        },
+        {
+          "call": 55,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "oklch"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/palette.nx",
+          "name": "standardPalette"
+        }
+      ]
+    }
+  },
+  "main.nx::paletteInDisplayP3": {
+    "fuel": 168,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 70,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 55,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 461
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "paletteColors"
+        },
+        {
+          "call": 55,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "inGamut"
+        },
+        {
+          "call": 55,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "oklch"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/palette.nx",
+          "name": "standardPalette"
+        }
+      ]
+    }
+  },
+  "main.nx::paletteSurvivesCss": {
+    "fuel": 223,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 70,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 55,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 500
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "paletteColors"
+        },
+        {
+          "call": 55,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "oklch"
+        },
+        {
+          "call": 55,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "parse"
+        },
+        {
+          "call": 55,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "toCss"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/palette.nx",
+          "name": "standardPalette"
+        }
+      ]
+    }
+  },
+  "main.nx::scalesOrdered": {
+    "fuel": 15,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 22,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 133
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "borderWidthOrdered"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "durationOrdered"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "fontSizeOrdered"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "fontWeightOrdered"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "radiusOrdered"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "shadowOrdered"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "spaceOrdered"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.borderWidth"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.colorMode"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.font"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.motion"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.radius"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.shadow"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.space"
+        }
+      ]
+    }
+  },
+  "main.nx::scalesOrdered#dark": {
+    "fuel": 14,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 22,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 133
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "borderWidthOrdered"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "durationOrdered"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "fontSizeOrdered"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "fontWeightOrdered"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "radiusOrdered"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "shadowOrdered"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "spaceOrdered"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.borderWidth"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.font"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.motion"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.radius"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.shadow"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.space"
+        }
+      ]
+    }
+  },
+  "main.nx::textFollowsFont": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 331
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 335
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.font"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/design/tokens.nx",
+          "name": "env.text"
+        }
+      ]
+    }
+  }
+}

@@ -505,7 +505,12 @@ impl<'p> Machine<'p> {
                 format!("Handler {label} is not a handler of this program."),
             )
         };
-        let Some(module) = self.program.by_identity.get(&handler.module).copied() else {
+        let Some(module) = {
+            crate::session::probe::name_hash();
+            &self.program.by_identity
+        }
+        .get(&handler.module)
+        .copied() else {
             return stale();
         };
         let Some(linked) = self.program.linked(module) else {

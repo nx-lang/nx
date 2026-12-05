@@ -642,3 +642,60 @@ export interface NxTypeSchema {
 
   readonly diagnostics: readonly NxDiagnostic[];
 }
+
+/**
+ * The limits of a session, by the names its diagnostics give them. Each one left out keeps the
+ * runtime's default.
+ */
+export interface NxSessionLimits {
+  /** The fuel of one call: each hole run, instantiation, call, iteration and handler costs one. */
+  maxFuel?: number;
+  /** How deeply template instances may nest. */
+  maxInstanceDepth?: number;
+  /** The most nodes the output may hold after a batch. */
+  maxLiveNodes?: number;
+  /** The most 32-bit cells one batch may hold. */
+  maxBatchCells?: number;
+  /** How deeply function calls may nest in one computation. */
+  maxCallDepth?: number;
+  /** How deeply component instances may nest. */
+  maxComponentDepth?: number;
+  /** The most integers one range may hold when a loop iterates it. */
+  maxRangeLength?: number;
+  /**
+   * How much stack one call may use, in bytes, measured on the module's own stack as a stand-in
+   * for the engine's native stack, whose overflow is a trap. 512 KiB by default, which ends a
+   * runaway build before V8's default stack does; lower it on a thread with a smaller stack.
+   */
+  maxStackBytes?: number;
+  /** The largest input one call may be given, as the IR runtimes measure it. Unlimited when left out. */
+  maxInputSize?: number;
+}
+
+/** What a session is started with. */
+export interface NxSessionOptions {
+  /** The root entrypoint of the program's entry module: a function or a component. */
+  root: string;
+  /** The root's arguments as canonical JSON values, by name. */
+  arguments?: Readonly<Record<string, unknown>>;
+  /** The root environment values as canonical JSON values, by name. */
+  environment?: Readonly<Record<string, unknown>>;
+  /** The session's limits that differ from the defaults. */
+  limits?: NxSessionLimits;
+}
+
+/** An action a dispatch left for the host: no handler of the output took it. */
+export interface NxSessionEffect {
+  /** The component whose instance produced the action, or `null` for the root entrypoint. */
+  component: string | null;
+  /** The action as a canonical JSON value. */
+  action: unknown;
+}
+
+/** What a dispatch answers with. */
+export interface NxSessionDispatched {
+  /** The effects, in the order they were produced. */
+  effects: readonly NxSessionEffect[];
+  /** The handler tokens the session does not hold, which ran nothing. */
+  stale: readonly number[];
+}

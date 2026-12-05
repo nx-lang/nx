@@ -1060,9 +1060,10 @@ SHALL render the type as `<function ... />: R`, parenthesized under an occurrenc
 
 ### Requirement: NX IR evaluation cost is counted in operations
 The cost of evaluating NX IR SHALL be counted in operations, and the count SHALL be a function of
-the linked images, the values the host supplies and, for a call the instance tree makes, the state
-the tree holds: two runtimes that evaluate the same images with the same input and produce the same
-result SHALL count the same number of operations, in the same order. The format's documentation SHALL state the rules, which are:
+the linked images and the values the host supplies: two runtimes that evaluate the same images with the same input and produce the same
+result SHALL count the same number of operations, in the same order. Operations SHALL be counted for the value-evaluation APIs only: a session of
+`reactive-runtime` counts fuel and meter events instead. The format's documentation SHALL state the
+rules, which are:
 
 - Evaluating a node costs one operation, charged before any of the node's children is evaluated.
   A node is charged every time it is evaluated: a loop body once per iteration, a parameter's
@@ -1148,8 +1149,13 @@ result SHALL count the same number of operations, in the same order. The format'
   reached from several places is written once for each place.
 
 A node that is not evaluated SHALL cost nothing: the branch a conditional does not take, the right
-operand of an `and`, `or` or `coalesce` that the left operand decides, and the body of an action
-handler when the handler is created. Work a runtime does that is none of the above — preparing and
+operand of an `and`, `or` or `coalesce` that the left operand decides, the body of an action
+handler when the handler is created, and the key of a `for` or `forRange` node, which the
+value-evaluation APIs never evaluate, since they evaluate the node only for its value, as
+`add-type-keys` states. A
+keyed program's operation counts, and the corpus `operations.json` that records them, SHALL be those
+of the same program without keys. A session evaluates and charges keys as `reactive-runtime` states,
+in fuel and `key` events. Work a runtime does that is none of the above — preparing and
 linking images, reading the host's input before it is checked, an update intrinsic's own work
 apart from the comparisons of `diff`, collecting a dispatch's effects, and assigning handler
 tokens — SHALL cost nothing, and SHALL NOT
@@ -1178,6 +1184,11 @@ last three carry no span.
   its iterable once (the `record` node of the `Range`, its three literals and the three fields
   checked), three for each of the four evaluations of the body, four for the four items placed in
   the result, and five for the list and its four numbers written: 29 in all
+
+#### Scenario: A loop's key costs no operations
+- **WHEN** an image of `let root() = { for i in 0..4 key i { i * i } }` is evaluated at entrypoint
+  `root`
+- **THEN** the evaluation SHALL cost 29 operations, as the same loop without `key i` does
 
 #### Scenario: An untaken branch costs nothing
 - **WHEN** an image of `let pick(flag:boolean) = { if flag { 1 } else { for i in 0..1000 { i } } }` is evaluated with `true`
@@ -2335,14 +2346,17 @@ props, in the value of an `$env` entry, or in a handler's captured slots or capt
 `{ "$type": "$content", "module", "declaration", "node", "fingerprint", "locals", "$env"?,
 "around"? }`, with `fingerprint` in the lossless form the program fingerprints use, `locals` in
 canonical form, handlers among them as tokens, and `$env` and `around` as lists of `$env` entries,
-each left out when empty. A formula an instance tree's render built SHALL also carry `token`, which
-names it in that render's output for the node below, as the component-instance-tree spec says; it
-is not one of the formula's fields, and SHALL take no part in equality. Entering such a value SHALL check only its shape. A formula whose
-module is not in the program, whose fingerprint differs from the module's, or whose node is not an
-`envContent` node SHALL be refused with `nx-ir-boundary-type` when it is run. When a formula a host
-supplied first runs, the type its node names SHALL
-be checked against the declared type of the prop or position it was entered in, and a mismatch SHALL
-be refused with `nx-ir-boundary-type`. A host value SHALL hold a formula nowhere else, since an
+each left out when empty. A host form MAY also carry `token`, a string that names the formula in the
+output it was written in; it is not one of the formula's fields, and SHALL take no part in equality.
+The instance tree wrote one on each formula its renders built and resolved it for the node below.
+With the tree retired (`component-instance-tree`) no Rust or TypeScript runtime writes a token: the
+bare lifecycle writes none, and a session sends no formula and finds a fragment's builder from its
+creating scope (`reactive-runtime`). A runtime SHALL accept a host form that carries a token and
+SHALL ignore it. Entering such a value SHALL check only its shape. A formula whose module is not in
+the program, whose fingerprint differs from the module's, or whose node is not an `envContent` node
+SHALL be refused with `nx-ir-boundary-type` when it is run. When a formula a host supplied first
+runs, the type its node names SHALL be checked against the declared type of the prop or position it
+was entered in, and a mismatch SHALL be refused with `nx-ir-boundary-type`. A host value SHALL hold a formula nowhere else, since an
 output or a result is placed before it is converted and state, actions and effects are settled.
 
 #### Scenario: A bare lifecycle hands markup to the child

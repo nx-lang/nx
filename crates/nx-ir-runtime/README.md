@@ -307,26 +307,73 @@ function call and each loop iteration, and one for each piece of markup deferred
 `max_call_depth`, `max_component_depth`, `max_range_length`, `max_stack_bytes` and
 `max_input_size` are the limits of the same names below. The stack budget is measured from the
 start of the host's call, so a host with a small stack sets it to what is free and gets a
-diagnostic naming `maxStackBytes` where the build would have overflowed. Under the crate feature
-`metered`, `Session::take_meter_counts` and `Program::render_once_reported` give the count of each
-event at each source site. The crates released for hosts are built without it.
+diagnostic naming `maxStackBytes` where the build would have overflowed.
+
+### Metering
+
+Fuel is the guard every build has. The crate feature `metered` compiles the engine against a second
+meter that also counts each event at its source site, for tests and for finding what an update ran.
+`Session::take_meter_report` gives a `MeterReport` of the calls since the last one taken, and
+`Program::render_once_reported` the report of one render:
+
+```rust,ignore
+let (mut session, _first) = Session::start(&program, "Page", &arguments, environment, &options)?;
+session.dispatch(&select_row_7)?;
+session.flush().map_err(|failure| failure.error)?;
+let report = session.take_meter_report();
+for site in &report.sites {
+    // main.nx hole 3.0: holeRun 2
+    println!(
+        "{} {} {}.{}: {} {}",
+        site.module,
+        site.kind.name(),
+        site.index,
+        site.hole,
+        site.event.name(),
+        site.count
+    );
+}
+println!("{} ops in {} cells", report.flushes[0].ops, report.flushes[0].cells);
+```
+
+A site is a template (instantiations), a hole of one (hole runs), an expression node (the run of a
+branch, loop body or other block), or a declaration, which `name` names: a component (instances
+and handler runs), a function (calls) or a top-level value (derived runs). A loop's iterations and
+key matches are counted where the loop is: at the hole whose expression it is, at its node when it
+is nested in a block, or at the component or function that holds it. The report is
+sorted by module, kind and index, and is the same for the same images and inputs, so the runtime
+goldens record one for every scripted call (`specs/value-stream/README.md`, *Meter reports*). Each
+`start`, `flush` and `reset` that succeeds also records its op count, its cells and, outside the
+recorded form, the time it took; a call that fails reports nothing. The two
+builds write the same batches. The crates released for hosts are built without the feature, and
+pay for none of it.
+
+`cargo run --release -p nx-api --example session_bench` is the performance harness: the rows page
+(create, select, update, swap, append, clear), a build of every scripted corpus root, and a flush
+that changes one cell of a page of 1,000 to 100,000 rows, which measures what a call costs
+whatever it changes. `--quick` runs each workload briefly; CI runs that as a test, since the
+harness asserts what its workloads do, and reports the full run's timings without comparing them.
 
 ## Sessions
 
-A session holds the output of one root and keeps it current. `Session::start` builds the output
-and writes the first batch. After that the host gives the session inputs, and `Session::flush`
-writes one batch with what they changed:
+A session holds the output of one root and keeps it current. The model is the one React and
+SwiftUI use: the output is a function of the root's arguments, the environment and component
+state, a handler changes state, and what depends on a change runs again. A session differs in
+four ways:
 
-- `dispatch` takes a batch of actions for handlers of the output, by the tokens the stream gave
-  them, and runs each handler against the component that wrote it, with that component's state as
-  it stands. A state update writes the state; an action a parent bound a handler for runs that
-  handler; any other action comes back to the host as an effect. Nothing is written to the stream.
-- `set_arguments` replaces the root's arguments, and `set_environment` the root environment values.
-  Both are all or nothing, and a value that equals the one held changes nothing.
-- `flush` runs again each computation whose inputs changed, once, parents before children, and
-  writes the ops that bring the host's copy up to date, or `None` when nothing changed. A hole
-  whose value is the same as before writes nothing and wakes nothing below it.
-- `reset` writes the whole output again as a first batch, for a host that lost its copy.
+- **The output is a value stream.** `Session::start` returns the first batch and each flush one
+  more ([`docs/nx-value-stream.md`](https://github.com/nx-lang/nx/blob/main/docs/nx-value-stream.md)),
+  which a host applies to its own structure.
+- **The unit that runs again is a hole, not a component's body.** A flush runs each computation
+  whose inputs changed, once, parents before children. A hole whose value comes back the same
+  writes nothing and wakes nothing below it.
+- **Nothing is written until the host flushes.** `dispatch`, `set_arguments` and
+  `set_environment` only record inputs, each all or nothing. `flush` returns one batch for all of
+  them, or `None` when nothing changed. `reset` returns the whole output again as a first batch,
+  for a host that lost its copy.
+- **An action no handler takes comes back to the host.** `dispatch` runs each handler against
+  the component that wrote it; a state update writes the state, an action a parent bound a
+  handler for runs that handler, and any other action is returned as an effect.
 
 ```rust,no_run
 use nx_ir_runtime::{Environment, Program, Result, Session, SessionOptions};
@@ -772,7 +819,8 @@ lifecycle start against a model that shares no code with it (the root evaluated 
 value-evaluation methods, each authored component replaced by what the bare lifecycle renders),
 with `render_once` checked against the first batch in value and in fuel, and the session scripts
 of `specs/value-stream/runtime`, whose batches are pinned byte for byte
-(`tests/session_scripts.rs`); the engine's scenarios that compile NX source are in
+(`tests/session_scripts.rs`), with the meter reports beside them compared under
+`--features metered`, which CI also runs; the engine's scenarios that compile NX source are in
 `cargo test -p nx-api --test codegen_parity ir_session`. It also runs the conformance corpus in `specs/ir-conformance` (every
 entrypoint and lifecycle, with and without debug sections, with and without an origins report),
 `tests/origins.rs` (the origin of a record built in a loop, shown through a step, built by a

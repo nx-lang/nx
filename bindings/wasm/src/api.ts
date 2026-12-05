@@ -16,6 +16,7 @@ export type {
   NxLibraryRegistry,
   NxProgramArtifact,
   NxProgramBuildContext,
+  NxSession,
   SourceTreeOptions
 } from "./host.js";
 export type { SnapshotLanguageService, SnapshotLike } from "@nx-lang/language-core";
@@ -39,6 +40,10 @@ export type {
   NxLanguageSnapshotOptions,
   NxParameterSchema,
   NxSchemaDirection,
+  NxSessionDispatched,
+  NxSessionEffect,
+  NxSessionLimits,
+  NxSessionOptions,
   NxSeverity,
   NxSourceBuildOptions,
   NxTextSpan,

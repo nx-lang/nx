@@ -1,0 +1,330 @@
+{
+  "main.nx::content#false": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 98,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 87
+        }
+      ]
+    }
+  },
+  "main.nx::content#true": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 100,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 87
+        }
+      ]
+    }
+  },
+  "main.nx::numeric#0": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 82,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 5
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 5
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 95
+        }
+      ]
+    }
+  },
+  "main.nx::numeric#2": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 82,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 5
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 5
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 95
+        }
+      ]
+    }
+  },
+  "main.nx::omitted#false": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 51,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 80
+        }
+      ]
+    }
+  },
+  "main.nx::omitted#true": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 51,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 80
+        }
+      ]
+    }
+  },
+  "main.nx::orderComponent#first-error": {
+    "failure": "nx-ir-division-by-zero"
+  },
+  "main.nx::orderFunction#first-error": {
+    "failure": "nx-ir-division-by-zero"
+  },
+  "main.nx::orderIntrinsic#first-error": {
+    "failure": "nx-ir-division-by-zero"
+  },
+  "main.nx::orderRecord#first-error": {
+    "failure": "nx-ir-division-by-zero"
+  },
+  "main.nx::orderUnion#first-error": {
+    "failure": "nx-ir-division-by-zero"
+  },
+  "main.nx::patch#false": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 48,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 101
+        }
+      ]
+    }
+  },
+  "main.nx::patch#true": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 50,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 101
+        }
+      ]
+    }
+  },
+  "main.nx::root": {
+    "fuel": 10,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 306,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 7,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 8,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 37
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 46
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 74
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "greet"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "state"
+        }
+      ]
+    }
+  },
+  "main.nx::sequenceComponent": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 59,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 11
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 11
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 183
+        }
+      ]
+    }
+  }
+}

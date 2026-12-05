@@ -1,0 +1,498 @@
+{
+  "main.nx::bands": {
+    "fuel": 10,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 23,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 4,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 69
+        },
+        {
+          "call": 4,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "band"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "points"
+        }
+      ]
+    }
+  },
+  "main.nx::classifyFinite#finite": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 99
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "finite64"
+        }
+      ]
+    }
+  },
+  "main.nx::classifyNan#nan": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 20,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 113
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "classifyFinite"
+        }
+      ]
+    }
+  },
+  "main.nx::classifyOverflow#infinite": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 20,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 104
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "classifyFinite"
+        }
+      ]
+    }
+  },
+  "main.nx::faded": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 72
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "fade"
+        }
+      ]
+    }
+  },
+  "main.nx::finite32#max": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 83
+        }
+      ]
+    }
+  },
+  "main.nx::finite32#subnormal": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 83
+        }
+      ]
+    }
+  },
+  "main.nx::finite64#max": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 82
+        }
+      ]
+    }
+  },
+  "main.nx::finite64#negativeZero": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 82
+        }
+      ]
+    }
+  },
+  "main.nx::finite64#subnormal": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 82
+        }
+      ]
+    }
+  },
+  "main.nx::finiteCase": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 20,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 130
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "classifyExtent"
+        }
+      ]
+    }
+  },
+  "main.nx::finiteNan#nan": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::finiteProduct#overflow": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::flags": {
+    "fuel": 10,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 24,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 4,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 59
+        },
+        {
+          "call": 4,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "flag"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "samples"
+        }
+      ]
+    }
+  },
+  "main.nx::infiniteCase": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 21,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 133
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "classifyExtent"
+        }
+      ]
+    }
+  },
+  "main.nx::inset#hostRecordDefaultFails": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::paint#inside": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 29
+        }
+      ]
+    }
+  },
+  "main.nx::paint#nestedField": {
+    "failure": "nx-ir-boundary-constraint"
+  },
+  "main.nx::pick#above": {
+    "failure": "nx-ir-boundary-constraint"
+  },
+  "main.nx::pick#inside": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 5
+        }
+      ]
+    }
+  },
+  "main.nx::scores#items": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 24
+        },
+        {
+          "iteration": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "scores"
+        }
+      ]
+    }
+  },
+  "main.nx::scores#secondItem": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::stroke#computedDefault": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 35
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "inset"
+        }
+      ]
+    }
+  },
+  "main.nx::stroke#computedDefaultFails": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::tenth#float32Bound": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 18
+        }
+      ]
+    }
+  },
+  "main.nx::toUnit#exclusiveEnd": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::toUnit#inside": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 17
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "unit"
+        }
+      ]
+    }
+  },
+  "main.nx::twice#fails": {
+    "failure": "nx-ir-constraint"
+  },
+  "main.nx::twice#passes": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 12
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "fade"
+        }
+      ]
+    }
+  },
+  "main.nx::unit#exclusiveEnd": {
+    "failure": "nx-ir-boundary-constraint"
+  }
+}

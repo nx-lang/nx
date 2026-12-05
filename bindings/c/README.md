@@ -42,3 +42,37 @@ same descriptors plus an explicit entry identity. The function copies any data n
 artifact into NX-owned memory before returning. Static NX errors or a missing entry serialize
 diagnostics and return `NxEvalStatus_Error`; malformed pointers, invalid UTF-8, malformed logical
 identities, or duplicate normalized identities return `NxEvalStatus_InvalidArgument`.
+
+## Session APIs
+
+A session renders a root of a program artifact and keeps its output current as a value stream
+(`docs/nx-value-stream.md`):
+
+| Function | What it does |
+| --- | --- |
+| `nx_session_start` | Starts a session from a JSON request, `{ "root", "arguments"?, "environment"?, "options"? }`, and returns its handle and the first batch. |
+| `nx_session_dispatch` | Takes a dispatch batch and runs its handlers. Answers `{ "effects": [...], "stale": [...] }` as JSON. |
+| `nx_session_set_arguments`, `nx_session_set_environment` | Replace the root's arguments or the root environment values, given as a JSON object by name. |
+| `nx_session_flush` | Returns one batch for the inputs since the last flush, or a null buffer when nothing changed. |
+| `nx_session_reset` | Returns a batch that builds the whole output again. |
+| `nx_session_free` | Releases the session. The artifact may be freed before it. |
+
+Values are canonical JSON and batches are bytes; every buffer is released with `nx_free_buffer`.
+A call that fails returns `NxEvalStatus_Error` with JSON diagnostics and leaves the handle usable;
+a request that cannot be read (JSON that does not parse, an unknown option, a value that is no
+canonical value) is the diagnostic `nx-session-request`. So does a call that returns
+`NxEvalStatus_Panic`: the session is as it was before the call.
+A failed flush changes nothing, and its first diagnostic's `note` lists the inputs it dropped. Use
+a session from one thread at a time.
+
+The `maxStackBytes` option, the native stack one call may use, defaults to 512 KiB here. In a
+release build a nested component uses about 8 KiB of stack, so the default renders about 60
+components nested in one another, and deeper output fails with a diagnostic naming
+`maxStackBytes`, not an overflow. The calling thread must have that much stack free:
+
+| Calling thread's stack | What to do |
+| --- | --- |
+| 1 MiB or more | Nothing. Raise `maxStackBytes` for deeper output: about 820 KiB reaches the default `maxComponentDepth` of 100. |
+| 512 KiB (a macOS secondary thread) | Set `maxStackBytes` to what is free, about 256 KiB, which renders about 30 nested components. |
+
+A debug build of the library uses about four times the stack for each level.

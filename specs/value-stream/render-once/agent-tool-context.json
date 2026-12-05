@@ -1,0 +1,21 @@
+{
+  "main.nx::root": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 169,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 15
+        }
+      ]
+    }
+  }
+}

@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use nx_ir::{NxIrArtifact, NxIrImage};
 use nx_value::NxValue;
 use nx_value_stream::mirror::HostMirror;
-use nx_value_stream::wire::{decode_batch, decode_dispatch, split_batches};
+use nx_value_stream::wire::{decode_batch, decode_dispatch, split_batches, type_kind};
 use nx_value_stream::{dispatch, ReferenceProducer, Schema};
 use serde_json::{json, Value as Json};
 
@@ -477,4 +477,57 @@ fn committed_goldens_apply_and_reencode() {
         }
     }
     assert!(checked > 100);
+}
+
+/// Whether a stream defines a type of kind `6`, the `$content` type of a deferred markup formula.
+fn defines_content_type(bytes: &[u8]) -> bool {
+    split_batches(bytes).unwrap().into_iter().any(|batch| {
+        decode_batch(batch)
+            .unwrap()
+            .types
+            .iter()
+            .any(|ty| ty.kind == type_kind::CONTENT)
+    })
+}
+
+/// The reference producer writes a `$content` record where a value holds markup that waits for a
+/// place, and the mirror reads it. A session places every such formula itself, so no session
+/// stream defines the type.
+#[test]
+fn a_content_type_is_read_from_a_producer_stream_and_no_session_stream_holds_one() {
+    let dir = goldens_dir().join("producer/environment-placed-content");
+    let expected: serde_json::Map<String, Json> =
+        serde_json::from_str(&fs::read_to_string(dir.join("expected.json")).unwrap()).unwrap();
+    let mut with_content = 0;
+    for (name, entry) in &expected {
+        let bytes = fs::read(dir.join(file_name(name))).unwrap();
+        if defines_content_type(&bytes) {
+            let (_, values) = mirror_values(&bytes);
+            assert_eq!(&Json::Array(values), &entry["values"], "{name}");
+            with_content += 1;
+        }
+    }
+    assert!(with_content > 0, "no producer golden holds a content type");
+
+    let mut sessions = 0;
+    for program in fs::read_dir(goldens_dir().join("runtime"))
+        .unwrap()
+        .flatten()
+    {
+        for file in fs::read_dir(program.path()).unwrap().flatten() {
+            let path = file.path();
+            if path
+                .extension()
+                .is_some_and(|extension| extension == "nxcs")
+            {
+                assert!(
+                    !defines_content_type(&fs::read(&path).unwrap()),
+                    "{} defines a content type",
+                    path.display()
+                );
+                sessions += 1;
+            }
+        }
+    }
+    assert!(sessions >= 15, "only {sessions} session streams");
 }

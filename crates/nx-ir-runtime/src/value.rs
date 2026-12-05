@@ -272,12 +272,22 @@ impl Record {
         get_field(&self.fields, name)
     }
 
+    /// The value of the member an expression reads by name.
+    pub(crate) fn member(&self, name: &str) -> Option<&Value> {
+        crate::session::probe::member_read();
+        self.fields
+            .iter()
+            .find(|(key, _)| &**key == name)
+            .map(|(_, value)| value)
+    }
+
     pub(crate) fn type_name(&self) -> Option<&str> {
         self.type_name.as_deref()
     }
 }
 
 pub(crate) fn get_field<'a>(fields: &'a [(Arc<str>, Value)], name: &str) -> Option<&'a Value> {
+    crate::session::probe::name_scan();
     fields
         .iter()
         .find(|(key, _)| &**key == name)
@@ -286,6 +296,7 @@ pub(crate) fn get_field<'a>(fields: &'a [(Arc<str>, Value)], name: &str) -> Opti
 
 /// Sets a field, replacing a value already stored under the name where it stands.
 pub(crate) fn set_field(fields: &mut Fields, name: Arc<str>, value: Value) {
+    crate::session::probe::name_scan();
     match fields.iter_mut().find(|(key, _)| *key == name) {
         Some(entry) => entry.1 = value,
         None => fields.push((name, value)),
@@ -510,6 +521,7 @@ fn records_equal(
         return Ok(equal);
     }
     // Each field of `right`, and whether `left` holds one of its name.
+    crate::session::probe::name_map();
     let mut index: HashMap<&str, (&Value, bool)> = right
         .fields
         .iter()
@@ -702,6 +714,7 @@ impl Depths {
 /// it asks `stack`, at each value that holds others, whether the call still has stack for
 /// them.</para>
 pub(crate) fn from_host(value: &NxValue, stack: &Stack) -> Result<Value> {
+    crate::session::probe::conversion();
     from_host_at(value, 0, stack)
 }
 
@@ -818,6 +831,7 @@ pub(crate) fn to_host_reporting(
     meter: &Meter<'_, '_>,
     stack: &Stack,
 ) -> Result<NxValue> {
+    crate::session::probe::conversion();
     let mut walk = Walk { tokens, origins };
     to_host_at(value, &mut walk, 0, meter, stack)
 }
@@ -834,6 +848,7 @@ pub(crate) fn fields_to_host(
     meter: &Meter<'_, '_>,
     stack: &Stack,
 ) -> Result<BTreeMap<String, NxValue>> {
+    crate::session::probe::conversion();
     let mut output = BTreeMap::new();
     for (name, value) in fields {
         let mut walk = Walk {

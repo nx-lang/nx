@@ -3,6 +3,166 @@
     "batch": true,
     "fuel": 79,
     "liveNodes": 23,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 358,
+          "ops": 14
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 6,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 17
+        },
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 18
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 19
+        },
+        {
+          "hole": 0,
+          "holeRun": 6,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 1,
+          "holeRun": 6,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 15
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 16
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 17
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 3,
+          "key": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 19
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "iteration": 3,
+          "key": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 19
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "iteration": 3,
+          "key": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 19
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 19
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 19
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 19
+        },
+        {
+          "hole": 6,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 19
+        },
+        {
+          "holeRun": 6,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 70
+        },
+        {
+          "holeRun": 3,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 188
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 192
+        },
+        {
+          "component": 6,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Counter"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Listing"
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "entry"
+        }
+      ]
+    },
     "value": {
       "fields": {
         "children": {
@@ -278,12 +438,40 @@
           "component": "Counter"
         }
       ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 1,
       "liveNodes": 23,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 16,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          }
+        ]
+      },
       "value": {
         "fields": {
           "children": {
@@ -550,12 +738,78 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Listing"
+          },
+          {
+            "call": 1,
+            "iteration": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "first"
+          },
+          {
+            "call": 1,
+            "iteration": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "rest"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 15,
       "liveNodes": 23,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 25,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 16
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "key": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "key": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "key": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          }
+        ]
+      },
       "value": {
         "fields": {
           "children": {
@@ -822,12 +1076,78 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Listing"
+          },
+          {
+            "call": 1,
+            "iteration": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "first"
+          },
+          {
+            "call": 1,
+            "iteration": 6,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "swapped"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 14,
       "liveNodes": 23,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 25,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 16
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "key": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "key": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "key": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          }
+        ]
+      },
       "value": {
         "fields": {
           "children": {
@@ -1094,12 +1414,137 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Listing"
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "entry"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 34,
       "liveNodes": 29,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 60,
+            "ops": 7
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 2,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 17
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 18
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 15
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 16
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 17
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 1,
+            "key": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "iteration": 1,
+            "key": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "iteration": 1,
+            "key": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          },
+          {
+            "holeRun": 2,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 70
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 188
+          },
+          {
+            "component": 2,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
       "value": {
         "fields": {
           "children": {
@@ -1432,12 +1877,71 @@
     {
       "batch": false,
       "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Listing"
+          },
+          {
+            "call": 1,
+            "iteration": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "rest"
+          }
+        ]
+      },
       "stale": 0
     },
     {
       "batch": true,
       "fuel": 15,
       "liveNodes": 23,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 34,
+            "ops": 7
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 16
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "key": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "key": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "key": 3,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 19
+          }
+        ]
+      },
       "value": {
         "fields": {
           "children": {

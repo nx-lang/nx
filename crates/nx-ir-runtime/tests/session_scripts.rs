@@ -2,8 +2,10 @@
 //! `specs/value-stream/runtime/` is run through a session, and the batches the session writes
 //! and what a mirror reads after each step must be the recorded ones, byte for byte.
 //!
-//! <para>With `NX_UPDATE_CORPUS=1` the test writes them instead, and first writes a script for
-//! every component lifecycle of the conformance corpus and for the roots listed here.</para>
+//! <para>With `NX_UPDATE_CORPUS=1` and `--features metered` the test writes them instead, and
+//! first writes a script for every component lifecycle of the conformance corpus and for the
+//! roots listed here. Each step's meter report is recorded with it; the default build counts
+//! none, and compares everything else.</para>
 
 mod common;
 
@@ -190,8 +192,46 @@ fn discarded(inputs: &[DiscardedInput]) -> Json {
     )
 }
 
+/// Adds the meter report of what a step did to what is recorded for it. Only the `metered`
+/// build has one.
+#[cfg(feature = "metered")]
+fn with_meter(session: &mut Session, mut recorded: Json) -> Json {
+    recorded["meter"] =
+        serde_json::from_str(&session.take_meter_report().to_json()).expect("a report");
+    recorded
+}
+
+#[cfg(not(feature = "metered"))]
+fn with_meter(_session: &mut Session, recorded: Json) -> Json {
+    recorded
+}
+
+/// What is recorded without its meter reports, which the default build does not count.
+fn without_meter(mut recorded: Json) -> Json {
+    if let Some(start) = recorded["start"].as_object_mut() {
+        start.remove("meter");
+    }
+    for step in recorded["steps"].as_array_mut().into_iter().flatten() {
+        if let Some(step) = step.as_object_mut() {
+            step.remove("meter");
+        }
+    }
+    recorded
+}
+
 /// Runs one step of a script, and returns what is recorded for it.
 fn step(
+    at: &str,
+    session: &mut Session,
+    mirror: &mut HostMirror,
+    step: &Json,
+    stream: &mut Vec<u8>,
+) -> Json {
+    let recorded = run_step(at, session, mirror, step, stream);
+    with_meter(session, recorded)
+}
+
+fn run_step(
     at: &str,
     session: &mut Session,
     mirror: &mut HostMirror,
@@ -313,6 +353,7 @@ fn run(corpus: &BTreeMap<String, CorpusProgram>, script: &Json) -> (Vec<u8>, Jso
             let mut mirror = HostMirror::new();
             let mut stream = Vec::new();
             let start = wrote(&at, &session, &mut mirror, &batch, &mut stream);
+            let start = with_meter(&mut session, start);
             assert_eq!(
                 once.unwrap_or_else(|error| panic!("{at}: render_once fails: {error}")),
                 mirror.read_value(),
@@ -465,6 +506,9 @@ fn every_session_script_writes_its_recorded_batches() {
         }
         let (stream_path, expected_path) = (beside(path, "nxcs"), beside(path, "expected.json"));
         if updating() {
+            if !cfg!(feature = "metered") {
+                panic!("the goldens hold meter reports: update them with --features metered");
+            }
             fs::write(&stream_path, &stream).expect("the stream");
             fs::write(&expected_path, pretty(&expected)).expect("the expectations");
             continue;
@@ -478,7 +522,17 @@ fn every_session_script_writes_its_recorded_batches() {
         );
         let recorded = fs::read_to_string(&expected_path)
             .unwrap_or_else(|error| panic!("{}: {error}", expected_path.display()));
-        assert_eq!(recorded, pretty(&expected), "{}", expected_path.display());
+        if cfg!(feature = "metered") {
+            assert_eq!(recorded, pretty(&expected), "{}", expected_path.display());
+        } else {
+            let recorded: Json = serde_json::from_str(&recorded).expect("the expectations");
+            assert_eq!(
+                pretty(&without_meter(recorded)),
+                pretty(&expected),
+                "{}",
+                expected_path.display()
+            );
+        }
     }
     println!("{built} session scripts built and {failed} failed as recorded");
     assert!(built >= 15, "only {built} scripts built");

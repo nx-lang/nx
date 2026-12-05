@@ -1209,56 +1209,46 @@ top of a call and reused far down it is not evaluated at the depth of the deep r
 reuse alike, so they reach the same limits.
 
 **Results a session keeps.** A session of the Rust runtime also keeps derived results across its
-flushes. A top-level value, a default or an entry-module provide that a computation evaluated is
-kept when none of the reads it made, at any depth, was supplied or capped by a layer the
-computation pushed itself; a formula, and the bundle of an `envProvide` inside an expression, is
-reused within one run of one computation only. The provide scopes and stamps around a computation
-are layers of its place, not layers it pushed.
+flushes. A *computation* of a session is one run of a hole, of a block nested in one, of a
+component's body or of a provide scope's override. A top-level value, a default or an entry-module
+provide that a computation evaluated is kept when none of the reads it made, at any depth, was
+supplied or capped by a layer the computation pushed itself; a formula, and the bundle of an
+`envProvide` inside an expression, is reused within one run of one computation only. The provide
+scopes and stamps around a computation are layers of its place, not layers it pushed. A result that
+is or holds markup still waiting for a place, or a handler, is not kept: it is evaluated again at
+each use. A dispatch keeps what it evaluates for the length of the call only.
+
 A kept result has a record of its *direct inputs* in the order it read them: a read no layer of
 its place sets is a root read, with an edge to the kept result that supplied it when a default or
 a provide did; a read a layer sets is an override-supplied read holding the value found; and a
 kept result used otherwise is an edge. What no kept result stands for is a direct input of what
 encloses it: a formula's reads, the reads of a formula entry of an entry-module bundle, and the
-reads of a result evaluated under the render's own overrides, and, after an override-supplied
-read, the sources of the render's own field overrides on top of it; the place's own formulas are
-not, since the value found stands for them. A read inside the source of
-an override the render pushed itself, as `env.x` in `provide env.x={env.x + 1}`, is a read of what
-is beneath it. A read a layer of the place sets, when a source of it was evaluated under an
-override the render pushed itself, counts as changed at every check, since the value found there
-is not one a lookup at the place gives. So with
+reads of a result evaluated under the computation's own overrides. A read inside the source of an
+override the computation pushed itself, as `env.x` in `provide env.x={env.x + 1}` inside an
+expression, is a read of what is beneath it. So with
 `provide env with <env.Update gap={env.space * 2} />`, a read of `gap` is a root read of `gap`, with
-an edge to the bundle, and a root read of `space`. A render's record has the same form, starting
-with what normalizing its props read, a default that reads `env` included, with the props and
-state fields it read beside it.
+an edge to the bundle, and a root read of `space`. A computation's record has the same form, with
+the cells it read beside it: the parameters, props and state fields of its component, and the
+loop items in scope.
 
-A kept result is taken into a later render, of any node, when no layer that render pushed sets a
-value any of its reads reached, and it is valid there: each input, in order, is classified at the
-use as it was recorded, a root read's value has not changed since the result was last found valid,
-an override-supplied read's lookup gives the same value as a host sees it written (evaluating any
-formula there), and an
-edge's result, validated first by the same rule and evaluated again when it is not valid, has not
-changed since. The check stops at the first input that does not hold, and the result is then
-evaluated again, so a check never evaluates what a fresh evaluation would not. A result evaluated
-again keeps its old value when the two are the same as a host sees them written: of one number
-kind, `-0.0` distinct from `0.0`, NaN never the same, and with equal origins when origins are
-collected. A result whose reads are classified or supplied differently at two places keeps a
-variant for each, and a use takes the first valid one in the order they were kept. The variant a
-result evaluated again replaces is the first one found not valid at the place whose reads are all
-classified there as they were recorded, those after the input that stopped its check included.
-A root value that a host changes to one written otherwise, such as `0.0` to `-0.0`, is a change.
-So is a prop of a descriptor a node is visited with, and an override of the node's place: a node
-whose place moves from under `env.z={-0.0}` to under `env.z={0.0}` checks its record there.
+A kept result is taken into a later computation, at any place, when no layer that computation
+pushed sets a value any of its reads reached, and it is valid there: each input, in order, is
+classified at the use as it was recorded, a root read's value has not changed since the result was
+last found valid, an override-supplied read's lookup gives the same value as a host sees it written
+(evaluating any formula there), and an edge's result, validated first by the same rule and
+evaluated again when it is not valid, has not changed since. The check stops at the first input
+that does not hold, and the result is then evaluated again, so a check never evaluates what a fresh
+evaluation would not. A result evaluated again keeps its old value when the two are the same as a
+host sees them written: of one number kind, `-0.0` distinct from `0.0`, NaN never the same. A
+result whose reads are classified or supplied differently at two places keeps a variant for each,
+and a use takes the first valid one in the order they were kept. A variant no computation uses any
+longer is dropped, so a provide scope that ends leaves none behind. A root value that a host
+changes to one written otherwise, such as `0.0` to `-0.0`, is a change.
 
-Taking a kept result costs nothing beyond the node that asked for it, as reuse within a call does;
-the render that evaluated it first paid for it. Classifying a read and comparing revisions cost
-nothing. Looking up an override-supplied value costs what the lookup's reads and its comparison
-cost, evaluating a kept result again costs what the evaluation costs, and comparing it with the
-value it replaces costs what a comparison of the two values costs. Checking a node's record before
-a visit, a `set_environment` or a dispatch decides whether it renders is charged to the lifecycle
-call that follows it at the node: the call starts with what the check left of the operation budget
-and reports the check's operations as its own. A check that holds with nothing after it is
-reported as a call of its own. So a render's count is a function of its images, its input and
-what the tree holds.
+A session counts fuel, not operations (*Rust runtime* below). Evaluating a derived result is one
+`derivedRun` event at its declaration, each time; taking a kept one is no event, and neither is
+checking a record. So the fuel of a flush is a function of the images, the inputs and what the
+session holds.
 
 ## Evaluation cost
 
@@ -2096,7 +2086,20 @@ budget is `RuntimeOptions::max_stack_bytes`: the native stack one call may use f
 began, a mebibyte by default, which a host whose stack is smaller sets to what it has free so that
 an evaluation that would overrun the stack ends in a diagnostic naming `maxStackBytes` and the
 budget in force. The crate also renders a root with every nested component in place and keeps that output current,
-as `Session`; the TypeScript runtime leaves that to its host. `RuntimeOptions::max_component_depth`,
+as `Session`; the TypeScript runtime leaves that to its host. A session writes a value stream
+(`docs/nx-value-stream.md`), and takes dispatches, new root arguments and new root environment
+values between flushes. It places every piece of deferred markup itself, so its stream never holds a
+`$content` record, and a `$content` record a host passes back in a root argument is placed where
+the program puts it. A session reads the environment by place, as ordinary evaluation does (*Environment
+values*): markup reads the values of the place it is put in, and a record, a handler and text read
+them where they are written. A session counts *fuel* in place of operations, one unit for each event
+of the template engine (a template instantiated, a hole or nested block run, a derived result
+evaluated, a component instance, a call, a loop iteration, a handler run) and the cost of each key
+match above. An `envContent` node costs one unit where it is evaluated, for deferring its markup;
+placing the markup later costs nothing of its own, and the markup's template and holes are charged
+at the place, as any template's are;
+`SessionOptions::max_fuel` bounds one call, and the crate's README lists the events and the other
+session limits. `RuntimeOptions::max_component_depth`,
 100 by default, is how deeply a session may nest component instances in one another.
 `RuntimeOptions::max_operations` is the operation budget, counted exactly as the TypeScript runtime
 counts it: the same images, input and budget stop at the same node.

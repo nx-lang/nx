@@ -381,7 +381,12 @@ impl Reader<'_, '_> {
         environment: Option<Value>,
     ) -> Result<Handler> {
         let program = self.machine.program;
-        let Some(module) = program.by_identity.get(module_identity).copied() else {
+        let Some(module) = {
+            crate::session::probe::name_hash();
+            &program.by_identity
+        }
+        .get(module_identity)
+        .copied() else {
             return refuse(format_args!("it names module '{module_identity}'"));
         };
         let Some(linked) = program.linked(module) else {

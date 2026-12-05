@@ -1,0 +1,1313 @@
+{
+  "main.nx::named#colors": {
+    "fuel": 150,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 2769,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 240
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "aliceBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "antiqueWhite"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "aqua"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "aquamarine"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "azure"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "beige"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "bisque"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "black"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "blanchedAlmond"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "blue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "blueViolet"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "brown"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "burlyWood"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "cadetBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "chartreuse"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "chocolate"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "coral"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "cornflowerBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "cornsilk"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "crimson"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "cyan"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkCyan"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkGoldenrod"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkGray"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkGrey"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkKhaki"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkMagenta"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkOliveGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkOrange"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkOrchid"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkRed"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkSalmon"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkSeaGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkSlateBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkSlateGray"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkSlateGrey"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkTurquoise"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkViolet"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "deepPink"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "deepSkyBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "dimGray"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "dimGrey"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "dodgerBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "fireBrick"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "floralWhite"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "forestGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "fuchsia"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "gainsboro"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "ghostWhite"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "gold"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "goldenrod"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "gray"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "green"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "greenYellow"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "grey"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "honeydew"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "hotPink"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "indianRed"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "indigo"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "ivory"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "khaki"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lavender"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lavenderBlush"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lawnGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lemonChiffon"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightCoral"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightCyan"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightGoldenrodYellow"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightGray"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightGrey"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightPink"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightSalmon"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightSeaGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightSkyBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightSlateGray"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightSlateGrey"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightSteelBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lightYellow"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "lime"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "limeGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "linen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "magenta"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "maroon"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "mediumAquamarine"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "mediumBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "mediumOrchid"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "mediumPurple"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "mediumSeaGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "mediumSlateBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "mediumSpringGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "mediumTurquoise"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "mediumVioletRed"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "midnightBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "mintCream"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "mistyRose"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "moccasin"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "navajoWhite"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "navy"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "oldLace"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "olive"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "oliveDrab"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "orange"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "orangeRed"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "orchid"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "paleGoldenrod"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "paleGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "paleTurquoise"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "paleVioletRed"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "papayaWhip"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "peachPuff"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "peru"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "pink"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "plum"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "powderBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "purple"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "rebeccaPurple"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "red"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "rosyBrown"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "royalBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "saddleBrown"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "salmon"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "sandyBrown"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "seaGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "seaShell"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "sienna"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "silver"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "skyBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "slateBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "slateGray"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "slateGrey"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "snow"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "springGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "steelBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "tan"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "teal"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "thistle"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "tomato"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "transparent"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "turquoise"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "violet"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "wheat"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "white"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "whiteSmoke"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "yellow"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "yellowGreen"
+        }
+      ]
+    }
+  },
+  "main.nx::operations#colors": {
+    "fuel": 64,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 478,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 377
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "bestTextColor"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "complement"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "darken"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "desaturate"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "fadeIn"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "fadeOut"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "grayscale"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "hsv"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "hwb"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "invert"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "linearRgb"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "mix"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "oklab"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "parse"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "relativeLuminance"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "rgb"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "rgba"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "rotateHue"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "saturate"
+        },
+        {
+          "call": 8,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "toCss"
+        },
+        {
+          "call": 11,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "toHex"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "toHsv"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "toHwb"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "toLinearRgb"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "toOklab"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "toRgb"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "validate"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "withAlpha"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "black"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "blue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "cornflowerBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "crimson"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "darkOrange"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "gold"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "hotPink"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "midnightBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "navy"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "olive"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "orchid"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "red"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "seaGreen"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "skyBlue"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "slateGray"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "tomato"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "transparent"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "@nx/color/color.nx",
+          "name": "white"
+        }
+      ]
+    }
+  },
+  "main.nx::root#mix": {
+    "fuel": 20,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 309,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 90
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "composite"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "contrastRatio"
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "displayP3"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "hsl"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "inGamut"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "lighten"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "mix"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "oklch"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "srgb"
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "toCss"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "toGamut"
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "toHex"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "toHsl"
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "@nx/color/operations.nx",
+          "name": "tryParse"
+        }
+      ]
+    }
+  }
+}

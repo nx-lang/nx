@@ -43,8 +43,10 @@ native export SHALL be reflected in a new ABI version and corresponding wrapper 
 - **THEN** the formatter SHALL return annotated NX text without executing source
 
 #### Scenario: An older wrapper is rejected
-- **WHEN** the wrapper built by this change loads a module that still exports `nx_wasm_program_evaluate_nx`
-- **THEN** loading SHALL fail with the version mismatch error, naming versions 12 and 11
+- **WHEN** the wrapper built by this change loads a module of the ABI version before it, which has no
+  session exports, or an older one that still exports `nx_wasm_program_evaluate_nx`
+- **THEN** loading SHALL fail with the version mismatch error, naming the wrapper's version, 13, and
+  the module's
 - **AND** it SHALL fail before calling any export whose shape changed
 
 #### Scenario: The SDK offers a session and no evaluation

@@ -2048,7 +2048,7 @@ impl<'p> Machine<'p> {
     /// record's fields are all of that kind, since an absent one is unchanged.
     fn read_member(&self, cx: Cx, node: u32, base: &Value, member: &str) -> Result<Value> {
         let record = require_record(base, &"member access")?;
-        if let Some(value) = record.get(member) {
+        if let Some(value) = record.member(member) {
             return Ok(value.clone());
         }
         let reads_as_empty = record.type_name().is_some_and(|discriminator| {

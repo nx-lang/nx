@@ -8,6 +8,10 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+# Builds the runtime with its site meter, for the tests of the meter report.
+metered = ["nx-ir-runtime/metered"]
+
 [dependencies]
 nx-ir-runtime = { path = "../nx-ir-runtime" }
 nx-language-service = { path = "../nx-language-service" }

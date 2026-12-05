@@ -68,7 +68,7 @@ pub use session::{
     NX_DEFAULT_MAX_INSTANCE_DEPTH, NX_DEFAULT_MAX_LIVE_NODES,
 };
 #[cfg(feature = "metered")]
-pub use session::{Event, SiteMeter};
+pub use session::{Event, FlushCount, MeterReport, SiteCount, SiteMeter};
 pub use text::float32_text;
 pub use usage::Usage;
 pub use value::{FunctionValue, ValueFields, ValueItems, ValueKind, ValueView};
