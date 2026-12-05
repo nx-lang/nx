@@ -1198,10 +1198,26 @@ fn a_session_call_refuses_what_it_cannot_read() {
     let (session, status, payload) = start_session(artifact, "{");
     assert!(matches!(status, NxEvalStatus::Error));
     assert!(session.is_null());
-    assert_eq!(diagnostic_codes(&payload), ["ffi-error"]);
+    assert_eq!(diagnostic_codes(&payload), ["nx-session-request"]);
+    // A limit the session does not have.
+    let (session, status, payload) = start_session(
+        artifact,
+        r#"{ "root": "Counter", "options": { "maxfuel": 1 } }"#,
+    );
+    assert!(matches!(status, NxEvalStatus::Error));
+    assert!(session.is_null());
+    assert_eq!(diagnostic_codes(&payload), ["nx-session-request"]);
 
     let (session, status, _) = start_session(artifact, r#"{ "root": "Counter" }"#);
     assert!(matches!(status, NxEvalStatus::Ok));
+    // Arguments that are no canonical values are refused, and the session goes on.
+    let (status, payload) = session_call(
+        nx_session_set_arguments,
+        session,
+        br#"{ "start": { "$type": 5 } }"#,
+    );
+    assert!(matches!(status, NxEvalStatus::Error));
+    assert_eq!(diagnostic_codes(&payload), ["nx-session-request"]);
     // Bytes that are no dispatch batch are refused, and the session goes on.
     let (status, payload) = session_call(nx_session_dispatch, session, &[1, 2, 3]);
     assert!(matches!(status, NxEvalStatus::Error));
@@ -1276,4 +1292,30 @@ let boxed() = <Box><b>{env.mode}</b></Box>
         nx_session_free(session);
         nx_free_program_artifact(artifact);
     }
+}
+
+/// A root that renders itself ends at one of the session's limits on the stack budget the
+/// library gives a session by default, which is smaller than the runtime's own.
+#[test]
+fn a_self_rendering_root_ends_at_a_limit_on_the_default_stack_budget() {
+    let artifact = session_artifact("let Tree(n: int) = <div>{Tree(n + 1)}</div>");
+    let (session, status, payload) =
+        start_session(artifact, r#"{ "root": "Tree", "arguments": { "n": 0 } }"#);
+    assert!(matches!(status, NxEvalStatus::Error));
+    assert!(session.is_null());
+    assert_eq!(diagnostic_codes(&payload), ["nx-ir-resource-limit"]);
+    // With the other limits out of the way, the stack budget is what ends it.
+    let (session, status, payload) = start_session(
+        artifact,
+        r#"{ "root": "Tree", "arguments": { "n": 0 },
+             "options": { "maxInstanceDepth": 1000000, "maxFuel": 1000000000 } }"#,
+    );
+    assert!(matches!(status, NxEvalStatus::Error));
+    assert!(session.is_null());
+    let diagnostics: Vec<NxDiagnostic> = serde_json::from_slice(&payload).expect("diagnostics");
+    assert_eq!(
+        diagnostics[0].help.as_deref(),
+        Some("The limit reached is maxStackBytes (262144).")
+    );
+    unsafe { nx_free_program_artifact(artifact) };
 }

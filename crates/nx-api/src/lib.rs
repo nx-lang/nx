@@ -21,6 +21,7 @@ pub use nx_text::{NxValueNode, NxValueRole, NxValueText};
 pub use session::{
     link_program_artifact, runtime_diagnostics_to_api, session_dispatch, session_flush,
     session_reset, session_set_arguments, session_set_environment, start_session, SessionError,
+    SESSION_REQUEST_CODE,
 };
 
 pub use nx_program::{

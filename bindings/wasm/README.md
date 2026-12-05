@@ -457,9 +457,19 @@ applier.apply(session.firstBatch);
 copy. A session holds what it needs of the program, so the artifact may be disposed first. Values
 cross as canonical JSON, the form `@nx-lang/ir-runtime` uses. The limits are those of
 `SessionOptions` in [`crates/nx-ir-runtime`](../../crates/nx-ir-runtime/README.md), under the names
-its diagnostics use (`maxFuel`, `maxLiveNodes`, `maxStackBytes` and the rest). The module's stack is
-a mebibyte of linear memory, so `maxStackBytes` defaults to half of that here: output that nests
-too deeply fails with a diagnostic naming it, where an overflow would trap and end the host.
+its diagnostics use (`maxFuel`, `maxLiveNodes`, `maxStackBytes` and the rest).
+
+`maxStackBytes` defaults to 512 KiB here, half the runtime's own default. It is measured on the
+module's linear-memory stack (16 MiB, never the limit) and stands for the engine's native stack,
+which a module can neither raise nor measure and whose overflow is a trap that ends the host. In
+Node 22 the engine traps when the measured stack reaches about 1.17 times its native stack: about
+1,150 KiB on V8's default stack. So the default ends a runaway build in a diagnostic naming
+`maxStackBytes` on a default stack, with room for about 150 nested component instances. On an
+engine thread with less than half a megabyte of native stack, lower it to what is free.
+
+A request the session cannot read, such as a limit it does not have or a value that is no
+canonical value, throws `NxEvaluationError` with the code `nx-session-request`, like any failed
+call.
 
 The package offers a session and no one-shot evaluation: to evaluate a function for its value, run
 its image with `@nx-lang/ir-runtime`.

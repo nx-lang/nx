@@ -58,6 +58,14 @@ A session renders a root of a program artifact and keeps its output current as a
 | `nx_session_free` | Releases the session. The artifact may be freed before it. |
 
 Values are canonical JSON and batches are bytes; every buffer is released with `nx_free_buffer`.
-A call that fails returns `NxEvalStatus_Error` with JSON diagnostics and leaves the handle usable.
+A call that fails returns `NxEvalStatus_Error` with JSON diagnostics and leaves the handle usable;
+a request that cannot be read (JSON that does not parse, an unknown option, a value that is no
+canonical value) is the diagnostic `nx-session-request`. So does a call that returns
+`NxEvalStatus_Panic`: the session is as it was before the call.
 A failed flush changes nothing, and its first diagnostic's `note` lists the inputs it dropped. Use
 a session from one thread at a time.
+
+The `maxStackBytes` option, the native stack one call may use, defaults to 256 KiB here, a quarter
+of the runtime's own default, so that a thread with half a mebibyte of stack ends a runaway build
+in a diagnostic and not an overflow. Raise it on a thread with a large stack that renders deeply
+nested output.

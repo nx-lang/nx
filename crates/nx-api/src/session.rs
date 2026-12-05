@@ -17,9 +17,12 @@ use std::collections::BTreeMap;
 /// Why a session call did not succeed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionError {
-    /// The request is not what the call takes: JSON that does not parse, or an unknown option.
-    Request(String),
-    /// NX reported diagnostics. The session, when there is one, is still usable.
+    /// The transport could not carry the call: bytes that are not UTF-8, or a result that does
+    /// not serialize. Nothing a host wrote in a request is reported this way.
+    Transport(String),
+    /// NX reported diagnostics: the program's, the runtime's, or `nx-session-request` for a
+    /// request that is not what the call takes. The session, when there is one, is still
+    /// usable.
     Diagnostics(Vec<NxDiagnostic>),
 }
 
@@ -105,9 +108,22 @@ struct EffectResponse {
     action: NxValue,
 }
 
+/// The code of the diagnostic for a request a host wrote that the call cannot take: JSON that
+/// does not parse, a member or a limit the call does not have, or a value that is no canonical
+/// value.
+pub const SESSION_REQUEST_CODE: &str = "nx-session-request";
+
 fn request<T: for<'de> Deserialize<'de>>(json: &str, what: &str) -> Result<T, SessionError> {
-    serde_json::from_str(json)
-        .map_err(|error| SessionError::Request(format!("{what} is not valid JSON: {error}")))
+    serde_json::from_str(json).map_err(|error| {
+        SessionError::Diagnostics(vec![NxDiagnostic {
+            severity: NxSeverity::Error,
+            code: Some(SESSION_REQUEST_CODE.to_string()),
+            message: format!("{what} cannot be read: {error}."),
+            labels: Vec::new(),
+            help: None,
+            note: None,
+        }])
+    })
 }
 
 /// The runtime's diagnostics in the form the SDKs report.
@@ -262,7 +278,7 @@ pub fn session_dispatch(session: &mut Session, batch: &[u8]) -> Result<String, S
         stale: outcome.stale,
     };
     serde_json::to_string(&response)
-        .map_err(|error| SessionError::Request(format!("The effects do not serialize: {error}")))
+        .map_err(|error| SessionError::Transport(format!("The effects do not serialize: {error}")))
 }
 
 /// Flushes the session, and returns its batch, or `None` when there is nothing to say. A flush

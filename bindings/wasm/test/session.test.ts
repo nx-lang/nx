@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
 import { evaluateFunction, prepareNxIrProgram } from "@nx-lang/ir-runtime";
 import { HostMirror, TypeKind, decodeBatch } from "@nx-lang/value-stream";
 import { DomApplier, type ExternalContext } from "@nx-lang/web";
@@ -197,9 +200,11 @@ let boxed() = <Box><b>{env.mode}</b></Box>
     expect(container.innerHTML).toBe("<div><b>box</b></div>");
   });
 
-  // The module's stack is linear memory of a fixed size. A root that renders itself is ended by
-  // the stack budget the host gives the session, not by a trap.
-  it("ends a function that renders itself at maxStackBytes, with a small stack", () => {
+  // The stack budget is measured on the module's linear-memory stack, 16 MiB, and stands for the
+  // engine's native stack, which is what can overflow and which the module cannot measure. The
+  // default budget, 512 KiB, ends a root that renders itself before this engine's stack does,
+  // with the nesting limits out of the way.
+  it("ends a function that renders itself at the default maxStackBytes, not at a trap", () => {
     using artifact = host.buildProgramArtifact("let Tree(n: int) = <div>{Tree(n + 1)}</div>", {
       fileName: "main.nx"
     });
@@ -208,7 +213,7 @@ let boxed() = <Box><b>{env.mode}</b></Box>
       artifact.startSession({
         root: "Tree",
         arguments: { n: 0 },
-        limits: { maxStackBytes: 64 * 1024, maxInstanceDepth: 1_000_000, maxFuel: 1_000_000_000 }
+        limits: { maxInstanceDepth: 1_000_000, maxFuel: 1_000_000_000 }
       });
     } catch (error) {
       failure = error;
@@ -216,11 +221,52 @@ let boxed() = <Box><b>{env.mode}</b></Box>
     expect(failure).toBeInstanceOf(NxEvaluationError);
     const diagnostic = (failure as NxEvaluationError).diagnostics[0]!;
     expect(diagnostic.code).toBe("nx-ir-resource-limit");
-    expect(diagnostic.help).toBe("The limit reached is maxStackBytes (65536).");
+    expect(diagnostic.help).toBe("The limit reached is maxStackBytes (524288).");
     expect(host.crashed).toBe(false);
 
-    // With the defaults it ends at a guard too, whichever comes first, and never traps.
+    // With every default it ends at a guard too, whichever comes first.
     expect(() => artifact.startSession({ root: "Tree", arguments: { n: 0 } })).toThrowError(NxEvaluationError);
+    expect(host.crashed).toBe(false);
+  });
+
+  // On a native stack smaller than the default budget, here a quarter of V8's default, the
+  // default budget cannot stop the run and the engine traps. A host there sets the budget to what
+  // it has free, and the run ends in a diagnostic naming `maxStackBytes`.
+  it("ends it at maxStackBytes on a stack smaller than the default budget, when the host fits the budget", () => {
+    const fixture = fileURLToPath(new URL("./fixtures/session-small-stack.mjs", import.meta.url));
+    const output = execFileSync(process.execPath, ["--stack-size=246", "--no-warnings", fixture], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"]
+    });
+    const result = JSON.parse(output.trim().split("\n").at(-1)!) as Record<string, unknown>;
+    expect(result["byDefault"]).toEqual({ error: "NxHostCrashedError", help: null, crashed: true });
+    expect(result["fitted"]).toEqual({
+      error: "NxEvaluationError",
+      help: "The limit reached is maxStackBytes (131072).",
+      crashed: false
+    });
+  });
+
+  it("reports a request it cannot read as diagnostics, and the session goes on", () => {
+    using artifact = host.buildProgramArtifact(counter, { fileName: "main.nx" });
+    const code = (call: () => unknown): string | undefined => {
+      try {
+        call();
+      } catch (error) {
+        expect(error).toBeInstanceOf(NxEvaluationError);
+        return (error as NxEvaluationError).diagnostics[0]!.code;
+      }
+      return undefined;
+    };
+    // A limit the session does not have, as plain JavaScript can pass one.
+    const limits = { maxfuel: 1 } as object;
+    expect(code(() => artifact.startSession({ root: "Counter", limits }))).toBe("nx-session-request");
+
+    using session = artifact.startSession({ root: "Counter" });
+    // Values that are no canonical values.
+    expect(code(() => session.setArguments({ start: { $type: 5 } }))).toBe("nx-session-request");
+    expect(code(() => session.setEnvironment({ unit: { $type: 5 } }))).toBe("nx-session-request");
+    expect(session.flush()).toBeUndefined();
     expect(host.crashed).toBe(false);
   });
 });

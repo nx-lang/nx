@@ -31,8 +31,21 @@ use nx_api::{
 use nx_ir::explain_nx_ir_image;
 use serde::{Deserialize, Serialize};
 
-/// The stack budget of a session whose start request names none: half the mebibyte of stack the
-/// toolchain links the module with.
+/// The stack budget of a session whose start request names none.
+///
+/// <para>The budget is measured on the module's linear-memory stack, which `build.rs` links at
+/// 16 MiB and which therefore never runs out first. What can run out is the engine's native
+/// stack, which holds the wasm frames, cannot be raised by a module and cannot be measured from
+/// inside one; overflowing it is a trap that ends the host. The two grow together: measured in
+/// Node 22 over a function, and a component, that renders itself, the engine traps when the
+/// linear-memory stack has used about 1.17 times the native stack's size, at about 1,150 KiB
+/// for V8's default stack of 984 KB, 580 KiB for half of it and 300 KiB for a quarter.</para>
+///
+/// <para>512 KiB is under half of where V8's default stack traps, and still stops a run on a
+/// native stack half that size. It allows about 150 component instances, or 400 template
+/// instances, nested in one another. A host whose engine gives a thread less than half a
+/// megabyte lowers `maxStackBytes`; the runtime's own default, a mebibyte, would trap first on
+/// V8's default stack.</para>
 const SESSION_STACK_BYTES: usize = 512 * 1024;
 
 /// ABI version the loader checks before it makes any other call. Bump it whenever an export's
@@ -812,9 +825,8 @@ fn program_format_value(
 }
 
 fn session_start(program: &ProgramArtifact, argument: Result<&str, OperationError>) -> Operation {
-    // The module's stack is linear memory of a fixed size, a mebibyte as the toolchain links
-    // it, and an overflow is a trap that ends the host. So a session's stack budget defaults
-    // to half of it, which leaves room for the frames above the call.
+    // The runtime's default stack budget is above where the engine's native stack overflows,
+    // which is a trap that ends the host. See `SESSION_STACK_BYTES`.
     let defaults = SessionOptions {
         max_stack_bytes: SESSION_STACK_BYTES,
         ..SessionOptions::default()
@@ -829,7 +841,7 @@ fn session_start(program: &ProgramArtifact, argument: Result<&str, OperationErro
 
 fn session_result<T>(result: Result<T, SessionError>) -> Result<T, OperationError> {
     result.map_err(|error| match error {
-        SessionError::Request(message) => internal_error(message),
+        SessionError::Transport(message) => internal_error(message),
         SessionError::Diagnostics(diagnostics) => evaluation_error(diagnostics),
     })
 }

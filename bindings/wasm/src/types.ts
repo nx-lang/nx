@@ -662,7 +662,11 @@ export interface NxSessionLimits {
   maxComponentDepth?: number;
   /** The most integers one range may hold when a loop iterates it. */
   maxRangeLength?: number;
-  /** How much of the module's stack one call may use, in bytes. */
+  /**
+   * How much stack one call may use, in bytes, measured on the module's own stack as a stand-in
+   * for the engine's native stack, whose overflow is a trap. 512 KiB by default, which ends a
+   * runaway build before V8's default stack does; lower it on a thread with a smaller stack.
+   */
   maxStackBytes?: number;
   /** The largest input one call may be given, as the IR runtimes measure it. Unlimited when left out. */
   maxInputSize?: number;

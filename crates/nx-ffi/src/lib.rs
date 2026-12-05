@@ -987,7 +987,7 @@ fn session_outcome(
             NxEvalStatus::Error,
             serialize_diagnostics_payload(&diagnostics)?,
         )),
-        Err(SessionError::Request(message)) => Err(message),
+        Err(SessionError::Transport(message)) => Err(message),
     }
 }
 
@@ -1022,13 +1022,22 @@ unsafe fn with_session(
         return NxEvalStatus::InvalidArgument;
     }
     let inner = unsafe { &mut *handle.cast::<SessionHandleInner>() };
-    // A session call that fails leaves the session as it was, so a panic part way through one
-    // leaves it at its last state too.
+    // A session call works on a copy and changes the session only once the engine's work is
+    // done (`Session::call` in the runtime), so a panic part way through one leaves the session
+    // as it was before the call, and the handle stays usable after `NxEvalStatus::Panic`. The
+    // runtime's tests pin this for `set_environment` and `dispatch`.
     let result = panic::catch_unwind(panic::AssertUnwindSafe(|| {
         session_outcome(call(&mut inner.session))
     }));
     finish_session_entry(out_buffer, result)
 }
+
+/// The stack budget of a session whose start request names none. It is a quarter of the
+/// runtime's own default, a mebibyte: a caller of this library is often a thread a managed
+/// runtime or an operating system gave half a mebibyte of stack, part of it used already when
+/// the call arrives, and an overflow there ends the process. A host with more to spare sets
+/// `maxStackBytes` in the request.
+const SESSION_STACK_BYTES: usize = 256 * 1024;
 
 /// Starts a reactive session over a program artifact.
 ///
@@ -1036,7 +1045,9 @@ unsafe fn with_session(
 /// "arguments": { … }, "environment": { … }, "options": { "maxFuel": 1000 } }`. `root` names a
 /// function or a component of the entry module; the arguments and the root environment values
 /// are canonical JSON values by name; the options are the session's limits, by the names
-/// diagnostics give them. Every key but `root` is optional.
+/// diagnostics give them. Every key but `root` is optional. `maxStackBytes`, the native stack one
+/// call may use, defaults to 256 KiB here: raise it on a thread with a large stack that renders
+/// deeply nested output, and lower it on one with less to spare.
 ///
 /// On success `out_handle` is the session and the payload is its first batch, value-stream bytes
 /// that build the root's output. On error `out_handle` is null and the payload is the JSON
@@ -1079,7 +1090,10 @@ pub unsafe extern "C" fn nx_session_start(
             |program_artifact| match start_session(
                 program_artifact,
                 request,
-                SessionOptions::default(),
+                SessionOptions {
+                    max_stack_bytes: SESSION_STACK_BYTES,
+                    ..SessionOptions::default()
+                },
             ) {
                 Ok((session, batch)) => {
                     let handle = Box::into_raw(Box::new(SessionHandleInner { session }));
@@ -1115,7 +1129,7 @@ pub unsafe extern "C" fn nx_session_set_arguments(
     unsafe {
         with_session(handle, out_buffer, |session| {
             let arguments =
-                slice_to_str(arguments_ptr, arguments_len).map_err(SessionError::Request)?;
+                slice_to_str(arguments_ptr, arguments_len).map_err(SessionError::Transport)?;
             session_set_arguments(session, arguments).map(|()| Vec::new())
         })
     }
@@ -1138,7 +1152,7 @@ pub unsafe extern "C" fn nx_session_set_environment(
     unsafe {
         with_session(handle, out_buffer, |session| {
             let environment =
-                slice_to_str(environment_ptr, environment_len).map_err(SessionError::Request)?;
+                slice_to_str(environment_ptr, environment_len).map_err(SessionError::Transport)?;
             session_set_environment(session, environment).map(|()| Vec::new())
         })
     }
@@ -1166,7 +1180,7 @@ pub unsafe extern "C" fn nx_session_dispatch(
 ) -> NxEvalStatus {
     unsafe {
         with_session(handle, out_buffer, |session| {
-            let batch = slice_to_bytes(batch_ptr, batch_len).map_err(SessionError::Request)?;
+            let batch = slice_to_bytes(batch_ptr, batch_len).map_err(SessionError::Transport)?;
             session_dispatch(session, batch).map(String::into_bytes)
         })
     }

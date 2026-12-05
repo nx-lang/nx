@@ -293,7 +293,9 @@ NxEvalStatus nx_codegen_nx_ir(const struct NxProgramArtifactHandle *program_arti
  * "arguments": { … }, "environment": { … }, "options": { "maxFuel": 1000 } }`. `root` names a
  * function or a component of the entry module; the arguments and the root environment values
  * are canonical JSON values by name; the options are the session's limits, by the names
- * diagnostics give them. Every key but `root` is optional.
+ * diagnostics give them. Every key but `root` is optional. `maxStackBytes`, the native stack one
+ * call may use, defaults to 256 KiB here: raise it on a thread with a large stack that renders
+ * deeply nested output, and lower it on one with less to spare.
  *
  * On success `out_handle` is the session and the payload is its first batch, value-stream bytes
  * that build the root's output. On error `out_handle` is null and the payload is the JSON
