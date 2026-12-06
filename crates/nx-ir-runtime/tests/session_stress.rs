@@ -137,6 +137,7 @@ struct Seen {
     failed_flushes: u64,
     realized: u64,
     released: u64,
+    item_failures: u64,
 }
 
 fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, seen: &mut Seen) {
@@ -235,6 +236,7 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
                             .apply(&batch)
                             .unwrap_or_else(|error| panic!("{at}: the mirror refuses: {error}"));
                     }
+                    seen.item_failures += session.item_failures().len() as u64;
                     rebuilt(&at, &session, &mirror, &mut random);
                     // Nothing changed since: a second flush has nothing to say.
                     assert!(
@@ -327,12 +329,13 @@ fn every_script_root_survives_random_inputs() {
         }
     }
     println!(
-        "{runs} runs of {iterations} steps: {} environment changes, {} argument changes, {} failed flushes, {} items realized, {} released",
+        "{runs} runs of {iterations} steps: {} environment changes, {} argument changes, {} failed flushes, {} items realized, {} released, {} item failures",
         seen.environment_changes,
         seen.argument_changes,
         seen.failed_flushes,
         seen.realized,
-        seen.released
+        seen.released,
+        seen.item_failures
     );
     // The default settings reach each kind of input the test is for.
     if only.is_none() && seeds >= 4 && iterations >= 40 {
@@ -341,5 +344,6 @@ fn every_script_root_survives_random_inputs() {
         assert!(seen.failed_flushes > 0, "no failed flush");
         assert!(seen.realized > 0, "no item realized");
         assert!(seen.released > 0, "no item released");
+        assert!(seen.item_failures > 0, "no realized item failed in a flush");
     }
 }

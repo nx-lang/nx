@@ -286,7 +286,7 @@
       "meter": {
         "flushes": [
           {
-            "cells": 43,
+            "cells": 33,
             "ops": 2
           }
         ],
@@ -471,6 +471,255 @@
         }
       ],
       "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 26,
+            "ops": 2
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Insert"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "NoteRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "zero"
+                          }
+                        },
+                        "record": "Note"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "one"
+                          }
+                        },
+                        "record": "Note"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "two"
+                          }
+                        },
+                        "record": "Note"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "three"
+                          }
+                        },
+                        "record": "Note"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "notes"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "item": 2,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 8
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 8
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 70
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "NoteRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "1: one"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "3: three"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 3,
+          "item": 1
+        }
+      ],
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "item": 2,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 8
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 8
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 70
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "NoteRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "1: one"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "3: three"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 3,
+          "item": 1
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "0: zero"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 2
+        }
+      ],
+      "liveNodes": 6,
       "meter": {
         "flushes": [
           {

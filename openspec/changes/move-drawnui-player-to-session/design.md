@@ -19,7 +19,7 @@ in `src/lib.rs`) does this today:
   (`cx.after`), because DrawnUI holds the firing control out of the tree. A `rebind` walk moves fresh
   tokens onto surviving controls so a second event in the same frame works.
 - For a templated control it stores the items and template per list, compares them by value on every
-  patch, and calls `call_function(template, {Item, Index})` for each realized item DrawnUI binds.
+  patch, and calls `call_function(template, {Item, Index})` for each cell DrawnUI binds.
   The result is rendered into a second tree that is never finished, so realized item state survives
   recycling. Realized items get no environment from the list's place.
 - It counts controls plus components against `MAX_NESTING = 128`, and keeps the `patches`, `mounts`
@@ -40,8 +40,11 @@ in `src/lib.rs`) does this today:
 - A lazy range of a `for` block's rows. A `for` is a block the session places itself. A host that
   wants lazy rows writes a function-valued property instead, which is what DrawnUI's catalog already
   does. The item stays in `specs/future.md`.
-- Sending a large items list by range. The items property still crosses whole, once, and is diffed
-  by the usual list ops afterwards.
+- Sending a large items list by range. The items property crosses whole once. After that, a change
+  to a list of two or more items is written with `LIST_SET`, `LIST_SPLICE` and `LIST_MOVE`, so an
+  edit sends one record and an insert sends one splice. The session still evaluates the list
+  expression again, compares the items and computes every key on each change, which is work in
+  proportion to the list. See "Cost" below.
 - Templates without items (`HeaderTemplate`) or with other parameters (`FooterTemplate Count`).
   DrawnUI for Rust draws neither today. They can be added later as a realized item with host-given
   arguments.
@@ -149,15 +152,17 @@ a realized id replaces its content, as `ROOT` does. `ITEM_RELEASE` detaches the 
 the id. A realized item's content is one placement, like the root. It is not one of the element's
 fields, so the element's value doesn't change when a realized item is realized.
 
-A flush visits an element's realized items directly after the element's own computations and
-content, in ascending realized item id, so a realized item nested in another realized item's content
-is visited inside it. A realized item's ops follow the same rules as the root's: creation ops first,
-then one `ITEM_REALIZE` that writes its content whole whenever the realized item realized, was
-rebuilt, failed, or an item of its content was added, removed, replaced or moved. After the last
-visit come every `ITEM_INDEX`, in visit order, then every `ITEM_RELEASE`, with a realized item's
-nested realized items before it and siblings in ascending id, and then the `FREE`s. Releasing,
-failing or rebuilding a realized item first releases the realized items nested in its content,
-innermost first.
+A flush visits the realized items of a template instance's elements after all of that instance's
+computations and content, in ascending realized item id among that instance's items, whichever
+element each belongs to. A realized item nested in another realized item's content is visited inside
+it. One position for each instance is simpler than one for each element, and matching still runs
+after the hole that writes the items field. A realized item's ops follow the same rules as the
+root's: creation ops first, then one `ITEM_REALIZE` that writes its content whole whenever the item
+is realized, was rebuilt, failed, or an item of its content was added, removed, replaced or moved.
+After the last visit come every `ITEM_INDEX`, in visit order, then every `ITEM_RELEASE`, with a
+realized item's nested realized items before it and siblings in ascending id, and then the `FREE`s.
+Releasing, failing or rebuilding a realized item first releases the realized items nested in its
+content, innermost first.
 
 A realized item's node runs are taken when `realize_item` builds its instances, as the engine takes
 runs at instance creation anywhere. Tokens, strings, types and templates are numbered when the flush
@@ -168,16 +173,18 @@ flush or reset, whether or not it writes a batch, as the engine releases freed r
 call restores the whole allocator, high-water mark included, with the rest of the session.
 
 Realized item ids are given out by the session when `realize_item` is called: the lowest id that is
-not realized, not waiting for its realization to be written, and not released since the last written
-batch. An id that a failed flush discards becomes free again. A host doesn't check the allocation
-rule. It only refuses a realization of an id that is already realized.
+not realized, not waiting for its realization to be written, and not released since the last
+successful flush or reset. A flush that has nothing to write is such a flush, so an id realized and
+released before it is free again after it. The host never saw that id. An id that a failed flush
+discards becomes free again. A host doesn't check the allocation rule. It only refuses a realization
+of an id that is already realized.
 
 The header's version becomes `2`. There is no compatibility to keep.
 
 Alternatives:
 
 - *A reserved field on the element holding its realized items.* The element's value would change
-  whenever a realized item realized, and every host reading values would see realized items that
+  whenever an item is realized, and every host reading values would see realized items that
   aren't part of the program's output.
 - *Codes 10–12, with codes counted per direction.* This works, but it invites a wrong error message
   in a tool that dumps batches.
@@ -198,14 +205,31 @@ realized item fails during a flush, the realized item is *failed*: its content a
 dropped, an `ITEM_REALIZE` writes `empty` as its content, it stays realized, and the rest of the
 flush commits. The flush's realized item failures, each a realized item id and its diagnostic, can
 be read after the flush: `item_failures()` in Rust, `nx_session_item_failures` in C, and
-`itemFailures` on the wasm session. The guards that bound the whole call (`maxFuel`, `maxLiveNodes`,
+`itemFailures()` on the wasm session. The guards that bound the whole call (`maxFuel`, `maxLiveNodes`,
 `maxBatchCells`) still fail the flush, because the realized item isn't the only thing that used them
 up.
 
-A failed realized item is still a tracked computation. It keeps the record of what it read up to the
-failure, and a flush builds it again when any of that changes (an environment value, an override,
-its item, its template), so a fix elsewhere heals it. The rebuild model builds every realized item
-at every flush, so it reaches the same result.
+Failing a realized item discards the state of the components in its content, as an error boundary
+that remounts its content does. A failed realized item is still a tracked computation. Its record
+holds exactly its item cell, its index cell and the environment of its position, and a flush builds
+it again, with fresh state, when:
+
+- its item or index cell changes (matching writes a failed item's cells like any other's, and writes
+  an item the parameter does not admit before failing the item);
+- its template field holds another function;
+- any override or root environment value of its position changes, whether or not the template read
+  it.
+
+A host can also release the item and realize it again. A change of state can't be the trigger, since
+the state is gone: a row that fails after a tap stays empty until one of the above happens. A rebuild
+that fails again writes no op (the host already holds the item empty) and is reported again. The
+rule is wider than "what the template read", which costs fuel on a rebuild that fails again, and it
+is exact so that a second runtime gives the same counts.
+
+The rebuild model builds every realized item fresh at every build. It holds empty, without building
+it, an item the session holds failed whose failure dropped a component's state, because a fresh
+build of that item would succeed where the session waits. `ir_session_stress` counts the item
+failures it meets, and the `Fragile` script covers a failure caused by state.
 
 `release_item` is an input and evaluates nothing. Realizing a key whose release is waiting realizes
 a new realized item with fresh state.
@@ -296,14 +320,63 @@ fiddle's main only once an NX release carries the session. The fiddle's `nx` lan
 `@nx-lang/ir-runtime` refuses. `the_walk_an_event_costs` is run before
 and after, against the 709 µs baseline for 65 controls.
 
+## Cost
+
+Measured with `cargo run --release -p nx-api --example session_bench` on one machine, so the
+ratios matter more than the numbers. "Before" is the first implementation (`38adda33`). The rows
+with no realized item and the "before" rows of the 2,000-item list were measured by the reviewer on
+another machine.
+
+A list of 10,000 keyed items:
+
+| Realized | Step | Before | After |
+| --- | --- | --- | --- |
+| 20 | edit one item | 12.95 ms, 60,034 cells | 9.88 ms, 49 cells |
+| 20 | insert at `0` | 17.26 ms, 60,268 cells | 11.2 ms, 150 cells |
+| 20 | realize 20 items | 2.6 ms | 0.2 ms |
+| 0 | edit one item | 9.9 ms, 60,016 cells | 11.3 ms, 31 cells |
+| 0 | insert at `0` | 14.4 ms, 60,058 cells | 8.2 ms, 24 cells |
+
+A list of 2,000 keyed items:
+
+| Realized | Realize all | First flush | Edit one item | Insert at `0` |
+| --- | --- | --- | --- | --- |
+| 20, before | 0.6 ms | 0.05 ms | 2.6 ms | 3.3 ms |
+| 20, after | 0.17 ms | 0.03 ms | 2.0 ms | 2.06 ms |
+| 1,000, before | 84 ms | 42 ms | 44.5 ms | 103.5 ms |
+| 1,000, after | 16.6 ms | 2.0 ms | 2.44 ms | 10.7 ms |
+| 2,000, before | 355 ms | 167 ms | 166.5 ms | 382 ms |
+| 2,000, after | 47.4 ms | 5.1 ms | 2.78 ms | 18.4 ms |
+
+What changed:
+
+- The live tree's tables are paged and copy-on-write, so a guard copies the pages it writes and not
+  the whole tree. A visit takes a guard only when it has work, and the stream tables are undone
+  from a journal.
+- The session keeps an index from stream node to instance and from realized item id to slot, and
+  each instance's realized items sorted by id and by key hash. `realize_item` reads the one item.
+- A record type's key descriptor is looked up once for each call. Keys are compared by hash and
+  then by value. Fuel is still one `key` event for each item.
+- A value hole that held and holds two or more items is written with list ops.
+
+What is left grows with the list and not with what is realized: the list expression runs again
+(about one fuel unit for each item), the leaf compares the items, and matching computes every key.
+That is the 2 ms of an edit on 2,000 items and the 10 ms on 10,000. An insert at `0` with every item
+realized writes one `ITEM_INDEX` for each, which is the host's work too. `realize_item` also has a
+fixed cost for its guard, about 20 µs at 1,000 to 2,000 realized items.
+
 ## Risks / Trade-offs
 
 - [Items kept realized while scrolled away grow the live tree] → The player caps realized items at
   1,000 and releases the least recently bound. `realize_item` checks `max_live_nodes` itself.
 - [Every item's key is evaluated on each items change while items are realized] → One `key` event per
   item, the same as a keyed `for`. Task 4.7 measures it on 10,000 items.
-- [The items list still crosses whole] → The cost was there before. Range transfer is left for later
-  and noted in `specs/future.md`.
+- [The items list is evaluated, compared and keyed whole on each change] → The cost was there
+  before, and it no longer includes sending the list: a change is written with list ops. Range
+  transfer is left for later and noted in `specs/future.md`.
+- [A literal list of one record can't be realized on] → A field no expression sets is fixed in the
+  element's template, and `realize_item` refuses it. A fiddle example needs two or more records,
+  or a function that returns the list.
 - [Stream version `2` breaks any host pinned to version 1] → No released host reads the stream yet.
 
 ## Migration Plan

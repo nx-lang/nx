@@ -30,6 +30,52 @@
       ]
     }
   },
+  "main.nx::Fragile": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Weigh",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "List",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "BrittleRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Contact",
+              "email": "ada@x.dev",
+              "name": "ada",
+              "weight": 1
+            },
+            {
+              "$type": "Contact",
+              "email": "kai@x.dev",
+              "name": "kai",
+              "weight": 1
+            },
+            {
+              "$type": "Contact",
+              "email": "lin@x.dev",
+              "name": "lin",
+              "weight": 1
+            }
+          ]
+        }
+      ],
+      "title": "fragile"
+    }
+  },
   "main.nx::Groups": {
     "batches": [],
     "initial": {
@@ -352,6 +398,17 @@
         }
       ],
       "title": "scraps"
+    }
+  },
+  "main.nx::Solo": {
+    "batches": [],
+    "initial": {
+      "$type": "List",
+      "ItemTemplate": {
+        "$type": "Function",
+        "module": "main.nx",
+        "name": "CompactRow"
+      }
     }
   },
   "main.nx::Things": {

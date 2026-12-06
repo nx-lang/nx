@@ -2,8 +2,8 @@
 
 ### Requirement: A value stream is a sequence of batches of u32 cells with a fixed header
 A value stream SHALL be a sequence of batches within a session. A batch SHALL be little-endian u32
-realized items, and its length SHALL be a multiple of four bytes. Its header SHALL be seven realized
-items in this order:
+cells, and its length SHALL be a multiple of four bytes. Its header SHALL be seven cells in this
+order:
 
 1. the magic `0x5343584E` (the bytes `NXCS`);
 2. the version, `2`;
@@ -20,9 +20,9 @@ by one. A host that has applied no batch SHALL accept as its first batch either 
 reset flag in epoch `0` with sequence `0`, or a reset batch in any epoch; every later reset SHALL
 raise the host's epoch by exactly one, and the host SHALL refuse any other first batch or reset. A
 dispatch batch SHALL carry the epoch of the producer batches its tokens came from. `0xFFFFFFFF`,
-written `none`, SHALL be reserved for an absent optional realized item and SHALL never be an id or a
+written `none`, SHALL be reserved for an absent optional cell and SHALL never be an id or a
 count. A list SHALL be written as a count followed by its elements, everywhere in the format. In
-this spec, `[x...]` is such a list, and a comma-separated run of realized items is a fixed tuple
+this spec, `[x...]` is such a list, and a comma-separated run of cells is a fixed tuple
 with no count. A 64-bit payload SHALL be two cells, low word first.
 
 #### Scenario: A reset starts the session over
@@ -232,7 +232,7 @@ content SHALL NOT appear in its element's value.
 #### Scenario: Both mirrors read a realized item back
 - **WHEN** the Rust and JavaScript mirrors apply a golden that realizes an item for a list node
 - **THEN** both SHALL read back the realized item's element node, field, index and content, and the
-  list's value SHALL be what it was before the realized item realized
+  list's value SHALL be what it was before the item was realized
 
 #### Scenario: A list freed inside a subtree with a realized item is refused
 - **WHEN** a batch frees a `Stack` node whose content holds a list node with a realized item, and

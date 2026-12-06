@@ -12,6 +12,7 @@ import {
   FIELD_FLAG_CONTENT,
   HoleKind,
   StreamError,
+  ITEM_OP_NAMES,
   isItemOp,
   TypeKind,
   ValueKind,
@@ -227,7 +228,8 @@ export class DomApplier {
     // before it applies anything.
     const itemOp = batch.ops.findIndex(isItemOp);
     if (itemOp !== -1) {
-      this.broken = `op ${itemOp}: a DOM host does not take realized-item ops`;
+      const name = ITEM_OP_NAMES[batch.ops[itemOp]?.op as keyof typeof ITEM_OP_NAMES];
+      this.broken = `op ${itemOp}: a DOM host does not take realized-item ops (${name})`;
       throw new StreamError(this.broken);
     }
     if (batch.header.reset) {

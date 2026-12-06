@@ -912,7 +912,8 @@ function readOp(reader: Reader): Op {
   }
 }
 
-const ITEM_OP_NAMES = { itemRealize: "ITEM_REALIZE", itemIndex: "ITEM_INDEX", itemRelease: "ITEM_RELEASE" } as const;
+/** The realized-item ops by their wire names. */
+export const ITEM_OP_NAMES = { itemRealize: "ITEM_REALIZE", itemIndex: "ITEM_INDEX", itemRelease: "ITEM_RELEASE" } as const;
 
 /** Decodes a producer batch, validating its structure. */
 export function decodeBatch(bytes: Uint8Array | ArrayBuffer): Batch {

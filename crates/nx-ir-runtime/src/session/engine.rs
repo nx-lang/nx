@@ -1039,12 +1039,16 @@ pub(crate) struct Engine<'p> {
     pub(crate) item_release: RefCell<Vec<Arc<[u32]>>>,
     /// The element fields whose value the call changed, by node and field.
     pub(crate) touched: RefCell<HashSet<(u32, u32)>>,
+    /// How many guarded steps are under way, and what they did to the session's tables: a
+    /// step that fails takes its part back, so no step copies the tables.
+    pub(crate) guards: std::cell::Cell<u32>,
+    pub(crate) undo: RefCell<Vec<Undo>>,
     /// The same fields in the order they were first changed, so a guarded step that fails
     /// takes back the ones it added.
     pub(crate) touched_log: RefCell<Vec<(u32, u32)>>,
     /// What keys the records of each type a list of realized items held in this call, by the
     /// module of the list's template and the type's name.
-    pub(crate) item_keys: RefCell<HashMap<(u32, Arc<str>), Option<Arc<super::items::KeyInfo>>>>,
+    pub(crate) item_keys: RefCell<ItemKeys>,
     /// The realized items that failed in the flush, in visit order.
     pub(crate) item_failures: RefCell<Vec<(u32, crate::NxIrRuntimeError)>>,
     current: RefCell<Option<Running>>,
@@ -1070,6 +1074,20 @@ pub(crate) struct Engine<'p> {
 
 pub(crate) fn internal<T>(message: impl Into<String>) -> Result<T> {
     fail(TEMPLATES, message)
+}
+
+/// The key descriptor of each record type name, as the module of a template function sees it.
+pub(crate) type ItemKeys = HashMap<(u32, Arc<str>), Option<Arc<super::items::KeyInfo>>>;
+
+/// One change a guarded step made to the session's tables, as what takes it back.
+#[derive(Debug)]
+pub(crate) enum Undo {
+    /// The strings of a value were counted in (`true`) or out.
+    Strings(super::encode::Sv, bool),
+    /// A handler was held under a handle, or with `Some` let go of.
+    Held(u32, Option<super::live::Held>),
+    /// The next handle was this.
+    NextHandle(u32),
 }
 
 impl<'p> Engine<'p> {
@@ -1121,6 +1139,8 @@ impl<'p> Engine<'p> {
             item_release: RefCell::new(Vec::new()),
             touched: RefCell::new(HashSet::new()),
             touched_log: RefCell::new(Vec::new()),
+            guards: std::cell::Cell::new(0),
+            undo: RefCell::new(Vec::new()),
             item_keys: RefCell::new(HashMap::new()),
             item_failures: RefCell::new(Vec::new()),
             current: RefCell::new(None),

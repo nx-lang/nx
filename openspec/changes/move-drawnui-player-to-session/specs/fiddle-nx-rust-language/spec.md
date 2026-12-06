@@ -8,7 +8,7 @@ drawn, so that what the engine holds for them, such as a scroll position, is kep
 player SHALL match the new session's first rendered value against the controls that stand, by
 position, keeping a control whose name, bound events and templated-ness are unchanged. It SHALL then
 take the new node ids and tokens for the kept controls, drop the old session's realized items, and
-have DrawnUI bind its realized items again against the new session. This match SHALL be the only
+have DrawnUI bind its cells again against the new session. This match SHALL be the only
 whole-drawing comparison the player makes. A program handed to the player starts from its initial
 state, so a run the page makes by itself SHALL hand the player nothing when the player already holds
 that program.
@@ -160,7 +160,7 @@ with a diagnostic under the editor. The player SHALL count the controls a batch 
 realized item continuing the depth of its control, and SHALL leave components to the session's
 component depth (`maxComponentDepth` 100 and `maxInstanceDepth` 500, the session's defaults). It
 SHALL check a batch's nesting before taking it, and SHALL restore the session as it was before the
-event or realized item bind when the batch nests too deep, so the session never runs ahead of the
+event or cell bind when the batch nests too deep, so the session never runs ahead of the
 drawing. An event's effects SHALL be held until its batch is taken. Where it is a realized item that
 nests too deep, the realized item SHALL be left empty and named in the console, and the rest of the
 drawing SHALL stand. The player SHALL stay loaded and SHALL draw the next program.

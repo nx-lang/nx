@@ -4,6 +4,10 @@
       "batches": [],
       "initial": 99
     },
+    "main.nx::Fragile": {
+      "batches": [],
+      "initial": 149
+    },
     "main.nx::Groups": {
       "batches": [],
       "initial": 226
@@ -27,6 +31,10 @@
     "main.nx::Scraps": {
       "batches": [],
       "initial": 43
+    },
+    "main.nx::Solo": {
+      "batches": [],
+      "initial": 5
     },
     "main.nx::Things": {
       "batches": [],

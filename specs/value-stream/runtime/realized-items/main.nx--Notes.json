@@ -55,6 +55,35 @@
     },
     {
       "flush": true
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "releaseItem": 2
+    },
+    {
+      "flush": true
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "flush": true
     }
   ]
 }

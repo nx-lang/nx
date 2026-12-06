@@ -196,7 +196,7 @@ ROOT node 46
 field `0` is `class`, and both strings already exist, so the batch is 19 cells:
 
 ```text
-5343584e 1 0 0 0 2 13      header: magic, version 1, no reset, producer, epoch 0, sequence 2, 19 cells
+5343584e 2 0 0 0 2 13      header: magic, version 2, no reset, producer, epoch 0, sequence 2, 19 cells
 ffffffff 0                 strings: none
 0                          types: none
 0                          templates: none
@@ -282,7 +282,8 @@ freed text that comes back gets a new id.
 
 A flush writes its ops in the order its computations run, parents before children. Each
 computation creates what its new content needs, children before parents and one `INSTANCE` for each
-template instance, then places it: a value hole and the root are written whole (`SET`, `ROOT`), a
+template instance, then places it: a value hole and the root are written whole (`SET`, `ROOT`), except that a value
+hole that held and holds two or more items changes by `LIST_SET`, `LIST_SPLICE` and `LIST_MOVE`, a
 block that switches writes one splice, and a loop writes its creates, then removes, moves and
 inserts. Node frees come last, in ascending id. A session's stream never defines a type of kind `6`
 (`$content`): the session places deferred markup itself, where the reference producer writes the
@@ -310,15 +311,28 @@ XAML have them, with these differences:
   realized, whatever the host scrolls past. A new template function builds each item again, with
   the same id and no state.
 
-A realization is built at once and written by the next flush. A flush writes an element's realized
-items after the element's own ops, in ascending item id, then every `ITEM_INDEX`, then every
+`realize_item` refuses an element that is not part of a markup template's instance, and a field
+that no expression sets: one left out, or set by a literal or by one record written out
+(`ItemsSource={<Contact ... />}`).
+
+A realization is built at once and written by the next flush. A flush writes the realized items of
+a template instance's elements after all of that instance's own ops, in ascending item id among
+them, then every `ITEM_INDEX`, then every
 `ITEM_RELEASE` with nested items first, then the frees. An item realized and released between two
-flushes writes nothing. A reset batch holds no item ops: the session releases every item, and ids
-start again from `0`.
+flushes writes nothing, and its id is free again after that flush. A reset batch holds no item ops:
+the session releases every item, and ids start again from `0`.
+
+The items field crosses whole once. After that a change to it is written with list ops, so an edit
+to one of 10,000 items sends one record. The session still evaluates, compares and keys the whole
+list on each change.
 
 An item whose content fails in a flush does not fail the flush, unless the failure is `maxFuel`,
 `maxLiveNodes` or `maxBatchCells`. The item is written as `empty`, stays realized, and is listed
-by `Session::item_failures`. It is built again when what it read changes.
+by `Session::item_failures`. The failure discards the state of the components in the item, as an
+error boundary that remounts its content does. The item is built again, with fresh state, when its
+item or index changes, when its template field holds another function, when any override or root
+environment value of its position changes (whether or not the template read it), or when the host
+releases it and realizes it again. A build that fails again writes no op and is listed again.
 
 ### Validation in two levels
 

@@ -26,7 +26,7 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 399
+          "node": 453
         },
         {
           "call": 1,
@@ -75,7 +75,7 @@
           "instantiation": 1,
           "kind": "template",
           "module": "main.nx",
-          "template": 57
+          "template": 64
         },
         {
           "hole": 0,
@@ -210,7 +210,7 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 394
+          "node": 448
         },
         {
           "component": 1,
@@ -272,7 +272,7 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 404
+          "node": 458
         },
         {
           "call": 1,

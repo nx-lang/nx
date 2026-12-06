@@ -354,7 +354,7 @@
       "meter": {
         "flushes": [
           {
-            "cells": 33,
+            "cells": 31,
             "ops": 3
           }
         ],
@@ -521,7 +521,7 @@
       "meter": {
         "flushes": [
           {
-            "cells": 39,
+            "cells": 37,
             "ops": 3
           }
         ],

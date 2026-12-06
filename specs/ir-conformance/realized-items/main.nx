@@ -173,6 +173,31 @@ component <Scraps extends Node /> = {
   </Panel>
 }
 
+// A component whose own state makes it fail. The row that holds it is emptied and the state goes
+// with it, so the row stays empty until something it read outside that state changes.
+component <Brittle extends Node /> = {
+  state { count:int = 0 }
+  <Panel title={"left " + 10 / (1 - count)}>
+    <Button label="Push" onTapped=<State.Update count={count + 1} /> />
+  </Panel>
+}
+
+let <BrittleRow Item:Contact />: Node = <Panel title={Item.name + " " + Item.weight + " " + env.mode}><Brittle /></Panel>
+
+component <Fragile extends Node /> = {
+  state { book:Book = <Book contacts={roster()} /> }
+  <Panel title="fragile">
+    <Button label="Weigh" onTapped=<State.Update book=<Book contacts={weigh(0, 2, book.contacts)} /> /> />
+    <List TItem=Contact ItemsSource={book.contacts} ItemTemplate={BrittleRow} />
+  </Panel>
+}
+
+// A list whose items field no expression sets: a session refuses to realize its item. One record
+// written out as the field's value (`ItemsSource={<Contact ... />}`) is fixed in the same way.
+component <Solo extends Node /> = {
+  <List TItem=Contact ItemTemplate={CompactRow} />
+}
+
 // A template whose second parameter takes no index.
 component <Captions extends Node /> = {
   <Labeled ItemsSource={roster()} ItemTemplate={LabeledRow} />

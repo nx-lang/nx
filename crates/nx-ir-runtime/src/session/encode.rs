@@ -150,7 +150,7 @@ fn string_id(
     next
 }
 
-fn each_string(value: &Sv, visit: &mut dyn FnMut(&Arc<str>)) {
+pub(crate) fn each_string(value: &Sv, visit: &mut dyn FnMut(&Arc<str>)) {
     match value {
         Sv::Str(text) => visit(text),
         Sv::Function { module, name } => {

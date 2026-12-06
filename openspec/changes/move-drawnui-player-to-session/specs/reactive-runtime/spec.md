@@ -12,7 +12,12 @@ fields SHALL be read as the last flush left them, and the function SHALL be call
 parameters it declares, as a function binds to a function type. The call SHALL refuse with
 `nx-session-item`, and change nothing, when:
 
-- the node is not live or is not an element;
+- the node is not live, is not an element, or is not an element of a markup template's instance
+  (an element created inside data holds no realized item);
+- either field is not set by an expression of the element's markup. A field that is left out, or
+  that is set by a literal or by one construction written out (`ItemsSource={<Contact ... />}`), is
+  fixed in the element's template and is refused. A list of two or more items written out is an
+  expression;
 - either field is missing or has the wrong kind;
 - the template field holds no function, or the index is outside the list;
 - `item` or `index_param` does not name a parameter of the function type, or both name the same one;
@@ -35,7 +40,7 @@ released at the next successful flush or reset, whether or not it writes a batch
 freed nodes are, and SHALL be free from the call after it. A failed call SHALL restore the whole
 allocator, the highest id the session has allocated included, with the rest of the session. The id
 SHALL be the lowest that is not realized, not waiting for its realization to be written, and not
-released since the last batch the session wrote.
+released since the last successful flush or reset, whether or not that flush wrote a batch.
 
 A realized item SHALL be output of the session like any other: its content is produced by a tracked
 computation, a component instance in it keeps state as at any other place, and a flush SHALL update
@@ -90,7 +95,7 @@ whose release is waiting SHALL realize a new item with fresh state.
   as `index_param`
 - **THEN** `realize_item` SHALL refuse with `nx-session-item`
 
-#### Scenario: An realized item's node ids precede the flush's
+#### Scenario: A realized item's node ids precede the flush's
 - **WHEN** a realized item whose instances take runs `10` to `12` is realized, a dispatch then adds
   a main-tree node, and the host flushes
 - **THEN** the new main-tree node SHALL take the run after `12`
@@ -110,7 +115,7 @@ whose release is waiting SHALL realize a new item with fresh state.
 - **THEN** `realize_item` SHALL fail with `nx-ir-resource-limit` naming `maxLiveNodes`, and the next
   flush SHALL write only what other inputs changed
 
-#### Scenario: A realized item realized and released before a flush writes nothing
+#### Scenario: An item realized and released before a flush writes nothing
 - **WHEN** the host realizes an item and releases it, and then flushes
 - **THEN** the batch SHALL hold no op for the realized item
 
@@ -118,12 +123,15 @@ whose release is waiting SHALL realize a new item with fresh state.
 A realized item's key SHALL be computed from its item value. When the item is a record whose type
 has a key clause, its own or inherited, as the image's record declaration carries it
 (`nx-ir-format`), the key SHALL be the record type that declares the key clause and the values of
-its key fields in written order, as a for block over that type keys its rows. Otherwise the key
-SHALL be the item's position. A type key and a position SHALL never be equal. Computing a key SHALL
-be one `key` event, charged as a for block's row key is. Realizing an item whose element, template
-field, items field and key match a realized item SHALL return the realized item and change nothing
-when its index is the same. When the index differs, it SHALL refuse with `nx-ir-duplicate-key`,
-printed as for a for block.
+its key fields in written order, as a for block over that type keys its rows. A record value carries
+its type's name and no module, so when more than one module of the program declares a record type of
+that name with a key clause, the session SHALL take the one in the module that declares the template
+field's function, and otherwise the first in the program's module order. Otherwise the key SHALL be
+the item's position. A type key and a position SHALL never be equal. Computing a key SHALL be one
+`key` event, charged as a for block's row key is. Realizing an item whose element, template field,
+items field and key match a realized item SHALL return the realized item and change nothing when its
+index is the same. When the index differs, it SHALL refuse with `nx-ir-duplicate-key`, printed as
+for a for block.
 
 When a flush finds the items field of an element with realized items changed, it SHALL compute every
 item's key in item order, and an item whose key equals an earlier item's key SHALL fail the flush
@@ -176,13 +184,25 @@ release the realized items of the elements in its content, innermost first.
 ### Requirement: A realized item that fails in a flush is emptied and the flush goes on
 A realized item SHALL become *failed* when a computation inside it fails during a flush, with any
 diagnostic except a guard that bounds the whole call (`maxFuel`, `maxLiveNodes`, `maxBatchCells`).
-Then its content and the instances in it SHALL be dropped, an `ITEM_REALIZE` SHALL write `empty` as
-its content, it SHALL stay realized, and the rest of the flush SHALL commit. The session SHALL keep
-the realized item failures of the last successful flush, each a realized item id and its
-diagnostics, in the order the flush visited the realized items, for the host to read. A failed
-realized item SHALL stay a tracked computation: it SHALL keep the record of what it read up to the
-failure, its item, its template field and the cells of its position, and a flush SHALL build it
-again when any of those changes, so a fix elsewhere heals it.
+Then its content, the instances in it and the state of the components in it SHALL be dropped, as an
+error boundary that remounts its content drops them, an `ITEM_REALIZE` SHALL write `empty` as its
+content, it SHALL stay realized, and the rest of the flush SHALL commit. The session SHALL keep the
+realized item failures of the last successful flush, each a realized item id and its diagnostics, in
+the order the flush visited the realized items, for the host to read. A failed realized item SHALL
+stay a tracked computation whose record holds exactly its item cell, its index cell and the
+environment of its position. A flush SHALL build it again, with fresh state, when:
+
+- its item cell or its index cell changes. The matching of kept items SHALL write a failed item's
+  cells as it writes the others, and SHALL write an item its parameter does not admit before it
+  fails the realized item, so the next change of that item builds it again;
+- its template field holds another function value;
+- any override value or root environment value of its position changes, whether or not the template
+  read it.
+
+A change of state cannot build it again, since the state went with the content. A host MAY also
+release the item and realize it again, which builds it with fresh state. A failed item that is built
+again and fails again SHALL write no op, since the host already holds it empty, and SHALL be listed
+in that flush's failures again. Each such build spends fuel and is counted by the meter.
 
 #### Scenario: An item edit that breaks one realized item leaves the rest
 - **WHEN** items are realized for three items, and a dispatch changes the second item so its template
@@ -195,6 +215,21 @@ again when any of those changes, so a fix elsewhere heals it.
 #### Scenario: A fixed environment value heals a failed realized item
 - **WHEN** a realized item failed reading `env.divisor`, which was `0`, and the host sets it to `2`
 - **THEN** the next flush SHALL build the realized item again and write its content
+
+#### Scenario: A failure caused by state drops the state and waits
+- **WHEN** a realized item holds a component that shows `10 / (1 - count)`, a dispatch raises its
+  `count` to `1`, and the host flushes
+- **THEN** the flush SHALL write the realized item's content as `empty`, list it in its failures,
+  and discard the component's state
+- **AND** a later flush with no other change SHALL NOT build the realized item
+- **AND** a change of an environment value above it, a change of its item, or a release followed
+  by a realization SHALL build it again with `count` `0`
+
+#### Scenario: An unrelated override change builds a failed item again
+- **WHEN** a realized item failed dividing by its item's `weight` of `0`, and the host sets a root
+  environment value the template never reads
+- **THEN** the next flush SHALL build the realized item again, which fails again
+- **AND** the flush SHALL write no op for it and SHALL list it in its failures
 
 #### Scenario: A fixed item rebuilds its failed realized item
 - **WHEN** a later dispatch changes that item back to a value the template takes
@@ -215,7 +250,7 @@ SHALL be a function of the program, the root, the options and the sequence of in
 Root arguments and root environment values SHALL be checked at the boundary as the value-evaluation
 APIs check them, and a refused input SHALL change nothing. Every input SHALL have the equality
 cutoff: an argument or a root environment value set to the value it holds, as a host would see it
-written, and a root value cleared that was not set, SHALL change no realized item and take no
+written, and a root value cleared that was not set, SHALL change no cell and take no
 revision.
 
 `Session::reset` SHALL first bring the live tree up to date as `flush` does, writing no batch for
@@ -254,27 +289,27 @@ nothing.
 
 #### Scenario: A reset releases the realized items
 - **WHEN** a session with two realized items is reset
-- **THEN** the reset batch SHALL hold no realized-item op, and the next realized item realized SHALL
+- **THEN** the reset batch SHALL hold no realized-item op, and the next item realized SHALL
   get id `0`
 
 ### Requirement: A handler is made by a computation that reads exactly what the handler captures
 An action handler SHALL be made by the computation that evaluates its node. The handler SHALL
 capture the slots its node and the nodes beneath it read, as `component-action-handlers` defines,
-and the computation's record SHALL hold a read of each of those slots that is a realized item. A
-state field of the handler's owner SHALL NOT be captured and SHALL NOT be a read: the handler reads
-it live when it runs. A handler whose node carries the environment flag SHALL also capture the
-*written overrides* of its position, outermost first: the override cells of every provide scope
-around the position whose scope has the handler's owner, the overrides stamped on the fragments
-around it by computations of that owner, and the overrides of the `envProvide` nodes being evaluated
-around the node in its own computation. Its computation's record SHALL hold a read of each of those
-realized items. It SHALL capture neither the overrides around the place where another body put it,
-nor those around its owner's own place, nor the host's root values. A handler whose node does not
-carry the flag SHALL capture no override and read no override cell.
+and the computation's record SHALL hold a read of each of those slots that is a cell. A state field
+of the handler's owner SHALL NOT be captured and SHALL NOT be a read: the handler reads it live when
+it runs. A handler whose node carries the environment flag SHALL also capture the *written
+overrides* of its position, outermost first: the override cells of every provide scope around the
+position whose scope has the handler's owner, the overrides stamped on the fragments around it by
+computations of that owner, and the overrides of the `envProvide` nodes being evaluated around the
+node in its own computation. Its computation's record SHALL hold a read of each of those cells. It
+SHALL capture neither the overrides around the place where another body put it, nor those around its
+owner's own place, nor the host's root values. A handler whose node does not carry the flag SHALL
+capture no override and read no override cell.
 
 A handler made in a realized item's function body outside any component SHALL have no owner, and its
 written overrides SHALL be the override cells of its realized item's position, outermost first, then
-those of the function's own `provide` blocks around it, as "A host realizes an item for one item of
-an element's function-valued property" states.
+those of the function's own `provide` blocks around it, as "A host realizes one item of an
+element's function-valued property" states.
 
 A handler made by a hole of a fragment that another instance placed SHALL belong to the scope that
 made the fragment. Its written overrides SHALL be the fragment's around, then the `envProvide` nodes
@@ -299,7 +334,7 @@ op. The old token SHALL be retired when the batch is written.
 
 #### Scenario: A captured prop that changes makes a new handler
 - **WHEN** a row binds `<Button onTapped=<State.Update selected={row.id} /> />` and the row's item
-  realized item gets a row with another `id`
+  cell gets a row with another `id`
 - **THEN** the handler's computation SHALL run and the batch SHALL `SET` the button's `onTapped` to a
   handler with a new token
 - **AND** a dispatch of the old token SHALL be reported as stale
@@ -346,7 +381,7 @@ nothing. A handler's run SHALL NOT be a tracked computation, and what it reads S
 nowhere. Each value it returns SHALL be handled in order before the next:
 
 - an update record of its owner's state SHALL patch the owner's state cells, field by field, and a
-  field patched to the value it holds SHALL NOT change its realized item;
+  field patched to the value it holds SHALL NOT change its cell;
 - an action its owner emits, when the owner's emit table holds a handler for it, SHALL run that
   handler to its end, against that handler's own owner, with the action;
 - any other value SHALL be a host effect, returned with the name of the component that produced it,
@@ -400,22 +435,23 @@ with `nx-ir-resource-limit` naming `maxCallDepth`.
 - **THEN** `dispatch` SHALL return the `DoSearch` action as an effect with no component name
 
 ### Requirement: A flush runs each stale computation once, in tree order
-`flush` SHALL first mark, from the realized items and root values that changed since the last flush,
-the computations whose records hold them, evaluating nothing. Marking SHALL follow edges: a kept
-result whose record holds a changed source SHALL be marked possibly stale, and so SHALL every kept
-result and computation whose record holds an edge to a marked kept result. It SHALL then visit the
-marked computations in the pre-order of the live tree: an instance's computations in the order of
-the IR template's hole list, an authored component's body directly after the computations of its
-tnode, a block's own computation before its content, a provide scope's override computations in
-written order before its body, and rows in their new order. An element's realized items SHALL be
-visited directly after the element's own computations and content, in ascending realized item id,
-each in that pre-order, so a realized item nested in another realized item's content is visited
-inside it. An element's realized item matching SHALL run when the computation that writes its items
-field has run. A marked computation SHALL first check its record by the rule on kept derived results
-and SHALL run only when an input does not hold. A computation created during the flush SHALL run
-when it is created. No computation SHALL run more than once in a flush, and no computation SHALL run
-while a computation above it in the tree is marked. Every realized item a computation can write
-SHALL belong to content below it, so one pass SHALL be enough.
+`flush` SHALL first mark, from the cells and root values that changed since the last flush, the
+computations whose records hold them, evaluating nothing. Marking SHALL follow edges: a kept result
+whose record holds a changed source SHALL be marked possibly stale, and so SHALL every kept result
+and computation whose record holds an edge to a marked kept result. It SHALL then visit the marked
+computations in the pre-order of the live tree: an instance's computations in the order of the IR
+template's hole list, an authored component's body directly after the computations of its tnode, a
+block's own computation before its content, a provide scope's override computations in written order
+before its body, and rows in their new order. The realized items of a template instance's elements
+SHALL be visited after all of that instance's computations and content, in ascending realized item
+id among that instance's items whichever of its elements they belong to, each in that pre-order, so
+a realized item nested in another realized item's content is visited inside it. An element's
+realized item matching SHALL run when the computation that writes its items field has run. A marked
+computation SHALL first check its record by the rule on kept derived results and SHALL run only when
+an input does not hold. A computation created during the flush SHALL run when it is created. No
+computation SHALL run more than once in a flush, and no computation SHALL run while a computation
+above it in the tree is marked. Every cell a computation can write SHALL belong to content below it,
+so one pass SHALL be enough.
 
 #### Scenario: A parent that drops a child runs first
 - **WHEN** a body renders `if item? { <Detail name={item.name} /> }`, and a dispatch sets `item` to
@@ -449,9 +485,17 @@ or of the root. A session SHALL write the ops of a flush in this order:
   `LIST_SET` for each position whose item is replaced, in ascending position, and then one
   `LIST_SPLICE` at its end when its length changes; an if block by its one splice; a for block by
   its rule;
-- a value hole SHALL be written whole with one `SET`, whenever an item of its content is added,
-  removed, replaced or moved: its item, a list of its items, `empty`, or `absent` for a spread field
-  no bag set. Nodes that stay SHALL be placed again by that op and SHALL NOT be created anew;
+- a value hole whose content held two or more items before the change and holds two or more after
+  it is a list in the stream, and SHALL change through `LIST_SET`, `LIST_SPLICE` and `LIST_MOVE` on
+  its field, by the rules of content in a list field, so a long list is not sent again. A leaf in a
+  value hole SHALL first set aside the longest run of items at its end that hold no node and are the
+  same as the new items at the end, and SHALL then compare the rest by position: one `LIST_SET` for
+  each position whose item is replaced, in ascending position, and then one `LIST_SPLICE` before
+  the run set aside when the length changes;
+- any other change of a value hole SHALL write it whole with one `SET`, whenever an item of its
+  content is added, removed, replaced or moved: its item, a list of its items, `empty`, or `absent`
+  for a spread field no bag set. Nodes that stay SHALL be placed again by that op and SHALL NOT be
+  created anew;
 - the root SHALL be written whole with one `ROOT`, as a value hole is with `SET`: in the first
   batch, in a reset batch, and whenever an item of the root position's content is added, removed,
   replaced or moved;
@@ -627,14 +671,20 @@ through every level of output, where the engine runs each hole as a computation 
 bounds the nesting by the instance depth. The *rebuild model* SHALL hold only the source cells and a
 state for each component *identity path*. It SHALL build the whole output again at the start, at
 each `flush` step and at each `reset` step, and at no other step, with tracking off and no kept
-result, reconciliation or realized item carried over, taking each component's state from its path
+result, reconciliation or cell carried over, taking each component's state from its path
 and forgetting the paths the build did not reach. A `setArguments` or `setEnvironment` step SHALL
 only write its source cells. The rebuild model SHALL also hold the realized items, each by its
-element's path, its fields, parameters and key. An `realizeItem` step SHALL evaluate the realized
+element's path, its fields, parameters, key and index. It holds the index because two items of a
+list no flush has matched yet may have equal keys, and then only the index tells which one the host
+realized. A `realizeItem` step SHALL evaluate the realized
 item against the model's last build as the session does, and a `releaseItem` step SHALL drop it.
 Each build SHALL build every realized item after its element, from the element's path, and SHALL
 release a realized item whose element or key the build did not reach. A realized item that fails in
-a build SHALL have empty content and be reported, as in the session. A `dispatch` step SHALL run
+a build SHALL have empty content and be reported, as in the session. The model SHALL build each
+realized item with fresh state when the session built it again, and SHALL hold empty, without
+building it, an item the session holds failed whose failure dropped a component's state, since the
+session builds that item again only by the rule of "A realized item that fails in a flush is emptied
+and the flush goes on". A `dispatch` step SHALL run
 each tap against the handler at the same place of the model's last build, with the override values,
 stamps, props and captures that build computed, and with state and the host's root values live, as
 the dispatch requirement states for a session between flushes.
@@ -692,7 +742,7 @@ own rule for which instance is kept, stated once. The tests SHALL include:
   taps and environment changes that have no flush between them, over a program that mixes provide
   scopes, formulas, bundles, handlers that read the environment, content placed under another body's
   provide, keyed and positional `for`, branches that come and go, leaves whose item changes
-  component, records that hold components, realized items realized, released and nested, and
+  component, records that hold components, items realized, released and nested, and
   renders, handlers and realized items that fail. After each step the mirror SHALL hold the value of
   the rebuild model's last build, and no op of a batch SHALL leave the mirror as it was. The nightly
   thorough workflow SHALL run it over new seeds each night;
@@ -763,7 +813,7 @@ return no session.
 - **THEN** the state patch SHALL be discarded, and the session SHALL NOT report the effect again or
   withdraw it
 
-#### Scenario: A failed flush discards a realized item realized since the last flush
+#### Scenario: A failed flush discards an item realized since the last flush
 - **WHEN** a host realizes item `4` and the next flush fails in a hole elsewhere
 - **THEN** the failure SHALL list realized item `4` as discarded, and the session SHALL hold no
   realized item `4`
@@ -774,10 +824,14 @@ set environment, dispatch, realize an item, release a realized item, flush, read
 realized item failures, reset and free. Batches SHALL cross as byte buffers the library owns until
 the caller releases them, with a null buffer for a flush that writes no batch. Root arguments, root
 environment values and effects SHALL cross in the value formats the library already uses. A realized
-item's element SHALL be named by its node id and its fields and parameters by name, an realized
+item's element SHALL be named by its node id and its fields and parameters by name, a realized
 item's id SHALL be returned, and realized item failures SHALL cross as the library's diagnostics,
-each with its realized item id. A failure SHALL return the diagnostics the library already returns
-for a failed call, and a session handle SHALL stay usable after one. The ABI version SHALL be `16`.
+each with its realized item id. Every session export SHALL answer through an `NxBuffer` the caller passes
+(`out_buffer`), which holds the batch, the failures or a failed call's
+diagnostics: `nx_session_realize_item(handle, node, template, items, index, item, index_param,
+out_item, out_buffer)`, `nx_session_release_item(handle, item, out_buffer)` and
+`nx_session_item_failures(handle, out_buffer)`. A failure SHALL return the diagnostics the library
+already returns for a failed call, and a session handle SHALL stay usable after one. The ABI version SHALL be `16`.
 The exports SHALL be built with the guard meter, and no managed wrapper is required by this change.
 
 #### Scenario: A C host drives a counter
@@ -799,7 +853,7 @@ The exports SHALL be built with the guard meter, and no managed wrapper is requi
 A session script SHALL be a JSON file `specs/value-stream/runtime/<program>/<script>.json` that
 names a conformance corpus program, the root entrypoint, its arguments, the root environment values,
 the session options that differ from the defaults, and a list of steps. A step SHALL be one of
-`setArguments`, `setEnvironment`, `dispatch`, `realizeItem`, `releaseItem`, `flush` and `reset`. An
+`setArguments`, `setEnvironment`, `dispatch`, `realizeItem`, `releaseItem`, `flush` and `reset`. A
 `realizeItem` step SHALL name its element by a number `k`, the `k`-th node in document order whose
 type has the named template field, together with the template field, the items field, the index and
 the parameter names. A `releaseItem` step SHALL name a realized item by `k`, the `k`-th
@@ -813,7 +867,7 @@ value stream's goldens. A script SHALL never hold a token, a node id, a realized
 id. Beside each script the corpus SHALL record: the batches the session writes, end to end, in
 `<script>.nxcs`; and in `<script>.expected.json`, for each step, the mirror's value after it, the
 realized items and their values, the realized item failures of a flush, the effects and stale
-reports of a dispatch, an realized item's failure, a failure's diagnostic code and discarded inputs,
+reports of a dispatch, a realized item's failure, a failure's diagnostic code and discarded inputs,
 and the meter report. Each component lifecycle of the conformance corpus SHALL be converted once to
 a script: its initialization to the root, and each batch to one `dispatch` step followed by `flush`,
 each `h<generation>-<n>` token replaced by the number of the handler at that place. The format SHALL

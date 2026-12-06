@@ -1663,7 +1663,7 @@
       "meter": {
         "flushes": [
           {
-            "cells": 76,
+            "cells": 54,
             "ops": 5
           }
         ],
@@ -2236,7 +2236,7 @@
       "meter": {
         "flushes": [
           {
-            "cells": 60,
+            "cells": 38,
             "ops": 5
           }
         ],
@@ -2798,7 +2798,7 @@
       "meter": {
         "flushes": [
           {
-            "cells": 83,
+            "cells": 67,
             "ops": 7
           }
         ],
@@ -3092,7 +3092,7 @@
       "meter": {
         "flushes": [
           {
-            "cells": 53,
+            "cells": 37,
             "ops": 3
           }
         ],
@@ -3855,7 +3855,7 @@
       "meter": {
         "flushes": [
           {
-            "cells": 39,
+            "cells": 25,
             "ops": 3
           }
         ],

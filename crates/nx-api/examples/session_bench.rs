@@ -7,11 +7,14 @@
 //! beyond that is what the session pays for the size of its tree, which is the cost of copying
 //! on write (`specs/future.md`, the session's copy-on-write rollback). *realized items* is a
 //! list of 10,000 keyed items of which a host realized 20: an edit to one item and an insert
-//! at `0`, each of which computes every item's key.</para>
+//! at `0`, each of which computes every item's key. It runs again with no item realized, which
+//! is what the list alone costs, and on 2,000 items with 20, 1,000 and all of them realized,
+//! which shows what a call costs for each realized item.</para>
 //!
 //! <para>Run it with `cargo run --release -p nx-api --example session_bench`. `--quick` takes
 //! few samples of small pages, for a check that the harness still runs; `--rows <n>` sets the
-//! rows page's size. Times are the median of the samples, on the machine it runs on: compare
+//! rows page's size, and `--realized <items> <realized>` runs the realized-items workload alone
+//! on a list of that length. Times are the median of the samples, on the machine it runs on: compare
 //! runs of one machine only.</para>
 
 use nx_api::codegen::{emit_nx_ir, NxIrEmitOptions};
@@ -463,10 +466,8 @@ fn realized_items(count: i64, realized: u32, samples: usize) {
             fuel
         );
     };
-    // Each sample edits another realized item, and the one edited before goes back.
-    report("edit one item", &|sample| {
-        page(sample as i64 % i64::from(realized), 0)
-    });
+    // Each sample edits another of the first 20 items, and the one edited before goes back.
+    report("edit one item", &|sample| page(sample as i64 % 20, 0));
     // Each sample puts one more item before the others: every realized item moves down one.
     report("insert at 0", &|sample| page(-1, sample as i64 + 1));
     println!();
@@ -482,6 +483,16 @@ fn main() {
         .map(|count| count.parse().expect("--rows takes a number"))
         .unwrap_or(if quick { 50 } else { 1_000 });
     let samples = if quick { 3 } else { 21 };
+    // `--realized <items> <realized>` runs that one list alone.
+    if let Some(index) = args.iter().position(|argument| argument == "--realized") {
+        let number = |offset: usize| {
+            args.get(index + offset)
+                .and_then(|value| value.parse::<i64>().ok())
+                .expect("--realized takes the list's length and how many items to realize")
+        };
+        realized_items(number(1), number(2) as u32, samples);
+        return;
+    }
     rows(count, samples);
     corpus_build(samples);
     if quick {
@@ -489,6 +500,11 @@ fn main() {
         realized_items(200, 20, samples);
     } else {
         one_cell_report(&[1_000, 10_000, 100_000], samples);
+        // The cost of the list alone, then of realized items on it, then of many of them.
+        realized_items(10_000, 0, samples);
         realized_items(10_000, 20, samples);
+        for realized in [20, 1_000, 2_000] {
+            realized_items(2_000, realized, samples);
+        }
     }
 }

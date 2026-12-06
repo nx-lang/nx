@@ -29,10 +29,10 @@ checks.
 The SDK SHALL start a session of `reactive-runtime` over a program artifact it built, for a root
 entrypoint with arguments and root environment values in the SDK's value form, and SHALL return a
 session object with `dispatch`, `setArguments`, `setEnvironment`, `realizeItem`, `releaseItem`,
-`flush`, `reset` and `dispose`, and a `itemFailures` property. `realizeItem({ node, template, items,
+`flush`, `reset` and `dispose`, and an `itemFailures()` method. `realizeItem({ node, template, items,
 index, item, indexParam })` SHALL name the element by its stream node id and its fields and
 parameters by name, and SHALL return the realized item's id. `releaseItem(realized item)` SHALL
-return nothing. `itemFailures` SHALL hold the realized item failures of the last successful flush,
+return nothing. `itemFailures()` SHALL return the realized item failures of the last successful flush,
 each a realized item id and the SDK's diagnostics. The first batch and each flush's batch SHALL be
 returned as a `Uint8Array` the caller owns, copied out of the module's memory before the result is
 released, and a flush that writes no batch SHALL return `undefined`. `dispatch` SHALL take the bytes

@@ -82,6 +82,11 @@ impl<'p> Engine<'p> {
         let tables = Arc::make_mut(&mut live.tables);
         let handle = tables.next_handle;
         tables.next_handle = handle.wrapping_add(1);
+        if self.guards.get() > 0 {
+            let mut undo = self.undo.borrow_mut();
+            undo.push(super::engine::Undo::NextHandle(handle));
+            undo.push(super::engine::Undo::Held(handle, None));
+        }
         tables.held.insert(
             handle,
             Held {

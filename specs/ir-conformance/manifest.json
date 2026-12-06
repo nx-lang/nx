@@ -166,6 +166,7 @@
         "expressions",
         "generic-records",
         "geometry-library",
+        "realized-items",
         "rows",
         "session-updates"
       ]

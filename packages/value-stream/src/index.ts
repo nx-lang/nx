@@ -14,6 +14,7 @@ export {
   SMALL_INT_MIN,
   StreamError,
   isItemOp,
+  ITEM_OP_NAMES,
   Tag,
   TYPE_FLAG_UPDATE,
   TypeKind,

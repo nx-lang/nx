@@ -467,7 +467,13 @@ the item's key leaves the list.
 
 A realization that fails changes nothing. An item whose content fails in a later flush is emptied
 and stays realized while the rest of the flush goes through, and `item_failures` lists the items
-the last flush emptied.
+the last flush emptied. A failed item loses the state of its components. It is built again when its
+item, its template or an environment value of its position changes, or when the host releases it
+and realizes it again.
+
+`realize_item` refuses a field that no expression sets, such as `ItemsSource={<Contact ... />}`
+with one record written out. A change to the items list is written with list ops, so the host does
+not read the whole list again.
 
 ## Limits
 

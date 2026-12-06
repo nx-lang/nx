@@ -1,6 +1,6 @@
-module main.nx fingerprint 1250936203063101433
+module main.nx fingerprint 2277091396157113690
 requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 environment-v1 environment-v3 environment-v4 record-keys-v1
-entrypoints functions [ContactRow CompactRow RatioRow ScaledRow NoteRow MemberRow ThingRow LabeledRow PlainRow GroupRow contact roster rest weigh template page compact row] components [Node Label Button Panel List Labeled Bag Counter Roster Notes Members Things Scaled Groups Scraps Captions]
+entrypoints functions [ContactRow CompactRow RatioRow ScaledRow NoteRow MemberRow ThingRow LabeledRow PlainRow GroupRow contact roster rest weigh template BrittleRow page compact row] components [Node Label Button Panel List Labeled Bag Counter Roster Notes Members Things Scaled Groups Scraps Brittle Fragile Solo Captions]
 
 component Node abstract external @5:1-5:37
 
@@ -340,20 +340,56 @@ component Scraps state Scraps.State @168:1-174:2
       </Bag>
     </Panel>
 
-component Captions @177:1-179:2
+component Brittle state Brittle.State @178:1-183:2
+  state
+    count: int = 0
+  body =
+    <Panel title=("left " concat text<int>((10 idiv (1 sub count))))>
+      <Button label="Push"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Brittle =>
+          <Brittle.State.Update count=(count add 1) />
+      >
+      </Button>
+    </Panel>
+
+function BrittleRow(Item: Contact): Node @185:1-185:122 =
+  content {
+    <Panel title=((((Item.name concat " ") concat text<int>(Item.weight)) concat " ") concat env.mode)>
+      <Brittle />
+    </Panel>
+  }
+
+component Fragile state Fragile.State @187:1-193:2
+  state
+    book: Book = <Book contacts=roster() />
+  body =
+    <Panel title="fragile">
+      <Button label="Weigh"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Fragile =>
+          <Fragile.State.Update book=<Book contacts=weigh(0, 2, book.contacts) /> />
+      >
+      </Button>
+      <List ItemsSource=book.contacts ItemTemplate=BrittleRow />
+    </Panel>
+
+component Solo @197:1-199:2
+  body =
+    <List ItemTemplate=CompactRow />
+
+component Captions @202:1-204:2
   body =
     <Labeled ItemsSource=roster() ItemTemplate=LabeledRow />
 
-function page() @181:1-181:61 =
+function page() @206:1-206:61 =
   <Panel title="page">
     <Roster />
     <Notes />
   </Panel>
 
-function compact() @182:1-182:53 =
+function compact() @207:1-207:53 =
   CompactRow(contact("ada"))
 
-function row() @183:1-183:57 =
+function row() @208:1-208:57 =
   NoteRow(<Note text="one" />, 0)
 
 record Counter.State @59:1-64:2
@@ -403,6 +439,18 @@ record Scraps.State @168:1-174:2
 
 record Scraps.State.Update update of Scraps.State @168:1-174:2
   plain: boolean
+
+record Brittle.State @178:1-183:2
+  count: int required
+
+record Brittle.State.Update update of Brittle.State @178:1-183:2
+  count: int
+
+record Fragile.State @187:1-193:2
+  book: Book required
+
+record Fragile.State.Update update of Fragile.State @187:1-193:2
+  book: Book
 
 templates
   template @13 in Counter handler @14
@@ -669,15 +717,47 @@ templates
       children[1]=<Bag> @385
         ItemsSource={hole 1: value @383}
         ItemTemplate={hole 2: value @384}
-  template @390 in Captions
-    <Labeled> @390
-      ItemsSource={hole 0: value @388}
-      ItemTemplate={hole 1: value @389}
-  template @394 in page
-    <Panel> @394
+  template @400 in Brittle handler @401
+    <Brittle.State.Update> @400
+      count={hole 0: value @399}
+  template @403 in Brittle
+    <Panel> @403
+      title={hole 0: value @395}
+      children[0]=<Button> @402
+        label="Push"
+        onTapped={hole 1: value @401}
+  template @417 in BrittleRow
+    <Panel> @417
+      title={hole 0: value @415}
+      children[0]=<Brittle> @416
+  template @421 in Fragile
+    <Book> @421
+      contacts={hole 0: value @420}
+  template @431 in Fragile handler @432
+    <Fragile.State.Update> @431
+      book=<Book> @430
+        contacts={hole 0: value @429}
+  template @438 in Fragile
+    <Panel> @438
+      title="fragile"
+      children[0]=<Button> @433
+        label="Weigh"
+        onTapped={hole 0: value @432}
+      children[1]=<List> @437
+        ItemsSource={hole 1: value @435}
+        ItemTemplate={hole 2: value @436}
+  template @440 in Solo
+    <List> @440
+      ItemTemplate={hole 0: value @439}
+  template @444 in Captions
+    <Labeled> @444
+      ItemsSource={hole 0: value @442}
+      ItemTemplate={hole 1: value @443}
+  template @448 in page
+    <Panel> @448
       title="page"
-      children[0]=<Roster> @392
-      children[1]=<Notes> @393
-  template @402 in row
-    <Note> @402
+      children[0]=<Roster> @446
+      children[1]=<Notes> @447
+  template @456 in row
+    <Note> @456
       text="one"

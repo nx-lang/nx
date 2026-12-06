@@ -135,14 +135,10 @@ fn same_key(left: &Value, right: &Value) -> bool {
                     .zip(right.iter())
                     .all(|(left, right)| same_key(left, right))
         }
-        (
-            Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_) | Value::Seq(_),
-            _,
-        )
-        | (
-            _,
-            Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_) | Value::Seq(_),
-        ) => false,
+        (Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_) | Value::Seq(_), _)
+        | (_, Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::Str(_) | Value::Seq(_)) => {
+            false
+        }
         (left, right) => {
             let (mut first, mut second) = (String::new(), String::new());
             signature(left, &mut first);
@@ -993,7 +989,11 @@ impl<'p> Engine<'p> {
         &self,
         work: impl FnOnce() -> Result<T>,
     ) -> Result<std::result::Result<T, NxIrRuntimeError>> {
-        let snapshot = self.live.borrow().clone();
+        // The tables are not part of the snapshot, which would make the step's first write
+        // to them copy them whole: what the step does to them is logged and taken back.
+        let mut snapshot = self.live.borrow().clone();
+        snapshot.tables = Arc::default();
+        let undo = self.undo.borrow().len();
         let touched = self.touched_log.borrow().len();
         let marks = (
             self.ops.borrow().len(),
@@ -1006,17 +1006,24 @@ impl<'p> Engine<'p> {
             self.item_failures.borrow().len(),
             self.placing.borrow().len(),
         );
-        match work() {
+        self.guards.set(self.guards.get().saturating_add(1));
+        let done = work();
+        let depth = self.guards.get().saturating_sub(1);
+        self.guards.set(depth);
+        let done = match done {
             Ok(value) => Ok(Ok(value)),
             Err(error) if whole_call(&error) => Err(error),
             Err(error) => {
+                self.undo_tables(undo);
                 let runs = Arc::clone(&self.live.borrow().runs);
                 let kept = Arc::clone(&self.live.borrow().kept);
                 {
                     let mut live = self.live.borrow_mut();
+                    let tables = Arc::clone(&live.tables);
                     *live = snapshot;
                     live.runs = runs;
                     live.kept = kept;
+                    live.tables = tables;
                 }
                 let undone = self.touched_log.borrow_mut().split_off(touched);
                 for entry in undone {
@@ -1034,7 +1041,11 @@ impl<'p> Engine<'p> {
                 self.placing.borrow_mut().truncate(marks.8);
                 Ok(Err(error))
             }
+        };
+        if depth == 0 {
+            self.undo.borrow_mut().clear();
         }
+        done
     }
 
     /// Empties realized item `id`, whose content failed, and reports the failure. The item
@@ -1369,17 +1380,8 @@ impl<'p> Engine<'p> {
                     realized.declaration,
                 )
             });
-            let Some((
-                from,
-                key,
-                index,
-                item,
-                item_arg,
-                index_arg,
-                written,
-                module,
-                declaration,
-            )) = found
+            let Some((from, key, index, item, item_arg, index_arg, written, module, declaration)) =
+                found
             else {
                 continue;
             };
@@ -1470,7 +1472,10 @@ impl<'p> Engine<'p> {
             if let Some(slot) = live.get_mut(id) {
                 slot.marked = false;
             }
-            (live.realized(id).is_some_and(|realized| realized.failed), runs)
+            (
+                live.realized(id).is_some_and(|realized| realized.failed),
+                runs,
+            )
         };
         let heal = self.take_mark(machine, at)?;
         if failed {
@@ -1506,7 +1511,11 @@ impl<'p> Engine<'p> {
             };
             // Nothing is marked below an item that is only new: its ops are written as they
             // were built, nothing runs, and so nothing is guarded.
-            let visited = if runs { self.guarded(visit)? } else { Ok(visit()?) };
+            let visited = if runs {
+                self.guarded(visit)?
+            } else {
+                Ok(visit()?)
+            };
             match visited {
                 Ok(()) => {
                     if let Some(realized) = self.live.borrow_mut().realized_mut(id) {

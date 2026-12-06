@@ -37,14 +37,15 @@ item's state lives outside anything the session tracks.
   `nx_session_release_item` in the C ABI (ABI 16), and `realizeItem` and `releaseItem` on the wasm SDK's
   session (ABI 14). Each transport can read the last flush's realized item failures.
 - **The fiddle's `nx-rust` player runs a session.** It applies batches straight to DrawnUI for Rust
-  controls by node id, sends events as dispatch batches, and realizes an item for each realized item
+  controls by node id, sends events as dispatch batches, and realizes an item for each cell
   DrawnUI binds. Each run is still a new session; controls are kept across runs by one positional
   match of the new session's first value. It keeps what the player promises today: the player stays
   loaded, scroll positions survive edits, a control whose bound events change is replaced, stale
   events do nothing, the draw after an event is deferred, unsupported members are named once, and
-  nesting is limited. It loses the second tree, the `rebind` walk and the 100,000-item comparison of
-  `ItemsSource` on every patch.
-- **BREAKING (fiddle):** the player's tree keys (`root/…`, `realized item/{list}/{index}`) are
+  nesting is limited. It loses the second tree, the `rebind` walk and the player's own 100,000-item
+  comparison of `ItemsSource` on every patch. The session still compares and keys the list on each
+  change, and it writes the change with list ops, so the host no longer reads the whole list again.
+- **BREAKING (fiddle):** the player's tree keys (`root/…`, `cell/{list}/{index}`) are
   replaced by stream node ids and realized item ids. A handler written in a template outside any
   component's body runs as a root handler does, where today it is reported inert.
 

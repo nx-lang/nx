@@ -17,7 +17,8 @@
       `ITEM_INDEX` (12) and `ITEM_RELEASE` (13) to the wire codes, encoder and decoder. Refuse
       version `1`.
 - [x] 1.2 Encoder support for the realized-item ops in the session's order: each `ITEM_REALIZE`
-      after its visit (an element's realized items right after the element, in ascending id), then
+      after its visit (a template instance's realized items after all of the instance's computations
+      and content, in ascending id among them), then
       `ITEM_INDEX` in visit order, then `ITEM_RELEASE` with nested realized items first, then
       `FREE`s.
 - [x] 1.3 Rust `HostMirror`: hold realized items (element node, field, index, content). Count
@@ -58,19 +59,19 @@
       plus the overrides of `provide` blocks in the function's body. A handler made in the function
       body outside a component has no owner. Its results are effects with component `None`, it runs
       in the environment of the realized item's position, and its written overrides are that
-      position's override realized items.
+      position's override cells.
 - [x] 2.4 `Session::release_item(realized item)`: an input. The next flush detaches, frees and writes
-      `ITEM_RELEASE`. A realized item realized and released between flushes writes nothing.
-- [x] 2.5 Flush: visit an element's realized items right after the element's own computations and
-      content, in ascending id. Releasing, failing, rebuilding, a reset or a freed element releases
-      nested realized items first, innermost first. When an element with realized items has its
-      items field changed, compute every item's key from the item value's record type (key list from
-      the image, else position; one `key` event each; `nx-ir-duplicate-key` on a repeat), match
-      realized items, check each kept realized item's new item against the item parameter (a
-      mismatch fails the realized item), write item and index realized items, emit `ITEM_INDEX` for
-      changed indexes, and release realized items whose key is gone. When the template field
-      changes, rebuild each realized item with the same id. When an element is freed, release its
-      realized items first.
+      `ITEM_RELEASE`. An item realized and released between flushes writes nothing.
+- [x] 2.5 Flush: visit the realized items of a template instance's elements after all of that
+      instance's computations and content, in ascending id among that instance's items. Releasing,
+      failing, rebuilding, a reset or a freed element releases nested realized items first,
+      innermost first. When an element with realized items has its items field changed, compute
+      every item's key from the item value's record type (key list from the image, else position;
+      one `key` event each; `nx-ir-duplicate-key` on a repeat), match realized items, check each
+      kept realized item's new item against the item parameter (a mismatch fails the realized item),
+      write item and index cells, emit `ITEM_INDEX` for changed indexes, and release realized items
+      whose key is gone. When the template field changes, rebuild each realized item with the same
+      id. When an element is freed, release its realized items first.
 - [x] 2.6 Failure: realized and released items join `DiscardedInput` (`Item(id)` for a realization
       and `ItemReleased(id)` for a release), the copy-on-write snapshot covers realized item tables,
       and a failed flush restores them.
@@ -81,17 +82,30 @@
       (any diagnostic but `maxFuel`, `maxLiveNodes` or `maxBatchCells`) makes the realized item
       failed. Drop its content and instances, write `ITEM_REALIZE` with `empty`, keep it realized,
       commit the rest, and record the failure. `Session::item_failures()` returns the last
-      successful flush's list. A failed realized item keeps its record of reads and is rebuilt when
-      any of them changes.
+      successful flush's list. The failure discards the state of the components in the content. A failed
+      realized item records its item and index cells and the environment of its position, and is
+      rebuilt with fresh state when its item or index cell changes, its template field holds
+      another function, or any override or root environment value of its position changes. A
+      rebuild that fails again writes no op and is reported again.
 - [x] 2.10 Reset releases every realized item (no realized item ops in the reset batch, realized
       item ids restart from `0`). `rebuild`, `rebuilt` and session clones carry realized items.
       Update the `Session` doc comment's list of inputs.
+- [x] 2.11 A value hole that held and holds two or more items changes through `LIST_SET`,
+      `LIST_SPLICE` and `LIST_MOVE` from the leaf's change list, and any other change writes it whole
+      with `SET`. A leaf in a value hole first sets aside the equal run of node-less items at its end.
+- [x] 2.12 Cost in proportion to the work: paged copy-on-write tables for the live tree, a guard
+      only around a visit that has work, an undo journal for the stream tables in place of a copy,
+      an index from stream node to instance and from realized item id to slot, each instance's
+      realized items sorted by id and by key hash, a key descriptor cached per record type, and
+      `realize_item` reading the one item.
 
 ## 3. Transports
 
 - [x] 3.1 `crates/nx-ffi`: `nx_session_realize_item(handle, node, template, items, index, item,
-      index_param, out_item)`, `nx_session_release_item(handle, realized item)` and
-      `nx_session_item_failures(handle)`. Raise `NX_FFI_ABI_VERSION` to `16` and the .NET
+      index_param, out_item, out_buffer)`, `nx_session_release_item(handle, item, out_buffer)` and
+      `nx_session_item_failures(handle, out_buffer)`. Every export answers through the `NxBuffer`:
+      the failures as JSON, or a failed call's diagnostics. Raise `NX_FFI_ABI_VERSION` to `16` and
+      the .NET
       `SupportedAbiVersion` to match. Add a C test that realizes an item, flushes and checks the
       `ITEM_REALIZE` op.
 - [x] 3.2 `bindings/wasm`: the exports, `realizeItem({…})`, `releaseItem` and `itemFailures` on
@@ -117,18 +131,27 @@
       by a dispatch that creates a main-tree node, and a realized item that fails mid-visit (node-id
       order), realized items nested in a realized item's content (visit and release order), a failed
       realized item healed by an environment change, an inherited key shared by two types, and a
-      non-integer index parameter refused. Generate `.nxcs` and `.expected.json`.
-- [x] 4.3 Unit tests for every scenario of the `reactive-runtime` delta not covered by 4.2.
+      non-integer index parameter refused, a failure caused by state inside an item that is then built
+      again by an environment change, an item change and a release (`Fragile`), an items field no
+      expression sets (`Solo`), and an id reused after a flush that writes no batch (`Notes`).
+      Generate `.nxcs` and `.expected.json`.
+- [x] 4.3 Cover every scenario of the `reactive-runtime` delta not covered by 4.2 with further
+      session scripts (`Scraps`, `Fragile`, `Solo`, each checked against the rebuild model after
+      every step) and with the FFI and wasm tests.
 - [x] 4.4 Rebuild model: hold realized items by element path, build them after their element at each
       build, take `realizeItem`/`releaseItem` steps, add the realized item step to identity paths,
-      and treat a failed realized item as empty and reported.
+      and treat a failed realized item as empty and reported. Hold each item's index (duplicate keys
+      in a list no flush matched yet), build each item with fresh state when the session built it
+      again, and hold empty an item whose failure dropped component state.
 - [x] 4.5 Session-vs-ordinary validation: for realized items whose list is not inside a `provide`
       block, a realized item's content equals `call_function` of the template with the bound
       arguments. A `provide`-scoped case is checked against a hand-written expected value.
-- [x] 4.6 Stress test: extend the session stress test with random realizations and releases, and random
-      item edits under realized items.
-- [x] 4.7 `session_bench`: a list of 10,000 keyed items with 20 realized items. Measure an edit to one
-      item and an insert at `0` (which computes every key), and record both numbers in the PR.
+- [x] 4.6 Stress test: extend the session stress test with random realizations and releases, and
+      random item edits under realized items. Count the item failures it meets, and require some.
+- [x] 4.7 `session_bench`: a list of 10,000 keyed items with 0 and 20 realized items, and a list of
+      2,000 with 20, 1,000 and 2,000 realized. Measure realizing, the first flush, an edit to one
+      item and an insert at `0` (which computes every key), and record the numbers in design.md and
+      the PR.
 
 ## 5. Docs and future notes
 

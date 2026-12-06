@@ -26,9 +26,9 @@ function applyStream(applier: DomApplier, container: Element, stream: Uint8Array
   for (const batch of splitBatches(stream)) {
     if (decodeBatch(batch).ops.some(isItemOp)) {
       const before = container.innerHTML;
-      assert.throws(() => applier.apply(batch), /realized-item ops/, what);
+      assert.throws(() => applier.apply(batch), /realized-item ops \(ITEM_(REALIZE|INDEX|RELEASE)\)/, what);
       assert.equal(container.innerHTML, before, what);
-      assert.match(applier.brokenReason ?? "", /realized-item ops/, what);
+      assert.match(applier.brokenReason ?? "", /realized-item ops \(ITEM_(REALIZE|INDEX|RELEASE)\)/, what);
       return true;
     }
     applier.apply(batch);
