@@ -2,7 +2,7 @@
   "main.nx::Captions": {
     "batches": [],
     "initial": [
-      {"path": "", "module": "main.nx", "start": 8723, "end": 8783},
+      {"path": "", "module": "main.nx", "start": 9106, "end": 9166},
       {"path": "/ItemsSource/0", "module": "main.nx", "start": 3312, "end": 3359},
       {"path": "/ItemsSource/1", "module": "main.nx", "start": 3312, "end": 3359},
       {"path": "/ItemsSource/2", "module": "main.nx", "start": 3312, "end": 3359}
@@ -92,10 +92,21 @@
       {"path": "/children/1/ItemsSource/1", "module": "main.nx", "start": 7455, "end": 7477}
     ]
   },
+  "main.nx::Shaded": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 8512, "end": 8723},
+      {"path": "/children/0", "module": "main.nx", "start": 8539, "end": 8606},
+      {"path": "/children/1", "module": "main.nx", "start": 8638, "end": 8709},
+      {"path": "/children/1/ItemsSource/0", "module": "main.nx", "start": 3312, "end": 3359},
+      {"path": "/children/1/ItemsSource/1", "module": "main.nx", "start": 3312, "end": 3359},
+      {"path": "/children/1/ItemsSource/2", "module": "main.nx", "start": 3312, "end": 3359}
+    ]
+  },
   "main.nx::Solo": {
     "batches": [],
     "initial": [
-      {"path": "", "module": "main.nx", "start": 8576, "end": 8624}
+      {"path": "", "module": "main.nx", "start": 8959, "end": 9007}
     ]
   },
   "main.nx::Things": {
@@ -113,9 +124,9 @@
     {"path": "", "module": "main.nx", "start": 2465, "end": 2491}
   ],
   "main.nx::page": [
-    {"path": "", "module": "main.nx", "start": 8800, "end": 8847},
-    {"path": "/children/0", "module": "main.nx", "start": 8820, "end": 8830},
-    {"path": "/children/1", "module": "main.nx", "start": 8830, "end": 8839}
+    {"path": "", "module": "main.nx", "start": 9183, "end": 9230},
+    {"path": "/children/0", "module": "main.nx", "start": 9203, "end": 9213},
+    {"path": "/children/1", "module": "main.nx", "start": 9213, "end": 9222}
   ],
   "main.nx::row": [
     {"path": "", "module": "main.nx", "start": 2721, "end": 2762}

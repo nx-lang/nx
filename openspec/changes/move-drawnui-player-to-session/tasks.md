@@ -141,8 +141,9 @@
 - [x] 4.4 Rebuild model: hold realized items by element path, build them after their element at each
       build, take `realizeItem`/`releaseItem` steps, add the realized item step to identity paths,
       and treat a failed realized item as empty and reported. Hold each item's index (duplicate keys
-      in a list no flush matched yet), build each item with fresh state when the session built it
-      again, and hold empty an item whose failure dropped component state.
+      in a list no flush matched yet), build each item with fresh state, and hold empty an item
+      whose failure dropped component state only while the build finds what the item had from outside
+      at the failure (item, index, template function, environment of its position) unchanged.
 - [x] 4.5 Session-vs-ordinary validation: for realized items whose list is not inside a `provide`
       block, a realized item's content equals `call_function` of the template with the bound
       arguments. A `provide`-scoped case is checked against a hand-written expected value.

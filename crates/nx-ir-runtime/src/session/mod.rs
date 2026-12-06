@@ -1217,6 +1217,46 @@ mod tests {
         assert_eq!(session.fuel_spent(), 0);
     }
 
+    /// A flush that keeps realized items takes a guard for the items it has work in, and none
+    /// for the items it only keeps: an edit to one item of a list costs one.
+    #[test]
+    fn a_flush_guards_the_items_it_works_in_and_not_each_kept_item() {
+        let (mut session, mut mirror) = corpus_session("realized-items", "Roster", &[]);
+        let node = mirror.nodes_with_field("ItemTemplate")[0];
+        for index in 0..3 {
+            session
+                .realize_item(RealizeItem {
+                    node,
+                    template: "ItemTemplate",
+                    items: "ItemsSource",
+                    index,
+                    item: "Item",
+                    index_param: Some("Index"),
+                })
+                .expect("the item is realized");
+        }
+        let batch = session.flush().expect("the flush").expect("a batch");
+        mirror.apply(&batch).expect("the mirror applies it");
+        // `Fix` gives the second contact another weight: three items are kept, one has work.
+        let (token, action) = mirror.handlers()[5];
+        let action = nx_value_stream::HostValue::Record {
+            ty: action,
+            fields: Vec::new(),
+        };
+        let bytes = nx_value_stream::encode_dispatch(0, 0, &[(token, action)]).expect("a batch");
+        assert!(session
+            .dispatch(&bytes)
+            .expect("the dispatch")
+            .stale
+            .is_empty());
+        probe::take_guards();
+        let batch = session.flush().expect("the flush").expect("a batch");
+        let guards = probe::take_guards();
+        mirror.apply(&batch).expect("the mirror applies it");
+        assert_eq!(session.realized_items().len(), 3);
+        assert_eq!(guards, 1, "one guard for the one item with work");
+    }
+
     /// A call that panics part way leaves the session as it was: nothing of it is changed until
     /// the engine's work is done.
     #[test]

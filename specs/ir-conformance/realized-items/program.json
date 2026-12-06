@@ -17,6 +17,7 @@
     { "module": "main.nx", "component": "Groups", "batches": [] },
     { "module": "main.nx", "component": "Scraps", "batches": [] },
     { "module": "main.nx", "component": "Fragile", "batches": [] },
+    { "module": "main.nx", "component": "Shaded", "batches": [] },
     { "module": "main.nx", "component": "Solo", "batches": [] },
     { "module": "main.nx", "component": "Captions", "batches": [] }
   ]

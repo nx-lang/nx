@@ -651,7 +651,19 @@ export class DomApplier {
   }
 
   private storeList(node: DNode, field: number, items: MValue[]): void {
-    this.fields(node).set(field, listOf(items));
+    const value = listOf(items);
+    this.fields(node).set(field, value);
+    if (node.type !== null) {
+      const type = this.types[node.type]!;
+      if (type.kind === TypeKind.element) {
+        // An attribute or property field takes the new list through its setter, as a SET would.
+        const setter = type.setters[field];
+        if (setter !== null && setter !== undefined && setter !== "content") {
+          setter(node.dom as Element, value);
+        }
+        return;
+      }
+    }
     if (node.view !== undefined) {
       this.dirty.add(node);
     }

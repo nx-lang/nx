@@ -1,6 +1,6 @@
-module main.nx fingerprint 2277091396157113690
+module main.nx fingerprint 5616894957214432874
 requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 environment-v1 environment-v3 environment-v4 record-keys-v1
-entrypoints functions [ContactRow CompactRow RatioRow ScaledRow NoteRow MemberRow ThingRow LabeledRow PlainRow GroupRow contact roster rest weigh template BrittleRow page compact row] components [Node Label Button Panel List Labeled Bag Counter Roster Notes Members Things Scaled Groups Scraps Brittle Fragile Solo Captions]
+entrypoints functions [ContactRow CompactRow RatioRow ScaledRow NoteRow MemberRow ThingRow LabeledRow PlainRow GroupRow contact roster rest weigh template BrittleRow page compact row] components [Node Label Button Panel List Labeled Bag Counter Roster Notes Members Things Scaled Groups Scraps Brittle Fragile Shaded Solo Captions]
 
 component Node abstract external @5:1-5:37
 
@@ -372,24 +372,39 @@ component Fragile state Fragile.State @187:1-193:2
       <List ItemsSource=book.contacts ItemTemplate=BrittleRow />
     </Panel>
 
-component Solo @197:1-199:2
+component Shaded state Shaded.State @196:1-202:2
+  state
+    tone: string = "warm"
+  body =
+    <Panel title="shaded">
+      <Button label="Tone"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Shaded =>
+          <Shaded.State.Update tone=(tone concat "!") />
+      >
+      </Button>
+      provide env.mode=tone {
+        <List ItemsSource=roster() ItemTemplate=BrittleRow />
+      }
+    </Panel>
+
+component Solo @206:1-208:2
   body =
     <List ItemTemplate=CompactRow />
 
-component Captions @202:1-204:2
+component Captions @211:1-213:2
   body =
     <Labeled ItemsSource=roster() ItemTemplate=LabeledRow />
 
-function page() @206:1-206:61 =
+function page() @215:1-215:61 =
   <Panel title="page">
     <Roster />
     <Notes />
   </Panel>
 
-function compact() @207:1-207:53 =
+function compact() @216:1-216:53 =
   CompactRow(contact("ada"))
 
-function row() @208:1-208:57 =
+function row() @217:1-217:57 =
   NoteRow(<Note text="one" />, 0)
 
 record Counter.State @59:1-64:2
@@ -451,6 +466,12 @@ record Fragile.State @187:1-193:2
 
 record Fragile.State.Update update of Fragile.State @187:1-193:2
   book: Book
+
+record Shaded.State @196:1-202:2
+  tone: string required
+
+record Shaded.State.Update update of Shaded.State @196:1-202:2
+  tone: string
 
 templates
   template @13 in Counter handler @14
@@ -746,18 +767,32 @@ templates
       children[1]=<List> @437
         ItemsSource={hole 1: value @435}
         ItemTemplate={hole 2: value @436}
-  template @440 in Solo
-    <List> @440
-      ItemTemplate={hole 0: value @439}
-  template @444 in Captions
-    <Labeled> @444
-      ItemsSource={hole 0: value @442}
-      ItemTemplate={hole 1: value @443}
-  template @448 in page
-    <Panel> @448
+  template @445 in Shaded handler @446
+    <Shaded.State.Update> @445
+      tone={hole 0: value @444}
+  template @452 in Shaded
+    <List> @452
+      ItemsSource={hole 0: value @450}
+      ItemTemplate={hole 1: value @451}
+  template @454 in Shaded
+    <Panel> @454
+      title="shaded"
+      children[0]=<Button> @447
+        label="Tone"
+        onTapped={hole 1: value @446}
+      children[1]={hole 0: items @453}
+  template @456 in Solo
+    <List> @456
+      ItemTemplate={hole 0: value @455}
+  template @460 in Captions
+    <Labeled> @460
+      ItemsSource={hole 0: value @458}
+      ItemTemplate={hole 1: value @459}
+  template @464 in page
+    <Panel> @464
       title="page"
-      children[0]=<Roster> @446
-      children[1]=<Notes> @447
-  template @456 in row
-    <Note> @456
+      children[0]=<Roster> @462
+      children[1]=<Notes> @463
+  template @472 in row
+    <Note> @472
       text="one"

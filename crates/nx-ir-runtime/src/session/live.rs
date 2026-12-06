@@ -291,6 +291,18 @@ pub(crate) struct Root {
     pub child: Option<Id>,
 }
 
+/// What a realized item had from outside its content when it failed: the value of its item
+/// cell, its index when a parameter takes it, the function its template field held, and the
+/// environment of its position, as `$env` entries and the host's root values.
+#[derive(Debug, Clone)]
+pub(crate) struct FailedOn {
+    pub item: Option<Value>,
+    pub index: Option<u32>,
+    pub function: Arc<FunctionRef>,
+    pub overrides: Value,
+    pub root: crate::Environment,
+}
+
 /// A realized item: one call of the function an element's template field holds, for one item of
 /// the element's items field, which a host asked for. It stands under the template instance
 /// that holds the element, with the function's parameters as its cells and the block of the
@@ -335,6 +347,9 @@ pub(crate) struct Realized {
     /// For a failed item, whether the content the failure dropped held a component instance:
     /// its state is gone with it, so building it again from nothing may give content.
     pub lost_state: bool,
+    /// For a failed item, what it had from outside its content when it failed. The rebuild
+    /// model holds the item empty only while its own build finds the same.
+    pub failed_on: Option<Arc<FailedOn>>,
     /// Whether the flush under way changed an item of its content.
     pub dirty: bool,
     /// What a failed item waits on: its cells and the environment of its position.

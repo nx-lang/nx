@@ -11,7 +11,8 @@ use super::encode::{SOp, Sv};
 use super::engine::{internal, Engine, Stream};
 use super::identity::{signature, written, Step};
 use super::live::{
-    BlockKind, Cell, CellRef, Comp, CompRef, Ctx, FieldRef, Id, ItemKey, Kind, Live, Realized,
+    BlockKind, Cell, CellRef, Comp, CompRef, Ctx, FailedOn, FieldRef, Id, ItemKey, Kind, Live,
+    Realized,
 };
 use super::meter::{Meter as _, Site, SiteKind, MAX_FUEL};
 use super::options::{MAX_BATCH_CELLS, MAX_LIVE_NODES};
@@ -54,10 +55,9 @@ pub(crate) struct ItemSeed {
     pub item_param: Arc<str>,
     pub index_param: Option<Arc<str>>,
     pub key: ItemKey,
-    /// Whether the session holds the item failed, and whether its failure dropped component
-    /// state: a failed item that builds from nothing stays empty only then.
-    pub failed: bool,
-    pub lost_state: bool,
+    /// For an item whose failure dropped component state, what it had from outside its content
+    /// when it failed: it stays empty only while a build finds the same.
+    pub failed_on: Option<Arc<FailedOn>>,
     /// Where the item was held: it tells apart two items of one key in a list the session has
     /// not matched, which only a change of the list refuses.
     pub index: u32,
@@ -201,8 +201,10 @@ impl Live {
                     item_param: Arc::clone(&realized.item_param),
                     index_param: realized.index_param.clone(),
                     key: realized.key.clone(),
-                    failed: realized.failed,
-                    lost_state: realized.lost_state,
+                    failed_on: realized
+                        .failed_on
+                        .clone()
+                        .filter(|_| realized.failed && realized.lost_state),
                     index: realized.index,
                     depth: realized.chain.len(),
                 })
@@ -949,6 +951,7 @@ impl<'p> Engine<'p> {
                 releasing: false,
                 failed: false,
                 lost_state: false,
+                failed_on: None,
                 dirty: false,
                 comp: Comp::default(),
             })),
@@ -991,6 +994,7 @@ impl<'p> Engine<'p> {
     ) -> Result<std::result::Result<T, NxIrRuntimeError>> {
         // The tables are not part of the snapshot, which would make the step's first write
         // to them copy them whole: what the step does to them is logged and taken back.
+        super::probe::guard();
         let mut snapshot = self.live.borrow().clone();
         snapshot.tables = Arc::default();
         let undo = self.undo.borrow().len();
@@ -1050,7 +1054,8 @@ impl<'p> Engine<'p> {
 
     /// Empties realized item `id`, whose content failed, and reports the failure. The item
     /// stays realized, and waits on its cells and on the environment of its position.
-    fn fail_item(&self, id: Id, error: NxIrRuntimeError) {
+    fn fail_item(&self, machine: &Machine<'p>, id: Id, error: NxIrRuntimeError) {
+        let overrides = self.environment_of(id, false);
         // The state of a component in the content goes with the content.
         let lost_state = {
             let mut below: Vec<Id> = self.children(id);
@@ -1071,6 +1076,16 @@ impl<'p> Engine<'p> {
                 let was = realized.failed;
                 realized.failed = true;
                 realized.lost_state = lost_state;
+                realized.failed_on = Some(Arc::new(FailedOn {
+                    item: realized
+                        .item_arg
+                        .and_then(|arg| realized.args.get(arg as usize))
+                        .map(|(_, cell)| cell.value.clone()),
+                    index: realized.index_arg.map(|_| realized.index),
+                    function: Arc::clone(&realized.function),
+                    overrides,
+                    root: machine.options.environment.clone(),
+                }));
                 // A host that holds the item empty already is told nothing.
                 realized.dirty = !(was && realized.written);
                 (
@@ -1176,7 +1191,7 @@ impl<'p> Engine<'p> {
                         realized.function = function;
                     }
                 }
-                self.fail_item(id, error);
+                self.fail_item(machine, id, error);
             }
         }
         Ok(())
@@ -1448,7 +1463,7 @@ impl<'p> Engine<'p> {
                 )?;
             }
             if let Some(error) = refused {
-                self.fail_item(slot, error);
+                self.fail_item(machine, slot, error);
                 self.live.borrow_mut().mark_slot(slot);
             }
         }
@@ -1524,7 +1539,7 @@ impl<'p> Engine<'p> {
                         }
                     }
                 }
-                Err(error) => self.fail_item(id, error),
+                Err(error) => self.fail_item(machine, id, error),
             }
         }
         let write = {
@@ -1645,16 +1660,53 @@ impl<'p> Engine<'p> {
                 item: &seed.item_param,
                 index_param: seed.index_param.as_deref(),
             };
+            // An item whose failure dropped component state stays empty, though it builds from
+            // nothing, while this build finds what it had from outside as it was at the failure.
+            let held_empty = match &seed.failed_on {
+                Some(on) => {
+                    let raw = values
+                        .get(index as usize)
+                        .cloned()
+                        .unwrap_or_else(Value::empty);
+                    let (name, decl) = machine.function(module, declaration)?;
+                    let item = match decl
+                        .params
+                        .iter()
+                        .find(|param| *param.name == *seed.item_param)
+                    {
+                        Some(param) => {
+                            let label = format!("parameter '{}' of '{name}'", param.name);
+                            match machine.normalize(cx, &param.ty, raw.clone(), &Path::Root(&label))
+                            {
+                                Ok(value) => value,
+                                Err(error) if whole_call(&error) => return Err(error),
+                                Err(_) => raw,
+                            }
+                        }
+                        None => raw,
+                    };
+                    let same_item = match &on.item {
+                        Some(was) => self.same(machine, was, &item)?,
+                        None => true,
+                    };
+                    same_item
+                        && on.index.is_none_or(|was| was == index)
+                        && *on.function == *function
+                        && on.root == machine.options.environment
+                        && self.same(
+                            machine,
+                            &on.overrides,
+                            &self.environment_of(element.instance, true),
+                        )?
+                }
+                None => false,
+            };
             let first = self.ops.borrow().len();
             let built = self.guarded(|| {
-                let built = self.realize_in(machine, &element, &request, Some(seed.item), false)?;
-                if seed.failed && seed.lost_state {
-                    // The session holds the item empty since a failure that dropped component
-                    // state, and nothing it read outside that state has changed: it stays
-                    // empty though it builds from nothing.
+                if held_empty {
                     return fail(ITEM, "The item is held empty since its content failed.");
                 }
-                Ok(built)
+                self.realize_in(machine, &element, &request, Some(seed.item), false)
             })?;
             let slot = match built {
                 Ok((_, slot)) => slot,
@@ -1662,7 +1714,7 @@ impl<'p> Engine<'p> {
                     // The item is held empty, as a flush leaves one that fails.
                     self.ops.borrow_mut().truncate(first);
                     let slot = self.empty_item(machine, &element, &request, seed, function)?;
-                    self.fail_item(slot, error);
+                    self.fail_item(machine, slot, error);
                     Some(slot)
                 }
             };
@@ -1738,6 +1790,7 @@ impl<'p> Engine<'p> {
                 releasing: false,
                 failed: false,
                 lost_state: false,
+                failed_on: None,
                 dirty: false,
                 comp: Comp::default(),
             })),

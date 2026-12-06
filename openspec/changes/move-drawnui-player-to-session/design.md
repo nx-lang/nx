@@ -226,9 +226,14 @@ that fails again writes no op (the host already holds the item empty) and is rep
 rule is wider than "what the template read", which costs fuel on a rebuild that fails again, and it
 is exact so that a second runtime gives the same counts.
 
-The rebuild model builds every realized item fresh at every build. It holds empty, without building
-it, an item the session holds failed whose failure dropped a component's state, because a fresh
-build of that item would succeed where the session waits. `ir_session_stress` counts the item
+The rebuild model builds every realized item fresh at every build. A fresh build of an item whose
+failure dropped a component's state would succeed where the session waits, so the model has to know
+that the item waits, and it must not take the session's word for it. When such an item fails, the
+session stores what it had from outside its content (the item cell's value, the index when a
+parameter takes it, the template function, the override entries of its position and the root
+values). The model holds the item empty only while its own build finds the same values, and builds
+it otherwise, so a trigger the session misses is a mismatch. The `Shaded` script changes an override
+above a failed item that held a component. `ir_session_stress` counts the item
 failures it meets, and the `Fragile` script covers a failure caused by state.
 
 `release_item` is an input and evaluates nothing. Realizing a key whose release is waiting realizes

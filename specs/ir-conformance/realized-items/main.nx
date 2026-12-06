@@ -192,6 +192,15 @@ component <Fragile extends Node /> = {
   </Panel>
 }
 
+// A list under an override that state sets: changing the override builds a failed item again.
+component <Shaded extends Node /> = {
+  state { tone:string = "warm" }
+  <Panel title="shaded">
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { <List TItem=Contact ItemsSource={roster()} ItemTemplate={BrittleRow} /> }}
+  </Panel>
+}
+
 // A list whose items field no expression sets: a session refuses to realize its item. One record
 // written out as the field's value (`ItemsSource={<Contact ... />}`) is fixed in the same way.
 component <Solo extends Node /> = {

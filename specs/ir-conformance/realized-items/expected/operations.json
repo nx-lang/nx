@@ -32,6 +32,10 @@
       "batches": [],
       "initial": 43
     },
+    "main.nx::Shaded": {
+      "batches": [],
+      "initial": 112
+    },
     "main.nx::Solo": {
       "batches": [],
       "initial": 5

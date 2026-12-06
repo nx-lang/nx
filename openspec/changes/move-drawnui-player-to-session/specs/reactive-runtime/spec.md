@@ -540,10 +540,27 @@ ops in this order.
 - **THEN** the batch SHALL hold one `LIST_SET` of position `1` with the whole record
 
 #### Scenario: A value hole that gains an item places its kept nodes again
-- **WHEN** an element property `aside={for n in notes { <Note text={n} /> }}` holds two rendered
-  notes and `notes` gains a third
-- **THEN** the batch SHALL create the third note's nodes and write one `SET` of `aside` to a list of
-  the three nodes, and SHALL free nothing
+- **WHEN** an element property `aside={for n in notes { <Note text={n} /> }}` holds one rendered
+  note and `notes` gains a second
+- **THEN** the batch SHALL create the second note's nodes and write one `SET` of `aside` to a list
+  of the two nodes, since one item is not a list in the stream, and SHALL free nothing
+
+#### Scenario: A value hole of several items gains one by a splice
+- **WHEN** that property holds three rendered notes and `notes` gains a fourth at the end
+- **THEN** the batch SHALL create the fourth note's nodes and write one `LIST_SPLICE` on `aside` at
+  position `3` that removes nothing and inserts the new node
+- **AND** it SHALL write no `SET` of `aside` and SHALL free nothing
+
+#### Scenario: An edit to one of many records in a value hole is one LIST_SET
+- **WHEN** an element property `ItemsSource={book.contacts}` holds 10,000 records with no node, and
+  a dispatch changes the `name` of the record at position `7`
+- **THEN** the batch SHALL hold one `LIST_SET` on `ItemsSource` at position `7` with the whole
+  record, and no other op on that field
+
+#### Scenario: An insert at the start of a value hole's records is one splice
+- **WHEN** a record is inserted at position `0` of that list
+- **THEN** the batch SHALL hold one `LIST_SPLICE` on `ItemsSource` at position `0` that removes
+  nothing and inserts the record, since the equal records after it are set aside first
 
 #### Scenario: A root of several items is written whole
 - **WHEN** the root entrypoint yields two elements and then three
@@ -680,11 +697,14 @@ realized. A `realizeItem` step SHALL evaluate the realized
 item against the model's last build as the session does, and a `releaseItem` step SHALL drop it.
 Each build SHALL build every realized item after its element, from the element's path, and SHALL
 release a realized item whose element or key the build did not reach. A realized item that fails in
-a build SHALL have empty content and be reported, as in the session. The model SHALL build each
-realized item with fresh state when the session built it again, and SHALL hold empty, without
-building it, an item the session holds failed whose failure dropped a component's state, since the
-session builds that item again only by the rule of "A realized item that fails in a flush is emptied
-and the flush goes on". A `dispatch` step SHALL run
+a build SHALL have empty content and be reported, as in the session. The model SHALL
+build each realized item with fresh state. For an item whose failure dropped a component's state,
+the session SHALL keep what the item had from outside its content when it failed: the value of its
+item cell, its index when a parameter takes it, the function its template field held, and the
+environment of its position, which is the override entries around it and the host's root values. The
+model SHALL hold such an item empty, without building it, only while its own build finds each of
+those the same, and SHALL build it fresh otherwise. So the model decides by itself whether a failed
+item waits, and a trigger the session missed shows as a difference between the two. A `dispatch` step SHALL run
 each tap against the handler at the same place of the model's last build, with the override values,
 stamps, props and captures that build computed, and with state and the host's root values live, as
 the dispatch requirement states for a session between flushes.

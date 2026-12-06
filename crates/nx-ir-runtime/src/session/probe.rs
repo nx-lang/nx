@@ -105,3 +105,22 @@ pub(crate) fn panic_point() {
         panic!("a test asked this call to panic");
     }
 }
+
+#[cfg(test)]
+thread_local! {
+    static GUARDS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// A guarded step of a flush or a realization begins: it keeps what it needs to put the tree
+/// back, which costs in proportion to the pages of the tree.
+#[inline(always)]
+pub(crate) fn guard() {
+    #[cfg(test)]
+    GUARDS.with(|guards| guards.set(guards.get().saturating_add(1)));
+}
+
+/// The guarded steps of this thread, which start again from zero.
+#[cfg(test)]
+pub(crate) fn take_guards() -> u64 {
+    GUARDS.with(Cell::take)
+}
