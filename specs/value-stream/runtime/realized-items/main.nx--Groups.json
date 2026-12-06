@@ -1,0 +1,122 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "realized-items",
+  "root": "Groups",
+  "steps": [
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 1,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "realizeItem": {
+        "element": 1,
+        "index": 1,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "realizeItem": {
+        "element": 2,
+        "index": 0,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "realizeItem": {
+        "element": 1,
+        "index": 0,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "releaseItem": 0
+    },
+    {
+      "flush": true
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "realizeItem": {
+        "element": 1,
+        "index": 0,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "realizeItem": {
+        "element": 1,
+        "index": 2,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    }
+  ]
+}

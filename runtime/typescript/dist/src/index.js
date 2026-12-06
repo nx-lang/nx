@@ -74,6 +74,11 @@ export const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3 = "environment-v3";
  * value is placed.
  */
 export const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4 = "environment-v4";
+/**
+ * A record declaration's key fields: a trailing list of field indexes, the type's key clause. This
+ * runtime validates the list and keys nothing by it.
+ */
+export const NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1 = "record-keys-v1";
 /** The cell of a `for` or `forRange` entry that holds its key, when it has one. */
 const FOR_KEY_CELL = 7;
 /** The bit a flagged list's count cell sets when each element is followed by a flag cell. */
@@ -92,6 +97,7 @@ const knownFeatures = new Set([
     NX_IR_REQUIRED_FEATURE_KEYS_V1,
     NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
     NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1,
+    NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1,
     NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
     NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2,
     NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3,
@@ -985,7 +991,8 @@ const layouts = {
     declarations: [
         ["str", { list: DECLARED_PARAM }, "node", "optType", "int"],
         ["str", "node", "optType"],
-        ["str", { list: FIELD }, { list: REFS }, "int", "optRef"],
+        // A record's key fields, behind `record-keys-v1`, are left out when the type has no key clause.
+        ["str", { list: FIELD }, { list: REFS }, "int", "optRef", { trailing: [{ list: ["int"] }] }],
         ["str", { list: FIELD }, { list: FIELD }, "optNode", "int", { list: EMIT }, "optRef"],
         ["str", { list: UNION_CASE }, { list: REFS }, "optRef"],
         ["str"],
@@ -1027,6 +1034,34 @@ class TableReader {
     #fail(message) {
         this.#diagnostics.push(diagnostic("nx-ir-malformed", message));
         return false;
+    }
+    /**
+     * Checks a record declaration's trailing key fields: listed behind `record-keys-v1`, not empty,
+     * each index a field of the declaration, none twice. The entry's layout has been checked.
+     */
+    #validateRecordKeys(entry, what) {
+        const fields = entry[2];
+        const basesAt = 3 + fields * 4;
+        // The bases, the abstract flag and the update target's two cells.
+        const keysAt = basesAt + 4 + entry[basesAt] * 2;
+        if (keysAt >= entry.length) {
+            return;
+        }
+        if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1)) {
+            this.#fail(`${what} has key fields, which requires the feature '${NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1}' the module does not list.`);
+        }
+        const keys = entry.subarray(keysAt + 1, keysAt + 1 + entry[keysAt]);
+        if (keys.length === 0) {
+            this.#fail(`${what} has an empty key-field list.`);
+        }
+        keys.forEach((index, at) => {
+            if (index >= fields) {
+                this.#fail(`${what} names key field ${index}, which is not one of its ${fields} fields.`);
+            }
+            else if (keys.indexOf(index) !== at) {
+                this.#fail(`${what} names key field ${index} twice.`);
+            }
+        });
     }
     /** Validates every table. Afterwards every index any entry holds is inside the table it names. */
     validate() {
@@ -1129,6 +1164,9 @@ class TableReader {
             if (this.#image.entry("types", ty)[0] !== typeKinds.constrained) {
                 this.#fail(`${what} names a type that is not a constrained type.`);
             }
+        }
+        if (table === "declarations" && kind === declarationKinds.record) {
+            this.#validateRecordKeys(entry, what);
         }
         if (table === "nodes") {
             this.#validateOccurrenceFeature(entry, kind, what);
@@ -1488,6 +1526,7 @@ class TableReader {
                 const bases = this.#list(cursor, () => this.#ref(cursor));
                 const isAbstract = cursor.next() !== 0;
                 const updateTarget = this.#optRef(cursor);
+                // The key fields were validated with the entry, and this runtime keys nothing by them.
                 prepared = { tag: "record", fields, bases, isAbstract, updateTarget };
                 break;
             }

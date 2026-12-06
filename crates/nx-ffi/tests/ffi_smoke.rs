@@ -949,10 +949,12 @@ fn ir_after_build(program: *mut NxProgramArtifactHandle) -> (NxEvalStatus, Vec<u
 // ---------------------------------------------------------------------------- the session
 
 use nx_ffi::{
-    nx_session_dispatch, nx_session_flush, nx_session_free, nx_session_reset,
-    nx_session_set_arguments, nx_session_set_environment, nx_session_start, NxSessionHandle,
+    nx_session_dispatch, nx_session_flush, nx_session_free, nx_session_item_failures,
+    nx_session_realize_item, nx_session_release_item, nx_session_reset, nx_session_set_arguments,
+    nx_session_set_environment, nx_session_start, NxSessionHandle,
 };
-use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
+use nx_value_stream::wire::Op;
+use nx_value_stream::{decode_batch, encode_dispatch, HostMirror, HostValue};
 
 const COUNTER: &str = r#"
 external component <Label text:string />
@@ -1137,6 +1139,147 @@ fn a_c_host_drives_a_counter() {
         .apply(&copy_and_free_buffer(out))
         .expect("the reset batch applies to an empty mirror");
     assert_eq!(rebuilt.read_value(), mirror.read_value());
+
+    unsafe { nx_session_free(session) };
+}
+
+const TEMPLATED_LIST: &str = r#"
+abstract external component <Node />
+external component <Label extends Node text:string />
+external component <List extends Node TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
+
+type Contact = {
+  key email
+
+  email: string
+  weight: int = 1
+}
+
+let <Row Item:Contact Index:int />: Node = <Label text={Item.email + " " + 100 / Item.weight + " #" + Index} />
+
+let page(weight:int = 1) =
+  <List TItem=Contact ItemsSource={<Contact email="ada" /> <Contact email="kai" weight={weight} />} ItemTemplate={Row} />
+"#;
+
+/// Realizes the item at `index` of the list `node` through the C ABI: the status, the item id,
+/// and the payload.
+fn realize_item(
+    session: *mut NxSessionHandle,
+    node: u32,
+    index: u32,
+    item: &str,
+) -> (NxEvalStatus, u32, Vec<u8>) {
+    let (template, items, index_param) = ("ItemTemplate", "ItemsSource", "Index");
+    let mut realized = u32::MAX;
+    let mut out = empty_buffer();
+    let status = unsafe {
+        nx_session_realize_item(
+            session,
+            node,
+            template.as_ptr(),
+            template.len(),
+            items.as_ptr(),
+            items.len(),
+            index,
+            item.as_ptr(),
+            item.len(),
+            index_param.as_ptr(),
+            index_param.len(),
+            &mut realized as *mut u32,
+            &mut out as *mut NxBuffer,
+        )
+    };
+    (status, realized, copy_and_free_buffer(out))
+}
+
+#[test]
+fn a_c_host_realizes_an_item_of_a_templated_list() {
+    let artifact = session_artifact(TEMPLATED_LIST);
+    let (session, status, first) = start_session(artifact, r#"{ "root": "page" }"#);
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&first)
+    );
+    unsafe { nx_free_program_artifact(artifact) };
+    let mut mirror = HostMirror::new();
+    mirror.apply(&first).expect("the first batch applies");
+    let list = mirror.nodes_with_field("ItemTemplate")[0];
+
+    // A parameter the template's function type does not have is refused, and changes nothing.
+    let (status, _, payload) = realize_item(session, list, 1, "Row");
+    assert!(matches!(status, NxEvalStatus::Error));
+    assert_eq!(diagnostic_codes(&payload), ["nx-session-item"]);
+
+    let (status, item, payload) = realize_item(session, list, 1, "Item");
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&payload)
+    );
+    assert!(payload.is_empty());
+    assert_eq!(item, 0);
+
+    // The flush writes the item's content in an `ITEM_REALIZE` op on the list's node.
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    let batch = batch.expect("a batch for the realized item");
+    let decoded = decode_batch(&batch).expect("the batch decodes");
+    let realized: Vec<(u32, u32, u32)> = decoded
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::ItemRealize {
+                node, item, index, ..
+            } => Some((*node, *item, *index)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(realized, [(list, 0, 1)]);
+    mirror.apply(&batch).expect("the batch applies");
+    let content: serde_json::Value = serde_json::from_str(
+        &mirror
+            .read_item_value(item)
+            .expect("the item is realized")
+            .to_json_string()
+            .expect("json"),
+    )
+    .expect("json");
+    assert_eq!(content["text"], "kai 100 #1");
+
+    // An item whose content fails in a flush is emptied and reported, and the flush succeeds.
+    let (status, payload) = session_call(nx_session_set_arguments, session, br#"{ "weight": 0 }"#);
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&payload)
+    );
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    mirror
+        .apply(&batch.expect("a batch that empties the item"))
+        .expect("the batch applies");
+    let mut out = empty_buffer();
+    let status = unsafe { nx_session_item_failures(session, &mut out as *mut NxBuffer) };
+    assert!(matches!(status, NxEvalStatus::Ok));
+    let failures: serde_json::Value =
+        serde_json::from_slice(&copy_and_free_buffer(out)).expect("json");
+    assert_eq!(failures[0]["item"], 0);
+    assert_eq!(
+        failures[0]["diagnostics"][0]["code"],
+        "nx-ir-division-by-zero"
+    );
+
+    let mut out = empty_buffer();
+    let status = unsafe { nx_session_release_item(session, item, &mut out as *mut NxBuffer) };
+    assert!(matches!(status, NxEvalStatus::Ok));
+    assert!(out.ptr.is_null());
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    mirror
+        .apply(&batch.expect("a batch that releases the item"))
+        .expect("the batch applies");
+    assert_eq!(mirror.realized_items().count(), 0);
 
     unsafe { nx_session_free(session) };
 }

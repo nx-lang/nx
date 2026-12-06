@@ -1,4 +1,7 @@
 {
+  "app/main.nx::admins": [
+    1
+  ],
   "app/main.nx::byIndex": [
     0,
     1

@@ -732,8 +732,19 @@ impl<'a> Explainer<'a> {
                 };
                 let update_target =
                     self.optional_reference_suffix(self.operand(entry, 5, "record")?, "update of")?;
+                let key = match entry.get(6) {
+                    Some(key) => format!(
+                        " key [{}]",
+                        self.list(key, "record")?
+                            .iter()
+                            .map(|field| self.int(field, "record").map(|field| field.to_string()))
+                            .collect::<Result<Vec<_>, _>>()?
+                            .join(", ")
+                    ),
+                    None => String::new(),
+                };
                 lines.push(format!(
-                    "record {name}{is_abstract}{bases}{update_target}{span}"
+                    "record {name}{is_abstract}{bases}{update_target}{key}{span}"
                 ));
                 lines.extend(indent(self.fields(self.list_operand(entry, 2, "record")?)?));
             }

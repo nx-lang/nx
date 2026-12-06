@@ -5,11 +5,12 @@ use nx_api::codegen::{
     GeneratedJsProgramModuleComponentExport, GeneratedJsProgramModuleFunctionExport,
     JsProgramModuleOptions, NxIrEmitOptions,
 };
-use nx_api::ir_runtime::{Session, SessionOptions};
+use nx_api::ir_runtime::{RealizeItem, Session, SessionOptions};
 use nx_api::{
     build_workspace_program_artifact, load_program_artifact_from_source, session_dispatch,
-    session_flush, session_reset, session_set_arguments, session_set_environment, start_session,
-    validate_workspace, LibraryRegistry, NxDiagnostic, NxSeverity, NxWorkspace,
+    session_flush, session_item_failures, session_realize, session_release_item, session_reset,
+    session_set_arguments, session_set_environment, start_session, validate_workspace,
+    LibraryRegistry, NxDiagnostic, NxSeverity, NxWorkspace,
     NxWorkspaceModule as ApiNxWorkspaceModule, ProgramArtifact, ProgramBuildContext, SessionError,
 };
 use nx_ir::explain_nx_ir_image;
@@ -17,7 +18,7 @@ use serde::Serialize;
 use std::any::Any;
 use std::panic;
 
-pub const NX_FFI_ABI_VERSION: u32 = 15;
+pub const NX_FFI_ABI_VERSION: u32 = 16;
 
 #[repr(C)]
 pub struct NxBuffer {
@@ -1195,6 +1196,108 @@ pub unsafe extern "C" fn nx_session_dispatch(
         with_session(handle, out_buffer, |session| {
             let batch = slice_to_bytes(batch_ptr, batch_len).map_err(SessionError::Transport)?;
             session_dispatch(session, batch).map(String::into_bytes)
+        })
+    }
+}
+
+/// Realizes one item of an element's list, as a virtualizing list view asks for a visible row:
+/// calls the function the element's `template` field holds with the item at `index` of its
+/// `items` field. `node` is the element's node id in the value stream. `item` and `index_param`
+/// name the parameters of the template's function type that take the item and its index; a null
+/// `index_param_ptr` passes no index. Each name is UTF-8.
+///
+/// On success `out_item` is the realized item's id and the payload is null. The next
+/// [`nx_session_flush`] writes the item's content and keeps it current from then on. An item
+/// already realized for the same key and index answers with its id. On error the payload is the
+/// JSON diagnostics and the session is as it was.
+///
+/// # Safety
+///
+/// `handle` must be a session this library returned and has not yet freed, used by one call at a
+/// time. Each pointer and length pair must describe one readable region of that many bytes.
+/// `out_item` must point to a writable `uint32_t`, and `out_buffer` to a writable `NxBuffer` the
+/// caller owns.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn nx_session_realize_item(
+    handle: *mut NxSessionHandle,
+    node: u32,
+    template_ptr: *const u8,
+    template_len: usize,
+    items_ptr: *const u8,
+    items_len: usize,
+    index: u32,
+    item_ptr: *const u8,
+    item_len: usize,
+    index_param_ptr: *const u8,
+    index_param_len: usize,
+    out_item: *mut u32,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    if out_item.is_null() {
+        return NxEvalStatus::InvalidArgument;
+    }
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            let text = |ptr, len| slice_to_str(ptr, len).map_err(SessionError::Transport);
+            let index_param = if index_param_ptr.is_null() {
+                None
+            } else {
+                Some(text(index_param_ptr, index_param_len)?)
+            };
+            let item = session_realize(
+                session,
+                RealizeItem {
+                    node,
+                    template: text(template_ptr, template_len)?,
+                    items: text(items_ptr, items_len)?,
+                    index,
+                    item: text(item_ptr, item_len)?,
+                    index_param,
+                },
+            )?;
+            *out_item = item;
+            Ok(Vec::new())
+        })
+    }
+}
+
+/// Releases a realized item by its id. The next [`nx_session_flush`] frees its content and
+/// discards its state. Releasing an item the session does not hold changes nothing. On success
+/// the payload is null.
+///
+/// # Safety
+///
+/// As [`nx_session_flush`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_release_item(
+    handle: *mut NxSessionHandle,
+    item: u32,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            session_release_item(session, item).map(|()| Vec::new())
+        })
+    }
+}
+
+/// The realized items the last successful flush emptied because their content failed. The
+/// payload is UTF-8 JSON, `[{ "item": 3, "diagnostics": [ … ] }]`, in the order the flush
+/// visited them. Each stays realized, and a later flush builds it again when what it read
+/// changes.
+///
+/// # Safety
+///
+/// As [`nx_session_flush`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_item_failures(
+    handle: *mut NxSessionHandle,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            session_item_failures(session).map(String::into_bytes)
         })
     }
 }

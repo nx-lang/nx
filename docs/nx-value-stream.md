@@ -1,4 +1,4 @@
-# The NX value stream, version 1
+# The NX value stream, version 2
 
 The value stream is the binary format in which an NX producer tells a host what its UI value is
 and how it changes, and in which a host sends events back. One format serves every host: the DOM
@@ -27,7 +27,7 @@ starts with a seven-cell header:
 | Cell | Meaning |
 | --- | --- |
 | 0 | magic `0x5343584E` (the bytes `NXCS`) |
-| 1 | version `1` |
+| 1 | version `2`; a host refuses any other, version `1` included |
 | 2 | flags: bit 0 is reset |
 | 3 | direction: `0` producer to host, `1` dispatch from host to producer |
 | 4 | epoch: the number of resets so far |
@@ -123,6 +123,9 @@ An op is an op word, a packed cell whose code is the op code, then its other ope
 | 8 | `LIST_MOVE` | field | node, from, to |
 | 9 | `FREE` | node | nothing |
 | 10 | `DISPATCH` | token | value (dispatch batches only) |
+| 11 | `ITEM_REALIZE` | field | element node, item, index, value |
+| 12 | `ITEM_INDEX` | `0` | item, index |
+| 13 | `ITEM_RELEASE` | `0` | item |
 
 So `SET` of a string is three cells: the op word, the node and the string's tag cell. Setting field
 `2` of node `7` to string `40` is `0x24 7 0x285`. A field index of `0x10000000` escapes:
@@ -131,12 +134,35 @@ So `SET` of a string is three cells: the op word, the node and the string's tag 
 Ownership is single. Each node is placed in exactly one field, list item or the root. `SET`,
 `LIST_SPLICE`, `LIST_SET` and a new `ROOT` detach the nodes they replace. `FREE` releases a detached
 node and every node it holds. When a batch ends, every live node must be placed and reachable from
-the root.
+the root or from a realized item's content.
 
 The list ops work on a field that holds a list, `empty` or nothing, and a list left with no items
 becomes `empty`. A template node without an id can never be detached, because nothing could free it
 or place it again: ops change only the items that holes produced, and a host refuses an op that would
 detach such a node.
+
+### Realized items
+
+A virtualizing host shows a few items of a long list, as React, SwiftUI and XAML list views do. The
+producer builds content only for the items the host asked for, and the stream carries each beside
+the element's fields: a *realized item* is a content slot of one field of one live element node,
+named by an item id.
+
+- `ITEM_REALIZE` places a value as an item's content. A new id realizes the item; an id already
+  realized under the same node and field has its content replaced, and the old content detached.
+- `ITEM_INDEX` tells the host an item's new position in its list. The content does not change.
+- `ITEM_RELEASE` ends an item and detaches its content, which the batch then frees.
+
+An item's content counts as a placement, like the root: its nodes are owned by the item and must
+be reachable from it once. A host refuses `ITEM_REALIZE` on a node that is not live or not of an
+element type, or on a field out of range, an id realized under another node or field, an
+`ITEM_INDEX` or `ITEM_RELEASE` of an id that is not realized, and a `FREE` that would release a
+node that still has realized items, directly or in its subtree. A reset releases every item, and
+a reset batch holds none of these ops. Item ids are the producer's: the lowest id not in use, so
+they stay small and are reused.
+
+`DomApplier` realizes no items, since a DOM list shows every item. It refuses a batch that holds
+one of these ops before it applies anything.
 
 ## A worked example: the rows page
 
@@ -265,6 +291,34 @@ formula as a record.
 Together these rules make streams deterministic: the same program and the same inputs write the
 same bytes. That is what lets the goldens be compared byte for byte, and lets a reset replay a
 session exactly.
+
+### Realized items in a session
+
+A session of the Rust runtime realizes items for a host that asks: `Session::realize_item` names a
+live element node, its template field (a function) and its items field (a list), an index, and
+the function type's item and index parameters. The session calls the template with that item and
+keeps the content current like any other output. It is a virtualized list as React, SwiftUI and
+XAML have them, with these differences:
+
+- **The host decides visibility.** The session builds content only for the items the host
+  realized, and releases one only when the host calls `release_item`, when the item's key leaves
+  the list, or when the element is freed.
+- **Items are keyed by the item type's key.** A record whose type has a key clause is matched by
+  that key and other values by position. When the items field changes, a kept item's new position
+  is written as `ITEM_INDEX`. Two items with one key fail the flush with `nx-ir-duplicate-key`.
+- **State lasts until release.** A component in a realized item keeps its state while the item is
+  realized, whatever the host scrolls past. A new template function builds each item again, with
+  the same id and no state.
+
+A realization is built at once and written by the next flush. A flush writes an element's realized
+items after the element's own ops, in ascending item id, then every `ITEM_INDEX`, then every
+`ITEM_RELEASE` with nested items first, then the frees. An item realized and released between two
+flushes writes nothing. A reset batch holds no item ops: the session releases every item, and ids
+start again from `0`.
+
+An item whose content fails in a flush does not fail the flush, unless the failure is `maxFuel`,
+`maxLiveNodes` or `maxBatchCells`. The item is written as `empty`, stays realized, and is listed
+by `Session::item_failures`. It is built again when what it read changes.
 
 ### Validation in two levels
 

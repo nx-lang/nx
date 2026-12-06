@@ -1,4 +1,16 @@
 {
+  "app/main.nx::admins": {
+    "source": "keys/app/main.nx::admins",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "1"
+          }
+        ]
+      }
+    ]
+  },
   "app/main.nx::byIndex": {
     "source": "keys/app/main.nx::byIndex",
     "values": [

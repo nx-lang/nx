@@ -1250,6 +1250,16 @@ impl<'a> ModuleEmitter<'a> {
         if has_type_kind(kinds::ty::CONSTRAINED) {
             required_features.push(NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1.to_string());
         }
+        // A record's key fields are a trailing operand a runtime that predates them does not
+        // expect.
+        if self.declarations.iter().any(|entry| {
+            entry.as_list().is_some_and(|entry| {
+                entry.first().and_then(IrItem::as_int) == Some(kinds::declaration::RECORD)
+                    && entry.len() == 7
+            })
+        }) {
+            required_features.push(nx_ir::NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1.to_string());
+        }
         self.string(NX_IR_RUNTIME_ABI);
         for feature in &required_features {
             self.string(feature);
@@ -1519,18 +1529,32 @@ impl<'a> ModuleEmitter<'a> {
                 bases,
                 is_abstract,
                 update_target,
+                key_fields,
             } => {
+                // A key field the flattened list lacks is the checker's error; the list is then
+                // left out whole rather than written short.
+                let key_indexes = key_fields
+                    .iter()
+                    .map(|key| fields.iter().position(|field| field.name == *key))
+                    .collect::<Option<Vec<_>>>()
+                    .unwrap_or_default();
                 let fields = self.record_fields(fields);
                 let bases = self.references(bases);
                 let update_target = self.optional_reference(update_target.as_ref());
-                IrItem::list([
+                let mut entry = vec![
                     IrItem::Int(kinds::declaration::RECORD),
                     IrItem::Int(name),
                     fields,
                     bases,
                     IrItem::Int(i64::from(*is_abstract)),
                     update_target,
-                ])
+                ];
+                if !key_indexes.is_empty() {
+                    entry.push(IrItem::ints(
+                        key_indexes.into_iter().map(|index| index as i64),
+                    ));
+                }
+                IrItem::List(entry)
             }
             CodegenDeclarationKind::Component(component) => self.component(name, component),
             CodegenDeclarationKind::Union {

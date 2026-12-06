@@ -1,0 +1,422 @@
+{
+  "main.nx::Captions": {
+    "batches": [],
+    "initial": {
+      "$type": "Labeled",
+      "ItemTemplate": {
+        "$type": "Function",
+        "module": "main.nx",
+        "name": "LabeledRow"
+      },
+      "ItemsSource": [
+        {
+          "$type": "Contact",
+          "email": "ada@x.dev",
+          "name": "ada",
+          "weight": 1
+        },
+        {
+          "$type": "Contact",
+          "email": "kai@x.dev",
+          "name": "kai",
+          "weight": 1
+        },
+        {
+          "$type": "Contact",
+          "email": "lin@x.dev",
+          "name": "lin",
+          "weight": 1
+        }
+      ]
+    }
+  },
+  "main.nx::Groups": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Drop",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "List",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "GroupRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Group",
+              "contacts": [
+                {
+                  "$type": "Contact",
+                  "email": "ada@x.dev",
+                  "name": "ada",
+                  "weight": 1
+                },
+                {
+                  "$type": "Contact",
+                  "email": "kai@x.dev",
+                  "name": "kai",
+                  "weight": 1
+                },
+                {
+                  "$type": "Contact",
+                  "email": "lin@x.dev",
+                  "name": "lin",
+                  "weight": 1
+                }
+              ],
+              "name": "g1"
+            },
+            {
+              "$type": "Group",
+              "contacts": [
+                {
+                  "$type": "Contact",
+                  "email": "zed@x.dev",
+                  "name": "zed",
+                  "weight": 1
+                }
+              ],
+              "name": "g2"
+            }
+          ]
+        }
+      ],
+      "title": "groups"
+    }
+  },
+  "main.nx::Members": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Demote",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "List",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "MemberRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Admin",
+              "email": "ada@x.dev",
+              "level": 1
+            },
+            {
+              "$type": "Admin",
+              "email": "kai@x.dev",
+              "level": 2
+            }
+          ]
+        }
+      ],
+      "title": "members"
+    }
+  },
+  "main.nx::Notes": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Insert",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "List",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "NoteRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Note",
+              "text": "one"
+            },
+            {
+              "$type": "Note",
+              "text": "two"
+            },
+            {
+              "$type": "Note",
+              "text": "three"
+            }
+          ]
+        }
+      ],
+      "title": "notes"
+    }
+  },
+  "main.nx::Roster": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Insert",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Remove",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Row",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-3"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Hide",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-4"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Break",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-5"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Fix",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-6"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Extra",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-7"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": "Twin",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-8"
+          }
+        },
+        {
+          "$type": "List",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "ContactRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Contact",
+              "email": "ada@x.dev",
+              "name": "ada",
+              "weight": 1
+            },
+            {
+              "$type": "Contact",
+              "email": "kai@x.dev",
+              "name": "kai",
+              "weight": 1
+            },
+            {
+              "$type": "Contact",
+              "email": "lin@x.dev",
+              "name": "lin",
+              "weight": 1
+            }
+          ]
+        }
+      ],
+      "title": "roster"
+    }
+  },
+  "main.nx::Scaled": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "List",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "ScaledRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Contact",
+              "email": "ada@x.dev",
+              "name": "ada",
+              "weight": 1
+            },
+            {
+              "$type": "Contact",
+              "email": "kai@x.dev",
+              "name": "kai",
+              "weight": 1
+            },
+            {
+              "$type": "Contact",
+              "email": "lin@x.dev",
+              "name": "lin",
+              "weight": 1
+            }
+          ]
+        }
+      ],
+      "title": "scaled"
+    }
+  },
+  "main.nx::Scraps": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Swap",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Bag",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "PlainRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Note",
+              "text": "first"
+            },
+            {
+              "$type": "Note",
+              "text": "second"
+            }
+          ]
+        }
+      ],
+      "title": "scraps"
+    }
+  },
+  "main.nx::Things": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Lead",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "List",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "ThingRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Tagged",
+              "id": 1,
+              "kind": "k",
+              "label": "a"
+            },
+            {
+              "$type": "Loose",
+              "label": "b",
+              "note": "m"
+            },
+            {
+              "$type": "Tagged",
+              "id": 2,
+              "kind": "k",
+              "label": "c"
+            }
+          ]
+        }
+      ],
+      "title": "things"
+    }
+  },
+  "main.nx::compact": {
+    "$type": "Label",
+    "text": "ada"
+  },
+  "main.nx::page": {
+    "$type": "Panel",
+    "children": [
+      {
+        "$type": "Roster"
+      },
+      {
+        "$type": "Notes"
+      }
+    ],
+    "title": "page"
+  },
+  "main.nx::row": {
+    "$type": "Label",
+    "text": "0: one"
+  }
+}

@@ -68,6 +68,11 @@ export declare const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3 = "environment-v3";
  * value is placed.
  */
 export declare const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4 = "environment-v4";
+/**
+ * A record declaration's key fields: a trailing list of field indexes, the type's key clause. This
+ * runtime validates the list and keys nothing by it.
+ */
+export declare const NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1 = "record-keys-v1";
 /** The reserved identity of the NX prelude, the module every NX module sees without an import. */
 export declare const NX_PRELUDE_MODULE_IDENTITY = "@nx/prelude.nx";
 /**

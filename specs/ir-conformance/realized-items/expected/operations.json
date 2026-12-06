@@ -1,0 +1,39 @@
+{
+  "counts": {
+    "main.nx::Captions": {
+      "batches": [],
+      "initial": 99
+    },
+    "main.nx::Groups": {
+      "batches": [],
+      "initial": 226
+    },
+    "main.nx::Members": {
+      "batches": [],
+      "initial": 49
+    },
+    "main.nx::Notes": {
+      "batches": [],
+      "initial": 69
+    },
+    "main.nx::Roster": {
+      "batches": [],
+      "initial": 239
+    },
+    "main.nx::Scaled": {
+      "batches": [],
+      "initial": 98
+    },
+    "main.nx::Scraps": {
+      "batches": [],
+      "initial": 43
+    },
+    "main.nx::Things": {
+      "batches": [],
+      "initial": 65
+    },
+    "main.nx::compact": 30,
+    "main.nx::page": 14,
+    "main.nx::row": 21
+  }
+}

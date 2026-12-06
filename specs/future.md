@@ -1061,7 +1061,7 @@ match byte for byte: they name no token, node id or string id.
 ### Hosts still to move
 
 The DrawnUI fiddle's `nx-rust` language pins a released runtime with the instance tree, and its
-spec (`fiddle-nx-rust-language`) still says so. It moves in phase 5. Measured there on 2026-10-09,
+spec (`fiddle-nx-rust-language`) still says so. It moves in `move-drawnui-player-to-session`. Measured there on 2026-10-09,
 in a native release build, an event cost about 10 µs for each control of the component that
 changed (709 µs for a template of 65 controls), nearly all of it one component rendering its whole
 body again for one changed label. That is the cost a hole-level update removes, and the number to
@@ -1069,11 +1069,16 @@ compare the session with when the fiddle moves.
 
 ### Items a host instantiates lazily
 
-A list that makes a cell only while it is in view, and a template called for one item at a time (a
-function-valued property), produce output the session cannot place by walking: it builds every row
-of a loop. The fiddle's 100,000-item template took about 120 ms to load with nothing in the
-collection visited. A session needs a way for a host to ask for a range of a loop's rows, and to
-let rows go while the loop still has their place.
+A template called for one item at a time (a function-valued property) is covered: a host realizes
+the items it shows with `Session::realize_item` and releases them (`move-drawnui-player-to-session`).
+Two things are still open:
+
+- **A range of a `for` block's rows.** A session builds every row of a loop. A host needs a way to
+  ask for a range of a loop's rows, and to let rows go while the loop still has their place.
+- **The whole-list transfer of items.** The items field of a templated list is still data the
+  stream writes whole: an edit to one of 10,000 items writes all of them again (about 60,000
+  cells, and 13 ms in `session_bench`), though only the realized items are built. The fiddle's
+  100,000-item template took about 120 ms to load with nothing in the collection visited.
 
 ### A dispatch skip in the bare lifecycle APIs
 

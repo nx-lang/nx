@@ -1,6 +1,6 @@
 module main.nx fingerprint 8341898055363387057
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
-requires update-records-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 environment-v3 environment-v4
+requires update-records-v1 action-handlers-v1 ranges-v1 keys-v1 environment-v1 environment-v3 environment-v4 record-keys-v1
 entrypoints functions [entry first rest swapped tab held sized localized page] components [Node Label Button Panel TabView Counter Toggle Listing Swatch Themed Frame Nested Tabs Tally Mixed]
 
 component Node abstract external @6:1-6:37
@@ -22,7 +22,7 @@ component Panel external @9:1-9:79
     title: string required
     content children: Node*
 
-record Entry @11:1-16:2
+record Entry key [0] @11:1-16:2
   id: int required
   name: string required
 

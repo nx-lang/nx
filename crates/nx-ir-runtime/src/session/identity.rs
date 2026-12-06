@@ -32,6 +32,8 @@ pub(crate) enum Step {
     Instance(u32, u32, u32),
     /// A component instance, by its declaration.
     Component(u32, u32),
+    /// A realized item, by its element's stream node, its template field and its key.
+    Realized(u32, u32, String),
 }
 
 /// How many scopes a path follows from a fragment to the scope that made it, each through its
@@ -182,6 +184,11 @@ impl Live {
                     }),
                 }),
                 Kind::Root(_) => {}
+                Kind::Realized(realized) => steps.push(Step::Realized(
+                    realized.tnode,
+                    realized.template,
+                    realized.key.clone(),
+                )),
             }
             let Some(parent) = slot.parent else {
                 break;

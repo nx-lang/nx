@@ -1,4 +1,31 @@
 {
+  "app/main.nx::admins": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 16,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 1,
+          "key": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 119
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "app/main.nx",
+          "name": "adminList"
+        }
+      ]
+    }
+  },
   "app/main.nx::byIndex": {
     "fuel": 6,
     "meter": {
@@ -40,7 +67,7 @@
           "holeRun": 1,
           "kind": "node",
           "module": "app/main.nx",
-          "node": 158
+          "node": 171
         },
         {
           "call": 2,
@@ -94,7 +121,7 @@
           "key": 1,
           "kind": "node",
           "module": "app/main.nx",
-          "node": 112
+          "node": 125
         },
         {
           "derivedRun": 1,
@@ -174,7 +201,7 @@
           "iteration": 2,
           "kind": "node",
           "module": "app/main.nx",
-          "node": 116
+          "node": 129
         },
         {
           "derivedRun": 1,
@@ -199,7 +226,7 @@
           "holeRun": 1,
           "kind": "node",
           "module": "app/main.nx",
-          "node": 127
+          "node": 140
         },
         {
           "call": 1,
@@ -225,20 +252,20 @@
           "instantiation": 2,
           "kind": "template",
           "module": "app/main.nx",
-          "template": 14
+          "template": 15
         },
         {
           "instantiation": 1,
           "kind": "template",
           "module": "app/main.nx",
-          "template": 15
+          "template": 16
         },
         {
           "hole": 0,
           "holeRun": 2,
           "kind": "hole",
           "module": "app/main.nx",
-          "template": 14
+          "template": 15
         },
         {
           "hole": 0,
@@ -247,26 +274,26 @@
           "key": 2,
           "kind": "hole",
           "module": "app/main.nx",
-          "template": 15
+          "template": 16
         },
         {
           "hole": 0,
           "holeRun": 1,
           "kind": "hole",
           "module": "app/main.nx",
-          "template": 16
+          "template": 17
         },
         {
           "holeRun": 1,
           "kind": "node",
           "module": "app/main.nx",
-          "node": 135
+          "node": 148
         },
         {
           "holeRun": 1,
           "kind": "node",
           "module": "app/main.nx",
-          "node": 138
+          "node": 151
         },
         {
           "component": 1,

@@ -7,7 +7,9 @@
 //! <para>An environment change draws a value for some of the environment values the program
 //! declares, from a small pool by the kind of the value's default, or clears them. An argument
 //! change draws from the arguments the root's script gives it. One run in three has a tight
-//! `maxLiveNodes`, so flushes that grow the output fail and the session restores.</para>
+//! `maxLiveNodes`, so flushes that grow the output fail and the session restores. A root that
+//! holds a templated list also has random items realized and released, between the taps that
+//! insert, remove and edit the list's items.</para>
 //!
 //! <para>`NX_SESSION_STRESS_SEEDS` is how many seeds each root runs (default 4),
 //! `NX_SESSION_STRESS_ITERATIONS` how many steps a seed takes (default 40), and
@@ -18,7 +20,7 @@ mod common;
 
 use common::model::{action, Random};
 use common::{corpus_root, link, load_corpus, prepare_all, properties, CorpusProgram};
-use nx_ir_runtime::{Environment, Program, RuntimeOptions, Session, SessionOptions};
+use nx_ir_runtime::{Environment, Program, RealizeItem, RuntimeOptions, Session, SessionOptions};
 use nx_value::NxValue;
 use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
 use serde_json::Value as Json;
@@ -133,6 +135,8 @@ struct Seen {
     environment_changes: u64,
     argument_changes: u64,
     failed_flushes: u64,
+    realized: u64,
+    released: u64,
 }
 
 fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, seen: &mut Seen) {
@@ -158,6 +162,50 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
     for step in 0..iterations {
         // Steps are counted from one, so running that many steps of the seed again reaches it.
         let at = format!("session stress, seed {seed}, step {}, {at}", step + 1);
+        // A root with a templated list also has items realized and released, one step in three.
+        let lists = mirror.nodes_with_field("ItemTemplate");
+        if !lists.is_empty() && random.below(3) == 0 {
+            let held = session.realized_items();
+            if !held.is_empty() && random.below(4) == 0 {
+                session
+                    .release_item(held[random.below(held.len())])
+                    .unwrap_or_else(|error| panic!("{at}: a release fails: {error}"));
+                seen.released += 1;
+                continue;
+            }
+            let node = lists[random.below(lists.len())];
+            let index = random.below(5) as u32;
+            let request = |index_param| RealizeItem {
+                node,
+                template: "ItemTemplate",
+                items: "ItemsSource",
+                index,
+                item: "Item",
+                index_param,
+            };
+            // A template may take no index, the list may be shorter, and the item may fail or
+            // not fit: a refused realization changes nothing.
+            let before = session.clone();
+            match session
+                .realize_item(request(Some("Index")))
+                .or_else(|_| session.realize_item(request(None)))
+            {
+                Ok(_) => seen.realized += 1,
+                Err(_) => {
+                    assert_eq!(
+                        session.realized_items(),
+                        before.realized_items(),
+                        "{at}: a refused realization holds an item"
+                    );
+                    assert_eq!(
+                        session.live_nodes(),
+                        before.live_nodes(),
+                        "{at}: a refused realization holds nodes"
+                    );
+                }
+            }
+            continue;
+        }
         match random.below(20) {
             0..=8 => {
                 let handlers = mirror.handlers();
@@ -279,13 +327,19 @@ fn every_script_root_survives_random_inputs() {
         }
     }
     println!(
-        "{runs} runs of {iterations} steps: {} environment changes, {} argument changes, {} failed flushes",
-        seen.environment_changes, seen.argument_changes, seen.failed_flushes
+        "{runs} runs of {iterations} steps: {} environment changes, {} argument changes, {} failed flushes, {} items realized, {} released",
+        seen.environment_changes,
+        seen.argument_changes,
+        seen.failed_flushes,
+        seen.realized,
+        seen.released
     );
     // The default settings reach each kind of input the test is for.
     if only.is_none() && seeds >= 4 && iterations >= 40 {
         assert!(seen.environment_changes > 0, "no environment change");
         assert!(seen.argument_changes > 0, "no argument change");
         assert!(seen.failed_flushes > 0, "no failed flush");
+        assert!(seen.realized > 0, "no item realized");
+        assert!(seen.released > 0, "no item released");
     }
 }

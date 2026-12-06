@@ -1,0 +1,661 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 10,
+    "liveNodes": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 257,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 45
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 45
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 45
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 45
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 313
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 317
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 320
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 324
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 328
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Things"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Lead"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "ItemTemplate": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "ThingRow"
+                  }
+                },
+                "ItemsSource": {
+                  "list": [
+                    {
+                      "fields": {
+                        "id": {
+                          "int": "1"
+                        },
+                        "kind": {
+                          "string": "k"
+                        },
+                        "label": {
+                          "string": "a"
+                        }
+                      },
+                      "record": "Tagged"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "b"
+                        },
+                        "note": {
+                          "string": "m"
+                        }
+                      },
+                      "record": "Loose"
+                    },
+                    {
+                      "fields": {
+                        "id": {
+                          "int": "2"
+                        },
+                        "kind": {
+                          "string": "k"
+                        },
+                        "label": {
+                          "string": "c"
+                        }
+                      },
+                      "record": "Tagged"
+                    }
+                  ]
+                }
+              },
+              "record": "List"
+            }
+          ]
+        },
+        "title": {
+          "string": "things"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "item": 0,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 10
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 10
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 83
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "ThingRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": false,
+      "item": 1,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 10
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 10
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 83
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "ThingRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "a 0"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "b 1"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 68,
+            "ops": 4
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Lead"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "ThingRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "1"
+                          },
+                          "kind": {
+                            "string": "k"
+                          },
+                          "label": {
+                            "string": "a"
+                          }
+                        },
+                        "record": "Tagged"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "b"
+                          },
+                          "note": {
+                            "string": "m"
+                          }
+                        },
+                        "record": "Loose"
+                      },
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "2"
+                          },
+                          "kind": {
+                            "string": "k"
+                          },
+                          "label": {
+                            "string": "c"
+                          }
+                        },
+                        "record": "Tagged"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "things"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Things"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 11,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "a 1"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 0
+        }
+      ],
+      "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 61,
+            "ops": 5
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 10
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 312
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 313
+          },
+          {
+            "key": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "ThingRow"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Lead"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "ThingRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "lead"
+                          },
+                          "note": {
+                            "string": "n"
+                          }
+                        },
+                        "record": "Loose"
+                      },
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "1"
+                          },
+                          "kind": {
+                            "string": "k"
+                          },
+                          "label": {
+                            "string": "a"
+                          }
+                        },
+                        "record": "Tagged"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "b"
+                          },
+                          "note": {
+                            "string": "m"
+                          }
+                        },
+                        "record": "Loose"
+                      },
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "2"
+                          },
+                          "kind": {
+                            "string": "k"
+                          },
+                          "label": {
+                            "string": "c"
+                          }
+                        },
+                        "record": "Tagged"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "things"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Things"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 9,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "a 0"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        }
+      ],
+      "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 49,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 10
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 313
+          },
+          {
+            "key": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "ThingRow"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Lead"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "ThingRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "1"
+                          },
+                          "kind": {
+                            "string": "k"
+                          },
+                          "label": {
+                            "string": "a"
+                          }
+                        },
+                        "record": "Tagged"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "b"
+                          },
+                          "note": {
+                            "string": "m"
+                          }
+                        },
+                        "record": "Loose"
+                      },
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "2"
+                          },
+                          "kind": {
+                            "string": "k"
+                          },
+                          "label": {
+                            "string": "c"
+                          }
+                        },
+                        "record": "Tagged"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "things"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

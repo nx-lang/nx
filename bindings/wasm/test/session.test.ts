@@ -29,6 +29,24 @@ component <Counter start:int = 0 emits { Changed { value:int } } /> = {
 }
 `;
 
+const templatedList = `
+abstract external component <Node />
+external component <Label extends Node text:string />
+external component <List extends Node TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
+
+type Contact = {
+  key email
+
+  email: string
+  weight: int = 1
+}
+
+let <Row Item:Contact Index:int />: Node = <Label text={Item.email + " " + 100 / Item.weight + " #" + Index} />
+
+let page(weight:int = 1) =
+  <List TItem=Contact ItemsSource={<Contact email="ada" /> <Contact email="kai" weight={weight} />} ItemTemplate={Row} />
+`;
+
 describe("a reactive session", () => {
   let host: NxHost;
 
@@ -110,6 +128,53 @@ describe("a reactive session", () => {
     } finally {
       session.dispose();
     }
+  });
+
+  it("realizes an item of a templated list and reads it back with HostMirror", () => {
+    using artifact = host.buildProgramArtifact(templatedList, { fileName: "main.nx" });
+    using session = artifact.startSession({ root: "page" });
+    const mirror = new HostMirror();
+    mirror.apply(session.firstBatch);
+    // The root is the list's node.
+    const root = decodeBatch(session.firstBatch).ops.find((op) => op.op === "root")!;
+    const list = root.op === "root" && root.value.tag === "node" ? root.value.id : -1;
+    const request = { node: list, template: "ItemTemplate", items: "ItemsSource", index: 1, item: "Item" };
+
+    // A parameter the template's function type does not have is refused, and changes nothing.
+    try {
+      session.realizeItem({ ...request, item: "Row" });
+      expect.unreachable("the request names no parameter");
+    } catch (error) {
+      expect((error as NxEvaluationError).diagnostics[0]!.code).toBe("nx-session-item");
+    }
+
+    const item = session.realizeItem({ ...request, indexParam: "Index" });
+    expect(item).toBe(0);
+    // The same key and index is the same item.
+    expect(session.realizeItem({ ...request, indexParam: "Index" })).toBe(0);
+    mirror.apply(session.flush()!);
+    expect(mirror.readItemsTagged()).toEqual([
+      {
+        item: 0,
+        element: "List",
+        field: "ItemTemplate",
+        index: 1,
+        content: { record: "Label", fields: { text: { string: "kai 100 #1" } } }
+      }
+    ]);
+    expect(session.itemFailures()).toEqual([]);
+
+    // An item whose content fails is emptied and reported, and the flush goes through.
+    session.setArguments({ weight: 0 });
+    mirror.apply(session.flush()!);
+    expect(mirror.readItemsTagged()[0]).toMatchObject({ item: 0, content: { empty: true } });
+    const failures = session.itemFailures();
+    expect(failures.map((failure) => failure.item)).toEqual([0]);
+    expect(failures[0]!.diagnostics[0]!.code).toBe("nx-ir-division-by-zero");
+
+    session.releaseItem(item);
+    mirror.apply(session.flush()!);
+    expect(mirror.realizedItems.size).toBe(0);
   });
 
   it("throws on a flush that runs out of fuel, and goes on", () => {

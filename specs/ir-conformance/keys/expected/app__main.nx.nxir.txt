@@ -1,29 +1,29 @@
-module app/main.nx fingerprint 6668791425512924462
-links shared/model.nx version "" fingerprint 9254826075120637681
+module app/main.nx fingerprint 12362303911217318582
+links shared/model.nx version "" fingerprint 1851090977863044608
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
-requires action-handlers-v1 ranges-v1 keys-v1
-entrypoints functions [members seats single composite inherited imported shapes writtenSingle writtenComposite byIndex stars grants notes optional present root size pinger capturedByKey] components [Item List Roster Button]
+requires action-handlers-v1 ranges-v1 keys-v1 record-keys-v1
+entrypoints functions [members seats single composite inherited imported shapes writtenSingle writtenComposite byIndex stars admins grants notes optional present root size pinger capturedByKey] components [Item List Roster Button]
 
-record Member @5:1-10:2
+record Member key [0] @6:1-11:2
   email: string required
   name: string required
 
-record Seat @12:1-17:2
+record Seat key [0, 1] @13:1-18:2
   row: string required
   number: int required
 
-record Entity abstract @19:1-23:2
+record Entity abstract key [0] @20:1-24:2
   id: string required
 
-record Person extends Entity @25:1-25:46
+record Person extends Entity key [0] @26:1-26:46
   id: string required
   name: string required
 
-record Article extends shared/model.nx:Keyed @27:1-27:47
+record Article extends shared/model.nx:Keyed key [0] @28:1-28:47
   slug: string required
   title: string required
 
-union Shape extends Entity @29:1-29:74
+union Shape extends Entity @30:1-30:74
   case circle
     id: string required
     radius: int required
@@ -31,98 +31,114 @@ union Shape extends Entity @29:1-29:74
     id: string required
     side: int required
 
-record Owner @31:1-31:48
+record Owner @32:1-32:48
   workspace: string required
   user: string required
 
-record Grant @33:1-38:2
+record Grant key [0] @34:1-39:2
   owner: Owner required
   role: string required
 
-record Note @40:1-40:29
+record Note @41:1-41:29
   text: string required
 
-component Item external @42:1-42:48
+record Tenant abstract key [1, 0] @43:1-48:2
+  email: string required
+  workspace: string required
+
+record Admin extends Tenant key [1, 0] @50:1-50:43
+  email: string required
+  workspace: string required
+  level: int required
+
+component Item external @52:1-52:48
   props
     text: string required
 
-component List external @43:1-43:57
+component List external @53:1-53:57
   props
     content items: Item*
 
-function members(): Member+ @45:1-48:2 =
+function members(): Member+ @55:1-58:2 =
   [<Member email="ada@example.com" name="Ada" />, <Member email="alan@example.com" name="Alan" />]
 
-function seats(): Seat+ @50:1-53:2 =
+function seats(): Seat+ @60:1-63:2 =
   [<Seat row="A" number=1 />, <Seat row="B" number=2 />]
 
-function single() @55:1-55:49 =
+function single() @65:1-65:49 =
   for m in members() key m.email yield
     m.name
 
-function composite() @56:1-56:52 =
+function composite() @66:1-66:52 =
   for s in seats() key [s.row, s.number] yield
     s.number
 
-value people: Person+ @57:1-57:91 =
+value people: Person+ @67:1-67:91 =
   [<Person id="p1" name="Grace" />, <Person id="p2" name="Edsger" />]
 
-value articles: Article+ @58:1-58:66 =
+value articles: Article+ @68:1-68:66 =
   <Article slug="keys" title="Keys" />
 
-value shapeList: Shape+ @59:1-59:92 =
+value shapeList: Shape+ @69:1-69:92 =
   [<Shape.circle id="c" radius=2 />, <Shape.square id="s" side=3 />]
 
-function inherited() @61:1-61:49 =
+function inherited() @71:1-71:49 =
   for p in people key p.id yield
     p.name
 
-function imported() @62:1-62:51 =
+function imported() @72:1-72:51 =
   for a in articles key a.slug yield
     a.title
 
-function shapes() @63:1-63:55 =
+function shapes() @73:1-73:55 =
   for shape in shapeList key shape.id yield
     shape.id
 
-function writtenSingle() @64:1-64:68 =
+function writtenSingle() @74:1-74:68 =
   for m in members() key m.name yield
     m.email
 
-function writtenComposite() @65:1-65:82 =
+function writtenComposite() @75:1-75:82 =
   for m in members() key [m.name, m.email] yield
     m.name
 
-function byIndex() @66:1-66:54 =
+function byIndex() @76:1-76:54 =
   for m, i in members() key i yield
     i
 
-function stars() @67:1-67:48 =
+function stars() @77:1-77:48 =
   for i in <@nx/prelude.nx:Range start=0 end=3 endInclusive=false /> key i yield
     (i mul i)
 
-value grantList: Grant+ @68:1-68:92 =
+value grantList: Grant+ @78:1-78:92 =
   <Grant owner=<Owner workspace="w" user="ada" /> role="admin" />
 
-value noteList: Note+ @69:1-69:66 =
+value noteList: Note+ @79:1-79:66 =
   [<Note text="one" />, <Note text="two" />]
 
-function grants() @71:1-71:49 =
+value adminList: Admin+ @81:1-81:84 =
+  <Admin email="ada@example.com" workspace="w" level=1 />
+
+function admins() @82:1-82:50 =
+  for a in adminList key [a.workspace, a.email] yield
+    a.level
+
+function grants() @84:1-84:49 =
   for g in grantList key g.owner yield
     g.role
 
-function notes() @72:1-72:47 =
+function notes() @85:1-85:47 =
   for n in noteList yield
     n.text
 
-function optional(m?: Member) (optional result) @73:1-73:53 =
+function optional(m?: Member) (optional result) @86:1-86:53 =
   for x in m key x.email yield
     x.name
 
-function present() (optional result) @74:1-74:76 =
+function present() (optional result) @87:1-87:76 =
   optional(<Member email="ada@example.com" name="Ada" />)
 
-component Roster @76:1-82:2
+component Roster @89:1-95:2
   props
     people: Member+ required
   body =
@@ -131,24 +147,24 @@ component Roster @76:1-82:2
         <Item text=m.name />
     </List>
 
-function root() @84:1-84:47 =
+function root() @97:1-97:47 =
   <Roster people=members() />
 
-component Button external @88:1-88:72
+component Button external @101:1-101:72
   props
     label: string required
   emits
     Tapped = Button.Tapped
 
-record Button.Tapped @88:57-88:67
+record Button.Tapped @101:57-101:67
 
-record Ping @89:1-89:25
+record Ping @102:1-102:25
   n: int required
 
-function size(items: string+): int @90:1-90:38 =
+function size(items: string+): int @103:1-103:38 =
   1
 
-function pinger(w: int) @91:1-91:110 =
+function pinger(w: int) @104:1-104:110 =
   <Button label="P"
     onTapped=handler Button.Tapped action@1:Button.Tapped =>
       <Ping
@@ -161,7 +177,7 @@ function pinger(w: int) @91:1-91:110 =
   >
   </Button>
 
-function capturedByKey() @92:1-92:49 =
+function capturedByKey() @105:1-105:49 =
   (pinger(1) eq pinger(2))
 
 templates
@@ -218,23 +234,28 @@ templates
   template @105 in noteList
     <Note> @105
       text="two"
-  template @126 in present
-    <Member> @126
+  template @110 in adminList
+    <Admin> @110
+      email="ada@example.com"
+      workspace="w"
+      level=1
+  template @139 in present
+    <Member> @139
       email="ada@example.com"
       name="Ada"
-  template @131 in Roster
-    <Item> @131
-      text={hole 0: value @130}
-  template @135 in Roster
-    <List> @135
-      items[0]={hole 0: items @134}
-  template @138 in root
-    <Roster> @138
-      people={hole 0: value @137}
-  template @149 in pinger handler @150
-    <Ping> @149
-      n={hole 0: value @148}
-  template @151 in pinger
-    <Button> @151
+  template @144 in Roster
+    <Item> @144
+      text={hole 0: value @143}
+  template @148 in Roster
+    <List> @148
+      items[0]={hole 0: items @147}
+  template @151 in root
+    <Roster> @151
+      people={hole 0: value @150}
+  template @162 in pinger handler @163
+    <Ping> @162
+      n={hole 0: value @161}
+  template @164 in pinger
+    <Button> @164
       label="P"
-      onTapped={hole 0: value @150}
+      onTapped={hole 0: value @163}

@@ -82,6 +82,16 @@ export interface MNode {
   placed: boolean;
 }
 
+/** A realized item: a content slot a producer realized for an element node, beside its fields. */
+export interface MItem {
+  /** The element node's wire id. */
+  readonly node: number;
+  /** The element's field the item belongs to. */
+  readonly field: number;
+  readonly index: number;
+  readonly content: MValue;
+}
+
 /** The open-record entry that carries a host value's type name. */
 export const TYPE_ENTRY = "$type";
 
@@ -99,6 +109,9 @@ class State {
   templates: MTemplate[] = [];
   nodes = new Map<number, MNode>();
   root: MValue | null = null;
+  /** The realized items by id, and how many each element node holds. */
+  items = new Map<number, MItem>();
+  itemNodes = new Map<number, number>();
   nextAnonymous = ANONYMOUS_BASE;
   freedNow = new Set<number>();
 
@@ -119,6 +132,8 @@ class State {
       });
     }
     copy.root = this.root;
+    copy.items = new Map(this.items);
+    copy.itemNodes = new Map(this.itemNodes);
     copy.nextAnonymous = this.nextAnonymous;
     return copy;
   }
@@ -572,6 +587,56 @@ class State {
         this.release(op.node);
         return;
       }
+      case "itemRealize": {
+        const node = this.nodes.get(op.node);
+        if (node === undefined) {
+          throw new StreamError(`ITEM_REALIZE on node ${op.node}, which is not live`);
+        }
+        const type = node.type === null ? undefined : this.types[node.type];
+        if (type === undefined || (type.kind !== TypeKind.element && type.kind !== TypeKind.externalComponent)) {
+          throw new StreamError(`ITEM_REALIZE on node ${op.node}, which is not of an element type`);
+        }
+        if (op.field >= type.fields.length) {
+          throw new StreamError(`ITEM_REALIZE: field ${op.field} of node ${op.node} is out of range`);
+        }
+        const value = this.resolve(op.value, true);
+        const held = this.items.get(op.item);
+        if (held === undefined) {
+          this.itemNodes.set(op.node, (this.itemNodes.get(op.node) ?? 0) + 1);
+        } else if (held.node !== op.node || held.field !== op.field) {
+          throw new StreamError(
+            `ITEM_REALIZE of item ${op.item}, which is realized under node ${held.node} field ${held.field}`
+          );
+        } else {
+          this.detach(held.content);
+        }
+        this.place(value);
+        this.items.set(op.item, { node: op.node, field: op.field, index: op.index, content: value });
+        return;
+      }
+      case "itemIndex": {
+        const held = this.items.get(op.item);
+        if (held === undefined) {
+          throw new StreamError(`ITEM_INDEX of item ${op.item}, which is not realized`);
+        }
+        this.items.set(op.item, { ...held, index: op.index });
+        return;
+      }
+      case "itemRelease": {
+        const held = this.items.get(op.item);
+        if (held === undefined) {
+          throw new StreamError(`ITEM_RELEASE of item ${op.item}, which is not realized`);
+        }
+        this.items.delete(op.item);
+        this.detach(held.content);
+        const count = this.itemNodes.get(held.node)! - 1;
+        if (count === 0) {
+          this.itemNodes.delete(held.node);
+        } else {
+          this.itemNodes.set(held.node, count);
+        }
+        return;
+      }
     }
   }
 
@@ -579,6 +644,9 @@ class State {
     const node = this.nodes.get(key);
     if (node === undefined) {
       return;
+    }
+    if (this.itemNodes.has(key)) {
+      throw new StreamError(`FREE releases node ${key}, which has realized items`);
     }
     this.nodes.delete(key);
     if (key < ANONYMOUS_BASE) {
@@ -692,6 +760,9 @@ class State {
     if (this.root !== null) {
       collectNodes(this.root, stack);
     }
+    for (const item of this.items.values()) {
+      collectNodes(item.content, stack);
+    }
     while (stack.length > 0) {
       const key = stack.pop()!;
       if (seen.has(key)) {
@@ -707,7 +778,7 @@ class State {
       }
     }
     if (seen.size !== this.nodes.size) {
-      throw new StreamError("some live nodes are placed in a cycle the root does not reach");
+      throw new StreamError("some live nodes are placed in a cycle neither the root nor a realized item reaches");
     }
   }
 }
@@ -823,6 +894,35 @@ export class HostMirror {
   readTagged(): Tagged {
     const tokens = new Map<number, number>();
     return this.state.root === null ? { empty: true } : this.tagged(this.state.root, tokens);
+  }
+
+  /** The realized items by id. */
+  get realizedItems(): ReadonlyMap<number, MItem> {
+    return this.state.items;
+  }
+
+  /**
+   * The realized items in tagged JSON, in ascending id: each item's id, its element's type name,
+   * its field's name, its index and its content. Handler tokens are numbered by first appearance
+   * after those of the root.
+   */
+  readItemsTagged(): Tagged[] {
+    const tokens = new Map<number, number>();
+    if (this.state.root !== null) {
+      this.tagged(this.state.root, tokens);
+    }
+    return [...this.state.items]
+      .sort(([a], [b]) => a - b)
+      .map(([id, item]) => {
+        const type = this.state.types[this.state.nodes.get(item.node)!.type!]!;
+        return {
+          item: id,
+          element: type.name,
+          field: type.fields[item.field]!.name,
+          index: item.index,
+          content: this.tagged(item.content, tokens)
+        };
+      });
   }
 
   private tagged(value: MValue, tokens: Map<number, number>): Tagged {

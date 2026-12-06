@@ -1,0 +1,683 @@
+module main.nx fingerprint 1250936203063101433
+requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 environment-v1 environment-v3 environment-v4 record-keys-v1
+entrypoints functions [ContactRow CompactRow RatioRow ScaledRow NoteRow MemberRow ThingRow LabeledRow PlainRow GroupRow contact roster rest weigh template page compact row] components [Node Label Button Panel List Labeled Bag Counter Roster Notes Members Things Scaled Groups Scraps Captions]
+
+component Node abstract external @5:1-5:37
+
+component Label external @6:1-6:54
+  props
+    text: string required
+
+component Button external @7:1-7:77
+  props
+    label: string required
+  emits
+    Tapped = Button.Tapped
+
+record Button.Tapped @7:62-7:72
+
+component Panel external @8:1-8:79
+  props
+    title: string required
+    content children: Node*
+
+component List external @9:1-9:126
+  props
+    ItemsSource: object*
+    ItemTemplate: (<function Item:object Index:int />: Node)?
+
+component Labeled external @10:1-10:125
+  props
+    ItemsSource: Contact*
+    ItemTemplate: (<function Item:Contact Label:string />: Node)?
+
+component Bag external @11:1-11:104
+  props
+    ItemsSource: object*
+    ItemTemplate: (<function Item:Note />: Node)?
+
+record Contact key [0] @14:1-20:2
+  email: string required
+  name: string required
+  weight: int = 1
+
+record Member abstract key [0] @22:1-26:2
+  email: string required
+
+record Admin extends Member key [0] @28:1-28:43
+  email: string required
+  level: int required
+
+record Guest extends Member key [0] @29:1-29:45
+  email: string required
+  pass: string required
+
+record Thing abstract @31:1-31:40
+  label: string required
+
+record Tagged extends Thing key [2, 1] @33:1-38:2
+  label: string required
+  id: int required
+  kind: string required
+
+record Loose extends Thing @40:1-40:44
+  label: string required
+  note: string required
+
+record Group key [0] @42:1-47:2
+  name: string required
+  contacts: Contact*
+
+record Note @49:1-49:29
+  text: string required
+
+record Book @50:1-50:36
+  contacts: Contact*
+
+record Pad @51:1-51:29
+  notes: Note*
+
+record Shelf @52:1-52:33
+  groups: Group*
+
+record Log @53:1-53:30
+  text: string required
+
+alias RowTemplate @54:1-54:61
+
+environment mode: string @56:1-56:35 =
+  "light"
+
+environment divisor: int @57:1-57:29 =
+  1
+
+component Counter state Counter.State @59:1-64:2
+  props
+    start: int = 0
+  state
+    count: int = start
+  body =
+    <Panel title=("count " concat text<int>(count))>
+      <Button label="More"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Counter =>
+          <Counter.State.Update count=(count add 1) />
+      >
+      </Button>
+    </Panel>
+
+function ContactRow(Item: Contact, Index: int): Node @68:1-73:11 =
+  <Panel title=((Item.name concat " #") concat text<int>(Index))>
+    <Counter start=Item.weight />
+    content {
+      <Label text=env.mode />
+    }
+    <Button label="Log"
+      onTapped=handler Button.Tapped action@2:Button.Tapped reads env =>
+        <Log text=((env.mode concat " ") concat Item.name) />
+    >
+    </Button>
+  </Panel>
+
+function CompactRow(Item: Contact): Node @75:1-75:67 =
+  <Label text=Item.name />
+
+function RatioRow(Item: Contact, Index: int): Node @76:1-76:94 =
+  <Label text=("ratio " concat text<int>((100 idiv Item.weight))) />
+
+function ScaledRow(Item: Contact): Node @77:1-77:91 =
+  content {
+    <Label text=((Item.name concat " ") concat text<int>((10 idiv env.divisor))) />
+  }
+
+function NoteRow(Item: Note, Index: int): Node @78:1-78:86 =
+  <Label text=((text<int>(Index) concat ": ") concat Item.text) />
+
+function MemberRow(Item: Member, Index: int): Node @79:1-79:108 =
+  <Panel title=Item.email>
+    <Counter start=Index />
+  </Panel>
+
+function ThingRow(Item: Thing, Index: int): Node @80:1-80:88 =
+  <Label text=((Item.label concat " ") concat text<int>(Index)) />
+
+function LabeledRow(Item: Contact, Label: string): Node @81:1-81:88 =
+  <Label text=(Label concat Item.name) />
+
+function PlainRow(Item: Note): Node @82:1-82:62 =
+  <Label text=Item.text />
+
+function GroupRow(Item: Group, Index: int): Node @83:1-86:11 =
+  <Panel title=Item.name>
+    <List ItemsSource=Item.contacts ItemTemplate=CompactRow />
+  </Panel>
+
+function contact(name: string): Contact @88:1-88:84 =
+  <Contact email=(name concat "@x.dev") name=name />
+
+function roster(): Contact* @89:1-89:74 =
+  [contact("ada"), contact("kai"), contact("lin")]
+
+function rest(items?: Contact+): Contact* @90:1-90:79 =
+  for c, i in items key c.email yield
+    if (i gt 0) then
+      c
+
+function weigh(at: int, weight: int, items?: Contact+): Contact* @91:1-93:2 =
+  for c, i in items key c.email yield
+    if (i eq at) then
+      <Contact email=c.email name=c.name weight=weight />
+    else
+      c
+
+function template(row: int): <function Item:Contact Index:int />: Node @94:1-96:2 =
+  if (row eq 0) then
+    ContactRow
+  else
+    if (row eq 1) then
+      CompactRow
+    else
+      RatioRow
+
+component Roster state Roster.State @100:1-114:2
+  state
+    book: Book = <Book contacts=roster() />
+    row: int = 0
+    shown: boolean = true
+    extra: int = 0
+  body =
+    <Panel title="roster">
+      <Button label="Insert"
+        onTapped=handler Button.Tapped action@4:Button.Tapped owner Roster =>
+          <Roster.State.Update book=<Book contacts=[contact("mira"), book.contacts] /> />
+      >
+      </Button>
+      <Button label="Remove"
+        onTapped=handler Button.Tapped action@5:Button.Tapped owner Roster =>
+          <Roster.State.Update book=<Book contacts=rest(book.contacts) /> />
+      >
+      </Button>
+      <Button label="Row"
+        onTapped=handler Button.Tapped action@6:Button.Tapped owner Roster =>
+          <Roster.State.Update row=((row add 1) imod 3) />
+      >
+      </Button>
+      <Button label="Hide"
+        onTapped=handler Button.Tapped action@7:Button.Tapped owner Roster =>
+          <Roster.State.Update shown=(shown eq false) />
+      >
+      </Button>
+      <Button label="Break"
+        onTapped=handler Button.Tapped action@8:Button.Tapped owner Roster =>
+          <Roster.State.Update book=<Book contacts=weigh(1, 0, book.contacts) /> />
+      >
+      </Button>
+      <Button label="Fix"
+        onTapped=handler Button.Tapped action@9:Button.Tapped owner Roster =>
+          <Roster.State.Update book=<Book contacts=weigh(1, 4, book.contacts) /> />
+      >
+      </Button>
+      <Button label="Extra"
+        onTapped=handler Button.Tapped action@10:Button.Tapped owner Roster =>
+          <Roster.State.Update extra=(extra add 1) />
+      >
+      </Button>
+      <Button label="Twin"
+        onTapped=handler Button.Tapped action@11:Button.Tapped owner Roster =>
+          <Roster.State.Update book=<Book contacts=[book.contacts, contact("ada")] /> />
+      >
+      </Button>
+      if (extra gt 0) then
+        <Label text=("extra " concat text<int>(extra)) />
+      if shown then
+        provide env.mode="dark" {
+          <List ItemsSource=book.contacts ItemTemplate=template(row) />
+        }
+    </Panel>
+
+component Notes state Notes.State @117:1-123:2
+  state
+    pad: Pad = <Pad notes=[<Note text="one" />, <Note text="two" />, <Note text="three" />] />
+  body =
+    <Panel title="notes">
+      <Button label="Insert"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Notes =>
+          <Notes.State.Update pad=<Pad notes=[<Note text="zero" />, pad.notes] /> />
+      >
+      </Button>
+      <List ItemsSource=pad.notes ItemTemplate=NoteRow />
+    </Panel>
+
+component Members state Members.State @126:1-136:2
+  state
+    guest: boolean = false
+  body =
+    <Panel title="members">
+      <Button label="Demote"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Members =>
+          <Members.State.Update guest=(guest eq false) />
+      >
+      </Button>
+      <List ItemTemplate=MemberRow
+        ItemsSource=[
+          if guest then
+            <Guest email="ada@x.dev" pass="p" />
+          else
+            <Admin email="ada@x.dev" level=1 />
+          <Admin email="kai@x.dev" level=2 />
+        ]
+      >
+      </List>
+    </Panel>
+
+component Things state Things.State @139:1-149:2
+  state
+    lead: boolean = false
+  body =
+    <Panel title="things">
+      <Button label="Lead"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Things =>
+          <Things.State.Update lead=(lead eq false) />
+      >
+      </Button>
+      <List ItemTemplate=ThingRow
+        ItemsSource=[
+          if lead then
+            <Loose label="lead" note="n" />
+          <Tagged label="a" id=1 kind="k" />
+          <Loose label="b" note="m" />
+          <Tagged label="c" id=2 kind="k" />
+        ]
+      >
+      </List>
+    </Panel>
+
+component Scaled @152:1-156:2
+  body =
+    <Panel title="scaled">
+      <List ItemsSource=roster() ItemTemplate=ScaledRow />
+    </Panel>
+
+component Groups state Groups.State @159:1-165:2
+  state
+    shelf: Shelf = <Shelf groups=[<Group name="g1" contacts=roster() />, <Group name="g2" contacts=contact("zed") />] />
+  body =
+    <Panel title="groups">
+      <Button label="Drop"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Groups =>
+          <Groups.State.Update
+            shelf=<Shelf
+              groups=for g, i in shelf.groups key g.name yield
+                if (i gt 0) then
+                  g
+            >
+            </Shelf>
+          >
+          </Groups.State.Update>
+      >
+      </Button>
+      <List ItemsSource=shelf.groups ItemTemplate=GroupRow />
+    </Panel>
+
+component Scraps state Scraps.State @168:1-174:2
+  state
+    plain: boolean = false
+  body =
+    <Panel title="scraps">
+      <Button label="Swap"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Scraps =>
+          <Scraps.State.Update plain=(plain eq false) />
+      >
+      </Button>
+      <Bag ItemTemplate=PlainRow
+        ItemsSource=[
+          if plain then
+            "plain"
+          else
+            <Note text="first" />
+          <Note text="second" />
+        ]
+      >
+      </Bag>
+    </Panel>
+
+component Captions @177:1-179:2
+  body =
+    <Labeled ItemsSource=roster() ItemTemplate=LabeledRow />
+
+function page() @181:1-181:61 =
+  <Panel title="page">
+    <Roster />
+    <Notes />
+  </Panel>
+
+function compact() @182:1-182:53 =
+  CompactRow(contact("ada"))
+
+function row() @183:1-183:57 =
+  NoteRow(<Note text="one" />, 0)
+
+record Counter.State @59:1-64:2
+  count: int required
+
+record Counter.State.Update update of Counter.State @59:1-64:2
+  count: int
+
+record Roster.State @100:1-114:2
+  book: Book required
+  row: int required
+  shown: boolean required
+  extra: int required
+
+record Roster.State.Update update of Roster.State @100:1-114:2
+  book: Book
+  row: int
+  shown: boolean
+  extra: int
+
+record Notes.State @117:1-123:2
+  pad: Pad required
+
+record Notes.State.Update update of Notes.State @117:1-123:2
+  pad: Pad
+
+record Members.State @126:1-136:2
+  guest: boolean required
+
+record Members.State.Update update of Members.State @126:1-136:2
+  guest: boolean
+
+record Things.State @139:1-149:2
+  lead: boolean required
+
+record Things.State.Update update of Things.State @139:1-149:2
+  lead: boolean
+
+record Groups.State @159:1-165:2
+  shelf: Shelf required
+
+record Groups.State.Update update of Groups.State @159:1-165:2
+  shelf: Shelf
+
+record Scraps.State @168:1-174:2
+  plain: boolean required
+
+record Scraps.State.Update update of Scraps.State @168:1-174:2
+  plain: boolean
+
+templates
+  template @13 in Counter handler @14
+    <Counter.State.Update> @13
+      count={hole 0: value @12}
+  template @16 in Counter
+    <Panel> @16
+      title={hole 0: value @8}
+      children[0]=<Button> @15
+        label="More"
+        onTapped={hole 1: value @14}
+  template @28 in ContactRow
+    <Label> @28
+      text={hole 0: value @27}
+  template @37 in ContactRow handler @38
+    <Log> @37
+      text={hole 0: value @36}
+  template @40 in ContactRow
+    <Panel> @40
+      title={hole 0: value @23}
+      children[0]=<Counter> @26
+        start={hole 2: value @25}
+      children[1]={hole 1: items @29}
+      children[2]=<Button> @39
+        label="Log"
+        onTapped={hole 3: value @38}
+  template @43 in CompactRow
+    <Label> @43
+      text={hole 0: value @42}
+  template @51 in RatioRow
+    <Label> @51
+      text={hole 0: value @50}
+  template @61 in ScaledRow
+    <Label> @61
+      text={hole 0: value @60}
+  template @70 in NoteRow
+    <Label> @70
+      text={hole 0: value @69}
+  template @75 in MemberRow
+    <Panel> @75
+      title={hole 0: value @72}
+      children[0]=<Counter> @74
+        start={hole 1: value @73}
+  template @83 in ThingRow
+    <Label> @83
+      text={hole 0: value @82}
+  template @88 in LabeledRow
+    <Label> @88
+      text={hole 0: value @87}
+  template @91 in PlainRow
+    <Label> @91
+      text={hole 0: value @90}
+  template @98 in GroupRow
+    <Panel> @98
+      title={hole 0: value @93}
+      children[0]=<List> @97
+        ItemsSource={hole 1: value @95}
+        ItemTemplate={hole 2: value @96}
+  template @103 in contact
+    <Contact> @103
+      email={hole 0: value @101}
+      name={hole 1: value @102}
+      weight=1
+  template @132 in weigh
+    <Contact> @132
+      email={hole 0: value @128}
+      name={hole 1: value @130}
+      weight={hole 2: value @131}
+  template @151 in Roster
+    <Book> @151
+      contacts={hole 0: value @150}
+  template @164 in Roster handler @165
+    <Roster.State.Update> @164
+      book=<Book> @163
+        contacts={hole 0: value @162}
+  template @173 in Roster handler @174
+    <Roster.State.Update> @173
+      book=<Book> @172
+        contacts={hole 0: value @171}
+  template @182 in Roster handler @183
+    <Roster.State.Update> @182
+      row={hole 0: value @181}
+  template @189 in Roster handler @190
+    <Roster.State.Update> @189
+      shown={hole 0: value @188}
+  template @200 in Roster handler @201
+    <Roster.State.Update> @200
+      book=<Book> @199
+        contacts={hole 0: value @198}
+  template @211 in Roster handler @212
+    <Roster.State.Update> @211
+      book=<Book> @210
+        contacts={hole 0: value @209}
+  template @218 in Roster handler @219
+    <Roster.State.Update> @218
+      extra={hole 0: value @217}
+  template @229 in Roster handler @230
+    <Roster.State.Update> @229
+      book=<Book> @228
+        contacts={hole 0: value @227}
+  template @239 in Roster
+    <Label> @239
+      text={hole 0: value @238}
+  template @248 in Roster
+    <List> @248
+      ItemsSource={hole 0: value @244}
+      ItemTemplate={hole 1: value @247}
+  template @251 in Roster
+    <Panel> @251
+      title="roster"
+      children[0]=<Button> @166
+        label="Insert"
+        onTapped={hole 2: value @165}
+      children[1]=<Button> @175
+        label="Remove"
+        onTapped={hole 3: value @174}
+      children[2]=<Button> @184
+        label="Row"
+        onTapped={hole 4: value @183}
+      children[3]=<Button> @191
+        label="Hide"
+        onTapped={hole 5: value @190}
+      children[4]=<Button> @202
+        label="Break"
+        onTapped={hole 6: value @201}
+      children[5]=<Button> @213
+        label="Fix"
+        onTapped={hole 7: value @212}
+      children[6]=<Button> @220
+        label="Extra"
+        onTapped={hole 8: value @219}
+      children[7]=<Button> @231
+        label="Twin"
+        onTapped={hole 9: value @230}
+      children[8]={hole 0: items @240}
+      children[9]={hole 1: items @250}
+  template @253 in Notes
+    <Note> @253
+      text="one"
+  template @255 in Notes
+    <Note> @255
+      text="two"
+  template @257 in Notes
+    <Note> @257
+      text="three"
+  template @259 in Notes
+    <Pad> @259
+      notes={hole 0: value @258}
+  template @263 in Notes handler @269
+    <Note> @263
+      text="zero"
+  template @268 in Notes handler @269
+    <Notes.State.Update> @268
+      pad=<Pad> @267
+        notes={hole 0: value @266}
+  template @275 in Notes
+    <Panel> @275
+      title="notes"
+      children[0]=<Button> @270
+        label="Insert"
+        onTapped={hole 0: value @269}
+      children[1]=<List> @274
+        ItemsSource={hole 1: value @272}
+        ItemTemplate={hole 2: value @273}
+  template @282 in Members handler @283
+    <Members.State.Update> @282
+      guest={hole 0: value @281}
+  template @288 in Members
+    <Guest> @288
+      email="ada@x.dev"
+      pass="p"
+  template @291 in Members
+    <Admin> @291
+      email="ada@x.dev"
+      level=1
+  template @295 in Members
+    <Admin> @295
+      email="kai@x.dev"
+      level=2
+  template @299 in Members
+    <Panel> @299
+      title="members"
+      children[0]=<Button> @284
+        label="Demote"
+        onTapped={hole 0: value @283}
+      children[1]=<List> @298
+        ItemsSource={hole 1: value @296}
+        ItemTemplate={hole 2: value @297}
+  template @306 in Things handler @307
+    <Things.State.Update> @306
+      lead={hole 0: value @305}
+  template @312 in Things
+    <Loose> @312
+      label="lead"
+      note="n"
+  template @317 in Things
+    <Tagged> @317
+      label="a"
+      id=1
+      kind="k"
+  template @320 in Things
+    <Loose> @320
+      label="b"
+      note="m"
+  template @324 in Things
+    <Tagged> @324
+      label="c"
+      id=2
+      kind="k"
+  template @328 in Things
+    <Panel> @328
+      title="things"
+      children[0]=<Button> @308
+        label="Lead"
+        onTapped={hole 0: value @307}
+      children[1]=<List> @327
+        ItemsSource={hole 1: value @325}
+        ItemTemplate={hole 2: value @326}
+  template @334 in Scaled
+    <Panel> @334
+      title="scaled"
+      children[0]=<List> @333
+        ItemsSource={hole 0: value @331}
+        ItemTemplate={hole 1: value @332}
+  template @338 in Groups
+    <Group> @338
+      name="g1"
+      contacts={hole 0: value @337}
+  template @343 in Groups
+    <Group> @343
+      name="g2"
+      contacts={hole 0: value @342}
+  template @345 in Groups
+    <Shelf> @345
+      groups={hole 0: value @344}
+  template @359 in Groups handler @360
+    <Groups.State.Update> @359
+      shelf=<Shelf> @358
+        groups={hole 0: value @357}
+  template @366 in Groups
+    <Panel> @366
+      title="groups"
+      children[0]=<Button> @361
+        label="Drop"
+        onTapped={hole 0: value @360}
+      children[1]=<List> @365
+        ItemsSource={hole 1: value @363}
+        ItemTemplate={hole 2: value @364}
+  template @373 in Scraps handler @374
+    <Scraps.State.Update> @373
+      plain={hole 0: value @372}
+  template @379 in Scraps
+    <Note> @379
+      text="first"
+  template @382 in Scraps
+    <Note> @382
+      text="second"
+  template @386 in Scraps
+    <Panel> @386
+      title="scraps"
+      children[0]=<Button> @375
+        label="Swap"
+        onTapped={hole 0: value @374}
+      children[1]=<Bag> @385
+        ItemsSource={hole 1: value @383}
+        ItemTemplate={hole 2: value @384}
+  template @390 in Captions
+    <Labeled> @390
+      ItemsSource={hole 0: value @388}
+      ItemTemplate={hole 1: value @389}
+  template @394 in page
+    <Panel> @394
+      title="page"
+      children[0]=<Roster> @392
+      children[1]=<Notes> @393
+  template @402 in row
+    <Note> @402
+      text="one"
