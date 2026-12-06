@@ -1,0 +1,207 @@
+# Review: speed-up-session-calls
+
+## Scope
+**Reviewed artifacts:** `proposal.md`, `design.md`, `tasks.md`, `specs/reactive-runtime/spec.md`, against the main
+spec `openspec/specs/reactive-runtime/spec.md` (`A failed call changes nothing`, `The engine mutates only caches it
+can rebuild`, `A session frees a string when no live value holds it`, `The metered build reports deterministic
+counts by source site`).  
+**Reviewed code:** `crates/nx-ir-runtime/src/session/` — `live.rs`, `mod.rs`, `flush.rs`, `items.rs`, `engine.rs`,
+`encode.rs`, `place.rs`, `dispatch.rs`, `probe.rs`; `crates/nx-ir-runtime/src/kept.rs` (the store's shape only).  
+**Kind of review:** the plan only. Nothing is implemented, so every finding is about the proposal, the design, the
+tasks or the spec delta. `openspec validate speed-up-session-calls --strict` passes.
+
+The four decisions the owner made (undo journal, marks outside the slot pages, type keys in a vector, no SipHash on
+session-made ids) all hold against the code. The findings are about what the plan leaves out or states wrongly.
+
+## Findings
+
+### 🔴 Open - RF1 The scenario "Marks copy no page" cannot happen as written, and would fail if it could
+- **Severity:** High
+- **Evidence:**
+  - A dispatch marks only `Mark::Run`: its one way to mark is `Engine::write` (`flush.rs:74-94`, the mark at
+    `flush.rs:91`). `Mark::Check`, the only mark that "verifies unchanged", comes from `mark_watchers` alone, which
+    runs in `set_environment` (`mod.rs:457`) and inside a flush (`flush.rs:111`, `flush.rs:835`, `flush.rs:841`,
+    `place.rs:2302`). So "a dispatch marks a computation whose kept result verifies unchanged" names no reachable
+    case.
+  - A `Run` mark always runs the computation, and `Live::record` then writes its record through `comp_mut`
+    (`live.rs:1043-1097`), which copies the page. That copy is a real write, not a flag.
+  - A `Check` mark that verifies still writes the slot: `take_mark` stores `comp.verified = revision` through
+    `comp_mut` (`flush.rs:265-270`). With the marks moved out, this write still copies the page of every computation
+    that verifies, which is the case the scenario wants free.
+  - "or of any slot above it": the dispatch writes the state cell through `cell_mut` (`live.rs:828`, `flush.rs:83`),
+    which copies the page of the component instance that holds the cell. That instance is usually above the
+    computation that reads it.
+- **Recommendation:** Rewrite the scenario around a case that exists, for example: `set_environment` changes a root
+  value, a computation that read it is marked `Check`, and the flush finds its inputs hold. Then decide `verified`:
+  move it beside the marks (or skip the write when the revision is unchanged), or say in the scenario that the
+  verified computation's own page is written. Drop "any slot above it", or limit it to "a slot the calls wrote
+  nothing else in". Add the `verified` write to design decision 2 and to task 3.1 either way.
+
+### 🔴 Open - RF2 A token vector grows with every token ever sent, and the handle slab's fallback grows the same way
+- **Severity:** Medium
+- **Evidence:**
+  - Tokens are not dense over time. `encode.rs:273-281` gives a new token from `next_token` each time a handler
+    value is encoded, and removes the old one from `tokens`. Only `reset` starts them over (`flush.rs:1797-1798`).
+    Today's `HashMap<u32, u32>` holds one entry per live handler. A vector indexed by token (design decision 4) holds
+    one entry per token ever issued since the last reset, so a handler that is sent again on each event (one that
+    captures the state the event changes) grows the session without bound. The main spec asks the opposite of the
+    string table (`A long session's string table stays bounded`).
+  - The design's statement "the ids are dense" is true of the ids handed out, not of the ids live.
+  - The `held` slab has the same problem in its fallback: "the slab hands out fresh ids and leaves holes" is one
+    `Option<Held>` per handler ever held.
+  - That fallback's condition can be settled now. A handle is never written: `Wire::Handler` carries the token, the
+    side and the action (`encode.rs:282-286`). Reusing a handle cannot change a batch. What reuse can change is which
+    handler a queued `Sv::Handler { handle }` names: `encode` looks the handle up when the batch is written
+    (`encode.rs:276`), after the flush has released and held handlers (`flush.rs:1388`, `place.rs:83-96`), and a
+    realized item keeps ops with handles in `Realized::pending` (`live.rs:339`).
+- **Recommendation:** Keep `tokens` a map with a cheap hasher for `u32` (an identity or multiplicative hasher, no
+  new crate needed), or a vector with a moving base that drops the dead prefix. For `held`, state that handles are
+  internal, and make a released handle reusable only after the flush that released it has encoded its batch (and
+  put it back on a rollback). Add a test like the string one: 10,000 taps that each send a handler again leave the
+  token and handle tables no larger than after the first.
+
+### 🔴 Open - RF3 The journal's record kinds do not cover the writes the code makes, and half of them happen outside the engine
+- **Severity:** Medium
+- **Evidence:** The design lists "the key inserted, the old value removed or overwritten, the old counter" and says
+  "the engine borrows the tables mutably for the call". Against the code:
+  - `Engine::reset` clears `strings`, `types`, `templates` and `tokens`, zeroes `next_string` and `next_token`, and
+    rewrites every `held` entry's token (`flush.rs:1792-1801`). A reset that fails must restore all of it (`reset`
+    doc at `mod.rs:792-793`, `fail_flush` at `mod.rs:732-738`). A per-entry record makes a reset cost the whole
+    table twice. Neither the design nor the tasks mention `reset`, and `type_keys` must be cleared with `types`.
+  - `encode` drops freed strings with `HashMap::retain` (`encode.rs:575-576`) and edits entries in place:
+    `entry.pinned |= pinning`, `entry.id = Some(next)` (`encode.rs:133-138`), `held.token.replace(token)`
+    (`encode.rs:276-279`), counts through `get_mut` (`encode.rs:176-177`, `encode.rs:194-196`).
+  - All of `encode`'s writes run in `batch()` (`mod.rs:98-134`), after `engine.finish()` (`mod.rs:81`), and `batch`
+    can still fail on `max_batch_cells` (`mod.rs:128-134`) or an unencodable value. A guard that lives as long as
+    the engine's borrow ends before these writes.
+- **Recommendation:** In design decision 1, list the write methods the tables need (insert, remove, edit an entry
+  with its old value, counters, and a whole-table swap for `reset` that moves the old maps into one record). Say the
+  guard is held by `Session::call`'s caller until the session takes the result, so it covers `batch()`. Add a task
+  and a test for a reset that fails after `Engine::reset` (a low `max_batch_cells` does it) and one for a flush
+  whose batch is refused after `encode` wrote ids.
+
+### 🔴 Open - RF4 A flush still walks every string of the session, so the proposal's main claim does not hold after the change
+- **Severity:** Medium
+- **Evidence:** Each batch scans the whole string table twice to find what to free: `sent.strings.values().filter(…)`
+  and `sent.strings.retain(…)` (`encode.rs:568-576`). This is per flush and grows with the session, which is the
+  cost the proposal sets out to remove ("these costs grow with the session", and the capability line "a call's cost
+  follows what it writes, not the size of the session's tables"). It is not a copy, so the counted test in tasks 1.2
+  and 5.2 will not see it, and the scenario "A one-hole dispatch copies no table" passes with it in place. The
+  `retain` also has to change anyway: with private fields it must journal each entry it removes (RF3).
+- **Recommendation:** Have the method that counts a string out note each entry that reaches zero, and have the free
+  step visit only those (checking the count again, since the spec keeps a string that returns within the batch).
+  Add it to tasks section 2, and count "table entries visited" as well as copied in the guard test, or add a bench
+  case with many held strings.
+
+### 🔴 Open - RF5 The panic test the plan names cannot test table rollback
+- **Severity:** Medium
+- **Evidence:** `probe::panic_point()` is the first line of `Session::call` (`mod.rs:365`), before the copy of the
+  tree is taken and before an engine exists (`mod.rs:366-375`). A panic there has written nothing, so the test in
+  the design's risks ("A test panics a call through the existing `probe::panic_point` and checks the tables") and
+  in task 2.3 passes whether or not the drop guard works. The spec scenario asks for "a call writes to the tables
+  and then panics".
+- **Recommendation:** Add a second probe that panics after a table write inside the call (after the first journaled
+  write, or at a named point in `place.rs` `hold` and in `encode`), and use it for task 2.3. Run it for `dispatch`,
+  `realize_item`, `flush` and `reset`, and check the tables, the journal length and the marks, then a later flush
+  against the rebuild model.
+
+### 🔴 Open - RF6 Sparse hash sets put hashing on the flush's walk and make each item guard cost the number of marks
+- **Severity:** Medium
+- **Evidence:**
+  - The proposal removes SipHash from maps keyed by ids the session hands out (hotspot 4), and decision 2 adds three
+    hash sets keyed by slot ids and `CompRef`s, with no hasher named.
+  - The flush reads the flags for every child of every slot it enters, twice: on entry (`flush.rs:139-143`) and in
+    the "marked a computation it had already passed" check (`flush.rs:171-176`), and again per realized item
+    (`items.rs:1485`). Under a `for` block with 10,000 rows and one marked row that is about 40,000 lookups in two
+    sets. Today each is an index into a page.
+  - "A clone of `Live` clones them, which costs the number of marks" is right, but the marks are not always a
+    handful: `set_environment` marks every watcher of the root that reads a changed value (`mod.rs:457`,
+    `live.rs:1124-1154`), and every guarded item step clones `Live` (`items.rs:999`), so a flush costs (items with
+    work) x (marks). Today a guard costs the page pointers.
+  - The design compares sparse sets with a flat bitset only. `live.rs` already has the third form: `Pages<T>`, used
+    for `generations: Pages<u32>` (`live.rs:502`). Slot flags in a `Pages<u8>` beside the slots keep the clone at
+    one pointer per page, cost a 256-byte copy with no reference counts on a write, and need no hash. That is still
+    "marks outside the slot pages".
+- **Recommendation:** Keep `marked` and `below` as two bits per slot in a `Pages<u8>`, and keep only the
+  per-computation `Mark` in a small map, read only for a slot whose `marked` bit is set. If the sets stay, name a
+  non-SipHash hasher for them, state that nothing iterates them to choose an order (batches must stay
+  byte-identical), and add a bench case with many marks and many guarded items.
+
+### 🔴 Open - RF7 Marks are cleared today by replacing a record, and the plan drops them only for a freed slot
+- **Severity:** Medium
+- **Evidence:** With `mark` a field of `Comp`, writing a record clears it without a line of code. Three places do
+  so on a slot that stays: `Live::record` sets `comp.mark = Mark::Clean` (`live.rs:1095`); a healed realized item
+  takes `realized.comp = Comp::default()` (`items.rs:1509`); `take_mark` replaces the mark (`flush.rs:229`). Design
+  decision 2 and task 3.2 cover "a slot freed while marked" only. A mark left in the map after one of these makes
+  the next flush fail with "A flush left a computation of a slot it ran marked" (`flush.rs:160-162`) or run a
+  computation twice.
+- **Recommendation:** In decision 2, list every place a mark is cleared (`record`, `take_mark`, a record replaced in
+  place, `remove`) and give `Live` one method for it. Have `remove` drop the marks of all of the slot's computations
+  before the slot is taken, since `computations(id)` reads the slot (`live.rs:947-960`). Add a debug check after a
+  successful flush that all three sets are empty.
+
+### 🔴 Open - RF8 The plan does not say when a successful call commits its table writes
+- **Severity:** Medium
+- **Evidence:** "A guard undoes back to the call start when it is dropped without a commit" assumes success means
+  the session takes the result. Three calls succeed and may discard the tree they got: `set_arguments` takes it only
+  `if changed` (`mod.rs:405-408`), `realize_item` only `if new` (`mod.rs:497-500`), `release_item` only `if held`
+  (`mod.rs:509-512`). Today that also discards the call's copy of the tables. With the tables written in place, a
+  commit on success keeps table writes whose tree was thrown away.
+  Also, `Session` derives `Clone` (`mod.rs:276-277`) and the tests tap handlers in a clone: the clone must copy the
+  tables and the journal, or its next failed flush cannot go back.
+- **Recommendation:** Tie the commit to the line that takes the tree (`self.now.live = live`), and undo in the other
+  branch. State that a clone of a session copies the tables and the journal whole, and add a test: clone, fail a
+  flush in the clone, compare both with the rebuild model.
+
+### 🔴 Open - RF9 The spec delta has a scenario that compares against the wrong session, and a build that the main spec does not define
+- **Severity:** Medium
+- **Evidence:**
+  - "A failed flush undoes its table writes": "the next successful flush SHALL write the same batch a session that
+    never ran the failed flush writes". A session that never ran the failed flush still holds the inputs that made
+    it fail, so its next flush is the failing one. The session to compare with is one that never took the discarded
+    inputs (`A failed call changes nothing`, main spec lines 1005-1016).
+  - "the counted build SHALL report": the main spec has a *metered* build, whose counts must be the same in a second
+    runtime and are recorded in the corpus (main spec lines 1139-1148). Counts of copied pages and table entries
+    belong to this implementation. If they go into the meter report they break that requirement and the recorded
+    reports; if they do not, the scenario names a build that does not exist. The existing home for such counts is
+    `probe.rs` under `cfg(test)` (`probe::guard`, `probe.rs:113-125`).
+  - "A one-hole dispatch copies no table": "only the slot pages the flush writes for the changed hole" leaves out
+    the page the dispatch writes for the state cell.
+  - The requirement's title, "A call copies only what it writes", and the capability line promise more than the
+    body requires (see RF10).
+- **Recommendation:** Compare with "a session that was never given the inputs the failed flush discarded". Replace
+  "the counted build" with wording that does not name a build, such as "the call SHALL copy no entry of …", and say
+  in the design that the test counts through `probe.rs`, outside the meter report. Add the dispatch's own cell page
+  to the first scenario. Retitle the requirement to what it requires.
+
+### 🔴 Open - RF10 Other whole copies made on every call are neither fixed nor listed
+- **Severity:** Low
+- **Evidence:** The non-goals name the kept store and the node runs "if profiling … shows the same pattern". The
+  code shows it without profiling, and shows more:
+  - `self.caches.clone()` on every call (`mod.rs:372`) copies four hash maps whole: `streams`, `derived`, `props`,
+    `captures` (`engine.rs:955-962`).
+  - The kept store is copied whole by every keeping call (each flush, each `realize_item`): `call` holds a second
+    `Arc` to it (`mod.rs:69`) and then calls `Arc::make_mut` (`mod.rs:84`).
+  - `free: Arc<Vec<Id>>` is copied whole by the first slot a call inserts or removes (`live.rs:659`, `live.rs:690`),
+    `items_free` likewise (`live.rs:598-613`), and `runs` by the first allocation and by `batch` (`place.rs:68`,
+    `mod.rs:119`).
+  - The header of `live.rs` (lines 9-11) still says a call copies the slot vector and each shared table.
+- **Recommendation:** List these in the design's non-goals with their lines, have the counted test report them so
+  the bench shows what is left, and name them in task 5.5 for `specs/future.md`. The free list and the caches are
+  small fixes and may be worth doing in this change. Update the `live.rs` header in task 2.1.
+
+## Questions
+- Should the dispatch's stale-token check and the engine's `held` lookup (`mod.rs:576-585`, `dispatch.rs:20-27`) stay
+  two lookups, or does the move of the tables into the session make one of them enough?
+- Is a session expected to take many inputs with no flush? The journal then grows until the next flush, as `inputs`
+  does today. `realize_item` is the call that writes tables between flushes.
+
+## Summary
+- The direction is right and matches the code: the item guard in `items.rs:992-1054` already keeps the tables out of
+  its snapshot and undoes them from a log, so the journal extends a pattern that is tested. The rebuild model
+  (`rebuilt`, `Engine::fresh`), `set_environment`'s marked copy and the type-key vector raise no problem.
+- The plan is not yet complete enough to implement safely. Before work starts: fix the spec scenarios (RF1, RF9),
+  decide the token and handle tables (RF2), and write down the journal's full set of writes with `reset`, `encode`
+  and the commit point (RF3, RF8). RF5 and RF7 are tests and call sites the tasks miss. RF4 and RF6 decide whether
+  the measured gain holds for large sessions.
+- 10 findings: 1 High, 8 Medium, 1 Low.
