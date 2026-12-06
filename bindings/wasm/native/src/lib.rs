@@ -50,7 +50,7 @@ const SESSION_STACK_BYTES: usize = 512 * 1024;
 
 /// ABI version the loader checks before it makes any other call. Bump it whenever an export's
 /// signature, a status code or a payload shape changes.
-pub const ABI_VERSION: u32 = 13;
+pub const ABI_VERSION: u32 = 14;
 
 /// The operation succeeded; the payload is its JSON result.
 pub const STATUS_OK: u32 = 0;
@@ -514,6 +514,51 @@ pub unsafe extern "C" fn nx_wasm_session_dispatch(
     into_result(bytes_argument(ptr, len).and_then(|batch| {
         session_result(nx_api::session_dispatch(&mut *handle, batch)).map(String::into_bytes)
     }))
+}
+
+/// Realizes one item of an element's list in the session `handle` names, from `{ node, template,
+/// items, index, item, indexParam? }` JSON: the element's node id in the value stream, its
+/// template and items fields, the item's position, and the parameters of the template's function
+/// type that take the item and its index. The payload is the realized item's id as a JSON
+/// number. The next [`nx_wasm_session_flush`] writes the item's content.
+///
+/// # Safety
+/// As [`nx_wasm_session_set_arguments`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_realize_item(
+    handle: *mut Session,
+    ptr: *const u8,
+    len: usize,
+) -> *mut NxWasmResult {
+    into_result(argument(ptr, len).and_then(|request| {
+        session_result(nx_api::session_realize_item(&mut *handle, request))
+            .map(|item| item.to_string().into_bytes())
+    }))
+}
+
+/// Releases the realized item `item` of the session `handle` names. The payload is empty. The
+/// next [`nx_wasm_session_flush`] frees the item's content.
+///
+/// # Safety
+/// `handle` must be a live handle from [`nx_wasm_session_start`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_release_item(
+    handle: *mut Session,
+    item: u32,
+) -> *mut NxWasmResult {
+    into_result(
+        session_result(nx_api::session_release_item(&mut *handle, item)).map(|()| Vec::new()),
+    )
+}
+
+/// The realized items the last successful flush of the session `handle` names emptied because
+/// their content failed, as `[{ item, diagnostics }]` JSON.
+///
+/// # Safety
+/// `handle` must be a live handle from [`nx_wasm_session_start`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_item_failures(handle: *mut Session) -> *mut NxWasmResult {
+    into_result(session_result(nx_api::session_item_failures(&*handle)).map(String::into_bytes))
 }
 
 /// Flushes the session `handle` names. The payload is not JSON: one batch that brings the host's

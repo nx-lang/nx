@@ -11,6 +11,8 @@ interface Golden {
   readonly dir: URL;
   readonly name: string;
   readonly values: readonly unknown[];
+  /** The realized items after each batch, recorded only when some batch holds one. */
+  readonly items: readonly unknown[] | undefined;
 }
 
 function streamGoldens(): Golden[] {
@@ -22,7 +24,8 @@ function streamGoldens(): Golden[] {
   for (const dir of dirs) {
     const expected = readJson(new URL("expected.json", dir));
     for (const [name, entry] of Object.entries(expected)) {
-      goldens.push({ dir, name, values: (entry as { values: unknown[] }).values });
+      const { values, items } = entry as { values: unknown[]; items?: unknown[] };
+      goldens.push({ dir, name, values, items });
     }
   }
   return goldens;
@@ -37,11 +40,21 @@ test("the mirror reads back every golden stream's recorded values", () => {
   assert.ok(goldens.length > 300, `only ${goldens.length} goldens`);
   for (const golden of goldens) {
     const mirror = new HostMirror();
+    const items: unknown[] = [];
     const values = splitBatches(read(golden)).map((batch) => {
       mirror.apply(batch);
+      items.push(mirror.readItemsTagged());
       return mirror.readTagged();
     });
     assert.deepStrictEqual(values, golden.values, `${golden.dir.pathname}${golden.name}`);
+    if (golden.items !== undefined) {
+      assert.deepStrictEqual(items, golden.items, `${golden.dir.pathname}${golden.name}`);
+    } else {
+      assert.ok(
+        items.every((held) => (held as unknown[]).length === 0),
+        `${golden.name} realizes items it does not record`
+      );
+    }
   }
 });
 
@@ -56,6 +69,7 @@ test("every golden batch decodes and encodes back to its bytes", () => {
 interface RuntimeStep {
   readonly batch?: boolean;
   readonly value?: unknown;
+  readonly items?: readonly unknown[] | undefined;
 }
 
 /** Every session script's recorded batches and expectations, by path. */
@@ -92,6 +106,7 @@ test("the mirror reads back what every session script recorded", () => {
       assert.deepStrictEqual(encodeBatch(decodeBatch(batch)), batch, golden.path);
       mirror.apply(batch);
       assert.deepStrictEqual(mirror.readTagged(), step.value, golden.path);
+      assert.deepStrictEqual(mirror.readItemsTagged(), step.items ?? [], golden.path);
     }
     assert.equal(next, batches.length, `${golden.path}: a batch belongs to no step`);
   }
@@ -198,7 +213,7 @@ test("both mirrors refuse every refused golden and stay unchanged", () => {
       return mirror.readTagged();
     });
     assert.deepStrictEqual(values, entry.values, name);
-    const before = [mirror.readTagged(), mirror.epoch, mirror.nextSequence];
+    const before = [mirror.readTagged(), mirror.readItemsTagged(), mirror.epoch, mirror.nextSequence];
     if (entry.kind === "structural") {
       assert.throws(() => decodeBatch(refused), StreamError, `${name}: decodeBatch accepts it`);
     } else {
@@ -206,6 +221,6 @@ test("both mirrors refuse every refused golden and stay unchanged", () => {
       decodeBatch(refused);
     }
     assert.throws(() => mirror.apply(refused), StreamError, `${name}: the mirror accepts it`);
-    assert.deepStrictEqual([mirror.readTagged(), mirror.epoch, mirror.nextSequence], before, name);
+    assert.deepStrictEqual([mirror.readTagged(), mirror.readItemsTagged(), mirror.epoch, mirror.nextSequence], before, name);
   }
 });

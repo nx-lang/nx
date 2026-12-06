@@ -182,6 +182,9 @@ pub enum CodegenDeclarationKind {
         /// <para>An update record's fields are all optional and carry no defaults, so a runtime
         /// normalizing one keeps an absent field absent rather than filling it.</para>
         update_target: Option<CodegenReference>,
+        /// The fields of the record's key clause, its own or inherited, in written order. Empty
+        /// for a record without one, and for a derived record.
+        key_fields: Vec<String>,
     },
     Component(CodegenComponent),
     Union {

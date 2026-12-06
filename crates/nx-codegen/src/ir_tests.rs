@@ -12,8 +12,8 @@ use nx_ir::{
     NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1, NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
     NX_IR_REQUIRED_FEATURE_KEYS_V1, NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
     NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1, NX_IR_REQUIRED_FEATURE_RANGES_V1,
-    NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1, NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1,
-    NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION,
+    NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1, NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1,
+    NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1, NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION,
 };
 use nx_program::{
     build_program_artifact_from_source, build_workspace_program_artifact, LibraryRegistry,
@@ -3567,6 +3567,55 @@ fn a_key_without_the_feature_is_refused() {
     assert!(error.to_string().contains("keys-v1"), "{error}");
     let error = explain_nx_ir_image(&bytes).expect_err("explain refuses it too");
     assert!(format!("{error:?}").contains("keys-v1"), "{error:?}");
+}
+
+#[test]
+fn a_keyed_record_lists_its_key_fields() {
+    let entry = entry_artifact(&artifact_from_source(
+        "abstract type Tenant = { key { workspace email } email: string workspace: string }\n\
+         type Admin extends Tenant = { level: int }\n\
+         type Plain = { name: string }\n\
+         let root() = { <Admin email=\"a\" workspace=\"w\" level={1} /> }\n\
+         let plain() = { <Plain name=\"p\" /> }",
+    ));
+    assert_contains(&explain(&entry), "key [1, 0]");
+    assert!(
+        entry
+            .required_features
+            .iter()
+            .any(|feature| feature == NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1),
+        "{:?}",
+        entry.required_features
+    );
+    let records: Vec<usize> = entry
+        .declarations
+        .iter()
+        .filter_map(nx_ir::IrItem::as_list)
+        .filter(|cells| {
+            cells.first().and_then(nx_ir::IrItem::as_int) == Some(kinds::declaration::RECORD)
+        })
+        .map(<[nx_ir::IrItem]>::len)
+        .collect();
+    // Tenant and Admin carry the list, Admin's in the base's written order. Plain carries none.
+    assert_eq!(
+        records.iter().filter(|len| **len == 7).count(),
+        2,
+        "{records:?}"
+    );
+    assert!(records.contains(&6), "{records:?}");
+}
+
+#[test]
+fn key_fields_without_the_feature_are_refused() {
+    let mut entry = entry_artifact(&artifact_from_source(&format!(
+        "{KEYED_MEMBER}let root() = {{ <Member email=\"a\" name=\"A\" /> }}"
+    )));
+    entry
+        .required_features
+        .retain(|feature| feature != NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1);
+    let bytes = write_nx_ir_image(&entry).expect("the writer does not check features");
+    let error = NxIrImage::open(&bytes).expect_err("key fields need record-keys-v1");
+    assert!(error.to_string().contains("record-keys-v1"), "{error}");
 }
 
 // ---------------------------------------------------------------------------------------------

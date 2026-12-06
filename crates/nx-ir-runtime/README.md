@@ -435,6 +435,46 @@ does not need them, and they are hidden from the crate's documentation; after ev
 tests compare what a mirror holds with that batch, the component state of the two
 (`Session::states`), and what a handler does when it is tapped in a clone of each.
 
+### Realized items
+
+A host that shows a few items of a long list realizes them one at a time, as a virtualized list in
+React or SwiftUI renders its visible rows. The list is an external component with an items field
+and a field that holds a template function, and `realize_item` calls the template with one item:
+
+```rust,no_run
+use nx_ir_runtime::{RealizeItem, Result, Session};
+
+fn show_row(session: &mut Session, list: u32, index: u32) -> Result<u32> {
+    // `list` is the element's node id in the value stream.
+    let item = session.realize_item(RealizeItem {
+        node: list,
+        template: "ItemTemplate",
+        items: "ItemsSource",
+        index,
+        item: "Item",
+        index_param: Some("Index"),
+    })?;
+    // The next flush writes the item's content in an `ITEM_REALIZE` op.
+    Ok(item)
+}
+```
+
+It differs from those lists in three ways. The host decides what is realized: the session builds
+only what was asked for. Items are matched by the key of their record type when the list changes
+(by position for a type without a key), and a kept item's new position is written as `ITEM_INDEX`.
+State lasts until release: a component in an item keeps its state until `release_item`, or until
+the item's key leaves the list.
+
+A realization that fails changes nothing. An item whose content fails in a later flush is emptied
+and stays realized while the rest of the flush goes through, and `item_failures` lists the items
+the last flush emptied. A failed item loses the state of its components. It is built again when its
+item, its template or an environment value of its position changes, or when the host releases it
+and realizes it again.
+
+`realize_item` refuses a field that no expression sets, such as `ItemsSource={<Contact ... />}`
+with one record written out. A change to the items list is written with list ops, so the host does
+not read the whole list again.
+
 ## Limits
 
 | Limit | Default | Set by | Name in a diagnostic |
@@ -471,6 +511,9 @@ diagnostic. A host on such a stack does one of two things:
   less a margin. An evaluation that needs more then fails with `nx-ir-resource-limit` naming
   `maxStackBytes` and the budget that was in force. A budget may be lower than a legitimate
   program needs, in which case that program gets the diagnostic too.
+  A session's budget is set at `Session::start` and can be set again before any call with
+  `Session::set_stack_budget`, for a host that calls from different depths of its stack, such as
+  `realize_item` from inside a list's layout.
 - **Links a larger stack.** With the deepest evaluation's need free below the deepest point the
   host calls from, the nesting limit is met before the stack is.
 

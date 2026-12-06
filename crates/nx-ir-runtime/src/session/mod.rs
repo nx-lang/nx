@@ -6,6 +6,7 @@ mod encode;
 pub(crate) mod engine;
 mod flush;
 mod identity;
+mod items;
 mod live;
 pub(crate) mod meter;
 mod options;
@@ -140,6 +141,15 @@ fn batch(
     Ok(Some(bytes))
 }
 
+/// The realized items a call's flush emptied.
+fn failures(finished: &mut Finished) -> Vec<ItemFailure> {
+    finished
+        .item_failures
+        .drain(..)
+        .map(|(item, error)| ItemFailure { item, error })
+        .collect()
+}
+
 /// What a call counted and wrote, for the report of the `metered` build.
 #[cfg(feature = "metered")]
 fn counted(
@@ -193,6 +203,30 @@ pub enum DiscardedInput {
     Dispatch(u32),
     Arguments,
     Environment,
+    /// A realized item the host realized, by its id.
+    Item(u32),
+    /// A realized item the host released, by its id.
+    ItemReleased(u32),
+}
+
+/// What a host names to realize an item: the element by its stream node id, its template and
+/// items fields by name, the item's position in the items field, and the parameters of the
+/// template's function type that take the item and, optionally, its index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RealizeItem<'a> {
+    pub node: u32,
+    pub template: &'a str,
+    pub items: &'a str,
+    pub index: u32,
+    pub item: &'a str,
+    pub index_param: Option<&'a str>,
+}
+
+/// A realized item whose content failed in a flush: the flush emptied it and went on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemFailure {
+    pub item: u32,
+    pub error: crate::NxIrRuntimeError,
 }
 
 /// A flush or a reset that failed: the runtime's diagnostics, and the inputs since the last
@@ -250,6 +284,8 @@ pub struct Session {
     flushed: Held,
     /// The inputs since the last successful flush.
     inputs: Vec<DiscardedInput>,
+    /// The realized items that failed in the last successful flush, in visit order.
+    item_failures: Vec<ItemFailure>,
     epoch: u32,
     /// The sequence number the next dispatch batch must carry.
     inbound: u32,
@@ -303,6 +339,7 @@ impl Session {
                 flushed: now.clone(),
                 now,
                 inputs: Vec::new(),
+                item_failures: Vec::new(),
                 epoch: 0,
                 inbound: 0,
                 caches: finished.caches,
@@ -433,6 +470,59 @@ impl Session {
         self.now.environment = environment;
         self.inputs.push(DiscardedInput::Environment);
         Ok(())
+    }
+
+    /// Realizes one item of an element's list, as a virtualizing list view asks for a visible
+    /// row: calls the function the element's template field holds with the item at `index` of
+    /// its items field, and returns the realized item's id. The content is built at once and
+    /// written by the next [`flush`](Self::flush), which keeps it up to date from then on.
+    ///
+    /// <para>An item with the key of one already realized for the element is that item when
+    /// its index is the same, and is refused with `nx-ir-duplicate-key` otherwise. What the
+    /// host named wrongly is refused with `nx-session-item`. A call that fails changes
+    /// nothing.</para>
+    pub fn realize_item(&mut self, request: RealizeItem<'_>) -> Result<u32> {
+        let asked = items::ItemRequest {
+            node: request.node,
+            template: request.template,
+            items: request.items,
+            index: request.index,
+            item: request.item,
+            index_param: request.index_param,
+        };
+        let ((item, new), finished) = self.call(None, true, |engine, machine| {
+            engine.realize_item(machine, &asked)
+        })?;
+        let live = self.took(finished);
+        if new {
+            self.now.live = live;
+            self.inputs.push(DiscardedInput::Item(item));
+        }
+        Ok(item)
+    }
+
+    /// Releases a realized item: the next [`flush`](Self::flush) detaches and frees its content
+    /// and discards its state. Releasing an item the session does not hold changes nothing.
+    pub fn release_item(&mut self, item: u32) -> Result<()> {
+        let (held, finished) = self.call(None, false, |engine, _| Ok(engine.release_item(item)))?;
+        let live = self.took(finished);
+        if held {
+            self.now.live = live;
+            self.inputs.push(DiscardedInput::ItemReleased(item));
+        }
+        Ok(())
+    }
+
+    /// The realized items whose content failed in the last successful flush, in the order the
+    /// flush visited them. Each was emptied and stays realized; a later flush builds it again
+    /// when what it read changes.
+    pub fn item_failures(&self) -> &[ItemFailure] {
+        &self.item_failures
+    }
+
+    /// The ids of the realized items the session holds, in ascending order.
+    pub fn realized_items(&self) -> Vec<u32> {
+        self.now.live.item_slots().map(|(item, _)| item).collect()
     }
 
     /// Takes a dispatch batch from the host, whole or not at all, and runs its dispatches in
@@ -582,6 +672,7 @@ impl Session {
         #[cfg(feature = "metered")]
         let started = std::time::Instant::now();
         let seed = self.now.live.states();
+        let items = self.now.live.item_seeds();
         let (root, arguments) = (self.root.clone(), self.now.arguments.clone());
         let ((), mut finished) = call(
             &self.program.data,
@@ -593,13 +684,15 @@ impl Session {
             |engine, machine| {
                 engine.seed.replace(Some(seed));
                 engine.fresh.set(true);
-                engine.root(machine, &root, &arguments)
+                engine.root(machine, &root, &arguments)?;
+                engine.realize_seeds(machine, &items)
             },
         )?;
         let ops = std::mem::take(&mut finished.ops);
         let bytes = batch(&mut finished, &ops, false, 0, &self.options)?.unwrap_or_default();
         #[cfg(feature = "metered")]
         let counted = counted(&finished, ops.len(), Some(&bytes), started);
+        let item_failures = failures(&mut finished);
         let now = Held {
             arguments: self.now.arguments.clone(),
             environment: self.now.environment.clone(),
@@ -613,6 +706,7 @@ impl Session {
                 flushed: now.clone(),
                 now,
                 inputs: Vec::new(),
+                item_failures,
                 epoch: 0,
                 inbound: 0,
                 caches: finished.caches,
@@ -657,6 +751,7 @@ impl Session {
         // run and no copy of the tree to make.
         if self.inputs.is_empty() {
             self.fuel = 0;
+            self.item_failures.clear();
             #[cfg(feature = "metered")]
             self.counted.wrote(None, started.elapsed());
             return Ok(None);
@@ -671,7 +766,8 @@ impl Session {
                 Ok((bytes, ops.len(), finished))
             });
         match result {
-            Ok((bytes, _ops, finished)) => {
+            Ok((bytes, _ops, mut finished)) => {
+                self.item_failures = failures(&mut finished);
                 // The counts are taken only now: a flush whose batch was refused reports none.
                 let live = self.took(finished);
                 #[cfg(feature = "metered")]
@@ -713,7 +809,8 @@ impl Session {
                 Ok((bytes.unwrap_or_default(), ops.len(), finished))
             });
         match result {
-            Ok((bytes, _ops, finished)) => {
+            Ok((bytes, _ops, mut finished)) => {
+                self.item_failures = failures(&mut finished);
                 let live = self.took(finished);
                 #[cfg(feature = "metered")]
                 self.counted.wrote(
@@ -754,6 +851,21 @@ impl Session {
     /// The limits the session runs under.
     pub fn options(&self) -> &SessionOptions {
         &self.options
+    }
+
+    /// Sets how much native stack each later call of the session may use, measured from where
+    /// that call begins: [`SessionOptions::max_stack_bytes`] from here on. A host that calls from
+    /// different depths of its own stack, such as `realize_item` from inside the layout of a
+    /// nested list, sets it to what is free before the call. It is not an input: it changes no
+    /// output, and a failed call does not put it back.
+    ///
+    /// <para>A realized item whose content runs out of the budget in a flush fails alone, as any
+    /// item failure does: it is emptied, listed by [`item_failures`](Self::item_failures) naming
+    /// `maxStackBytes`, and the flush goes on. Raising the budget later does not build it again,
+    /// since the budget is not an input. A host that wants it back releases it and realizes it
+    /// again with a budget that is enough.</para>
+    pub fn set_stack_budget(&mut self, bytes: usize) {
+        self.options.max_stack_bytes = bytes;
     }
 
     /// How many nodes the output holds.
@@ -1118,6 +1230,81 @@ mod tests {
         );
         assert_eq!(session.flush().expect("the flush succeeds"), None);
         assert_eq!(session.fuel_spent(), 0);
+    }
+
+    /// A flush that keeps realized items takes a guard for the items it has work in, and none
+    /// for the items it only keeps: an edit to one item of a list costs one.
+    #[test]
+    fn a_flush_guards_the_items_it_works_in_and_not_each_kept_item() {
+        let (mut session, mut mirror) = corpus_session("realized-items", "Roster", &[]);
+        let node = mirror.nodes_with_field("ItemTemplate")[0];
+        for index in 0..3 {
+            session
+                .realize_item(RealizeItem {
+                    node,
+                    template: "ItemTemplate",
+                    items: "ItemsSource",
+                    index,
+                    item: "Item",
+                    index_param: Some("Index"),
+                })
+                .expect("the item is realized");
+        }
+        let batch = session.flush().expect("the flush").expect("a batch");
+        mirror.apply(&batch).expect("the mirror applies it");
+        // `Fix` gives the second contact another weight: three items are kept, one has work.
+        let (token, action) = mirror.handlers()[5];
+        let action = nx_value_stream::HostValue::Record {
+            ty: action,
+            fields: Vec::new(),
+        };
+        let bytes = nx_value_stream::encode_dispatch(0, 0, &[(token, action)]).expect("a batch");
+        assert!(session
+            .dispatch(&bytes)
+            .expect("the dispatch")
+            .stale
+            .is_empty());
+        probe::take_guards();
+        let batch = session.flush().expect("the flush").expect("a batch");
+        let guards = probe::take_guards();
+        mirror.apply(&batch).expect("the mirror applies it");
+        assert_eq!(session.realized_items().len(), 3);
+        assert_eq!(guards, 1, "one guard for the one item with work");
+    }
+
+    /// The stack budget a host sets applies to the calls after it, and a larger one lets the
+    /// same call through, with an index parameter or without one.
+    #[test]
+    fn a_stack_budget_set_between_calls_applies_to_the_next_call() {
+        stack_budget_case("Roster", Some("Index"));
+        stack_budget_case("Scraps", None);
+    }
+
+    fn stack_budget_case(root: &str, index_param: Option<&'static str>) {
+        let (mut session, mirror) = corpus_session("realized-items", root, &[]);
+        let node = mirror.nodes_with_field("ItemTemplate")[0];
+        let request = || RealizeItem {
+            node,
+            template: "ItemTemplate",
+            items: "ItemsSource",
+            index: 0,
+            item: "Item",
+            index_param,
+        };
+        session.set_stack_budget(1);
+        let error = session.realize_item(request()).expect_err("no stack");
+        assert_eq!(error.diagnostics[0].code, "nx-ir-resource-limit", "{root}");
+        assert_eq!(
+            error.diagnostics[0].limit.as_ref().map(|limit| limit.name),
+            Some("maxStackBytes")
+        );
+        assert!(session.realized_items().is_empty());
+        session.set_stack_budget(1 << 20);
+        assert_eq!(session.options().max_stack_bytes, 1 << 20);
+        session
+            .realize_item(request())
+            .expect("the item is realized");
+        assert!(session.flush().expect("the flush").is_some());
     }
 
     /// A call that panics part way leaves the session as it was: nothing of it is changed until

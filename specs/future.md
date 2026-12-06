@@ -1034,10 +1034,10 @@ their probes exercise.
 
 ### List cells in the fiddle don't see the list's environment
 
-This one lives in the fiddle, not in NX. Cells that DrawnUI draws from an `ItemTemplate` are
-evaluated without the environment where the list sits, so a list inside a dark `provide` block
-shows light-mode tokens. The fiddle's own instance tree passes each component's environment down
-since its 0.12 update; template cells need the same.
+Fixed by the fiddle part of `move-drawnui-player-to-session`. Cells that DrawnUI draws from an
+`ItemTemplate` were evaluated without the environment where the list sits, so a list inside a dark
+`provide` block showed light-mode tokens. The player now realizes each cell as an item of the
+session, which builds it in the environment of the list's position.
 
 ## The Session: What `add-reactive-template-runtime` Left For Later
 
@@ -1061,7 +1061,7 @@ match byte for byte: they name no token, node id or string id.
 ### Hosts still to move
 
 The DrawnUI fiddle's `nx-rust` language pins a released runtime with the instance tree, and its
-spec (`fiddle-nx-rust-language`) still says so. It moves in phase 5. Measured there on 2026-10-09,
+spec (`fiddle-nx-rust-language`) still says so. It moves in `move-drawnui-player-to-session`. Measured there on 2026-10-09,
 in a native release build, an event cost about 10 µs for each control of the component that
 changed (709 µs for a template of 65 controls), nearly all of it one component rendering its whole
 body again for one changed label. That is the cost a hole-level update removes, and the number to
@@ -1069,11 +1069,31 @@ compare the session with when the fiddle moves.
 
 ### Items a host instantiates lazily
 
-A list that makes a cell only while it is in view, and a template called for one item at a time (a
-function-valued property), produce output the session cannot place by walking: it builds every row
-of a loop. The fiddle's 100,000-item template took about 120 ms to load with nothing in the
-collection visited. A session needs a way for a host to ask for a range of a loop's rows, and to
-let rows go while the loop still has their place.
+A template called for one item at a time (a function-valued property) is covered: a host realizes
+the items it shows with `Session::realize_item` and releases them (`move-drawnui-player-to-session`).
+Two things are still open:
+
+- **A range of a `for` block's rows.** A session builds every row of a loop. A host needs a way to
+  ask for a range of a loop's rows, and to let rows go while the loop still has their place.
+- **Work in proportion to the list on each change.** The items field of a templated list is data
+  the stream writes whole once. After that, a change to a list of two or more items is written
+  with list ops (an edit to one of 10,000 items writes 49 cells, where it wrote about 60,000). The
+  session still runs the list expression again, compares every item and computes every key, which
+  is about 10 ms for 10,000 items in `session_bench`, though only the realized items are built.
+  Sending and diffing the list by range would remove that. The fiddle's 100,000-item template took
+  about 120 ms to load with nothing in the collection visited.
+- **A list of fewer than two items is written whole.** A value hole that holds one item is that
+  item in the stream, not a list, so a change from or to one item writes the field with one `SET`.
+- **One construction written at a field that takes many.** `ItemsSource={<Contact ... />}` is a
+  child of the element's template, with no position. Ordinary evaluation gives the field a list of
+  one record, and the stream template gives it the bare record, so a session's first value differs
+  from `render_once` evaluated by the model there. The IR templates section refuses a position on
+  a property's child today (`property N has a content position`), so the fix is a format change in
+  every reader. Such a field is set by no expression, and `realize_item` refuses it.
+- **A record's key is found by type name.** A record value carries its type's name and no module.
+  When two modules declare a keyed record type of one name, the session takes the one in the module
+  of the template function, else the first in module order. A value's type identity would settle
+  it.
 
 ### A dispatch skip in the bare lifecycle APIs
 
@@ -2342,10 +2362,14 @@ then do the same for `toOklch`. Then add both functions back to `operations()`.
 
 `add-reactive-template-runtime` (stage B) makes a failed flush, dispatch or `set_*` go back to the
 state before it by copying on write, not with an undo journal. The live tree
-(`crates/nx-ir-runtime/src/session/live.rs`) is a flat `Vec<Option<Arc<Slot>>>`: each call first
-copies that vector, one pointer per slot, and a slot is duplicated only when the call first writes
-it. The kept results, the stream tables, the free list and the generations are each one `Arc`, so
-the first write to one of them in a call copies the whole table.
+(`crates/nx-ir-runtime/src/session/live.rs`) was a flat `Vec<Option<Arc<Slot>>>`: each call first
+copied that vector, one pointer per slot, and a slot is duplicated only when the call first writes
+it. `move-drawnui-player-to-session` made the slots, the generations and the node and item indexes
+paged (256 entries a page), so a call copies one pointer for each page and then the pages it writes,
+and it undoes the stream tables from a journal inside a guarded visit. The numbers below are from
+before that, and the kept results and the other tables are still one `Arc` each. The kept results,
+the stream tables, the free list and the generations are each one `Arc`, so the first write to one
+of them in a call copies the whole table.
 
 **The cost.** A journal pays only for what a call changes. Copying on write pays for the size of
 the tree on every call, plus the whole of each table the call writes. For trees of hundreds of
@@ -2390,3 +2414,31 @@ becomes pressing when a host shows a page of tens of thousands of rows without v
 These follow-ups live in [`env-future.md`](env-future.md): what `add-environment-values`,
 `add-design-tokens`, `add-visual-value-suggestions` and `place-scoped-environment` left for later,
 wide-gamut color, and the playground and Visual tools around them.
+
+## Runtime Errors: A Log Hosts And Tools Can Show
+
+A runtime error in a session is easy to miss today. Each kind is reported in its own way, to the
+caller of one call, and nothing keeps it:
+
+- A realized item that fails in a flush is listed by `Session::item_failures` (`itemFailures()` in
+  the wasm SDK, `nx_session_item_failures` in C), until the next successful flush replaces the list.
+- A failed flush, dispatch or `set_*` returns its diagnostics once, with the inputs the session
+  discarded (`DiscardedInput`).
+- The fiddle's console says a failure once for each source, so a second failure of the same kind
+  shows nothing.
+
+**What is wanted.** A bounded log of runtime errors that a host can read at any time, to find out
+whether an error points to a bug: failed realized items, failed handlers and dispatches, failed
+flushes, and limits that were hit. Each entry needs enough context to investigate: the diagnostic
+code and message, the source span, and where in the output it happened (the realized item, the
+component's identity path). Tooling would show it as it shows the message log: the playground, the
+previewer, the VS Code extension and the fiddle's console.
+
+**Open.**
+
+- The format of an entry, and whether it is the diagnostic JSON the library already writes.
+- Retention: how many entries, whether repeats are counted or listed, and what a reset clears.
+- Which errors are logged. A refused `realize_item` is a host's mistake, a division by zero in a
+  template is the program's, and a limit may be either.
+- Privacy of values. A message can quote a value of the program's data, which a log that leaves
+  the device must not carry without the host's say.

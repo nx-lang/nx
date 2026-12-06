@@ -1,0 +1,77 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 4,
+    "liveNodes": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 70,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 65
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 65
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 456
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Solo"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "ItemTemplate": {
+          "function": {
+            "module": "main.nx",
+            "name": "CompactRow"
+          }
+        }
+      },
+      "record": "List"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "failure": {
+        "code": "nx-session-item"
+      },
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    }
+  ]
+}

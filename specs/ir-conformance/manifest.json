@@ -23,6 +23,7 @@
         "parameter-defaults",
         "question-flow",
         "ranges",
+        "realized-items",
         "rows",
         "rows-function",
         "session-updates",
@@ -48,6 +49,7 @@
         "occurrences",
         "parameter-defaults",
         "question-flow",
+        "realized-items",
         "rows",
         "session-updates"
       ],
@@ -74,6 +76,7 @@
         "occurrence-lifting",
         "question-flow",
         "ranges",
+        "realized-items",
         "rows",
         "rows-function",
         "session-updates"
@@ -99,6 +102,7 @@
         "conditional-properties",
         "expressions",
         "question-flow",
+        "realized-items",
         "session-updates"
       ],
       "idiv": [
@@ -107,10 +111,12 @@
         "conversions",
         "environment-inline-provide",
         "environment-placed-content",
-        "expressions"
+        "expressions",
+        "realized-items"
       ],
       "imod": [
         "expressions",
+        "realized-items",
         "rows",
         "rows-function",
         "session-updates"
@@ -160,6 +166,7 @@
         "expressions",
         "generic-records",
         "geometry-library",
+        "realized-items",
         "rows",
         "session-updates"
       ]
@@ -215,6 +222,7 @@
         "parameter-defaults",
         "question-flow",
         "ranges",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -249,6 +257,7 @@
         "large-catalog",
         "occurrences",
         "question-flow",
+        "realized-items",
         "rows",
         "rows-function",
         "session-updates",
@@ -268,6 +277,7 @@
         "environment-placed-handlers",
         "environment-reuse",
         "environment-values-at-read",
+        "realized-items",
         "session-updates"
       ],
       "function": [
@@ -309,6 +319,7 @@
         "parameter-defaults",
         "question-flow",
         "ranges",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -356,6 +367,7 @@
         "occurrence-patterns",
         "occurrences",
         "question-flow",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -374,6 +386,7 @@
         "function-values",
         "held-records",
         "occurrence-lifting",
+        "realized-items",
         "records"
       ],
       "union": [
@@ -549,6 +562,7 @@
         "host-values",
         "keys",
         "question-flow",
+        "realized-items",
         "rows",
         "rows-function",
         "session-updates",
@@ -579,6 +593,7 @@
         "occurrence-patterns",
         "occurrences",
         "question-flow",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -619,6 +634,7 @@
         "parameter-defaults",
         "question-flow",
         "ranges",
+        "realized-items",
         "rows",
         "rows-function",
         "session-updates",
@@ -636,6 +652,7 @@
         "occurrence-lifting",
         "question-flow",
         "ranges",
+        "realized-items",
         "rows",
         "rows-function",
         "session-updates",
@@ -675,6 +692,7 @@
         "parameter-defaults",
         "question-flow",
         "ranges",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -717,6 +735,7 @@
         "large-catalog",
         "occurrences",
         "question-flow",
+        "realized-items",
         "rows",
         "rows-function",
         "session-updates",
@@ -748,6 +767,7 @@
         "environment-placed-content",
         "environment-placed-handlers",
         "environment-values-at-read",
+        "realized-items",
         "session-updates"
       ],
       "envProvide": [
@@ -762,6 +782,7 @@
         "environment-placed-handlers",
         "environment-reuse",
         "environment-values-at-read",
+        "realized-items",
         "session-updates"
       ],
       "envRead": [
@@ -776,6 +797,7 @@
         "environment-placed-handlers",
         "environment-reuse",
         "environment-values-at-read",
+        "realized-items",
         "session-updates"
       ],
       "envUpdate": [
@@ -802,6 +824,7 @@
         "keys",
         "large-catalog",
         "occurrence-lifting",
+        "realized-items",
         "rows",
         "rows-function",
         "session-updates",
@@ -826,6 +849,7 @@
         "large-catalog",
         "occurrence-lifting",
         "question-flow",
+        "realized-items",
         "rows",
         "rows-function",
         "session-updates",
@@ -882,6 +906,7 @@
         "occurrence-patterns",
         "occurrences",
         "question-flow",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -933,6 +958,7 @@
         "parameter-defaults",
         "question-flow",
         "ranges",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -975,6 +1001,7 @@
         "occurrences",
         "question-flow",
         "ranges",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -1020,6 +1047,7 @@
         "parameter-defaults",
         "question-flow",
         "ranges",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -1067,6 +1095,7 @@
         "parameter-defaults",
         "question-flow",
         "ranges",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -1118,6 +1147,7 @@
         "occurrences",
         "parameter-defaults",
         "question-flow",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -1135,6 +1165,7 @@
         "large-catalog",
         "parameter-defaults",
         "question-flow",
+        "realized-items",
         "session-updates"
       ],
       "unary": [
@@ -1183,7 +1214,8 @@
         "evaluation-cost",
         "function-references",
         "function-values",
-        "held-records"
+        "held-records",
+        "realized-items"
       ],
       "nominal": [
         "agent-library",
@@ -1217,6 +1249,7 @@
         "occurrences",
         "question-flow",
         "ranges",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -1265,6 +1298,7 @@
         "parameter-defaults",
         "question-flow",
         "ranges",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -1306,6 +1340,7 @@
         "occurrences",
         "parameter-defaults",
         "question-flow",
+        "realized-items",
         "records",
         "rows",
         "rows-function",
@@ -1364,6 +1399,7 @@
     "parameter-defaults",
     "question-flow",
     "ranges",
+    "realized-items",
     "records",
     "rows",
     "rows-function",

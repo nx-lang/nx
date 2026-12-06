@@ -1,5 +1,6 @@
 {
   "counts": {
+    "app/main.nx::admins": 18,
     "app/main.nx::byIndex": 29,
     "app/main.nx::capturedByKey": 22,
     "app/main.nx::composite": 31,

@@ -14,6 +14,7 @@
     { "module": "app/main.nx", "function": "writtenComposite" },
     { "module": "app/main.nx", "function": "byIndex" },
     { "module": "app/main.nx", "function": "stars" },
+    { "module": "app/main.nx", "function": "admins" },
     { "module": "app/main.nx", "function": "grants" },
     { "module": "app/main.nx", "function": "notes" },
     { "module": "app/main.nx", "function": "present" },

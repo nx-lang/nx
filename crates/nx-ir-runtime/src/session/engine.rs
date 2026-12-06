@@ -89,7 +89,7 @@ fn holds_no_capture(program: &ProgramData, module: u32, ty: &Type) -> bool {
             },
             Err(_) => false,
         },
-        Type::UnknownPrimitive(_) | Type::Function => false,
+        Type::UnknownPrimitive(_) | Type::Function(_) => false,
     }
 }
 
@@ -997,6 +997,7 @@ pub(crate) struct Finished {
     pub(crate) ops: Vec<SOp>,
     pub(crate) released: Vec<(u32, u32)>,
     pub(crate) links: Vec<Link>,
+    pub(crate) item_failures: Vec<(u32, crate::NxIrRuntimeError)>,
     pub(crate) fuel: u64,
     #[cfg(feature = "metered")]
     pub(crate) counts: Vec<(Site, super::meter::Event, u64)>,
@@ -1027,6 +1028,29 @@ pub(crate) struct Engine<'p> {
     pub(crate) ops: RefCell<Vec<SOp>>,
     pub(crate) frees: RefCell<Vec<u32>>,
     pub(crate) released: RefCell<Vec<(u32, u32)>>,
+    /// The node id runs the call took, in order.
+    pub(crate) taken: RefCell<Vec<(u32, u32)>>,
+    /// The runs taken for content that failed and was put back: no op names them, and they
+    /// are released when the batch is written.
+    pub(crate) orphans: RefCell<Vec<(u32, u32)>>,
+    /// The `ITEM_INDEX` ops of the batch, in visit order, and the realized items it releases,
+    /// each by its chain of ids.
+    pub(crate) item_index: RefCell<Vec<SOp>>,
+    pub(crate) item_release: RefCell<Vec<Arc<[u32]>>>,
+    /// The element fields whose value the call changed, by node and field.
+    pub(crate) touched: RefCell<HashSet<(u32, u32)>>,
+    /// How many guarded steps are under way, and what they did to the session's tables: a
+    /// step that fails takes its part back, so no step copies the tables.
+    pub(crate) guards: std::cell::Cell<u32>,
+    pub(crate) undo: RefCell<Vec<Undo>>,
+    /// The same fields in the order they were first changed, so a guarded step that fails
+    /// takes back the ones it added.
+    pub(crate) touched_log: RefCell<Vec<(u32, u32)>>,
+    /// What keys the records of each type a list of realized items held in this call, by the
+    /// module of the list's template and the type's name.
+    pub(crate) item_keys: RefCell<ItemKeys>,
+    /// The realized items that failed in the flush, in visit order.
+    pub(crate) item_failures: RefCell<Vec<(u32, crate::NxIrRuntimeError)>>,
     current: RefCell<Option<Running>>,
     /// The records the call replaced or dropped: the computation, the inputs its record held
     /// and the inputs it holds now, for the reverse indexes of the kept results.
@@ -1050,6 +1074,20 @@ pub(crate) struct Engine<'p> {
 
 pub(crate) fn internal<T>(message: impl Into<String>) -> Result<T> {
     fail(TEMPLATES, message)
+}
+
+/// The key descriptor of each record type name, as the module of a template function sees it.
+pub(crate) type ItemKeys = HashMap<(u32, Arc<str>), Option<Arc<super::items::KeyInfo>>>;
+
+/// One change a guarded step made to the session's tables, as what takes it back.
+#[derive(Debug)]
+pub(crate) enum Undo {
+    /// The strings of a value were counted in (`true`) or out.
+    Strings(super::encode::Sv, bool),
+    /// A handler was held under a handle, or with `Some` let go of.
+    Held(u32, Option<super::live::Held>),
+    /// The next handle was this.
+    NextHandle(u32),
 }
 
 impl<'p> Engine<'p> {
@@ -1095,6 +1133,16 @@ impl<'p> Engine<'p> {
             ops: RefCell::new(Vec::new()),
             frees: RefCell::new(Vec::new()),
             released: RefCell::new(Vec::new()),
+            taken: RefCell::new(Vec::new()),
+            orphans: RefCell::new(Vec::new()),
+            item_index: RefCell::new(Vec::new()),
+            item_release: RefCell::new(Vec::new()),
+            touched: RefCell::new(HashSet::new()),
+            touched_log: RefCell::new(Vec::new()),
+            guards: std::cell::Cell::new(0),
+            undo: RefCell::new(Vec::new()),
+            item_keys: RefCell::new(HashMap::new()),
+            item_failures: RefCell::new(Vec::new()),
             current: RefCell::new(None),
             links: RefCell::new(Vec::new()),
             placing: RefCell::new(Vec::new()),
@@ -1116,6 +1164,21 @@ impl<'p> Engine<'p> {
         frees.sort_unstable();
         frees.dedup();
         let mut ops = self.ops.into_inner();
+        ops.extend(self.item_index.into_inner());
+        // A released item's nested items come before it, and siblings in ascending id.
+        let mut releases = self.item_release.into_inner();
+        releases.sort_by(|left, right| {
+            let shared = left.len().min(right.len());
+            left.get(..shared)
+                .cmp(&right.get(..shared))
+                .then(right.len().cmp(&left.len()))
+        });
+        ops.extend(
+            releases
+                .iter()
+                .filter_map(|chain| chain.last().copied())
+                .map(SOp::ItemRelease),
+        );
         ops.extend(frees.into_iter().map(SOp::Free));
         Finished {
             live: self.live.into_inner(),
@@ -1127,8 +1190,13 @@ impl<'p> Engine<'p> {
                 captures: self.captures.into_inner(),
             },
             ops,
-            released: self.released.into_inner(),
+            released: {
+                let mut released = self.released.into_inner();
+                released.extend(self.orphans.into_inner());
+                released
+            },
             links: self.links.into_inner(),
+            item_failures: self.item_failures.into_inner(),
             fuel: self.metering.spent(),
             #[cfg(feature = "metered")]
             counts: self.metering.take_counts(),
@@ -1658,7 +1726,7 @@ impl<'p> Engine<'p> {
                 return live.scope_ref(ROOT, true);
             };
             match &slot.kind {
-                Kind::Row(_) => return live.scope_ref(at, true),
+                Kind::Row(_) | Kind::Realized(_) => return live.scope_ref(at, true),
                 Kind::Instance(_) => return live.scope_ref(at, false),
                 Kind::Component(_) => return live.scope_ref(at, true),
                 Kind::Root(_) => return live.scope_ref(ROOT, true),
@@ -1703,6 +1771,12 @@ impl<'p> Engine<'p> {
                 Kind::Root(root) => {
                     for (index, (slot, cell)) in root.args.iter().enumerate() {
                         put(&mut frame, *slot, cell, CellRef::Arg(index as u32))?;
+                    }
+                    break;
+                }
+                Kind::Realized(realized) => {
+                    for (index, (slot, cell)) in realized.args.iter().enumerate() {
+                        put(&mut frame, *slot, cell, CellRef::Param(id, index as u32))?;
                     }
                     break;
                 }
@@ -1805,8 +1879,35 @@ impl<'p> Engine<'p> {
                 }
                 let slot = live.get(scope.id)?;
                 match &slot.kind {
-                    Kind::Root(_) | Kind::Block(_) => return None,
+                    Kind::Root(_) | Kind::Block(_) | Kind::Realized(_) => return None,
                     Kind::Component(_) if scope.body => return Some(scope.id),
+                    Kind::Component(_) | Kind::Instance(_) => live.made(scope.id)?.creator?,
+                    Kind::Row(_) => {
+                        let parent = slot.parent?;
+                        drop(live);
+                        self.scope_at(parent)
+                    }
+                }
+            };
+            scope = next;
+        }
+    }
+
+    /// The realized item whose function body, outside any component, made the scope: where a
+    /// handler made there runs. `None` for any other scope.
+    pub(crate) fn item_of(&self, scope: ScopeRef) -> Option<Id> {
+        let mut scope = scope;
+        loop {
+            let next = {
+                let live = self.live.borrow();
+                if !live.alive(scope) {
+                    return None;
+                }
+                let slot = live.get(scope.id)?;
+                match &slot.kind {
+                    Kind::Realized(_) => return Some(scope.id),
+                    Kind::Root(_) | Kind::Block(_) => return None,
+                    Kind::Component(_) if scope.body => return None,
                     Kind::Component(_) | Kind::Instance(_) => live.made(scope.id)?.creator?,
                     Kind::Row(_) => {
                         let parent = slot.parent?;
@@ -1865,7 +1966,7 @@ impl<'p> Engine<'p> {
                         layers.push(&made.stamps);
                     }
                 }
-                Kind::Row(_) | Kind::Root(_) => {}
+                Kind::Row(_) | Kind::Root(_) | Kind::Realized(_) => {}
             }
             below = id;
             at = slot.parent;
@@ -1892,6 +1993,7 @@ impl<'p> Engine<'p> {
         let live = self.live.borrow();
         let mut layers: Vec<&[Value]> = Vec::new();
         let mut base: Option<&Value> = None;
+        let mut item: Option<Id> = None;
         let mut below = child;
         let mut at = if own {
             Some(child)
@@ -1923,10 +2025,20 @@ impl<'p> Engine<'p> {
                     break;
                 }
                 Kind::Row(_) => {}
+                Kind::Realized(_) => {
+                    item = Some(id);
+                    break;
+                }
                 Kind::Root(_) => break,
             }
             below = id;
             at = slot.parent;
+        }
+        // A realized item's function body starts from the whole environment of the item's
+        // position: a handler made there outside any component captures it.
+        let position = item.map(|id| self.environment_of(id, false));
+        if let Some(position) = &position {
+            base = Some(position);
         }
         if layers.is_empty() {
             return base.cloned().unwrap_or_else(Value::empty);

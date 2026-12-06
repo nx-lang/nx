@@ -13,7 +13,7 @@
 #endif
 
 
-#define NX_FFI_ABI_VERSION 15
+#define NX_FFI_ABI_VERSION 16
 
 enum NxEvalStatus
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -376,6 +376,85 @@ NxEvalStatus nx_session_dispatch(struct NxSessionHandle *handle,
                                  const uint8_t *batch_ptr,
                                  size_t batch_len,
                                  struct NxBuffer *out_buffer);
+
+/**
+ * Realizes one item of an element's list, as a virtualizing list view asks for a visible row:
+ * calls the function the element's `template` field holds with the item at `index` of its
+ * `items` field. `node` is the element's node id in the value stream. `item` and `index_param`
+ * name the parameters of the template's function type that take the item and its index; a null
+ * `index_param_ptr` passes no index. Each name is UTF-8.
+ *
+ * On success `out_item` is the realized item's id and the payload is null. The next
+ * [`nx_session_flush`] writes the item's content and keeps it current from then on. An item
+ * already realized for the same key and index answers with its id. On error the payload is the
+ * JSON diagnostics and the session is as it was.
+ *
+ * # Safety
+ *
+ * `handle` must be a session this library returned and has not yet freed, used by one call at a
+ * time. Each pointer and length pair must describe one readable region of that many bytes.
+ * `out_item` must point to a writable `uint32_t`, and `out_buffer` to a writable `NxBuffer` the
+ * caller owns.
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_realize_item(struct NxSessionHandle *handle,
+                                     uint32_t node,
+                                     const uint8_t *template_ptr,
+                                     size_t template_len,
+                                     const uint8_t *items_ptr,
+                                     size_t items_len,
+                                     uint32_t index,
+                                     const uint8_t *item_ptr,
+                                     size_t item_len,
+                                     const uint8_t *index_param_ptr,
+                                     size_t index_param_len,
+                                     uint32_t *out_item,
+                                     struct NxBuffer *out_buffer);
+
+/**
+ * Releases a realized item by its id. The next [`nx_session_flush`] frees its content and
+ * discards its state. Releasing an item the session does not hold changes nothing. On success
+ * the payload is null.
+ *
+ * # Safety
+ *
+ * As [`nx_session_flush`].
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_release_item(struct NxSessionHandle *handle,
+                                     uint32_t item,
+                                     struct NxBuffer *out_buffer);
+
+/**
+ * Sets how much native stack each later call on the session may use, measured from where that
+ * call begins (`maxStackBytes`). A host that calls from different depths of its own stack, such
+ * as [`nx_session_realize_item`] from inside the layout of a nested list, sets it to what is
+ * free before the call. It changes no output. On success the payload is null. A realized item
+ * that runs out of stack in a flush fails alone and is not rebuilt when the budget is raised:
+ * release it and realize it again.
+ *
+ * # Safety
+ *
+ * As [`nx_session_flush`].
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_set_stack_budget(struct NxSessionHandle *handle,
+                                         uintptr_t bytes,
+                                         struct NxBuffer *out_buffer);
+
+/**
+ * The realized items the last successful flush emptied because their content failed. The
+ * payload is UTF-8 JSON, `[{ "item": 3, "diagnostics": [ … ] }]`, in the order the flush
+ * visited them. Each stays realized, and a later flush builds it again when what it read
+ * changes.
+ *
+ * # Safety
+ *
+ * As [`nx_session_flush`].
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_item_failures(struct NxSessionHandle *handle,
+                                      struct NxBuffer *out_buffer);
 
 /**
  * Runs what a session's inputs since its last flush changed. On success the payload is one

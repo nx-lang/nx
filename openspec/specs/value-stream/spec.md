@@ -7,10 +7,11 @@ validation and determinism rules.
 ## Requirements
 ### Requirement: A value stream is a sequence of batches of u32 cells with a fixed header
 A value stream SHALL be a sequence of batches within a session. A batch SHALL be little-endian u32
-cells, and its length SHALL be a multiple of four bytes. Its header SHALL be seven cells in this order:
+cells, and its length SHALL be a multiple of four bytes. Its header SHALL be seven cells in this
+order:
 
 1. the magic `0x5343584E` (the bytes `NXCS`);
-2. the version, `1`;
+2. the version, `2`;
 3. flags: bit 0 is reset, and the other bits are reserved and SHALL be `0`;
 4. the direction: `0` from producer to host, `1` a dispatch from host to producer;
 5. the epoch: the number of resets in the session so far, counted by the producer;
@@ -22,12 +23,12 @@ SHALL increase the number by one. A batch with the reset flag SHALL have sequenc
 SHALL drop every table and node of the session before applying it. A reset SHALL increase the epoch
 by one. A host that has applied no batch SHALL accept as its first batch either a batch without the
 reset flag in epoch `0` with sequence `0`, or a reset batch in any epoch; every later reset SHALL
-raise the host's epoch by exactly one, and the host SHALL refuse any other first batch or reset. A dispatch batch SHALL carry the epoch of the producer batches its tokens came from.
-`0xFFFFFFFF`, written `none`,
-SHALL be reserved for an absent optional cell and SHALL never be an id or a count. A list SHALL be
-written as a count followed by its elements, everywhere in the format. In this spec, `[x...]` is such
-a list, and a comma-separated run of cells is a fixed tuple with no count. A 64-bit payload SHALL be two
-cells, low word first.
+raise the host's epoch by exactly one, and the host SHALL refuse any other first batch or reset. A
+dispatch batch SHALL carry the epoch of the producer batches its tokens came from. `0xFFFFFFFF`,
+written `none`, SHALL be reserved for an absent optional cell and SHALL never be an id or a
+count. A list SHALL be written as a count followed by its elements, everywhere in the format. In
+this spec, `[x...]` is such a list, and a comma-separated run of cells is a fixed tuple
+with no count. A 64-bit payload SHALL be two cells, low word first.
 
 #### Scenario: A reset starts the session over
 - **WHEN** a host that has applied batches `0` to `40` receives a batch with the reset flag and
@@ -67,22 +68,26 @@ SHALL be a list of `(first id, count)` ranges.
 - **THEN** the host SHALL resolve id `40` when it applies the op
 
 ### Requirement: Ids are transport-safe and assigned deterministically
-Nodes, types, templates, strings and handler tokens SHALL be referred to only by u32 ids. A batch
-SHALL NOT contain a pointer, a memory offset or anything else that has meaning only in the
-producer's process. Node `0` SHALL be a valid id. Node ids SHALL be allocated and freed in *runs*: a
-`CREATE` allocates a run of one, and an `INSTANCE` a run of its addressable tnodes. A run of `n` SHALL
-take the lowest-starting free run that was allocated as a run of exactly `n`, and, when there is
-none, the `n` ids that follow the highest id the session has ever allocated. A freed run SHALL become
-free whole, from the next batch, and SHALL never be split or joined with another. Type, template and string ids SHALL be assigned from
-`0` and SHALL NOT be reused within a session. Their order of first use SHALL be the order in which
-the encoder meets them while it writes the batch's ops in order, walking each value depth-first and
-left to right, including the values of `INSTANCE` holes. A type SHALL get its id after the types its
-entry names (a union case's union, a handler field's action type). A type's or template's strings
-SHALL be met when its entry is first needed, in entry order: module, name, field names, then case
-names for a type, and static strings in entry order for a template. A handler token SHALL be unique
-within a session and SHALL NOT be reused. A handler SHALL keep its token only while it stays in the
-value: a handler that leaves the value and later returns SHALL get a new token, so a dispatch that
-names its old token is stale.
+Nodes, realized items, types, templates, strings and handler tokens SHALL be referred to only by u32
+ids. A batch SHALL NOT contain a pointer, a memory offset or anything else that has meaning only in
+the producer's process. Node `0` SHALL be a valid id. Node ids SHALL be allocated and freed in
+*runs*: a `CREATE` allocates a run of one, and an `INSTANCE` a run of its addressable tnodes. A run
+of `n` SHALL take the lowest-starting free run that was allocated as a run of exactly `n`, and, when
+there is none, the `n` ids that follow the highest id the session has ever allocated. A freed run
+SHALL become free whole, from the next batch, and SHALL never be split or joined with another. Type,
+template and string ids SHALL be assigned from `0` and SHALL NOT be reused within a session. Their
+order of first use SHALL be the order in which the encoder meets them while it writes the batch's
+ops in order, walking each value depth-first and left to right, including the values of `INSTANCE`
+holes. A type SHALL get its id after the types its entry names (a union case's union, a handler
+field's action type). A type's or template's strings SHALL be met when its entry is first needed, in
+entry order: module, name, field names, then case names for a type, and static strings in entry
+order for a template. A handler token SHALL be unique within a session and SHALL NOT be reused. A
+handler SHALL keep its token only while it stays in the value, the root's or a realized item's
+content: a handler that leaves it and later returns SHALL get a new token, so a dispatch that names
+its old token is stale. Realized item ids SHALL be a space of their own, which the producer assigns
+by its own rule (`reactive-runtime`), and a host SHALL NOT check how they are assigned. A run a
+producer took and returned without writing an op for it SHALL NOT count as allocated or freed in the
+stream.
 
 #### Scenario: A batch applies the same over a socket
 - **WHEN** a batch is copied byte for byte to another process and applied to a host that has
@@ -322,15 +327,21 @@ An op SHALL be an op word, whose operand is given below, and its other operands:
 | 7 | `LIST_SET` | field | node, position, value |
 | 8 | `LIST_MOVE` | field | node, from, to |
 | 9 | `FREE` | node | nothing |
+| 11 | `ITEM_REALIZE` | field | element node, realized item, index, value |
+| 12 | `ITEM_INDEX` | `0` | realized item, index |
+| 13 | `ITEM_RELEASE` | `0` | realized item |
+
+Code `10` SHALL be reserved for `DISPATCH` in dispatch batches, so no code has two meanings.
 
 `CREATE` with type `none` SHALL make an open-record node, and `SET_NAMED` SHALL be used only on such
 a node. `CREATE`'s pairs SHALL be in ascending field order. `LIST_MOVE` SHALL remove the item at
 `from` and then insert it at `to` in the resulting list. Placing a node in a field, a list item or
-the root SHALL be its one placement. `SET`, `LIST_SPLICE`, `LIST_SET` and a new `ROOT` SHALL detach
-the nodes they replace. `FREE` SHALL be legal only on a detached node and SHALL release it and every
-node in its fields, at any depth. When a batch ends, every live node SHALL be placed or be the root.
-A detached node MAY be placed again in the same batch. A node id freed in a batch SHALL NOT be
-created again in the same batch.
+the root or a realized item's content SHALL be its one placement. `SET`, `LIST_SPLICE`, `LIST_SET`,
+a new `ROOT`, an `ITEM_REALIZE` on a realized item and `ITEM_RELEASE` SHALL detach the nodes they
+replace. `FREE` SHALL be legal only on a detached node and SHALL release it and every node in its
+fields, at any depth. When a batch ends, every live node SHALL be placed, be the root or be a
+realized item's content. A detached node MAY be placed again in the same batch. A node id freed in a
+batch SHALL NOT be created again in the same batch.
 
 `LIST_SPLICE`, `LIST_SET` and `LIST_MOVE` SHALL apply to a field that holds a list, `empty` or
 nothing, where `empty` and nothing are a list of no items. A list op that leaves a field with no items
@@ -364,6 +375,10 @@ host SHALL refuse an op that would detach such a node.
 #### Scenario: A batch that leaks a node is refused
 - **WHEN** a batch's `SET` replaces a node-valued field and the batch neither frees nor places the
   old node
+- **THEN** a host validating semantics SHALL refuse the batch
+
+#### Scenario: Releasing a realized item detaches its content
+- **WHEN** a batch writes `ITEM_RELEASE` for a realized item and does not free or place its content
 - **THEN** a host validating semantics SHALL refuse the batch
 
 ### Requirement: Templates let a host build static structure once
@@ -526,11 +541,12 @@ Handler tokens SHALL be compared by order of first appearance.
 
 - producer goldens: a build stream for every corpus function entrypoint result, and positional
   diffs of value pairs;
-- hand-built streams covering `INSTANCE`, `LIST_MOVE`, open records, string frees, type extension
-  and reset;
+- hand-built streams covering `INSTANCE`, `LIST_MOVE`, open records, string frees, type extension,
+  reset, and realized items: realized, replaced, re-indexed, released, and released by a reset;
 - dispatch batches;
 - runtime goldens, under `runtime/`: for each session script, in the form `reactive-runtime`
-  defines, the batches a session writes, the value after each step and the meter report;
+  defines, the batches a session writes, the value and the realized items after each step and the meter
+  report;
 - refused batches: a prefix of batches that apply, then one batch that every host refuses, with its
   kind: structural, which the decoder refuses, or semantic, which decodes and the mirror refuses;
   and dispatch batches, with kind dispatch, that a producer's dispatch decoder refuses.
@@ -591,4 +607,36 @@ producer's streams and a session's.
   authored component that places its content
 - **THEN** the first batch SHALL hold the `b` as an element node under `Box`'s output, no type of
   kind `6` and no `$content` node
+
+### Requirement: Realized items are contents a producer places beside an element
+A *realized item* SHALL be a content slot that a producer realizes for an element node: a value a
+host draws inside that element's control, which is not one of the element's fields. `ITEM_REALIZE`
+SHALL name the element node, the element's field the realized item belongs to (its operand), the
+realized item id, the item index and the content value. An `ITEM_REALIZE` with an id that is not
+realized SHALL realize the realized item. An `ITEM_REALIZE` with a realized id SHALL replace its
+content, and SHALL name the element node and field it was realized with. `ITEM_INDEX` SHALL set a
+realized item's index, and `ITEM_RELEASE` SHALL release a realized item. A host SHALL refuse an
+`ITEM_REALIZE` whose element node is not live or is not of an element type, whose field is not a
+field of that type, or that names a realized item under another element or field, and SHALL refuse
+`ITEM_INDEX` and `ITEM_RELEASE` of an item that is not realized. A batch that frees a node with
+realized items, by its own `FREE` or as part of a freed node's subtree, SHALL be refused. A reset
+SHALL release every realized item, and a reset batch SHALL hold no realized-item op.
+
+The Rust and JavaScript mirrors SHALL keep realized items, each with its element node, field, index
+and content, and SHALL read a realized item's content back as they read the root. A realized item's
+content SHALL NOT appear in its element's value.
+
+#### Scenario: Both mirrors read a realized item back
+- **WHEN** the Rust and JavaScript mirrors apply a golden that realizes an item for a list node
+- **THEN** both SHALL read back the realized item's element node, field, index and content, and the
+  list's value SHALL be what it was before the item was realized
+
+#### Scenario: A list freed inside a subtree with a realized item is refused
+- **WHEN** a batch frees a `Stack` node whose content holds a list node with a realized item, and
+  releases no realized item
+- **THEN** a host validating semantics SHALL refuse the batch
+
+#### Scenario: A reset releases the mirror's realized items
+- **WHEN** a mirror with two realized items applies a reset batch
+- **THEN** it SHALL hold no realized item
 

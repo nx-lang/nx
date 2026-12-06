@@ -93,15 +93,30 @@ fn report(failures: Vec<String>) {
 
 /// Applies a golden's batches to a fresh mirror and returns the tagged value after each.
 fn mirror_values(bytes: &[u8]) -> (HostMirror, Vec<Json>) {
+    let (mirror, values, _) = mirror_values_and_items(bytes);
+    (mirror, values)
+}
+
+/// [`mirror_values`], with the realized items after each batch.
+fn mirror_values_and_items(bytes: &[u8]) -> (HostMirror, Vec<Json>, Vec<Json>) {
     let mut mirror = HostMirror::new();
     let mut values = Vec::new();
+    let mut items = Vec::new();
     for batch in split_batches(bytes).unwrap() {
         mirror
             .apply(batch)
             .unwrap_or_else(|e| panic!("the mirror refuses a batch: {e}"));
         values.push(mirror.read_tagged());
+        items.push(mirror.read_items_tagged());
     }
-    (mirror, values)
+    (mirror, values, items)
+}
+
+/// Whether any batch of a golden left a realized item.
+fn any_items(items: &[Json]) -> bool {
+    items
+        .iter()
+        .any(|items| items.as_array().is_some_and(|items| !items.is_empty()))
 }
 
 // ------------------------------------------------------------------------- corpus programs
@@ -315,10 +330,15 @@ fn hand_built_goldens() {
         for batch in &case.batches {
             bytes.extend(batch.encode());
         }
-        let (_, values) = mirror_values(&bytes);
+        let (_, values, items) = mirror_values_and_items(&bytes);
+        let mut entry = json!({ "source": case.description, "values": values });
+        // The realized items after each batch, for a golden that realizes any.
+        if any_items(&items) {
+            entry["items"] = Json::Array(items);
+        }
         goldens.push(Golden {
             name: case.name.to_string(),
-            entry: json!({ "source": case.description, "values": values }),
+            entry,
             bytes,
         });
     }
@@ -387,7 +407,12 @@ fn refused_goldens() {
             continue;
         }
         let (mut mirror, values) = mirror_values(&bytes);
-        let before = (mirror.read_tagged(), mirror.epoch(), mirror.next_sequence());
+        let before = (
+            mirror.read_tagged(),
+            mirror.read_items_tagged(),
+            mirror.epoch(),
+            mirror.next_sequence(),
+        );
         let decoded = decode_batch(&case.refused);
         match case.kind {
             support::STRUCTURAL => assert!(
@@ -408,7 +433,12 @@ fn refused_goldens() {
             case.name
         );
         assert_eq!(
-            (mirror.read_tagged(), mirror.epoch(), mirror.next_sequence()),
+            (
+                mirror.read_tagged(),
+                mirror.read_items_tagged(),
+                mirror.epoch(),
+                mirror.next_sequence()
+            ),
             before,
             "{}: a refused batch changed the mirror",
             case.name
@@ -465,13 +495,17 @@ fn committed_goldens_apply_and_reencode() {
                 );
             }
             if !is_dispatch {
-                let (_, values) = mirror_values(&bytes);
+                let (_, values, items) = mirror_values_and_items(&bytes);
                 assert_eq!(
                     &Json::Array(values),
                     &entry["values"],
                     "{}: {name}",
                     dir.display()
                 );
+                assert_eq!(any_items(&items), entry.get("items").is_some());
+                if let Some(expected) = entry.get("items") {
+                    assert_eq!(&Json::Array(items), expected, "{}: {name}", dir.display());
+                }
             }
             checked += 1;
         }

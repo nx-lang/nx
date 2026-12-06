@@ -1,7 +1,7 @@
 /**
  * ABI version this loader is written against. It must equal the module's `nx_wasm_abi_version`.
  */
-export const abiVersion = 13;
+export const abiVersion = 14;
 
 /**
  * The operation succeeded; the payload is its result, JSON unless the export says otherwise.
@@ -56,6 +56,9 @@ export interface NxWasmExports {
   nx_wasm_session_set_arguments(handle: number, pointer: number, length: number): number;
   nx_wasm_session_set_environment(handle: number, pointer: number, length: number): number;
   nx_wasm_session_dispatch(handle: number, pointer: number, length: number): number;
+  nx_wasm_session_realize_item(handle: number, pointer: number, length: number): number;
+  nx_wasm_session_release_item(handle: number, item: number): number;
+  nx_wasm_session_item_failures(handle: number): number;
   nx_wasm_session_flush(handle: number): number;
   nx_wasm_session_reset(handle: number): number;
   nx_wasm_session_free(handle: number): void;

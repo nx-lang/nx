@@ -185,6 +185,22 @@ export function encodeBatch(batch: Batch): Uint8Array {
       case "free":
         out.packed(OpCode.free, op.node);
         break;
+      case "itemRealize":
+        out.packed(OpCode.itemRealize, op.field);
+        out.push(op.node);
+        out.push(op.item);
+        out.push(op.index);
+        writeValue(out, op.value);
+        break;
+      case "itemIndex":
+        out.push(OpCode.itemIndex);
+        out.push(op.item);
+        out.push(op.index);
+        break;
+      case "itemRelease":
+        out.push(OpCode.itemRelease);
+        out.push(op.item);
+        break;
     }
   }
   out.push(batch.frees.length);

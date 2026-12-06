@@ -1,0 +1,59 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "realized-items",
+  "root": "Captions",
+  "steps": [
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "indexParam": "Label",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "item": "Label",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 7,
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemsSource"
+      }
+    },
+    {
+      "flush": true
+    }
+  ]
+}

@@ -63,9 +63,9 @@ pub use nx_ir::{NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION};
 pub use origins::{OriginEntry, Origins};
 pub use program::{LinkOptions, Program, NX_PRELUDE_MODULE_IDENTITY};
 pub use session::{
-    ActiveMeter, DiscardedInput, Dispatched, Effect, FlushFailure, GuardMeter, Meter, Rendered,
-    Session, SessionOptions, Site, SiteKind, NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_FUEL,
-    NX_DEFAULT_MAX_INSTANCE_DEPTH, NX_DEFAULT_MAX_LIVE_NODES,
+    ActiveMeter, DiscardedInput, Dispatched, Effect, FlushFailure, GuardMeter, ItemFailure, Meter,
+    RealizeItem, Rendered, Session, SessionOptions, Site, SiteKind, NX_DEFAULT_MAX_BATCH_CELLS,
+    NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH, NX_DEFAULT_MAX_LIVE_NODES,
 };
 #[cfg(feature = "metered")]
 pub use session::{Event, FlushCount, MeterReport, SiteCount, SiteMeter};

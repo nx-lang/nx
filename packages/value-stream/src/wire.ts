@@ -12,7 +12,7 @@
  */
 
 export const MAGIC = 0x5343584e;
-export const VERSION = 1;
+export const VERSION = 2;
 export const NONE = 0xffffffff;
 export const FLAG_RESET = 1;
 export const HEADER_CELLS = 7;
@@ -80,7 +80,10 @@ export const Namespace = { html: 0, svg: 1, mathml: 2 } as const;
 export const TYPE_FLAG_UPDATE = 1;
 export const FIELD_FLAG_CONTENT = 1;
 
-/** Op codes: the low four bits of an op word. Codes 0 and 11 to 15 are reserved. */
+/**
+ * Op codes: the low four bits of an op word. Codes 0, 14 and 15 are reserved. `dispatch` stands
+ * only in a dispatch batch, so no code has two meanings.
+ */
 export const OpCode = {
   root: 1,
   create: 2,
@@ -91,7 +94,10 @@ export const OpCode = {
   listSet: 7,
   listMove: 8,
   free: 9,
-  dispatch: 10
+  dispatch: 10,
+  itemRealize: 11,
+  itemIndex: 12,
+  itemRelease: 13
 } as const;
 
 export const HoleKind = { value: 0, items: 1 } as const;
@@ -201,7 +207,26 @@ export type Op =
       readonly from: number;
       readonly to: number;
     }
-  | { readonly op: "free"; readonly node: number };
+  | { readonly op: "free"; readonly node: number }
+  /**
+   * Places `value` as the content of realized item `item` of field `field` of element `node`: a
+   * new id realizes the item, a realized one has its content replaced.
+   */
+  | {
+      readonly op: "itemRealize";
+      readonly node: number;
+      readonly field: number;
+      readonly item: number;
+      readonly index: number;
+      readonly value: Value;
+    }
+  | { readonly op: "itemIndex"; readonly item: number; readonly index: number }
+  | { readonly op: "itemRelease"; readonly item: number };
+
+/** Whether an op is one of the realized-item ops. */
+export function isItemOp(op: Op): boolean {
+  return op.op === "itemRealize" || op.op === "itemIndex" || op.op === "itemRelease";
+}
 
 export interface StringSection {
   /** `NONE` when there are no strings. */
@@ -865,10 +890,30 @@ function readOp(reader: Reader): Op {
     }
     case OpCode.free:
       return { op: "free", node: reader.operand(operand, "FREE's node") };
+    case OpCode.itemRealize: {
+      const field = reader.operand(operand, "ITEM_REALIZE's field");
+      return {
+        op: "itemRealize",
+        node: reader.id("ITEM_REALIZE's node"),
+        field,
+        item: reader.id("ITEM_REALIZE's item"),
+        index: reader.id("ITEM_REALIZE's index"),
+        value: readValue(reader, Place.Value, 0)
+      };
+    }
+    case OpCode.itemIndex:
+      noOperand(at, operand, "ITEM_INDEX");
+      return { op: "itemIndex", item: reader.id("ITEM_INDEX's item"), index: reader.id("ITEM_INDEX's index") };
+    case OpCode.itemRelease:
+      noOperand(at, operand, "ITEM_RELEASE");
+      return { op: "itemRelease", item: reader.id("ITEM_RELEASE's item") };
     default:
       throw new StreamError(`unknown op code ${code} at cell ${at}`);
   }
 }
+
+/** The realized-item ops by their wire names. */
+export const ITEM_OP_NAMES = { itemRealize: "ITEM_REALIZE", itemIndex: "ITEM_INDEX", itemRelease: "ITEM_RELEASE" } as const;
 
 /** Decodes a producer batch, validating its structure. */
 export function decodeBatch(bytes: Uint8Array | ArrayBuffer): Batch {
@@ -888,7 +933,11 @@ export function decodeBatch(bytes: Uint8Array | ArrayBuffer): Batch {
   const opCount = reader.count("the op count", 1);
   const ops = new Array<Op>(opCount);
   for (let i = 0; i < opCount; i++) {
-    ops[i] = readOp(reader);
+    const op = readOp(reader);
+    if (header.reset && isItemOp(op)) {
+      throw new StreamError(`a reset batch holds ${ITEM_OP_NAMES[op.op as keyof typeof ITEM_OP_NAMES]}`);
+    }
+    ops[i] = op;
   }
   const freeCount = reader.count("the free count", 2);
   const frees = new Array<readonly [number, number]>(freeCount);

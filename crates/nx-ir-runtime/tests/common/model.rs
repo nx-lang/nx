@@ -105,6 +105,11 @@ pub fn check(
         read == modeled,
         "{at}: the mirror reads another value than the rebuild model:\n{read}\n{modeled}"
     );
+    let (read, modeled) = (mirror.read_items_tagged(), built_mirror.read_items_tagged());
+    assert!(
+        read == modeled,
+        "{at}: the mirror reads other realized items than the rebuild model:\n{read}\n{modeled}"
+    );
     assert_eq!(
         session.states(),
         built.states(),

@@ -1148,6 +1148,290 @@
       }
     ]
   },
+  "realized-items": {
+    "items": [
+      [],
+      [
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "a"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "c"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 1
+        }
+      ],
+      [
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "A"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "c"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      [
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "c"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      [
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "a2"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "c"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "empty": true
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 2
+        },
+        {
+          "content": {
+            "string": "text"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 3
+        }
+      ],
+      []
+    ],
+    "source": "Items of a list realized, replaced, re-indexed and released, a released id realized again, inline and empty content, and a reset with items realized.",
+    "values": [
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      }
+    ]
+  },
   "reset": {
     "source": "Two batches, then a reset in epoch 1 that starts the session over at sequence 0.",
     "values": [

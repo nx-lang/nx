@@ -50,7 +50,7 @@ pub(crate) enum Sv {
 }
 
 /// An op, before encoding.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) enum SOp {
     Root(Sv),
     /// A data node: a typed one by field index, or an open record by name.
@@ -91,6 +91,18 @@ pub(crate) enum SOp {
         to: u32,
     },
     Free(u32),
+    ItemRealize {
+        node: u32,
+        field: u32,
+        item: u32,
+        index: u32,
+        value: Sv,
+    },
+    ItemIndex {
+        item: u32,
+        index: u32,
+    },
+    ItemRelease(u32),
 }
 
 /// One batch being encoded.
@@ -138,7 +150,7 @@ fn string_id(
     next
 }
 
-fn each_string(value: &Sv, visit: &mut dyn FnMut(&Arc<str>)) {
+pub(crate) fn each_string(value: &Sv, visit: &mut dyn FnMut(&Arc<str>)) {
     match value {
         Sv::Str(text) => visit(text),
         Sv::Function { module, name } => {
@@ -434,6 +446,24 @@ impl Encoder<'_> {
                 to: *to,
             },
             SOp::Free(node) => Op::Free(*node),
+            SOp::ItemRealize {
+                node,
+                field,
+                item,
+                index,
+                value,
+            } => Op::ItemRealize {
+                node: *node,
+                field: *field,
+                item: *item,
+                index: *index,
+                value: self.value(value)?,
+            },
+            SOp::ItemIndex { item, index } => Op::ItemIndex {
+                item: *item,
+                index: *index,
+            },
+            SOp::ItemRelease(item) => Op::ItemRelease(*item),
         })
     }
 }

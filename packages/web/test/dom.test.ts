@@ -156,6 +156,53 @@ test("a label update replaces one text node and touches no other", () => {
   assert.equal(container.innerHTML, '<a class="lbl">new label</a>tail');
 });
 
+test("a list op on an attribute field sets the attribute as a SET of the new list does", () => {
+  const build = () => {
+    const { container } = dom();
+    const s = new Session();
+    const applier = new DomApplier(container);
+    const a = s.element(0, "a", [{ name: "class" }, { name: "content", content: true }]);
+    applier.apply(
+      s.batch({
+        reset: true,
+        types: [a],
+        ops: [
+          // One string shows as the attribute; a list does not, so the setter's call can be seen.
+          { op: "create", node: 0, type: 0, fields: [[0, s.string("one")]] },
+          { op: "root", value: node(0) }
+        ]
+      })
+    );
+    return { s, applier, container };
+  };
+  const byOps = build();
+  byOps.applier.apply(
+    byOps.s.batch({
+      ops: [
+        { op: "listSplice", node: 0, field: 0, position: 1, remove: 0, values: [byOps.s.string("two")] },
+        { op: "listSet", node: 0, field: 0, position: 0, value: byOps.s.string("uno") },
+        { op: "listMove", node: 0, field: 0, from: 1, to: 0 }
+      ]
+    })
+  );
+  const bySet = build();
+  const before = bySet.container.innerHTML;
+  bySet.applier.apply(
+    bySet.s.batch({
+      ops: [
+        {
+          op: "set",
+          node: 0,
+          field: 0,
+          value: list(bySet.s.string("two"), bySet.s.string("uno"))
+        }
+      ]
+    })
+  );
+  assert.notEqual(bySet.container.innerHTML, before);
+  assert.equal(byOps.container.innerHTML, bySet.container.innerHTML);
+});
+
 test("content list ops map to child indices", () => {
   const { container } = dom();
   const s = new Session();

@@ -12,6 +12,8 @@ import {
   FIELD_FLAG_CONTENT,
   HoleKind,
   StreamError,
+  ITEM_OP_NAMES,
+  isItemOp,
   TypeKind,
   ValueKind,
   decodeBatch,
@@ -222,6 +224,14 @@ export class DomApplier {
 
   applyBatch(batch: Batch): void {
     this.checkHeader(batch.header);
+    // A DOM host realizes no items: it shows every item of a list, so it refuses the ops whole,
+    // before it applies anything.
+    const itemOp = batch.ops.findIndex(isItemOp);
+    if (itemOp !== -1) {
+      const name = ITEM_OP_NAMES[batch.ops[itemOp]?.op as keyof typeof ITEM_OP_NAMES];
+      this.broken = `op ${itemOp}: a DOM host does not take realized-item ops (${name})`;
+      throw new StreamError(this.broken);
+    }
     if (batch.header.reset) {
       this.clear();
     }
@@ -641,7 +651,19 @@ export class DomApplier {
   }
 
   private storeList(node: DNode, field: number, items: MValue[]): void {
-    this.fields(node).set(field, listOf(items));
+    const value = listOf(items);
+    this.fields(node).set(field, value);
+    if (node.type !== null) {
+      const type = this.types[node.type]!;
+      if (type.kind === TypeKind.element) {
+        // An attribute or property field takes the new list through its setter, as a SET would.
+        const setter = type.setters[field];
+        if (setter !== null && setter !== undefined && setter !== "content") {
+          setter(node.dom as Element, value);
+        }
+        return;
+      }
+    }
     if (node.view !== undefined) {
       this.dirty.add(node);
     }
@@ -750,6 +772,8 @@ export class DomApplier {
       case "free":
         this.release(op.node);
         return;
+      default:
+        throw new StreamError("a DOM host does not take realized-item ops");
     }
   }
 

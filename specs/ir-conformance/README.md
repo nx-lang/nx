@@ -96,7 +96,10 @@ whose loop carries none, and, in `capturedByKey`, two handlers whose only read o
 loop's key. No runtime evaluates a key yet, so every other value and count is what the same loop
 gives without one. The key is still a child for every walk but evaluation, so each handler captures
 the local its key reads, and two made with different values of it are not equal: `capturedByKey` is
-`false`. `shared/model.nx` iterates nothing and lists no feature.
+`false`. Its keyed records carry their key fields behind `record-keys-v1`: a key of one field and
+of two, a key whose written order is not the fields' order (`Tenant`), inherited keys, which a
+record carries in its base's order, and a record with no key, which carries no list.
+`shared/model.nx` iterates nothing, so it lists `record-keys-v1` and not `keys-v1`.
 `color-library` reads every named color of `@nx/color`, each a construction whose channels are
 `float32` literals, and calls most of the library's conversions and adjustments, so the template
 expander reaches every template of its `color.nx`. Its entrypoints are cases, like its first.
@@ -117,7 +120,7 @@ are held to their recorded results, counts and input sizes as every program is.
 
 Overwriting a cell of an image links and runs its whole program again, so that sweep grows with
 the square of a program's size. A program with an image above 20,480 bytes is left out of it, and
-the test names the programs it leaves out: the two large ones, `session-updates`, and the three that emit
+the test names the programs it leaves out: the two large ones, `session-updates`, `realized-items`, and the three that emit
 `@nx/color`'s `color.nx` image, and in the design programs also `@nx/design`'s `tokens.nx` and
 `palette.nx`, which are above the limit (`color-library`, `design-tokens` and
 `design-tokens-theme`). Another program that grows past the limit fails the test until it is added

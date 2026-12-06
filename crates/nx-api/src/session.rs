@@ -7,7 +7,7 @@
 use crate::codegen::{emit_nx_ir, NxIrEmitOptions};
 use crate::ir_runtime::{
     DiscardedInput, Environment, FlushFailure, LinkOptions, NxIrRuntimeError, PreparedModule,
-    Program, Session, SessionOptions,
+    Program, RealizeItem, Session, SessionOptions,
 };
 use crate::{program_diagnostics_to_api, NxDiagnostic, NxSeverity, ProgramArtifact};
 use nx_value::NxValue;
@@ -166,6 +166,8 @@ fn flush_failure(failure: FlushFailure) -> SessionError {
                 DiscardedInput::Dispatch(sequence) => format!("dispatch {sequence}"),
                 DiscardedInput::Arguments => "setArguments".to_string(),
                 DiscardedInput::Environment => "setEnvironment".to_string(),
+                DiscardedInput::Item(item) => format!("realizeItem {item}"),
+                DiscardedInput::ItemReleased(item) => format!("releaseItem {item}"),
             })
             .collect();
         let discarded = format!("Discarded inputs: {}.", discarded.join(", "));
@@ -279,6 +281,80 @@ pub fn session_dispatch(session: &mut Session, batch: &[u8]) -> Result<String, S
     };
     serde_json::to_string(&response)
         .map_err(|error| SessionError::Transport(format!("The effects do not serialize: {error}")))
+}
+
+/// What [`session_realize_item`] takes, as JSON: `{ "node": 7, "template": "ItemTemplate",
+/// "items": "ItemsSource", "index": 2, "item": "Item", "indexParam": "Index" }`. `indexParam`
+/// is optional.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RealizeItemRequest {
+    /// The element's node id in the value stream.
+    node: u32,
+    /// The element's field that holds the template function, and the one that holds the items.
+    template: String,
+    items: String,
+    /// The item's position in the items field.
+    index: u32,
+    /// The parameters of the template's function type that take the item and its index.
+    item: String,
+    index_param: Option<String>,
+}
+
+/// Realizes one item of an element's list from a request in JSON, and returns the realized
+/// item's id. The next flush writes its content.
+pub fn session_realize_item(
+    session: &mut Session,
+    request_json: &str,
+) -> Result<u32, SessionError> {
+    let asked: RealizeItemRequest = request(request_json, "The item request")?;
+    session_realize(
+        session,
+        RealizeItem {
+            node: asked.node,
+            template: &asked.template,
+            items: &asked.items,
+            index: asked.index,
+            item: &asked.item,
+            index_param: asked.index_param.as_deref(),
+        },
+    )
+}
+
+/// Realizes one item of an element's list, and returns the realized item's id. The next flush
+/// writes its content.
+pub fn session_realize(
+    session: &mut Session,
+    request: RealizeItem<'_>,
+) -> Result<u32, SessionError> {
+    session.realize_item(request).map_err(runtime)
+}
+
+/// Releases a realized item by its id. The next flush frees its content.
+pub fn session_release_item(session: &mut Session, item: u32) -> Result<(), SessionError> {
+    session.release_item(item).map_err(runtime)
+}
+
+#[derive(Debug, Serialize)]
+struct ItemFailureResponse {
+    item: u32,
+    diagnostics: Vec<NxDiagnostic>,
+}
+
+/// The realized items the last successful flush emptied because their content failed, as JSON:
+/// `[{ "item": 3, "diagnostics": [ … ] }]`, in the order the flush visited them.
+pub fn session_item_failures(session: &Session) -> Result<String, SessionError> {
+    let failures: Vec<ItemFailureResponse> = session
+        .item_failures()
+        .iter()
+        .map(|failure| ItemFailureResponse {
+            item: failure.item,
+            diagnostics: runtime_diagnostics_to_api(&failure.error),
+        })
+        .collect();
+    serde_json::to_string(&failures).map_err(|error| {
+        SessionError::Transport(format!("The item failures do not serialize: {error}"))
+    })
 }
 
 /// Flushes the session, and returns its batch, or `None` when there is nothing to say. A flush

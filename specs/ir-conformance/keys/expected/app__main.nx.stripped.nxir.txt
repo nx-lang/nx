@@ -1,25 +1,25 @@
-module app/main.nx fingerprint 6668791425512924462
-links shared/model.nx version "" fingerprint 9254826075120637681
+module app/main.nx fingerprint 12362303911217318582
+links shared/model.nx version "" fingerprint 1851090977863044608
 links @nx/prelude.nx version "1" fingerprint 3805895034114390176
-requires action-handlers-v1 ranges-v1 keys-v1
-entrypoints functions [members seats single composite inherited imported shapes writtenSingle writtenComposite byIndex stars grants notes optional present root size pinger capturedByKey] components [Item List Roster Button]
+requires action-handlers-v1 ranges-v1 keys-v1 record-keys-v1
+entrypoints functions [members seats single composite inherited imported shapes writtenSingle writtenComposite byIndex stars admins grants notes optional present root size pinger capturedByKey] components [Item List Roster Button]
 
-record Member
+record Member key [0]
   email: string required
   name: string required
 
-record Seat
+record Seat key [0, 1]
   row: string required
   number: int required
 
-record Entity abstract
+record Entity abstract key [0]
   id: string required
 
-record Person extends Entity
+record Person extends Entity key [0]
   id: string required
   name: string required
 
-record Article extends shared/model.nx:Keyed
+record Article extends shared/model.nx:Keyed key [0]
   slug: string required
   title: string required
 
@@ -35,12 +35,21 @@ record Owner
   workspace: string required
   user: string required
 
-record Grant
+record Grant key [0]
   owner: Owner required
   role: string required
 
 record Note
   text: string required
+
+record Tenant abstract key [1, 0]
+  email: string required
+  workspace: string required
+
+record Admin extends Tenant key [1, 0]
+  email: string required
+  workspace: string required
+  level: int required
 
 component Item external
   props
@@ -106,6 +115,13 @@ value grantList: Grant+ =
 
 value noteList: Note+ =
   [<Note text="one" />, <Note text="two" />]
+
+value adminList: Admin+ =
+  <Admin email="ada@example.com" workspace="w" level=1 />
+
+function admins() =
+  for a in adminList key [a.workspace, a.email] yield
+    a.level
 
 function grants() =
   for g in grantList key g.owner yield
@@ -218,23 +234,28 @@ templates
   template @105 in noteList
     <Note> @105
       text="two"
-  template @126 in present
-    <Member> @126
+  template @110 in adminList
+    <Admin> @110
+      email="ada@example.com"
+      workspace="w"
+      level=1
+  template @139 in present
+    <Member> @139
       email="ada@example.com"
       name="Ada"
-  template @131 in Roster
-    <Item> @131
-      text={hole 0: value @130}
-  template @135 in Roster
-    <List> @135
-      items[0]={hole 0: items @134}
-  template @138 in root
-    <Roster> @138
-      people={hole 0: value @137}
-  template @149 in pinger handler @150
-    <Ping> @149
-      n={hole 0: value @148}
-  template @151 in pinger
-    <Button> @151
+  template @144 in Roster
+    <Item> @144
+      text={hole 0: value @143}
+  template @148 in Roster
+    <List> @148
+      items[0]={hole 0: items @147}
+  template @151 in root
+    <Roster> @151
+      people={hole 0: value @150}
+  template @162 in pinger handler @163
+    <Ping> @162
+      n={hole 0: value @161}
+  template @164 in pinger
+    <Button> @164
       label="P"
-      onTapped={hole 0: value @150}
+      onTapped={hole 0: value @163}

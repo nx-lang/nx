@@ -129,9 +129,15 @@ impl<'p> Engine<'p> {
                     let key = format!("{}::{name}", self.program.identity(*owner_module));
                     (handler.owner.as_deref() == Some(key.as_str())).then_some((*decl, state))
                 });
-            let environment = owned
-                .as_ref()
-                .map_or_else(Value::empty, |owned| owned.6.clone());
+            // A handler with no owner that a realized item's function body made runs in the
+            // environment of the item's position.
+            let environment = match &owned {
+                Some(owned) => owned.6.clone(),
+                None => handler
+                    .scope
+                    .and_then(|scope| self.item_of(scope))
+                    .map_or_else(Value::empty, |item| self.environment_of(item, false)),
+            };
             self.outside(|| {
                 self.forcing(|| {
                     machine.in_environment(cx, handler.node, &environment, &Value::empty(), || {

@@ -1,0 +1,217 @@
+// Realized items: lists whose host asks for a few items at a time, as a virtualizing list view
+// does. Each list is an external component with an items field and a template field that holds a
+// function. A session realizes an item by calling the template with one item; ordinary
+// evaluation calls no template, so the lists here render with their fields alone.
+abstract external component <Node />
+external component <Label extends Node text:string />
+external component <Button extends Node label:string emits { Tapped { } } />
+external component <Panel extends Node title:string content children?:Node+ />
+external component <List extends Node TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
+external component <Labeled extends Node ItemsSource?:Contact+ ItemTemplate?:<function Item:Contact Label:string />: Node />
+external component <Bag extends Node ItemsSource?:object+ ItemTemplate?:<function Item:Note />: Node />
+
+// A key of one field, a key two types inherit, a key of two fields, and no key.
+type Contact = {
+  key email
+
+  email: string
+  name: string
+  weight: int = 1
+}
+
+abstract type Member = {
+  key email
+
+  email: string
+}
+
+type Admin extends Member = { level: int }
+type Guest extends Member = { pass: string }
+
+abstract type Thing = { label: string }
+
+type Tagged extends Thing = {
+  key { kind id }
+
+  id: int
+  kind: string
+}
+
+type Loose extends Thing = { note: string }
+
+type Group = {
+  key name
+
+  name: string
+  contacts?: Contact+
+}
+
+type Note = { text: string }
+type Book = { contacts?: Contact+ }
+type Pad = { notes?: Note+ }
+type Shelf = { groups?: Group+ }
+action Log = { text: string }
+type RowTemplate = <function Item:Contact Index:int />: Node
+
+environment mode: string = "light"
+environment divisor: int = 1
+
+component <Counter extends Node start:int = 0 /> = {
+  state { count:int = {start} }
+  <Panel title={"count " + count}>
+    <Button label="More" onTapped=<State.Update count={count + 1} /> />
+  </Panel>
+}
+
+// A template with a stateful component, a read of the environment and a handler of its own; one
+// that takes only the item; and one that fails for an item whose weight is zero.
+let <ContactRow Item:Contact Index:int />: Node =
+  <Panel title={Item.name + " #" + Index}>
+    <Counter start={Item.weight} />
+    <Label text={env.mode} />
+    <Button label="Log" onTapped=<Log text={env.mode + " " + Item.name} /> />
+  </Panel>
+
+let <CompactRow Item:Contact />: Node = <Label text={Item.name} />
+let <RatioRow Item:Contact Index:int />: Node = <Label text={"ratio " + 100 / Item.weight} />
+let <ScaledRow Item:Contact />: Node = <Label text={Item.name + " " + 10 / env.divisor} />
+let <NoteRow Item:Note Index:int />: Node = <Label text={Index + ": " + Item.text} />
+let <MemberRow Item:Member Index:int />: Node = <Panel title={Item.email}><Counter start={Index} /></Panel>
+let <ThingRow Item:Thing Index:int />: Node = <Label text={Item.label + " " + Index} />
+let <LabeledRow Item:Contact Label:string />: Node = <Label text={Label + Item.name} />
+let <PlainRow Item:Note />: Node = <Label text={Item.text} />
+let <GroupRow Item:Group Index:int />: Node =
+  <Panel title={Item.name}>
+    <List TItem=Contact ItemsSource={Item.contacts} ItemTemplate={CompactRow} />
+  </Panel>
+
+let contact(name:string): Contact = <Contact email={name + "@x.dev"} name={name} />
+let roster(): Contact* = { contact("ada") contact("kai") contact("lin") }
+let rest(items?:Contact+): Contact* = { for c, i in items { if i > 0 { c } } }
+let weigh(at:int, weight:int, items?:Contact+): Contact* = {
+  for c, i in items { if i == at { <Contact email={c.email} name={c.name} weight={weight} /> } else { c } }
+}
+let template(row:int): RowTemplate = {
+  if row == 0 { ContactRow } else { if row == 1 { CompactRow } else { RatioRow } }
+}
+
+// A keyed list under an override, with handlers that insert, remove, switch the template, hide the
+// list, break and fix one item, and add a node beside the list.
+component <Roster extends Node /> = {
+  state { book:Book = <Book contacts={roster()} /> row:int = 0 shown:boolean = true extra:int = 0 }
+  <Panel title="roster">
+    <Button label="Insert" onTapped=<State.Update book=<Book contacts={contact("mira") book.contacts} /> /> />
+    <Button label="Remove" onTapped=<State.Update book=<Book contacts={rest(book.contacts)} /> /> />
+    <Button label="Row" onTapped=<State.Update row={(row + 1) % 3} /> />
+    <Button label="Hide" onTapped=<State.Update shown={shown == false} /> />
+    <Button label="Break" onTapped=<State.Update book=<Book contacts={weigh(1, 0, book.contacts)} /> /> />
+    <Button label="Fix" onTapped=<State.Update book=<Book contacts={weigh(1, 4, book.contacts)} /> /> />
+    <Button label="Extra" onTapped=<State.Update extra={extra + 1} /> />
+    <Button label="Twin" onTapped=<State.Update book=<Book contacts={book.contacts contact("ada")} /> /> />
+    {if extra > 0 { <Label text={"extra " + extra} /> }}
+    {if shown { provide env.mode="dark" { <List TItem=Contact ItemsSource={book.contacts} ItemTemplate={template(row)} /> } }}
+  </Panel>
+}
+
+// Items with no key follow their position.
+component <Notes extends Node /> = {
+  state { pad:Pad = <Pad notes={<Note text="one" /> <Note text="two" /> <Note text="three" />} /> }
+  <Panel title="notes">
+    <Button label="Insert" onTapped=<State.Update pad=<Pad notes={<Note text="zero" /> pad.notes} /> /> />
+    <List TItem=Note ItemsSource={pad.notes} ItemTemplate={NoteRow} />
+  </Panel>
+}
+
+// Two types that inherit one key clause share it: an item that changes type keeps its realized item.
+component <Members extends Node /> = {
+  state { guest:boolean = false }
+  <Panel title="members">
+    <Button label="Demote" onTapped=<State.Update guest={guest == false} /> />
+    <List
+      TItem=Member
+      ItemsSource={if guest { <Guest email="ada@x.dev" pass="p" /> } else { <Admin email="ada@x.dev" level=1 /> } <Admin email="kai@x.dev" level=2 />}
+      ItemTemplate={MemberRow}
+    />
+  </Panel>
+}
+
+// Keyed and unkeyed records in one list.
+component <Things extends Node /> = {
+  state { lead:boolean = false }
+  <Panel title="things">
+    <Button label="Lead" onTapped=<State.Update lead={lead == false} /> />
+    <List
+      TItem=Thing
+      ItemsSource={if lead { <Loose label="lead" note="n" /> } <Tagged label="a" id=1 kind="k" /> <Loose label="b" note="m" /> <Tagged label="c" id=2 kind="k" />}
+      ItemTemplate={ThingRow}
+    />
+  </Panel>
+}
+
+// A template that reads a root environment value it divides by.
+component <Scaled extends Node /> = {
+  <Panel title="scaled">
+    <List TItem=Contact ItemsSource={roster()} ItemTemplate={ScaledRow} />
+  </Panel>
+}
+
+// A list whose items each hold a list.
+component <Groups extends Node /> = {
+  state { shelf:Shelf = <Shelf groups={<Group name="g1" contacts={roster()} /> <Group name="g2" contacts={contact("zed")} />} /> }
+  <Panel title="groups">
+    <Button label="Drop" onTapped=<State.Update shelf=<Shelf groups={for g, i in shelf.groups { if i > 0 { g } }} /> /> />
+    <List TItem=Group ItemsSource={shelf.groups} ItemTemplate={GroupRow} />
+  </Panel>
+}
+
+// A list of any values whose template takes notes: an item that is no note fails alone.
+component <Scraps extends Node /> = {
+  state { plain:boolean = false }
+  <Panel title="scraps">
+    <Button label="Swap" onTapped=<State.Update plain={plain == false} /> />
+    <Bag ItemsSource={if plain { "plain" } else { <Note text="first" /> } <Note text="second" />} ItemTemplate={PlainRow} />
+  </Panel>
+}
+
+// A component whose own state makes it fail. The row that holds it is emptied and the state goes
+// with it, so the row stays empty until something it read outside that state changes.
+component <Brittle extends Node /> = {
+  state { count:int = 0 }
+  <Panel title={"left " + 10 / (1 - count)}>
+    <Button label="Push" onTapped=<State.Update count={count + 1} /> />
+  </Panel>
+}
+
+let <BrittleRow Item:Contact />: Node = <Panel title={Item.name + " " + Item.weight + " " + env.mode}><Brittle /></Panel>
+
+component <Fragile extends Node /> = {
+  state { book:Book = <Book contacts={roster()} /> }
+  <Panel title="fragile">
+    <Button label="Weigh" onTapped=<State.Update book=<Book contacts={weigh(0, 2, book.contacts)} /> /> />
+    <List TItem=Contact ItemsSource={book.contacts} ItemTemplate={BrittleRow} />
+  </Panel>
+}
+
+// A list under an override that state sets: changing the override builds a failed item again.
+component <Shaded extends Node /> = {
+  state { tone:string = "warm" }
+  <Panel title="shaded">
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { <List TItem=Contact ItemsSource={roster()} ItemTemplate={BrittleRow} /> }}
+  </Panel>
+}
+
+// A list whose items field no expression sets: a session refuses to realize its item. One record
+// written out as the field's value (`ItemsSource={<Contact ... />}`) is fixed in the same way.
+component <Solo extends Node /> = {
+  <List TItem=Contact ItemTemplate={CompactRow} />
+}
+
+// A template whose second parameter takes no index.
+component <Captions extends Node /> = {
+  <Labeled ItemsSource={roster()} ItemTemplate={LabeledRow} />
+}
+
+let page() = <Panel title="page"><Roster /><Notes /></Panel>
+let compact() = <CompactRow Item={contact("ada")} />
+let row() = <NoteRow Item=<Note text="one" /> Index=0 />

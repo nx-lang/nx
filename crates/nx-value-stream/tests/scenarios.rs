@@ -998,7 +998,7 @@ fn structural_errors_are_refused() {
         .contains("past the blob"));
     assert!(HostMirror::new().apply(&strings).is_err());
     let mut bad = good.clone();
-    bad[4 * 12] = 11; // op code 11 is reserved
+    bad[4 * 12] = 14; // op code 14 is reserved
     assert!(
         decode_batch(&bad).unwrap_err().0.contains("op code"),
         "{:?}",

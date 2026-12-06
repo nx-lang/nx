@@ -3,6 +3,7 @@
 //! what changed.
 
 use super::encode::{hold_strings, release_strings, SOp, Sv};
+use super::engine::Undo;
 use super::engine::{
     internal, Engine, Entry, PropPart, PropTarget, Props, Src, Stream, StreamInfo,
 };
@@ -38,10 +39,14 @@ pub(crate) enum Change {
 /// Where the content of a block is in the stream.
 enum Sink {
     Root,
-    /// The whole value of a stream hole.
+    /// The whole content of a realized item.
+    Item(Id),
+    /// The value of a stream hole, written whole or, while it stays a list, by list ops on
+    /// the items from `offset`.
     Value {
         instance: Id,
         hole: usize,
+        offset: u32,
     },
     /// A run of items of a list field, starting at `offset`.
     List {
@@ -124,9 +129,12 @@ impl<'p> Engine<'p> {
         self.check_live()
     }
 
-    fn visit(&self, machine: &Machine<'p>, id: Id) -> Result<()> {
+    pub(crate) fn visit(&self, machine: &Machine<'p>, id: Id) -> Result<()> {
         if !machine.stack.within() {
             return machine.stack.value_too_deep();
+        }
+        if self.live.borrow().realized(id).is_some() {
+            return self.visit_item(machine, id);
         }
         let marked = {
             let mut live = self.live.borrow_mut();
@@ -157,6 +165,8 @@ impl<'p> Engine<'p> {
         for child in &children {
             self.visit(machine, *child)?;
         }
+        // The realized items of an instance's elements, after the instance's own content.
+        self.visit_items(machine, id)?;
         let mut live = self.live.borrow_mut();
         // A slot the pass has left is marked again only by a write that reached backwards.
         let behind = children.iter().any(|child| {
@@ -180,6 +190,7 @@ impl<'p> Engine<'p> {
         };
         match &slot.kind {
             Kind::Root(root) => root.child.iter().copied().collect(),
+            Kind::Realized(realized) => realized.body.iter().copied().collect(),
             Kind::Component(component) => component.body.iter().copied().collect(),
             Kind::Row(row) => row.body.iter().copied().collect(),
             Kind::Instance(instance) => match &*instance.stream {
@@ -209,7 +220,7 @@ impl<'p> Engine<'p> {
 
     /// Takes the mark of a computation: whether it is to run. One marked to be checked runs
     /// only when an input of its record does not hold in the environment of its place.
-    fn take_mark(&self, machine: &Machine<'p>, at: CompRef) -> Result<bool> {
+    pub(crate) fn take_mark(&self, machine: &Machine<'p>, at: CompRef) -> Result<bool> {
         let (mark, inputs, verified) = {
             let mut live = self.live.borrow_mut();
             let Some(comp) = live.comp_mut(at) else {
@@ -905,8 +916,25 @@ impl<'p> Engine<'p> {
                 _ => return internal("A leaf holds no items."),
             }
         };
+        // In a value hole, the items that end the old and the new content alike stay as they
+        // are, so an item put in or taken out before them is one splice. Only values that hold
+        // no node are matched this way: a node's place among its leaf's items is its identity.
+        let (mut old, mut values) = (old, values);
+        let mut tail: Vec<Item> = Vec::new();
+        if matches!(self.sink_of(id)?, Sink::Value { .. }) {
+            while let (Some(was), Some(value)) = (old.last(), values.last()) {
+                if !matches!(was.placed, Placed::Inline(_))
+                    || !self.same(machine, &was.value, value)?
+                {
+                    break;
+                }
+                tail.extend(old.pop());
+                values.pop();
+            }
+            tail.reverse();
+        }
         let mut old = old.into_iter();
-        let mut items: Vec<Item> = Vec::with_capacity(values.len());
+        let mut items: Vec<Item> = Vec::with_capacity(values.len().saturating_add(tail.len()));
         let mut changes = Vec::new();
         let mut dropped = Vec::new();
         let mut offset: u32 = 0;
@@ -979,6 +1007,8 @@ impl<'p> Engine<'p> {
                 insert,
             });
         }
+        offset = offset.saturating_add(tail.len() as u32);
+        items.extend(tail);
         if let Some(block) = self.live.borrow_mut().block_mut(id) {
             block.kind = BlockKind::Leaf { items };
             block.len = offset;
@@ -1014,7 +1044,7 @@ impl<'p> Engine<'p> {
                     }
                 }
                 Kind::Row(_) | Kind::Component(_) => {}
-                Kind::Instance(_) | Kind::Root(_) => break,
+                Kind::Instance(_) | Kind::Root(_) | Kind::Realized(_) => break,
             }
             at = parent;
         }
@@ -1034,6 +1064,7 @@ impl<'p> Engine<'p> {
             };
             match &slot.kind {
                 Kind::Root(_) => return Ok(Sink::Root),
+                Kind::Realized(_) => return Ok(Sink::Item(parent)),
                 Kind::Component(_) => {}
                 Kind::Row(_) => {
                     // The rows before this one in its for block.
@@ -1118,6 +1149,7 @@ impl<'p> Engine<'p> {
                         return Ok(Sink::Value {
                             instance: parent,
                             hole,
+                            offset,
                         });
                     };
                     for entry in entries.iter().take(*position) {
@@ -1144,6 +1176,66 @@ impl<'p> Engine<'p> {
         }
     }
 
+    /// Counts the string occurrences of a value a live node now holds, or with `held` false
+    /// one it holds no more. Inside a guarded step the count is logged, so a failure takes it
+    /// back without a copy of the tables.
+    pub(crate) fn count_strings(&self, value: &Sv, held: bool) {
+        {
+            let mut live = self.live.borrow_mut();
+            let tables = Arc::make_mut(&mut live.tables);
+            if held {
+                hold_strings(tables, value);
+            } else {
+                release_strings(tables, value);
+            }
+        }
+        if self.guards.get() > 0 {
+            self.undo
+                .borrow_mut()
+                .push(Undo::Strings(value.clone(), held));
+        }
+    }
+
+    /// Takes back what a guarded step that failed did to the session's tables since `mark`.
+    pub(crate) fn undo_tables(&self, mark: usize) {
+        let undone = self.undo.borrow_mut().split_off(mark);
+        let mut live = self.live.borrow_mut();
+        let tables = Arc::make_mut(&mut live.tables);
+        for entry in undone.into_iter().rev() {
+            match entry {
+                Undo::Strings(value, true) => {
+                    release_strings(tables, &value);
+                    // An entry the step made is gone with it.
+                    super::encode::each_string(&value, &mut |text| {
+                        if tables.strings.get(text).is_some_and(|entry| {
+                            entry.count == 0 && entry.id.is_none() && !entry.pinned
+                        }) {
+                            tables.strings.remove(text);
+                        }
+                    });
+                }
+                Undo::Strings(value, false) => hold_strings(tables, &value),
+                Undo::Held(handle, Some(held)) => {
+                    if let Some(token) = held.token {
+                        tables.tokens.insert(token, handle);
+                    }
+                    tables.held.insert(handle, held);
+                }
+                Undo::Held(handle, None) => {
+                    tables.held.remove(&handle);
+                }
+                Undo::NextHandle(next) => tables.next_handle = next,
+            }
+        }
+    }
+
+    /// Notes that the call changed field `field` of node `node`.
+    fn touch(&self, node: u32, field: u32) {
+        if self.touched.borrow_mut().insert((node, field)) {
+            self.touched_log.borrow_mut().push((node, field));
+        }
+    }
+
     /// Writes the ops for changes to the content of block `id`, whose tree already holds the new
     /// content. A value hole and the root are written whole, even with no change to an item.
     pub(crate) fn changed(&self, id: Id, changes: Vec<Change>) -> Result<()> {
@@ -1155,13 +1247,32 @@ impl<'p> Engine<'p> {
                     self.ops.borrow_mut().push(SOp::Root(value));
                 }
             }
-            Sink::Value { instance, hole } => {
+            // An item's content is written whole, once, after the flush has visited it.
+            Sink::Item(item) => {
+                if let Some(realized) = self.live.borrow_mut().realized_mut(item) {
+                    realized.dirty = true;
+                }
+            }
+            Sink::Value {
+                instance,
+                hole,
+                offset,
+            } => {
                 let found = {
                     let live = self.live.borrow();
-                    live.instance(instance)
-                        .map(|found| (Arc::clone(&found.stream), found.base))
+                    live.instance(instance).map(|found| {
+                        (
+                            Arc::clone(&found.stream),
+                            found.base,
+                            found
+                                .holes
+                                .get(hole)
+                                .and_then(|block| live.block(*block))
+                                .map_or(0, |block| i64::from(block.len)),
+                        )
+                    })
                 };
-                let Some((stream, base)) = found else {
+                let Some((stream, base, len)) = found else {
                     return Ok(());
                 };
                 let Stream::Template(info) = &*stream else {
@@ -1173,50 +1284,70 @@ impl<'p> Engine<'p> {
                 let Some(Some(node)) = info.offsets.get(shape.tnode as usize) else {
                     return internal("A hole's node has no id.");
                 };
-                let value = self.hole_value(instance, info, hole);
-                self.ops.borrow_mut().push(SOp::Set {
-                    node: base.saturating_add(*node),
-                    field: shape.field,
-                    value,
+                let node = base.saturating_add(*node);
+                self.touch(node, shape.field);
+                // A value of two or more items is a list in the stream. While it stays one,
+                // the changes are written as list ops, so a long list is not sent again.
+                let was = changes.iter().fold(len, |len, change| match change {
+                    Change::Splice { remove, insert, .. } => len
+                        .saturating_sub(insert.len() as i64)
+                        .saturating_add(i64::from(*remove)),
+                    Change::Set { .. } | Change::Move { .. } => len,
                 });
+                if !changes.is_empty() && len >= 2 && was >= 2 {
+                    self.list_ops(node, shape.field, offset, changes);
+                } else {
+                    let value = self.hole_value(instance, info, hole);
+                    self.ops.borrow_mut().push(SOp::Set {
+                        node,
+                        field: shape.field,
+                        value,
+                    });
+                }
             }
             Sink::List {
                 node,
                 field,
                 offset,
             } => {
-                let mut ops = self.ops.borrow_mut();
-                for change in changes {
-                    ops.push(match change {
-                        Change::Set { at, value } => SOp::ListSet {
-                            node,
-                            field,
-                            position: offset.saturating_add(at),
-                            value,
-                        },
-                        Change::Splice { at, remove, insert } => SOp::ListSplice {
-                            node,
-                            field,
-                            position: offset.saturating_add(at),
-                            remove,
-                            values: insert,
-                        },
-                        Change::Move { from, to } => SOp::ListMove {
-                            node,
-                            field,
-                            from: offset.saturating_add(from),
-                            to: offset.saturating_add(to),
-                        },
-                    });
-                }
+                self.touch(node, field);
+                self.list_ops(node, field, offset, changes);
             }
         }
         Ok(())
     }
 
+    /// Writes changes to the items of a list field as list ops.
+    fn list_ops(&self, node: u32, field: u32, offset: u32, changes: Vec<Change>) {
+        let mut ops = self.ops.borrow_mut();
+        for change in changes {
+            ops.push(match change {
+                Change::Set { at, value } => SOp::ListSet {
+                    node,
+                    field,
+                    position: offset.saturating_add(at),
+                    value,
+                },
+                Change::Splice { at, remove, insert } => SOp::ListSplice {
+                    node,
+                    field,
+                    position: offset.saturating_add(at),
+                    remove,
+                    values: insert,
+                },
+                Change::Move { from, to } => SOp::ListMove {
+                    node,
+                    field,
+                    from: offset.saturating_add(from),
+                    to: offset.saturating_add(to),
+                },
+            });
+        }
+    }
+
     // -------------------------------------------------------------------------------- dropping
 
-    fn forget(&self, at: CompRef, comp: &Comp) {
+    pub(crate) fn forget(&self, at: CompRef, comp: &Comp) {
         if !comp.inputs.is_empty() {
             self.links
                 .borrow_mut()
@@ -1239,9 +1370,9 @@ impl<'p> Engine<'p> {
     /// Lets go of an inline value a live node no longer holds: its strings are counted out and
     /// its handlers' tokens retired.
     pub(crate) fn release(&self, value: &Sv) {
+        self.count_strings(value, false);
         let mut live = self.live.borrow_mut();
         let tables = Arc::make_mut(&mut live.tables);
-        release_strings(tables, value);
         fn handlers(value: &Sv, out: &mut Vec<u32>) {
             match value {
                 Sv::Handler { handle, .. } => out.push(*handle),
@@ -1257,6 +1388,9 @@ impl<'p> Engine<'p> {
             if let Some(held) = tables.held.remove(&handle) {
                 if let Some(token) = held.token {
                     tables.tokens.remove(&token);
+                }
+                if self.guards.get() > 0 {
+                    self.undo.borrow_mut().push(Undo::Held(handle, Some(held)));
                 }
             }
         }
@@ -1279,9 +1413,7 @@ impl<'p> Engine<'p> {
                     self.drop_placed(placed, false);
                 }
                 for (name, placed) in named {
-                    let mut live = self.live.borrow_mut();
-                    release_strings(Arc::make_mut(&mut live.tables), &Sv::Str(Arc::clone(name)));
-                    drop(live);
+                    self.count_strings(&Sv::Str(Arc::clone(name)), false);
                     self.drop_placed(placed, false);
                 }
             }
@@ -1309,6 +1441,7 @@ impl<'p> Engine<'p> {
         };
         match slot.kind {
             Kind::Root(_) => {}
+            Kind::Realized(realized) => self.drop_realized(id, *realized),
             Kind::Row(row) => {
                 if let Some(body) = row.body {
                     self.drop_slot(body, top);
@@ -1340,6 +1473,9 @@ impl<'p> Engine<'p> {
                 }
                 if let Stream::Template(info) = &*instance.stream {
                     if instance.base != nx_ir::NONE {
+                        self.live
+                            .borrow_mut()
+                            .own(instance.base, info.addressable, None);
                         self.free(
                             instance.base,
                             info.addressable,
@@ -1350,6 +1486,10 @@ impl<'p> Engine<'p> {
                 }
                 for block in instance.holes {
                     self.drop_slot(block, false);
+                }
+                // The items of its elements are released with it, before its nodes are freed.
+                for (_, item) in instance.realized {
+                    self.drop_slot(item, true);
                 }
             }
             Kind::Block(block) => {
@@ -1436,19 +1576,13 @@ impl<'p> Engine<'p> {
     /// Counts every string occurrence in the values of an item a live node now holds.
     pub(crate) fn hold_placed(&self, placed: &Placed) {
         match placed {
-            Placed::Inline(value) => {
-                let mut live = self.live.borrow_mut();
-                hold_strings(Arc::make_mut(&mut live.tables), value);
-            }
+            Placed::Inline(value) => self.count_strings(value, true),
             Placed::Data { fields, named, .. } => {
                 for (_, placed) in fields {
                     self.hold_placed(placed);
                 }
                 for (name, placed) in named {
-                    {
-                        let mut live = self.live.borrow_mut();
-                        hold_strings(Arc::make_mut(&mut live.tables), &Sv::Str(Arc::clone(name)));
-                    }
+                    self.count_strings(&Sv::Str(Arc::clone(name)), true);
                     self.hold_placed(placed);
                 }
             }
@@ -1463,8 +1597,7 @@ impl<'p> Engine<'p> {
     pub(crate) fn again_placed(&self, placed: &Placed) -> Result<Placed> {
         Ok(match placed {
             Placed::Inline(value) => {
-                let mut live = self.live.borrow_mut();
-                hold_strings(Arc::make_mut(&mut live.tables), value);
+                self.count_strings(value, true);
                 Placed::Inline(value.clone())
             }
             Placed::List(items) => Placed::List(
@@ -1483,13 +1616,7 @@ impl<'p> Engine<'p> {
                 let named = named
                     .iter()
                     .map(|(name, placed)| {
-                        {
-                            let mut live = self.live.borrow_mut();
-                            hold_strings(
-                                Arc::make_mut(&mut live.tables),
-                                &Sv::Str(Arc::clone(name)),
-                            );
-                        }
+                        self.count_strings(&Sv::Str(Arc::clone(name)), true);
                         Ok((Arc::clone(name), self.again_placed(placed)?))
                     })
                     .collect::<Result<Vec<_>>>()?;
@@ -1651,9 +1778,12 @@ impl<'p> Engine<'p> {
     /// template, string and token takes a new id from `0`. Component instances and their state
     /// are kept.
     pub(crate) fn reset(&self) -> Result<()> {
+        // A reset releases every realized item: the reset batch holds no item op.
+        self.drop_items();
         self.ops.borrow_mut().clear();
         self.frees.borrow_mut().clear();
         self.released.borrow_mut().clear();
+        self.orphans.borrow_mut().clear();
         {
             let mut live = self.live.borrow_mut();
             Arc::make_mut(&mut live.runs).clear();

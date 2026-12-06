@@ -16,7 +16,7 @@ use std::fmt;
 /// `NXCS` as a little-endian cell.
 pub const MAGIC: u32 = 0x5343_584E;
 /// The format version this crate reads and writes.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 /// The reserved cell for an absent optional operand. Never an id or a count.
 pub const NONE: u32 = u32::MAX;
 /// Bit 0 of the header's flags cell: the batch starts the session over.
@@ -110,7 +110,8 @@ pub mod tag {
     pub const SMALL_INT: u32 = 13;
 }
 
-/// Op codes: the low four bits of an op word. Codes 0 and 11 to 15 are reserved.
+/// Op codes: the low four bits of an op word. Codes 0, 14 and 15 are reserved. `DISPATCH` stands
+/// only in a dispatch batch, so no code has two meanings.
 pub mod op_code {
     pub const ROOT: u32 = 1;
     pub const CREATE: u32 = 2;
@@ -122,6 +123,9 @@ pub mod op_code {
     pub const LIST_MOVE: u32 = 8;
     pub const FREE: u32 = 9;
     pub const DISPATCH: u32 = 10;
+    pub const ITEM_REALIZE: u32 = 11;
+    pub const ITEM_INDEX: u32 = 12;
+    pub const ITEM_RELEASE: u32 = 13;
 }
 
 /// Template hole kinds.
@@ -342,6 +346,20 @@ pub enum Op {
         to: u32,
     },
     Free(u32),
+    /// Places `value` as the content of realized item `item` of field `field` of element `node`:
+    /// a new id realizes the item, a realized one has its content replaced.
+    ItemRealize {
+        node: u32,
+        field: u32,
+        item: u32,
+        index: u32,
+        value: Value,
+    },
+    ItemIndex {
+        item: u32,
+        index: u32,
+    },
+    ItemRelease(u32),
 }
 
 /// A producer batch.
@@ -626,6 +644,28 @@ fn write_op(out: &mut Vec<u32>, op: &Op) {
             out.push(*to);
         }
         Op::Free(node) => write_packed(out, op_code::FREE, *node),
+        Op::ItemRealize {
+            node,
+            field,
+            item,
+            index,
+            value,
+        } => {
+            write_packed(out, op_code::ITEM_REALIZE, *field);
+            out.push(*node);
+            out.push(*item);
+            out.push(*index);
+            write_value(out, value);
+        }
+        Op::ItemIndex { item, index } => {
+            out.push(op_code::ITEM_INDEX);
+            out.push(*item);
+            out.push(*index);
+        }
+        Op::ItemRelease(item) => {
+            out.push(op_code::ITEM_RELEASE);
+            out.push(*item);
+        }
     }
 }
 
@@ -1374,8 +1414,39 @@ fn read_op(reader: &mut Reader<'_>) -> Result<Op> {
             }
         }
         op_code::FREE => Op::Free(reader.operand(operand, "FREE's node")?),
+        op_code::ITEM_REALIZE => {
+            let field = reader.operand(operand, "ITEM_REALIZE's field")?;
+            Op::ItemRealize {
+                node: reader.id("ITEM_REALIZE's node")?,
+                field,
+                item: reader.id("ITEM_REALIZE's item")?,
+                index: reader.id("ITEM_REALIZE's index")?,
+                value: read_value(reader, Place::Value, 0)?,
+            }
+        }
+        op_code::ITEM_INDEX => {
+            no_operand(at, operand, "ITEM_INDEX")?;
+            Op::ItemIndex {
+                item: reader.id("ITEM_INDEX's item")?,
+                index: reader.id("ITEM_INDEX's index")?,
+            }
+        }
+        op_code::ITEM_RELEASE => {
+            no_operand(at, operand, "ITEM_RELEASE")?;
+            Op::ItemRelease(reader.id("ITEM_RELEASE's item")?)
+        }
         other => return err(format!("unknown op code {other} at cell {at}")),
     })
+}
+
+/// The name of a realized-item op, or `None` for any other op.
+pub fn item_op_name(op: &Op) -> Option<&'static str> {
+    match op {
+        Op::ItemRealize { .. } => Some("ITEM_REALIZE"),
+        Op::ItemIndex { .. } => Some("ITEM_INDEX"),
+        Op::ItemRelease(_) => Some("ITEM_RELEASE"),
+        _ => None,
+    }
 }
 
 /// Decodes a producer batch, validating its structure.
@@ -1400,7 +1471,13 @@ pub fn decode_batch(bytes: &[u8]) -> Result<Batch> {
     let count = reader.count("the op count", 1)?;
     let mut ops = Vec::with_capacity(count);
     for _ in 0..count {
-        ops.push(read_op(&mut reader)?);
+        let op = read_op(&mut reader)?;
+        if header.reset {
+            if let Some(name) = item_op_name(&op) {
+                return err(format!("a reset batch holds {name}"));
+            }
+        }
+        ops.push(op);
     }
     let count = reader.count("the free count", 2)?;
     let mut frees = Vec::with_capacity(count);

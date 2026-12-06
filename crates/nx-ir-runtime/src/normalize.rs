@@ -261,7 +261,7 @@ impl<'p> Machine<'p> {
             // A function value from the program is already a reference; one from a host is the
             // canonical record, resolved to the declaration it names. The checker related the
             // value's declaration to the type by name, so no parameter is re-checked here.
-            Type::Function => match &value {
+            Type::Function(_) => match &value {
                 Value::Function(_) => Ok(value),
                 other => match as_function_record(other) {
                     Some(function) => {

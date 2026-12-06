@@ -1135,6 +1135,204 @@ fn open_record_proto_name() -> HandCase {
     }
 }
 
+/// The types of a templated list: `0` the external component `List` with `[ItemsSource,
+/// ItemTemplate]`, `1` span with `[class]`, `2` div with `[content]` and `3` the record `Row` with
+/// `[label]`.
+fn list_types(s: &mut Strings) -> Vec<TypeEntry> {
+    let items = field(s, "ItemsSource", value_kind::ANY, occurrence::ZERO_OR_MORE);
+    let template = field(
+        s,
+        "ItemTemplate",
+        value_kind::FUNCTION,
+        occurrence::OPTIONAL,
+    );
+    let list = declared(
+        s,
+        0,
+        type_kind::EXTERNAL_COMPONENT,
+        "List",
+        vec![items, template],
+    );
+    let span = element(s, 1, namespace::HTML, "span", &["class"]);
+    let div = element(s, 2, namespace::HTML, "div", &["content"]);
+    let label = field(s, "label", value_kind::STRING, occurrence::ONE);
+    let row = declared(s, 3, type_kind::RECORD, "Row", vec![label]);
+    vec![list, span, div, row]
+}
+
+/// The ops that create a `List` as node `0` over three strings.
+fn list_node(s: &mut Strings) -> Op {
+    let items = Value::List(vec![s.str("a"), s.str("b"), s.str("c")]);
+    let template = Value::Function {
+        module: s.id("hand.nx"),
+        name: s.id("RowView"),
+    };
+    Op::Create {
+        node: 0,
+        ty: Some(0),
+        fields: vec![(0, items), (1, template)],
+    }
+}
+
+fn span_node(s: &mut Strings, node: u32, class: &str) -> Op {
+    Op::Create {
+        node,
+        ty: Some(1),
+        fields: vec![(0, s.str(class))],
+    }
+}
+
+/// A page whose root is a `List`, node `0`.
+fn list_page(s: &mut Strings) -> Batch {
+    let types = list_types(s);
+    let list = list_node(s);
+    batch(
+        header(0, 0, false),
+        types,
+        vec![],
+        vec![list, Op::Root(Value::Node(0))],
+        vec![],
+        s,
+    )
+}
+
+/// The batch that realizes item `0` of the list page at index `0`, with node `1` as its content.
+fn list_item(s: &mut Strings, sequence: u32) -> Batch {
+    let span = span_node(s, 1, "a");
+    batch(
+        header(0, sequence, false),
+        vec![],
+        vec![],
+        vec![
+            span,
+            Op::ItemRealize {
+                node: 0,
+                field: 1,
+                item: 0,
+                index: 0,
+                value: Value::Node(1),
+            },
+        ],
+        vec![],
+        s,
+    )
+}
+
+fn realized_items() -> HandCase {
+    let mut s = Strings::default();
+    let b0 = list_page(&mut s);
+    // Two items are realized, for indexes 0 and 2: the list's value does not change.
+    let first = span_node(&mut s, 1, "a");
+    let third = span_node(&mut s, 2, "c");
+    let b1 = batch(
+        header(0, 1, false),
+        vec![],
+        vec![],
+        vec![
+            first,
+            Op::ItemRealize {
+                node: 0,
+                field: 1,
+                item: 0,
+                index: 0,
+                value: Value::Node(1),
+            },
+            third,
+            Op::ItemRealize {
+                node: 0,
+                field: 1,
+                item: 1,
+                index: 2,
+                value: Value::Node(2),
+            },
+        ],
+        vec![],
+        &mut s,
+    );
+    // Item 0's content is replaced, and item 1 moves to index 1.
+    let again = span_node(&mut s, 3, "A");
+    let b2 = batch(
+        header(0, 2, false),
+        vec![],
+        vec![],
+        vec![
+            again,
+            Op::ItemRealize {
+                node: 0,
+                field: 1,
+                item: 0,
+                index: 0,
+                value: Value::Node(3),
+            },
+            Op::ItemIndex { item: 1, index: 1 },
+            Op::Free(1),
+        ],
+        vec![],
+        &mut s,
+    );
+    // Item 0 is released, which detaches its content.
+    let b3 = batch(
+        header(0, 3, false),
+        vec![],
+        vec![],
+        vec![Op::ItemRelease(0), Op::Free(3)],
+        vec![],
+        &mut s,
+    );
+    // The released id is realized again, and an item's content may be inline or empty.
+    let reused = span_node(&mut s, 1, "a2");
+    let text = s.str("text");
+    let b4 = batch(
+        header(0, 4, false),
+        vec![],
+        vec![],
+        vec![
+            reused,
+            Op::ItemRealize {
+                node: 0,
+                field: 1,
+                item: 0,
+                index: 0,
+                value: Value::Node(1),
+            },
+            Op::ItemRealize {
+                node: 0,
+                field: 1,
+                item: 2,
+                index: 1,
+                value: Value::Empty,
+            },
+            Op::ItemRealize {
+                node: 0,
+                field: 1,
+                item: 3,
+                index: 2,
+                value: text,
+            },
+        ],
+        vec![],
+        &mut s,
+    );
+    // A reset releases every item: the new session's list has none.
+    let mut s = Strings::default();
+    let types = list_types(&mut s);
+    let list = list_node(&mut s);
+    let b5 = batch(
+        header(1, 0, true),
+        types,
+        vec![],
+        vec![list, Op::Root(Value::Node(0))],
+        vec![],
+        &mut s,
+    );
+    HandCase {
+        name: "realized-items",
+        description: "Items of a list realized, replaced, re-indexed and released, a released id \
+                      realized again, inline and empty content, and a reset with items realized.",
+        batches: vec![b0, b1, b2, b3, b4, b5],
+    }
+}
+
 pub fn hand_cases() -> Vec<HandCase> {
     vec![
         instance_rows(),
@@ -1148,6 +1346,7 @@ pub fn hand_cases() -> Vec<HandCase> {
         escaped_ids(),
         schema_kinds(),
         namespaces(),
+        realized_items(),
     ]
 }
 
@@ -1381,8 +1580,8 @@ fn structural_cases() -> Vec<RefusedCase> {
         bytes,
     ));
     let mut bytes = good.clone();
-    set_cell(&mut bytes, 1, 2);
-    out.push(structural("bad-version", "A header with version 2.", bytes));
+    set_cell(&mut bytes, 1, 1);
+    out.push(structural("bad-version", "A header with version 1.", bytes));
     let mut bytes = good.clone();
     set_cell(&mut bytes, 2, 2);
     out.push(structural(
@@ -1432,8 +1631,8 @@ fn structural_cases() -> Vec<RefusedCase> {
     let mut bytes = root_batch(Value::Int(1), &mut s);
     // The ops follow the header (7), the empty string section (2), types (1) and templates (1).
     assert_eq!(u32::from_le_bytes(bytes[44..48].try_into().unwrap()), 1);
-    // Op code 11 is reserved.
-    set_cell(&mut bytes, 12, 11);
+    // Op code 14 is reserved.
+    set_cell(&mut bytes, 12, 14);
     out.push(structural(
         "unknown-op-code",
         "An op word whose op code does not exist.",
@@ -2081,6 +2280,165 @@ fn semantic_cases() -> Vec<RefusedCase> {
     out
 }
 
+/// Batches that misuse realized items, each after the list page.
+fn item_cases(out: &mut Vec<RefusedCase>) {
+    let realize = |node: u32, field: u32, item: u32, value: Value| Op::ItemRealize {
+        node,
+        field,
+        item,
+        index: 0,
+        value,
+    };
+
+    let mut s = Strings::default();
+    let b0 = list_page(&mut s);
+    out.push(semantic(
+        "item-element-not-live",
+        "ITEM_REALIZE on a node that is not live.",
+        vec![b0],
+        ops_batch(&mut s, 0, 1, vec![realize(9, 1, 0, Value::Empty)]),
+    ));
+
+    // A page whose list holds a `Row` data node, node `1`.
+    let mut s = Strings::default();
+    let types = list_types(&mut s);
+    let label = s.str("r");
+    let template = Value::Function {
+        module: s.id("hand.nx"),
+        name: s.id("RowView"),
+    };
+    let b0 = batch(
+        header(0, 0, false),
+        types,
+        vec![],
+        vec![
+            Op::Create {
+                node: 1,
+                ty: Some(3),
+                fields: vec![(0, label)],
+            },
+            Op::Create {
+                node: 0,
+                ty: Some(0),
+                fields: vec![(0, Value::List(vec![Value::Node(1)])), (1, template)],
+            },
+            Op::Root(Value::Node(0)),
+        ],
+        vec![],
+        &mut s,
+    );
+    out.push(semantic(
+        "item-not-element",
+        "ITEM_REALIZE on a record node, which is not of an element type.",
+        vec![b0],
+        ops_batch(&mut s, 0, 1, vec![realize(1, 0, 0, Value::Empty)]),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = list_page(&mut s);
+    out.push(semantic(
+        "item-foreign-field",
+        "ITEM_REALIZE naming a field the element's type does not have.",
+        vec![b0],
+        ops_batch(&mut s, 0, 1, vec![realize(0, 5, 0, Value::Empty)]),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = list_page(&mut s);
+    let b1 = list_item(&mut s, 1);
+    out.push(semantic(
+        "item-realized-elsewhere",
+        "ITEM_REALIZE of a realized id under another field of its element.",
+        vec![b0, b1],
+        ops_batch(&mut s, 0, 2, vec![realize(0, 0, 0, Value::Empty)]),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = list_page(&mut s);
+    out.push(semantic(
+        "item-index-not-realized",
+        "ITEM_INDEX of an item that is not realized.",
+        vec![b0],
+        ops_batch(&mut s, 0, 1, vec![Op::ItemIndex { item: 7, index: 1 }]),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = list_page(&mut s);
+    out.push(semantic(
+        "item-release-not-realized",
+        "ITEM_RELEASE of an item that is not realized.",
+        vec![b0],
+        ops_batch(&mut s, 0, 1, vec![Op::ItemRelease(7)]),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = list_page(&mut s);
+    let b1 = list_item(&mut s, 1);
+    out.push(semantic(
+        "item-element-freed",
+        "FREE of an element with a realized item that no op released.",
+        vec![b0, b1],
+        ops_batch(&mut s, 0, 2, vec![Op::Root(Value::Empty), Op::Free(0)]),
+    ));
+
+    // A div, node `2`, that holds the list.
+    let mut s = Strings::default();
+    let types = list_types(&mut s);
+    let list = list_node(&mut s);
+    let b0 = batch(
+        header(0, 0, false),
+        types,
+        vec![],
+        vec![
+            list,
+            Op::Create {
+                node: 2,
+                ty: Some(2),
+                fields: vec![(0, Value::List(vec![Value::Node(0)]))],
+            },
+            Op::Root(Value::Node(2)),
+        ],
+        vec![],
+        &mut s,
+    );
+    let b1 = list_item(&mut s, 1);
+    out.push(semantic(
+        "item-element-freed-in-subtree",
+        "FREE of a node whose content holds a list with a realized item that no op released.",
+        vec![b0, b1],
+        ops_batch(&mut s, 0, 2, vec![Op::Root(Value::Empty), Op::Free(2)]),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = list_page(&mut s);
+    let b1 = list_item(&mut s, 1);
+    out.push(semantic(
+        "item-content-leaked",
+        "ITEM_RELEASE whose batch neither frees nor places the item's content.",
+        vec![b0, b1],
+        ops_batch(&mut s, 0, 2, vec![Op::ItemRelease(0)]),
+    ));
+
+    let mut s = Strings::default();
+    let b0 = list_page(&mut s);
+    let b1 = list_item(&mut s, 1);
+    out.push(RefusedCase {
+        name: "reset-with-item-op",
+        description: "A reset batch that holds a realized-item op: a reset releases every item.",
+        kind: STRUCTURAL,
+        prefix: vec![b0, b1],
+        refused: batch(
+            header(1, 0, true),
+            vec![],
+            vec![],
+            vec![Op::Root(Value::Empty), Op::ItemRelease(0)],
+            vec![],
+            &mut Strings::default(),
+        )
+        .encode(),
+    });
+}
+
 fn root_batch_with(s: &mut Strings, header: Header) -> Vec<u8> {
     batch(
         header,
@@ -2096,6 +2454,7 @@ fn root_batch_with(s: &mut Strings, header: Header) -> Vec<u8> {
 pub fn refused_cases() -> Vec<RefusedCase> {
     let mut cases = structural_cases();
     cases.extend(semantic_cases());
+    item_cases(&mut cases);
     cases.extend(dispatch_refusals());
     cases
 }

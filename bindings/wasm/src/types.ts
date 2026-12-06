@@ -692,6 +692,30 @@ export interface NxSessionEffect {
   action: unknown;
 }
 
+/** Which item of a templated list to realize: see `NxSession.realizeItem`. */
+export interface NxRealizeItemOptions {
+  /** The list element's node id in the value stream. */
+  node: number;
+  /** The element's field that holds the template function. */
+  template: string;
+  /** The element's field that holds the items. */
+  items: string;
+  /** The item's position in the items field. */
+  index: number;
+  /** The parameter of the template's function type that takes the item. */
+  item: string;
+  /** The parameter that takes the item's index, when the host passes one. */
+  indexParam?: string;
+}
+
+/** A realized item a flush emptied because its content failed. */
+export interface NxSessionItemFailure {
+  /** The realized item's id. */
+  item: number;
+  /** Why its content failed. */
+  diagnostics: readonly NxDiagnostic[];
+}
+
 /** What a dispatch answers with. */
 export interface NxSessionDispatched {
   /** The effects, in the order they were produced. */

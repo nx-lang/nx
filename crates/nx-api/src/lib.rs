@@ -20,6 +20,7 @@ pub use eval::{
 pub use nx_text::{NxValueNode, NxValueRole, NxValueText};
 pub use session::{
     link_program_artifact, runtime_diagnostics_to_api, session_dispatch, session_flush,
+    session_item_failures, session_realize, session_realize_item, session_release_item,
     session_reset, session_set_arguments, session_set_environment, start_session, SessionError,
     SESSION_REQUEST_CODE,
 };

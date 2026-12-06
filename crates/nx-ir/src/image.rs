@@ -84,6 +84,58 @@ fn malformed(message: impl Into<String>) -> NxIrImageError {
     NxIrImageError::Malformed(message.into())
 }
 
+/// A record declaration's field count and its trailing key-field cells, when the entry is a record
+/// that carries the list.
+pub(crate) fn record_key_fields(entry: Cells<'_>) -> Option<(usize, Cells<'_>)> {
+    if i64::from(entry.get(0)?) != kinds::declaration::RECORD {
+        return None;
+    }
+    let fields = entry.get(2)? as usize;
+    let bases_at = 3usize.checked_add(fields.checked_mul(4)?)?;
+    let bases = entry.get(bases_at)? as usize;
+    // The bases, the abstract flag and the update target's two cells.
+    let keys_at = bases_at
+        .checked_add(4)?
+        .checked_add(bases.checked_mul(2)?)?;
+    let count = entry.get(keys_at)? as usize;
+    let keys = entry.slice(keys_at + 1, (keys_at + 1).checked_add(count)?)?;
+    Some((fields, keys))
+}
+
+/// Checks a record declaration's key-field list: listed behind `record-keys-v1`, not empty, each
+/// index a field of the declaration, none twice.
+fn validate_record_keys(
+    declaration: usize,
+    fields: usize,
+    keys: Cells<'_>,
+    has_feature: bool,
+) -> Result<(), NxIrImageError> {
+    if !has_feature {
+        return Err(malformed(format!(
+            "declaration {declaration} has key fields, which requires the feature 'record-keys-v1' the module does not list"
+        )));
+    }
+    if keys.is_empty() {
+        return Err(malformed(format!(
+            "declaration {declaration} has an empty key-field list"
+        )));
+    }
+    for at in 0..keys.len() {
+        let index = keys.get(at).unwrap_or(NONE);
+        if index as usize >= fields {
+            return Err(malformed(format!(
+                "declaration {declaration} names key field {index}, which is not one of its {fields} fields"
+            )));
+        }
+        if (0..at).any(|earlier| keys.get(earlier) == Some(index)) {
+            return Err(malformed(format!(
+                "declaration {declaration} names key field {index} twice"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// The message of a malformed-image error, for nesting under the entry it was found in.
 fn message(error: NxIrImageError) -> String {
     match error {
@@ -159,6 +211,8 @@ const FLAG: &[Op] = &[Op::Int];
 /// One top-level provide: the environment value, absent for a bundle, the field path, the value.
 const PROVIDE: &[Op] = &[Op::OptRef, Op::List(STRS), Op::Node];
 const REFS: &[Op] = &[Op::RefPair];
+/// A record declaration's trailing key fields: indexes into its field list, in key-clause order.
+const KEY_FIELDS: &[Op] = &[Op::List(FLAG)];
 const PROPERTY: &[Op] = &[Op::Str, Op::Node];
 const FIELD: &[Op] = &[Op::Str, Op::Type, Op::OptNode, Op::Int];
 const PARAM: &[Op] = &[Op::Str, Op::Type, Op::Int];
@@ -292,12 +346,15 @@ impl Table {
                     Op::Int,
                 ],
                 declaration::VALUE => &[Op::Str, Op::Node, Op::OptType],
+                // The key fields, behind `record-keys-v1`, are left out when the type has no key
+                // clause.
                 declaration::RECORD => &[
                     Op::Str,
                     Op::List(FIELD),
                     Op::List(REFS),
                     Op::Int,
                     Op::OptRef,
+                    Op::Trailing(KEY_FIELDS),
                 ],
                 declaration::COMPONENT => &[
                     Op::Str,
@@ -860,6 +917,19 @@ impl<'a> NxIrImage<'a> {
             })
         {
             return Err(malformed("a for key requires keys-v1"));
+        }
+        let has_record_keys = module.features.iter().any(|i| {
+            let (start, end) = strings.offsets.range(i as usize).unwrap();
+            &strings.blob[start..end] == crate::NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1.as_bytes()
+        });
+        for i in 0..tables[3].offsets.count {
+            let (start, end) = tables[3].offsets.range(i).unwrap();
+            let Some(entry) = tables[3].pool.slice(start, end) else {
+                continue;
+            };
+            if let Some((fields, keys)) = record_key_fields(entry) {
+                validate_record_keys(i, fields, keys, has_record_keys)?;
+            }
         }
         let debug = directory
             .debug

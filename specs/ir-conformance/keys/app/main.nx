@@ -1,5 +1,6 @@
-// Keyed loops: a key of one field, a composite key, inherited keys, written keys, a key that reads
-// the index, a range with a key, a keyed loop in a component, a record-valued key, and no key.
+// Keyed loops: a key of one field, a composite key, inherited keys, an inherited composite key,
+// written keys, a key that reads the index, a range with a key, a keyed loop in a component, a
+// record-valued key, and no key. Each keyed record's declaration carries its key fields.
 import { Keyed } from "../shared/model.nx"
 
 type Member = {
@@ -39,6 +40,15 @@ type Grant = {
 
 type Note = { text: string }
 
+abstract type Tenant = {
+  key { workspace email }
+
+  email: string
+  workspace: string
+}
+
+type Admin extends Tenant = { level: int }
+
 export external component <Item text: string />
 export external component <List content items?: Item+ />
 
@@ -67,6 +77,9 @@ let byIndex() = { for m, i in members() key i { i } }
 let stars() = { for i in 0..3 key i { i * i } }
 let grantList: Grant+ = { <Grant owner=<Owner workspace="w" user="ada" /> role="admin" /> }
 let noteList: Note+ = { <Note text="one" /> <Note text="two" /> }
+
+let adminList: Admin+ = { <Admin email="ada@example.com" workspace="w" level=1 /> }
+let admins() = { for a in adminList { a.level } }
 
 let grants() = { for g in grantList { g.role } }
 let notes() = { for n in noteList { n.text } }

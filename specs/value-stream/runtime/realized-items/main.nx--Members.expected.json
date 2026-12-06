@@ -1,0 +1,1050 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 9,
+    "liveNodes": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 220,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 39
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 39
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 39
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 39
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 291
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 292
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 295
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 299
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Members"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Demote"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "ItemTemplate": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "MemberRow"
+                  }
+                },
+                "ItemsSource": {
+                  "list": [
+                    {
+                      "fields": {
+                        "email": {
+                          "string": "ada@x.dev"
+                        },
+                        "level": {
+                          "int": "1"
+                        }
+                      },
+                      "record": "Admin"
+                    },
+                    {
+                      "fields": {
+                        "email": {
+                          "string": "kai@x.dev"
+                        },
+                        "level": {
+                          "int": "2"
+                        }
+                      },
+                      "record": "Admin"
+                    }
+                  ]
+                }
+              },
+              "record": "List"
+            }
+          ]
+        },
+        "title": {
+          "string": "members"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "item": 0,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 1
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 1
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 1
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 16
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 75
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "MemberRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": false,
+      "item": 1,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 1
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 1
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 1
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 16
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 75
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "MemberRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "children": {
+                        "list": [
+                          {
+                            "fields": {
+                              "label": {
+                                "string": "More"
+                              },
+                              "onTapped": {
+                                "action": "Button.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Button"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "string": "count 0"
+                      }
+                    },
+                    "record": "Panel"
+                  }
+                ]
+              },
+              "title": {
+                "string": "ada@x.dev"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "children": {
+                        "list": [
+                          {
+                            "fields": {
+                              "label": {
+                                "string": "More"
+                              },
+                              "onTapped": {
+                                "action": "Button.Tapped",
+                                "handler": 2,
+                                "side": 0
+                              }
+                            },
+                            "record": "Button"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "string": "count 1"
+                      }
+                    },
+                    "record": "Panel"
+                  }
+                ]
+              },
+              "title": {
+                "string": "kai@x.dev"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveNodes": 9,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 101,
+            "ops": 6
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Demote"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "MemberRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "ada@x.dev"
+                          },
+                          "level": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Admin"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "kai@x.dev"
+                          },
+                          "level": {
+                            "int": "2"
+                          }
+                        },
+                        "record": "Admin"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "members"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "children": {
+                        "list": [
+                          {
+                            "fields": {
+                              "label": {
+                                "string": "More"
+                              },
+                              "onTapped": {
+                                "action": "Button.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Button"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "string": "count 1"
+                      }
+                    },
+                    "record": "Panel"
+                  }
+                ]
+              },
+              "title": {
+                "string": "ada@x.dev"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "children": {
+                        "list": [
+                          {
+                            "fields": {
+                              "label": {
+                                "string": "More"
+                              },
+                              "onTapped": {
+                                "action": "Button.Tapped",
+                                "handler": 2,
+                                "side": 0
+                              }
+                            },
+                            "record": "Button"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "string": "count 1"
+                      }
+                    },
+                    "record": "Panel"
+                  }
+                ]
+              },
+              "title": {
+                "string": "kai@x.dev"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveNodes": 9,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 18,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 1
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Demote"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "MemberRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "ada@x.dev"
+                          },
+                          "level": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Admin"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "kai@x.dev"
+                          },
+                          "level": {
+                            "int": "2"
+                          }
+                        },
+                        "record": "Admin"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "members"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Members"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "children": {
+                        "list": [
+                          {
+                            "fields": {
+                              "label": {
+                                "string": "More"
+                              },
+                              "onTapped": {
+                                "action": "Button.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Button"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "string": "count 1"
+                      }
+                    },
+                    "record": "Panel"
+                  }
+                ]
+              },
+              "title": {
+                "string": "ada@x.dev"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "children": {
+                        "list": [
+                          {
+                            "fields": {
+                              "label": {
+                                "string": "More"
+                              },
+                              "onTapped": {
+                                "action": "Button.Tapped",
+                                "handler": 2,
+                                "side": 0
+                              }
+                            },
+                            "record": "Button"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "string": "count 1"
+                      }
+                    },
+                    "record": "Panel"
+                  }
+                ]
+              },
+              "title": {
+                "string": "kai@x.dev"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveNodes": 9,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 51,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 288
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 292
+          },
+          {
+            "key": 2,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "MemberRow"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Demote"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "MemberRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "ada@x.dev"
+                          },
+                          "pass": {
+                            "string": "p"
+                          }
+                        },
+                        "record": "Guest"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "kai@x.dev"
+                          },
+                          "level": {
+                            "int": "2"
+                          }
+                        },
+                        "record": "Admin"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "members"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Members"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "children": {
+                        "list": [
+                          {
+                            "fields": {
+                              "label": {
+                                "string": "More"
+                              },
+                              "onTapped": {
+                                "action": "Button.Tapped",
+                                "handler": 1,
+                                "side": 0
+                              }
+                            },
+                            "record": "Button"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "string": "count 1"
+                      }
+                    },
+                    "record": "Panel"
+                  }
+                ]
+              },
+              "title": {
+                "string": "ada@x.dev"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "children": {
+                        "list": [
+                          {
+                            "fields": {
+                              "label": {
+                                "string": "More"
+                              },
+                              "onTapped": {
+                                "action": "Button.Tapped",
+                                "handler": 2,
+                                "side": 0
+                              }
+                            },
+                            "record": "Button"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "string": "count 1"
+                      }
+                    },
+                    "record": "Panel"
+                  }
+                ]
+              },
+              "title": {
+                "string": "kai@x.dev"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveNodes": 9,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 26,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 9
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 291
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 292
+          },
+          {
+            "key": 2,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "MemberRow"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Demote"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "MemberRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "ada@x.dev"
+                          },
+                          "level": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Admin"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "kai@x.dev"
+                          },
+                          "level": {
+                            "int": "2"
+                          }
+                        },
+                        "record": "Admin"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "members"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

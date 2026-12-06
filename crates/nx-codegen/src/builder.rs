@@ -890,6 +890,14 @@ fn build_declaration(
                 update_target: record.update_target().and_then(|target| {
                     resolve_visible_reference(artifact, resolved_module.id, target.as_str())
                 }),
+                key_fields: match &shape.key {
+                    Some(key) if !record.is_derived() => key
+                        .fields
+                        .iter()
+                        .map(|field| field.as_str().to_string())
+                        .collect(),
+                    _ => Vec::new(),
+                },
             }
         }
         Item::Union(union_def) => {
