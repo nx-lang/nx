@@ -8,7 +8,7 @@
 //! `nx-value-stream` is not called: it stays a test oracle.</para>
 
 use super::engine::{Key, Stream};
-use super::live::{SentString, Tables};
+use super::tables::Journaled;
 use nx_value::NxValue;
 use nx_value_stream::mirror::TYPE_ENTRY;
 use nx_value_stream::schema::Declared;
@@ -18,7 +18,7 @@ use nx_value_stream::wire::{
     Tnode, TypeEntry, Value as Wire,
 };
 use nx_value_stream::{Schema, TypeKey};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// A value of an op, before its strings, types and tokens have ids.
@@ -108,8 +108,7 @@ pub(crate) enum SOp {
 /// One batch being encoded.
 struct Encoder<'a> {
     schema: &'a Schema,
-    sent: &'a mut Tables,
-    first_string: u32,
+    sent: &'a mut Journaled,
     strings: Vec<String>,
     types: Vec<TypeEntry>,
     templates: Vec<TemplateEntry>,
@@ -117,37 +116,6 @@ struct Encoder<'a> {
     /// Whether the strings being met are a type's or a template's, which hold them for the
     /// session, and not a value's.
     pinning: bool,
-}
-
-/// The id of a string, sent first if it was not. A type's or a template's use holds the string
-/// for the session; a value's is counted when the value is placed, and not here.
-fn string_id(
-    sent: &mut Tables,
-    first_string: u32,
-    strings: &mut Vec<String>,
-    text: &str,
-    pinning: bool,
-) -> u32 {
-    let next = first_string.saturating_add(u32::try_from(strings.len()).unwrap_or(u32::MAX));
-    if let Some(entry) = sent.strings.get_mut(text) {
-        entry.pinned |= pinning;
-        if let Some(id) = entry.id {
-            return id;
-        }
-        entry.id = Some(next);
-    } else {
-        sent.strings.insert(
-            Arc::from(text),
-            SentString {
-                id: Some(next),
-                count: 0,
-                pinned: pinning,
-            },
-        );
-    }
-    sent.next_string = next.saturating_add(1);
-    strings.push(text.to_string());
-    next
 }
 
 pub(crate) fn each_string(value: &Sv, visit: &mut dyn FnMut(&Arc<str>)) {
@@ -171,79 +139,52 @@ pub(crate) fn each_string(value: &Sv, visit: &mut dyn FnMut(&Arc<str>)) {
     }
 }
 
-/// Counts every string occurrence in a value a live node now holds.
-pub(crate) fn hold_strings(sent: &mut Tables, value: &Sv) {
-    each_string(value, &mut |text| match sent.strings.get_mut(text) {
-        Some(entry) => entry.count = entry.count.saturating_add(1),
-        None => {
-            sent.strings.insert(
-                Arc::clone(text),
-                SentString {
-                    id: None,
-                    count: 1,
-                    pinned: false,
-                },
-            );
-        }
-    });
-}
-
-/// Takes back the count of every string occurrence in a value a live node no longer holds.
-pub(crate) fn release_strings(sent: &mut Tables, value: &Sv) {
-    each_string(value, &mut |text| {
-        if let Some(entry) = sent.strings.get_mut(text) {
-            entry.count = entry.count.saturating_sub(1);
-        }
-    });
-}
-
 /// A value the schema cannot describe. The build path types every value against the schema
 /// before it writes an op, so this is an engine fault and not a program's.
 pub(crate) type Unencodable = String;
 
 /// The session's id tables, as the schema's shared type order reads and gives them.
 struct Ids<'a> {
-    sent: &'a mut Tables,
-    first_string: u32,
+    sent: &'a mut Journaled,
     strings: &'a mut Vec<String>,
+}
+
+/// The id of a string, sent first if it was not.
+fn string_id(sent: &mut Journaled, strings: &mut Vec<String>, text: &str, pinning: bool) -> u32 {
+    let (id, new) = sent.string_id(text, pinning);
+    if new {
+        strings.push(text.to_string());
+    }
+    id
 }
 
 impl TypeIds for Ids<'_> {
     fn sent(&self, key: TypeKey) -> Option<u32> {
-        self.sent.types.get(&key).copied()
+        self.sent.stream().type_id(key)
     }
 
     fn assign(&mut self, key: TypeKey, _fields: usize) -> u32 {
-        let id = u32::try_from(self.sent.types.len()).unwrap_or(u32::MAX);
-        self.sent.types.insert(key, id);
-        id
+        self.sent.add_type(key)
     }
 
     fn string(&mut self, text: &str) -> u32 {
-        string_id(self.sent, self.first_string, self.strings, text, true)
+        string_id(self.sent, self.strings, text, true)
     }
 }
 
 impl Encoder<'_> {
     fn string(&mut self, text: &str) -> u32 {
-        string_id(
-            self.sent,
-            self.first_string,
-            &mut self.strings,
-            text,
-            self.pinning,
-        )
+        string_id(self.sent, &mut self.strings, text, self.pinning)
     }
 
     /// The wire id of a type, sent first if it was not, in the order the reference producer
     /// sends types in: the schema's.
     fn ty(&mut self, key: TypeKey) -> Result<u32, Unencodable> {
-        if let Some(id) = self.sent.types.get(&key) {
-            return Ok(*id);
+        if let Some(id) = self.sent.stream().type_id(key) {
+            return Ok(id);
         }
         let mut ids = Ids {
             sent: self.sent,
-            first_string: self.first_string,
             strings: &mut self.strings,
         };
         self.schema
@@ -271,14 +212,14 @@ impl Encoder<'_> {
             },
             Sv::Open(entries) => Wire::Open(self.named(entries)?),
             Sv::Handler { action, handle } => {
-                let token = self.sent.next_token;
-                self.sent.next_token = token.saturating_add(1);
-                if let Some(held) = self.sent.held.get_mut(handle) {
-                    if let Some(old) = held.token.replace(token) {
-                        self.sent.tokens.remove(&old);
-                    }
-                }
-                self.sent.tokens.insert(token, *handle);
+                // A handle is looked up when the batch is written, after the flush has released
+                // and held handlers: a released handle is not reused before this, so the handle
+                // still names the handler the op was written for.
+                debug_assert!(
+                    self.sent.holds(*handle),
+                    "a batch names a handler the session let go of"
+                );
+                let token = self.sent.send_handler(*handle);
                 Wire::Handler {
                     token,
                     side: 0,
@@ -321,8 +262,8 @@ impl Encoder<'_> {
 
     /// The id of a stream template, defining it the first time it is instantiated.
     fn template(&mut self, key: Key, stream: &Stream) -> Result<u32, Unencodable> {
-        if let Some(id) = self.sent.templates.get(&key) {
-            return Ok(*id);
+        if let Some(id) = self.sent.stream().template_id(&key) {
+            return Ok(id);
         }
         let Stream::Template(info) = stream else {
             return Err("an instance of a derivation that is no stream template".to_string());
@@ -366,8 +307,7 @@ impl Encoder<'_> {
             .collect();
         // The id is taken after the types and strings the entry names, in order of first
         // instantiation.
-        let id = u32::try_from(self.sent.templates.len()).unwrap_or(u32::MAX);
-        self.sent.templates.insert(key, id);
+        let id = self.sent.add_template(key);
         self.templates.push(TemplateEntry { id, tnodes, holes });
         Ok(id)
     }
@@ -538,17 +478,16 @@ fn type_static(schema: &Schema, value: &NxValue, hint: Declared) -> Result<Sv, U
 /// batch would say nothing: no op, type, template, string or free.
 pub(crate) fn encode(
     schema: &Schema,
-    sent: &mut Tables,
+    sent: &mut Journaled,
     ops: &[SOp],
     reset: bool,
     epoch: u32,
     sequence: u32,
 ) -> Result<Option<Vec<u8>>, Unencodable> {
-    let first_string = sent.next_string;
+    let first_string = sent.stream().next_string();
     let mut encoder = Encoder {
         schema,
-        sent,
-        first_string,
+        sent: &mut *sent,
         strings: Vec::new(),
         types: Vec::new(),
         templates: Vec::new(),
@@ -565,18 +504,8 @@ pub(crate) fn encode(
         templates,
         ..
     } = encoder;
-    // Two passes over the whole string table: one to list the freed ids, one to drop them.
-    super::probe::strings_visited(sent.strings.len().saturating_mul(2));
-    let mut freed: Vec<u32> = sent
-        .strings
-        .values()
-        .filter(|entry| entry.count == 0 && !entry.pinned)
-        .filter_map(|entry| entry.id)
-        .collect();
     // A string no value holds any more is forgotten, sent or not.
-    sent.strings
-        .retain(|_, entry| entry.count != 0 || entry.pinned);
-    freed.sort_unstable();
+    let freed = sent.free_strings();
     let mut frees: Vec<(u32, u32)> = Vec::new();
     for id in freed {
         match frees.last_mut() {
@@ -622,7 +551,7 @@ pub(crate) fn encode(
 /// types by the ids the session sent them with.
 pub(crate) fn dispatch_value(
     schema: &Schema,
-    types: &HashMap<u32, TypeKey>,
+    types: &[TypeKey],
     value: &Wire,
     strings: &[String],
 ) -> Result<nx_value::NxValue, Unencodable> {
@@ -635,7 +564,7 @@ pub(crate) fn dispatch_value(
     };
     let ty = |id: u32| {
         types
-            .get(&id)
+            .get(id as usize)
             .copied()
             .ok_or_else(|| format!("type {id} was not sent"))
     };

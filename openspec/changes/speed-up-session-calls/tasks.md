@@ -10,45 +10,45 @@
 
 ## 2. Tables with an undo journal
 
-- [ ] 2.0 Split `Tables` into `StreamTables` (strings, types, `type_keys`, templates) and
+- [x] 2.0 Split `Tables` into `StreamTables` (strings, types, `type_keys`, templates) and
       `HandlerTable` (held handlers, tokens), and rename every use. In the specs, "token table"
       becomes "handler table".
-- [ ] 2.1 Move `StreamTables` and `HandlerTable` out of `Live` into `Session`, owned outright, with
+- [x] 2.1 Move `StreamTables` and `HandlerTable` out of `Live` into `Session`, owned outright, with
       private fields and journaled write methods: insert, remove with the old entry, edit with the old value, counters,
       and one whole-table record for `reset` that moves the old maps out without a copy. Update the
       `live.rs` header (lines 9-11), which still says a call copies the slot vector and each table.
-- [ ] 2.2 Fold the engine's `Undo` records (string counts, held handlers, next handle) into the
+- [x] 2.2 Fold the engine's `Undo` records (string counts, held handlers, next handle) into the
       journal; the item guard records the journal length instead of `undo.len()`.
-- [ ] 2.3 Route `encode`'s writes through the journal: `string_id`'s insert and `pinned`/`id`
+- [x] 2.3 Route `encode`'s writes through the journal: `string_id`'s insert and `pinned`/`id`
       edits, counts, type and template inserts, token replace and retire, the free step's removes.
-- [ ] 2.4 The `TablesGuard`: each public call opens it; the engine and `batch()` borrow the tables
+- [x] 2.4 The `TablesGuard`: each public call opens it; the engine and `batch()` borrow the tables
       through it; it commits only on the line that takes the tree (`set_arguments` if changed,
       `realize_item` if new, `release_item` if held, `dispatch` and `set_environment` on success,
       `flush` and `reset` after `batch()`), and undoes to its start when dropped otherwise.
       `Session::call` becomes a function over the session's fields.
-- [ ] 2.5 Flush rollback: every guard, a flush's and a reset's too, opens at the call start; on an
+- [x] 2.5 Flush rollback: every guard, a flush's and a reset's too, opens at the call start; on an
       error from `flush` or `reset`, `fail_flush` undoes the journal to `0` (the last successful
       flush) in the same step that restores `now` from `flushed`; a successful flush clears the
       journal.
       `Session: Clone` copies the tables, the marks and the journal whole.
-- [ ] 2.6 Add `probe::panic_after_writes(n)`, panicking on the `n`-th journaled write of a call.
+- [x] 2.6 Add `probe::panic_after_writes(n)`, panicking on the `n`-th journaled write of a call.
       Test `realize_item`, `flush` and `reset` panicking at several `n`, up to writes made by
       `encode` in `batch()`: the tables, journal length and marks are as before the call, and a
       later flush matches the rebuild model. The `flush` and `reset` cases run a `realize_item`
       first, so the call start differs from the last flush. Run it for `dispatch` too, which writes
       marks: after a panic its marks are as before the call.
-- [ ] 2.7 Tests that leave the tables equal to what they were: a flush that inserts strings, types,
+- [x] 2.7 Tests that leave the tables equal to what they were: a flush that inserts strings, types,
       templates and handlers, then fails; a reset that fails after `Engine::reset` (low
       `max_batch_cells`); a flush whose batch is refused after `encode` wrote ids; a
       `realize_item` that finds an existing item and a `set_arguments` that changes nothing; a clone
       that fails a flush, with both sessions compared to the rebuild model.
-- [ ] 2.8 Free strings from a noted list instead of scanning the table: note a string when its
+- [x] 2.8 Free strings from a noted list instead of scanning the table: note a string when its
       count reaches zero or when `string_id` inserts it unheld and unpinned, re-check each in the
       free step, keep the freed ids sorted.
 
 ## 3. Marks in journaled maps
 
-- [ ] 3.1 Remove `Slot::marked`, `Slot::below` and `Comp::mark`. Add a session-owned `Marks` beside
+- [x] 3.1 Remove `Slot::marked`, `Slot::below` and `Comp::mark`. Add a session-owned `Marks` beside
       the tables, outside `Live`: `marked` and `below` sets of slot ids and a `comps` map from
       `CompRef` to `Mark`, all with `IdHasher`, private, written only through journaling methods
       (set and clear each, with the old value) under the call's guard. Make `mark`, `mark_slot`,
@@ -56,16 +56,16 @@
       `Engine::write`, `set_environment`'s marking, the flush visit and the realized-item paths
       through them. Nothing iterates the maps to choose an order. Keep `Comp::verified` in the
       record and its write in `take_mark`.
-- [ ] 3.2 Add `clear_mark` and call it from `record`, `take_mark`, the healed item's record
+- [x] 3.2 Add `clear_mark` and call it from `record`, `take_mark`, the healed item's record
       replacement (`items.rs:1519`), `forget`, and slot freeing (an engine `free_slot` around
       `Live::remove` that clears the slot's computations' marks and its `marked`/`below` entries
       before the slot is taken). Debug-assert no mark where computations are rebuilt
       (`place.rs:260`, `1294`, `1861`), and after each successful flush that all three maps are
       empty. Move the flush's internal checks to the maps.
-- [ ] 3.3 The item guard undoes a failed item's mark changes from the journal instead of restoring
+- [x] 3.3 The item guard undoes a failed item's mark changes from the journal instead of restoring
       them from its snapshot. `Session: Clone` copies the marks; the rebuild model starts with empty
       ones.
-- [ ] 3.4 Test: a failed call, a dispatch whose handler fails and a failed flush leave the marks as
+- [x] 3.4 Test: a failed call, a dispatch whose handler fails and a failed flush leave the marks as
       the guards say (call start, call start, empty), and the next flush visits only what it should;
       a `set_environment` that changes root value `locale`, where a computation holds an edge to a
       kept result that did not read `locale` and is marked to be checked, copies only that
@@ -75,14 +75,14 @@
 
 ## 4. Type keys, handlers and tokens
 
-- [ ] 4.1 `type_keys` vector in the tables, cleared by the reset record; dispatch reads it instead of
+- [x] 4.1 `type_keys` vector in the tables, cleared by the reset record; dispatch reads it instead of
       building a map.
-- [ ] 4.2 `held` as a slab of `Option<Held>`; released handles wait until the flush that released
+- [x] 4.2 `held` as a slab of `Option<Held>`; released handles wait until the flush that released
       them has encoded its batch, then join the free list (journaled). `tokens` stays a map with
       `IdHasher`. Debug-assert in `encode` that each handle it looks up is held.
-- [ ] 4.3 `Session::dispatch` passes the `Arc<Handler>` its check found into the call; remove
+- [x] 4.3 `Session::dispatch` passes the `Arc<Handler>` its check found into the call; remove
       `Engine::held`.
-- [ ] 4.4 Test: 10,000 taps that each write a handler again leave the token map and the handle slab
+- [x] 4.4 Test: 10,000 taps that each write a handler again leave the token map and the handle slab
       no larger than after the first.
 
 ## 5. Check and record

@@ -227,3 +227,54 @@ pub(crate) fn node_runs_copy() {
     #[cfg(test)]
     copy(|copies| copies.node_runs += 1);
 }
+
+#[cfg(test)]
+thread_local! {
+    /// The journaled writes of the call under way, and the write a test asked to panic at.
+    static WRITES: Cell<u64> = const { Cell::new(0) };
+    static PANIC_AT: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// A call opens its guard on the session's tables: its journaled writes are counted from here.
+#[inline(always)]
+pub(crate) fn journal_call() {
+    #[cfg(test)]
+    WRITES.with(|writes| writes.set(0));
+}
+
+/// A write to the session's tables or marks was made and journaled.
+#[inline(always)]
+pub(crate) fn journal_write() {
+    #[cfg(test)]
+    {
+        let count = WRITES.with(|writes| {
+            let count = writes.get().saturating_add(1);
+            writes.set(count);
+            count
+        });
+        if PANIC_AT.with(Cell::get) == Some(count) {
+            PANIC_AT.with(|at| at.set(None));
+            panic!("a test asked this call to panic after {count} journaled writes");
+        }
+    }
+}
+
+/// How many journaled writes the last call on this thread made.
+#[cfg(test)]
+pub(crate) fn writes() -> u64 {
+    WRITES.with(Cell::get)
+}
+
+/// Makes the next call of a session on this thread panic on its `n`th journaled write, so a
+/// test can see what a panic after writes to the tables leaves behind. A call with fewer writes
+/// does not panic; [`panic_never`] takes the request back.
+#[cfg(test)]
+pub(crate) fn panic_after_writes(n: u64) {
+    PANIC_AT.with(|at| at.set(Some(n)));
+}
+
+/// Takes back a request of [`panic_after_writes`] that no call reached.
+#[cfg(test)]
+pub(crate) fn panic_never() {
+    PANIC_AT.with(|at| at.set(None));
+}

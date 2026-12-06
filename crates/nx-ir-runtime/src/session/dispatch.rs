@@ -16,16 +16,6 @@ const MAX_CALL_DEPTH: &str = "maxCallDepth";
 pub(crate) type Produced = (Option<Arc<str>>, Value);
 
 impl<'p> Engine<'p> {
-    /// The handler a token names, while the session holds it.
-    pub(crate) fn held(&self, token: u32) -> Option<Arc<Handler>> {
-        let live = self.live.borrow();
-        let handle = live.tables.tokens.get(&token)?;
-        live.tables
-            .held
-            .get(handle)
-            .map(|held| Arc::clone(&held.handler))
-    }
-
     /// Runs `handler` with `action` against its owner, to its end: each value it returns is
     /// handled before the next, a patch of the owner's state written to the state cells, an
     /// action the owner emits given to the handler bound for it, and anything else left for the

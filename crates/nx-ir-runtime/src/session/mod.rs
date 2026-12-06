@@ -12,6 +12,7 @@ pub(crate) mod meter;
 mod options;
 mod place;
 pub(crate) mod probe;
+mod tables;
 
 pub use meter::{ActiveMeter, GuardMeter, Meter, Site, SiteKind};
 #[cfg(feature = "metered")]
@@ -33,6 +34,7 @@ use nx_value_stream::HostMirror;
 use options::MAX_BATCH_CELLS;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use tables::{Journaled, TablesGuard};
 
 /// Refuses inputs larger than the options allow.
 fn measure(
@@ -51,24 +53,25 @@ fn measure(
     Ok(())
 }
 
-/// Runs one call of the engine over a snapshot of a live tree, and returns what the call gave
-/// with what it left.
+/// Runs one call of the engine over a snapshot of a live tree, with the session's tables lent
+/// through `guard`, and returns what the call gave with what it left. What the call wrote to
+/// the tables stays only when the caller commits the guard.
 ///
 /// <para>The native stack the call may use is measured from here, the start of the host's
 /// call.</para>
 fn call<T>(
     program: &ProgramData,
-    environment: Environment,
+    (environment, live): (Environment, Live),
     options: &SessionOptions,
     caches: Caches,
-    live: Live,
+    guard: &TablesGuard<'_>,
     keeping: bool,
     work: impl for<'e, 'p> FnOnce(&'e Engine<'p>, &'e Machine<'p>) -> Result<T>,
 ) -> Result<(T, Finished)> {
     let runtime = options.runtime(environment);
     let store = Arc::clone(&live.kept);
     let kept = crate::kept::Session::new(&store);
-    let engine = Engine::new(program, options, caches, live)?;
+    let engine = Engine::new(program, options, caches, live, guard.lend())?;
     let value = {
         let machine = if keeping {
             Machine::for_engine_keeping(program, &runtime, &engine, &kept)
@@ -94,9 +97,12 @@ fn call<T>(
 }
 
 /// Encodes the ops of a call as one batch, within the batch size the options allow, and gives
-/// back the id runs the call let go of. Returns no batch when there is nothing to say.
+/// back the id runs and the handles the call let go of. Returns no batch when there is nothing
+/// to say. The encoder writes the tables through the call's guard, so a batch that is refused
+/// leaves them as the call found them.
 fn batch(
     finished: &mut Finished,
+    guard: &TablesGuard<'_>,
     ops: &[SOp],
     reset: bool,
     epoch: u32,
@@ -104,16 +110,22 @@ fn batch(
 ) -> Result<Option<Vec<u8>>> {
     let live = &mut finished.live;
     let sequence = live.sequence;
-    let bytes = match encode(
-        &finished.caches.schema,
-        live.tables_mut(),
-        ops,
-        reset,
-        epoch,
-        sequence,
-    ) {
-        Ok(bytes) => bytes,
-        Err(message) => return fail("nx-ir-templates", message),
+    let bytes = {
+        let mut tables = guard.tables();
+        let encoded = encode(
+            &finished.caches.schema,
+            &mut tables,
+            ops,
+            reset,
+            epoch,
+            sequence,
+        );
+        // No op of a later batch names a handle this flush released.
+        tables.free_released();
+        match encoded {
+            Ok(bytes) => bytes,
+            Err(message) => return fail("nx-ir-templates", message),
+        }
     };
     if !finished.released.is_empty() {
         let runs = live.runs_mut();
@@ -245,7 +257,9 @@ impl std::fmt::Display for FlushFailure {
 
 impl std::error::Error for FlushFailure {}
 
-/// What a session holds that a failed flush restores.
+/// What a session holds that a failed flush restores by putting back the copy it kept. The id
+/// tables and the marks are not here: the session writes them in place and a failed flush
+/// undoes them from their journal.
 #[derive(Debug, Clone)]
 struct Held {
     arguments: BTreeMap<String, NxValue>,
@@ -266,7 +280,9 @@ struct Held {
 /// and returns one batch, or none when there is nothing to say.</para>
 ///
 /// <para>A clone is another session that holds what this one holds and shares nothing a later
-/// input changes: the tests tap a handler in a clone to see what it does.</para>
+/// input changes: the tests tap a handler in a clone to see what it does. It copies the id
+/// tables, the marks and their journal whole, which no call does, so that it can undo its own
+/// next failed flush.</para>
 ///
 /// <para>A clone goes on from the same epoch, batch sequence, dispatch sequence and handler
 /// tokens as the session it was made from, so the batches of the two are numbered alike and
@@ -282,6 +298,9 @@ pub struct Session {
     now: Held,
     /// What it held after its last successful flush: the host's tree.
     flushed: Held,
+    /// The stream tables and the handler table, as `now` has them, with the journal of the
+    /// writes since the last successful flush: what takes them back to `flushed`.
+    tables: Journaled,
     /// The inputs since the last successful flush.
     inputs: Vec<DiscardedInput>,
     /// The realized items that failed in the last successful flush, in visit order.
@@ -293,6 +312,45 @@ pub struct Session {
     fuel: u64,
     #[cfg(feature = "metered")]
     counted: meter::Counted,
+}
+
+/// The fields of a session one call of the engine works with, beside the tables its guard lends.
+struct Parts<'s> {
+    program: &'s Program,
+    options: &'s SessionOptions,
+    caches: &'s Caches,
+    fuel: &'s mut u64,
+}
+
+impl Parts<'_> {
+    /// Runs one call of the engine over `held`, a copy of the session's environment and live
+    /// tree as they stand or ones the session has not taken yet, with the session's tables lent
+    /// through `guard`. It changes nothing of the session but the fuel it reports and, in
+    /// place, the tables: the caller takes the tree the call finished with and commits the
+    /// guard once the whole call has succeeded, so a call that fails, or panics, leaves the
+    /// session as it was.
+    fn run<T>(
+        self,
+        held: (Environment, Live),
+        guard: &TablesGuard<'_>,
+        keeping: bool,
+        work: impl for<'e, 'p> FnOnce(&'e Engine<'p>, &'e Machine<'p>) -> Result<T>,
+    ) -> Result<(T, Finished)> {
+        probe::cache_copy(self.caches.entries());
+        let result = call(
+            &self.program.data,
+            held,
+            self.options,
+            self.caches.clone(),
+            guard,
+            keeping,
+            work,
+        );
+        if let Ok((_, finished)) = &result {
+            *self.fuel = finished.fuel;
+        }
+        result
+    }
 }
 
 impl Session {
@@ -313,17 +371,22 @@ impl Session {
         let started = std::time::Instant::now();
         measure(arguments, &environment, options)?;
         let caches = Engine::caches(&program.data)?;
+        let mut tables = Journaled::default();
+        let guard = tables.guard();
         let ((), mut finished) = call(
             &program.data,
-            environment.clone(),
+            (environment.clone(), Live::default()),
             options,
             caches,
-            Live::default(),
+            &guard,
             true,
             |engine, machine| engine.root(machine, root, arguments),
         )?;
         let ops = std::mem::take(&mut finished.ops);
-        let bytes = batch(&mut finished, &ops, false, 0, options)?.unwrap_or_default();
+        let bytes = batch(&mut finished, &guard, &ops, false, 0, options)?.unwrap_or_default();
+        guard.commit();
+        tables.settle();
+        debug_assert!(tables.marks().is_empty(), "a build left a mark");
         #[cfg(feature = "metered")]
         let counted = counted(&finished, ops.len(), Some(&bytes), started);
         let now = Held {
@@ -338,6 +401,7 @@ impl Session {
                 options: options.clone(),
                 flushed: now.clone(),
                 now,
+                tables,
                 inputs: Vec::new(),
                 item_failures: Vec::new(),
                 epoch: 0,
@@ -351,36 +415,22 @@ impl Session {
         ))
     }
 
-    /// Runs one call of the engine over a copy of the session as it stands, or over `held` when
-    /// the call tries an environment and a live tree the session has not taken yet. It changes
-    /// nothing of the session but the fuel it reports: the caller takes what the call finished
-    /// with once the whole call has succeeded, so a call that fails, or panics, leaves the
-    /// session as it was.
-    fn call<T>(
-        &mut self,
-        held: Option<(Environment, Live)>,
-        keeping: bool,
-        work: impl for<'e, 'p> FnOnce(&'e Engine<'p>, &'e Machine<'p>) -> Result<T>,
-    ) -> Result<(T, Finished)> {
+    /// Opens a call: the fields of the session the call works with, a copy of the environment
+    /// and the live tree as they stand for it to work on, and the guard that lends it the
+    /// tables. The three hold apart fields of the session, so the guard stands until the caller
+    /// commits or drops it.
+    fn open(&mut self) -> (Parts<'_>, (Environment, Live), TablesGuard<'_>) {
         probe::panic_point();
-        let (environment, live) =
-            held.unwrap_or_else(|| (self.now.environment.clone(), self.now.live.clone()));
-        let result = call(
-            &self.program.data,
-            environment,
-            &self.options,
-            {
-                probe::cache_copy(self.caches.entries());
-                self.caches.clone()
+        (
+            Parts {
+                program: &self.program,
+                options: &self.options,
+                caches: &self.caches,
+                fuel: &mut self.fuel,
             },
-            live,
-            keeping,
-            work,
-        );
-        if let Ok((_, finished)) = &result {
-            self.fuel = finished.fuel;
-        }
-        result
+            (self.now.environment.clone(), self.now.live.clone()),
+            self.tables.guard(),
+        )
     }
 
     /// Takes what a successful call left besides the live tree: the caches it filled, which
@@ -400,9 +450,12 @@ impl Session {
     pub fn set_arguments(&mut self, arguments: &BTreeMap<String, NxValue>) -> Result<()> {
         measure(arguments, &self.now.environment, &self.options)?;
         let root = self.root.clone();
-        let (changed, finished) = self.call(None, false, |engine, machine| {
+        let (parts, held, guard) = self.open();
+        let (changed, finished) = parts.run(held, &guard, false, |engine, machine| {
             engine.set_arguments(machine, &root, arguments)
         })?;
+        // The tables keep what the call wrote only when the session takes its tree.
+        guard.keep(changed);
         let live = self.took(finished);
         self.now.arguments = arguments.clone();
         if changed {
@@ -453,22 +506,27 @@ impl Session {
         // The host's own overrides are under every place, so a change of them reaches every
         // reader of the environment; a change of root values reaches the readers of those.
         let entries = !self.now.environment.same_entries(&environment);
-        // The change is made to a copy of the live tree, which the session takes only when the
-        // whole call has succeeded.
-        let mut live = self.now.live.clone();
-        live.kept_mut().change_roots(&keys, entries);
-        live.mark_watchers(live::ROOT, true, (!entries).then_some(&keys), false);
         // The root's arguments are bound again: a default the host left to the program may
         // read the environment, and no computation of the live tree stands for it.
         let root = self.root.clone();
         let arguments = self.now.arguments.clone();
+        // The change is made to a copy of the live tree, which the session takes only when the
+        // whole call has succeeded.
+        let (parts, (_, mut live), guard) = self.open();
+        live.kept_mut().change_roots(&keys, entries);
+        // The marks are written through the call's guard, so a call that fails takes them back.
+        guard
+            .tables()
+            .mark_watchers(&live, live::ROOT, true, (!entries).then_some(&keys), false);
         // The marked copy goes into the call, and the session takes the tree the call finished
         // with: the marks, and the root's cells where binding changed one.
-        let (_, finished) = self.call(
-            Some((environment.clone(), live)),
+        let (_, finished) = parts.run(
+            (environment.clone(), live),
+            &guard,
             false,
             |engine, machine| engine.set_arguments(machine, &root, &arguments),
         )?;
+        guard.commit();
         self.now.live = self.took(finished);
         self.now.environment = environment;
         self.inputs.push(DiscardedInput::Environment);
@@ -493,9 +551,13 @@ impl Session {
             item: request.item,
             index_param: request.index_param,
         };
-        let ((item, new), finished) = self.call(None, true, |engine, machine| {
+        let (parts, held, guard) = self.open();
+        let ((item, new), finished) = parts.run(held, &guard, true, |engine, machine| {
             engine.realize_item(machine, &asked)
         })?;
+        // An item the session holds already is not built again: what the call wrote is undone
+        // with the tree it is discarded with.
+        guard.keep(new);
         let live = self.took(finished);
         if new {
             self.now.live = live;
@@ -507,7 +569,15 @@ impl Session {
     /// Releases a realized item: the next [`flush`](Self::flush) detaches and frees its content
     /// and discards its state. Releasing an item the session does not hold changes nothing.
     pub fn release_item(&mut self, item: u32) -> Result<()> {
-        let (held, finished) = self.call(None, false, |engine, _| Ok(engine.release_item(item)))?;
+        let (parts, now, guard) = self.open();
+        let (held, finished) =
+            parts.run(
+                now,
+                &guard,
+                false,
+                |engine, _| Ok(engine.release_item(item)),
+            )?;
+        guard.keep(held);
         let live = self.took(finished);
         if held {
             self.now.live = live;
@@ -566,29 +636,19 @@ impl Session {
                 ),
             );
         }
-        // Every held dispatch's value is converted and checked before the batch is taken.
-        let types: std::collections::HashMap<u32, nx_value_stream::TypeKey> = self
-            .now
-            .live
-            .tables
-            .types
-            .iter()
-            .map(|(key, id)| (*id, *key))
-            .collect();
-        let mut events: Vec<(u32, NxValue)> = Vec::new();
+        // Every held dispatch's value is converted and checked before the batch is taken. A
+        // dispatch holds and releases no handler, so the handler found here is the one the
+        // call runs.
+        let types = self.tables.stream().type_keys();
+        let mut events: Vec<(Arc<crate::value::Handler>, NxValue)> = Vec::new();
         for (index, dispatch) in batch.dispatches.iter().enumerate() {
-            let tables = &self.now.live.tables;
-            let Some(held) = tables
-                .tokens
-                .get(&dispatch.token)
-                .and_then(|handle| tables.held.get(handle))
-            else {
+            let Some(handler) = self.tables.handlers().handler(dispatch.token) else {
                 outcome.stale.push(dispatch.token);
                 continue;
             };
             let value = encode::dispatch_value(
                 &self.caches.schema,
-                &types,
+                types,
                 &dispatch.value,
                 &batch.strings.strings,
             )
@@ -602,16 +662,16 @@ impl Session {
                 NxValue::Record { type_name, .. } => type_name.as_deref(),
                 _ => None,
             };
-            if sent != Some(&*held.handler.action_name) {
+            if sent != Some(&*handler.action_name) {
                 return fail(
                     "nx-ir-dispatch",
                     format!(
                         "Dispatch {index}: token {} takes a {} record.",
-                        dispatch.token, held.handler.action_name
+                        dispatch.token, handler.action_name
                     ),
                 );
             }
-            events.push((dispatch.token, value));
+            events.push((Arc::clone(handler), value));
         }
         if let Some(limit) = self.options.max_input_size {
             let mut measure = crate::input::Measure::new(Some(limit));
@@ -621,17 +681,15 @@ impl Session {
             measure.finish()?;
         }
         let sequence = self.inbound;
-        let ran = self.call(None, false, |engine, machine| {
+        let (parts, held, guard) = self.open();
+        let ran = parts.run(held, &guard, false, |engine, machine| {
             let mut produced = Vec::new();
-            for (token, value) in &events {
-                let Some(handler) = engine.held(*token) else {
-                    continue;
-                };
+            for (handler, value) in &events {
                 let action = crate::value::from_host(value, &machine.stack)?;
                 let Some(action) = action.as_record() else {
                     return fail("nx-ir-dispatch", "A dispatch value is no record.");
                 };
-                engine.run_handler(machine, &handler, action, 0, &mut produced)?;
+                engine.run_handler(machine, handler, action, 0, &mut produced)?;
             }
             let meter = crate::eval::Meter::uncharged(engine.program);
             produced
@@ -644,6 +702,8 @@ impl Session {
                 })
                 .collect::<Result<Vec<Effect>>>()
         });
+        // A dispatch whose handler failed drops what the call wrote with its tree.
+        guard.keep(ran.is_ok());
         // The batch is taken whether or not its handlers succeeded.
         self.inbound = self.inbound.saturating_add(1);
         let (effects, finished) = ran?;
@@ -677,12 +737,15 @@ impl Session {
         let seed = self.now.live.states();
         let items = self.now.live.item_seeds();
         let (root, arguments) = (self.root.clone(), self.now.arguments.clone());
+        // The model is a session of its own: its tables and its journal start empty.
+        let mut tables = Journaled::default();
+        let guard = tables.guard();
         let ((), mut finished) = call(
             &self.program.data,
-            self.now.environment.clone(),
+            (self.now.environment.clone(), Live::default()),
             &self.options,
             Engine::caches(&self.program.data)?,
-            Live::default(),
+            &guard,
             true,
             |engine, machine| {
                 engine.seed.replace(Some(seed));
@@ -692,7 +755,11 @@ impl Session {
             },
         )?;
         let ops = std::mem::take(&mut finished.ops);
-        let bytes = batch(&mut finished, &ops, false, 0, &self.options)?.unwrap_or_default();
+        let bytes =
+            batch(&mut finished, &guard, &ops, false, 0, &self.options)?.unwrap_or_default();
+        guard.commit();
+        tables.settle();
+        debug_assert!(tables.marks().is_empty(), "a build left a mark");
         #[cfg(feature = "metered")]
         let counted = counted(&finished, ops.len(), Some(&bytes), started);
         let item_failures = failures(&mut finished);
@@ -708,6 +775,7 @@ impl Session {
                 options: self.options.clone(),
                 flushed: now.clone(),
                 now,
+                tables,
                 inputs: Vec::new(),
                 item_failures,
                 epoch: 0,
@@ -731,9 +799,11 @@ impl Session {
     }
 
     /// Restores the session to what it held after its last successful flush, and reports the
-    /// inputs since as discarded.
+    /// inputs since as discarded. The failed call's guard has undone the call's own writes to
+    /// the tables; the journal undoes the writes of the calls before it, back to that flush.
     fn fail_flush(&mut self, error: crate::NxIrRuntimeError) -> FlushFailure {
         self.now = self.flushed.clone();
+        self.tables.undo_all();
         FlushFailure {
             error,
             discarded: std::mem::take(&mut self.inputs),
@@ -761,13 +831,16 @@ impl Session {
         }
         let epoch = self.epoch;
         let options = self.options.clone();
-        let result = self
-            .call(None, true, |engine, machine| engine.update(machine))
+        let (parts, held, guard) = self.open();
+        let result = parts
+            .run(held, &guard, true, |engine, machine| engine.update(machine))
             .and_then(|((), mut finished)| {
                 let ops = std::mem::take(&mut finished.ops);
-                let bytes = batch(&mut finished, &ops, false, epoch, &options)?;
+                let bytes = batch(&mut finished, &guard, &ops, false, epoch, &options)?;
                 Ok((bytes, ops.len(), finished))
             });
+        // The call keeps its writes once its batch is written; a failed one undoes them here.
+        guard.keep(result.is_ok());
         match result {
             Ok((bytes, _ops, mut finished)) => {
                 self.item_failures = failures(&mut finished);
@@ -781,6 +854,9 @@ impl Session {
                     started.elapsed(),
                 );
                 self.now.live = live;
+                // The tables are the host's from here: nothing before this flush is undone.
+                self.tables.settle();
+                debug_assert!(self.tables.marks().is_empty(), "a flush left a mark");
                 self.flushed = self.now.clone();
                 self.inputs.clear();
                 Ok(bytes)
@@ -799,8 +875,9 @@ impl Session {
         let started = std::time::Instant::now();
         let epoch = self.epoch.saturating_add(1);
         let options = self.options.clone();
-        let result = self
-            .call(None, true, |engine, machine| {
+        let (parts, held, guard) = self.open();
+        let result = parts
+            .run(held, &guard, true, |engine, machine| {
                 engine.update(machine)?;
                 engine.reset()
             })
@@ -808,9 +885,10 @@ impl Session {
                 let ops = std::mem::take(&mut finished.ops);
                 // The runs a reset gave up are free already.
                 finished.released.clear();
-                let bytes = batch(&mut finished, &ops, true, epoch, &options)?;
+                let bytes = batch(&mut finished, &guard, &ops, true, epoch, &options)?;
                 Ok((bytes.unwrap_or_default(), ops.len(), finished))
             });
+        guard.keep(result.is_ok());
         match result {
             Ok((bytes, _ops, mut finished)) => {
                 self.item_failures = failures(&mut finished);
@@ -821,6 +899,8 @@ impl Session {
                     started.elapsed(),
                 );
                 self.now.live = live;
+                self.tables.settle();
+                debug_assert!(self.tables.marks().is_empty(), "a reset left a mark");
                 self.flushed = self.now.clone();
                 self.inputs.clear();
                 self.epoch = epoch;
@@ -945,17 +1025,19 @@ impl Program {
         let started = std::time::Instant::now();
         measure(arguments, &environment, options)?;
         let caches = Engine::caches(&self.data)?;
+        let mut tables = Journaled::default();
+        let guard = tables.guard();
         let ((), mut finished) = call(
             &self.data,
-            environment,
+            (environment, Live::default()),
             options,
             caches,
-            Live::default(),
+            &guard,
             true,
             |engine, machine| engine.root(machine, root, arguments),
         )?;
         let ops = std::mem::take(&mut finished.ops);
-        let bytes = batch(&mut finished, &ops, false, 0, options)?.unwrap_or_default();
+        let bytes = batch(&mut finished, &guard, &ops, false, 0, options)?.unwrap_or_default();
         let mut mirror = HostMirror::new();
         if let Err(error) = mirror.apply(&bytes) {
             return fail(
@@ -974,6 +1056,9 @@ impl Program {
 
 #[cfg(test)]
 mod model;
+
+#[cfg(test)]
+mod rollback;
 
 #[cfg(test)]
 mod tests {
@@ -1021,11 +1106,14 @@ mod tests {
             Program::prepare(std::fs::read(image).expect("the image")).expect("the program");
         let options = SessionOptions::default();
         let runtime = options.runtime(crate::Environment::default());
+        let mut tables = Journaled::default();
+        let guard = tables.guard();
         let engine = Engine::new(
             &program.data,
             &options,
             Engine::caches(&program.data).expect("the caches"),
             Live::default(),
+            guard.lend(),
         )
         .expect("the engine");
         let machine = Machine::for_engine(&program.data, &runtime, &engine);
@@ -1056,11 +1144,14 @@ mod tests {
             Program::prepare(std::fs::read(image).expect("the image")).expect("the program");
         let options = SessionOptions::default();
         let runtime = options.runtime(crate::Environment::default());
+        let mut tables = Journaled::default();
+        let guard = tables.guard();
         let engine = Engine::new(
             &program.data,
             &options,
             Engine::caches(&program.data).expect("the caches"),
             Live::default(),
+            guard.lend(),
         )
         .expect("the engine");
         let machine = Machine::for_engine(&program.data, &runtime, &engine);
@@ -1080,7 +1171,7 @@ mod tests {
     }
 
     /// A session over a corpus component with a mirror of its output.
-    fn corpus_session(
+    pub(super) fn corpus_session(
         corpus: &str,
         root: &str,
         arguments: &[(&str, NxValue)],
@@ -1109,7 +1200,7 @@ mod tests {
 
     /// A dispatch batch for the `handler`th handler of the mirror's output, with an action of
     /// no fields.
-    fn tap(session: &Session, mirror: &HostMirror, handler: usize) -> Vec<u8> {
+    pub(super) fn tap(session: &Session, mirror: &HostMirror, handler: usize) -> Vec<u8> {
         let (token, action) = mirror.handlers()[handler];
         let action = nx_value_stream::HostValue::Record {
             ty: action,
@@ -1309,22 +1400,25 @@ mod tests {
     #[test]
     fn a_one_hole_dispatch_and_flush_copy_no_table() {
         let (dispatched, flushed) = one_tap_copies();
-        // The counts before the tables are journaled and the marks leave the slots: the flush
-        // copies every table entry and walks the string table twice.
+        // The dispatch writes the page that holds the tapped counter's state cell, and marks
+        // the two computations that read it without a page.
         assert_eq!(
             dispatched,
             probe::Copies {
-                slot_pages: 2,
+                slot_pages: 1,
                 cache_entries: 5,
                 ..probe::Copies::default()
             }
         );
+        // The flush writes the one page that holds the two computations it runs, the title's
+        // and the handler's, and visits one string, the title it counted out. Taking the marks
+        // copies nothing. The cache entries and the kept store are the whole copies a call
+        // still makes (`specs/future.md`).
         assert_eq!(
             flushed,
             probe::Copies {
-                table_entries: 6_019,
-                slot_pages: 2,
-                strings_visited: 4_024,
+                slot_pages: 1,
+                strings_visited: 1,
                 cache_entries: 5,
                 kept_stores: 1,
                 ..probe::Copies::default()

@@ -8,8 +8,8 @@ use super::engine::{
 };
 use super::identity::signature;
 use super::live::{
-    Block, BlockKind, Cell, CellRef, Comp, CompRef, Component, Ctx, FieldRef, Held, Id, Instance,
-    Item, Kind, Made, Placed, Plain, Row, ROOT,
+    Block, BlockKind, Cell, CellRef, Comp, CompRef, Component, Ctx, FieldRef, Id, Instance, Item,
+    Kind, Made, Placed, Plain, Row, ROOT,
 };
 use super::meter::{Meter as _, Site, SiteKind};
 use super::options::MAX_INSTANCE_DEPTH;
@@ -78,23 +78,7 @@ impl<'p> Engine<'p> {
     fn hold(&self, handler: &Arc<crate::value::Handler>) -> u32 {
         #[cfg(test)]
         self.handlers.borrow_mut().push(Arc::clone(handler));
-        let mut live = self.live.borrow_mut();
-        let tables = live.tables_mut();
-        let handle = tables.next_handle;
-        tables.next_handle = handle.wrapping_add(1);
-        if self.guards.get() > 0 {
-            let mut undo = self.undo.borrow_mut();
-            undo.push(super::engine::Undo::NextHandle(handle));
-            undo.push(super::engine::Undo::Held(handle, None));
-        }
-        tables.held.insert(
-            handle,
-            Held {
-                handler: Arc::clone(handler),
-                token: None,
-            },
-        );
-        handle
+        self.journaled.borrow_mut().hold(Arc::clone(handler))
     }
 
     // --------------------------------------------------------------------------------- blocks
@@ -254,6 +238,7 @@ impl<'p> Engine<'p> {
                 if let Some(site) = spec.site {
                     self.charge(machine, cx, spec.node, site)?;
                 }
+                debug_assert!(!self.holds_mark(id), "new computations of a marked slot");
                 if let Some(block) = self.live.borrow_mut().block_mut(id) {
                     block.kind = BlockKind::Provide {
                         entries: vec![Vec::new(); overrides.len()],
@@ -573,6 +558,7 @@ impl<'p> Engine<'p> {
                 .push((at, old, Arc::clone(&reads.inputs)));
         }
         let revision = live.kept.revision;
+        self.journaled.borrow_mut().clear_mark(at);
         live.record(
             at,
             reads.cells,
@@ -1290,6 +1276,7 @@ impl<'p> Engine<'p> {
             })),
         );
         self.number(id, owner);
+        debug_assert!(!self.holds_mark(id), "new computations of a marked slot");
         if let Some(instance) = self.live.borrow_mut().instance_mut(id) {
             instance.plain = (0..info.plain.len())
                 .map(|_| Plain {
@@ -1857,6 +1844,7 @@ impl<'p> Engine<'p> {
             Props::Whole => 1,
             Props::Holes(holes) => holes.computations(),
         };
+        debug_assert!(!self.holds_mark(id), "new computations of a marked slot");
         if let Some(component) = self.live.borrow_mut().component_mut(id) {
             component.plain = (0..computations)
                 .map(|_| Plain {
