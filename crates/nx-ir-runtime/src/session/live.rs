@@ -455,6 +455,14 @@ impl<T: Clone> Pages<T> {
         Arc::make_mut(self.pages.get_mut(index / PAGE)?).get_mut(index % PAGE)
     }
 
+    /// Whether a write at `index` copies a page: the page it is in is shared.
+    #[cfg(test)]
+    pub(crate) fn shared(&self, index: usize) -> bool {
+        self.pages
+            .get(index / PAGE)
+            .is_some_and(|page| Arc::strong_count(page) > 1)
+    }
+
     pub(crate) fn push(&mut self, value: T) {
         if self.len.is_multiple_of(PAGE) {
             self.pages.push(Arc::new(Vec::with_capacity(PAGE)));
@@ -595,9 +603,9 @@ impl Live {
     pub(crate) fn hold_item(&mut self, item: u32, slot: Id) {
         let known = self.items.len() as u32;
         if item < known {
-            Arc::make_mut(&mut self.items_free).remove(&item);
+            self.items_free_mut().remove(&item);
         } else if item > known {
-            Arc::make_mut(&mut self.items_free).extend(known..item);
+            self.items_free_mut().extend(known..item);
         }
         self.items.set(item as usize, slot, &NO_SLOT);
     }
@@ -610,7 +618,7 @@ impl Live {
         if let Some(entry) = self.items.get_mut(item as usize) {
             *entry = NO_SLOT;
         }
-        Arc::make_mut(&mut self.items_free).insert(item);
+        self.items_free_mut().insert(item);
     }
 
     // ------------------------------------------------------------------------------ node ids
@@ -640,7 +648,68 @@ impl Live {
 
     /// The slot `id`, to write: the call's own copy of it from here on.
     pub(crate) fn get_mut(&mut self, id: Id) -> Option<&mut Slot> {
-        self.slots.get_mut(id as usize)?.as_mut().map(Arc::make_mut)
+        self.slot_entry(id)?.as_mut().map(Arc::make_mut)
+    }
+
+    /// The entry of slot `id` in the arena, to write. Every write of a slot page goes through
+    /// here or through a push, so the test build counts the pages copied.
+    fn slot_entry(&mut self, id: Id) -> Option<&mut Option<Arc<Slot>>> {
+        #[cfg(test)]
+        if self.slots.shared(id as usize) && (id as usize) < self.slots.len() {
+            super::probe::slot_page_copy();
+        }
+        self.slots.get_mut(id as usize)
+    }
+
+    /// The free list of slot ids, to write.
+    fn free_mut(&mut self) -> &mut Vec<Id> {
+        if Arc::strong_count(&self.free) > 1 {
+            super::probe::free_list_copy();
+        }
+        Arc::make_mut(&mut self.free)
+    }
+
+    /// The free item ids, to write.
+    fn items_free_mut(&mut self) -> &mut BTreeSet<u32> {
+        if Arc::strong_count(&self.items_free) > 1 {
+            super::probe::free_list_copy();
+        }
+        Arc::make_mut(&mut self.items_free)
+    }
+
+    /// The node id runs, to write.
+    pub(crate) fn runs_mut(&mut self) -> &mut NodeRuns {
+        if Arc::strong_count(&self.runs) > 1 {
+            super::probe::node_runs_copy();
+        }
+        Arc::make_mut(&mut self.runs)
+    }
+
+    /// The id tables, to write.
+    pub(crate) fn tables_mut(&mut self) -> &mut Tables {
+        if Arc::strong_count(&self.tables) > 1 {
+            let tables = &self.tables;
+            super::probe::table_copy(
+                [
+                    tables.strings.len(),
+                    tables.types.len(),
+                    tables.templates.len(),
+                    tables.held.len(),
+                    tables.tokens.len(),
+                ]
+                .iter()
+                .sum(),
+            );
+        }
+        Arc::make_mut(&mut self.tables)
+    }
+
+    /// The kept-results store, to write.
+    pub(crate) fn kept_mut(&mut self) -> &mut crate::kept::Store {
+        if Arc::strong_count(&self.kept) > 1 {
+            super::probe::kept_copy();
+        }
+        Arc::make_mut(&mut self.kept)
     }
 
     pub(crate) fn generation(&self, id: Id) -> u32 {
@@ -656,15 +725,19 @@ impl Live {
             watchers: Arc::new(BTreeSet::new()),
             kind,
         }));
-        match Arc::make_mut(&mut self.free).pop() {
+        match self.free_mut().pop() {
             Some(id) => {
-                if let Some(entry) = self.slots.get_mut(id as usize) {
+                if let Some(entry) = self.slot_entry(id) {
                     *entry = slot;
                 }
                 id
             }
             None => {
                 let id = self.slots.len() as Id;
+                #[cfg(test)]
+                if self.slots.shared(id as usize) {
+                    super::probe::slot_page_copy();
+                }
                 self.slots.push(slot);
                 self.generations.push(0);
                 id
@@ -683,11 +756,11 @@ impl Live {
 
     /// Removes a slot and returns what it held.
     pub(crate) fn remove(&mut self, id: Id) -> Option<Slot> {
-        let slot = self.slots.get_mut(id as usize)?.take()?;
+        let slot = self.slot_entry(id)?.take()?;
         if let Some(generation) = self.generations.get_mut(id as usize) {
             *generation = generation.wrapping_add(1);
         }
-        Arc::make_mut(&mut self.free).push(id);
+        self.free_mut().push(id);
         Some(Arc::try_unwrap(slot).unwrap_or_else(|shared| (*shared).clone()))
     }
 

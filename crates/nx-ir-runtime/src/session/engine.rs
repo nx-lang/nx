@@ -961,6 +961,20 @@ pub(crate) struct Caches {
     captures: Captures,
 }
 
+impl Caches {
+    /// How many entries a copy of the caches copies.
+    pub(crate) fn entries(&self) -> usize {
+        [
+            self.streams.len(),
+            self.derived.len(),
+            self.props.len(),
+            self.captures.len(),
+        ]
+        .iter()
+        .sum()
+    }
+}
+
 /// The computation running: the scope it runs in, the cell each slot of its frame was read from,
 /// and the cells it read beside its frame.
 struct Running {

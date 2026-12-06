@@ -565,6 +565,8 @@ pub(crate) fn encode(
         templates,
         ..
     } = encoder;
+    // Two passes over the whole string table: one to list the freed ids, one to drop them.
+    super::probe::strings_visited(sent.strings.len().saturating_mul(2));
     let mut freed: Vec<u32> = sent
         .strings
         .values()

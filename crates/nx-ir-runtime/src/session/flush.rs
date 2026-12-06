@@ -1182,7 +1182,7 @@ impl<'p> Engine<'p> {
     pub(crate) fn count_strings(&self, value: &Sv, held: bool) {
         {
             let mut live = self.live.borrow_mut();
-            let tables = Arc::make_mut(&mut live.tables);
+            let tables = live.tables_mut();
             if held {
                 hold_strings(tables, value);
             } else {
@@ -1200,7 +1200,7 @@ impl<'p> Engine<'p> {
     pub(crate) fn undo_tables(&self, mark: usize) {
         let undone = self.undo.borrow_mut().split_off(mark);
         let mut live = self.live.borrow_mut();
-        let tables = Arc::make_mut(&mut live.tables);
+        let tables = live.tables_mut();
         for entry in undone.into_iter().rev() {
             match entry {
                 Undo::Strings(value, true) => {
@@ -1372,7 +1372,7 @@ impl<'p> Engine<'p> {
     pub(crate) fn release(&self, value: &Sv) {
         self.count_strings(value, false);
         let mut live = self.live.borrow_mut();
-        let tables = Arc::make_mut(&mut live.tables);
+        let tables = live.tables_mut();
         fn handlers(value: &Sv, out: &mut Vec<u32>) {
             match value {
                 Sv::Handler { handle, .. } => out.push(*handle),
@@ -1786,10 +1786,10 @@ impl<'p> Engine<'p> {
         self.orphans.borrow_mut().clear();
         {
             let mut live = self.live.borrow_mut();
-            Arc::make_mut(&mut live.runs).clear();
+            live.runs_mut().clear();
             live.live_nodes = 0;
             live.sequence = 0;
-            let tables = Arc::make_mut(&mut live.tables);
+            let tables = live.tables_mut();
             tables.strings.clear();
             tables.next_string = 0;
             tables.types.clear();

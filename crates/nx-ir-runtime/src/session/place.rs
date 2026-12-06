@@ -65,7 +65,7 @@ impl<'p> Engine<'p> {
     /// Takes a run of `count` node ids.
     fn ids(&self, count: u32) -> Result<u32> {
         let mut live = self.live.borrow_mut();
-        match Arc::make_mut(&mut live.runs).allocate(count) {
+        match live.runs_mut().allocate(count) {
             Some(base) if base.checked_add(count).is_some_and(|end| end < NONE) => {
                 self.taken.borrow_mut().push((base, count));
                 Ok(base)
@@ -79,7 +79,7 @@ impl<'p> Engine<'p> {
         #[cfg(test)]
         self.handlers.borrow_mut().push(Arc::clone(handler));
         let mut live = self.live.borrow_mut();
-        let tables = Arc::make_mut(&mut live.tables);
+        let tables = live.tables_mut();
         let handle = tables.next_handle;
         tables.next_handle = handle.wrapping_add(1);
         if self.guards.get() > 0 {

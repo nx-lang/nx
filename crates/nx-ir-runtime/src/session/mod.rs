@@ -81,7 +81,7 @@ fn call<T>(
     let mut finished = engine.finish();
     if keeping {
         // What the call kept, and the records it wrote, in the reverse indexes.
-        let store = Arc::make_mut(&mut finished.live.kept);
+        let store = finished.live.kept_mut();
         store.commit(kept.into_changes());
         for (at, old, new) in finished.links.drain(..) {
             let user = crate::kept::User::Computation(at.slot, at.index);
@@ -106,7 +106,7 @@ fn batch(
     let sequence = live.sequence;
     let bytes = match encode(
         &finished.caches.schema,
-        Arc::make_mut(&mut live.tables),
+        live.tables_mut(),
         ops,
         reset,
         epoch,
@@ -116,7 +116,7 @@ fn batch(
         Err(message) => return fail("nx-ir-templates", message),
     };
     if !finished.released.is_empty() {
-        let runs = Arc::make_mut(&mut live.runs);
+        let runs = live.runs_mut();
         for (base, length) in finished.released.drain(..) {
             runs.release(base, length);
         }
@@ -369,7 +369,10 @@ impl Session {
             &self.program.data,
             environment,
             &self.options,
-            self.caches.clone(),
+            {
+                probe::cache_copy(self.caches.entries());
+                self.caches.clone()
+            },
             live,
             keeping,
             work,
@@ -453,7 +456,7 @@ impl Session {
         // The change is made to a copy of the live tree, which the session takes only when the
         // whole call has succeeded.
         let mut live = self.now.live.clone();
-        Arc::make_mut(&mut live.kept).change_roots(&keys, entries);
+        live.kept_mut().change_roots(&keys, entries);
         live.mark_watchers(live::ROOT, true, (!entries).then_some(&keys), false);
         // The root's arguments are bound again: a default the host left to the program may
         // read the environment, and no computation of the live tree stands for it.
@@ -1270,6 +1273,63 @@ mod tests {
         mirror.apply(&batch).expect("the mirror applies it");
         assert_eq!(session.realized_items().len(), 3);
         assert_eq!(guards, 1, "one guard for the one item with work");
+    }
+
+    /// What a dispatch and the flush after it copy of a session that holds 2,000 strings and
+    /// 2,000 handlers: `sized` places 2,000 counters, each with a title and a handler of its
+    /// own, and the tap changes the state of one. The corpus has no program with thousands of
+    /// element types; a copy of the tables would copy them with the rest.
+    fn one_tap_copies() -> (probe::Copies, probe::Copies) {
+        let (mut session, mut mirror) = corpus_session(
+            "session-updates",
+            "sized",
+            &[("count", NxValue::Int(2_000))],
+        );
+        // A first tap, so that the measured one is not the session's first flush.
+        for handler in [700, 701] {
+            let bytes = tap(&session, &mirror, handler);
+            session.dispatch(&bytes).expect("the dispatch runs");
+            let batch = session.flush().expect("the flush").expect("a batch");
+            mirror.apply(&batch).expect("the mirror applies the flush");
+        }
+        let bytes = tap(&session, &mirror, 1_200);
+        probe::take_copies();
+        session.dispatch(&bytes).expect("the dispatch runs");
+        let dispatched = probe::take_copies();
+        let batch = session.flush().expect("the flush").expect("a batch");
+        let flushed = probe::take_copies();
+        mirror.apply(&batch).expect("the mirror applies the flush");
+        (dispatched, flushed)
+    }
+
+    /// A dispatch that changes one state cell, and the flush that rewrites the one hole that
+    /// reads it, copy no entry of the id tables, visit no string but the ones counted out, and
+    /// copy no slot page but the ones they write. The whole copies a call still makes are
+    /// reported with them, so a change that adds one shows here.
+    #[test]
+    fn a_one_hole_dispatch_and_flush_copy_no_table() {
+        let (dispatched, flushed) = one_tap_copies();
+        // The counts before the tables are journaled and the marks leave the slots: the flush
+        // copies every table entry and walks the string table twice.
+        assert_eq!(
+            dispatched,
+            probe::Copies {
+                slot_pages: 2,
+                cache_entries: 5,
+                ..probe::Copies::default()
+            }
+        );
+        assert_eq!(
+            flushed,
+            probe::Copies {
+                table_entries: 6_019,
+                slot_pages: 2,
+                strings_visited: 4_024,
+                cache_entries: 5,
+                kept_stores: 1,
+                ..probe::Copies::default()
+            }
+        );
     }
 
     /// The stack budget a host sets applies to the calls after it, and a larger one lets the

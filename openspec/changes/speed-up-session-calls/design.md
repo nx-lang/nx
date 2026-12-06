@@ -329,7 +329,68 @@ map and the handle slab no larger than after the first.
 
 ## Measurements
 
-To fill in during implementation, with the same method as `move-drawnui-player-to-session`:
-`session_bench` warm dispatch-and-flush, callgrind instruction counts, and the fiddle presets
-(Controls, UI, Tokens, Cards) through Remote Control on BretPC. Expected: warm events from about
-14 µs to 8 to 10 µs.
+Taken in the cloud container this change was implemented in (4 cores, Linux, `valgrind` 3.22), on
+`session_bench` built `--release`. Compare runs of one machine only. The fiddle presets on BretPC
+are task 5.4.
+
+**Method.** Wall time is the bench's median. Instruction counts are callgrind's, limited to the
+session calls the bench times (`measured_dispatch`, `measured_flush`, `measured_set_environment`,
+which are never inlined):
+
+```text
+valgrind --tool=callgrind --callgrind-out-file=/dev/null --collect-atstart=no \
+  --toggle-collect='session_bench::measured_*' target/release/examples/session_bench --tables 5000 101
+```
+
+A workload is run with `1` and with `n + 1` measured rounds and the difference divided by `n`, so
+the count is of one warm round and nothing of the build.
+
+The two workloads added by task 1.1:
+
+- *large tables* (`--tables <rows> [taps]`): a page of `rows` rows, each with a string and a
+  handler of its own, and 200 element types. A tap changes one state cell; the flush rewrites the
+  hole that reads it and sends the tapped handler again (23 cells).
+- *many marks* (`--marks <labels> <realized> [sets]`): `labels` labels and `realized` realized
+  items that each read the root value `locale`. `set_environment` marks every one; the flush runs
+  each label and, as a guarded step, each realized item.
+
+### Before (commit `cfdad38c` plus the bench cases and counters)
+
+| Workload | dispatch µs | flush µs | instructions per round |
+| --- | ---: | ---: | ---: |
+| large tables, 1,000 rows | 23.9 | 69.7 | 266,335 |
+| large tables, 5,000 rows | 38.7 | 310.4 | 761,317 |
+| large tables, 20,000 rows | 119.4 | 2,769.5 | not taken |
+
+| Workload | set_environment µs | flush µs | instructions per round |
+| --- | ---: | ---: | ---: |
+| many marks, 2,000 labels, 200 items | 5,578.8 | 22,487.1 | 116,763,256 |
+| many marks, 10,000 labels, 1,000 items | 48,645.3 | 176,667.7 | not taken |
+
+The other workloads of the bench, before, for the check that nothing else moved:
+
+| Workload | µs |
+| --- | ---: |
+| rows 1,000: select a row (dispatch / flush) | 1,750.4 / 4,354.1 |
+| rows 1,000: update every tenth row | 1,154.5 / 2,604.0 |
+| rows 1,000: append as many rows | 3,004.1 / 17,298.8 |
+| rows 1,000: clear | 3,712.4 / 24,221.0 |
+| one cell, 1,000 rows (set_arguments / flush) | 7.6 / 16.6 |
+| one cell, 100,000 rows | 303.8 / 146.3 |
+| realized items 2,000 / 1,000 realized: edit one (set / flush) | 188.3 / 2,971.3 |
+| realized items 2,000 / 2,000 realized: insert at 0 | 634.7 / 34,565.8 |
+
+**The counted test** (`a_one_hole_dispatch_and_flush_copy_no_table`, `session/mod.rs`): root `sized`
+of the corpus program `session-updates` with 2,000 counters, so the session holds about 2,000
+strings and 2,000 handlers (the corpus has no program with thousands of element types). One tap of
+one counter, then the flush. Before:
+
+| Count | dispatch | flush |
+| --- | ---: | ---: |
+| table entries copied | 0 | 6,019 |
+| slot pages copied | 2 | 2 |
+| string entries visited by the free step | 0 | 4,024 |
+| cache entries copied (reported only) | 5 | 5 |
+| kept-store copies (reported only) | 0 | 1 |
+| free-list copies (reported only) | 0 | 0 |
+| node-run copies (reported only) | 0 | 0 |

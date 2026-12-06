@@ -2,6 +2,11 @@
 //! by comparing names, build a name-keyed map, or convert a value to or from `NxValue`. Each is counted where the runtime
 //! does it, on the thread that does it. Outside a test build every function here is empty, so
 //! the counting costs nothing.
+//!
+//! <para>It also counts what a call copies of the session: entries of the id tables, pages of
+//! the slot arena, the strings the free step of a batch visits, and the whole copies a call still
+//! makes. These counts belong to this implementation, so they are no part of the metered report,
+//! whose counts another runtime must reproduce.</para>
 
 #[cfg(test)]
 use std::cell::Cell;
@@ -123,4 +128,102 @@ pub(crate) fn guard() {
 #[cfg(test)]
 pub(crate) fn take_guards() -> u64 {
     GUARDS.with(Cell::take)
+}
+
+/// What a call copied of the session on this thread since [`take_copies`] was last called.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Copies {
+    /// Entries of the stream tables and the handler table copied.
+    pub(crate) table_entries: u64,
+    /// Pages of the slot arena copied to be written.
+    pub(crate) slot_pages: u64,
+    /// Entries of the string table the free step of a batch visited.
+    pub(crate) strings_visited: u64,
+    /// Entries of the engine's caches copied for a call. Reported only: their size follows the
+    /// program.
+    pub(crate) cache_entries: u64,
+    /// Whole copies of the kept-results store. Reported only.
+    pub(crate) kept_stores: u64,
+    /// Whole copies of the slot free list and of the free item ids. Reported only.
+    pub(crate) free_lists: u64,
+    /// Whole copies of the node id runs. Reported only.
+    pub(crate) node_runs: u64,
+}
+
+#[cfg(test)]
+thread_local! {
+    static COPIES: Cell<Copies> = const { Cell::new(Copies {
+        table_entries: 0,
+        slot_pages: 0,
+        strings_visited: 0,
+        cache_entries: 0,
+        kept_stores: 0,
+        free_lists: 0,
+        node_runs: 0,
+    }) };
+}
+
+#[cfg(test)]
+fn copy(change: impl FnOnce(&mut Copies)) {
+    COPIES.with(|copies| {
+        let mut held = copies.get();
+        change(&mut held);
+        copies.set(held);
+    });
+}
+
+/// The copies of this thread, which start again from zero.
+#[cfg(test)]
+pub(crate) fn take_copies() -> Copies {
+    COPIES.with(Cell::take)
+}
+
+/// `entries` entries of an id table are copied.
+#[inline(always)]
+pub(crate) fn table_copy(_entries: usize) {
+    #[cfg(test)]
+    copy(|copies| copies.table_entries += _entries as u64);
+}
+
+/// A page of the slot arena is copied to be written. Only the test build asks whether a page is
+/// shared before it writes one.
+#[cfg(test)]
+pub(crate) fn slot_page_copy() {
+    copy(|copies| copies.slot_pages += 1);
+}
+
+/// The free step of a batch visits `entries` entries of the string table.
+#[inline(always)]
+pub(crate) fn strings_visited(_entries: usize) {
+    #[cfg(test)]
+    copy(|copies| copies.strings_visited += _entries as u64);
+}
+
+/// `entries` entries of the engine's caches are copied for a call.
+#[inline(always)]
+pub(crate) fn cache_copy(_entries: usize) {
+    #[cfg(test)]
+    copy(|copies| copies.cache_entries += _entries as u64);
+}
+
+/// The kept-results store is copied whole.
+#[inline(always)]
+pub(crate) fn kept_copy() {
+    #[cfg(test)]
+    copy(|copies| copies.kept_stores += 1);
+}
+
+/// A free list is copied whole.
+#[inline(always)]
+pub(crate) fn free_list_copy() {
+    #[cfg(test)]
+    copy(|copies| copies.free_lists += 1);
+}
+
+/// The node id runs are copied whole.
+#[inline(always)]
+pub(crate) fn node_runs_copy() {
+    #[cfg(test)]
+    copy(|copies| copies.node_runs += 1);
 }

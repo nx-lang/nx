@@ -1,10 +1,10 @@
 ## 1. Measure first
 
-- [ ] 1.1 Add `session_bench` cases: dispatch and flush one hole change in a session holding
+- [x] 1.1 Add `session_bench` cases: dispatch and flush one hole change in a session holding
       thousands of strings, types and handlers; and a flush with many marks (a `set_environment`
       that marks many watchers) and many guarded realized items. Record wall time and callgrind
       instruction counts before any change, in `design.md`.
-- [ ] 1.2 Add test-build copy counters to `probe.rs` (table entries copied, slot pages copied, string entries visited by the free step, and report-only counts for the cache,
+- [x] 1.2 Add test-build copy counters to `probe.rs` (table entries copied, slot pages copied, string entries visited by the free step, and report-only counts for the cache,
       kept-store, free-list and node-run copies) and the counted test with today's counts, so the
       changes below show up as drops. Keep them out of the metered report.
 
