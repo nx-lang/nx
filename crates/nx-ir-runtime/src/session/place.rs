@@ -1281,6 +1281,7 @@ impl<'p> Engine<'p> {
                 plain: Vec::new(),
                 holes: Vec::new(),
                 realized: Vec::new(),
+                keyed: Vec::new(),
             })),
         );
         self.number(id, owner);
@@ -1346,8 +1347,12 @@ impl<'p> Engine<'p> {
     ) -> Result<()> {
         self.alive(info.template.tnodes.len() as u64)?;
         let base = self.ids(info.addressable)?;
-        if let Some(instance) = self.live.borrow_mut().instance_mut(id) {
-            instance.base = base;
+        {
+            let mut live = self.live.borrow_mut();
+            if let Some(instance) = live.instance_mut(id) {
+                instance.base = base;
+            }
+            live.own(base, info.addressable, Some(id));
         }
         let values = (0..info.holes.len())
             .map(|index| self.hole_value(id, info, index))

@@ -1039,6 +1039,12 @@ pub(crate) struct Engine<'p> {
     pub(crate) item_release: RefCell<Vec<Arc<[u32]>>>,
     /// The element fields whose value the call changed, by node and field.
     pub(crate) touched: RefCell<HashSet<(u32, u32)>>,
+    /// The same fields in the order they were first changed, so a guarded step that fails
+    /// takes back the ones it added.
+    pub(crate) touched_log: RefCell<Vec<(u32, u32)>>,
+    /// What keys the records of each type a list of realized items held in this call, by the
+    /// module of the list's template and the type's name.
+    pub(crate) item_keys: RefCell<HashMap<(u32, Arc<str>), Option<Arc<super::items::KeyInfo>>>>,
     /// The realized items that failed in the flush, in visit order.
     pub(crate) item_failures: RefCell<Vec<(u32, crate::NxIrRuntimeError)>>,
     current: RefCell<Option<Running>>,
@@ -1114,6 +1120,8 @@ impl<'p> Engine<'p> {
             item_index: RefCell::new(Vec::new()),
             item_release: RefCell::new(Vec::new()),
             touched: RefCell::new(HashSet::new()),
+            touched_log: RefCell::new(Vec::new()),
+            item_keys: RefCell::new(HashMap::new()),
             item_failures: RefCell::new(Vec::new()),
             current: RefCell::new(None),
             links: RefCell::new(Vec::new()),

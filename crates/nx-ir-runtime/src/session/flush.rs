@@ -1153,6 +1153,13 @@ impl<'p> Engine<'p> {
         }
     }
 
+    /// Notes that the call changed field `field` of node `node`.
+    fn touch(&self, node: u32, field: u32) {
+        if self.touched.borrow_mut().insert((node, field)) {
+            self.touched_log.borrow_mut().push((node, field));
+        }
+    }
+
     /// Writes the ops for changes to the content of block `id`, whose tree already holds the new
     /// content. A value hole and the root are written whole, even with no change to an item.
     pub(crate) fn changed(&self, id: Id, changes: Vec<Change>) -> Result<()> {
@@ -1190,7 +1197,7 @@ impl<'p> Engine<'p> {
                 };
                 let value = self.hole_value(instance, info, hole);
                 let node = base.saturating_add(*node);
-                self.touched.borrow_mut().insert((node, shape.field));
+                self.touch(node, shape.field);
                 self.ops.borrow_mut().push(SOp::Set {
                     node,
                     field: shape.field,
@@ -1202,7 +1209,7 @@ impl<'p> Engine<'p> {
                 field,
                 offset,
             } => {
-                self.touched.borrow_mut().insert((node, field));
+                self.touch(node, field);
                 let mut ops = self.ops.borrow_mut();
                 for change in changes {
                     ops.push(match change {
@@ -1359,6 +1366,9 @@ impl<'p> Engine<'p> {
                 }
                 if let Stream::Template(info) = &*instance.stream {
                     if instance.base != nx_ir::NONE {
+                        self.live
+                            .borrow_mut()
+                            .own(instance.base, info.addressable, None);
                         self.free(
                             instance.base,
                             info.addressable,
@@ -1371,7 +1381,7 @@ impl<'p> Engine<'p> {
                     self.drop_slot(block, false);
                 }
                 // The items of its elements are released with it, before its nodes are freed.
-                for item in instance.realized {
+                for (_, item) in instance.realized {
                     self.drop_slot(item, true);
                 }
             }

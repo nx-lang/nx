@@ -187,7 +187,7 @@ impl Live {
                 Kind::Realized(realized) => steps.push(Step::Realized(
                     realized.tnode,
                     realized.template,
-                    realized.key.clone(),
+                    realized.key.text(),
                 )),
             }
             let Some(parent) = slot.parent else {

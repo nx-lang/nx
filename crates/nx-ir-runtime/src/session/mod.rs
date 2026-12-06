@@ -522,7 +522,7 @@ impl Session {
 
     /// The ids of the realized items the session holds, in ascending order.
     pub fn realized_items(&self) -> Vec<u32> {
-        self.now.live.items.keys().copied().collect()
+        self.now.live.item_slots().map(|(item, _)| item).collect()
     }
 
     /// Takes a dispatch batch from the host, whole or not at all, and runs its dispatches in

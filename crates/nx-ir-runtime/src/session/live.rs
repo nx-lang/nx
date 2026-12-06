@@ -18,7 +18,7 @@ use crate::kept::Input;
 use crate::value::{FunctionRef, Handler, ScopeRef, Value};
 use nx_value_stream::schema::Declared;
 use nx_value_stream::{NodeRuns, TypeKey};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// The index of a slot of the arena.
@@ -144,8 +144,11 @@ pub(crate) struct Instance {
     pub plain: Vec<Plain>,
     /// The block of each stream hole.
     pub holes: Vec<Id>,
-    /// The realized items of the instance's element nodes, in ascending item id.
-    pub realized: Vec<Id>,
+    /// The realized items of the instance's element nodes, in ascending item id: each item's
+    /// id and its slot.
+    pub realized: Vec<(u32, Id)>,
+    /// The same items by the hash of their key, in ascending hash: where a key is looked up.
+    pub keyed: Vec<(u64, Id)>,
 }
 
 /// One instance of an authored component.
@@ -311,7 +314,7 @@ pub(crate) struct Realized {
     pub function: Arc<FunctionRef>,
     pub module: u32,
     pub declaration: u32,
-    pub key: String,
+    pub key: ItemKey,
     pub index: u32,
     /// The function's parameters, by slot, and which of them hold the item and the index.
     pub args: Vec<(u32, Cell)>,
@@ -329,6 +332,9 @@ pub(crate) struct Realized {
     pub releasing: bool,
     /// Whether its content failed in a flush and is empty.
     pub failed: bool,
+    /// For a failed item, whether the content the failure dropped held a component instance:
+    /// its state is gone with it, so building it again from nothing may give content.
+    pub lost_state: bool,
     /// Whether the flush under way changed an item of its content.
     pub dirty: bool,
     /// What a failed item waits on: its cells and the environment of its position.
@@ -393,21 +399,105 @@ pub(crate) struct Tables {
     pub next_handle: u32,
 }
 
+/// How many entries a page of [`Pages`] holds.
+const PAGE: usize = 256;
+
+/// A vector in shared pages: a clone copies one pointer for each page, and a write copies the
+/// one page it changes. The session's tables are held this way, so a snapshot of a large tree
+/// costs a small fraction of its size and a call pays for the pages it writes.
+#[derive(Debug, Clone)]
+pub(crate) struct Pages<T> {
+    pages: Vec<Arc<Vec<T>>>,
+    len: usize,
+}
+
+impl<T> Default for Pages<T> {
+    fn default() -> Self {
+        Pages {
+            pages: Vec::new(),
+            len: 0,
+        }
+    }
+}
+
+impl<T: Clone> Pages<T> {
+    pub(crate) fn len(&self) -> usize {
+        self.len
+    }
+
+    pub(crate) fn get(&self, index: usize) -> Option<&T> {
+        if index >= self.len {
+            return None;
+        }
+        self.pages.get(index / PAGE)?.get(index % PAGE)
+    }
+
+    /// The entry at `index`, to write: the page it is in is the caller's own from here on.
+    pub(crate) fn get_mut(&mut self, index: usize) -> Option<&mut T> {
+        if index >= self.len {
+            return None;
+        }
+        Arc::make_mut(self.pages.get_mut(index / PAGE)?).get_mut(index % PAGE)
+    }
+
+    pub(crate) fn push(&mut self, value: T) {
+        if self.len.is_multiple_of(PAGE) {
+            self.pages.push(Arc::new(Vec::with_capacity(PAGE)));
+        }
+        if let Some(page) = self.pages.last_mut() {
+            Arc::make_mut(page).push(value);
+        }
+        self.len = self.len.saturating_add(1);
+    }
+
+    /// Writes `value` at `index`, with `fill` at every index before it that has no entry yet.
+    pub(crate) fn set(&mut self, index: usize, value: T, fill: &T) {
+        while self.len <= index {
+            self.push(fill.clone());
+        }
+        if let Some(entry) = self.get_mut(index) {
+            *entry = value;
+        }
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &T> + '_ {
+        self.pages.iter().flat_map(|page| page.iter())
+    }
+}
+
+/// The key of a realized item: the type that declares the key clause with the values of the key
+/// fields, or the item's position.
+#[derive(Debug, Clone)]
+pub(crate) struct ItemKey {
+    /// The module and declaration of the record type that declares the key clause, or `None`
+    /// for an item keyed by its position.
+    pub declaring: Option<(u32, u32)>,
+    pub value: Value,
+    /// A hash of the two, and of the element's node and fields: what the index of an
+    /// instance's realized items is sorted by.
+    pub hash: u64,
+}
+
 /// Everything a session holds between calls.
 #[derive(Debug, Clone)]
 pub(crate) struct Live {
-    slots: Vec<Option<Arc<Slot>>>,
+    slots: Pages<Option<Arc<Slot>>>,
     /// How many times each index has been freed: a reference to a slot that is gone is told by
     /// it.
-    generations: Arc<Vec<u32>>,
+    generations: Pages<u32>,
     free: Arc<Vec<Id>>,
+    /// The template instance that owns each node id, by node id: `NO_SLOT` for an id no
+    /// instance holds.
+    owners: Pages<Id>,
     pub runs: Arc<NodeRuns>,
     pub tables: Arc<Tables>,
     /// The kept derived results, their revisions and their reverse indexes.
     pub kept: Arc<crate::kept::Store>,
     pub live_nodes: u64,
-    /// The realized items, by item id: the slot of each.
-    pub items: Arc<BTreeMap<u32, Id>>,
+    /// The slot of each realized item, by item id: `NO_SLOT` for an id that is not realized.
+    items: Pages<Id>,
+    /// The item ids below the length of `items` that are not realized.
+    items_free: Arc<BTreeSet<u32>>,
     /// The sequence number of the next batch.
     pub sequence: u32,
     /// The slot whose computations a flush is running: a mark one of them puts on another of
@@ -418,24 +508,37 @@ pub(crate) struct Live {
 /// The slot the root is in.
 pub(crate) const ROOT: Id = 0;
 
+/// No slot: the entry of a table for an id nothing holds.
+const NO_SLOT: Id = Id::MAX;
+
 impl Default for Live {
     fn default() -> Self {
         Live {
-            slots: vec![Some(Arc::new(Slot {
-                parent: None,
-                marked: false,
-                below: false,
-                watchers: Arc::new(BTreeSet::new()),
-                ordinal: 0,
-                kind: Kind::Root(Root::default()),
-            }))],
-            generations: Arc::new(vec![0]),
+            slots: {
+                let mut slots = Pages::default();
+                slots.push(Some(Arc::new(Slot {
+                    parent: None,
+                    marked: false,
+                    below: false,
+                    watchers: Arc::new(BTreeSet::new()),
+                    ordinal: 0,
+                    kind: Kind::Root(Root::default()),
+                })));
+                slots
+            },
+            generations: {
+                let mut generations = Pages::default();
+                generations.push(0);
+                generations
+            },
             free: Arc::new(Vec::new()),
+            owners: Pages::default(),
             runs: Arc::new(NodeRuns::new()),
             tables: Arc::new(Tables::default()),
             kept: Arc::new(crate::kept::Store::default()),
             live_nodes: 0,
-            items: Arc::new(BTreeMap::new()),
+            items: Pages::default(),
+            items_free: Arc::new(BTreeSet::new()),
             sequence: 0,
             running: None,
         }
@@ -445,6 +548,79 @@ impl Default for Live {
 impl Live {
     pub(crate) fn get(&self, id: Id) -> Option<&Slot> {
         self.slots.get(id as usize)?.as_deref()
+    }
+
+    // ------------------------------------------------------------------------ realized items
+
+    /// The slot of realized item `item`.
+    pub(crate) fn item_slot(&self, item: u32) -> Option<Id> {
+        self.items
+            .get(item as usize)
+            .copied()
+            .filter(|slot| *slot != NO_SLOT)
+    }
+
+    /// The realized items, in ascending id, each with its slot.
+    pub(crate) fn item_slots(&self) -> impl Iterator<Item = (u32, Id)> + '_ {
+        self.items
+            .iter()
+            .enumerate()
+            .filter(|(_, slot)| **slot != NO_SLOT)
+            .map(|(item, slot)| (item as u32, *slot))
+    }
+
+    /// The lowest item id that is not realized.
+    pub(crate) fn free_item(&self) -> u32 {
+        self.items_free
+            .first()
+            .copied()
+            .unwrap_or(self.items.len() as u32)
+    }
+
+    pub(crate) fn hold_item(&mut self, item: u32, slot: Id) {
+        let known = self.items.len() as u32;
+        if item < known {
+            Arc::make_mut(&mut self.items_free).remove(&item);
+        } else if item > known {
+            Arc::make_mut(&mut self.items_free).extend(known..item);
+        }
+        self.items.set(item as usize, slot, &NO_SLOT);
+    }
+
+    /// Lets go of item id `item` when `slot` holds it.
+    pub(crate) fn let_item(&mut self, item: u32, slot: Id) {
+        if self.item_slot(item) != Some(slot) {
+            return;
+        }
+        if let Some(entry) = self.items.get_mut(item as usize) {
+            *entry = NO_SLOT;
+        }
+        Arc::make_mut(&mut self.items_free).insert(item);
+    }
+
+    // ------------------------------------------------------------------------------ node ids
+
+    /// The template instance that holds node id `node`.
+    pub(crate) fn owner(&self, node: u32) -> Option<Id> {
+        self.owners
+            .get(node as usize)
+            .copied()
+            .filter(|slot| *slot != NO_SLOT)
+    }
+
+    /// Records `instance` as the holder of the `count` node ids from `base`, or with `None`
+    /// that nothing holds them.
+    pub(crate) fn own(&mut self, base: u32, count: u32, instance: Option<Id>) {
+        for node in base..base.saturating_add(count) {
+            match instance {
+                Some(instance) => self.owners.set(node as usize, instance, &NO_SLOT),
+                None => {
+                    if let Some(entry) = self.owners.get_mut(node as usize) {
+                        *entry = NO_SLOT;
+                    }
+                }
+            }
+        }
     }
 
     /// The slot `id`, to write: the call's own copy of it from here on.
@@ -475,7 +651,7 @@ impl Live {
             None => {
                 let id = self.slots.len() as Id;
                 self.slots.push(slot);
-                Arc::make_mut(&mut self.generations).push(0);
+                self.generations.push(0);
                 id
             }
         }
@@ -493,7 +669,7 @@ impl Live {
     /// Removes a slot and returns what it held.
     pub(crate) fn remove(&mut self, id: Id) -> Option<Slot> {
         let slot = self.slots.get_mut(id as usize)?.take()?;
-        if let Some(generation) = Arc::make_mut(&mut self.generations).get_mut(id as usize) {
+        if let Some(generation) = self.generations.get_mut(id as usize) {
             *generation = generation.wrapping_add(1);
         }
         Arc::make_mut(&mut self.free).push(id);
