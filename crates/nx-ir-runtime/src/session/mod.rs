@@ -858,6 +858,12 @@ impl Session {
     /// different depths of its own stack, such as `realize_item` from inside the layout of a
     /// nested list, sets it to what is free before the call. It is not an input: it changes no
     /// output, and a failed call does not put it back.
+    ///
+    /// <para>A realized item whose content runs out of the budget in a flush fails alone, as any
+    /// item failure does: it is emptied, listed by [`item_failures`](Self::item_failures) naming
+    /// `maxStackBytes`, and the flush goes on. Raising the budget later does not build it again,
+    /// since the budget is not an input. A host that wants it back releases it and realizes it
+    /// again with a budget that is enough.</para>
     pub fn set_stack_budget(&mut self, bytes: usize) {
         self.options.max_stack_bytes = bytes;
     }
@@ -1267,10 +1273,15 @@ mod tests {
     }
 
     /// The stack budget a host sets applies to the calls after it, and a larger one lets the
-    /// same call through.
+    /// same call through, with an index parameter or without one.
     #[test]
     fn a_stack_budget_set_between_calls_applies_to_the_next_call() {
-        let (mut session, mirror) = corpus_session("realized-items", "Roster", &[]);
+        stack_budget_case("Roster", Some("Index"));
+        stack_budget_case("Scraps", None);
+    }
+
+    fn stack_budget_case(root: &str, index_param: Option<&'static str>) {
+        let (mut session, mirror) = corpus_session("realized-items", root, &[]);
         let node = mirror.nodes_with_field("ItemTemplate")[0];
         let request = || RealizeItem {
             node,
@@ -1278,11 +1289,11 @@ mod tests {
             items: "ItemsSource",
             index: 0,
             item: "Item",
-            index_param: Some("Index"),
+            index_param,
         };
         session.set_stack_budget(1);
         let error = session.realize_item(request()).expect_err("no stack");
-        assert_eq!(error.diagnostics[0].code, "nx-ir-resource-limit");
+        assert_eq!(error.diagnostics[0].code, "nx-ir-resource-limit", "{root}");
         assert_eq!(
             error.diagnostics[0].limit.as_ref().map(|limit| limit.name),
             Some("maxStackBytes")

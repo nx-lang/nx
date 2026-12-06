@@ -610,12 +610,14 @@ Every call of the engine that evaluates SHALL run under guards, in every build:
 - *depth*: the call depth and the expression-nesting limit of the options, as the value-evaluation
   APIs apply them, to each computation's run; the stack budget, measured from where the call of the
   session began and not from each computation's run, so that building instances inside instances is
-  bounded by one budget. A host SHALL be able to set the budget between calls
-  (`Session::set_stack_budget(bytes)`), since it may call from different depths of its own stack,
-  and the new budget SHALL apply to every call after it. Setting it is not an input: it SHALL
-  change no output and no revision, and a failed call SHALL NOT put the earlier budget back; the component depth; and
-  `max_instance_depth`, 500 by default, for the nesting of template instances in the live tree,
-  named `maxInstanceDepth`;
+  bounded by one budget; the component depth; and `max_instance_depth`, 500 by default, for the
+  nesting of template instances in the live tree, named `maxInstanceDepth`. A host SHALL be able
+  to set the stack budget between calls (`Session::set_stack_budget(bytes)`), since it may call
+  from different depths of its own stack, and the new budget SHALL apply to every call after it.
+  Setting it is not an input: it SHALL change no output and no revision, and a failed call SHALL
+  NOT put the earlier budget back. A realized item whose content meets `maxStackBytes` in a flush
+  SHALL fail alone, like any item failure, and raising the budget later SHALL NOT build it again:
+  a host that wants it back releases it and realizes it again;
 - *output*: `max_live_nodes`, 1,000,000 by default, for the nodes live in the stream after a batch,
   named `maxLiveNodes`; and `max_batch_cells`, 16,777,216 by default, for the cells of one batch,
   named `maxBatchCells`;
