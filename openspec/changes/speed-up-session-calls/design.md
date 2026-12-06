@@ -394,3 +394,115 @@ one counter, then the flush. Before:
 | kept-store copies (reported only) | 0 | 1 |
 | free-list copies (reported only) | 0 | 0 |
 | node-run copies (reported only) | 0 | 0 |
+
+### After (commit `899735da`)
+
+| Workload | dispatch µs | flush µs | instructions per round |
+| --- | ---: | ---: | ---: |
+| large tables, 1,000 rows | 19.8 (was 23.9) | 22.9 (was 69.7) | 65,952 (was 266,335) |
+| large tables, 5,000 rows | 31.8 (was 38.7) | 30.4 (was 310.4) | 76,080 (was 761,317) |
+| large tables, 20,000 rows | 113.8 (was 119.4) | 72.9 (was 2,769.5) | not taken |
+
+| Workload | set_environment µs | flush µs | instructions per round |
+| --- | ---: | ---: | ---: |
+| many marks, 2,000 labels, 200 items | 855.5 (was 5,578.8) | 13,348.2 (was 22,487.1) | 70,088,673 (was 116,763,256) |
+| many marks, 10,000 labels, 1,000 items | 9,640.8 (was 48,645.3) | 110,826.8 (was 176,667.7) | not taken |
+
+A one-hole dispatch and flush now costs about 66,000 instructions on 1,000 rows and 76,000 on
+5,000, where it cost 266,000 and 761,000: the part that grew with the tables is gone. What is left
+of the growth in wall time (the dispatch at 20,000 rows) is not instructions. The bench's mirror
+walks the whole output between taps to find the handler, so each measured call starts on a cold
+cache, as an event right after a draw does in the fiddle.
+
+The many-marks workload answers the question decision 2 left to it: with the marks in maps, the
+walk's hash lookups and the journal entries cost less than the page copies they replace.
+`set_environment`, which only marks, is 6.5 times faster, and the flush, which is mostly the 2,200
+computations it runs and the 200 guarded steps, is 1.7 times faster.
+
+The other workloads, for the check that nothing else moved:
+
+| Workload | before µs | after µs |
+| --- | ---: | ---: |
+| rows 1,000: select a row (dispatch / flush) | 1,750.4 / 4,354.1 | 577.1 / 3,235.4 |
+| rows 1,000: update every tenth row | 1,154.5 / 2,604.0 | 1,168.8 / 2,337.2 |
+| rows 1,000: append as many rows | 3,004.1 / 17,298.8 | 2,855.2 / 16,948.4 |
+| rows 1,000: clear | 3,712.4 / 24,221.0 | 519.7 / 21,773.9 |
+| rows 1,000: create (start) | 16,425.9 | 16,214.4 |
+| corpus build, 49 scripts | 3,935.4 | 4,212.3 |
+| one cell, 1,000 rows (set_arguments / flush) | 7.6 / 16.6 | 7.7 / 14.5 |
+| one cell, 100,000 rows | 303.8 / 146.3 | 313.0 / 144.0 |
+| realized items 10,000 / 20 realized: edit one (set / flush) | 531.7 / 11,472.1 | 14.0 / 11,545.9 |
+| realized items 2,000 / 1,000 realized: edit one | 188.3 / 2,971.3 | 37.9 / 3,077.3 |
+| realized items 2,000 / 2,000 realized: insert at 0 | 634.7 / 34,565.8 | 191.5 / 25,266.1 |
+
+A build journals every write it makes, since it goes through the same methods, and drops the
+journal when its batch is written. The two build rows show no cost for it beyond the noise of the
+machine: three more runs of each binary gave 4.8 to 5.2 ms for the corpus build with both.
+
+**The counted test**, after:
+
+| Count | dispatch | flush |
+| --- | ---: | ---: |
+| table entries copied | 0 | 0 (was 6,019) |
+| slot pages copied | 1 (was 2) | 1 (was 2) |
+| string entries visited by the free step | 0 | 1 (was 4,024) |
+| cache entries copied (reported only) | 5 | 5 |
+| kept-store copies (reported only) | 0 | 1 |
+| free-list copies (reported only) | 0 | 0 |
+| node-run copies (reported only) | 0 | 0 |
+
+The dispatch's page is the one that holds the tapped counter's state cell. The flush's page is the
+one that holds the two computations it runs, the title's and the handler's. The one string visited
+is the title counted out. The test asserts these counts exactly.
+
+**The fiddle presets** (Controls, UI, Tokens, Cards on BretPC, task 5.4) are not measured yet: they
+need the fiddle built against this branch and run on that machine, which the coordinator does
+through Remote Control.
+
+## Deviations
+
+What the implementation does otherwise than the decisions above say, each in the spirit of the
+decision it departs from.
+
+- **The guard lends the tables through a shared cell; the engine holds no `&mut` to them**
+  (decision 1). The evaluator's machine takes `&'p Engine<'p>` (`eval.rs`, `Machine::for_engine`),
+  which only compiles while `Engine` is covariant in `'p`. An `&'p mut` to the tables inside the
+  engine makes it invariant, and the engine could then not be consumed by `finish()`. So
+  `TablesGuard` moves the tables out of the session into an `Rc<RefCell<Journaled>>` when a call
+  opens (a move of a few hundred bytes, no copy of an entry), the engine and `batch()` write
+  through that cell, and dropping the guard moves them back, undone to the call start unless the
+  call was committed. A panic drops the engine first and the guard after it, so the tables come
+  back as the design asks. The commit points are the ones the design lists.
+- **One struct holds the four values** (decisions 1 and 2). `StreamTables`, `HandlerTable`, `Marks`
+  and the `Journal` are the fields of one `Journaled` value in `session/tables.rs`, which is the
+  session's `tables` field. Their fields are private to that module and every write method is a
+  method of `Journaled`, so the journal cannot be skipped. `Session::call` became `Session::open`,
+  which splits the session's fields, and `Parts::run`.
+- **The record kinds are fewer than listed** (decision 1). One record, a string with its old entry
+  or none, undoes an insert, an edit and a remove. Handles need no counter record: with the slab a
+  new handle is the slab's length. The noted list has a push record and one record for the free
+  step taking the list.
+- **A handle that is not held when its value is encoded gets a token no dispatch finds**
+  (decision 4). The debug assertion is there, and no test trips it. In a release build such a
+  value takes the next token, as today, but the token is not entered in the token map, where today
+  it was entered pointing at a handle nothing held. With handles reused, that entry could have come
+  to name another handler. A dispatch of such a token is stale either way, and no batch changes.
+- **Marking and clearing are methods of `Journaled` that take `&Live`**, with thin wrappers on the
+  engine (decision 2), since `set_environment` marks before an engine exists. `clear_mark` is one
+  method, called from `record`, `take_mark`, `forget`, the healed item and `free_slot`.
+- **The counted test's program** (task 1.2, the first spec scenario). The corpus has no program
+  with thousands of element types, and the runtime crate's tests may not depend on the compiler.
+  The test uses root `sized` of `session-updates` with 2,000 counters: about 2,000 strings and
+  2,000 handlers, and a handful of types. The bench's large-tables workload has 200 types. A copy
+  of the tables would copy all of them together, so the count of entries copied covers the types.
+- **The verify scenario's test names the values the other way round** (task 3.4, the second spec
+  scenario). In `sized` the label reads `locale` and holds an edge to that value's kept result, so
+  the test changes `mode`, which nothing reads: the computation did not read the changed value,
+  its edge is to a result that did not read it, it is marked to be checked and its record holds.
+  That is the scenario with the two names swapped. With 2,000 counters the label's slot is on a
+  page of its own, so the count of one page is that page. The override case uses `Page` of
+  `environment-placed-handlers`, whose tree is one page: the test checks that marking copies no
+  page and that the flush copies one, with no batch written.
+- **`visit_item` no longer writes an item it has nothing to say about.** It used `get_mut` to clear
+  the flags and then to read `dirty`; it now returns before writing when the item is not dirty.
+  The output is the same.
