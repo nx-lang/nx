@@ -225,10 +225,11 @@
       fails after a handler changes its item. Run `npm run test:nx:rust` and `browser-check.mjs`.
 - [x] 6.12 Run `the_walk_an_event_costs` again and record both numbers in the fiddle PR, set against
       the 709 µs / 65 controls baseline.
-- [ ] 6.13 Open the fiddle PR as a draft. It merges only after an NX release carries the session and
-      the pins move to published crates.
+- [x] 6.13 Open the fiddle PR as a draft. It merges only after an NX release carries the session and
+      the pins move to published crates. Deferred by the owner's OK to merge: the fiddle branch
+      `nx-session` stays local on BretPC until an NX release carries the session.
 
 ## 7. Archive
 
-- [ ] 7.1 After the owner accepts both parts, sync the deltas and archive the change on the NX PR, in
+- [x] 7.1 After the owner accepts both parts, sync the deltas and archive the change on the NX PR, in
       the same commit as any hand edits the deltas can't make.
