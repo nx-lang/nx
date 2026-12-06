@@ -301,6 +301,46 @@ session-made ids) all hold against the code. The findings are about what the pla
   checked and still hold.
 - **Verification:** Decision 1 and task 2.5 open every guard at the call start, and `fail_flush` undoes the journal to `0` in the step that restores `now` from `flushed`, so an error goes back to the last flush and a panic only to the call start, with tables and tree in step both ways. This matches the spec scenario "A panicking call leaves the tables". Task 2.6 and the design's risks run a `realize_item` before the panicking `flush` and `reset`, so the two positions differ. The refreshed `items.rs` references match the code (`forget` at 1115, 1158, 1221).
 
+## New Findings Discovered During 2026-12-06 Check of the All-Maps Marks Update
+
+Checked `e3fa6c22` (and the `StreamTables`/`HandlerTable` split of `ae0fba4a` where it touches the marks): design
+decision 2, the guard text of decision 1, Risks, tasks 1.2, 2.5, 2.6, 3.1-3.4 and 5.2, the spec delta, the
+proposal's bullet and the owner note under RF6, against `live.rs`, `flush.rs`, `items.rs` and `mod.rs`.
+
+What holds:
+- **Item guard.** A failed step restores `Live` from its snapshot and undoes the marks from the journal to the
+  length it recorded. Both go back to the same point, as `*live = snapshot` does for both today (`items.rs:1009`,
+  the restore below it). A whole-call error skips the step's undo and the call's guard undoes everything, as today.
+- **Failed dispatch, discarded result, panic.** The guard holds `&mut Marks` and undoes to the call start. Today
+  the same marks go with the discarded copy of `Live`, so the behaviour is the same.
+- **`set_environment`.** Its marking moves inside the guard; if the `set_arguments` call after it fails
+  (`mod.rs` `set_environment`), the marks are undone with it, as the marked copy is dropped today.
+- **Failed flush.** `fail_flush` undoes the journal to `0`, which restores the marks of the last successful flush or
+  of `start` by mechanism. Every mark since comes from an input the failure discards (`Engine::write`,
+  `mark_watchers`, `mark_slot` in `realize_item` and `release_item`).
+- **Order.** `visit`, `visit_item`, `holds_mark` and the three internal checks ask about the slot the walk is at
+  (`flush.rs:119-181`, `items.rs:1495`); none needs to iterate a map.
+- **Slot reuse.** `Live::remove` has one caller (`flush.rs:1438`), so one `free_slot` covers it; it clears first, and a rollback puts the slot back from the snapshot and
+  the marks back from the journal.
+- **Clone and rebuild model.** `Session: Clone` copies the marks (task 2.5, 3.3); `rebuilt` reads only states and
+  item seeds from the tree and starts a session of its own.
+
+### 🔴 Open - RF13 The spec delta names the handler tables two ways and puts the failed-dispatch scenario under a requirement that says nothing of marks
+- **Severity:** Low
+- **Evidence:**
+  - Decision 0 and task 2.0 say "token table" becomes "handler table" in the specs, and the MODIFIED requirement
+    does so. The ADDED requirement in the same delta still says "the held-handler table or the token table", and its
+    scenarios say "the stream, handler or token tables" and "the token table and the held-handler table".
+  - The scenario "A failed dispatch leaves no marks" is added to `The engine mutates only caches it can rebuild`,
+    whose text is about what a session may mutate and lists the caches without the marks, which now sit outside the
+    live tree. The rule the scenario tests is in the ADDED requirement ("The tables and the marks SHALL be
+    restored for a failed call…").
+  - The scenario "A panicking call leaves the tables" checks the tables only, while the requirement and task 2.6
+    also restore the marks.
+- **Recommendation:** Use one name in the ADDED requirement and its scenarios ("the handler table", or "the handler
+  table's held handlers and tokens"). Move "A failed dispatch leaves no marks" under the ADDED requirement, and add
+  "the marks" to the caches the MODIFIED requirement lists. Add "and its marks" to the panicking-call scenario.
+
 ## Questions
 - Should the dispatch's stale-token check and the engine's `held` lookup (`mod.rs:576-585`, `dispatch.rs:20-27`) stay
   two lookups, or does the move of the tables into the session make one of them enough?
@@ -308,6 +348,10 @@ session-made ids) all hold against the code. The findings are about what the pla
   does today. `realize_item` is the call that writes tables between flushes.
 
 ## Summary
+- Check of the all-maps marks update (`e3fa6c22`), 2026-12-06: the update is verified against the code. Journal and
+  guard coverage of the marks (item guard, failed dispatch, failed flush, panic), ordering, slot reuse, clones, the
+  rebuild model and the flush's internal checks all hold. One Low finding, RF13, is open: wording in the spec
+  delta. It does not block implementation. `openspec validate speed-up-session-calls --strict` passes.
 - Owner decision 2026-12-06: RF6's flag pages reversed; all marks move to journaled maps in the session beside the
   tables (see the note under RF6).
 - Verification 2026-12-06 (second round): RF11 and RF12 verified. All twelve findings are verified, none is open,
