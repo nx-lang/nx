@@ -325,7 +325,7 @@ What holds:
 - **Clone and rebuild model.** `Session: Clone` copies the marks (task 2.5, 3.3); `rebuilt` reads only states and
   item seeds from the tree and starts a session of its own.
 
-### 🔴 Open - RF13 The spec delta names the handler tables two ways and puts the failed-dispatch scenario under a requirement that says nothing of marks
+### 🟡 Fixed - RF13 The spec delta names the handler tables two ways and puts the failed-dispatch scenario under a requirement that says nothing of marks
 - **Severity:** Low
 - **Evidence:**
   - Decision 0 and task 2.0 say "token table" becomes "handler table" in the specs, and the MODIFIED requirement
@@ -340,6 +340,8 @@ What holds:
 - **Recommendation:** Use one name in the ADDED requirement and its scenarios ("the handler table", or "the handler
   table's held handlers and tokens"). Move "A failed dispatch leaves no marks" under the ADDED requirement, and add
   "the marks" to the caches the MODIFIED requirement lists. Add "and its marks" to the panicking-call scenario.
+
+- **Fix (2026-12-06):** The ADDED requirement and its scenarios say "the handler table" throughout; "A failed dispatch leaves no marks" moved under the ADDED requirement; the panic scenario covers the tables and the marks.
 
 ## Questions
 - Should the dispatch's stale-token check and the engine's `held` lookup (`mod.rs:576-585`, `dispatch.rs:20-27`) stay
@@ -373,3 +375,4 @@ What holds:
   and the commit point (RF3, RF8). RF5 and RF7 are tests and call sites the tasks miss. RF4 and RF6 decide whether
   the measured gain holds for large sessions.
 - 10 findings: 1 High, 8 Medium, 1 Low.
+- Fix 2026-12-06 for RF13 (spec wording), applied by the coordinator; a wording-only change.
