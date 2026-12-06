@@ -771,15 +771,16 @@ impl<'p> Engine<'p> {
         if let Some(name) = request.index_param {
             let index = find(name)?;
             let label = format!("parameter '{name}'");
-            if machine
-                .normalize(
-                    element.declared,
-                    &index.1,
-                    Value::Int(i64::from(request.index)),
-                    &Path::Root(&label),
-                )
-                .is_err()
-            {
+            if let Err(error) = machine.normalize(
+                element.declared,
+                &index.1,
+                Value::Int(i64::from(request.index)),
+                &Path::Root(&label),
+            ) {
+                // A limit the check ran into is the call's failure, not the parameter's.
+                if error.diagnostics.iter().any(|found| found.limit.is_some()) {
+                    return Err(error);
+                }
                 return fail(
                     ITEM,
                     format!("The parameter '{name}' does not take an int."),

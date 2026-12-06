@@ -56,6 +56,7 @@ A session renders a root of a program artifact and keeps its output current as a
 | `nx_session_flush` | Returns one batch for the inputs since the last flush, or a null buffer when nothing changed. |
 | `nx_session_realize_item` | Realizes one item of a templated list for a virtualizing host: names the element's node, its template and items fields, the item's index and the template's item and index parameters, and returns the realized item's id. The next flush writes its content. |
 | `nx_session_release_item` | Releases a realized item. The next flush frees its content. |
+| `nx_session_set_stack_budget` | Sets the native stack later calls may use, for a host that calls from different stack depths. |
 | `nx_session_item_failures` | The realized items the last flush emptied because their content failed, as JSON: `[{ "item", "diagnostics" }]`. |
 | `nx_session_reset` | Returns a batch that builds the whole output again. |
 | `nx_session_free` | Releases the session. The artifact may be freed before it. |

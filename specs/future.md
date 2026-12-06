@@ -1034,10 +1034,10 @@ their probes exercise.
 
 ### List cells in the fiddle don't see the list's environment
 
-This one lives in the fiddle, not in NX. Cells that DrawnUI draws from an `ItemTemplate` are
-evaluated without the environment where the list sits, so a list inside a dark `provide` block
-shows light-mode tokens. The fiddle's own instance tree passes each component's environment down
-since its 0.12 update; template cells need the same.
+Fixed by the fiddle part of `move-drawnui-player-to-session`. Cells that DrawnUI draws from an
+`ItemTemplate` were evaluated without the environment where the list sits, so a list inside a dark
+`provide` block showed light-mode tokens. The player now realizes each cell as an item of the
+session, which builds it in the environment of the list's position.
 
 ## The Session: What `add-reactive-template-runtime` Left For Later
 

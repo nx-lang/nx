@@ -610,7 +610,10 @@ Every call of the engine that evaluates SHALL run under guards, in every build:
 - *depth*: the call depth and the expression-nesting limit of the options, as the value-evaluation
   APIs apply them, to each computation's run; the stack budget, measured from where the call of the
   session began and not from each computation's run, so that building instances inside instances is
-  bounded by one budget; the component depth; and
+  bounded by one budget. A host SHALL be able to set the budget between calls
+  (`Session::set_stack_budget(bytes)`), since it may call from different depths of its own stack,
+  and the new budget SHALL apply to every call after it. Setting it is not an input: it SHALL
+  change no output and no revision, and a failed call SHALL NOT put the earlier budget back; the component depth; and
   `max_instance_depth`, 500 by default, for the nesting of template instances in the live tree,
   named `maxInstanceDepth`;
 - *output*: `max_live_nodes`, 1,000,000 by default, for the nodes live in the stream after a batch,
@@ -638,6 +641,11 @@ which is the fallback a host shows.
   `maxStackBytes`, whichever the options reach first, and SHALL NOT exhaust the native stack
 - **AND** on a WebAssembly target whose stack is smaller than the default budget, with the budget
   set to what is free, it SHALL fail naming `maxStackBytes`
+
+#### Scenario: A host with less stack free lowers the budget for one call
+- **WHEN** a host sets the stack budget to less than a realization needs and calls `realize_item`
+- **THEN** the call SHALL fail with `nx-ir-resource-limit` naming `maxStackBytes` and change nothing
+- **AND** after the host sets a budget that is enough, the same call SHALL realize the item
 
 #### Scenario: An output cap stops a batch
 - **WHEN** a flush would leave more live nodes than `max_live_nodes`
@@ -841,18 +849,20 @@ return no session.
 ### Requirement: The session is exported through the C ABI
 The `nx-ffi` library SHALL export the session over a program artifact handle: start, set arguments,
 set environment, dispatch, realize an item, release a realized item, flush, read the last flush's
-realized item failures, reset and free. Batches SHALL cross as byte buffers the library owns until
-the caller releases them, with a null buffer for a flush that writes no batch. Root arguments, root
+realized item failures, set the stack budget of later calls (`nx_session_set_stack_budget(handle,
+bytes, out_buffer)`), reset and free. Batches SHALL cross as byte buffers the library owns until the
+caller releases them, with a null buffer for a flush that writes no batch. Root arguments, root
 environment values and effects SHALL cross in the value formats the library already uses. A realized
 item's element SHALL be named by its node id and its fields and parameters by name, a realized
 item's id SHALL be returned, and realized item failures SHALL cross as the library's diagnostics,
-each with its realized item id. Every session export SHALL answer through an `NxBuffer` the caller passes
-(`out_buffer`), which holds the batch, the failures or a failed call's
-diagnostics: `nx_session_realize_item(handle, node, template, items, index, item, index_param,
-out_item, out_buffer)`, `nx_session_release_item(handle, item, out_buffer)` and
+each with its realized item id. Every session export SHALL answer through an `NxBuffer` the caller
+passes (`out_buffer`), which holds the batch, the failures or a failed call's diagnostics:
+`nx_session_realize_item(handle, node, template, items, index, item, index_param, out_item,
+out_buffer)`, `nx_session_release_item(handle, item, out_buffer)` and
 `nx_session_item_failures(handle, out_buffer)`. A failure SHALL return the diagnostics the library
-already returns for a failed call, and a session handle SHALL stay usable after one. The ABI version SHALL be `16`.
-The exports SHALL be built with the guard meter, and no managed wrapper is required by this change.
+already returns for a failed call, and a session handle SHALL stay usable after one. The ABI version
+SHALL be `16`. The exports SHALL be built with the guard meter, and no managed wrapper is required
+by this change.
 
 #### Scenario: A C host drives a counter
 - **WHEN** a C caller starts a session for a `Counter`, applies the first batch to a mirror, encodes

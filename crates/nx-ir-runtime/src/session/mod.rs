@@ -853,6 +853,15 @@ impl Session {
         &self.options
     }
 
+    /// Sets how much native stack each later call of the session may use, measured from where
+    /// that call begins: [`SessionOptions::max_stack_bytes`] from here on. A host that calls from
+    /// different depths of its own stack, such as `realize_item` from inside the layout of a
+    /// nested list, sets it to what is free before the call. It is not an input: it changes no
+    /// output, and a failed call does not put it back.
+    pub fn set_stack_budget(&mut self, bytes: usize) {
+        self.options.max_stack_bytes = bytes;
+    }
+
     /// How many nodes the output holds.
     pub fn live_nodes(&self) -> u64 {
         self.now.live.live_nodes
@@ -1255,6 +1264,36 @@ mod tests {
         mirror.apply(&batch).expect("the mirror applies it");
         assert_eq!(session.realized_items().len(), 3);
         assert_eq!(guards, 1, "one guard for the one item with work");
+    }
+
+    /// The stack budget a host sets applies to the calls after it, and a larger one lets the
+    /// same call through.
+    #[test]
+    fn a_stack_budget_set_between_calls_applies_to_the_next_call() {
+        let (mut session, mirror) = corpus_session("realized-items", "Roster", &[]);
+        let node = mirror.nodes_with_field("ItemTemplate")[0];
+        let request = || RealizeItem {
+            node,
+            template: "ItemTemplate",
+            items: "ItemsSource",
+            index: 0,
+            item: "Item",
+            index_param: Some("Index"),
+        };
+        session.set_stack_budget(1);
+        let error = session.realize_item(request()).expect_err("no stack");
+        assert_eq!(error.diagnostics[0].code, "nx-ir-resource-limit");
+        assert_eq!(
+            error.diagnostics[0].limit.as_ref().map(|limit| limit.name),
+            Some("maxStackBytes")
+        );
+        assert!(session.realized_items().is_empty());
+        session.set_stack_budget(1 << 20);
+        assert_eq!(session.options().max_stack_bytes, 1 << 20);
+        session
+            .realize_item(request())
+            .expect("the item is realized");
+        assert!(session.flush().expect("the flush").is_some());
     }
 
     /// A call that panics part way leaves the session as it was: nothing of it is changed until

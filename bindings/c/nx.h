@@ -426,6 +426,21 @@ NxEvalStatus nx_session_release_item(struct NxSessionHandle *handle,
                                      struct NxBuffer *out_buffer);
 
 /**
+ * Sets how much native stack each later call on the session may use, measured from where that
+ * call begins (`maxStackBytes`). A host that calls from different depths of its own stack, such
+ * as [`nx_session_realize_item`] from inside the layout of a nested list, sets it to what is
+ * free before the call. It changes no output. On success the payload is null.
+ *
+ * # Safety
+ *
+ * As [`nx_session_flush`].
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_set_stack_budget(struct NxSessionHandle *handle,
+                                         uintptr_t bytes,
+                                         struct NxBuffer *out_buffer);
+
+/**
  * The realized items the last successful flush emptied because their content failed. The
  * payload is UTF-8 JSON, `[{ "item": 3, "diagnostics": [ … ] }]`, in the order the flush
  * visited them. Each stays realized, and a later flush builds it again when what it read

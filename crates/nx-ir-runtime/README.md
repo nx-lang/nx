@@ -511,6 +511,9 @@ diagnostic. A host on such a stack does one of two things:
   less a margin. An evaluation that needs more then fails with `nx-ir-resource-limit` naming
   `maxStackBytes` and the budget that was in force. A budget may be lower than a legitimate
   program needs, in which case that program gets the diagnostic too.
+  A session's budget is set at `Session::start` and can be set again before any call with
+  `Session::set_stack_budget`, for a host that calls from different depths of its stack, such as
+  `realize_item` from inside a list's layout.
 - **Links a larger stack.** With the deepest evaluation's need free below the deepest point the
   host calls from, the nesting limit is met before the stack is.
 

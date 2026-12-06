@@ -951,7 +951,7 @@ fn ir_after_build(program: *mut NxProgramArtifactHandle) -> (NxEvalStatus, Vec<u
 use nx_ffi::{
     nx_session_dispatch, nx_session_flush, nx_session_free, nx_session_item_failures,
     nx_session_realize_item, nx_session_release_item, nx_session_reset, nx_session_set_arguments,
-    nx_session_set_environment, nx_session_start, NxSessionHandle,
+    nx_session_set_environment, nx_session_set_stack_budget, nx_session_start, NxSessionHandle,
 };
 use nx_value_stream::wire::Op;
 use nx_value_stream::{decode_batch, encode_dispatch, HostMirror, HostValue};
@@ -1269,6 +1269,13 @@ fn a_c_host_realizes_an_item_of_a_templated_list() {
         failures[0]["diagnostics"][0]["code"],
         "nx-ir-division-by-zero"
     );
+
+    // A host sets the stack budget for the calls that follow.
+    let mut out = empty_buffer();
+    let status =
+        unsafe { nx_session_set_stack_budget(session, 512 * 1024, &mut out as *mut NxBuffer) };
+    assert!(matches!(status, NxEvalStatus::Ok));
+    assert!(out.ptr.is_null());
 
     let mut out = empty_buffer();
     let status = unsafe { nx_session_release_item(session, item, &mut out as *mut NxBuffer) };

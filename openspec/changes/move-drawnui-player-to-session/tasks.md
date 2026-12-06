@@ -98,6 +98,9 @@
       an index from stream node to instance and from realized item id to slot, each instance's
       realized items sorted by id and by key hash, a key descriptor cached per record type, and
       `realize_item` reading the one item.
+- [x] 2.13 `Session::set_stack_budget(bytes)` and `nx_session_set_stack_budget`: a host that calls
+      from different depths of its native stack sets the budget of the calls that follow. A limit
+      that the index parameter's check runs into is returned as itself.
 
 ## 3. Transports
 
@@ -172,23 +175,23 @@
 
 ## 6. Player on the session
 
-- [ ] 6.1 On a fiddle branch: point `nx/rust/Cargo.toml` at a sibling checkout of
+- [x] 6.1 On a fiddle branch: point `nx/rust/Cargo.toml` at a sibling checkout of
       `feature/template-runtime` by path (`nx-ir-runtime`, `nx-value`, `nx-value-stream`). Record in
       the manifest's comment that this state must not merge into main. Build the images with
       `@nx-lang/sdk-wasm` from the same checkout.
-- [ ] 6.2 Move the fiddle's `nx` language `@nx-lang/*` pins to packs built from the same checkout,
+- [x] 6.2 Move the fiddle's `nx` language `@nx-lang/*` pins to packs built from the same checkout,
       since the compiler writes `record-keys-v1`. Run the fiddle's TypeScript tests.
-- [ ] 6.3 Before changing code, run `the_walk_an_event_costs` and record the per-event numbers.
-- [ ] 6.4 Replace `InstanceTree` and its passes with `Session::start("root", …)`. The player keeps
+- [x] 6.3 Before changing code, run `the_walk_an_event_costs` and record the per-event numbers.
+- [x] 6.4 Replace `InstanceTree` and its passes with `Session::start("root", …)`. The player keeps
       `RuntimeOptions`-equivalent `SessionOptions` (fuel, stack budget from
       `emscripten_stack_get_free`).
-- [ ] 6.5 Op applier: a node-id map to `Drawn` entries, each keeping its set properties, children
+- [x] 6.5 Op applier: a node-id map to `Drawn` entries, each keeping its set properties, children
       and cell hosts. `CREATE`/`INSTANCE` build controls, `SET` goes through the generated setters
       (absent means default), list ops become child operations, `FREE` drops, and the realized-item
       ops drive cell hosts. Keep the "same hooks or rebuild in place" rule on handler-field and
       templated-ness changes. After `ITEM_INDEX`, call `items_changed` for the affected indexes.
       Keep `LEFT_OUT`, the "NX: no X" stand-in, `DesignerAction`, and the once-per-program notices.
-- [ ] 6.6 Events:
+- [x] 6.6 Events:
       - clone the `Session` (also before each realized item bind), build a dispatch batch with
         `nx-value-stream`'s encoder, and call `dispatch` and then `flush`;
       - decode the batch and update the node-id, token and realized item tables at once;
@@ -198,29 +201,29 @@
       - tag hooks with the session's generation and drop events from an earlier program.
 
       Remove `rebind`. Route effects and realized item failures to the console as today.
-- [ ] 6.7 Realized items: in `bind_cell`, realize an item for (node, `ItemTemplate`, `ItemsSource`,
+- [x] 6.7 Realized items: in `bind_cell`, realize an item for (node, `ItemTemplate`, `ItemsSource`,
       index, the catalog's item and index parameter names), flush, and draw it. Keep items realized
       across recycling, up to `MAX_REALIZED_ITEMS` (1,000), releasing the least recently bound past
       that. Never release a
       realized item a batch released. Realize again the items a failed flush discarded on their next
       bind. Remove the second tree, `cell_render`, `drop_cell_nodes` and the items comparison. Name
       a failing template once and leave the realized item empty.
-- [ ] 6.8 Runs: start a new session per run. Apply its first batch to a `HostMirror`, match the read
+- [x] 6.8 Runs: start a new session per run. Apply its first batch to a `HostMirror`, match the read
       value against the standing controls by position with `takes`, remap node ids and tokens, drop
       the old realized items, and reset DrawnUI's items.
-- [ ] 6.9 Nesting: count controls from the node map, with realized items continuing their list's
+- [x] 6.9 Nesting: count controls from the node map, with realized items continuing their list's
       depth. Keep `MAX_NESTING`, and drop component counting in favor of the session's
       `maxComponentDepth`.
-- [ ] 6.10 Keep the `patches`, `mounts` and `last_event_costs` counters meaningful (patches are setter
+- [x] 6.10 Keep the `patches`, `mounts` and `last_event_costs` counters meaningful (patches are setter
       calls and mounts are control builds).
-- [ ] 6.11 Tests: keep all 27 headless tests passing, rewritten where they read tree keys. Add a
+- [x] 6.11 Tests: keep all 27 headless tests passing, rewritten where they read tree keys. Add a
       `HostMirror` check after every batch in the tests, plus tests for env tokens in realized
       items, realized item state across an insert with a keyed item type, a handler in a template
       body, a control that gains a bound event or a template, two events in one frame where the
       first changes the second's token, a nesting refusal that restores the session, a run that
       keeps scroll and resets realized item state, the realized-item cap, and a realized item that
       fails after a handler changes its item. Run `npm run test:nx:rust` and `browser-check.mjs`.
-- [ ] 6.12 Run `the_walk_an_event_costs` again and record both numbers in the fiddle PR, set against
+- [x] 6.12 Run `the_walk_an_event_costs` again and record both numbers in the fiddle PR, set against
       the 709 µs / 65 controls baseline.
 - [ ] 6.13 Open the fiddle PR as a draft. It merges only after an NX release carries the session and
       the pins move to published crates.

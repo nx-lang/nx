@@ -269,7 +269,7 @@ state survives an edited run. To keep controls (and scroll positions) across run
 applies the new session's first batch to a `HostMirror`, reads the rendered value, and matches it by
 position against its drawn controls with today's `takes` rule. This is the only place the positional
 diff stays. Kept controls take the new node ids and tokens. The old session's realized items are
-dropped, and the player resets DrawnUI's items, so the realized items DrawnUI binds again realized
+dropped, and the player resets DrawnUI's items, so the cells DrawnUI binds again realize
 items in the new session.
 
 Within a session the player applies ops directly. It keeps a map from node id to its `Drawn` entry,
@@ -369,6 +369,29 @@ What is left grows with the list and not with what is realized: the list express
 That is the 2 ms of an edit on 2,000 items and the 10 ms on 10,000. An insert at `0` with every item
 realized writes one `ITEM_INDEX` for each, which is the host's work too. `realize_item` also has a
 fixed cost for its guard, about 20 µs at 1,000 to 2,000 realized items.
+
+### The fiddle player, measured
+
+`the_walk_an_event_costs`, release build, one event. The old player ran a dispatch and a pass over
+its tree, then drew. The new one runs a dispatch and a flush, then draws, and its number includes
+the clone of the session it takes for each event.
+
+| Program | Controls | Old: dispatch and pass / draw | New: dispatch and flush / draw |
+| --- | --- | --- | --- |
+| NxControls | 65 | 153 µs / 20 µs | about 41 µs / 3 µs |
+| NxSettings | 27 | 576 µs / 15 µs | about 46 µs / 3.5 µs |
+| NxWelcome | 6 | 86 µs / 5 µs | about 44 µs / 4.5 µs |
+
+Two things differ from the plan:
+
+- Nesting counts controls only, up to 128. Components are left to the session's
+  `maxComponentDepth`.
+- DrawnUI's `MeasureAll` binds every row, so every item is realized. A list of 100,000 items should
+  set `MeasureItemsStrategy=MeasureFirst`, as the 100,000-item test does.
+
+The player calls `realize_item` from inside DrawnUI's layout, where less native stack is free than
+at an event. A session's stack budget was fixed at `Session::start`, so the session takes a new
+one between calls: `Session::set_stack_budget` and `nx_session_set_stack_budget`.
 
 ## Risks / Trade-offs
 
