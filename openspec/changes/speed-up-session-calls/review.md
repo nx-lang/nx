@@ -376,3 +376,73 @@ What holds:
   the measured gain holds for large sessions.
 - 10 findings: 1 High, 8 Medium, 1 Low.
 - Fix 2026-12-06 for RF13 (spec wording), applied by the coordinator; a wording-only change.
+
+## New Findings Discovered During 2026-12-06 23:45 Implementation Review
+
+**Reviewed code:** commits `a000d6bf`, `899735da`, `17243d1b` against `origin/feature/template-runtime`:
+`crates/nx-ir-runtime/src/session/` (`tables.rs`, `rollback.rs`, `mod.rs`, `flush.rs`, `items.rs`, `place.rs`,
+`encode.rs`, `engine.rs`, `dispatch.rs`, `live.rs`, `probe.rs`), `crates/nx-api/examples/session_bench.rs`,
+`specs/future.md`, and the change's `design.md` (Measurements, Deviations) and `tasks.md`.  
+**Tests run:** `cargo test -p nx-ir-runtime` (and `--features metered`), `-p nx-value-stream`, `-p nx-ffi`,
+`-p nx-api`: all pass.
+
+Checked and found sound: every write to `StreamTables`, `HandlerTable` and `Marks` goes through a `Journaled`
+method that records its undo (the fields are private to `tables.rs`); each undo record is exact under LIFO order
+(`Hold` reused or new, `Release` with the `released` pop, `Freed` split, `Sent` with and without a held handle,
+`Reset` restoring held tokens from the old token map); the commit points match the design (`set_arguments` if
+changed, `realize_item` if new, `release_item` if held, `dispatch` on success, `set_environment`, and `flush`/
+`reset` after `batch()`); `fail_flush` restores `now` and undoes to `0` together; the item guard undoes marks and
+tables to its recorded position; `free_slot` clears a slot's marks before the id can be reused; no map iteration
+drives order or output (`Reset` undo iterates the old token map, but only to set per-handle tokens); the
+noted-strings list frees exactly the strings the old full scan freed (every count-0, unpinned string is noted by
+the transition that made it so); handle reuse waits for `free_released` after `encode`; `Session: Clone` copies
+the journal so a clone can undo its own failed flush. The counted test measures what it claims, and the bench
+numbers are plausible for removing a 6,019-entry copy per flush. Deviations 1–8 are acceptable; deviation 4 (an
+unheld handle gets a token with no map entry) gives the same dispatch result as before (stale) and changes no
+batch.
+
+### 🔴 Open - RF14 A panic inside the free step loses the noted-strings list, so the guard does not restore the tables
+- **Severity:** Low
+- **Evidence:** `tables.rs:470` takes `stream.noted` with `std::mem::take` before anything is journaled, then the
+  loop pushes a `Record::String` for each removed string (`tables.rs:484`), and the `Record::Checked(noted)` that
+  would give the list back is pushed only after the loop (`tables.rs:487`). A panic at one of the loop's writes
+  (which `probe::journal_write` raises after `push`, `tables.rs:362-366`) unwinds with the taken list still in a
+  local, so `undo_to` restores the removed strings but leaves `noted` empty. Those strings are then never visited
+  by a later free step: they stay in the string table and their ids are never freed in a batch. That breaks the
+  invariant `push` documents ("a panic here leaves a journal that undoes the write"). Confirmed with a temporary
+  test (not committed): a `Journaled` with one noted string, guard opened, `panic_after_writes(1)`,
+  `free_strings()`; after the unwind `noted.len()` is 0, not 1. `rollback.rs:214` panics only at writes
+  `1, 2, w/2, w-1, w`, none of which lands inside the free loop in the tested calls, so
+  `a_call_that_panics_after_writes_leaves_the_tables_and_the_marks` does not see it, although its doc
+  (`rollback.rs:241-244`) says "wherever the panic falls". No non-probe panic is likely in that loop, so the impact is
+  a hole in the guarantee and in the test, not a bug a host meets today.
+- **Recommendation:** Journal the take before the loop: push `Record::Checked(noted.clone())` (or take the list
+  through a record first and iterate a clone of the `Arc`s) so that every later record undoes on top of it, or
+  iterate `&self.stream.noted` and take it only after the loop with the `Checked` push. Add a unit test in
+  `tables.rs` like the one above, and in `panics_leave_the_tables` panic at every write from `1` to `w` for at least
+  the flush case (or at the writes recorded by the free step), so the test matches its doc.
+
+### 🔴 Open - RF15 `render_once` never commits its guard, so every call undoes the whole build's journal before dropping it
+- **Severity:** Low
+- **Evidence:** `mod.rs:1028-1040` (`render_once_reported`) opens `tables.guard()` on a fresh `Journaled`, runs the
+  build and `batch()`, and returns without `guard.commit()`. `TablesGuard::drop` (`tables.rs:958-970`) then runs
+  `undo_to(0)` over every record of the build (a hash insert or remove per string count, string id, type, template,
+  handler and token), only for the tables to be dropped right after. Before this change the tables were simply
+  dropped. `start` and `rebuilt` commit (`mod.rs:374-381`, `mod.rs:741-748`), so the one-shot path is the only one
+  that pays. It is the ordinary render the session-versus-ordinary validation and hosts' one-shot renders use; the
+  output is unchanged, only the cost.
+- **Recommendation:** Call `guard.commit()` after `batch()` in `render_once_reported`, as `start` does (the tables
+  are dropped with the function either way). Optionally note in `TablesGuard`'s doc that an uncommitted guard
+  undoes its whole journal on drop, so a caller that throws the tables away should commit.
+
+### Summary of the implementation review
+- The implementation matches the design and its deviations. Rollback is correct at every commit point I traced
+  (failed, discarded, panicking and failed-flush calls, nested item guards, reset), the journal has no write that
+  skips it, slot reuse inherits no mark, handle reuse waits for the batch, output order comes from the tree walk
+  only, and all five test suites pass, with the metered build too.
+- Two Low findings, no blocker: RF14 (a panic inside the free step loses the noted list, and the panic test's
+  sample points miss it) and RF15 (`render_once` undoes its whole build journal for nothing).
+- Not a finding but worth a line: `TablesGuard::drop` returns silently when the cell is still borrowed
+  (`tables.rs:962-964`), which would leave the session with empty default tables. No current path keeps a borrow
+  past the guard, so a `debug_assert!` there would be enough to keep it that way.
+- Task 5.4 (fiddle presets on BretPC) and 6.1 (archive) remain open as `tasks.md` says.
