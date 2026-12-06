@@ -1285,7 +1285,9 @@ pub unsafe extern "C" fn nx_session_release_item(
 /// Sets how much native stack each later call on the session may use, measured from where that
 /// call begins (`maxStackBytes`). A host that calls from different depths of its own stack, such
 /// as [`nx_session_realize_item`] from inside the layout of a nested list, sets it to what is
-/// free before the call. It changes no output. On success the payload is null.
+/// free before the call. It changes no output. On success the payload is null. A realized item
+/// that runs out of stack in a flush fails alone and is not rebuilt when the budget is raised:
+/// release it and realize it again.
 ///
 /// # Safety
 ///

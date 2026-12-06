@@ -92,6 +92,15 @@ fn whole_call(error: &NxIrRuntimeError) -> bool {
     })
 }
 
+/// Whether a failure is a limit of the call, which a check returns as it is rather than as a
+/// refusal of the value it checked.
+fn hit_limit(error: &NxIrRuntimeError) -> bool {
+    error
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.limit.is_some())
+}
+
 /// What keys the records of one type: the type that declares the key clause, and the names of
 /// its key fields in written order.
 #[derive(Debug)]
@@ -778,7 +787,7 @@ impl<'p> Engine<'p> {
                 &Path::Root(&label),
             ) {
                 // A limit the check ran into is the call's failure, not the parameter's.
-                if error.diagnostics.iter().any(|found| found.limit.is_some()) {
+                if hit_limit(&error) {
                     return Err(error);
                 }
                 return fail(
@@ -802,7 +811,8 @@ impl<'p> Engine<'p> {
             item.clone(),
             &Path::Root(&label),
         ) {
-            if whole_call(&error) {
+            // A limit the check ran into is the call's failure, not the parameter's.
+            if hit_limit(&error) {
                 return Err(error);
             }
             return fail(ITEM, error.to_string());

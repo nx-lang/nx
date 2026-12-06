@@ -1270,12 +1270,45 @@ fn a_c_host_realizes_an_item_of_a_templated_list() {
         "nx-ir-division-by-zero"
     );
 
-    // A host sets the stack budget for the calls that follow.
-    let mut out = empty_buffer();
-    let status =
-        unsafe { nx_session_set_stack_budget(session, 512 * 1024, &mut out as *mut NxBuffer) };
+    // A host sets the stack budget for the calls that follow: with too little, the next call
+    // fails naming `maxStackBytes` and the handle stays usable; with enough, it goes through.
+    let set_budget = |bytes: usize| {
+        let mut out = empty_buffer();
+        let status =
+            unsafe { nx_session_set_stack_budget(session, bytes, &mut out as *mut NxBuffer) };
+        assert!(matches!(status, NxEvalStatus::Ok));
+        assert!(out.ptr.is_null());
+    };
+    set_budget(1);
+    let (status, payload) = session_call(nx_session_set_arguments, session, br#"{ "weight": 2 }"#);
+    let payload = if matches!(status, NxEvalStatus::Ok) {
+        let mut out = empty_buffer();
+        let status = unsafe { nx_session_flush(session, &mut out as *mut NxBuffer) };
+        assert!(
+            !matches!(status, NxEvalStatus::Ok),
+            "the flush has no stack"
+        );
+        copy_and_free_buffer(out)
+    } else {
+        payload
+    };
+    assert!(
+        String::from_utf8_lossy(&payload).contains("maxStackBytes"),
+        "{}",
+        String::from_utf8_lossy(&payload)
+    );
+    set_budget(512 * 1024);
+    let (status, payload) = session_call(nx_session_set_arguments, session, br#"{ "weight": 2 }"#);
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&payload)
+    );
+    let (status, batch) = flush(session);
     assert!(matches!(status, NxEvalStatus::Ok));
-    assert!(out.ptr.is_null());
+    if let Some(batch) = batch {
+        mirror.apply(&batch).expect("the batch applies");
+    }
 
     let mut out = empty_buffer();
     let status = unsafe { nx_session_release_item(session, item, &mut out as *mut NxBuffer) };
