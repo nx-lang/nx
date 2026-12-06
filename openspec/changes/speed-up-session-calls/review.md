@@ -162,6 +162,14 @@ session-made ids) all hold against the code. The findings are about what the pla
   sets and a bitset, states nothing iterates the map to choose order, and the bench gets a many-marks,
   many-guarded-items case (task 1.1).
 - **Verification:** Decision 2 uses `flags: Pages<u8>` beside the slots and a `HashMap<CompRef, Mark, IdHasher>` read only for a marked slot, says why over sparse sets and a flat bitset, and states that nothing iterates the map to choose an order. Task 1.1 adds the many-marks, many-guarded-items bench case.
+- **Owner decision (Bret, 2026-12-06):** The flag-page form is reversed. All mark storage moves to three maps that
+  hold only what is marked (marked slots, slots with a marked slot below, each marked computation's mark by
+  `CompRef`), with `IdHasher`, out of `Live` and into the session beside the tables, written through the same journal
+  and guards. Why: with the marks journaled outside `Live`, neither a call's copy of `Live` nor an item guard's
+  snapshot copies them, which removes the bulk case this finding raised (a `set_environment` marking many watchers
+  made every guarded item step pay for every mark) without flag pages. The flush walk stays the only source of order;
+  the cost is a hash lookup per child on the walk and journal entries in proportion to the marks, which task 1.1's
+  bench measures. Design decision 2, Risks, tasks 3.1-3.4 and the spec delta are rewritten to match.
 
 ### ✅ Verified - RF7 Marks are cleared today by replacing a record, and the plan drops them only for a freed slot
 - **Severity:** Medium
@@ -300,6 +308,8 @@ session-made ids) all hold against the code. The findings are about what the pla
   does today. `realize_item` is the call that writes tables between flushes.
 
 ## Summary
+- Owner decision 2026-12-06: RF6's flag pages reversed; all marks move to journaled maps in the session beside the
+  tables (see the note under RF6).
 - Verification 2026-12-06 (second round): RF11 and RF12 verified. All twelve findings are verified, none is open,
   and no new finding was found. The plan is complete enough to implement. `openspec validate
   speed-up-session-calls --strict` passes.

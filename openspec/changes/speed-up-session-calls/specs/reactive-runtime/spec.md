@@ -2,8 +2,8 @@
 
 ### Requirement: A call copies no id table and no slot page only to mark it
 A session call SHALL NOT copy a stream table, the held-handler table or the token table whole, SHALL
-NOT copy a slot page only to set or clear a mark, and SHALL NOT visit every string of the string
-table to find the ones to free. The tables SHALL be restored for a failed call, a call whose result
+NOT copy any page of the live tree to set or clear a mark, and SHALL NOT visit every string of the
+string table to find the ones to free. The tables and the marks SHALL be restored for a failed call, a call whose result
 the session discards, a call that panics, and a failed flush, by undoing the writes made since the
 call started or since the last successful flush, so that `A failed call changes nothing` holds as
 before. Dispatch SHALL read a type key by its id without building a map. The session SHALL write the
@@ -21,7 +21,8 @@ same batches, and its metered build SHALL report the same counts, as before.
   `locale` but holds an edge to a kept result that did not read it either is marked to be checked,
   and the next flush finds that the computation's record holds
 - **THEN** neither call SHALL copy a slot page other than the page holding that computation, which
-  takes the revision it verified at
+  takes the revision it verified at; marking the computation and clearing its mark SHALL copy no
+  page
 
 #### Scenario: A failed flush undoes its table writes
 - **WHEN** a flush adds strings, types, templates and handlers, and then fails
@@ -52,3 +53,8 @@ Dropping every cache and building again from the source cells SHALL give the sam
   same program, given the first session's root arguments and root environment values, and its
   component state is set to the first session's by the test harness
 - **THEN** both mirrors SHALL read the same value
+
+#### Scenario: A failed dispatch leaves no marks
+- **WHEN** a dispatch's handler writes a state cell, so that its readers are marked, and then fails
+- **THEN** the session SHALL hold the marks it held before the dispatch, and the next flush SHALL
+  run what it would have run had the dispatch's handler not run

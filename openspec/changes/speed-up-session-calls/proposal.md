@@ -38,10 +38,12 @@ tables.
   flush. A successful flush drops the journal. No call copies a table.
 - **Freed strings found without a scan.** Counting a string out to zero notes it, and the free step
   visits only the noted strings.
-- **Marks outside the slot pages.** The `marked` and `below` flags become two bits per slot in a
-  `Pages<u8>` beside the slots; each marked computation's mark sits in a small map keyed by
-  `CompRef` with a cheap hasher. Setting and clearing marks copies no slot page. Every place that
-  clears a mark today by replacing a record clears it through one method.
+- **Marks in journaled maps beside the tables.** The marks leave the slots and `Live`: the session
+  keeps three maps that hold only what is marked (the slots to visit, the slots with a marked slot
+  below, each marked computation's mark), with a cheap integer hasher, written through the same
+  journal and guards as the tables. Setting and clearing marks copies no page, and neither a call's
+  copy of `Live` nor an item guard's snapshot copies them. The flush walk alone decides order.
+  Every place that clears a mark today by replacing a record clears it through one method.
 - **Type keys by id.** The tables keep a vector of type keys indexed by type id, appended with the
   type map. Dispatch reads it and builds nothing.
 - **Handlers and tokens without SipHash.** Held handlers become a slab indexed by handle, whose
@@ -75,8 +77,8 @@ None.
 
 ## Impact
 
-- `crates/nx-ir-runtime/src/session/`: `live.rs` (`Tables` splits into `StreamTables` and `HandlerTable` and moves out, `Live`, marks), `mod.rs` (the
-  table guard, call and flush rollback, dispatch), `flush.rs`, `items.rs`, `place.rs`, `encode.rs`
+- `crates/nx-ir-runtime/src/session/`: `live.rs` (`Tables` splits into `StreamTables` and `HandlerTable` and moves out, the
+  marks move out of `Live`), `mod.rs` (the table guard, call and flush rollback, dispatch), `flush.rs`, `items.rs`, `place.rs`, `encode.rs`
   (journaled writes, the free step), `engine.rs` (the existing `Undo` records fold into the journal),
   `probe.rs` (copy counters, a panic after a table write).
 - `crates/nx-api/examples/session_bench.rs`: a dispatch-and-flush case with large tables, and one

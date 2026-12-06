@@ -4,8 +4,7 @@
       thousands of strings, types and handlers; and a flush with many marks (a `set_environment`
       that marks many watchers) and many guarded realized items. Record wall time and callgrind
       instruction counts before any change, in `design.md`.
-- [ ] 1.2 Add test-build copy counters to `probe.rs` (table entries copied, slot pages copied, flag
-      pages copied, string entries visited by the free step, and report-only counts for the cache,
+- [ ] 1.2 Add test-build copy counters to `probe.rs` (table entries copied, slot pages copied, string entries visited by the free step, and report-only counts for the cache,
       kept-store, free-list and node-run copies) and the counted test with today's counts, so the
       changes below show up as drops. Keep them out of the metered report.
 
@@ -31,13 +30,13 @@
       error from `flush` or `reset`, `fail_flush` undoes the journal to `0` (the last successful
       flush) in the same step that restores `now` from `flushed`; a successful flush clears the
       journal.
-      `Session: Clone` copies the tables and the journal whole.
+      `Session: Clone` copies the tables, the marks and the journal whole.
 - [ ] 2.6 Add `probe::panic_after_writes(n)`, panicking on the `n`-th journaled write of a call.
       Test `realize_item`, `flush` and `reset` panicking at several `n`, up to writes made by
       `encode` in `batch()`: the tables, journal length and marks are as before the call, and a
       later flush matches the rebuild model. The `flush` and `reset` cases run a `realize_item`
-      first, so the call start differs from the last flush. Check `dispatch`'s journal length is
-      unchanged.
+      first, so the call start differs from the last flush. Run it for `dispatch` too, which writes
+      marks: after a panic its marks are as before the call.
 - [ ] 2.7 Tests that leave the tables equal to what they were: a flush that inserts strings, types,
       templates and handlers, then fails; a reset that fails after `Engine::reset` (low
       `max_batch_cells`); a flush whose batch is refused after `encode` wrote ids; a
@@ -47,18 +46,27 @@
       count reaches zero or when `string_id` inserts it unheld and unpinned, re-check each in the
       free step, keep the freed ids sorted.
 
-## 3. Marks beside the slots
+## 3. Marks in journaled maps
 
-- [ ] 3.1 Move `Slot::marked` and `Slot::below` into `flags: Pages<u8>` beside the slots, and
-      `Comp::mark` into a `HashMap<CompRef, Mark, IdHasher>` read only for a marked slot. Update
-      `mark`, `mark_slot`, `holds_mark`, `mark_watchers`, the flush visit and the realized-item paths.
-      Keep `Comp::verified` in the record and its write in `take_mark`.
-- [ ] 3.2 Add `Live::clear_mark` and call it from `record`, `take_mark`, the healed item's record
-      replacement (`items.rs:1519`), `forget`, and `remove` (all of the slot's computations before
-      the slot is taken, and its flag byte). Debug-assert no mark where computations are rebuilt
-      (`place.rs:260`, `1294`, `1861`), and after a successful flush that no flag is set on the root
-      and the map is empty. Keep the flush's internal checks, now against the flags.
-- [ ] 3.3 Test: a failed call leaves no stale marks, and the next flush visits only what it should;
+- [ ] 3.1 Remove `Slot::marked`, `Slot::below` and `Comp::mark`. Add a session-owned `Marks` beside
+      the tables, outside `Live`: `marked` and `below` sets of slot ids and a `comps` map from
+      `CompRef` to `Mark`, all with `IdHasher`, private, written only through journaling methods
+      (set and clear each, with the old value) under the call's guard. Make `mark`, `mark_slot`,
+      `mark_watchers` and `holds_mark` engine functions over `&Live` and the marks; route
+      `Engine::write`, `set_environment`'s marking, the flush visit and the realized-item paths
+      through them. Nothing iterates the maps to choose an order. Keep `Comp::verified` in the
+      record and its write in `take_mark`.
+- [ ] 3.2 Add `clear_mark` and call it from `record`, `take_mark`, the healed item's record
+      replacement (`items.rs:1519`), `forget`, and slot freeing (an engine `free_slot` around
+      `Live::remove` that clears the slot's computations' marks and its `marked`/`below` entries
+      before the slot is taken). Debug-assert no mark where computations are rebuilt
+      (`place.rs:260`, `1294`, `1861`), and after each successful flush that all three maps are
+      empty. Move the flush's internal checks to the maps.
+- [ ] 3.3 The item guard undoes a failed item's mark changes from the journal instead of restoring
+      them from its snapshot. `Session: Clone` copies the marks; the rebuild model starts with empty
+      ones.
+- [ ] 3.4 Test: a failed call, a dispatch whose handler fails and a failed flush leave the marks as
+      the guards say (call start, call start, empty), and the next flush visits only what it should;
       a `set_environment` that changes root value `locale`, where a computation holds an edge to a
       kept result that did not read `locale` and is marked to be checked, copies only that
       computation's page when the flush finds its record holds. Run the same check for a computation
@@ -82,7 +90,7 @@
 - [ ] 5.1 Corpus goldens, recorded meter reports, value-stream tests, session-versus-ordinary
       validation and the stress test pass unchanged.
 - [ ] 5.2 The counted test shows no table entries copied, no string entries visited beyond those
-      counted out, and no flag-only slot page copies; tighten its bounds.
+      counted out, and no page copied to set or clear a mark; tighten its bounds.
 - [ ] 5.3 Re-run the bench and callgrind; record before and after in `design.md`.
 - [ ] 5.4 Re-measure the fiddle presets on BretPC through Remote Control and record them.
 - [ ] 5.5 Update `specs/future.md`: remove the hotspots this fixes, and add the copies left (the
