@@ -63,10 +63,25 @@ freeing is about a third of the warm cost, the flag pages about 14%.
 
 ## Decisions
 
+### 0. `Tables` splits into `StreamTables` and `HandlerTable`
+
+Today one `Tables` holds two different jobs. This change rewrites the struct anyway, so it splits
+and renames it (owner's choice, 2026-12-06):
+
+- **`StreamTables`**: what the value stream has taught the host, so later ops send a number: the
+  strings with their counts and pins, the type map and its `type_keys`, the template map, and their
+  counters. The name follows the specs' "stream tables" and HTTP/2's HPACK *dynamic table*, which
+  an encoder and decoder keep in step the same way.
+- **`HandlerTable`**: the handlers a host can call, by token: the `held` slab, the `tokens` map and
+  their counters. It follows Cap'n Proto's export table: ids one side hands out for things the other
+  side may call. The specs' "token table" becomes "handler table".
+
+Both are owned by `Session` and write through the one `Journal`. Below, "the tables" means both.
+
 ### 1. Tables are owned by the session and journaled, not shared
 
-`Tables` moves out of `Live` into `Session`, owned outright, beside a `Journal`. Its fields become
-private. Lookups read plain maps, as today. Every write goes through a method that pushes one undo
+`StreamTables` and `HandlerTable` move out of `Live` into `Session`, owned outright, beside a
+`Journal`. Their fields become private. Lookups read plain maps, as today. Every write goes through a method that pushes one undo
 record; the records the code needs are:
 
 - **Insert** of a key into `strings`, `types` (with the push onto `type_keys`), `templates`,
@@ -90,7 +105,7 @@ tables go away with the private fields.
 
 **The guard and the commit point.** Each public call (`set_arguments`, `set_environment`,
 `realize_item`, `release_item`, `dispatch`, `flush`, `reset`) opens a `TablesGuard` that holds
-`&mut Tables`, `&mut Journal` and the journal length to undo to. The engine borrows the tables
+`&mut StreamTables`, `&mut HandlerTable`, `&mut Journal` and the journal length to undo to. The engine borrows the tables
 through the guard, and `batch()` takes the same guard after `engine.finish()`, so `encode`'s writes
 and a batch refused on `max_batch_cells` or an unencodable value are covered. `Session::call` becomes
 a function over the session's fields, so the guard's borrow of `tables` and `journal` is disjoint
@@ -209,7 +224,7 @@ a different root value changed, or when it read the value under a `provide` abov
 
 ### 3. Type keys by id
 
-Type ids are handed out densely from `0` and only `reset` clears them. `Tables` keeps
+Type ids are handed out densely from `0` and only `reset` clears them. `StreamTables` keeps
 `type_keys: Vec<TypeKey>` beside the type map, appended (and journaled) when a type is added, and
 cleared with the type map by the reset record. Dispatch reads it by id. Nothing needs invalidating.
 

@@ -11,8 +11,11 @@
 
 ## 2. Tables with an undo journal
 
-- [ ] 2.1 Move `Tables` out of `Live` into `Session`, owned outright, with private fields and
-      journaled write methods: insert, remove with the old entry, edit with the old value, counters,
+- [ ] 2.0 Split `Tables` into `StreamTables` (strings, types, `type_keys`, templates) and
+      `HandlerTable` (held handlers, tokens), and rename every use. In the specs, "token table"
+      becomes "handler table".
+- [ ] 2.1 Move `StreamTables` and `HandlerTable` out of `Live` into `Session`, owned outright, with
+      private fields and journaled write methods: insert, remove with the old entry, edit with the old value, counters,
       and one whole-table record for `reset` that moves the old maps out without a copy. Update the
       `live.rs` header (lines 9-11), which still says a call copies the slot vector and each table.
 - [ ] 2.2 Fold the engine's `Undo` records (string counts, held handlers, next handle) into the

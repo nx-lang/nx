@@ -28,8 +28,9 @@ tables.
 
 ## What Changes
 
-- **Tables with an undo journal.** The session owns its tables outright, not behind a shared
-  pointer and not inside `Live`. Every write goes through methods that record how to undo it (an
+- **Tables with an undo journal.** `Tables` splits into `StreamTables` (what the stream has taught
+  the host: strings, types, templates) and `HandlerTable` (handlers by token). The session owns them
+  outright, not behind a shared pointer and not inside `Live`. Every write goes through methods that record how to undo it (an
   insert, a remove or an edit with the old value, a counter, and one record that swaps out the whole
   tables for `reset`). Each public call opens a guard on the tables that lives until the call takes
   or drops the tree it computed, so it covers `encode` in `batch()` too. A failed, discarded or
@@ -74,7 +75,7 @@ None.
 
 ## Impact
 
-- `crates/nx-ir-runtime/src/session/`: `live.rs` (`Tables` moves out, `Live`, marks), `mod.rs` (the
+- `crates/nx-ir-runtime/src/session/`: `live.rs` (`Tables` splits into `StreamTables` and `HandlerTable` and moves out, `Live`, marks), `mod.rs` (the
   table guard, call and flush rollback, dispatch), `flush.rs`, `items.rs`, `place.rs`, `encode.rs`
   (journaled writes, the free step), `engine.rs` (the existing `Undo` records fold into the journal),
   `probe.rs` (copy counters, a panic after a table write).

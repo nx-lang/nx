@@ -37,3 +37,18 @@ same batches, and its metered build SHALL report the same counts, as before.
 - **WHEN** a session dispatches 10,000 events whose flushes each write a handler again
 - **THEN** the token table and the held-handler table SHALL hold no more entries than after the first
   such flush
+
+## MODIFIED Requirements
+
+### Requirement: The engine mutates only caches it can rebuild
+The engine SHALL treat images, templates, values and handlers as immutable, and an action SHALL be a
+pure transition from one state to the next. A session SHALL mutate only: its source cells (root
+arguments, root environment values, component state), and caches derived from them and the program
+(the live tree, its cells and records, kept derived results, the stream tables and the handler table).
+Dropping every cache and building again from the source cells SHALL give the same output value.
+
+#### Scenario: A rebuilt session reads the same value
+- **WHEN** a session is driven through a sequence of inputs, and a second session is started from the
+  same program, given the first session's root arguments and root environment values, and its
+  component state is set to the first session's by the test harness
+- **THEN** both mirrors SHALL read the same value
