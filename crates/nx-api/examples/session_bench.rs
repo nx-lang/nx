@@ -1,11 +1,13 @@
 //! The session's performance harness: times the calls a host makes on a reactive session.
 //!
-//! <para>Three workloads. *rows* is the rows page of the conformance corpus (`rows`, root
+//! <para>Four workloads. *rows* is the rows page of the conformance corpus (`rows`, root
 //! `Page`): create, select, update every tenth, swap, append and clear. *corpus build* starts a
 //! session for every session script of `specs/value-stream/runtime/`. *one cell* is a page of
 //! many rows whose title changes: one hole runs and one `SET` is written, so what a call costs
 //! beyond that is what the session pays for the size of its tree, which is the cost of copying
-//! on write (`specs/future.md`, the session's copy-on-write rollback).</para>
+//! on write (`specs/future.md`, the session's copy-on-write rollback). *realized items* is a
+//! list of 10,000 keyed items of which a host realized 20: an edit to one item and an insert
+//! at `0`, each of which computes every item's key.</para>
 //!
 //! <para>Run it with `cargo run --release -p nx-api --example session_bench`. `--quick` takes
 //! few samples of small pages, for a check that the harness still runs; `--rows <n>` sets the
@@ -14,7 +16,7 @@
 
 use nx_api::codegen::{emit_nx_ir, NxIrEmitOptions};
 use nx_api::ir_runtime::{
-    Environment, LinkOptions, PreparedModule, Program, Session, SessionOptions,
+    Environment, LinkOptions, PreparedModule, Program, RealizeItem, Session, SessionOptions,
 };
 use nx_api::{build_program_artifact_from_source, ProgramBuildContext};
 use nx_value::NxValue;
@@ -370,6 +372,106 @@ fn one_cell_report(sizes: &[i64], samples: usize) {
     println!();
 }
 
+const REALIZED_ITEMS: &str = r#"
+abstract external component <Node />
+external component <Label extends Node text:string />
+external component <List extends Node TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
+
+type Entry = {
+  key id
+
+  id: int
+  text: string
+}
+
+let <Row Item:Entry Index:int />: Node = <Label text={Item.text + " #" + Index} />
+
+let entries(count:int, edited:int, lead:int): Entry* = {
+  for i in 0..lead { <Entry id={0 - 1 - i} text="new" /> }
+  for i in 0..count { <Entry id={i} text={if i == edited { "edited" } else { "item" }} /> }
+}
+
+let page(count:int, edited:int, lead:int) =
+  <List TItem=Entry ItemsSource={entries(count, edited, lead)} ItemTemplate={Row} />
+"#;
+
+/// A list of `count` keyed items with the first `realized` realized, as a virtualizing host
+/// holds it. An edit changes the text of one realized item, and an insert puts an item at `0`.
+/// Each changes the items field, so the flush computes every item's key to match the realized
+/// items. Prints the median times of the input and the flush, and what the flush wrote.
+fn realized_items(count: i64, realized: u32, samples: usize) {
+    let options = SessionOptions {
+        max_live_nodes: u64::MAX,
+        max_batch_cells: u64::MAX,
+        ..SessionOptions::default()
+    };
+    let program = compiled(REALIZED_ITEMS);
+    let page = |edited: i64, lead: i64| {
+        arguments(&[
+            ("count", NxValue::Int(count)),
+            ("edited", NxValue::Int(edited)),
+            ("lead", NxValue::Int(lead)),
+        ])
+    };
+    let (mut run, build, _) = Run::start(&program, "page", &page(-1, 0), &options);
+    let list = run.mirror.nodes_with_field("ItemTemplate")[0];
+    let started = Instant::now();
+    for index in 0..realized {
+        run.session
+            .realize_item(RealizeItem {
+                node: list,
+                template: "ItemTemplate",
+                items: "ItemsSource",
+                index,
+                item: "Item",
+                index_param: Some("Index"),
+            })
+            .expect("the item is realized");
+    }
+    let realize = started.elapsed();
+    let (first, _) = run.flush();
+    println!("realized items: {count} keyed items, {realized} realized, median of {samples}");
+    println!(
+        "  build {:.1} µs, realize {realized} items {:.1} µs, their flush {:.1} µs",
+        micros(build),
+        micros(realize),
+        micros(first)
+    );
+    println!(
+        "  {:<22} {:>18} {:>12} {:>8} {:>8}",
+        "input", "set_arguments µs", "flush µs", "cells", "fuel"
+    );
+    let mut report = |name: &str, inputs: &dyn Fn(usize) -> BTreeMap<String, NxValue>| {
+        let (mut sets, mut flushes, mut written, mut fuel) = (Vec::new(), Vec::new(), 0, 0);
+        for sample in 0..samples {
+            let next = inputs(sample);
+            let started = Instant::now();
+            run.session.set_arguments(&next).expect("the arguments");
+            sets.push(started.elapsed());
+            let (time, cells) = run.flush();
+            assert!(cells > 0, "the flush writes a batch");
+            flushes.push(time);
+            written = cells;
+            fuel = run.session.fuel_spent();
+        }
+        println!(
+            "  {:<22} {:>18.1} {:>12.1} {:>8} {:>8}",
+            name,
+            micros(median(sets)),
+            micros(median(flushes)),
+            written,
+            fuel
+        );
+    };
+    // Each sample edits another realized item, and the one edited before goes back.
+    report("edit one item", &|sample| {
+        page(sample as i64 % i64::from(realized), 0)
+    });
+    // Each sample puts one more item before the others: every realized item moves down one.
+    report("insert at 0", &|sample| page(-1, sample as i64 + 1));
+    println!();
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let quick = args.iter().any(|argument| argument == "--quick");
@@ -384,7 +486,9 @@ fn main() {
     corpus_build(samples);
     if quick {
         one_cell_report(&[100, 1_000], samples);
+        realized_items(200, 20, samples);
     } else {
         one_cell_report(&[1_000, 10_000, 100_000], samples);
+        realized_items(10_000, 20, samples);
     }
 }

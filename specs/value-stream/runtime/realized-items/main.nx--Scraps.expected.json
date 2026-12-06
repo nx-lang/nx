@@ -1,0 +1,626 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 9,
+    "liveNodes": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 205,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 55
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 55
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 55
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 55
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 379
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 380
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 382
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 386
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Scraps"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Swap"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "ItemTemplate": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "PlainRow"
+                  }
+                },
+                "ItemsSource": {
+                  "list": [
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "first"
+                        }
+                      },
+                      "record": "Note"
+                    },
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "second"
+                        }
+                      },
+                      "record": "Note"
+                    }
+                  ]
+                }
+              },
+              "record": "Bag"
+            }
+          ]
+        },
+        "title": {
+          "string": "scraps"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "item": 0,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 91
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "PlainRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": false,
+      "item": 1,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 91
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "PlainRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "first"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "Bag",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "second"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "Bag",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 63,
+            "ops": 4
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "PlainRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "first"
+                          }
+                        },
+                        "record": "Note"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "second"
+                          }
+                        },
+                        "record": "Note"
+                      }
+                    ]
+                  }
+                },
+                "record": "Bag"
+              }
+            ]
+          },
+          "title": {
+            "string": "scraps"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Scraps"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 4,
+      "itemFailures": [
+        {
+          "failure": {
+            "code": "nx-ir-boundary-type"
+          },
+          "item": 0
+        }
+      ],
+      "items": [
+        {
+          "content": {
+            "empty": true
+          },
+          "element": "Bag",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "second"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "Bag",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 33,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 377
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 380
+          },
+          {
+            "key": 2,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "PlainRow"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "PlainRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "string": "plain"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "second"
+                          }
+                        },
+                        "record": "Note"
+                      }
+                    ]
+                  }
+                },
+                "record": "Bag"
+              }
+            ]
+          },
+          "title": {
+            "string": "scraps"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "items": [
+        {
+          "content": {
+            "empty": true
+          },
+          "element": "Bag",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "second"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "Bag",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Scraps"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 7,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "first"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "Bag",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "second"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "Bag",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 39,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 12
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 91
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 379
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 380
+          },
+          {
+            "key": 2,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "PlainRow"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "PlainRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "first"
+                          }
+                        },
+                        "record": "Note"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "second"
+                          }
+                        },
+                        "record": "Note"
+                      }
+                    ]
+                  }
+                },
+                "record": "Bag"
+              }
+            ]
+          },
+          "title": {
+            "string": "scraps"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

@@ -318,6 +318,42 @@
       "title": "scaled"
     }
   },
+  "main.nx::Scraps": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Swap",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Bag",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "PlainRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Note",
+              "text": "first"
+            },
+            {
+              "$type": "Note",
+              "text": "second"
+            }
+          ]
+        }
+      ],
+      "title": "scraps"
+    }
+  },
   "main.nx::Things": {
     "batches": [],
     "initial": {

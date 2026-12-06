@@ -52,6 +52,9 @@ pub(crate) struct ItemSeed {
     pub item_param: Arc<str>,
     pub index_param: Option<Arc<str>>,
     pub key: String,
+    /// Where the item was held: it tells apart two items of one key in a list the session has
+    /// not matched, which only a change of the list refuses.
+    pub index: u32,
     depth: usize,
 }
 
@@ -118,6 +121,7 @@ impl Live {
                     item_param: Arc::clone(&realized.item_param),
                     index_param: realized.index_param.clone(),
                     key: realized.key.clone(),
+                    index: realized.index,
                     depth: realized.chain.len(),
                 })
             })
@@ -1179,9 +1183,31 @@ impl<'p> Engine<'p> {
                 }
                 Ok(())
             })?;
-            if let Err(error) = written {
-                self.fail_item(slot, error);
-                self.live.borrow_mut().mark_slot(slot);
+            match written {
+                Err(error) => {
+                    self.fail_item(slot, error);
+                    self.live.borrow_mut().mark_slot(slot);
+                }
+                Ok(()) => {
+                    // A failed item whose item is admitted is built again: the cells of an item
+                    // that failed here hold what they held before, so no write marks it.
+                    let failed = self
+                        .live
+                        .borrow()
+                        .realized(slot)
+                        .filter(|realized| realized.failed)
+                        .map(|realized| Arc::clone(&realized.function));
+                    if let Some(function) = failed {
+                        self.rebuild_item(machine, slot, Some(function))?;
+                        let mut live = self.live.borrow_mut();
+                        if let Some(realized) = live.realized_mut(slot) {
+                            if !realized.failed {
+                                realized.comp = Comp::default();
+                            }
+                        }
+                        live.mark_slot(slot);
+                    }
+                }
             }
         }
         Ok(kept)
@@ -1344,7 +1370,9 @@ impl<'p> Engine<'p> {
             let body = machine.function(module, declaration)?.1.body;
             let values = self.hole_values(instance, element.items_hole);
             let mut index = None;
-            for (position, value) in values.iter().enumerate() {
+            let held = seed.index as usize;
+            let positions = values.get(held).map(|value| (held, value)).into_iter();
+            for (position, value) in positions.chain(values.iter().enumerate()) {
                 if self.item_key(machine, cx, body, value, position)?.0 == seed.key {
                     index = Some(position as u32);
                     break;

@@ -136,6 +136,11 @@ Ownership is single. Each node is placed in exactly one field, list item or the 
 node and every node it holds. When a batch ends, every live node must be placed and reachable from
 the root or from a realized item's content.
 
+The list ops work on a field that holds a list, `empty` or nothing, and a list left with no items
+becomes `empty`. A template node without an id can never be detached, because nothing could free it
+or place it again: ops change only the items that holes produced, and a host refuses an op that would
+detach such a node.
+
 ### Realized items
 
 A virtualizing host shows a few items of a long list, as React, SwiftUI and XAML list views do. The
@@ -158,11 +163,6 @@ they stay small and are reused.
 
 `DomApplier` realizes no items, since a DOM list shows every item. It refuses a batch that holds
 one of these ops before it applies anything.
-
-The list ops work on a field that holds a list, `empty` or nothing, and a list left with no items
-becomes `empty`. A template node without an id can never be detached, because nothing could free it
-or place it again: ops change only the items that holes produced, and a host refuses an op that would
-detach such a node.
 
 ## A worked example: the rows page
 
@@ -291,6 +291,34 @@ formula as a record.
 Together these rules make streams deterministic: the same program and the same inputs write the
 same bytes. That is what lets the goldens be compared byte for byte, and lets a reset replay a
 session exactly.
+
+### Realized items in a session
+
+A session of the Rust runtime realizes items for a host that asks: `Session::realize_item` names a
+live element node, its template field (a function) and its items field (a list), an index, and
+the function type's item and index parameters. The session calls the template with that item and
+keeps the content current like any other output. It is a virtualized list as React, SwiftUI and
+XAML have them, with these differences:
+
+- **The host decides visibility.** The session builds content only for the items the host
+  realized, and releases one only when the host calls `release_item`, when the item's key leaves
+  the list, or when the element is freed.
+- **Items are keyed by the item type's key.** A record whose type has a key clause is matched by
+  that key and other values by position. When the items field changes, a kept item's new position
+  is written as `ITEM_INDEX`. Two items with one key fail the flush with `nx-ir-duplicate-key`.
+- **State lasts until release.** A component in a realized item keeps its state while the item is
+  realized, whatever the host scrolls past. A new template function builds each item again, with
+  the same id and no state.
+
+A realization is built at once and written by the next flush. A flush writes an element's realized
+items after the element's own ops, in ascending item id, then every `ITEM_INDEX`, then every
+`ITEM_RELEASE` with nested items first, then the frees. An item realized and released between two
+flushes writes nothing. A reset batch holds no item ops: the session releases every item, and ids
+start again from `0`.
+
+An item whose content fails in a flush does not fail the flush, unless the failure is `maxFuel`,
+`maxLiveNodes` or `maxBatchCells`. The item is written as `empty`, stays realized, and is listed
+by `Session::item_failures`. It is built again when what it read changes.
 
 ### Validation in two levels
 

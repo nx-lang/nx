@@ -15,40 +15,34 @@
           "instantiation": 1,
           "kind": "template",
           "module": "main.nx",
-          "template": 38
+          "template": 39
         },
         {
           "hole": 0,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 38
+          "template": 39
         },
         {
           "hole": 1,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 38
+          "template": 39
         },
         {
           "hole": 2,
           "holeRun": 1,
           "kind": "hole",
           "module": "main.nx",
-          "template": 38
+          "template": 39
         },
         {
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 288
-        },
-        {
-          "holeRun": 1,
-          "kind": "node",
-          "module": "main.nx",
-          "node": 289
+          "node": 291
         },
         {
           "holeRun": 1,
@@ -60,7 +54,13 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 296
+          "node": 295
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 299
         },
         {
           "component": 1,
@@ -761,13 +761,13 @@
             "holeRun": 1,
             "kind": "node",
             "module": "main.nx",
-            "node": 285
+            "node": 288
           },
           {
             "holeRun": 1,
             "kind": "node",
             "module": "main.nx",
-            "node": 289
+            "node": 292
           },
           {
             "key": 2,
@@ -967,13 +967,13 @@
             "holeRun": 1,
             "kind": "node",
             "module": "main.nx",
-            "node": 288
+            "node": 291
           },
           {
             "holeRun": 1,
             "kind": "node",
             "module": "main.nx",
-            "node": 289
+            "node": 292
           },
           {
             "key": 2,

@@ -118,29 +118,29 @@
       order), realized items nested in a realized item's content (visit and release order), a failed
       realized item healed by an environment change, an inherited key shared by two types, and a
       non-integer index parameter refused. Generate `.nxcs` and `.expected.json`.
-- [ ] 4.3 Unit tests for every scenario of the `reactive-runtime` delta not covered by 4.2.
+- [x] 4.3 Unit tests for every scenario of the `reactive-runtime` delta not covered by 4.2.
 - [x] 4.4 Rebuild model: hold realized items by element path, build them after their element at each
       build, take `realizeItem`/`releaseItem` steps, add the realized item step to identity paths,
       and treat a failed realized item as empty and reported.
-- [ ] 4.5 Session-vs-ordinary validation: for realized items whose list is not inside a `provide`
+- [x] 4.5 Session-vs-ordinary validation: for realized items whose list is not inside a `provide`
       block, a realized item's content equals `call_function` of the template with the bound
       arguments. A `provide`-scoped case is checked against a hand-written expected value.
-- [ ] 4.6 Stress test: extend the session stress test with random realizations and releases, and random
+- [x] 4.6 Stress test: extend the session stress test with random realizations and releases, and random
       item edits under realized items.
-- [ ] 4.7 `session_bench`: a list of 10,000 keyed items with 20 realized items. Measure an edit to one
+- [x] 4.7 `session_bench`: a list of 10,000 keyed items with 20 realized items. Measure an edit to one
       item and an insert at `0` (which computes every key), and record both numbers in the PR.
 
 ## 5. Docs and future notes
 
-- [ ] 5.1 Docs: a "Realized items" section in the session part of `docs/nx-value-stream.md`, and the
+- [x] 5.1 Docs: a "Realized items" section in the session part of `docs/nx-value-stream.md`, and the
       runtime guide on the website if it covers the session. Say it's the same as a virtualized list
       in React or SwiftUI, then state the differences: the host decides visibility, realized items
       are keyed by the item type's key, and state lasts until the realized item is released.
-- [ ] 5.2 `specs/future.md`: in "The Session: what was left for later", reword "Items a host
+- [x] 5.2 `specs/future.md`: in "The Session: what was left for later", reword "Items a host
       instantiates lazily" so that realized items cover function-valued templates. Keep the
       `for`-block range and the whole-list transfer of items as open items. Move "Hosts still to
       move" to point at this change.
-- [ ] 5.3 Run `openspec validate move-drawnui-player-to-session --strict`, `cargo test` for the
+- [x] 5.3 Run `openspec validate move-drawnui-player-to-session --strict`, `cargo test` for the
       touched crates, `cargo test --features metered`, the value-stream and wasm package tests, and
       the FFI and .NET tests.
 

@@ -126,11 +126,11 @@ is `false` wrote nothing:
 | `realizeItem` | `item`, the realized item's id, and `new`, whether the step realized it. Or `failure`, which changes nothing. |
 | `releaseItem` | Nothing more. |
 
-An entry that wrote a batch also records `items` when the mirror holds realized items: each one's
-`item` id, the `element` type and `field` it is realized under, its `index`, and its `content` as
-a tagged value. A flush records `itemFailures` when realized items failed in it: each `item` and
-its `failure`. The `discarded` inputs of a failed flush name a realization as `{ "realizeItem": id }`
-and a release as `{ "releaseItem": id }`.
+The entry of a flush or reset also records `items` when the mirror holds realized items: each
+one's `item` id, the `element` type and `field` it is realized under, its `index`, and its
+`content` as a tagged value. A flush records `itemFailures` when realized items failed in it: each
+`item` and its `failure`. The `discarded` inputs of a failed flush name a realization as
+`{ "realizeItem": id }` and a release as `{ "releaseItem": id }`.
 
 A `failure` is the diagnostic's `code` and, for a resource limit, the `limit` it names. A start
 that fails records `"batch": false` and `failure`, and its `.nxcs` file is empty.

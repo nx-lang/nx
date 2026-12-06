@@ -8,6 +8,7 @@ external component <Button extends Node label:string emits { Tapped { } } />
 external component <Panel extends Node title:string content children?:Node+ />
 external component <List extends Node TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
 external component <Labeled extends Node ItemsSource?:Contact+ ItemTemplate?:<function Item:Contact Label:string />: Node />
+external component <Bag extends Node ItemsSource?:object+ ItemTemplate?:<function Item:Note />: Node />
 
 // A key of one field, a key two types inherit, a key of two fields, and no key.
 type Contact = {
@@ -78,6 +79,7 @@ let <NoteRow Item:Note Index:int />: Node = <Label text={Index + ": " + Item.tex
 let <MemberRow Item:Member Index:int />: Node = <Panel title={Item.email}><Counter start={Index} /></Panel>
 let <ThingRow Item:Thing Index:int />: Node = <Label text={Item.label + " " + Index} />
 let <LabeledRow Item:Contact Label:string />: Node = <Label text={Label + Item.name} />
+let <PlainRow Item:Note />: Node = <Label text={Item.text} />
 let <GroupRow Item:Group Index:int />: Node =
   <Panel title={Item.name}>
     <List TItem=Contact ItemsSource={Item.contacts} ItemTemplate={CompactRow} />
@@ -159,6 +161,15 @@ component <Groups extends Node /> = {
   <Panel title="groups">
     <Button label="Drop" onTapped=<State.Update shelf=<Shelf groups={for g, i in shelf.groups { if i > 0 { g } }} /> /> />
     <List TItem=Group ItemsSource={shelf.groups} ItemTemplate={GroupRow} />
+  </Panel>
+}
+
+// A list of any values whose template takes notes: an item that is no note fails alone.
+component <Scraps extends Node /> = {
+  state { plain:boolean = false }
+  <Panel title="scraps">
+    <Button label="Swap" onTapped=<State.Update plain={plain == false} /> />
+    <Bag ItemsSource={if plain { "plain" } else { <Note text="first" /> } <Note text="second" />} ItemTemplate={PlainRow} />
   </Panel>
 }
 
