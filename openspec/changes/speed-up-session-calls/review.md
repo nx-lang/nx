@@ -249,7 +249,7 @@ session-made ids) all hold against the code. The findings are about what the pla
 
 ## New Findings Discovered During 2026-12-06 07:08 Verification
 
-### 🟡 Fixed - RF11 The rewritten scenario "A computation that verifies copies only its own page" still names a record that cannot hold
+### ✅ Verified - RF11 The rewritten scenario "A computation that verifies copies only its own page" still names a record that cannot hold
 - **Severity:** Medium
 - **Evidence:** The WHEN is "`set_environment` changes a root value that a computation read … and the next flush
   finds that the computation's record holds". A computation that read a root value holds an `Input::Root` for it,
@@ -268,8 +268,9 @@ session-made ids) all hold against the code. The findings are about what the pla
   be checked and found to hold. Decision 2 says why a direct reader never verifies (`kept.rs:124-133`, `kept.rs:658`)
   and names the two cases that do (edge to a kept result when another root value changed; an override read under a
   `provide` above). Task 3.3 tests both.
+- **Verification:** The WHEN now names a case that verifies: `locale` changes, and a computation that did not read it holds an edge to a kept result that did not read it either. `reads_any` marks any record with an `Input::Edge` (`live.rs:1165`), and `edge_holds` finds the edge valid when the variant validates and last changed at or before the record's revision (`kept.rs:746-757`), so the record holds and only `comp.verified` is written. Decision 2 explains why a direct reader never verifies and names both cases that do; task 3.3 tests both.
 
-### 🟡 Fixed - RF12 A flush guard opened at the last flush makes a panicking flush undo more of the tables than of the tree
+### ✅ Verified - RF12 A flush guard opened at the last flush makes a panicking flush undo more of the tables than of the tree
 - **Severity:** Medium
 - **Evidence:** Decision 1 says "A failed `flush` or `reset` opens its guard at length `0`, the last successful
   flush, so dropping it is the same step that `fail_flush` takes". A flush cannot know it will fail, so this means
@@ -290,6 +291,7 @@ session-made ids) all hold against the code. The findings are about what the pla
   `realize_item` before the panicking `flush`/`reset`, so the two positions differ. Also refreshed the `items.rs` line
   references in design.md and tasks.md after the merge (+10 from line 805); the `mod.rs` and other references were
   checked and still hold.
+- **Verification:** Decision 1 and task 2.5 open every guard at the call start, and `fail_flush` undoes the journal to `0` in the step that restores `now` from `flushed`, so an error goes back to the last flush and a panic only to the call start, with tables and tree in step both ways. This matches the spec scenario "A panicking call leaves the tables". Task 2.6 and the design's risks run a `realize_item` before the panicking `flush` and `reset`, so the two positions differ. The refreshed `items.rs` references match the code (`forget` at 1115, 1158, 1221).
 
 ## Questions
 - Should the dispatch's stale-token check and the engine's `held` lookup (`mod.rs:576-585`, `dispatch.rs:20-27`) stay
@@ -298,6 +300,9 @@ session-made ids) all hold against the code. The findings are about what the pla
   does today. `realize_item` is the call that writes tables between flushes.
 
 ## Summary
+- Verification 2026-12-06 (second round): RF11 and RF12 verified. All twelve findings are verified, none is open,
+  and no new finding was found. The plan is complete enough to implement. `openspec validate
+  speed-up-session-calls --strict` passes.
 - Fix round 2026-12-06 for RF11–RF12: the scenario names a record that verifies, and every guard opens at the call
   start with `fail_flush` undoing to the last flush; `items.rs` references refreshed after the merge.
 - Verification 2026-12-06 07:08: RF1–RF10 verified against the revised proposal, design, tasks and spec delta and
