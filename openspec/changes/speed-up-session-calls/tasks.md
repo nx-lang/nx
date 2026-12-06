@@ -24,13 +24,17 @@
       `realize_item` if new, `release_item` if held, `dispatch` and `set_environment` on success,
       `flush` and `reset` after `batch()`), and undoes to its start when dropped otherwise.
       `Session::call` becomes a function over the session's fields.
-- [ ] 2.5 Flush rollback: a failed `flush` or `reset` opens its guard at the last successful flush
-      and undoes to it with the rest of `flushed`; a successful flush clears the journal.
+- [ ] 2.5 Flush rollback: every guard, a flush's and a reset's too, opens at the call start; on an
+      error from `flush` or `reset`, `fail_flush` undoes the journal to `0` (the last successful
+      flush) in the same step that restores `now` from `flushed`; a successful flush clears the
+      journal.
       `Session: Clone` copies the tables and the journal whole.
 - [ ] 2.6 Add `probe::panic_after_writes(n)`, panicking on the `n`-th journaled write of a call.
       Test `realize_item`, `flush` and `reset` panicking at several `n`, up to writes made by
       `encode` in `batch()`: the tables, journal length and marks are as before the call, and a
-      later flush matches the rebuild model. Check `dispatch`'s journal length is unchanged.
+      later flush matches the rebuild model. The `flush` and `reset` cases run a `realize_item`
+      first, so the call start differs from the last flush. Check `dispatch`'s journal length is
+      unchanged.
 - [ ] 2.7 Tests that leave the tables equal to what they were: a flush that inserts strings, types,
       templates and handlers, then fails; a reset that fails after `Engine::reset` (low
       `max_batch_cells`); a flush whose batch is refused after `encode` wrote ids; a
@@ -47,12 +51,16 @@
       `mark`, `mark_slot`, `holds_mark`, `mark_watchers`, the flush visit and the realized-item paths.
       Keep `Comp::verified` in the record and its write in `take_mark`.
 - [ ] 3.2 Add `Live::clear_mark` and call it from `record`, `take_mark`, the healed item's record
-      replacement (`items.rs:1509`), `forget`, and `remove` (all of the slot's computations before
+      replacement (`items.rs:1519`), `forget`, and `remove` (all of the slot's computations before
       the slot is taken, and its flag byte). Debug-assert no mark where computations are rebuilt
       (`place.rs:260`, `1294`, `1861`), and after a successful flush that no flag is set on the root
       and the map is empty. Keep the flush's internal checks, now against the flags.
 - [ ] 3.3 Test: a failed call leaves no stale marks, and the next flush visits only what it should;
-      a `set_environment` whose marked computation verifies copies only that computation's page.
+      a `set_environment` that changes root value `locale`, where a computation holds an edge to a
+      kept result that did not read `locale` and is marked to be checked, copies only that
+      computation's page when the flush finds its record holds. Run the same check for a computation
+      that reads `locale` only under a `provide` above it that sets it, which records an override
+      read whose lookup still gives the same value.
 
 ## 4. Type keys, handlers and tokens
 

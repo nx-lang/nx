@@ -17,8 +17,9 @@ same batches, and its metered build SHALL report the same counts, as before.
   writes for the changed hole
 
 #### Scenario: A computation that verifies copies only its own page
-- **WHEN** `set_environment` changes a root value that a computation read, so that the computation is
-  marked to be checked, and the next flush finds that the computation's record holds
+- **WHEN** `set_environment` changes a root value `locale`, and a computation that did not read
+  `locale` but holds an edge to a kept result that did not read it either is marked to be checked,
+  and the next flush finds that the computation's record holds
 - **THEN** neither call SHALL copy a slot page other than the page holding that computation, which
   takes the revision it verified at
 

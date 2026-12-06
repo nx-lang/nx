@@ -18,7 +18,7 @@ in one `Arc<Tables>`. Two of those choices cost more than they save:
   page again in the call's copy, often for a slot whose computations all verify unchanged.
 
 The engine already has a small undo log, `Undo` in `engine.rs`, for string counts and held handlers
-inside one guarded item step (`items.rs:992-1054`), which keeps the tables out of its snapshot and
+inside one guarded item step (`items.rs:1002-1064`), which keeps the tables out of its snapshot and
 undoes them from the log. The journal below extends that tested pattern to the whole call.
 
 Measured on the fiddle (2026-12-06, valgrind callgrind and wall clock, Rust player under DrawnUI):
@@ -104,10 +104,14 @@ from `now`. The call commits on the line that takes the tree, and only there:
 - `flush` and `reset` commit after `batch()` has returned and before `self.flushed = self.now.clone()`,
   and then clear the journal.
 
-A guard dropped without a commit undoes to its length, so a panic unwinding through the call, or
-through `batch()`, restores the tables too. A failed `flush` or `reset` opens its guard at length
-`0`, the last successful flush, so dropping it is the same step that `fail_flush` takes for the rest
-of the state (`mod.rs:732-738`).
+Every guard, a flush's and a reset's included, opens at the journal's current length, the call
+start: a call cannot know it will fail. A guard dropped without a commit undoes to the call start,
+so a panic unwinding through the call, or through `batch()`, restores the tables to what they held
+before the call, while `now` stays as it was, as today. When `flush` or `reset` returns an error,
+`fail_flush` (`mod.rs:732-738`) then undoes the journal to `0`, the last successful flush, in the
+same step that restores `now` from `flushed`, so the writes of the calls since that flush (a
+`realize_item`'s string counts and held handlers) are undone with the tree they belong to. A panic
+never undoes past the call start: the tree it leaves still holds those calls' content.
 
 **`Session: Clone`.** `Session` derives `Clone` (`mod.rs:276-277`) and tests tap handlers in a
 clone. The clone copies the tables and the journal whole: a clone is rare and must be able to undo
@@ -150,9 +154,9 @@ visited by the free step as well as entries copied.
 
 *Why flag pages, not sparse sets?* The flush reads the flags of every child of every slot it enters,
 on entry (`flush.rs:139-143`), in the "marked a computation it had already passed" check
-(`flush.rs:171-176`) and per realized item (`items.rs:1485`): under a `for` block of 10,000 rows
+(`flush.rs:171-176`) and per realized item (`items.rs:1495`): under a `for` block of 10,000 rows
 that is tens of thousands of reads, which a `Pages<u8>` answers by indexing and a hash set by
-hashing. A clone of `Live`, which every call and every guarded item step makes (`items.rs:999`),
+hashing. A clone of `Live`, which every call and every guarded item step makes (`items.rs:1009`),
 copies one pointer per flag page, as for the slots, instead of every entry of a set that
 `set_environment` may have filled with every watcher of the root. A write copies one 256-byte page
 the first time in a call, with no reference counts to adjust. *Why not a flat bitset?* Its clone
@@ -174,10 +178,10 @@ a field of `Comp` these sites clear it today without a line of code:
 - `Live::record` (`live.rs:1095`, `comp.mark = Mark::Clean`).
 - `take_mark` (`flush.rs:229`).
 - A record replaced in place: a healed realized item, `realized.comp = Comp::default()`
-  (`items.rs:1509`).
+  (`items.rs:1519`).
 - `Live::forget` (`live.rs:1100`), called wherever a computation is dropped (`flush.rs:1452`,
-  `flush.rs:1466`, `flush.rs:1496`, `flush.rs:1510`, `items.rs:1105`, `items.rs:1148`,
-  `items.rs:1211`).
+  `flush.rs:1466`, `flush.rs:1496`, `flush.rs:1510`, `items.rs:1115`, `items.rs:1158`,
+  `items.rs:1221`).
 - `Live::remove`: before the slot is taken, it clears the marks of `0..computations(id)`, since
   `computations` reads the slot (`live.rs:948-960`), and zeroes the slot's flag byte, so a reused index
   inherits nothing.
@@ -194,6 +198,14 @@ output would be the same, but the metered report's counts, which the corpus reco
 Moving it beside the marks would need an entry for every computation, not only the marked ones. So
 the verified computation's own slot page is written once per call that verifies it, and that is
 a real record write, not a flag. The spec scenario says so.
+
+Which `Check` marks verify: a computation that read the changed root value directly holds an
+`Input::Root` for it, whose revision `change_roots` has just raised (`kept.rs:124-133`), so
+`input_holds` finds it `Stale` (`kept.rs:658`) and the computation runs. A `Check` mark verifies
+when the computation holds an edge to a kept result (`Input::Edge`, or `Input::Root` with edges) and
+a different root value changed, or when it read the value under a `provide` above it that sets it
+(`Input::Override`, whose lookup still gives the same value). `reads_any` marks both to be checked
+(`live.rs:1160-1172`). The spec scenario and task 3.3 use the first.
 
 ### 3. Type keys by id
 
@@ -239,7 +251,9 @@ map and the handle slab no larger than after the first.
   second test-only probe, `probe::panic_after_writes(n)`, panics on the `n`-th journaled write of the
   call. A test first counts the writes `w` of a call, then panics at several `n` up to `w` (the last
   ones land in `encode`, inside `batch()`), for `realize_item`, `flush` and `reset`, and checks the
-  tables, the journal length and the marks, then that a later flush matches the rebuild model.
+  tables, the journal length and the marks, then that a later flush matches the rebuild model. The
+  `flush` and `reset` cases run a `realize_item` first, so the call start and the last successful
+  flush are different journal positions, and the tables must come back to the first.
   `dispatch` writes no table, so the test checks only that its journal length is unchanged.
 - **Marks out of step with the slots.** Every clearing site goes through `clear_mark`, and the
   flush's existing internal checks ("left a computation marked", "marked a computation it had
