@@ -18,7 +18,8 @@ in one `Arc<Tables>`. Two of those choices cost more than they save:
   page again in the call's copy, often for a slot whose computations all verify unchanged.
 
 The engine already has a small undo log, `Undo` in `engine.rs`, for string counts and held handlers
-inside one flush.
+inside one guarded item step (`items.rs:992-1054`), which keeps the tables out of its snapshot and
+undoes them from the log. The journal below extends that tested pattern to the whole call.
 
 Measured on the fiddle (2026-12-06, valgrind callgrind and wall clock, Rust player under DrawnUI):
 about 14 µs per warm event on every preset, 45 to 55 µs right after a draw. The table copy and
@@ -28,11 +29,13 @@ freeing is about a third of the warm cost, the flag pages about 14%.
 
 **Goals:**
 
-- No call copies a table. A call pays for the table entries it writes.
+- No call copies a stream, handler or token table. A call pays for the table entries it writes.
+- A batch visits only the strings whose count reached zero, not the whole string table.
 - Setting and clearing marks copies no slot page.
 - Dispatch builds no map from the tables.
-- Rollback behaves exactly as today for a failed call, a panic and a failed flush.
-- A counted test guards the first two, so a later change can't quietly bring the copies back.
+- Rollback behaves exactly as today for a failed call, a discarded call result, a panic and a
+  failed flush.
+- A counted test guards the first three, so a later change can't quietly bring the copies back.
 
 **Non-Goals:**
 
@@ -41,26 +44,78 @@ freeing is about a third of the warm cost, the flag pages about 14%.
 - The cold-cache cost after a draw. Less work helps it somewhat, but caches are the host's.
 - Time travel. The journal is shaped so a later tool could keep per-step records, but this change
   keeps one rollback point, as today.
-- Changing `Pages` itself, the kept-results store or the node runs. If profiling after this change
-  shows the same shared-copy pattern there, that is a follow-up.
+- The other whole copies a call still makes. The counted test reports each, so the bench shows what
+  is left, and task 5.5 records them in `specs/future.md`:
+  - `self.caches.clone()` on every call (`mod.rs:372`) copies the engine's four cache maps
+    (`streams`, `derived`, `props`, `captures`, `engine.rs:956-962`). Their size follows the program,
+    not the session, so they do not break the goal above; lending them to the call instead of cloning
+    is a small follow-up.
+  - The kept-results store is copied whole by every keeping call (each flush, each `realize_item`):
+    `call` holds a second `Arc` to it (`mod.rs:69`) and then calls `Arc::make_mut` (`mod.rs:84`), and
+    `flushed` shares it too. It grows with the session. It is the largest copy left and the first
+    follow-up; it needs its own design (the same journal, or a store split into pages).
+  - The slot free list `free: Arc<Vec<Id>>` is copied whole by the first insert or remove of a call
+    (`live.rs:659`, `live.rs:690`), and `items_free` by the first item held or let go
+    (`live.rs:595-613`).
+  - The node runs `runs: Arc<NodeRuns>` are copied by a call's first allocation and by `batch`
+    (`place.rs:68`, `mod.rs:119`).
+- Changing `Pages` beyond what decision 2 needs.
 
 ## Decisions
 
 ### 1. Tables are owned by the session and journaled, not shared
 
-`Tables` moves out of `Live` into the session, owned outright. Its fields become private, and every
-write goes through a method that pushes an undo record onto a journal: the key inserted, the old
-value removed or overwritten, the old counter. Lookups read plain maps, as today.
+`Tables` moves out of `Live` into `Session`, owned outright, beside a `Journal`. Its fields become
+private. Lookups read plain maps, as today. Every write goes through a method that pushes one undo
+record; the records the code needs are:
 
-Two positions in the journal matter:
+- **Insert** of a key into `strings`, `types` (with the push onto `type_keys`), `templates`,
+  `tokens`, or a handle into `held`: undo removes it.
+- **Remove** with the old entry: a string freed by the free step, a handler released
+  (`flush.rs:1388`), a token retired (`flush.rs:1390`, `encode.rs:278`): undo puts it back.
+- **Edit** of an entry with its old value: a string's `count` (`hold_strings`, `release_strings`,
+  `encode.rs:175-198`), its `pinned` and `id` (`string_id`, `encode.rs:133-138`), a held handler's
+  `token` (`encode.rs:276-279`).
+- **Counter** with its old value: `next_string`, `next_token`, `next_handle`.
+- **Reset**: `Engine::reset` (`flush.rs:1792-1801`) clears `strings`, `types`, `type_keys`,
+  `templates` and `tokens`, zeroes `next_string` and `next_token`, and clears every held handler's
+  token. One record moves the old maps and counters into the journal whole (`std::mem::take`, no
+  copy) and leaves empty ones; undo moves them back, and the held handlers' tokens are restored from
+  the old `tokens` map, which names the handle of each token. A reset costs its table once, as it
+  does today, not twice.
+- **Noted string**: the push onto the list of strings counted out to zero (decision 1a); undo pops.
 
-- **The call start.** A call that fails, or panics, undoes back to it. The engine borrows the tables
-  mutably for the call, and a guard undoes back to the call start when it is dropped without a
-  commit, so a panic unwinding through the call restores them too.
-- **The last successful flush.** A failed flush undoes back to it, in the same step that restores
-  `flushed` for the rest of the state. A successful flush clears the journal.
+`encode` takes the journaled tables, not the raw maps: `HashMap::retain` and `get_mut` on the
+tables go away with the private fields.
+
+**The guard and the commit point.** Each public call (`set_arguments`, `set_environment`,
+`realize_item`, `release_item`, `dispatch`, `flush`, `reset`) opens a `TablesGuard` that holds
+`&mut Tables`, `&mut Journal` and the journal length to undo to. The engine borrows the tables
+through the guard, and `batch()` takes the same guard after `engine.finish()`, so `encode`'s writes
+and a batch refused on `max_batch_cells` or an unencodable value are covered. `Session::call` becomes
+a function over the session's fields, so the guard's borrow of `tables` and `journal` is disjoint
+from `now`. The call commits on the line that takes the tree, and only there:
+
+- `set_arguments` commits only `if changed` (`mod.rs:405-408`), `realize_item` only `if new`
+  (`mod.rs:497-500`), `release_item` only `if held` (`mod.rs:509-512`). In the other branch the
+  call succeeded but its tree is discarded, so its table writes are undone with it.
+- `dispatch` and `set_environment` commit when they take the tree; a dispatch whose handler failed
+  drops the guard (it writes no table today, see the questions below).
+- `flush` and `reset` commit after `batch()` has returned and before `self.flushed = self.now.clone()`,
+  and then clear the journal.
+
+A guard dropped without a commit undoes to its length, so a panic unwinding through the call, or
+through `batch()`, restores the tables too. A failed `flush` or `reset` opens its guard at length
+`0`, the last successful flush, so dropping it is the same step that `fail_flush` takes for the rest
+of the state (`mod.rs:732-738`).
+
+**`Session: Clone`.** `Session` derives `Clone` (`mod.rs:276-277`) and tests tap handlers in a
+clone. The clone copies the tables and the journal whole: a clone is rare and must be able to undo
+its own next failed flush.
 
 The existing `Undo` records (string counts, held handlers, the next handle) fold into this journal.
+The item guard keeps the tree snapshot it takes today and records the journal length instead of
+`undo.len()`.
 
 *Why not persistent maps (HAMTs)?* They make cheap snapshots, but every lookup is two to three times
 slower and every insert allocates, so every event pays to make the rare failure cheap. The tables
@@ -72,59 +127,143 @@ with many live snapshots, and the session keeps one rollback point.
 then copies them. Only taking the tables out of the snapshot removes the copy.
 
 The risk of a journal is a write that skips it. Private fields close that at compile time: the only
-way to change a table is a method that journals. A test drives a flush that fails after inserting
-strings, types, templates and handlers, and checks the tables equal what they were.
+way to change a table is a method that journals.
 
-### 2. Marks live in sparse sets beside the slots
+### 1a. Freed strings come from a list, not a scan
+
+Today each batch scans the whole string table twice: `values().filter(…)` and `retain(…)`
+(`encode.rs:568-576`). That is per flush and grows with the session. Instead, the method that counts
+a string out notes it when its count reaches zero, and `string_id` notes a string it inserts with no
+count and no pin. The free step visits only the noted strings, checks each again (a string that came
+back within the batch is kept, as the spec asks), removes the ones still unheld through the
+journaled remove, and sorts the freed ids as today, so the batch is byte-identical. The list is
+cleared by the free step and journaled like any other write. The counted test counts string entries
+visited by the free step as well as entries copied.
+
+### 2. Marks live in flag pages and a small map beside the slots
 
 `Slot::marked`, `Slot::below` and `Comp::mark` move out of the slots into a `Marks` value in `Live`:
 
-- the slots marked for the next flush to visit,
-- the slots holding a marked slot below them,
-- the mark of each marked computation, by `CompRef`.
+- `flags: Pages<u8>`, one byte per slot index beside `slots`, with bit 0 for marked and bit 1 for
+  below. It grows with `slots`.
+- `comps: HashMap<CompRef, Mark, IdHasher>`, the mark of each marked computation.
 
-All three are small hash sets or maps: between flushes they hold only what is marked, typically a
-handful of entries in a tree of thousands. Marking walks up the parents adding to `below` exactly as
-it sets the flag today. A flush reads and removes entries as it visits. At the end of a successful
-flush all three are empty. A clone of `Live` clones them, which costs the number of marks, so the
-call and flush rollback stay as they are.
+*Why flag pages, not sparse sets?* The flush reads the flags of every child of every slot it enters,
+on entry (`flush.rs:139-143`), in the "marked a computation it had already passed" check
+(`flush.rs:171-176`) and per realized item (`items.rs:1485`): under a `for` block of 10,000 rows
+that is tens of thousands of reads, which a `Pages<u8>` answers by indexing and a hash set by
+hashing. A clone of `Live`, which every call and every guarded item step makes (`items.rs:999`),
+copies one pointer per flag page, as for the slots, instead of every entry of a set that
+`set_environment` may have filled with every watcher of the root. A write copies one 256-byte page
+the first time in a call, with no reference counts to adjust. *Why not a flat bitset?* Its clone
+costs the whole tree. The flag pages are still outside the slot pages, which is the owner's decision.
 
-*Why sparse sets, not a bitset?* A bitset of one bit per slot is 1,600 words for 100,000 slots, and
-`Live` is cloned at the start of every call. The sparse sets cost what is marked. Clearing costs one
-step per mark either way.
+The per-computation map is read only for a slot whose marked bit is set (`take_mark`, `holds_mark`).
+It holds only what is marked; a guarded step's clone costs the marks not yet taken, which the bench
+case with many marks and many guarded items measures. Nothing iterates the map to choose an order:
+the flush's order comes from the tree walk, and the only whole-map use is the debug check that it is
+empty, so batches stay byte-identical. `IdHasher` is a small multiplicative hasher in the crate for
+keys the session hands out (`CompRef`, tokens), no new dependency.
 
-A slot freed while marked has its entries removed with it, so a reused index does not inherit a mark.
+Marking walks up the parents setting `below` exactly as it sets the field today. A flush clears bits
+and removes entries as it visits.
+
+**Every place a mark is cleared** goes through one method, `Live::clear_mark(at)`, since with `mark`
+a field of `Comp` these sites clear it today without a line of code:
+
+- `Live::record` (`live.rs:1095`, `comp.mark = Mark::Clean`).
+- `take_mark` (`flush.rs:229`).
+- A record replaced in place: a healed realized item, `realized.comp = Comp::default()`
+  (`items.rs:1509`).
+- `Live::forget` (`live.rs:1100`), called wherever a computation is dropped (`flush.rs:1452`,
+  `flush.rs:1466`, `flush.rs:1496`, `flush.rs:1510`, `items.rs:1105`, `items.rs:1148`,
+  `items.rs:1211`).
+- `Live::remove`: before the slot is taken, it clears the marks of `0..computations(id)`, since
+  `computations` reads the slot (`live.rs:948-960`), and zeroes the slot's flag byte, so a reused index
+  inherits nothing.
+
+Where a slot's computations are built or rebuilt (`place.rs:260`, `place.rs:1294`,
+`place.rs:1861`), a debug assertion checks none of them is marked. After a successful flush a debug
+check asserts that no flag bit is set on the root and the map is empty.
+
+**`Comp::verified` stays in the record.** A `Check` mark that verifies writes `comp.verified =
+revision` through `comp_mut` (`flush.rs:265-270`, likewise `place.rs:584`). That revision is what
+the next check of the record compares input revisions against (`kept.rs:628-660`). Skipping it would
+make a later check find an input newer than the stale revision and run the computation again: the
+output would be the same, but the metered report's counts, which the corpus records, would change.
+Moving it beside the marks would need an entry for every computation, not only the marked ones. So
+the verified computation's own slot page is written once per call that verifies it, and that is
+a real record write, not a flag. The spec scenario says so.
 
 ### 3. Type keys by id
 
-Type ids are handed out densely from `0`. `Tables` keeps `type_keys: Vec<TypeKey>` beside the type
-map, appended (and journaled) when a type is added. Dispatch reads it by id. Nothing needs
-invalidating.
+Type ids are handed out densely from `0` and only `reset` clears them. `Tables` keeps
+`type_keys: Vec<TypeKey>` beside the type map, appended (and journaled) when a type is added, and
+cleared with the type map by the reset record. Dispatch reads it by id. Nothing needs invalidating.
 
-### 4. Handlers and tokens in slabs
+### 4. Held handlers in a slab, tokens in a map with a cheap hasher
 
-Handles and tokens are ids the session hands out itself, from `0`. The host only looks them up, so
-hash flooding is not a concern, and the ids are dense, so a vector indexed by id beats any hasher.
-`held` becomes a slab of `Option<Held>` with a free list of released handles; `tokens` becomes a
-vector of handles indexed by token. Both journal their writes. The string, type and template maps
-keep SipHash: their keys come from images and hosts.
+Handles and tokens are ids the session hands out itself. The host only looks tokens up, so hash
+flooding is not a concern, and neither map needs SipHash. But only handles can be kept dense:
 
-If reusing released handles would change an id a host can observe, the slab hands out fresh ids and
-leaves holes instead; the batches must stay byte-identical to today's.
+- **Tokens** are not dense over time. `encode` gives a new token each time a handler value is
+  written and retires the old one (`encode.rs:273-281`); only `reset` starts them over. A vector
+  indexed by token would hold one entry per token ever sent, so a handler written again on each event
+  would grow the session without bound. `tokens` stays a map from token to handle, one entry per live
+  handler, with `IdHasher`.
+- **Handles** are internal. A batch never carries one: `Wire::Handler` holds the token, the side and
+  the action (`encode.rs:282-286`), so reusing a handle cannot change a batch. What reuse could
+  change is which handler a queued `Sv::Handler { handle }` names, since `encode` looks the handle up
+  when the batch is written (`encode.rs:276`), after the flush has released and held handlers. So
+  `held` becomes a slab of `Option<Held>` with two lists: handles released in this flush wait on a
+  `released` list, and move to the free list only after the flush that released them has encoded
+  its batch, in `batch()`, journaled like the rest. A rollback puts them back as held. Realized items'
+  pending ops (`live.rs:339`) carry handles across calls; they are content the item still holds,
+  and a debug assertion in `encode` checks that every handle it looks up is held (today a missing
+  one is skipped silently).
+
+A test like the string one guards both: 10,000 taps that each write a handler again leave the token
+map and the handle slab no larger than after the first.
 
 ## Risks / Trade-offs
 
-- **A write that skips the journal leaves a failed call half-undone.** Private fields and the
-  rollback test above guard this. The existing session-versus-ordinary validation and stress tests
-  also run every failure path.
+- **A write that skips the journal leaves a failed call half-undone.** Private fields guard this at
+  compile time. Tests drive a flush that fails after inserting strings, types, templates and
+  handlers; a reset that fails after `Engine::reset` (a low `max_batch_cells` does it); a flush whose
+  batch is refused after `encode` wrote ids; and a successful call whose tree is discarded. Each
+  checks the tables equal what they were. The existing session-versus-ordinary validation and stress
+  tests also run every failure path.
 - **A panic in the middle of a call.** Today a panic leaves `now` untouched because the call works on
-  a copy. With tables mutated in place, the drop guard must undo them. A test panics a call through
-  the existing `probe::panic_point` and checks the tables.
-- **Marks out of step with the slots.** A slot freed or reused must drop its marks. The flush's
-  existing internal checks ("left a computation marked", "marked a computation it had passed")
-  move to the sets and keep catching it.
-- **Byte-identical output.** None of this may change a batch. The corpus goldens and value-stream
-  tests are the check.
+  a copy. With tables mutated in place, the drop guard must undo them. `probe::panic_point()` is the
+  first line of `Session::call` (`mod.rs:365`), before anything is written, so it cannot test this. A
+  second test-only probe, `probe::panic_after_writes(n)`, panics on the `n`-th journaled write of the
+  call. A test first counts the writes `w` of a call, then panics at several `n` up to `w` (the last
+  ones land in `encode`, inside `batch()`), for `realize_item`, `flush` and `reset`, and checks the
+  tables, the journal length and the marks, then that a later flush matches the rebuild model.
+  `dispatch` writes no table, so the test checks only that its journal length is unchanged.
+- **Marks out of step with the slots.** Every clearing site goes through `clear_mark`, and the
+  flush's existing internal checks ("left a computation marked", "marked a computation it had
+  passed") move to the flags and keep catching it, with the debug checks above.
+- **Byte-identical output.** None of this may change a batch or a metered report. The corpus goldens,
+  the recorded meter reports and value-stream tests are the check.
+- **How copies are counted.** The counted test counts through `probe.rs` in the test build (a copy
+  of a page or a table entry, string entries visited by the free step), as `probe::guard` counts
+  guarded steps today. These counts belong to this implementation, so they stay out of the metered
+  report, whose counts a second runtime must reproduce.
+
+## Questions answered
+
+- **Two lookups for a dispatched token.** `Session::dispatch` looks each token up to check it is held
+  and to compare its action (`mod.rs:576-585`), and the engine looks it up again
+  (`dispatch.rs:20-27`). A dispatch writes only state cells (`dispatch.rs:252`); it releases and holds
+  no handler, since that happens only when a flush places or drops content (`flush.rs:1404`). So the
+  check's answer holds for the whole call: `Session::dispatch` keeps the `Arc<Handler>` it found and
+  passes it into the call, and `Engine::held` goes away. One lookup per dispatch.
+- **Many inputs with no flush.** The journal then grows until the next flush, as `inputs` does today.
+  Only `realize_item` writes tables between flushes (string counts and held handlers of the content
+  it builds); `set_arguments`, `set_environment`, `dispatch` and `release_item` write none. So the
+  journal grows with the content realized, which the session already holds in the tree, and a
+  successful flush clears it. No bound is added.
 
 ## Measurements
 

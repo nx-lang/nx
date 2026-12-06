@@ -1,45 +1,82 @@
 ## 1. Measure first
 
-- [ ] 1.1 Add a `session_bench` case: dispatch and flush one hole change in a session holding
-      thousands of strings, types and handlers. Record wall time and callgrind instruction counts
-      before any change, in `design.md`.
-- [ ] 1.2 Add the counted test (table entries and slot pages copied by a call) with today's counts,
-      so the changes below show up as drops.
+- [ ] 1.1 Add `session_bench` cases: dispatch and flush one hole change in a session holding
+      thousands of strings, types and handlers; and a flush with many marks (a `set_environment`
+      that marks many watchers) and many guarded realized items. Record wall time and callgrind
+      instruction counts before any change, in `design.md`.
+- [ ] 1.2 Add test-build copy counters to `probe.rs` (table entries copied, slot pages copied, flag
+      pages copied, string entries visited by the free step, and report-only counts for the cache,
+      kept-store, free-list and node-run copies) and the counted test with today's counts, so the
+      changes below show up as drops. Keep them out of the metered report.
 
 ## 2. Tables with an undo journal
 
-- [ ] 2.1 Move `Tables` out of `Live` into the session, owned outright, with private fields and
-      writing methods that push undo records.
+- [ ] 2.1 Move `Tables` out of `Live` into `Session`, owned outright, with private fields and
+      journaled write methods: insert, remove with the old entry, edit with the old value, counters,
+      and one whole-table record for `reset` that moves the old maps out without a copy. Update the
+      `live.rs` header (lines 9-11), which still says a call copies the slot vector and each table.
 - [ ] 2.2 Fold the engine's `Undo` records (string counts, held handlers, next handle) into the
-      journal.
-- [ ] 2.3 Call rollback: the engine borrows the tables for the call; a drop guard undoes to the call
-      start unless the call commits. Cover a failed call and a panic through `probe::panic_point`.
-- [ ] 2.4 Flush rollback: a failed flush undoes to the last successful flush with the rest of
-      `flushed`; a successful flush clears the journal.
-- [ ] 2.5 Test: a flush that inserts strings, types, templates and handlers, then fails, leaves the
-      tables equal to what they were.
+      journal; the item guard records the journal length instead of `undo.len()`.
+- [ ] 2.3 Route `encode`'s writes through the journal: `string_id`'s insert and `pinned`/`id`
+      edits, counts, type and template inserts, token replace and retire, the free step's removes.
+- [ ] 2.4 The `TablesGuard`: each public call opens it; the engine and `batch()` borrow the tables
+      through it; it commits only on the line that takes the tree (`set_arguments` if changed,
+      `realize_item` if new, `release_item` if held, `dispatch` and `set_environment` on success,
+      `flush` and `reset` after `batch()`), and undoes to its start when dropped otherwise.
+      `Session::call` becomes a function over the session's fields.
+- [ ] 2.5 Flush rollback: a failed `flush` or `reset` opens its guard at the last successful flush
+      and undoes to it with the rest of `flushed`; a successful flush clears the journal.
+      `Session: Clone` copies the tables and the journal whole.
+- [ ] 2.6 Add `probe::panic_after_writes(n)`, panicking on the `n`-th journaled write of a call.
+      Test `realize_item`, `flush` and `reset` panicking at several `n`, up to writes made by
+      `encode` in `batch()`: the tables, journal length and marks are as before the call, and a
+      later flush matches the rebuild model. Check `dispatch`'s journal length is unchanged.
+- [ ] 2.7 Tests that leave the tables equal to what they were: a flush that inserts strings, types,
+      templates and handlers, then fails; a reset that fails after `Engine::reset` (low
+      `max_batch_cells`); a flush whose batch is refused after `encode` wrote ids; a
+      `realize_item` that finds an existing item and a `set_arguments` that changes nothing; a clone
+      that fails a flush, with both sessions compared to the rebuild model.
+- [ ] 2.8 Free strings from a noted list instead of scanning the table: note a string when its
+      count reaches zero or when `string_id` inserts it unheld and unpinned, re-check each in the
+      free step, keep the freed ids sorted.
 
 ## 3. Marks beside the slots
 
-- [ ] 3.1 Move `Slot::marked`, `Slot::below` and `Comp::mark` into a `Marks` value of sparse sets in
-      `Live`. Update `mark`, `mark_slot`, `holds_mark`, the flush visit and the realized-item paths.
-- [ ] 3.2 Drop a freed slot's marks. Keep the flush's internal checks, now against the sets.
-- [ ] 3.3 Test: a failed call leaves no stale marks, and the next flush visits only what it should.
+- [ ] 3.1 Move `Slot::marked` and `Slot::below` into `flags: Pages<u8>` beside the slots, and
+      `Comp::mark` into a `HashMap<CompRef, Mark, IdHasher>` read only for a marked slot. Update
+      `mark`, `mark_slot`, `holds_mark`, `mark_watchers`, the flush visit and the realized-item paths.
+      Keep `Comp::verified` in the record and its write in `take_mark`.
+- [ ] 3.2 Add `Live::clear_mark` and call it from `record`, `take_mark`, the healed item's record
+      replacement (`items.rs:1509`), `forget`, and `remove` (all of the slot's computations before
+      the slot is taken, and its flag byte). Debug-assert no mark where computations are rebuilt
+      (`place.rs:260`, `1294`, `1861`), and after a successful flush that no flag is set on the root
+      and the map is empty. Keep the flush's internal checks, now against the flags.
+- [ ] 3.3 Test: a failed call leaves no stale marks, and the next flush visits only what it should;
+      a `set_environment` whose marked computation verifies copies only that computation's page.
 
-## 4. Type keys and slabs
+## 4. Type keys, handlers and tokens
 
-- [ ] 4.1 `type_keys` vector in the tables; dispatch reads it instead of building a map.
-- [ ] 4.2 `held` and `tokens` as slabs indexed by id, journaled. Keep every id a host sees
-      identical to today's.
+- [ ] 4.1 `type_keys` vector in the tables, cleared by the reset record; dispatch reads it instead of
+      building a map.
+- [ ] 4.2 `held` as a slab of `Option<Held>`; released handles wait until the flush that released
+      them has encoded its batch, then join the free list (journaled). `tokens` stays a map with
+      `IdHasher`. Debug-assert in `encode` that each handle it looks up is held.
+- [ ] 4.3 `Session::dispatch` passes the `Arc<Handler>` its check found into the call; remove
+      `Engine::held`.
+- [ ] 4.4 Test: 10,000 taps that each write a handler again leave the token map and the handle slab
+      no larger than after the first.
 
 ## 5. Check and record
 
-- [ ] 5.1 Corpus goldens, value-stream tests, session-versus-ordinary validation and the stress test
-      pass unchanged.
-- [ ] 5.2 The counted test shows no table copies and no flag-only page copies; tighten its bounds.
+- [ ] 5.1 Corpus goldens, recorded meter reports, value-stream tests, session-versus-ordinary
+      validation and the stress test pass unchanged.
+- [ ] 5.2 The counted test shows no table entries copied, no string entries visited beyond those
+      counted out, and no flag-only slot page copies; tighten its bounds.
 - [ ] 5.3 Re-run the bench and callgrind; record before and after in `design.md`.
 - [ ] 5.4 Re-measure the fiddle presets on BretPC through Remote Control and record them.
-- [ ] 5.5 Update `specs/future.md`: remove the hotspots this fixes, keep any left.
+- [ ] 5.5 Update `specs/future.md`: remove the hotspots this fixes, and add the copies left (the
+      per-call cache clone, the kept store's whole copy by each keeping call, the slot and item free
+      lists, the node runs) with the counts from the counted test.
 
 ## 6. Archive
 
