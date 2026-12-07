@@ -2358,18 +2358,43 @@ functions out, so the corpus does not cover them.
 the order of operations and any intermediate `float32` rounding of a channel, make them agree,
 then do the same for `toOklch`. Then add both functions back to `operations()`.
 
-## The Session's Copy-On-Write Rollback: A Chunked Representation If Large Trees Need It
+## The Session's Copy-On-Write Rollback: The Whole Copies A Call Still Makes
 
 `add-reactive-template-runtime` (stage B) makes a failed flush, dispatch or `set_*` go back to the
-state before it by copying on write, not with an undo journal. The live tree
-(`crates/nx-ir-runtime/src/session/live.rs`) was a flat `Vec<Option<Arc<Slot>>>`: each call first
-copied that vector, one pointer per slot, and a slot is duplicated only when the call first writes
-it. `move-drawnui-player-to-session` made the slots, the generations and the node and item indexes
-paged (256 entries a page), so a call copies one pointer for each page and then the pages it writes,
-and it undoes the stream tables from a journal inside a guarded visit. The numbers below are from
-before that, and the kept results and the other tables are still one `Arc` each. The kept results,
-the stream tables, the free list and the generations are each one `Arc`, so the first write to one
-of them in a call copies the whole table.
+state before it by copying on write. The live tree (`crates/nx-ir-runtime/src/session/live.rs`) was
+a flat `Vec<Option<Arc<Slot>>>`: each call first copied that vector, one pointer per slot, and a
+slot is duplicated only when the call first writes it. `move-drawnui-player-to-session` made the
+slots, the generations and the node and item indexes paged (256 entries a page), so a call copies
+one pointer for each page and then the pages it writes.
+
+`speed-up-session-calls` took the id tables and the marks out of that scheme. The stream tables
+(strings, types, templates), the handler table and the marks of the next flush are owned by the
+session, written in place and undone from a journal (`session/tables.rs`): no call copies one, a
+batch frees strings from a list of the ones counted out instead of walking the string table, and
+setting or taking a mark copies no slot page. A one-hole dispatch and flush on a page of 20,000
+rows went from 119 µs and 2,770 µs to 114 µs and 73 µs.
+
+What a call still copies whole, with what the counted test of that change reports for one
+dispatch and one flush that change one hole
+(`a_one_hole_dispatch_and_flush_copy_no_table`, `session/mod.rs`):
+
+- **The engine's caches**, on every call (`Parts::run`, `session/mod.rs`): the four maps `streams`,
+  `derived`, `props` and `captures` are cloned into the call and taken back from it. Five entries
+  in each of the two calls of the test. Their size follows the program, not the session; lending
+  them to the call instead of cloning them is a small change.
+- **The kept-results store**, by every call that keeps results (each flush, each `realize_item`)
+  and by `set_environment`: the call holds a second `Arc` to the store and then writes it, and the
+  state after the last flush shares it too. One whole copy in the flush of the test. It grows with
+  the session and is the largest copy left. It needs its own design: the same journal, or a store
+  split into pages.
+- **The slot free list and the free item ids**, by a call's first slot inserted or removed and
+  first item held or let go (`Live::free_mut`, `Live::items_free_mut`). None in the test, which
+  adds and drops no slot.
+- **The node id runs**, by a call's first allocation and by a batch that releases runs
+  (`Live::runs_mut`). None in the test.
+
+The numbers below are from before the paging and the journal; they show what copying the slot
+vector cost, and the per-page copy that is left follows the same shape at 1/256 of the size.
 
 **The cost.** A journal pays only for what a call changes. Copying on write pays for the size of
 the tree on every call, plus the whole of each table the call writes. For trees of hundreds of
@@ -2403,11 +2428,12 @@ Before that early return it cost what the one-cell flush costs (99 µs, 1.24 ms 
 is how the copy was first measured apart from the update. A dispatch that runs a handler still
 pays the copy, and so does its flush.
 
-**What would settle it.** Hold the slots and the tables in chunked persistent structures (an
-`im`-style vector and maps, or a hand-rolled chunked vector), so that a call copies only the chunks
-it touches and the cost follows the size of the change. Behaviour and the API stay as they are. It
-becomes pressing when a host shows a page of tens of thousands of rows without virtualizing it
-(*Items a host instantiates lazily* above is the other way out).
+**What would settle it.** The slots are paged and the id tables journaled, so what is left is the
+list above. Take the kept-results store first: journal its writes as the tables' are, or split it
+into pages. Then lend the caches to the call, and page or journal the two free lists and the node
+runs. Behaviour and the API stay as they are. It becomes pressing when a host shows a page of tens
+of thousands of rows without virtualizing it (*Items a host instantiates lazily* above is the other
+way out).
 
 ## Environment Values, Design Tokens, Color And Named Values
 

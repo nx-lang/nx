@@ -9,12 +9,19 @@
 //! list of 10,000 keyed items of which a host realized 20: an edit to one item and an insert
 //! at `0`, each of which computes every item's key. It runs again with no item realized, which
 //! is what the list alone costs, and on 2,000 items with 20, 1,000 and all of them realized,
-//! which shows what a call costs for each realized item.</para>
+//! which shows what a call costs for each realized item. *large tables* is a page that holds
+//! thousands of strings and handlers and hundreds of types, where a tap changes one hole: what a
+//! dispatch and its flush cost beyond that one hole is what the session pays for the size of its
+//! id tables. *many marks* is a list with realized items that read a root environment value
+//! beside many labels that read it too: `set_environment` marks every one of them, and the flush
+//! runs each realized item as a guarded step.</para>
 //!
 //! <para>Run it with `cargo run --release -p nx-api --example session_bench`. `--quick` takes
 //! few samples of small pages, for a check that the harness still runs; `--rows <n>` sets the
 //! rows page's size, and `--realized <items> <realized>` runs the realized-items workload alone
-//! on a list of that length. Times are the median of the samples, on the machine it runs on: compare
+//! on a list of that length; `--tables <rows> [taps]` and `--marks <labels> <realized> [sets]` run
+//! the large-tables and many-marks workloads alone, the count at the end being how many times the
+//! measured calls run, for a profiler. Times are the median of the samples, on the machine it runs on: compare
 //! runs of one machine only.</para>
 
 use nx_api::codegen::{emit_nx_ir, NxIrEmitOptions};
@@ -97,6 +104,27 @@ fn micros(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1e6
 }
 
+/// The session calls the workloads time, each in a function of its own that is never inlined, so
+/// a profiler can count them alone: under callgrind, `--collect-atstart=no
+/// --toggle-collect='session_bench::measured_*'` counts the instructions of these calls and
+/// nothing of the harness or the mirror.
+#[inline(never)]
+fn measured_dispatch(session: &mut Session, bytes: &[u8]) {
+    session.dispatch(bytes).expect("the dispatch runs");
+}
+
+#[inline(never)]
+fn measured_flush(session: &mut Session) -> Option<Vec<u8>> {
+    session.flush().expect("the flush succeeds")
+}
+
+#[inline(never)]
+fn measured_set_environment(session: &mut Session, environment: Environment) {
+    session
+        .set_environment(environment)
+        .expect("the environment");
+}
+
 /// A session with the mirror of a host that applies its batches.
 #[derive(Clone)]
 struct Run {
@@ -136,7 +164,7 @@ impl Run {
         )
         .expect("a dispatch batch");
         let started = Instant::now();
-        self.session.dispatch(&bytes).expect("the dispatch runs");
+        measured_dispatch(&mut self.session, &bytes);
         let dispatched = started.elapsed();
         let (flushed, cells) = self.flush();
         (dispatched, flushed, cells)
@@ -144,7 +172,7 @@ impl Run {
 
     fn flush(&mut self) -> (Duration, usize) {
         let started = Instant::now();
-        let batch = self.session.flush().expect("the flush succeeds");
+        let batch = measured_flush(&mut self.session);
         let time = started.elapsed();
         let cells = batch.as_ref().map_or(0, |batch| batch.len() / 4);
         if let Some(batch) = batch {
@@ -473,6 +501,144 @@ fn realized_items(count: i64, realized: u32, samples: usize) {
     println!();
 }
 
+/// A page of `rows` rows, each with a string and a handler of its own, and `kinds` element
+/// types, each placed once. The first command's label reads the state every handler writes.
+fn large_tables_source(kinds: usize) -> String {
+    let mut source = String::from(
+        "abstract external component <Node />\n\
+         external component <Command extends Node label:string emits { Tapped { } } />\n\
+         external component <Stack extends Node content children?:Node+ />\n",
+    );
+    for kind in 0..kinds {
+        source.push_str(&format!(
+            "external component <Kind{kind} extends Node name:string />\n"
+        ));
+    }
+    source.push_str(
+        "component <Page extends Node count:int = 3 /> = {\n  state { hits:int = 0 }\n  <Stack>\n\
+         \x20   <Command label={\"hits \" + hits} onTapped=<State.Update hits={hits + 1} /> />\n",
+    );
+    for kind in 0..kinds {
+        source.push_str(&format!("    <Kind{kind} name=\"kind {kind}\" />\n"));
+    }
+    source.push_str(
+        "    {for i in 0..count { <Command label={\"row \" + i} onTapped=<State.Update hits={0 - i} /> /> }}\n\
+         \x20 </Stack>\n}\n",
+    );
+    source
+}
+
+/// The large-tables workload: a tap that changes one hole of a page whose session holds `rows`
+/// row strings and handlers and 200 element types. Prints the median times of the dispatch and
+/// of the flush over `taps` taps.
+fn large_tables(rows: i64, taps: usize) {
+    let options = SessionOptions {
+        max_live_nodes: u64::MAX,
+        max_batch_cells: u64::MAX,
+        ..SessionOptions::default()
+    };
+    let program = compiled(&large_tables_source(200));
+    let props = arguments(&[("count", NxValue::Int(rows))]);
+    let (mut run, build, cells) = Run::start(&program, "Page", &props, &options);
+    let (mut dispatches, mut flushes, mut written) = (Vec::new(), Vec::new(), 0);
+    for _ in 0..taps {
+        let (dispatched, flushed, cells) = run.tap(0);
+        dispatches.push(dispatched);
+        flushes.push(flushed);
+        written = cells;
+    }
+    println!(
+        "large tables: {rows} rows with a string and a handler each, 200 types, median of {taps}"
+    );
+    println!(
+        "  build {:.1} µs, {cells} cells; one hole: dispatch {:.2} µs, flush {:.2} µs, {written} cells\n",
+        micros(build),
+        micros(median(dispatches)),
+        micros(median(flushes)),
+    );
+}
+
+const MANY_MARKS: &str = r#"
+abstract external component <Node />
+external component <Label extends Node text:string />
+external component <Stack extends Node content children?:Node+ />
+external component <List extends Node TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
+
+environment locale: string = "en"
+
+type Entry = {
+  key id
+
+  id: int
+  text: string
+}
+
+component <Tag extends Node index:int /> = { <Label text={env.locale + " " + index} /> }
+
+let <Row Item:Entry Index:int />: Node = <Label text={Item.text + " " + env.locale + " #" + Index} />
+
+let entries(count:int): Entry* = { for i in 0..count { <Entry id={i} text="item" /> } }
+
+let page(count:int, labels:int) =
+  <Stack>
+    <List TItem=Entry ItemsSource={entries(count)} ItemTemplate={Row} />
+    {for i in 0..labels { <Tag index={i} /> }}
+  </Stack>
+"#;
+
+/// The many-marks workload: `labels` labels and `realized` realized items that each read the
+/// root environment value `locale`. A `set_environment` marks every one of them, and the flush
+/// runs each label and, as a guarded step, each realized item. Prints the median times over
+/// `sets` changes of the value.
+fn many_marks(labels: i64, realized: u32, sets: usize) {
+    let options = SessionOptions {
+        max_live_nodes: u64::MAX,
+        max_batch_cells: u64::MAX,
+        ..SessionOptions::default()
+    };
+    let program = compiled(MANY_MARKS);
+    let props = arguments(&[
+        ("count", NxValue::Int(i64::from(realized))),
+        ("labels", NxValue::Int(labels)),
+    ]);
+    let (mut run, _, _) = Run::start(&program, "page", &props, &options);
+    let list = run.mirror.nodes_with_field("ItemTemplate")[0];
+    for index in 0..realized {
+        run.session
+            .realize_item(RealizeItem {
+                node: list,
+                template: "ItemTemplate",
+                items: "ItemsSource",
+                index,
+                item: "Item",
+                index_param: Some("Index"),
+            })
+            .expect("the item is realized");
+    }
+    run.flush();
+    let (mut times, mut flushes, mut written, mut fuel) = (Vec::new(), Vec::new(), 0, 0);
+    for sample in 0..sets {
+        let environment =
+            Environment::root([("locale".to_string(), NxValue::String(format!("l{sample}")))]);
+        let started = Instant::now();
+        measured_set_environment(&mut run.session, environment);
+        times.push(started.elapsed());
+        let (time, cells) = run.flush();
+        assert!(cells > 0, "the flush writes a batch");
+        flushes.push(time);
+        written = cells;
+        fuel = run.session.fuel_spent();
+    }
+    println!(
+        "many marks: {labels} labels and {realized} realized items read `locale`, median of {sets}"
+    );
+    println!(
+        "  set_environment {:.1} µs, flush {:.1} µs, {written} cells, {fuel} fuel\n",
+        micros(median(times)),
+        micros(median(flushes)),
+    );
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let quick = args.iter().any(|argument| argument == "--quick");
@@ -493,12 +659,37 @@ fn main() {
         realized_items(number(1), number(2) as u32, samples);
         return;
     }
+    let number = |index: usize, offset: usize, default: Option<usize>| -> usize {
+        args.get(index + offset)
+            .map(|value| value.parse().expect("a number"))
+            .or(default)
+            .expect("a number")
+    };
+    if let Some(index) = args.iter().position(|argument| argument == "--tables") {
+        large_tables(number(index, 1, None) as i64, number(index, 2, Some(1_001)));
+        return;
+    }
+    if let Some(index) = args.iter().position(|argument| argument == "--marks") {
+        many_marks(
+            number(index, 1, None) as i64,
+            number(index, 2, None) as u32,
+            number(index, 3, Some(samples)),
+        );
+        return;
+    }
     rows(count, samples);
     corpus_build(samples);
     if quick {
         one_cell_report(&[100, 1_000], samples);
         realized_items(200, 20, samples);
+        large_tables(100, 11);
+        many_marks(100, 20, samples);
     } else {
+        for rows in [1_000, 5_000, 20_000] {
+            large_tables(rows, 1_001);
+        }
+        many_marks(2_000, 200, samples);
+        many_marks(10_000, 1_000, samples);
         one_cell_report(&[1_000, 10_000, 100_000], samples);
         // The cost of the list alone, then of realized items on it, then of many of them.
         realized_items(10_000, 0, samples);

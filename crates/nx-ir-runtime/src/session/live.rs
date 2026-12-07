@@ -6,9 +6,12 @@
 //! slot is shared until a call first writes it, so that copy costs one pointer per slot and a call
 //! pays for the slots it changes.</para>
 //!
-//! <para>A call still copies the slot vector and, on its first write, each whole shared table, so
-//! its cost grows with the tree as well as with the change. `specs/future.md` records a chunked
-//! representation for when large trees need it.</para>
+//! <para>The slots, their generations, the node owners and the realized items are in shared pages
+//! of 256 entries, so a call copies one pointer for each page and then the pages it writes. The
+//! id tables are not here: the session owns them and journals their writes
+//! ([`tables`](super::tables)), so no call copies one. What a call still copies whole is the slot
+//! free list and the free item ids on their first write, the node id runs, and the kept-results
+//! store when the call keeps results; `specs/future.md` records them.</para>
 
 use super::encode::{SOp, Sv};
 use super::engine::{Key, Stream};
@@ -18,7 +21,7 @@ use crate::kept::Input;
 use crate::value::{FunctionRef, Handler, ScopeRef, Value};
 use nx_value_stream::schema::Declared;
 use nx_value_stream::{NodeRuns, TypeKey};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// The index of a slot of the arena.
@@ -79,9 +82,12 @@ pub(crate) enum Mark {
 }
 
 /// What a computation read when it last ran.
+///
+/// <para>Whether it is to run in the next flush is no part of the record: the session keeps the
+/// marks beside its tables ([`Marks`](super::tables::Marks)), so marking a computation and
+/// taking its mark write no slot.</para>
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Comp {
-    pub mark: Mark,
     pub cells: Vec<CellRef>,
     /// The environment values and kept results it read, in the direct-input form.
     pub inputs: Arc<[Input]>,
@@ -369,9 +375,6 @@ pub(crate) enum Kind {
 #[derive(Debug, Clone)]
 pub(crate) struct Slot {
     pub parent: Option<Id>,
-    /// Whether a computation of the slot is marked, and whether one below it is.
-    pub marked: bool,
-    pub below: bool,
     /// For an instance a leaf's item placed: which of the instances placed for the item it is,
     /// in the order they were placed.
     pub ordinal: u32,
@@ -381,45 +384,13 @@ pub(crate) struct Slot {
     pub kind: Kind,
 }
 
-/// A handler the session has placed in the stream or holds for a dispatch.
-#[derive(Debug, Clone)]
-pub(crate) struct Held {
-    pub handler: Arc<Handler>,
-    /// The token the stream knows it by, once a batch has sent it.
-    pub token: Option<u32>,
-}
-
-/// A string the session has sent.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SentString {
-    /// The id the string was sent with, once a batch has named it.
-    pub id: Option<u32>,
-    /// How many values of live nodes hold it.
-    pub count: u32,
-    /// Whether a type or template entry names it, which holds it for the session.
-    pub pinned: bool,
-}
-
-/// What a session has sent of its tables, and its counters.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Tables {
-    pub strings: HashMap<Arc<str>, SentString>,
-    pub next_string: u32,
-    pub types: HashMap<TypeKey, u32>,
-    pub templates: HashMap<Key, u32>,
-    pub next_token: u32,
-    /// The handlers held, by the handle their placed value carries, and the handle of each token.
-    pub held: HashMap<u32, Held>,
-    pub tokens: HashMap<u32, u32>,
-    pub next_handle: u32,
-}
-
 /// How many entries a page of [`Pages`] holds.
 const PAGE: usize = 256;
 
 /// A vector in shared pages: a clone copies one pointer for each page, and a write copies the
-/// one page it changes. The session's tables are held this way, so a snapshot of a large tree
-/// costs a small fraction of its size and a call pays for the pages it writes.
+/// one page it changes. The slots and the indexes of the live tree are held this way, so a
+/// snapshot of a large tree costs a small fraction of its size and a call pays for the pages it
+/// writes.
 #[derive(Debug, Clone)]
 pub(crate) struct Pages<T> {
     pages: Vec<Arc<Vec<T>>>,
@@ -453,6 +424,14 @@ impl<T: Clone> Pages<T> {
             return None;
         }
         Arc::make_mut(self.pages.get_mut(index / PAGE)?).get_mut(index % PAGE)
+    }
+
+    /// Whether a write at `index` copies a page: the page it is in is shared.
+    #[cfg(test)]
+    pub(crate) fn shared(&self, index: usize) -> bool {
+        self.pages
+            .get(index / PAGE)
+            .is_some_and(|page| Arc::strong_count(page) > 1)
     }
 
     pub(crate) fn push(&mut self, value: T) {
@@ -505,7 +484,6 @@ pub(crate) struct Live {
     /// instance holds.
     owners: Pages<Id>,
     pub runs: Arc<NodeRuns>,
-    pub tables: Arc<Tables>,
     /// The kept derived results, their revisions and their reverse indexes.
     pub kept: Arc<crate::kept::Store>,
     pub live_nodes: u64,
@@ -533,8 +511,6 @@ impl Default for Live {
                 let mut slots = Pages::default();
                 slots.push(Some(Arc::new(Slot {
                     parent: None,
-                    marked: false,
-                    below: false,
                     watchers: Arc::new(BTreeSet::new()),
                     ordinal: 0,
                     kind: Kind::Root(Root::default()),
@@ -549,7 +525,6 @@ impl Default for Live {
             free: Arc::new(Vec::new()),
             owners: Pages::default(),
             runs: Arc::new(NodeRuns::new()),
-            tables: Arc::new(Tables::default()),
             kept: Arc::new(crate::kept::Store::default()),
             live_nodes: 0,
             items: Pages::default(),
@@ -595,9 +570,9 @@ impl Live {
     pub(crate) fn hold_item(&mut self, item: u32, slot: Id) {
         let known = self.items.len() as u32;
         if item < known {
-            Arc::make_mut(&mut self.items_free).remove(&item);
+            self.items_free_mut().remove(&item);
         } else if item > known {
-            Arc::make_mut(&mut self.items_free).extend(known..item);
+            self.items_free_mut().extend(known..item);
         }
         self.items.set(item as usize, slot, &NO_SLOT);
     }
@@ -610,7 +585,7 @@ impl Live {
         if let Some(entry) = self.items.get_mut(item as usize) {
             *entry = NO_SLOT;
         }
-        Arc::make_mut(&mut self.items_free).insert(item);
+        self.items_free_mut().insert(item);
     }
 
     // ------------------------------------------------------------------------------ node ids
@@ -640,7 +615,49 @@ impl Live {
 
     /// The slot `id`, to write: the call's own copy of it from here on.
     pub(crate) fn get_mut(&mut self, id: Id) -> Option<&mut Slot> {
-        self.slots.get_mut(id as usize)?.as_mut().map(Arc::make_mut)
+        self.slot_entry(id)?.as_mut().map(Arc::make_mut)
+    }
+
+    /// The entry of slot `id` in the arena, to write. Every write of a slot page goes through
+    /// here or through a push, so the test build counts the pages copied.
+    fn slot_entry(&mut self, id: Id) -> Option<&mut Option<Arc<Slot>>> {
+        #[cfg(test)]
+        if self.slots.shared(id as usize) && (id as usize) < self.slots.len() {
+            super::probe::slot_page_copy();
+        }
+        self.slots.get_mut(id as usize)
+    }
+
+    /// The free list of slot ids, to write.
+    fn free_mut(&mut self) -> &mut Vec<Id> {
+        if Arc::strong_count(&self.free) > 1 {
+            super::probe::free_list_copy();
+        }
+        Arc::make_mut(&mut self.free)
+    }
+
+    /// The free item ids, to write.
+    fn items_free_mut(&mut self) -> &mut BTreeSet<u32> {
+        if Arc::strong_count(&self.items_free) > 1 {
+            super::probe::free_list_copy();
+        }
+        Arc::make_mut(&mut self.items_free)
+    }
+
+    /// The node id runs, to write.
+    pub(crate) fn runs_mut(&mut self) -> &mut NodeRuns {
+        if Arc::strong_count(&self.runs) > 1 {
+            super::probe::node_runs_copy();
+        }
+        Arc::make_mut(&mut self.runs)
+    }
+
+    /// The kept-results store, to write.
+    pub(crate) fn kept_mut(&mut self) -> &mut crate::kept::Store {
+        if Arc::strong_count(&self.kept) > 1 {
+            super::probe::kept_copy();
+        }
+        Arc::make_mut(&mut self.kept)
     }
 
     pub(crate) fn generation(&self, id: Id) -> u32 {
@@ -650,21 +667,23 @@ impl Live {
     pub(crate) fn insert(&mut self, parent: Option<Id>, kind: Kind) -> Id {
         let slot = Some(Arc::new(Slot {
             parent,
-            marked: false,
-            below: false,
             ordinal: 0,
             watchers: Arc::new(BTreeSet::new()),
             kind,
         }));
-        match Arc::make_mut(&mut self.free).pop() {
+        match self.free_mut().pop() {
             Some(id) => {
-                if let Some(entry) = self.slots.get_mut(id as usize) {
+                if let Some(entry) = self.slot_entry(id) {
                     *entry = slot;
                 }
                 id
             }
             None => {
                 let id = self.slots.len() as Id;
+                #[cfg(test)]
+                if self.slots.shared(id as usize) {
+                    super::probe::slot_page_copy();
+                }
                 self.slots.push(slot);
                 self.generations.push(0);
                 id
@@ -683,11 +702,11 @@ impl Live {
 
     /// Removes a slot and returns what it held.
     pub(crate) fn remove(&mut self, id: Id) -> Option<Slot> {
-        let slot = self.slots.get_mut(id as usize)?.take()?;
+        let slot = self.slot_entry(id)?.take()?;
         if let Some(generation) = self.generations.get_mut(id as usize) {
             *generation = generation.wrapping_add(1);
         }
-        Arc::make_mut(&mut self.free).push(id);
+        self.free_mut().push(id);
         Some(Arc::try_unwrap(slot).unwrap_or_else(|shared| (*shared).clone()))
     }
 
@@ -894,56 +913,6 @@ impl Live {
         }
     }
 
-    /// Marks a computation, and every slot above it as holding a marked one.
-    pub(crate) fn mark(&mut self, at: CompRef, mark: Mark) {
-        let Some(comp) = self.comp_mut(at) else {
-            return;
-        };
-        if comp.mark >= mark {
-            return;
-        }
-        comp.mark = mark;
-        if self.running == Some(at.slot) {
-            return;
-        }
-        let Some(slot) = self.get_mut(at.slot) else {
-            return;
-        };
-        slot.marked = true;
-        let mut above = slot.parent;
-        while let Some(id) = above {
-            match self.get(id) {
-                Some(slot) if !slot.below => {}
-                _ => break,
-            }
-            let Some(slot) = self.get_mut(id) else {
-                break;
-            };
-            slot.below = true;
-            above = slot.parent;
-        }
-    }
-
-    /// Marks slot `id` for the next flush to visit, with no computation of it marked.
-    pub(crate) fn mark_slot(&mut self, id: Id) {
-        let Some(slot) = self.get_mut(id) else {
-            return;
-        };
-        slot.marked = true;
-        let mut above = slot.parent;
-        while let Some(id) = above {
-            match self.get(id) {
-                Some(slot) if !slot.below => {}
-                _ => break,
-            }
-            let Some(slot) = self.get_mut(id) else {
-                break;
-            };
-            slot.below = true;
-            above = slot.parent;
-        }
-    }
-
     /// How many computations a slot holds.
     pub(crate) fn computations(&self, id: Id) -> u32 {
         let count = match self.get(id).map(|slot| &slot.kind) {
@@ -957,14 +926,6 @@ impl Live {
             _ => 0,
         };
         count as u32
-    }
-
-    /// Whether a computation of slot `id` is marked.
-    pub(crate) fn holds_mark(&self, id: Id) -> bool {
-        (0..self.computations(id)).any(|index| {
-            self.comp(CompRef { slot: id, index })
-                .is_some_and(|comp| comp.mark != Mark::Clean)
-        })
     }
 
     /// The slots the environment of a computation takes entries from, innermost first, and how
@@ -1039,7 +1000,8 @@ impl Live {
     }
 
     /// Replaces what a computation read, moving it between the readers of the cells and the
-    /// watchers of the slots its environment comes from.
+    /// watchers of the slots its environment comes from. The caller clears the computation's
+    /// mark: a record written is a computation that ran.
     pub(crate) fn record(
         &mut self,
         at: CompRef,
@@ -1092,7 +1054,6 @@ impl Live {
             comp.captured = captured;
             comp.sources = sources;
             comp.around = around;
-            comp.mark = Mark::Clean;
         }
     }
 
@@ -1115,49 +1076,11 @@ impl Live {
             }
         }
     }
-
-    /// Marks the computations that take from slot `source` what changed there. `keys` is the
-    /// environment values whose entries changed, or `None` when any may have: a computation
-    /// that read one of them, or a kept result, has its record checked. `around` is whether
-    /// the entries are also what a fragment or a handler made under the slot captures: a
-    /// computation that captured them runs.
-    pub(crate) fn mark_watchers(
-        &mut self,
-        source: Id,
-        environment: bool,
-        keys: Option<&BTreeSet<EnvKey>>,
-        around: bool,
-    ) {
-        let watchers = match self.get(source) {
-            Some(slot) => Arc::clone(&slot.watchers),
-            None => return,
-        };
-        for watcher in watchers.iter().copied() {
-            let Some(comp) = self.comp(watcher) else {
-                continue;
-            };
-            let captures = around
-                && comp.captured
-                && comp
-                    .sources
-                    .iter()
-                    .take(comp.around as usize)
-                    .any(|held| *held == source);
-            let mark = if captures || (environment && comp.overridden) {
-                Mark::Run
-            } else if environment && reads_any(&comp.inputs, keys) {
-                Mark::Check
-            } else {
-                continue;
-            };
-            self.mark(watcher, mark);
-        }
-    }
 }
 
 /// Whether a record's inputs may depend on one of `keys`: one that read such a value, wholly or
 /// through a lookup, or that used a kept result, whose own record says what it read.
-fn reads_any(inputs: &[Input], keys: Option<&BTreeSet<EnvKey>>) -> bool {
+pub(crate) fn reads_any(inputs: &[Input], keys: Option<&BTreeSet<EnvKey>>) -> bool {
     let Some(keys) = keys else {
         return !inputs.is_empty();
     };

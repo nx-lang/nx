@@ -2,8 +2,7 @@
 //! reconciliation of what a computation gives with what its block holds, and the ops that say
 //! what changed.
 
-use super::encode::{hold_strings, release_strings, SOp, Sv};
-use super::engine::Undo;
+use super::encode::{each_string, SOp, Sv};
 use super::engine::{
     internal, Engine, Entry, PropPart, PropTarget, Props, Src, Stream, StreamInfo,
 };
@@ -87,8 +86,9 @@ impl<'p> Engine<'p> {
             }
             None => Vec::new(),
         };
+        let mut tables = self.journaled.borrow_mut();
         for reader in readers {
-            live.mark(reader, Mark::Run);
+            tables.mark(&live, reader, Mark::Run);
         }
         Ok(true)
     }
@@ -106,9 +106,62 @@ impl<'p> Engine<'p> {
     ) {
         let mut keys = BTreeSet::new();
         let known = machine.entry_keys(old, &mut keys) && machine.entry_keys(new, &mut keys);
-        self.live
+        self.mark_watchers(source, true, known.then_some(&keys), around);
+    }
+
+    // ---------------------------------------------------------------------------------- marks
+
+    /// Marks the computations that take from slot `source` what changed there: see
+    /// [`Journaled::mark_watchers`](super::tables::Journaled::mark_watchers).
+    pub(crate) fn mark_watchers(
+        &self,
+        source: Id,
+        environment: bool,
+        keys: Option<&BTreeSet<crate::environment::EnvKey>>,
+        around: bool,
+    ) {
+        self.journaled.borrow_mut().mark_watchers(
+            &self.live.borrow(),
+            source,
+            environment,
+            keys,
+            around,
+        );
+    }
+
+    /// Marks slot `id` for the next flush to visit, with no computation of it marked.
+    pub(crate) fn mark_slot(&self, id: Id) {
+        self.journaled
             .borrow_mut()
-            .mark_watchers(source, true, known.then_some(&keys), around);
+            .mark_slot(&self.live.borrow(), id);
+    }
+
+    /// Clears the mark of a computation whose record is written, replaced or dropped.
+    pub(crate) fn clear_mark(&self, at: CompRef) {
+        self.journaled.borrow_mut().clear_mark(at);
+    }
+
+    /// Whether a computation of slot `id` is marked.
+    pub(crate) fn holds_mark(&self, id: Id) -> bool {
+        self.journaled
+            .borrow()
+            .marks()
+            .holds(&self.live.borrow(), id)
+    }
+
+    /// Whether the flush has something to do at slot `id` or below it.
+    fn has_work(&self, id: Id) -> bool {
+        let tables = self.journaled.borrow();
+        tables.marks().is_marked(id) || tables.marks().is_below(id)
+    }
+
+    /// Frees slot `id` and returns what it held. The marks of its computations and its own
+    /// are cleared first, while the slot still says how many computations it has, so a slot
+    /// that takes the id later inherits nothing.
+    fn free_slot(&self, id: Id) -> Option<Slot> {
+        let mut live = self.live.borrow_mut();
+        self.journaled.borrow_mut().clear_slot(&live, id);
+        live.remove(id)
     }
 
     // ---------------------------------------------------------------------------------- flush
@@ -118,14 +171,15 @@ impl<'p> Engine<'p> {
     /// under it, where the pass has yet to come: a slot left behind marked is an error.
     pub(crate) fn update(&self, machine: &Machine<'p>) -> Result<()> {
         self.visit(machine, ROOT)?;
-        let stale = self
-            .live
-            .borrow()
-            .get(ROOT)
-            .is_some_and(|slot| slot.marked || slot.below);
-        if stale {
+        if self.has_work(ROOT) {
             return internal("A flush left a computation marked.");
         }
+        // Every marked slot has the slots above it noted, up to the root: with the root clear
+        // nothing is marked.
+        debug_assert!(
+            self.journaled.borrow().marks().is_empty(),
+            "a flush left a mark the root does not know of"
+        );
         self.check_live()
     }
 
@@ -137,27 +191,20 @@ impl<'p> Engine<'p> {
             return self.visit_item(machine, id);
         }
         let marked = {
-            let mut live = self.live.borrow_mut();
-            match live.get(id) {
-                Some(slot) if slot.marked || slot.below => {}
-                _ => return Ok(()),
-            }
-            let Some(slot) = live.get_mut(id) else {
+            let mut tables = self.journaled.borrow_mut();
+            let marks = tables.marks();
+            if !(marks.is_marked(id) || marks.is_below(id)) || self.live.borrow().get(id).is_none()
+            {
                 return Ok(());
-            };
-            let marked = slot.marked;
-            slot.marked = false;
-            if marked {
-                live.running = Some(id);
             }
-            marked
+            tables.clear_marked(id)
         };
         if marked {
+            self.live.borrow_mut().running = Some(id);
             let ran = self.rerun(machine, id);
-            let mut live = self.live.borrow_mut();
-            live.running = None;
+            self.live.borrow_mut().running = None;
             ran?;
-            if live.holds_mark(id) {
+            if self.holds_mark(id) {
                 return internal("A flush left a computation of a slot it ran marked.");
             }
         }
@@ -167,18 +214,17 @@ impl<'p> Engine<'p> {
         }
         // The realized items of an instance's elements, after the instance's own content.
         self.visit_items(machine, id)?;
-        let mut live = self.live.borrow_mut();
-        // A slot the pass has left is marked again only by a write that reached backwards.
-        let behind = children.iter().any(|child| {
-            live.get(*child)
-                .is_some_and(|slot| slot.marked || slot.below)
-        });
-        if behind || live.get(id).is_some_and(|slot| slot.marked) {
+        let mut tables = self.journaled.borrow_mut();
+        let marks = tables.marks();
+        // A slot the pass has left is marked again only by a write that reached backwards. A
+        // child the pass dropped has no mark: freeing a slot clears them.
+        let behind = children
+            .iter()
+            .any(|child| marks.is_marked(*child) || marks.is_below(*child));
+        if behind || marks.is_marked(id) {
             return internal("A flush marked a computation it had already passed.");
         }
-        if let Some(slot) = live.get_mut(id) {
-            slot.below = false;
-        }
+        tables.clear_below(id);
         Ok(())
     }
 
@@ -221,57 +267,53 @@ impl<'p> Engine<'p> {
     /// Takes the mark of a computation: whether it is to run. One marked to be checked runs
     /// only when an input of its record does not hold in the environment of its place.
     pub(crate) fn take_mark(&self, machine: &Machine<'p>, at: CompRef) -> Result<bool> {
-        let (mark, inputs, verified) = {
-            let mut live = self.live.borrow_mut();
-            let Some(comp) = live.comp_mut(at) else {
-                return Ok(false);
-            };
-            let mark = std::mem::replace(&mut comp.mark, Mark::Clean);
-            (mark, Arc::clone(&comp.inputs), comp.verified)
+        let mark = self.journaled.borrow_mut().clear_mark(at);
+        if mark != Mark::Check {
+            return Ok(mark == Mark::Run && self.live.borrow().comp(at).is_some());
+        }
+        let (inputs, verified) = match self.live.borrow().comp(at) {
+            Some(comp) => (Arc::clone(&comp.inputs), comp.verified),
+            None => return Ok(false),
         };
-        match mark {
-            Mark::Clean => Ok(false),
-            Mark::Run => Ok(true),
-            Mark::Check => {
-                if inputs.is_empty() {
-                    return Ok(false);
+        if inputs.is_empty() {
+            return Ok(false);
+        }
+        let found = {
+            let live = self.live.borrow();
+            match live.get(at.slot).map(|slot| &slot.kind) {
+                Some(Kind::Block(block)) => {
+                    Some((block.module, block.declaration, block.node, false))
                 }
-                let found = {
-                    let live = self.live.borrow();
-                    match live.get(at.slot).map(|slot| &slot.kind) {
-                        Some(Kind::Block(block)) => {
-                            Some((block.module, block.declaration, block.node, false))
-                        }
-                        Some(Kind::Instance(_) | Kind::Component(_)) => live
-                            .made(at.slot)
-                            .map(|made| (made.module, made.declaration, made.node, true)),
-                        _ => None,
-                    }
-                };
-                let Some((module, declaration, node, own)) = found else {
-                    return Ok(true);
-                };
-                let cx = Cx {
-                    module,
-                    declaration,
-                    depth: 0,
-                };
-                let environment = self.environment_of(at.slot, own);
-                let around = self.around_of(at.slot, own);
-                let holds = self.outside(|| {
-                    machine.in_environment(cx, node, &environment, &around, || {
-                        machine.record_holds(&inputs, verified)
-                    })
-                })?;
-                if holds {
-                    let revision = self.live.borrow().kept.revision;
-                    if let Some(comp) = self.live.borrow_mut().comp_mut(at) {
-                        comp.verified = revision;
-                    }
-                }
-                Ok(!holds)
+                Some(Kind::Instance(_) | Kind::Component(_)) => live
+                    .made(at.slot)
+                    .map(|made| (made.module, made.declaration, made.node, true)),
+                _ => None,
+            }
+        };
+        let Some((module, declaration, node, own)) = found else {
+            return Ok(true);
+        };
+        let cx = Cx {
+            module,
+            declaration,
+            depth: 0,
+        };
+        let environment = self.environment_of(at.slot, own);
+        let around = self.around_of(at.slot, own);
+        let holds = self.outside(|| {
+            machine.in_environment(cx, node, &environment, &around, || {
+                machine.record_holds(&inputs, verified)
+            })
+        })?;
+        // A record that holds takes the revision it was checked at, which the next check
+        // compares its inputs with: a write of the record, and so of its page.
+        if holds {
+            let revision = self.live.borrow().kept.revision;
+            if let Some(comp) = self.live.borrow_mut().comp_mut(at) {
+                comp.verified = revision;
             }
         }
+        Ok(!holds)
     }
 
     /// Runs the marked computations of one slot.
@@ -832,13 +874,13 @@ impl<'p> Engine<'p> {
         // which capture it.
         if !same_stamps {
             if data {
-                self.live.borrow_mut().mark_watchers(id, true, None, false);
+                self.mark_watchers(id, true, None, false);
             } else {
                 self.mark_entries(machine, id, &old_stamps, &fragment.stamps, false);
             }
         }
         if !same_around {
-            self.live.borrow_mut().mark_watchers(id, false, None, true);
+            self.mark_watchers(id, false, None, true);
             self.carry_around(machine, id, &fragment.around)?;
         }
         Ok(())
@@ -1177,56 +1219,16 @@ impl<'p> Engine<'p> {
     }
 
     /// Counts the string occurrences of a value a live node now holds, or with `held` false
-    /// one it holds no more. Inside a guarded step the count is logged, so a failure takes it
-    /// back without a copy of the tables.
+    /// one it holds no more. Each count is journaled, so a failure takes it back.
     pub(crate) fn count_strings(&self, value: &Sv, held: bool) {
-        {
-            let mut live = self.live.borrow_mut();
-            let tables = Arc::make_mut(&mut live.tables);
+        let mut tables = self.journaled.borrow_mut();
+        each_string(value, &mut |text| {
             if held {
-                hold_strings(tables, value);
+                tables.hold_string(text);
             } else {
-                release_strings(tables, value);
+                tables.release_string(text);
             }
-        }
-        if self.guards.get() > 0 {
-            self.undo
-                .borrow_mut()
-                .push(Undo::Strings(value.clone(), held));
-        }
-    }
-
-    /// Takes back what a guarded step that failed did to the session's tables since `mark`.
-    pub(crate) fn undo_tables(&self, mark: usize) {
-        let undone = self.undo.borrow_mut().split_off(mark);
-        let mut live = self.live.borrow_mut();
-        let tables = Arc::make_mut(&mut live.tables);
-        for entry in undone.into_iter().rev() {
-            match entry {
-                Undo::Strings(value, true) => {
-                    release_strings(tables, &value);
-                    // An entry the step made is gone with it.
-                    super::encode::each_string(&value, &mut |text| {
-                        if tables.strings.get(text).is_some_and(|entry| {
-                            entry.count == 0 && entry.id.is_none() && !entry.pinned
-                        }) {
-                            tables.strings.remove(text);
-                        }
-                    });
-                }
-                Undo::Strings(value, false) => hold_strings(tables, &value),
-                Undo::Held(handle, Some(held)) => {
-                    if let Some(token) = held.token {
-                        tables.tokens.insert(token, handle);
-                    }
-                    tables.held.insert(handle, held);
-                }
-                Undo::Held(handle, None) => {
-                    tables.held.remove(&handle);
-                }
-                Undo::NextHandle(next) => tables.next_handle = next,
-            }
-        }
+        });
     }
 
     /// Notes that the call changed field `field` of node `node`.
@@ -1353,6 +1355,8 @@ impl<'p> Engine<'p> {
                 .borrow_mut()
                 .push((at, Arc::clone(&comp.inputs), Arc::from(Vec::new())));
         }
+        // A computation that is dropped takes its mark with it.
+        self.clear_mark(at);
         self.live.borrow_mut().forget(at, comp);
     }
 
@@ -1371,8 +1375,6 @@ impl<'p> Engine<'p> {
     /// its handlers' tokens retired.
     pub(crate) fn release(&self, value: &Sv) {
         self.count_strings(value, false);
-        let mut live = self.live.borrow_mut();
-        let tables = Arc::make_mut(&mut live.tables);
         fn handlers(value: &Sv, out: &mut Vec<u32>) {
             match value {
                 Sv::Handler { handle, .. } => out.push(*handle),
@@ -1384,15 +1386,12 @@ impl<'p> Engine<'p> {
         }
         let mut handles = Vec::new();
         handlers(value, &mut handles);
+        if handles.is_empty() {
+            return;
+        }
+        let mut tables = self.journaled.borrow_mut();
         for handle in handles {
-            if let Some(held) = tables.held.remove(&handle) {
-                if let Some(token) = held.token {
-                    tables.tokens.remove(&token);
-                }
-                if self.guards.get() > 0 {
-                    self.undo.borrow_mut().push(Undo::Held(handle, Some(held)));
-                }
-            }
+            tables.release(handle);
         }
     }
 
@@ -1435,7 +1434,7 @@ impl<'p> Engine<'p> {
     }
 
     fn drop_slot(&self, id: Id, top: bool) {
-        let slot: Option<Slot> = self.live.borrow_mut().remove(id);
+        let slot: Option<Slot> = self.free_slot(id);
         let Some(slot) = slot else {
             return;
         };
@@ -1786,20 +1785,11 @@ impl<'p> Engine<'p> {
         self.orphans.borrow_mut().clear();
         {
             let mut live = self.live.borrow_mut();
-            Arc::make_mut(&mut live.runs).clear();
+            live.runs_mut().clear();
             live.live_nodes = 0;
             live.sequence = 0;
-            let tables = Arc::make_mut(&mut live.tables);
-            tables.strings.clear();
-            tables.next_string = 0;
-            tables.types.clear();
-            tables.templates.clear();
-            tables.next_token = 0;
-            tables.tokens.clear();
-            for held in tables.held.values_mut() {
-                held.token = None;
-            }
         }
+        self.journaled.borrow_mut().reset();
         let child = self.live.borrow().root().and_then(|root| root.child);
         let Some(child) = child else {
             return internal("The root has no content.");

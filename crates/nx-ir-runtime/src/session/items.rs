@@ -837,7 +837,7 @@ impl<'p> Engine<'p> {
         match id {
             (item, Some(slot)) => {
                 self.check_live()?;
-                self.live.borrow_mut().mark_slot(slot);
+                self.mark_slot(slot);
                 Ok((item, true))
             }
             (item, None) => Ok((item, false)),
@@ -990,7 +990,7 @@ impl<'p> Engine<'p> {
             Some(realized) if !realized.releasing => realized.releasing = true,
             _ => return false,
         }
-        live.mark_slot(slot);
+        self.journaled.borrow_mut().mark_slot(&live, slot);
         true
     }
 
@@ -1003,12 +1003,11 @@ impl<'p> Engine<'p> {
         &self,
         work: impl FnOnce() -> Result<T>,
     ) -> Result<std::result::Result<T, NxIrRuntimeError>> {
-        // The tables are not part of the snapshot, which would make the step's first write
-        // to them copy them whole: what the step does to them is logged and taken back.
+        // The tables and the marks are no part of the snapshot: what the step writes to them
+        // is journaled, and undone back to here.
         super::probe::guard();
-        let mut snapshot = self.live.borrow().clone();
-        snapshot.tables = Arc::default();
-        let undo = self.undo.borrow().len();
+        let snapshot = self.live.borrow().clone();
+        let undo = self.journaled.borrow().position();
         let touched = self.touched_log.borrow().len();
         let marks = (
             self.ops.borrow().len(),
@@ -1021,24 +1020,18 @@ impl<'p> Engine<'p> {
             self.item_failures.borrow().len(),
             self.placing.borrow().len(),
         );
-        self.guards.set(self.guards.get().saturating_add(1));
-        let done = work();
-        let depth = self.guards.get().saturating_sub(1);
-        self.guards.set(depth);
-        let done = match done {
+        match work() {
             Ok(value) => Ok(Ok(value)),
             Err(error) if whole_call(&error) => Err(error),
             Err(error) => {
-                self.undo_tables(undo);
+                self.journaled.borrow_mut().undo_to(undo);
                 let runs = Arc::clone(&self.live.borrow().runs);
                 let kept = Arc::clone(&self.live.borrow().kept);
                 {
                     let mut live = self.live.borrow_mut();
-                    let tables = Arc::clone(&live.tables);
                     *live = snapshot;
                     live.runs = runs;
                     live.kept = kept;
-                    live.tables = tables;
                 }
                 let undone = self.touched_log.borrow_mut().split_off(touched);
                 for entry in undone {
@@ -1056,11 +1049,7 @@ impl<'p> Engine<'p> {
                 self.placing.borrow_mut().truncate(marks.8);
                 Ok(Err(error))
             }
-        };
-        if depth == 0 {
-            self.undo.borrow_mut().clear();
         }
-        done
     }
 
     /// Empties realized item `id`, whose content failed, and reports the failure. The item
@@ -1119,6 +1108,7 @@ impl<'p> Engine<'p> {
         let cells = (0..cells as u32)
             .map(|index| CellRef::Param(id, index))
             .collect();
+        self.clear_mark(at);
         self.live
             .borrow_mut()
             .record(at, cells, Arc::from(Vec::new()), true, false);
@@ -1475,7 +1465,7 @@ impl<'p> Engine<'p> {
             }
             if let Some(error) = refused {
                 self.fail_item(machine, slot, error);
-                self.live.borrow_mut().mark_slot(slot);
+                self.mark_slot(slot);
             }
         }
         Ok(kept)
@@ -1487,17 +1477,16 @@ impl<'p> Engine<'p> {
     pub(crate) fn visit_item(&self, machine: &Machine<'p>, id: Id) -> Result<()> {
         let at = CompRef { slot: id, index: 0 };
         let (failed, runs) = {
-            let mut live = self.live.borrow_mut();
+            let live = self.live.borrow();
+            let mut tables = self.journaled.borrow_mut();
             // An item its element's matching built again or emptied is written though nothing
             // in it is marked.
             let dirty = live.realized(id).is_some_and(|realized| realized.dirty);
-            let runs = match live.get(id) {
-                Some(slot) if slot.marked || slot.below || dirty => slot.below,
-                _ => return Ok(()),
-            };
-            if let Some(slot) = live.get_mut(id) {
-                slot.marked = false;
+            let runs = tables.marks().is_below(id);
+            if live.get(id).is_none() || !(tables.marks().is_marked(id) || runs || dirty) {
+                return Ok(());
             }
+            tables.clear_marked(id);
             (
                 live.realized(id).is_some_and(|realized| realized.failed),
                 runs,
@@ -1519,6 +1508,8 @@ impl<'p> Engine<'p> {
                         realized.comp = Comp::default();
                     }
                 }
+                // The record is replaced in place, which clears no mark by itself.
+                self.clear_mark(at);
             }
         } else {
             let visit = || {
@@ -1554,10 +1545,15 @@ impl<'p> Engine<'p> {
             }
         }
         let write = {
+            {
+                let mut tables = self.journaled.borrow_mut();
+                tables.clear_marked(id);
+                tables.clear_below(id);
+            }
             let mut live = self.live.borrow_mut();
-            if let Some(slot) = live.get_mut(id) {
-                slot.marked = false;
-                slot.below = false;
+            // An item that is not to be written is not written to: its page stays shared.
+            if !live.realized(id).is_some_and(|realized| realized.dirty) {
+                return Ok(());
             }
             live.realized_mut(id).and_then(|realized| {
                 if !std::mem::take(&mut realized.dirty) {

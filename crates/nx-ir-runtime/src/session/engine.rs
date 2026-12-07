@@ -18,6 +18,7 @@ use super::encode::SOp;
 use super::live::{BlockKind, Cell as LiveCell, CellRef, CompRef, FieldRef, Id, Kind, Live, ROOT};
 use super::meter::{Meter as _, Metering, Site, SiteKind};
 use super::options::SessionOptions;
+use super::tables::Journaled;
 use crate::environment::ENV_FIELD;
 use crate::error::{fail, NxIrRuntimeError, Result};
 use crate::eval::{bind, Cx, Frame, Machine};
@@ -961,6 +962,20 @@ pub(crate) struct Caches {
     captures: Captures,
 }
 
+impl Caches {
+    /// How many entries a copy of the caches copies.
+    pub(crate) fn entries(&self) -> usize {
+        [
+            self.streams.len(),
+            self.derived.len(),
+            self.props.len(),
+            self.captures.len(),
+        ]
+        .iter()
+        .sum()
+    }
+}
+
 /// The computation running: the scope it runs in, the cell each slot of its frame was read from,
 /// and the cells it read beside its frame.
 struct Running {
@@ -1039,10 +1054,9 @@ pub(crate) struct Engine<'p> {
     pub(crate) item_release: RefCell<Vec<Arc<[u32]>>>,
     /// The element fields whose value the call changed, by node and field.
     pub(crate) touched: RefCell<HashSet<(u32, u32)>>,
-    /// How many guarded steps are under way, and what they did to the session's tables: a
-    /// step that fails takes its part back, so no step copies the tables.
-    pub(crate) guards: std::cell::Cell<u32>,
-    pub(crate) undo: RefCell<Vec<Undo>>,
+    /// The session's stream tables, handler table and marks, lent for the call. Every write of them
+    /// is journaled, so a guarded step that fails, and a call that fails, undoes its own.
+    pub(crate) journaled: Rc<RefCell<Journaled>>,
     /// The same fields in the order they were first changed, so a guarded step that fails
     /// takes back the ones it added.
     pub(crate) touched_log: RefCell<Vec<(u32, u32)>>,
@@ -1079,17 +1093,6 @@ pub(crate) fn internal<T>(message: impl Into<String>) -> Result<T> {
 /// The key descriptor of each record type name, as the module of a template function sees it.
 pub(crate) type ItemKeys = HashMap<(u32, Arc<str>), Option<Arc<super::items::KeyInfo>>>;
 
-/// One change a guarded step made to the session's tables, as what takes it back.
-#[derive(Debug)]
-pub(crate) enum Undo {
-    /// The strings of a value were counted in (`true`) or out.
-    Strings(super::encode::Sv, bool),
-    /// A handler was held under a handle, or with `Some` let go of.
-    Held(u32, Option<super::live::Held>),
-    /// The next handle was this.
-    NextHandle(u32),
-}
-
 impl<'p> Engine<'p> {
     /// The statics of a program, and the caches a new session starts with.
     pub(crate) fn caches(program: &'p ProgramData) -> Result<Caches> {
@@ -1115,6 +1118,7 @@ impl<'p> Engine<'p> {
         options: &'p SessionOptions,
         caches: Caches,
         live: Live,
+        journaled: Rc<RefCell<Journaled>>,
     ) -> Result<Engine<'p>> {
         Ok(Engine {
             program,
@@ -1139,8 +1143,7 @@ impl<'p> Engine<'p> {
             item_release: RefCell::new(Vec::new()),
             touched: RefCell::new(HashSet::new()),
             touched_log: RefCell::new(Vec::new()),
-            guards: std::cell::Cell::new(0),
-            undo: RefCell::new(Vec::new()),
+            journaled,
             item_keys: RefCell::new(HashMap::new()),
             item_failures: RefCell::new(Vec::new()),
             current: RefCell::new(None),
