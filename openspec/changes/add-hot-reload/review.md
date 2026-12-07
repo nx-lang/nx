@@ -406,7 +406,7 @@ the item's value incomplete. Deviation 7 leaves the put-back session with its jo
 That costs memory until its next flush and is harmless, because `fail_flush` still stops at `settled`. Deviation 6
 (`PartialEq for Journaled` outside tests, hidden accessors) is acceptable for integration tests.
 
-### 🟡 Fixed - RF16 The docs say the batch after an undo carries the dropped batch's epoch and sequence, which is false after an undone reset or reload
+### ✅ Verified - RF16 The docs say the batch after an undo carries the dropped batch's epoch and sequence, which is false after an undone reset or reload
 - **Severity:** Low
 - **Evidence:** `docs/nx-value-stream.md:45-46` says "the next batch carries the same epoch and sequence number the
   dropped one did". `Session::undo_flush`'s doc (`crates/nx-ir-runtime/src/session/mod.rs:1200-1202`) says "the
@@ -419,8 +419,10 @@ That costs memory until its next flush and is harmless, because `fail_flush` sti
   undone flush it carries the dropped batch's sequence number; after an undone reset or reload it is in the epoch
   before, as if the call had not run.
 - **Fix:** `docs/nx-value-stream.md` and the `undo_flush` rustdoc now say the next batch follows the last batch the host applied: the dropped batch's sequence number after an undone flush, and an ordinary batch in the epoch before after an undone reset or reload.
+- **Verification:** `docs/nx-value-stream.md:45-49` and the `undo_flush` rustdoc (`mod.rs:1200-1204`) now say the
+  next batch follows the last batch the host applied, with both cases worded as decision 1 has them.
 
-### 🟡 Fixed - RF17 Host docs state the value check and the slot's cost more narrowly than the code
+### ✅ Verified - RF17 Host docs state the value check and the slot's cost more narrowly than the code
 - **Severity:** Low
 - **Evidence:** The *Sessions* page (`sites/website/src/content/docs/reference/concepts/sessions.md:176-177`) says
   that a value holding "a function, a handler or markup never fits". The value check also refuses a component
@@ -432,8 +434,11 @@ That costs memory until its next flush and is harmless, because `fail_flush` sti
 - **Recommendation:** Add component descriptors and undeclared records to rule 3 on the *Sessions* page. In
   `types.ts`, add "and the whole old program after a reload" to `keepUndo`.
 - **Fix:** Rule 3 of the *Sessions* page names component descriptors and records or cases whose type neither program declares, with the `<b />` example. The SDK's `keepUndo` doc adds the whole old program held after a reload.
+- **Verification:** Rule 3 of the *Sessions* page (`sessions.md:175-179`) now names component descriptors and records
+  or cases that neither program declares, with the `<b />` example, matching `reload.rs:495-517`. `keepUndo` in
+  `types.ts:686-689` names the old program held after a reload.
 
-### 🟡 Fixed - RF18 A limit reached while a kept state value is normalized resets the instance silently, as if its type changed
+### 🔴 Open - RF18 A limit reached while a kept state value is normalized resets the instance silently, as if its type changed
 - **Severity:** Low
 - **Evidence:** `reload_state` normalizes each kept value with `machine.normalize(...).ok()`
   (`crates/nx-ir-runtime/src/session/reload.rs:760-773`). `normalize` fails with a stack limit on a deep value
@@ -445,6 +450,18 @@ That costs memory until its next flush and is harmless, because `fail_flush` sti
   error from `normalize` (a limit, an internal error) out of the build, so the reload fails and changes nothing. Add
   a case to `a_failed_reload_changes_nothing` with a small `maxStackBytes` or a deep kept value.
 - **Fix:** `reload_state` returns a `Result`. Only a boundary's refusal of the value (`nx-ir-boundary-*` or `nx-ir-function-value`, with no limit named; `reload::refused_by_type`) starts the instance over; any other error of `normalize` fails the reload, which changes nothing. Test `a_reload_out_of_stack_fails_and_resets_nothing` sweeps the stack budget: every reload either fails naming `maxStackBytes` with the session unchanged, or gives the report of a reload with stack to spare; it also pins the classifier on a stack-limit error and on a boundary-type error. The corpus has no recursive type, so no kept value is deep enough for its own check to be where the stack runs out; the sweep covers the build around it.
+- **Verification:** The code fix is correct. `reload_state` returns a `Result` and propagates every error that
+  `refused_by_type` does not classify (`reload.rs:768-778`). `place.rs:2385` passes it on with `?`. Every code that
+  `normalize` raises for a value is `nx-ir-boundary-{type,constraint,field}` or `nx-ir-function-value`, and a limit is
+  excluded by `limit.is_none()`. The regression test does not cover it, though. I re-ran the test against the old
+  behavior: I changed the arm to also treat any limit as a refusal, and `a_reload_out_of_stack_fails_and_resets_nothing`
+  still passed (1.27s). The 64-byte sweep never runs out of stack at the `normalize` call in `reload_state`, so the
+  test pins only the classifier on two errors, not the path the finding is about. Reopened for the test only.
+- **Recommendation:** Accept the author's offer. Add a corpus root whose state field has a recursive type, such as a
+  linked list a tap extends. Then add a test that grows the kept value until checking it against the new type runs out
+  of stack while the rest of the build does not, and assert that the reload fails naming `maxStackBytes`, that
+  `changed` does not list the instance, and that the session is unchanged. Confirm the test fails with the arm mutated
+  as above.
 
 ## Summary
 - The core of the plan holds against the code. `undo_flush` restores everything a failed flush restores plus the one
@@ -483,3 +500,8 @@ That costs memory until its next flush and is harmless, because `fail_flush` sti
   is normalized resets the instance silently instead of failing the reload. Reload atomicity, reload-path matching, the
   structural compare, the journal's two segments and the ABI and SDK surface hold. All eleven deviations are acceptable;
   deviation 8 is the right fix. Every requested test suite passes, metered included.
+- **Fix verification 2026-12-07** against `e687fef9`: RF16 and RF17 are verified. The RF18 code fix is correct, but
+  RF18 is reopened for its test: with the arm mutated back to treating a limit as a refusal, the new test still passes,
+  because the stack sweep never runs out at the kept value's check. That test needs a corpus root with a recursive
+  state type. There are no new findings. `cargo test -p nx-ir-runtime` passes with default features and with
+  `--features metered`.
