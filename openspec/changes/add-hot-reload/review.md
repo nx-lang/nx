@@ -372,6 +372,77 @@ form, so both can be given to another program.
   fixed too: decision 1a names `flush`, `reset`, `reload` and `settle`, and decision 1's line is wrapped. Task 3.4 now
   has one line over the file's width.
 
+## New Findings Discovered During 2026-12-07 06:42 Implementation Review
+
+**Reviewed code:** `git diff origin/feature/template-runtime...a0cb39ea`: `crates/nx-ir-runtime/src/session/`
+(`mod.rs`, `reload.rs`, `identity.rs`, `tables.rs`, `encode.rs`, `place.rs`, `engine.rs`, `options.rs`, and the tests
+in `reloading.rs`, `undo.rs`, `rollback.rs`), `tests/session_scripts.rs`, `tests/session_stress.rs`,
+`crates/nx-api/src/session.rs`, `crates/nx-ffi/src/lib.rs` with `bindings/c/nx.h` and its README,
+`bindings/dotnet` (`SupportedAbiVersion`), `bindings/wasm/native/src/lib.rs`, `bindings/wasm/src/{abi,host,types}.ts`
+and `test/session.test.ts`, the golden replay suites of `packages/value-stream` and `packages/web`, the `hot-reload`
+corpus pair and its scripts, `docs/nx-value-stream.md`, the runtime README and the website's *Sessions* page.  
+**Tests run** (`CARGO_TARGET_DIR` shared): `cargo test -p nx-ir-runtime`, the same with `--features metered`, and
+`-p nx-value-stream -p nx-api -p nx-ffi -p nx-sdk-wasm-native` all pass, with session stress included.
+
+**What holds.** A reload touches no field of the session before `swap` (`mod.rs:1076-1180`): the pre-update runs on
+a clone of `now` under a guard that is dropped uncommitted, the build uses a fresh `Journaled`, and the slot is filled
+only after the batch is encoded. A panic unwinds through those guards, and `a_reload_that_panics_changes_nothing`
+covers the update's writes and the build's. The fallback when the pre-update fails takes seeds from `now`, as
+planned. Reload paths are consistent between the old walk (`identity.rs` `ReloadWalk`, which stops at
+`Kind::Realized` and resets the key list at each component) and the build (`enclosing_instance`, which climbs to the
+nearest component collecting row keys); every component goes through `start` (`place.rs:2296`), so a stateless parent
+is placed and its children's paths match. The structural compare is coinductive and sound: a declaration is held
+the same while compared, and `ask` forgets every assumption made under a question that ends false. `held` counts a
+state field in the old or the new declaration (RF14). `settle(keep)` drains only the first segment, `undo_all`
+stops at `settled`, `undo_to` asserts it, and the item guard records positions above it (`items.rs:1010-1027`). The
+undo of a reset restores `epoch` and `inbound` from a slot filled before they change. ABI numbers agree across
+`nx-ffi` (17), `nx.h`, .NET (17), wasm (15) and `abi.ts` (15).
+
+**Deviations 1-11.** All acceptable. Deviation 8 is the right fix and not a weakening: `send_handler` already
+handles a handle that is no longer held (`tables.rs:604-628`, the `None` branch, unchanged by this branch). It
+consumes a fresh token, maps it to nothing and journals `Sent { old: None }`, so the token can neither dispatch nor
+alias a reused handle, and the assertion contradicted that documented path. Skipping the op or the value would leave
+the item's value incomplete. Deviation 7 leaves the put-back session with its journal's first segment and no slot.
+That costs memory until its next flush and is harmless, because `fail_flush` still stops at `settled`. Deviation 6
+(`PartialEq for Journaled` outside tests, hidden accessors) is acceptable for integration tests.
+
+### 🔴 Open - RF16 The docs say the batch after an undo carries the dropped batch's epoch and sequence, which is false after an undone reset or reload
+- **Severity:** Low
+- **Evidence:** `docs/nx-value-stream.md:45-46` says "the next batch carries the same epoch and sequence number the
+  dropped one did". `Session::undo_flush`'s doc (`crates/nx-ir-runtime/src/session/mod.rs:1200-1202`) says "the
+  session's next batch carries the sequence number the undone one carried". An undone `reset` or `reload` dropped a
+  reset batch in `epoch + 1` with sequence `0` (`mod.rs:992`, `mod.rs:1113`). The undo puts the epoch and the
+  dispatch sequence back (`mod.rs:1228-1231`), and for a reload the whole old session. So the next batch is an
+  ordinary batch in the old epoch, numbered after the last batch the host applied. Decision 1's table has it right.
+  A host that reads the wire doc literally would expect a batch in the new epoch.
+- **Recommendation:** Write it as the design does: the next batch follows the last batch the host applied. After an
+  undone flush it carries the dropped batch's sequence number; after an undone reset or reload it is in the epoch
+  before, as if the call had not run.
+
+### 🔴 Open - RF17 Host docs state the value check and the slot's cost more narrowly than the code
+- **Severity:** Low
+- **Evidence:** The *Sessions* page (`sites/website/src/content/docs/reference/concepts/sessions.md:176-177`) says
+  that a value holding "a function, a handler or markup never fits". The value check also refuses a component
+  descriptor and a record or case whose type neither program declares (`reload.rs:495-517`: `is_component_name`,
+  `!self.name(...)`; deviation 1), so an `object` field holding an undeclared element such as `<b />` resets the
+  component, and the page does not say so. The SDK's `keepUndo` doc (`bindings/wasm/src/types.ts:686-688`) names only
+  the second kept-results store. The runtime README (`README.md:504`) and the *Sessions* page also name the whole old
+  program that is held after a reload.
+- **Recommendation:** Add component descriptors and undeclared records to rule 3 on the *Sessions* page. In
+  `types.ts`, add "and the whole old program after a reload" to `keepUndo`.
+
+### 🔴 Open - RF18 A limit reached while a kept state value is normalized resets the instance silently, as if its type changed
+- **Severity:** Low
+- **Evidence:** `reload_state` normalizes each kept value with `machine.normalize(...).ok()`
+  (`crates/nx-ir-runtime/src/session/reload.rs:760-773`). `normalize` fails with a stack limit on a deep value
+  (`normalize.rs:147-149`: `value_too_deep`) as well as with a type mismatch. Both errors become `None`, so the
+  instance starts over and is listed in `changed`, as for a changed declaration. Decision 8 says the build's limits
+  fail the reload with a named limit. Elsewhere in the build the same error propagates. A host can then tell a limit
+  only from the report, as a state reset that has no cause.
+- **Recommendation:** Treat only a type mismatch (the boundary-type diagnostic) as "does not fit". Propagate any other
+  error from `normalize` (a limit, an internal error) out of the build, so the reload fails and changes nothing. Add
+  a case to `a_failed_reload_changes_nothing` with a small `maxStackBytes` or a deep kept value.
+
 ## Summary
 - The core of the plan holds against the code. `undo_flush` restores everything a failed flush restores plus the one
   interval before it, with no table copy, and its interaction with `fail_flush`, `reset`, the call guards, the item
@@ -403,3 +474,9 @@ form, so both can be given to another program.
 - **Verification 2026-12-07** against `7a4f68a5`: RF13, RF14 and RF15 are verified, with the two wording slips of
   RF7 and RF12. All fifteen findings are now verified and no new one is added. `openspec validate add-hot-reload
   --strict` passes. The plan is ready to build; the notes under RF10 and RF13 are for the implementer.
+- **Implementation review 2026-12-07 06:42** against `a0cb39ea`: three new Low findings and no Medium or High one.
+  RF16: the wire doc and the `undo_flush` rustdoc misstate the next batch after an undone reset or reload. RF17: the
+  host docs leave out part of the value check and part of the `keepUndo` cost. RF18: a limit reached while a kept value
+  is normalized resets the instance silently instead of failing the reload. Reload atomicity, reload-path matching, the
+  structural compare, the journal's two segments and the ABI and SDK surface hold. All eleven deviations are acceptable;
+  deviation 8 is the right fix. Every requested test suite passes, metered included.
