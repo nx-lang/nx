@@ -192,8 +192,9 @@ fn a_clone_that_fails_a_flush_leaves_both_sessions_whole() {
     assert_reads_as_the_model(&clone, &other);
 }
 
-/// Runs `call` on clones of `session`, panicking at each of its journaled writes in turn, and checks each time that the tables, the marks and the journal are as before the
-/// call, and that the call then goes through and its flush reads as the rebuild model.
+/// Runs `call` on clones of `session`, panicking at each of its journaled writes in turn, and checks
+/// each time that the tables, the marks and the journal are as before the call, and that the call
+/// then goes through and its flush reads as the rebuild model.
 fn panics_leave_the_tables(
     case: &str,
     session: &Session,

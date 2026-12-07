@@ -459,12 +459,13 @@ batch.
 
 ## New Findings Discovered During 2026-12-07 00:30 Verification
 
-### 🔴 Open - RF16 The rewritten doc comment of `panics_leave_the_tables` is not wrapped
+### ✅ Verified - RF16 The rewritten doc comment of `panics_leave_the_tables` is not wrapped
 - **Severity:** Low
 - **Evidence:** `rollback.rs:195` is one 172-character `///` line ("Runs `call` on clones of `session`, panicking
   at each of its journaled writes in turn, and checks each time ..."). AGENTS.md asks for doc comments wrapped at
   120 characters, and the rest of the file wraps at 100.
 - **Recommendation:** Re-wrap the comment to the file's width.
+- **Resolution:** Re-wrapped to three lines at the file's 100-character width (comment-only change).
 
 ### Summary of the implementation review
 - The implementation matches the design and its deviations. Rollback is correct at every commit point I traced
