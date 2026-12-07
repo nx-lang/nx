@@ -438,7 +438,7 @@ That costs memory until its next flush and is harmless, because `fail_flush` sti
   or cases that neither program declares, with the `<b />` example, matching `reload.rs:495-517`. `keepUndo` in
   `types.ts:686-689` names the old program held after a reload.
 
-### 🟡 Fixed - RF18 A limit reached while a kept state value is normalized resets the instance silently, as if its type changed
+### ✅ Verified - RF18 A limit reached while a kept state value is normalized resets the instance silently, as if its type changed
 - **Severity:** Low
 - **Evidence:** `reload_state` normalizes each kept value with `machine.normalize(...).ok()`
   (`crates/nx-ir-runtime/src/session/reload.rs:760-773`). `normalize` fails with a stack limit on a deep value
@@ -471,6 +471,12 @@ That costs memory until its next flush and is harmless, because `fail_flush` sti
   over) the test fails: the reload succeeds and reports `changed: [Nested#0]`. The fix was then restored. The
   earlier sweep test stays. `Nested` has a session script, and the corpus images and the render-once
   goldens of the pair are regenerated; the producer goldens and every other script's batches are unchanged.
+- **Verification (test):** Verified against `472d9284`. I repeated the mutation: with the arm also treating any limit
+  as a refusal, `a_kept_value_too_deep_to_check_fails_the_reload` fails at its `expect_err` (`reloading.rs:626`)
+  because the reload succeeds. With the fix in place the test passes. It now covers the `normalize` call in
+  `reload_state` itself. The regenerated goldens are consistent with adding one root. In the render-once goldens, the
+  ids move by the new declarations (templates 62 to 66, nodes +18). The `Nested` script records an initial render of
+  18 operations and no batches. The v2 copy changes only the panel title.
 
 ## Summary
 - The core of the plan holds against the code. `undo_flush` restores everything a failed flush restores plus the one
@@ -514,3 +520,6 @@ That costs memory until its next flush and is harmless, because `fail_flush` sti
   because the stack sweep never runs out at the kept value's check. That test needs a corpus root with a recursive
   state type. There are no new findings. `cargo test -p nx-ir-runtime` passes with default features and with
   `--features metered`.
+- **Fix verification 2026-12-07** against `472d9284`: RF18 is verified. The new test fails when the old behavior is
+  restored and passes with the fix. There are no new findings. `cargo test -p nx-ir-runtime` passes with default
+  features and with `--features metered`.
