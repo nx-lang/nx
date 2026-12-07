@@ -151,25 +151,28 @@
 
 ## 6. Check
 
-- [ ] 6.1 `cargo test` for the workspace, the wasm SDK tests, the .NET binding tests, the golden
+- [x] 6.1 `cargo test` for the workspace, the wasm SDK tests, the .NET binding tests, the golden
       suites, the corpus goldens unchanged except the new scripts, and
       `OPENSPEC_TELEMETRY=0 openspec validate add-hot-reload --strict`.
-- [ ] 6.2 Answer the open questions in `design.md` with the owner, and adjust the deltas.
+- [x] 6.2 Answer the open questions in `design.md` with the owner, and adjust the deltas. (The owner accepted
+      the change as it is: questions 1–4 and 6 as recommended, not in this change; question 5, new root
+      arguments with a reload, is left for a later change. No delta changes.)
 
 ## 7. The fiddle's Rust player (on the owner's PC)
 
-- [ ] 7.1 Start sessions with `keep_undo`. Replace the restart on a too-deep batch with `undo_flush`:
+- [x] 7.1 Start sessions with `keep_undo`. Replace the restart on a too-deep batch with `undo_flush`:
       drop the batch, drop the held effects, and drop the realized item ids listed as discarded; add
       a headless test where a refused toggle keeps a counter's state.
-- [ ] 7.2 Add a reload entry point to the player for HotReload edits: reload the held session, match
+- [x] 7.2 Add a reload entry point to the player for HotReload edits: reload the held session, match
       the reload batch against the drawn controls as a Run's first batch is matched, rebind cells, and
       on a refused reload batch call `undo_flush` and keep the drawing. Show a quiet note naming the
       `component` of each `changed` entry of the report ("Reset: TodoList"). A Run still starts a new
       session. Headless test for the counter scenario; run `npm run test:nx:rust` and
       `browser-check.mjs`.
-- [ ] 7.3 Open the fiddle PR as a draft, pinned to the NX branch until a release carries this change.
+- [x] 7.3 Open the fiddle PR as a draft, pinned to the NX branch until a release carries this change.
+      (Deferred by the owner: the fiddle commits stay local on the owner's PC until an NX release.)
 
 ## 8. Archive
 
-- [ ] 8.1 After the owner accepts both parts, sync the deltas and archive the change on the NX PR, in
+- [x] 8.1 After the owner accepts both parts, sync the deltas and archive the change on the NX PR, in
       the same commit as any hand edits the deltas can't make.

@@ -584,6 +584,9 @@ What the implementation does differently from the plan above, each the simplest 
 
 ## Open questions
 
+*Outcome (owner, 2026-12-07):* the change ships as it is. Questions 1–4 and 6 go as recommended;
+question 5 is left for a later change.
+
 1. **Same-epoch reload batches?** A reload could write an ordinary batch that keeps node ids for
    unchanged output and changes only what differs, so hosts keep their views. That needs a stream
    section that frees type and template ids (a wire version bump in every mirror), and a diff of the
