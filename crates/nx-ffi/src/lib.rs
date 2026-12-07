@@ -1419,7 +1419,8 @@ pub unsafe extern "C" fn nx_session_reload(
 /// declaration or a value of their state no longer fits, `below` the instances under one of
 /// those, and `unmatched` the instances of the old output the new one has no place for. After
 /// a reload asked to reset all, `all` is set and the lists are empty. The payload is `null`
-/// for a session that has not reloaded, or whose reload was undone.
+/// for a session that has not reloaded. An undone reload puts back the report the session
+/// held before it, which is `null` when that reload was its first.
 ///
 /// # Safety
 ///

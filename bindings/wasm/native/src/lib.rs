@@ -609,7 +609,8 @@ pub unsafe extern "C" fn nx_wasm_session_reload(
 
 /// What the last successful reload of the session `handle` names did to the state of its
 /// component instances, as JSON: `{ all, changed: [{ component, module, path }], below,
-/// unmatched }`, or `null` for a session that has not reloaded or whose reload was undone.
+/// unmatched }`, or `null` for a session that has not reloaded. An undone reload puts back the
+/// report the session held before it, which is `null` when that reload was its first.
 ///
 /// # Safety
 /// `handle` must be a live handle from [`nx_wasm_session_start`].

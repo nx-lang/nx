@@ -1317,7 +1317,6 @@ impl Session {
 
     /// What the session counted since the report was last taken: each event by its source
     /// site, and what each `start`, `flush` and `reset` wrote.
-    #[cfg(feature = "metered")]
     ///
     /// <para>Counts taken before a [`reload`](Self::reload), or before an undone one, are named
     /// from the program they were counted under. Their lines come first, in that program's

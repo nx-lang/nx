@@ -517,7 +517,7 @@ progress when an inner question starts, so a `true` it leaves cached was fully a
 second reason beside the first review's: a released handle joins the free list only in `batch`, after the encoder has
 run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that an earlier op still names.
 
-### 🔴 Open - RF19 The C and wasm docs say the reload report is `null` after an undone reload; it is the report held before
+### 🟡 Fixed - RF19 The C and wasm docs say the reload report is `null` after an undone reload; it is the report held before
 - **Severity:** Low
 - **Evidence:** `bindings/c/nx.h:528-529`, `crates/nx-ffi/src/lib.rs:1421-1422` and
   `bindings/wasm/native/src/lib.rs:611-612` say the payload is `null` "for a session that has not reloaded, or whose
@@ -528,8 +528,9 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
   say it correctly. A C host that reads `null` as "my reload was undone" is wrong on its second reload.
 - **Recommendation:** In the three places write: "`null` for a session that has not reloaded. An undone reload puts
   back the report the session held before it, which is `null` when that reload was its first."
+- **Fix:** `crates/nx-ffi/src/lib.rs` (and the regenerated `bindings/c/nx.h`) and `bindings/wasm/native/src/lib.rs` now say the payload is `null` for a session that has not reloaded, and that an undone reload puts back the report the session held before it, which is `null` when that reload was its first.
 
-### 🔴 Open - RF20 No kept test undoes a call after further inputs, or a flush that follows an undone reload
+### 🟡 Fixed - RF20 No kept test undoes a call after further inputs, or a flush that follows an undone reload
 - **Severity:** Low
 - **Evidence:** The requirement says "every input since that earlier flush SHALL be discarded and returned in order",
   those of the undone interval and those after it. Every test of `undo.rs` undoes directly after the call
@@ -543,13 +544,15 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
   undone reload followed by a flush of the restored input and its undo, compared with a clone taken before that
   input. In the stress run, take a random input between the flush and its undo in some draws, and undo some reloads
   against the clone taken before them.
+- **Fix:** Three tests are kept: `an_undone_flush_discards_the_inputs_taken_after_it` (a dispatch, a realized item and a released item after the flush; the journal holds two non-empty segments when the undo runs) and `an_undone_reset_discards_the_inputs_taken_after_it` in `undo.rs`, and `a_flush_after_an_undone_reload_is_undone` in `reloading.rs`, compared with a clone taken before the input. The stress run takes one more input before half of its undone flushes and resets (after a reset, from a mirror of the reset batch), and undoes a third of the reloads of sessions that keep an undo, at times after an input in the new epoch, against a clone taken before the reload. One run: 162 undone flushes and 170 undone resets, 153 of them after a later input, and 22 undone reloads; the test fails if either count is zero.
 
-### 🔴 Open - RF21 `take_meter_report` carries `#[cfg(feature = "metered")]` twice, with its doc comment split around the first
+### 🟡 Fixed - RF21 `take_meter_report` carries `#[cfg(feature = "metered")]` twice, with its doc comment split around the first
 - **Severity:** Low
 - **Evidence:** `crates/nx-ir-runtime/src/session/mod.rs:1318-1327`: the paragraph the change added sits between the
   existing attribute and a second copy of it. It compiles, and clippy with `-D warnings` accepts it under `metered`,
   so nothing fails. It reads as a merge slip.
 - **Recommendation:** Move the added paragraph above the first attribute and delete the second.
+- **Fix:** The added paragraph sits in the doc comment above the one `#[cfg(feature = "metered")]`; the second attribute is gone.
 
 ## Summary
 - The core of the plan holds against the code. `undo_flush` restores everything a failed flush restores plus the one

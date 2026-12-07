@@ -18,9 +18,11 @@
 //! as below, every other instance must hold the state the clone holds, and with no such
 //! instance the reload batch must read as the clone's reset batch. When the clone's flush
 //! fails the reload must only leave a session that agrees with the model. Every other run is
-//! started with `keep_undo` and has some of its flushes and resets refused and undone: the
-//! session must then hold the state and the tables of a clone taken at the flush before, and
-//! the mirror that never applied the undone batch must agree with the model.</para>
+//! started with `keep_undo` and has some of its flushes and resets refused and undone, half of
+//! them after one more input: the session must then hold the state and the tables of a clone
+//! taken at the flush before, and the mirror that never applied the undone batch must agree
+//! with the model. Some of its reloads are undone too, and must give back the session a clone
+//! taken before the reload holds.</para>
 //!
 //! <para>`NX_SESSION_STRESS_SEEDS` is how many seeds each root runs (default 4),
 //! `NX_SESSION_STRESS_ITERATIONS` how many steps a seed takes (default 40), and
@@ -158,6 +160,9 @@ struct Seen {
     unflushed_reloads: u64,
     undone_flushes: u64,
     undone_resets: u64,
+    undone_reloads: u64,
+    /// Undone flushes and resets with an input taken between the call and its undo.
+    undone_with_inputs: u64,
 }
 
 /// The session after an undone flush or reset holds what `earlier`, a clone taken at the
@@ -188,6 +193,61 @@ fn undone(
     );
     assert_eq!(session.pending_inputs(), 0, "{at}: an input is pending");
     rebuilt(at, session, mirror, random);
+}
+
+/// Dispatches one or two of the handlers `mirror` holds, each with a random action. A handler
+/// may fail, and a token may be one the session no longer holds: the dispatch then changes
+/// nothing, or runs nothing.
+fn tap_some(session: &mut Session, mirror: &HostMirror, random: &mut Random) {
+    let handlers = mirror.handlers();
+    if handlers.is_empty() {
+        return;
+    }
+    let count = 1 + random.below(2);
+    let dispatches: Vec<(u32, HostValue)> = (0..count)
+        .map(|_| {
+            let (token, ty) = handlers[random.below(handlers.len())];
+            (token, action(mirror, ty, random))
+        })
+        .collect();
+    let bytes = encode_dispatch(
+        session.epoch(),
+        session.next_dispatch_sequence(),
+        &dispatches,
+    )
+    .expect("a dispatch batch");
+    let _ = session.dispatch(&bytes);
+}
+
+/// The session after an undone reload holds what `before`, a clone taken just before the
+/// reload, holds, its pending inputs included.
+fn put_back(at: &str, session: &Session, before: &Session) {
+    assert_eq!(
+        session.states(),
+        before.states(),
+        "{at}: the state put back"
+    );
+    assert!(
+        session.holds_the_tables_of(before),
+        "{at}: an undone reload holds other tables or marks"
+    );
+    assert_eq!(
+        (
+            session.epoch(),
+            session.next_sequence(),
+            session.next_dispatch_sequence(),
+            session.pending_inputs(),
+            session.realized_items()
+        ),
+        (
+            before.epoch(),
+            before.next_sequence(),
+            before.next_dispatch_sequence(),
+            before.pending_inputs(),
+            before.realized_items()
+        ),
+        "{at}: an undone reload"
+    );
 }
 
 /// Reloads the session with its own program and checks it against a clone that flushes
@@ -386,9 +446,28 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
         }
         // One step in sixteen reloads the session with its own program.
         if random.below(16) == 0 {
+            let before = session.clone();
             if let Some(reloaded) = reload(&at, program, &mut session, &mut random, seen) {
-                mirror = reloaded;
-                earlier = session.clone();
+                if options.keep_undo && random.below(3) == 0 {
+                    // The host refuses the reload batch, at times after an input in the new
+                    // epoch, and undoes the reload: the session before it is back, with the
+                    // inputs it had pending, and the host keeps its mirror.
+                    if random.below(2) == 0 {
+                        tap_some(&mut session, &reloaded, &mut random);
+                    }
+                    session
+                        .undo_flush()
+                        .unwrap_or_else(|error| panic!("{at}: the undo fails: {error}"));
+                    seen.undone_reloads += 1;
+                    put_back(&at, &session, &before);
+                    assert!(session.undo_flush().is_err(), "{at}: a second undo");
+                    if session.pending_inputs() == 0 {
+                        rebuilt(&at, &session, &mirror, &mut random);
+                    }
+                } else {
+                    mirror = reloaded;
+                    earlier = session.clone();
+                }
             }
             continue;
         }
@@ -397,11 +476,27 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
         if options.keep_undo && random.below(8) == 0 {
             let resets = random.below(3) == 0;
             let written = if resets {
-                session.reset().is_ok()
+                session.reset().ok().map(Some)
+            } else if session.pending_inputs() > 0 {
+                session.flush().ok()
             } else {
-                session.pending_inputs() > 0 && session.flush().is_ok()
+                None
             };
-            if written {
+            if let Some(batch) = written {
+                // Half the time the host takes one more input before it undoes: after a
+                // flush from the tree it shows, and after a reset from the tree the reset
+                // batch builds, whose tokens are the new epoch's. The undo discards it too.
+                if random.below(2) == 0 {
+                    match batch.filter(|_| resets) {
+                        Some(batch) => {
+                            let mut reset = HostMirror::new();
+                            reset.apply(&batch).expect("the reset batch");
+                            tap_some(&mut session, &reset, &mut random);
+                        }
+                        None => tap_some(&mut session, &mirror, &mut random),
+                    }
+                    seen.undone_with_inputs += 1;
+                }
                 session
                     .undo_flush()
                     .unwrap_or_else(|error| panic!("{at}: the undo fails: {error}"));
@@ -419,27 +514,7 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
             continue;
         }
         match random.below(20) {
-            0..=8 => {
-                let handlers = mirror.handlers();
-                if handlers.is_empty() {
-                    continue;
-                }
-                let count = 1 + random.below(2);
-                let dispatches: Vec<(u32, HostValue)> = (0..count)
-                    .map(|_| {
-                        let (token, ty) = handlers[random.below(handlers.len())];
-                        (token, action(&mirror, ty, &mut random))
-                    })
-                    .collect();
-                let bytes = encode_dispatch(
-                    session.epoch(),
-                    session.next_dispatch_sequence(),
-                    &dispatches,
-                )
-                .expect("a dispatch batch");
-                // A handler may fail: the dispatch then changes nothing.
-                let _ = session.dispatch(&bytes);
-            }
+            0..=8 => tap_some(&mut session, &mirror, &mut random),
             9..=14 => match session.flush() {
                 Ok(batch) => {
                     if let Some(batch) = batch {
@@ -542,7 +617,7 @@ fn every_script_root_survives_random_inputs() {
         }
     }
     println!(
-        "{runs} runs of {iterations} steps: {} environment changes, {} argument changes, {} failed flushes, {} items realized, {} released, {} item failures, {} reloads ({} with a reset instance, {} after a failed update), {} undone flushes, {} undone resets",
+        "{runs} runs of {iterations} steps: {} environment changes, {} argument changes, {} failed flushes, {} items realized, {} released, {} item failures, {} reloads ({} with a reset instance, {} after a failed update), {} undone flushes, {} undone resets ({} after a later input), {} undone reloads",
         seen.environment_changes,
         seen.argument_changes,
         seen.failed_flushes,
@@ -553,7 +628,9 @@ fn every_script_root_survives_random_inputs() {
         seen.holder_reloads,
         seen.unflushed_reloads,
         seen.undone_flushes,
-        seen.undone_resets
+        seen.undone_resets,
+        seen.undone_with_inputs,
+        seen.undone_reloads
     );
     // The default settings reach each kind of input the test is for.
     if only.is_none() && seeds >= 4 && iterations >= 40 {
@@ -566,5 +643,7 @@ fn every_script_root_survives_random_inputs() {
         assert!(seen.reloads > 0, "no reload");
         assert!(seen.undone_flushes > 0, "no undone flush");
         assert!(seen.undone_resets > 0, "no undone reset");
+        assert!(seen.undone_with_inputs > 0, "no undo after a later input");
+        assert!(seen.undone_reloads > 0, "no undone reload");
     }
 }

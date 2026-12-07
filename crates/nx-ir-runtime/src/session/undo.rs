@@ -21,7 +21,7 @@ fn counter() -> (Session, HostMirror) {
 /// The session holds what `before`, a clone taken at the flush it went back to, holds: the
 /// tables and the marks, an empty journal, the tree's state and the numbering of what comes
 /// next.
-fn assert_undone(session: &Session, before: &Session, case: &str) {
+pub(super) fn assert_undone(session: &Session, before: &Session, case: &str) {
     assert!(session.tables == before.tables, "{case}: the tables");
     assert!(session.tables.marks().is_empty(), "{case}: the marks");
     assert_eq!(session.tables.position(), 0, "{case}: the journal");
@@ -115,6 +115,66 @@ fn an_undone_reset_gives_back_the_epoch() {
     assert_eq!(discarded, [DiscardedInput::Dispatch(1)]);
     assert_undone(&session, &before, "reset");
     // The dispatch the reset flushed stays taken.
+    assert_eq!(session.next_dispatch_sequence(), 2);
+    dispatch(&mut session, &mirror, 0);
+    flush(&mut session, &mut mirror).expect("a batch");
+    assert_reads_as_the_model(&session, &mirror);
+}
+
+/// Inputs taken after the flush are gone with it: a dispatch, a realized item and a released
+/// one. The undo takes the journal back over both of its segments, the undone flush's and the
+/// one the later inputs wrote, and lists every input since the flush before, in order.
+#[test]
+fn an_undone_flush_discards_the_inputs_taken_after_it() {
+    let (mut session, mut mirror) =
+        corpus_session_with("realized-items", "Roster", &[], &undoing(true));
+    let first = realize(&mut session, &mirror, 0).expect("the item is realized");
+    flush(&mut session, &mut mirror).expect("a batch");
+    let before = session.clone();
+    // `Extra` adds a label beside the list. The host refuses the batch and, before it undoes,
+    // takes a second tap and realizes and releases an item.
+    dispatch(&mut session, &mirror, 6);
+    session.flush().expect("the flush").expect("a batch");
+    dispatch(&mut session, &mirror, 6);
+    let second = realize(&mut session, &mirror, 1).expect("the item is realized");
+    session.release_item(first).expect("the release");
+    assert!(session.tables.settled() > 0 && session.tables.position() > session.tables.settled());
+    let discarded = session.undo_flush().expect("the undo");
+    assert_eq!(
+        discarded,
+        [
+            DiscardedInput::Dispatch(0),
+            DiscardedInput::Dispatch(1),
+            DiscardedInput::Item(second),
+            DiscardedInput::ItemReleased(first)
+        ]
+    );
+    assert_undone(&session, &before, "inputs after a flush");
+    assert_eq!(session.realized_items(), [first]);
+    assert_eq!(session.flush().expect("the flush"), None);
+    assert_reads_as_the_model(&session, &mirror);
+    dispatch(&mut session, &mirror, 6);
+    flush(&mut session, &mut mirror).expect("a batch");
+    assert_reads_as_the_model(&session, &mirror);
+}
+
+/// A dispatch taken in the epoch a reset opened is gone with the undone reset, after the one
+/// the reset flushed.
+#[test]
+fn an_undone_reset_discards_the_inputs_taken_after_it() {
+    let (mut session, mut mirror) = counter();
+    let before = session.clone();
+    dispatch(&mut session, &mirror, 0);
+    let batch = session.reset().expect("the reset");
+    let mut rebuilt = HostMirror::new();
+    rebuilt.apply(&batch).expect("the reset batch");
+    dispatch(&mut session, &rebuilt, 0);
+    let discarded = session.undo_flush().expect("the undo");
+    assert_eq!(
+        discarded,
+        [DiscardedInput::Dispatch(1), DiscardedInput::Dispatch(0)]
+    );
+    assert_undone(&session, &before, "inputs after a reset");
     assert_eq!(session.next_dispatch_sequence(), 2);
     dispatch(&mut session, &mirror, 0);
     flush(&mut session, &mut mirror).expect("a batch");

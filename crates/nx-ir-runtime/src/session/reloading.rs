@@ -755,6 +755,31 @@ fn an_undone_reload_brings_back_the_old_session() {
     assert_eq!(session.reload_report(), Some(&first));
 }
 
+/// The session an undone reload puts back has a journal with its first segment and no slot.
+/// It flushes the input it was given back, and that flush is undone as any other is: the
+/// session is what a clone taken before the input holds.
+#[test]
+fn a_flush_after_an_undone_reload_is_undone() {
+    let (mut session, mut mirror) = started("Labeled", true);
+    taps(&mut session, &mut mirror, 0, 1);
+    let before = session.clone();
+    dispatch(&mut session, &mirror, 0);
+    reload(&mut session, &edited());
+    assert_eq!(session.undo_flush().expect("the undo"), []);
+    assert!(session.undo.is_none());
+    assert_eq!(session.inputs, [DiscardedInput::Dispatch(1)]);
+    session.flush().expect("the flush").expect("a batch");
+    let discarded = session.undo_flush().expect("the undo");
+    assert_eq!(discarded, [DiscardedInput::Dispatch(1)]);
+    super::undo::assert_undone(&session, &before, "a flush after an undone reload");
+    assert_eq!(session.flush().expect("the flush"), None);
+    assert_reads_as_the_model(&session, &mirror);
+    dispatch(&mut session, &mirror, 0);
+    flush(&mut session, &mut mirror).expect("a batch");
+    assert_eq!(titles(&mirror), ["before", "count 5"]);
+    assert_reads_as_the_model(&session, &mirror);
+}
+
 /// A session without `keep_undo` keeps nothing of the session a reload replaced.
 #[test]
 fn a_reload_keeps_no_undo_by_default() {
