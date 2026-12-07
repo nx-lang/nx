@@ -32,7 +32,7 @@ form, so both can be given to another program.
 
 ## Findings
 
-### 🟡 Fixed - RF1 The state declaration check does not cover every type a kept value can have
+### ✅ Verified - RF1 The state declaration check does not cover every type a kept value can have
 - **Severity:** High
 - **Evidence:**
   - Design decision 4 and the requirement "A reload keeps a component's state when its state declaration is
@@ -60,8 +60,13 @@ form, so both can be given to another program.
   state in design decision 4 how an alias reaches the image, and add a corpus twin that changes only an alias's
   target. Add tests to task 2.5 for a derived record that gains a field and for an `object` field.
 - **Fix:** Decision 4 and the requirement now check in two parts. Statically, by structure over image type entries, every reachable named record and union, including every record or case extending an abstract record the type reaches, in any linked module. At reload, by value: each kept value is normalized against the new declared type and the declaration of every record and case it holds is compared, which covers `object` fields; any failure resets the component. Aliases need no rule: the compiler resolves them in field types before emitting (`build_type_ref_resolving_aliases`, `builder.rs:3757-3768`). Scenarios and tests (task 2.7) added for an alias retarget, a derived record gaining a field and an `object` field; tasks 2.2 and 2.3 split the two checks.
+- **Verification:** Decision 4, the requirement and tasks 2.2 and 2.3 now check in two parts, and both can be built:
+  the static part follows `bases` to every record or case that extends an abstract record the type reaches
+  (`Shape::bases`, `module.rs`), and the value check covers `object` fields by the `$type` of what the value holds.
+  The alias claim is true: `build_type_ref_resolving_aliases` (`nx-codegen/src/builder.rs:3757-3768`) resolves an
+  alias in a field type before the type is emitted. Three scenarios and tests (2.7) cover the cases.
 
-### 🟡 Fixed - RF2 The rebuild model the plan describes does not exist, and the one that exists cannot check the carry rule
+### ✅ Verified - RF2 The rebuild model the plan describes does not exist, and the one that exists cannot check the carry rule
 - **Severity:** High
 - **Evidence:**
   - Design decision 10, task 3.2 and the requirement "The rebuild model follows reloads and undone flushes" describe
@@ -87,8 +92,11 @@ form, so both can be given to another program.
   tables and the marks equal to a clone taken at the earlier flush, and the old mirror must pass `check`. Say in the
   design that the per-component rule itself is pinned by the tests of 2.5 and the goldens' reports, not by the model.
 - **Fix:** The rebuild-model requirement is replaced by "Reloads and undone flushes are checked against the rebuild model and stress oracles": after a `reload` or `undoFlush` step the session is checked against `rebuilt()` as after any step, and the rule itself is pinned by the per-case tests and the goldens' reports. The stress run draws both, with oracles (a) a same-program reload keeps `states()` outside realized items for handler- and function-free states, with an empty report and a batch that reads as a reset's, and (b) `undo_flush` leaves `states()`, tables and marks equal to a clone at the earlier flush, and the old mirror passes `check`. Decision 10 and tasks 3.1 and 3.4.
+- **Verification:** The requirement is replaced by one that says what `rebuilt()` can and cannot check, decision 10
+  and task 3.1 agree, and task 3.4 adds both draws to `session_stress.rs`. Oracle (b) is sound. Oracle (a) as worded
+  does not hold in three cases the stress run will draw; that is new finding RF13.
 
-### 🟡 Fixed - RF3 A reload with pending inputs takes its seeds from a tree those inputs have not reached
+### ✅ Verified - RF3 A reload with pending inputs takes its seeds from a tree those inputs have not reached
 - **Severity:** Medium
 - **Evidence:**
   - Design decision 2, step 2: "Take the seeds from `now` ... with the inputs not yet flushed included, since they
@@ -108,8 +116,12 @@ form, so both can be given to another program.
   that diagnostic, or it falls back to the seeds of the tree as it stands. Add a scenario with a pending input that
   removes an instance, and a corpus script for it.
 - **Fix:** Reload now first runs `engine.update` under the old program on a copy of `now`, with an uncommitted guard and no batch, and takes the seeds from that copy (decision 2, step 2; requirement text). If that update fails, the reload goes on with the seeds from `now` as it stands, since the old program may hold the bug the edit fixes. Scenario "A pending input that removes an instance" and tests in 2.7 and 2.8.
+- **Verification:** Decision 2 step 2, the requirement and task 2.5 run `engine.update` under the old program on a
+  copy with an uncommitted guard, which `TablesGuard::drop` undoes (`tables.rs:964-981`), and fall back to the tree as
+  it stands when the update fails. The scenario "A pending input that removes an instance" and tests in 2.7 and 2.8
+  cover it, a panic in the update included.
 
-### 🟡 Fixed - RF4 Only the nearest key is in a reload path, so rows of nested keyed loops swap state
+### ✅ Verified - RF4 Only the nearest key is in a reload path, so rows of nested keyed loops swap state
 - **Severity:** Medium
 - **Evidence:** A step holds "the key of the nearest keyed `for` row between the enclosing instance and this one" and
   an ordinal among instances "with the same key" (design decision 3, the requirement's first sentence). With an outer
@@ -123,8 +135,11 @@ form, so both can be given to another program.
   task 2.5 and to the corpus twins. Use `identity::signature` and not `written` for the key text: `written` prints an
   int `1` and a float `1.0` alike and a union case without its union (`identity.rs:51-83`).
 - **Fix:** A step now holds the keys of every keyed row between the enclosing instance and this one, outermost first, compared and written with `identity::signature`, and the ordinal counts the same component with the same key list (decision 3, requirement). Nested-keyed scenario, test and corpus twin added.
+- **Verification:** A step holds every key between the enclosing instance and this one, outermost first, written by
+  `identity::signature`, and the ordinal counts the same component with the same key list (decision 3, decision 5, the
+  requirement, task 2.1). The nested scenario, a test and a corpus twin are there.
 
-### 🟡 Fixed - RF5 Instances inside realized items are not kept out of the seeds, the ordinals or the report
+### ✅ Verified - RF5 Instances inside realized items are not kept out of the seeds, the ordinals or the report
 - **Severity:** Medium
 - **Evidence:** A reload releases every realized item (decision 7), and takes "each component instance's state" from
   `now` (decision 2, task 2.1 `Live::reload_states()`). The existing `Live::states` walks every slot, those under a
@@ -137,8 +152,10 @@ form, so both can be given to another program.
   that the report does not list those instances (realized items "start over" is already said once, in the docs and
   decision 7). Add a test: a templated list with stateful rows realized, a label edit, and a report with empty lists.
 - **Fix:** Everything under a realized item is left out of reload paths, seeds, ordinals and the report (decision 7, both reload requirements). Scenario "Stateful realized rows are not reported" and test in 2.7; task 2.1's walk stops at realized items.
+- **Verification:** Decision 7, both reload requirements and task 2.1 leave everything under a realized item out of
+  the paths, seeds, ordinals and report. The scenario "Stateful realized rows are not reported" pins the empty report.
 
-### 🟡 Fixed - RF6 An undone batch in `<script>.nxcs` breaks the three suites that replay the file into one mirror
+### ✅ Verified - RF6 An undone batch in `<script>.nxcs` breaks the three suites that replay the file into one mirror
 - **Severity:** Medium
 - **Evidence:** The script requirement keeps "the batches the session writes, end to end, in `<script>.nxcs`" and
   adds only that after an `undoFlush` step "the runner's mirror SHALL be the one it held before the undone batch".
@@ -155,8 +172,12 @@ form, so both can be given to another program.
   the same mirror takes it (`packages/value-stream/src/mirror.ts:836-864`), so "a fresh mirror" in the reload
   scenario can read "the runner's mirror".
 - **Fix:** The undone batch stays in `<script>.nxcs`; the expected file marks its step `"undone": true`; the three replay suites apply it to a copy of the mirror and drop the copy (scripts requirement, new scenario, decision 10, task 3.3). The reload script scenario now uses the runner's mirror.
+- **Verification:** The requirement, decision 10 and tasks 3.1 to 3.3 keep the undone batch in `.nxcs` and mark its
+  step `"undone": true`, and the reload scenario uses the runner's mirror. The value-stream suite can do this as
+  written (`State.clone`, `mirror.ts:118`; `HostMirror: Clone`, `mirror.rs:118`). The `packages/web` suite cannot copy
+  a `DomApplier`; that is new finding RF15 (Low).
 
-### 🟡 Fixed - RF7 The undo slot holds more than "one interval of memory", and nothing lets a host drop it
+### ✅ Verified - RF7 The undo slot holds more than "one interval of memory", and nothing lets a host drop it
 - **Severity:** Medium
 - **Evidence:**
   - Decision 1's cost list has the pages the interval wrote and one more journal segment, and estimates "a few KiB
@@ -184,8 +205,16 @@ form, so both can be given to another program.
   one flag at the two places the slot is filled. At the least, give hosts a way to drop the slot after they have
   applied a reload batch.
 - **Fix:** Added `SessionOptions::keep_undo`, off by default, with `keepUndo` in the C and wasm start request and the SDK's `startSession` (decision 1a, undo requirement with a "No undo by default" scenario, C ABI and SDK deltas); without it `settle` clears as today and `undo_flush` fails with `nx-session-undo`. The fiddle player turns it on (fiddle delta, task 7.1). `start`, `rebuilt` and the reload's build now clear the journal instead of settling (decision 1, task 1.1). The cost section now names the second kept-results store, free lists and node runs, and the whole old session after a reload; task 1.6 measures them on a session with many kept results. Open question 4 now asks only about an early `drop_undo`.
+- **Verification:** `keep_undo` is off by default, as the owner chose, and that is consistent everywhere: proposal,
+  decisions 1, 1a, 2 (step 5) and 9, the undo requirement with "No undo by default", the C ABI and SDK deltas
+  (`keepUndo`), the script requirement, the fiddle delta and task 7.1, tasks 1.1 to 1.5, 2.5, 2.9, 3.1, 3.4, 4.1 to
+  4.4 and 5.1. Every undo scenario starts with `keep_undo`. Without it `settle` clears and the old `flushed` is
+  dropped, as the code does today. `start`, `rebuilt` and the reload's build clear the journal. The cost section now
+  names the kept-results store, the free lists, the runs and the old session after a reload, and task 1.6 measures
+  them. Decision 1a says the flag is read "at the two places the slot is filled"; there are three (`flush`, `reset`,
+  `reload`) and `settle`, which the tasks have right.
 
-### 🟡 Fixed - RF8 The C ABI version bump refuses the .NET binding, and no task updates it
+### ✅ Verified - RF8 The C ABI version bump refuses the .NET binding, and no task updates it
 - **Severity:** Medium
 - **Evidence:** `bindings/dotnet/src/NxLang.Sdk/Interop/NxNativeLibrary.cs:16` has `SupportedAbiVersion = 16` and
   refuses any other value at load (`NxNativeLibrary.cs:53-56`). Task 4.2 raises `NX_FFI_ABI_VERSION` to `17`,
@@ -194,8 +223,10 @@ form, so both can be given to another program.
 - **Recommendation:** Add to task 4.2: set `SupportedAbiVersion` to `17` and run the .NET binding's tests. Add
   `bindings/dotnet` to the proposal's Impact.
 - **Fix:** Task 4.2 sets `SupportedAbiVersion` to `17` in `NxNativeLibrary.cs` and runs the .NET tests; task 6.1 includes them; decision 9 and the proposal's Impact name `bindings/dotnet`.
+- **Verification:** Task 4.2 sets `SupportedAbiVersion` to `17` and runs the .NET tests, task 6.1 includes them, and
+  decision 9 and the proposal's Impact name `bindings/dotnet`.
 
-### 🟡 Fixed - RF9 The report's form is not specified, though goldens, a second runtime and the fiddle depend on it
+### ✅ Verified - RF9 The report's form is not specified, though goldens, a second runtime and the fiddle depend on it
 - **Severity:** Medium
 - **Evidence:**
   - Every entry is "a reload path written out". No artifact says how a path is written. The expected files record
@@ -215,8 +246,12 @@ form, so both can be given to another program.
   held state. Fix the SDK sentence. Say that an undone reload's report is gone (the call answers as before any
   reload) or is restored with the rest.
 - **Fix:** New requirement "A reload reports every instance that started over": `all` is a boolean; each entry is `{ component, module, path }`; the written path form is given (`Page#0/TodoList["a"]#0`, `module::Name` only on a name clash, keys by `identity::signature`); `changed` and `below` list only matched instances that held state; order is stated; the report is kept with the session, and an undone reload restores the previous report or none. Decision 2, the SDK sentence and the C ABI text match; the fiddle task reads `component`.
+- **Verification:** The new requirement gives `all` as a boolean, entries as `{ component, module, path }`, the
+  written path form, the order of each list, and what an undone reload does to the report; decision 2, the SDK
+  sentence, the C ABI text and tasks 1.3, 2.4, 2.7 and 7.2 agree. One case the new definitions leave inconsistent is
+  new finding RF14 (Low).
 
-### 🟡 Fixed - RF10 Metered counts are named from the session's current program, which a reload and its undo change
+### ✅ Verified - RF10 Metered counts are named from the session's current program, which a reload and its undo change
 - **Severity:** Low
 - **Evidence:** `take_meter_report` names each counted site from `self.program` when the report is taken
   (`mod.rs:987-989`, `meter.rs:358-380`); a site is a module index and a declaration or node index (`Site`). Counts
@@ -230,8 +265,13 @@ form, so both can be given to another program.
   under before the swap (keep them as named lines), state that a reload adds one `flushes` entry as `reset` does, and
   add the sentence to the metered requirement as a MODIFIED delta.
 - **Fix:** Decision 8a and a MODIFIED delta of "The metered build reports deterministic counts by source site": a reload adds one flush entry; when a reload or an undone reload changes the program, pending counts are first named from the program they were counted under and kept for the next report; an undone call's counts stay. Scenario and task 2.6 added.
+- **Verification:** Decision 8a, the MODIFIED metered requirement with its scenario and task 2.6 name pending counts
+  from the program they were counted under, add one flush entry for a reload, and keep an undone call's counts. One
+  thing to settle when it is built, not a finding: the report is "sorted by module in link order", and a report that
+  merges lines named under two programs has two link orders; the goldens never see it, since the runner takes the
+  report at each step.
 
-### 🟡 Fixed - RF11 The design says the wasm exports catch panics; they do not
+### ✅ Verified - RF11 The design says the wasm exports catch panics; they do not
 - **Severity:** Low
 - **Evidence:** Decision 2: "a failure or a panic in them leaves it exactly as it was (the C and wasm exports already
   catch panics)". `bindings/wasm/native/src/lib.rs:9-10`: "The target is `wasm32-wasip1`, where panics abort. There is
@@ -241,8 +281,10 @@ form, so both can be given to another program.
 - **Recommendation:** Correct the sentence: the Rust API and the C ABI survive a panic in a reload; in the wasm module
   a panic ends the host, as for every other call.
 - **Fix:** Decision 2 now says the Rust API and the C ABI survive a panic in a reload, and that in the wasm module a panic traps and ends the instance as for every call; the failed-reload requirement and the SDK delta say the same.
+- **Verification:** Decision 2, the failed-reload requirement, the SDK delta and task 4.4 now say the Rust API and the
+  C ABI survive a panic and the wasm module traps.
 
-### 🟡 Fixed - RF12 Small gaps between the design and the tasks for the slot
+### ✅ Verified - RF12 Small gaps between the design and the tasks for the slot
 - **Severity:** Low
 - **Evidence:**
   - `Undo::Flush { held, inputs, item_failures, epoch, inbound }` (task 1.2) is filled by both `flush` and `reset`,
@@ -258,6 +300,59 @@ form, so both can be given to another program.
 - **Recommendation:** Add a `reset: bool` (or the kind of call) to `Undo::Flush`. Name the assertions to update in
   task 1.5 and expose the settled length to the tests. Reword the sentence to "changed nothing an undo restores".
 - **Fix:** `Undo::Flush` gains `reset: bool` (decision 1, tasks 1.2 and 1.3). Task 1.5 names the assertions to move to `settled()` (`rollback.rs:320`, `tables.rs:1021`, `rollback.rs:91`, `152`, `264`) and task 1.1 exposes `settled()`. Decision 1 now says the early-return flush "changed nothing an undo restores".
+- **Verification:** `Undo::Flush` has `reset: bool` (decision 1, tasks 1.2 and 1.3), task 1.1 exposes `settled()`,
+  task 1.5 names the five assertions, and decision 1 says the early return "changed nothing an undo restores". That
+  sentence is one 150-character line in `design.md`; re-wrap it with the next edit.
+
+## New Findings Discovered During 2026-12-07 04:46 Verification
+
+### 🔴 Open - RF13 The same-program reload oracle does not hold in three cases the stress run draws
+- **Severity:** Medium
+- **Evidence:** The requirement "Reloads and undone flushes are checked against the rebuild model and stress oracles",
+  decision 10 and task 3.4 say a `reload` with the same program "SHALL leave `states()` equal for every instance outside
+  realized items whose state holds no handler or function, with empty report lists, and its batch SHALL read what a
+  `reset`'s batch reads". Against the plan's own rules:
+  - With pending inputs, `states()` before the reload is the tree of the last flush, and the reload now updates first
+    (RF3's fix). An instance a pending input adds or removes is in one map and not the other. The stress run draws a
+    reload at any point, as it draws `reset` (`session_stress.rs:210-257`).
+  - When that update fails, the reload goes on from the tree as it stands, where a `reset` fails
+    (`mod.rs:880-883`, `mod.rs:910`). The run lowers `max_live_nodes` to make flushes fail (`session_stress.rs:157`), so
+    there is often no `reset` batch to compare with, and the stale seeds may give other state.
+  - An instance whose state holds a handler or a function fails the value check, so it is in `changed`, and every
+    stateful instance below it is in `below` and starts over (decision 4, "A reload reports every instance that started
+    over"). The report's lists are then not empty, and the instances below do not keep their state though their own
+    state holds no handler. A `reset` keeps all of them, so the two batches read different values.
+- **Recommendation:** State the oracle against a reference that has the same inputs: take a clone, `flush` it, and if
+  that fails skip the comparison (or only require that the reload does not panic and passes `check`). Otherwise
+  compare the reloaded session's `states()` and mirror with the flushed clone's `states()` and its `reset` batch, for
+  the instances that are neither holders of a handler or function nor below one, and require `changed` to hold
+  exactly those holders, `below` the stateful instances under them, and `unmatched` nothing. Update the requirement,
+  decision 10 and task 3.4 together.
+
+### 🔴 Open - RF14 A stateless component that gains state resets its subtree but is in no list, so `below` names no cause
+- **Severity:** Low
+- **Evidence:** Task 2.7 tests "a stateless component gaining state resets its subtree", which the rule gives: the
+  declaration changed, so the instance and everything below start over. The report requirement lists in `changed` only
+  "matched instances that held state", and "an instance holds state when its component declares at least one state
+  field". It does not say in which program. Read as the old one, the instance that caused the reset is not listed,
+  and its stateful children are in `below`, defined as started over "only because an instance above them is in
+  `changed` or `below`", which is then false. Read as the new one, a component that drops its last state field has
+  the same gap the other way round.
+- **Recommendation:** Say that an instance holds state when its component declares a state field in the old program or
+  in the new one, so the root of every reset is in `changed`. Add the stateless-to-stateful report to the test of 2.7.
+
+### 🔴 Open - RF15 The `packages/web` replay suite cannot apply an undone batch "to a copy"
+- **Severity:** Low
+- **Evidence:** The script requirement says "a suite that replays a `.nxcs` file into one mirror or applier SHALL apply
+  an undone batch to a copy and drop the copy", and task 3.3 lists `packages/web/test/goldens.test.ts`. That suite
+  drives a `DomApplier` over a DOM container (`goldens.test.ts:76-92`, `test/support.ts` `applyStream`), and
+  `DomApplier` has no way to copy itself and its nodes (`packages/web/src/dom.ts`). The suite also reads only the
+  `.nxcs` files today, so it has to start reading the expected files to know which batch is undone.
+  `crates/nx-value-stream/tests/goldens.rs:547-565` applies no session batch at all (it only checks that no stream
+  defines a content type), so it needs no change.
+- **Recommendation:** Let a suite skip an undone batch where it cannot copy its applier: "SHALL NOT apply an undone
+  batch to the mirror or applier it goes on with; it MAY apply it to a copy". In task 3.3, have the web suite read the
+  expected file and skip the batch, and drop the Rust goldens suite from the list or say it needs nothing.
 
 ## Summary
 - The core of the plan holds against the code. `undo_flush` restores everything a failed flush restores plus the one
@@ -280,3 +375,10 @@ form, so both can be given to another program.
   arguments and environment values are in host form and are safe to check against the new program; a stale dispatch
   after a reload is already reported, not refused (`mod.rs:615-620`); the mirror takes a reload batch as it takes a
   reset (`mirror.ts:836-840`), also after an undone reload, since the epoch goes back.
+- **Verification 2026-12-07 04:46** against `2ce858a1`: RF1 to RF12 are verified. The owner's choice for RF7,
+  `keep_undo` off by default with the fiddle's player turning it on, is stated the same way in the proposal, the
+  design, all three deltas and the tasks. `openspec validate add-hot-reload --strict` passes. Three new findings come
+  from the fixes: RF13 (Medium), the same-program reload oracle is false with pending inputs, after a failed
+  pre-update and under an instance whose state holds a handler; RF14 (Low), the report has no place for a stateless
+  component that gains state; RF15 (Low), the web suite cannot copy a `DomApplier`. None changes the design; each is
+  a wording fix in the deltas and tasks.
