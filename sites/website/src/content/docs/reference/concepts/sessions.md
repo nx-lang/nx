@@ -1,0 +1,247 @@
+---
+title: 'Sessions'
+description: 'How a host runs NX UI: a session renders a root, keeps it current as a value stream, undoes a flush the host could not apply, and hot reloads an edited program.'
+---
+
+A host that shows NX UI starts a _session_: a root function or component, rendered once and kept
+current. The model is the one React and SwiftUI use. The output is a function of the root's
+arguments, the environment and component state; a handler changes state; and only what depends on a
+change runs again. The session's output is a value stream, batches of bytes that the host applies to
+its own tree of views.
+
+Every host has the same calls:
+
+| Host       | Where                                                    |
+| ---------- | -------------------------------------------------------- |
+| Rust       | `Session` in `nx-ir-runtime`, or `nx-api` over a program artifact |
+| C and .NET | `nx_session_*` in `bindings/c/nx.h`                      |
+| TypeScript | `artifact.startSession()` in `@nx-lang/sdk-wasm`         |
+
+## Start, inputs and flush
+
+Starting a session renders the root and returns the first batch, which builds the output from
+nothing. After that the host gives the session _inputs_: a dispatch of the handlers a user tapped,
+new root arguments, new root environment values. An input writes nothing. `flush` runs what the
+inputs since the last flush changed and returns one batch for all of them, or nothing when nothing
+changed.
+
+```ts
+using artifact = host.buildProgramArtifact(source, { fileName: "main.nx" });
+using session = artifact.startSession({
+  root: "Counter",
+  arguments: { start: 2 },
+  environment: { unit: "taps" },
+  limits: { maxFuel: 1_000_000 },
+  keepUndo: true
+});
+applier.apply(session.firstBatch);
+
+session.dispatch(bytes); // a tap, encoded by @nx-lang/value-stream
+const batch = session.flush();
+if (batch !== undefined) {
+  applier.apply(batch);
+}
+```
+
+```rust
+let options = SessionOptions { keep_undo: true, ..SessionOptions::default() };
+let (mut session, first) =
+    Session::start(&program, "Counter", &arguments, Environment::root(environment), &options)?;
+mirror.apply(&first)?;
+
+session.dispatch(&bytes)?;
+if let Some(batch) = session.flush()? {
+    mirror.apply(&batch)?;
+}
+```
+
+```c
+const char *request =
+    "{ \"root\": \"Counter\", \"arguments\": { \"start\": 2 }, \"options\": { \"keepUndo\": true } }";
+NxSessionHandle *session = NULL;
+NxBuffer out = { 0 };
+if (nx_session_start(artifact, (const uint8_t *)request, strlen(request), &session, &out) == NxEvalStatus_Ok) {
+    apply(out.ptr, out.len); /* the first batch */
+}
+nx_free_buffer(out);
+
+nx_session_dispatch(session, bytes, length, &out);
+nx_free_buffer(out);
+if (nx_session_flush(session, &out) == NxEvalStatus_Ok && out.ptr != NULL) {
+    apply(out.ptr, out.len);
+}
+nx_free_buffer(out);
+```
+
+The start options are the session's limits, by the names diagnostics give them (`maxFuel`,
+`maxLiveNodes`, `maxBatchCells`, `maxStackBytes` and the rest), and `keepUndo`, described
+[below](#undoing-a-flush).
+
+`reset` flushes and returns a _reset batch_: one that builds the whole output again from nothing,
+in the next _epoch_. A host that lost its tree applies it to an empty one. Handler tokens belong to
+an epoch, so a dispatch from the epoch before runs nothing.
+
+## Failed calls
+
+A call that fails changes nothing. The session reports diagnostics and goes on:
+
+- A failed input (a batch it cannot read, arguments the root refuses, a handler that fails) leaves
+  the session as it was before the call.
+- A failed `flush` or `reset` leaves the session as it was after its last successful flush. The
+  inputs since then are discarded, and the failure lists them. The host's tree is still the
+  session's output.
+- A limit that was reached is named, so the host can tell which one to raise.
+
+## Undoing a flush
+
+Sometimes the session's flush succeeds and the host still cannot use the batch: the tree it
+describes is too deep to draw, or a view fails to build. The host drops the batch and calls
+`undo_flush` (`undoFlush` in TypeScript, `nx_session_undo_flush` in C). The session is then what
+it was after the flush before, which is what the host still shows.
+
+```ts
+const batch = session.flush();
+try {
+  applier.apply(batch);
+} catch {
+  const discarded = session.undoFlush(); // ["dispatch 3"]
+}
+```
+
+- **What it undoes.** The last successful `flush`, `reset` or `reload`, once. A second call fails
+  until another flush succeeds.
+- **What the host does.** It must not have applied the batch. It keeps its tree, and forgets
+  whatever it holds for the inputs the call lists as discarded: `dispatch 3` (a dispatch batch, by
+  its sequence number), `setArguments`, `setEnvironment`, `realizeItem 2` and `releaseItem 2` (by
+  item id). A host that did apply the batch calls `reset` after the undo.
+- **What it costs.** The session must keep what it held before its last flush until the next one.
+  That is a second copy of the results it keeps between flushes, about a quarter more memory on a
+  page with thousands of kept results, and after a reload the whole old program. So it is opt-in:
+  start the session with `keepUndo` (`SessionOptions::keep_undo` in Rust). Without it the session
+  keeps nothing and `undo_flush` fails with the diagnostic `nx-session-undo`.
+
+## Hot reload
+
+An editor that rebuilds the program on each edit does not need a new session. `reload` swaps the
+new program into the running one and keeps component state where it still fits.
+
+```ts
+using edited = host.buildProgramArtifact(newSource, { fileName: "main.nx" });
+const { batch, report } = session.reload(edited);
+applier = new DomApplier(container, options);
+applier.apply(batch);
+for (const entry of report.changed) {
+  console.log(`Reset: ${entry.component}`);
+}
+```
+
+```rust
+let reloaded = session.reload(&new_program, ReloadOptions::default())?;
+mirror = HostMirror::new();
+mirror.apply(&reloaded.batch)?;
+for entry in &reloaded.report.changed {
+    println!("Reset: {} at {}", entry.component, entry.path);
+}
+```
+
+```c
+if (nx_session_reload(session, new_artifact, 0, &out) == NxEvalStatus_Ok) {
+    rebuild(out.ptr, out.len); /* a reset batch */
+}
+nx_free_buffer(out);
+nx_session_reload_report(session, &out); /* { "all", "changed", "below", "unmatched" } */
+nx_free_buffer(out);
+```
+
+A reload first takes the inputs not yet flushed, as a flush would. It returns a reset batch in the
+next epoch, so the host rebuilds its tree from it and the handler tokens it held are stale. Root
+arguments and environment values stay as the host last set them. A reload that fails (the new
+program does not link, does not render, or refuses the root's arguments) changes nothing: the
+session goes on with the old program.
+
+### Which state is kept
+
+State is kept or reset per component instance, never per field:
+
+1. **The instance is matched.** An instance of the new output takes the state of the old instance
+   of the same component (the same name in the same module) at the same place. The place is the
+   chain of component instances that enclose it and, inside its parent instance, the keys of the
+   keyed rows it stands in and its position among the instances of that component. Elements, `if`
+   branches and unkeyed rows in between do not count.
+2. **Its state declaration is unchanged.** The component declares the same state fields with the
+   same types. Field order does not matter. A type is the same when everything it names is: a
+   record that gained a field, an alias with a new target, or a record derived from an abstract
+   one that changed all make the field's type different.
+3. **Its values still fit.** A field typed `object` can hold any record, so each kept value is also
+   checked against the new program. A value that holds a function, a handler or markup never fits,
+   since it is code of the old program.
+
+An instance that passes all three keeps its whole state. One that fails the second or third starts
+from its initial state, **and so does every instance below it**: a child may have built its state
+from what its parent passed down. Keeping some fields and not others could make a combination the
+code can never reach, so the rule is all or nothing.
+
+```nx
+component <Counter /> = {
+  state { count:int = 0 }
+  <Button label={"Count " + count} onTapped=<State.Update count={count + 1} /> />
+}
+```
+
+Changing the label to `"Taps " + count` keeps the count. Adding `step:int = 1` to the state resets
+this counter and leaves every other component alone.
+
+### The reload report
+
+The report says what started over, so that an editor can show it:
+
+| Member      | What it lists                                                                    |
+| ----------- | -------------------------------------------------------------------------------- |
+| `changed`   | Instances that started over because their declaration or a value no longer fits. |
+| `below`     | Instances that started over because one above them did.                          |
+| `unmatched` | Instances of the old output that the new one has no place for.                   |
+| `all`       | `true` after a reset-all reload. The lists are then empty.                       |
+
+Each entry is `{ component, module, path }`. The path is written for a person:
+`Page#0/TodoList["a"]#0` is the first `TodoList` in the row keyed `"a"`, inside the first `Page`.
+Only instances that held state are listed.
+
+### Reset all
+
+When kept state gets in the way, a reload can start every instance over: `{ resetAll: true }` in
+TypeScript, `ReloadOptions { reset_all: true }` in Rust, the flag `NX_RELOAD_RESET_ALL` in C. It is
+what an editor's "restart" does, without a new session.
+
+### Realized items
+
+A reload releases every realized item of a templated
+list, as a reset does, with the state of the components in it. The host realizes the visible items
+again after it applies the reload batch.
+
+## Compared with React Fast Refresh
+
+The idea is the same. An edit swaps code in a running app. State is kept or reset per component. A
+component keeps its state when it is the same component at the same place, by key where there is
+one. A renamed component, or one whose state changed shape, starts over with its whole subtree, as
+a React remount does. There is a reset-all escape hatch, and an edit that fails to build changes
+nothing.
+
+The differences:
+
+- **Shape is the state declaration, not the order of hooks.** A component keeps its state when
+  its state fields have the same names and types. Reordering the fields keeps state; in React,
+  reordering hooks resets it.
+- **Wrapping a component keeps its state, on purpose.** A place counts only instances of the same
+  component under the same parent instance, so wrapping a component in a new element, adding an
+  element beside it or moving it into an `if` keeps its state. React matches by position among the
+  rendered children, so a new wrapper remounts the component; that is a side effect of how React
+  reconciles, not something Fast Refresh intends. Inserting a second instance of the same component
+  before one, without keys, shifts the state in both.
+- **Reset all is an option on the call,** not a `// @refresh reset` comment in a file.
+- **The report says what reset.** React resets silently.
+- **The host rebuilds its tree.** A reload writes a reset batch, so state the host keeps outside NX
+  (focus, scroll position) survives only where the host matches its old views to the new tree.
+- **Realized items start over.** The rows of a virtualized list are released by a reload.
+- **The whole program reloads,** not one module.
+- **A reload can be undone.** A host that cannot apply the reload batch calls `undo_flush` and is
+  back on the old program. React has no such call.

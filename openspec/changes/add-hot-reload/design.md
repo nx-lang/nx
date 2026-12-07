@@ -170,6 +170,24 @@ The rebuild model starts with no slot. *Why not snapshot the tables?* That is th
 The journal already holds how to undo each write; keeping one more segment of it is the cheapest
 rollback the tables have.
 
+**Measured (task 1.6).** `cargo run --release -p nx-api --example session_bench -- --undo <rows>
+301`, with a counting allocator around the session and a host mirror, after 301 taps and flushes:
+
+| Case | Without `keep_undo` | With `keep_undo` | Slot | `undo_flush` |
+| --- | --- | --- | --- | --- |
+| Large tables, 1,000 rows | 4,428,432 B | 4,435,349 B | +6,917 B (+0.2%) | 5.8 µs |
+| Large tables, 5,000 rows | | | +8,293 B (+0.0%) | 9.6 µs |
+| 1,000 kept results | 2,379,785 B | 2,990,521 B | +610,736 B (+25.7%) | 55 µs |
+| 5,000 kept results | 11,145,241 B | 13,801,289 B | +2,656,048 B (+23.8%) | 0.52 ms |
+
+So the slot is small where the tables are large and the tree is pages, and about a quarter of the
+session where it holds many kept results, since the kept-results store is copied whole by each
+flush and the slot keeps the copy before. A flush costs the same with and without the slot (the
+flush moves what it would have dropped). The time of `undo_flush` on the kept-results cases is the
+drop of the store the undone flush wrote, so it grows with the store, not with the event. The
+counted test pins that a dispatch, flush and `undo_flush` copy no table entry, and that the undo
+itself copies nothing at all.
+
 ### 2. `reload` builds the new session aside, as `rebuilt` does, and swaps it in
 
 `reload(program)` runs a build like `rebuilt` (`mod.rs:734-790`), over the new program:
@@ -494,6 +512,54 @@ Different, for the docs to call out:
 - Realized items, the virtualized rows, start over.
 - The whole program reloads, not one module.
 - A host can undo the last flush or reload with `undo_flush`; React has no such call.
+
+## Deviations
+
+What the implementation does differently from the plan above, each the simplest fix found.
+
+1. **Which values reset an instance.** Decision 4 names a function, a handler and a component
+   descriptor. The value check also fails for markup a state field holds (a `$content` record or a
+   fragment), which is the old program's code as much as a function is, and for a record or union
+   case whose type neither program declares (an undeclared element such as `<b />` kept in an
+   `object` field), of which nothing says what it holds. The stress oracle of task 3.4 counts the
+   same set as holders.
+2. **The value check under a reset ancestor.** An instance below a reset one is listed in `below`,
+   unless its own declaration changed or its own values fail the check: then it is in `changed`.
+   The check is evaluated there too, so the report does not depend on what stands above.
+3. **The merged meter report (decision 8a).** `take_meter_report` after a program swap gives the
+   earlier program's site lines first and the current program's after, each in its own sorted
+   order. They are not merged into one sorted list, since the two programs' indexes do not name
+   the same things. The counts of the update a reload runs first under the old program are
+   dropped with that copy.
+4. **One corpus pair.** Task 3.2 asked for `<program>.v2` twins. There is one pair, `hot-reload`
+   and `hot-reload.v2`, with one root for each kind of edit, so the cases share their external
+   components and one manifest entry. Scripts beyond a root's own are named
+   `main.nx--Labeled.<variant>.json`.
+5. **Script steps.** A `reload` step's body is the program's name or `{ "program", "resetAll" }`.
+   A `dispatch` step takes `"epoch": "before"` to send a batch from the epoch before a reload,
+   which the stale-token scenario needs.
+6. **Test accessors.** `Session::pending_inputs`, `holds_the_tables_of` and `reload_instances` are
+   public and hidden from the docs, for the stress test and the script runner, which are
+   integration tests. `PartialEq for Journaled` is compiled outside tests for the second.
+7. **An undone reload's journal.** The session put back keeps the journal it had, with its first
+   segment, but no slot: `undo_flush` undoes one call, so the flush before the reload cannot be
+   undone after it.
+8. **A debug assertion removed (found by the stress test, present since #99).** The encoder
+   asserted that no op of a batch names a handler the session let go of. An item realized and then
+   updated before one flush writes exactly that: the op that builds the item names the handler the
+   update released, and a later op of the same batch writes the handler that took its place. The
+   stream was right (the host ends with live tokens) and a release build wrote it; only the debug
+   assertion refused it. It is gone, and `an_item_realized_and_updated_in_one_flush_holds_live_handlers`
+   pins the outcome.
+9. **A panic in reload at the C ABI.** Task 4.2 asked for an FFI test of a panicking reload. The
+   runtime's panic probes are private to its crate, so the FFI tests cannot raise one; the
+   runtime's own tests cover a reload that panics at the panic point and after `n` table writes,
+   and `nx_session_reload` goes through the same `catch_unwind` as every session call.
+10. **A flag the wasm call does not have** is answered with the diagnostic `nx-session-request`,
+    as a start option the session does not have is; the C call returns
+    `NxEvalStatus_InvalidArgument` as planned.
+11. **Reload paths in the stress oracle.** "Stateful instances under a holder" are found by the
+    written reload path, a prefix test, which is what the report gives a host.
 
 ## Risks / Trade-offs
 
