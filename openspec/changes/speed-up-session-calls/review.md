@@ -401,7 +401,7 @@ numbers are plausible for removing a 6,019-entry copy per flush. Deviations 1–
 unheld handle gets a token with no map entry) gives the same dispatch result as before (stale) and changes no
 batch.
 
-### 🟡 Fixed - RF14 A panic inside the free step loses the noted-strings list, so the guard does not restore the tables
+### ✅ Verified - RF14 A panic inside the free step loses the noted-strings list, so the guard does not restore the tables
 - **Severity:** Low
 - **Evidence:** `tables.rs:470` takes `stream.noted` with `std::mem::take` before anything is journaled, then the
   loop pushes a `Record::String` for each removed string (`tables.rs:484`), and the `Record::Checked(noted)` that
@@ -428,7 +428,14 @@ batch.
   each write of a free step of three strings. `panics_leave_the_tables` now panics at every write from `1` to `w`
   of each of the four calls, so the test's doc holds.
 
-### 🟡 Fixed - RF15 `render_once` never commits its guard, so every call undoes the whole build's journal before dropping it
+- **Verification:** `free_strings` (`tables.rs:466-495`) now iterates the list in place and takes it with
+  `Record::Checked` only after the loop, so every record pushed before the take undoes on a list that is still whole,
+  and a panic at the `Checked` push undoes that record first. No write in the loop changes `noted`. The new unit test
+  `a_panic_inside_the_free_step_leaves_the_noted_strings` panics at each of the 4 writes and compares the whole
+  tables; the same case failed before the fix in my earlier probe. `panics_leave_the_tables` now panics at every
+  write `1..=w`, so its doc holds. The doc comment it rewrote is one 172-character line (RF16).
+
+### ✅ Verified - RF15 `render_once` never commits its guard, so every call undoes the whole build's journal before dropping it
 - **Severity:** Low
 - **Evidence:** `mod.rs:1028-1040` (`render_once_reported`) opens `tables.guard()` on a fresh `Journaled`, runs the
   build and `batch()`, and returns without `guard.commit()`. `TablesGuard::drop` (`tables.rs:958-970`) then runs
@@ -444,6 +451,21 @@ batch.
 - **Fix (2026-12-07):** `render_once_reported` commits its guard after `batch()`, and `TablesGuard`'s doc says an
   uncommitted guard undoes its writes on drop, so a caller that throws the tables away commits.
 
+- **Verification:** `render_once_reported` commits after `batch()` (`mod.rs:1041-1042`), before the mirror check,
+  so its drop no longer undoes the build; the tables are dropped with the function either way. `TablesGuard`'s doc
+  says so. The `debug_assert!` in `TablesGuard::drop` (`tables.rs:966-974`) fires on a still-borrowed cell except
+  while unwinding, which avoids a double-panic abort. Tests pass: `cargo test -p nx-ir-runtime` (plain and
+  `--features metered`) and `cargo test -p nx-value-stream`.
+
+## New Findings Discovered During 2026-12-07 00:30 Verification
+
+### 🔴 Open - RF16 The rewritten doc comment of `panics_leave_the_tables` is not wrapped
+- **Severity:** Low
+- **Evidence:** `rollback.rs:195` is one 172-character `///` line ("Runs `call` on clones of `session`, panicking
+  at each of its journaled writes in turn, and checks each time ..."). AGENTS.md asks for doc comments wrapped at
+  120 characters, and the rest of the file wraps at 100.
+- **Recommendation:** Re-wrap the comment to the file's width.
+
 ### Summary of the implementation review
 - The implementation matches the design and its deviations. Rollback is correct at every commit point I traced
   (failed, discarded, panicking and failed-flush calls, nested item guards, reset), the journal has no write that
@@ -458,3 +480,6 @@ batch.
 - **Fixes (2026-12-07):** RF14 and RF15 are fixed, to be verified. `TablesGuard::drop` now has the
   `debug_assert!` for a cell still borrowed (it holds off while the thread is unwinding, where a second panic
   would abort).
+- Verification 2026-12-07 00:30: RF14 and RF15 verified against `825065b7`, with the `TablesGuard::drop`
+  `debug_assert!`; all three test runs pass. One new finding, RF16 (Low): a doc comment left unwrapped. Nothing
+  blocks the change.
