@@ -1,0 +1,15 @@
+{
+  "main.nx::page": {
+    "source": "hot-reload/main.nx::page",
+    "values": [
+      {
+        "fields": {
+          "text": {
+            "string": "hot reload"
+          }
+        },
+        "record": "Label"
+      }
+    ]
+  }
+}
