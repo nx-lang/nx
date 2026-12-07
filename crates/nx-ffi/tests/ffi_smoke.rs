@@ -950,8 +950,10 @@ fn ir_after_build(program: *mut NxProgramArtifactHandle) -> (NxEvalStatus, Vec<u
 
 use nx_ffi::{
     nx_session_dispatch, nx_session_flush, nx_session_free, nx_session_item_failures,
-    nx_session_realize_item, nx_session_release_item, nx_session_reset, nx_session_set_arguments,
-    nx_session_set_environment, nx_session_set_stack_budget, nx_session_start, NxSessionHandle,
+    nx_session_realize_item, nx_session_release_item, nx_session_reload, nx_session_reload_report,
+    nx_session_reset, nx_session_set_arguments, nx_session_set_environment,
+    nx_session_set_stack_budget, nx_session_start, nx_session_undo_flush, NxSessionHandle,
+    NX_RELOAD_RESET_ALL,
 };
 use nx_value_stream::wire::Op;
 use nx_value_stream::{decode_batch, encode_dispatch, HostMirror, HostValue};
@@ -1038,12 +1040,23 @@ fn flush(session: *mut NxSessionHandle) -> (NxEvalStatus, Option<Vec<u8>>) {
 
 /// Taps the `index`th handler of the mirror's value with an action of no fields.
 fn tap(session: *mut NxSessionHandle, mirror: &HostMirror, sequence: u32, index: usize) -> Vec<u8> {
+    tap_in(session, mirror, 0, sequence, index)
+}
+
+/// As [`tap`], in the epoch the host's tree was built in.
+fn tap_in(
+    session: *mut NxSessionHandle,
+    mirror: &HostMirror,
+    epoch: u32,
+    sequence: u32,
+    index: usize,
+) -> Vec<u8> {
     let (token, action) = mirror.handlers()[index];
     let action = HostValue::Record {
         ty: action,
         fields: Vec::new(),
     };
-    let batch = encode_dispatch(0, sequence, &[(token, action)]).expect("a dispatch batch");
+    let batch = encode_dispatch(epoch, sequence, &[(token, action)]).expect("a dispatch batch");
     let (status, payload) = session_call(nx_session_dispatch, session, &batch);
     assert!(
         matches!(status, NxEvalStatus::Ok),
@@ -1520,6 +1533,187 @@ fn a_deep_page_starts_on_the_default_stack_budget() {
         "{}",
         String::from_utf8_lossy(&first)
     );
+    unsafe {
+        nx_session_free(session);
+        nx_free_program_artifact(artifact);
+    }
+}
+
+/// A session call that takes nothing but the session: its status and its payload.
+fn session_read(
+    call: unsafe extern "C" fn(*mut NxSessionHandle, *mut NxBuffer) -> NxEvalStatus,
+    session: *mut NxSessionHandle,
+) -> (NxEvalStatus, Vec<u8>) {
+    let mut out = empty_buffer();
+    let status = unsafe { call(session, &mut out as *mut NxBuffer) };
+    (status, copy_and_free_buffer(out))
+}
+
+fn reload(
+    session: *mut NxSessionHandle,
+    artifact: *mut NxProgramArtifactHandle,
+    flags: u32,
+) -> (NxEvalStatus, Vec<u8>) {
+    let mut out = empty_buffer();
+    let status = unsafe { nx_session_reload(session, artifact, flags, &mut out as *mut NxBuffer) };
+    (status, copy_and_free_buffer(out))
+}
+
+fn reload_report(session: *mut NxSessionHandle) -> serde_json::Value {
+    let (status, payload) = session_read(nx_session_reload_report, session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    serde_json::from_slice(&payload).expect("the report is JSON")
+}
+
+/// An editor host: it edits the counter's label and reloads, and the count is kept; it resets
+/// all, and the count starts over; a program that does not build changes nothing.
+#[test]
+fn a_c_host_reloads_a_counter() {
+    let artifact = session_artifact(COUNTER);
+    let (session, status, first) = start_session(
+        artifact,
+        r#"{ "root": "Counter", "arguments": { "start": 2 } }"#,
+    );
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&first)
+    );
+    unsafe { nx_free_program_artifact(artifact) };
+    let mut mirror = HostMirror::new();
+    mirror.apply(&first).expect("the first batch applies");
+    assert_eq!(reload_report(session), serde_json::Value::Null);
+
+    // A tap the host has not flushed is taken by the reload.
+    tap(session, &mirror, 0, 0);
+    let edited = session_artifact(&COUNTER.replace(r#"count + " ""#, r#""count " + count + " ""#));
+    let (status, batch) = reload(session, edited, 0);
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&batch)
+    );
+    // The session holds what it needs of the new artifact too.
+    unsafe { nx_free_program_artifact(edited) };
+    let mut mirror = HostMirror::new();
+    mirror
+        .apply(&batch)
+        .expect("the reload batch applies to an empty mirror");
+    assert_eq!(first_text(&mirror), "count 3 taps");
+    assert_eq!(
+        reload_report(session),
+        serde_json::json!({ "all": false, "changed": [], "below": [], "unmatched": [] })
+    );
+
+    // The session goes on in the next epoch, with the new program.
+    tap_in(session, &mirror, 1, 0, 0);
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    mirror
+        .apply(&batch.expect("a batch"))
+        .expect("the batch applies");
+    assert_eq!(first_text(&mirror), "count 4 taps");
+
+    // A flag bit the call does not have is refused, and so is a null artifact.
+    let same = session_artifact(COUNTER);
+    let (status, payload) = reload(session, same, 2);
+    assert!(matches!(status, NxEvalStatus::InvalidArgument) && payload.is_empty());
+    let (status, _) = reload(session, std::ptr::null_mut(), 0);
+    assert!(matches!(status, NxEvalStatus::InvalidArgument));
+
+    // A program with no such root is refused with diagnostics, and the session goes on with
+    // the program it had.
+    let other = session_artifact("let page() = 1");
+    let (status, payload) = reload(session, other, 0);
+    assert!(matches!(status, NxEvalStatus::Error));
+    assert!(!diagnostic_codes(&payload).is_empty());
+    unsafe { nx_free_program_artifact(other) };
+    tap_in(session, &mirror, 1, 1, 0);
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    mirror
+        .apply(&batch.expect("a batch"))
+        .expect("the batch applies");
+    assert_eq!(first_text(&mirror), "count 5 taps");
+
+    // Reset all: every instance starts over, whatever its state declaration.
+    let (status, batch) = reload(session, same, NX_RELOAD_RESET_ALL);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    unsafe { nx_free_program_artifact(same) };
+    let mut mirror = HostMirror::new();
+    mirror.apply(&batch).expect("the reload batch applies");
+    assert_eq!(first_text(&mirror), "2 taps");
+    assert_eq!(
+        reload_report(session),
+        serde_json::json!({ "all": true, "changed": [], "below": [], "unmatched": [] })
+    );
+
+    unsafe { nx_session_free(session) };
+}
+
+/// A host that cannot apply a batch drops it and undoes the flush: the session is what the
+/// host shows. A session started without `keepUndo` refuses.
+#[test]
+fn a_c_host_undoes_a_flush_and_a_reload() {
+    let artifact = session_artifact(COUNTER);
+    let (session, status, first) = start_session(
+        artifact,
+        r#"{ "root": "Counter", "options": { "keepUndo": true } }"#,
+    );
+    assert!(
+        matches!(status, NxEvalStatus::Ok),
+        "{}",
+        String::from_utf8_lossy(&first)
+    );
+    let mut mirror = HostMirror::new();
+    mirror.apply(&first).expect("the first batch applies");
+
+    // Nothing to undo yet.
+    let (status, payload) = session_read(nx_session_undo_flush, session);
+    assert!(matches!(status, NxEvalStatus::Error));
+    assert_eq!(diagnostic_codes(&payload), ["nx-session-undo"]);
+
+    tap(session, &mirror, 0, 0);
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok) && batch.is_some());
+    // The host drops the batch and undoes the flush: the tap is gone with it.
+    let (status, payload) = session_read(nx_session_undo_flush, session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    assert_eq!(String::from_utf8_lossy(&payload), r#"["dispatch 0"]"#);
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    assert_eq!(batch, None);
+
+    // An undone reload: the session runs the old program in the old epoch, and the tokens
+    // the host holds still run.
+    let edited = session_artifact(&COUNTER.replace(r#"count + " ""#, r#""count " + count + " ""#));
+    let (status, _) = reload(session, edited, 0);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    assert_ne!(reload_report(session), serde_json::Value::Null);
+    let (status, payload) = session_read(nx_session_undo_flush, session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    assert_eq!(String::from_utf8_lossy(&payload), "[]");
+    assert_eq!(reload_report(session), serde_json::Value::Null);
+    tap(session, &mirror, 1, 0);
+    let (status, batch) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    mirror
+        .apply(&batch.expect("a batch"))
+        .expect("the batch applies");
+    assert_eq!(first_text(&mirror), "1 taps");
+    unsafe { nx_session_free(session) };
+
+    // Without `keepUndo` the session keeps nothing to undo with.
+    let (session, status, first) = start_session(artifact, r#"{ "root": "Counter" }"#);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    let mut mirror = HostMirror::new();
+    mirror.apply(&first).expect("the first batch applies");
+    tap(session, &mirror, 0, 0);
+    let (status, _) = flush(session);
+    assert!(matches!(status, NxEvalStatus::Ok));
+    let (status, payload) = session_read(nx_session_undo_flush, session);
+    assert!(matches!(status, NxEvalStatus::Error));
+    assert_eq!(diagnostic_codes(&payload), ["nx-session-undo"]);
     unsafe {
         nx_session_free(session);
         nx_free_program_artifact(artifact);

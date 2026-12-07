@@ -59,6 +59,9 @@ A session renders a root of a program artifact and keeps its output current as a
 | `nx_session_set_stack_budget` | Sets the native stack later calls may use, for a host that calls from different stack depths. |
 | `nx_session_item_failures` | The realized items the last flush emptied because their content failed, as JSON: `[{ "item", "diagnostics" }]`. |
 | `nx_session_reset` | Returns a batch that builds the whole output again. |
+| `nx_session_reload` | Swaps a new program artifact into the session: hot reload. Each component instance keeps its state where the new program declares it as the old one did. Returns a reset batch in the next epoch. `flags` is `0` or `NX_RELOAD_RESET_ALL`, which starts every instance over. A failed reload changes nothing. |
+| `nx_session_reload_report` | What the last successful reload did, as JSON: `{ "all", "changed", "below", "unmatched" }`, each list entry `{ "component", "module", "path" }`; `null` before any reload. |
+| `nx_session_undo_flush` | Backs out the last successful flush, reset or reload, for a host that dropped its batch. Returns the discarded inputs as a JSON array, such as `["dispatch 3"]`. Needs `"keepUndo": true` in the start request's `options`. |
 | `nx_session_free` | Releases the session. The artifact may be freed before it. |
 
 Values are canonical JSON and batches are bytes; every buffer is released with `nx_free_buffer`.

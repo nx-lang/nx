@@ -13,7 +13,13 @@
 #endif
 
 
-#define NX_FFI_ABI_VERSION 16
+#define NX_FFI_ABI_VERSION 17
+
+/**
+ * The bit of [`nx_session_reload`]'s `flags` that starts every component instance over,
+ * whatever its state declaration: what an editor's "restart" does without a new session.
+ */
+#define NX_RELOAD_RESET_ALL 1
 
 enum NxEvalStatus
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -293,7 +299,8 @@ NxEvalStatus nx_codegen_nx_ir(const struct NxProgramArtifactHandle *program_arti
  * "arguments": { … }, "environment": { … }, "options": { "maxFuel": 1000 } }`. `root` names a
  * function or a component of the entry module; the arguments and the root environment values
  * are canonical JSON values by name; the options are the session's limits, by the names
- * diagnostics give them. Every key but `root` is optional.
+ * diagnostics give them, and `"keepUndo": true`, which has the session keep what
+ * [`nx_session_undo_flush`] needs. Every key but `root` is optional.
  *
  * `maxStackBytes`, the native stack one call may use, defaults to 512 KiB here. In a release
  * build that renders about 60 components nested in one another (about 8 KiB a level), or 125
@@ -439,7 +446,7 @@ NxEvalStatus nx_session_release_item(struct NxSessionHandle *handle,
  */
 NX_FFI_EXPORT
 NxEvalStatus nx_session_set_stack_budget(struct NxSessionHandle *handle,
-                                         uintptr_t bytes,
+                                         size_t bytes,
                                          struct NxBuffer *out_buffer);
 
 /**
@@ -483,6 +490,70 @@ NxEvalStatus nx_session_flush(struct NxSessionHandle *handle,
 NX_FFI_EXPORT
 NxEvalStatus nx_session_reset(struct NxSessionHandle *handle,
                               struct NxBuffer *out_buffer);
+
+/**
+ * Swaps a new program into a session: hot reload. Each component instance keeps its state
+ * where the new program declares that state as the old one did, at the same place of the
+ * output; an instance whose state declaration changed starts over, with every instance below
+ * it. Inputs not yet flushed are taken first, as a flush takes them.
+ *
+ * `flags` is `0` or [`NX_RELOAD_RESET_ALL`]; any other bit is refused with
+ * `NxEvalStatus::InvalidArgument`.
+ *
+ * On success the payload is a reset batch that builds the new program's output from nothing,
+ * in the next epoch: the host applies it to an empty tree, and the tokens and realized items
+ * of the old epoch are gone. [`nx_session_reload_report`] says which instances started over.
+ * On error the payload is the JSON diagnostics, the new program's or the runtime's, and the
+ * session is as it was: it still runs the old program. The session copies what it needs of
+ * the artifact, which may be freed before it.
+ *
+ * # Safety
+ *
+ * `handle` must be a session this library returned and has not yet freed, used by one call at a
+ * time. `program_artifact_ptr` must be a program artifact this library returned and has not
+ * yet freed. `out_buffer` must point to a writable `NxBuffer` the caller owns.
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_reload(struct NxSessionHandle *handle,
+                               const struct NxProgramArtifactHandle *program_artifact_ptr,
+                               uint32_t flags,
+                               struct NxBuffer *out_buffer);
+
+/**
+ * What a session's last successful reload did to the state of its component instances, as
+ * JSON: `{ "all": false, "changed": [{ "component", "module", "path" }], "below": [ … ],
+ * "unmatched": [ … ] }`. `changed` lists the instances that started over because their state
+ * declaration or a value of their state no longer fits, `below` the instances under one of
+ * those, and `unmatched` the instances of the old output the new one has no place for. After
+ * a reload asked to reset all, `all` is set and the lists are empty. The payload is `null`
+ * for a session that has not reloaded, or whose reload was undone.
+ *
+ * # Safety
+ *
+ * As [`nx_session_flush`].
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_reload_report(struct NxSessionHandle *handle,
+                                      struct NxBuffer *out_buffer);
+
+/**
+ * Backs out a session's last successful flush, reset or reload, for a host that could not
+ * apply its batch: the session is what it was after the flush before, and the host, which
+ * drops the batch, still shows the session's output. Only a session started with
+ * `"keepUndo": true` keeps what this needs, and only until its next flush.
+ *
+ * On success the payload is a JSON array of the inputs that are gone with the undone call,
+ * each written as a failed flush's note writes it: `["dispatch 3", "realizeItem 2"]`. On
+ * error it is the JSON diagnostics (`nx-session-undo`: the session keeps no undo, or has
+ * nothing to undo) and the session is as it was.
+ *
+ * # Safety
+ *
+ * As [`nx_session_flush`].
+ */
+NX_FFI_EXPORT
+NxEvalStatus nx_session_undo_flush(struct NxSessionHandle *handle,
+                                   struct NxBuffer *out_buffer);
 
 /**
  * Releases a session.

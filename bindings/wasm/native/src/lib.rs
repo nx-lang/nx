@@ -16,7 +16,7 @@ use std::alloc::{alloc, dealloc, Layout};
 use std::ptr;
 
 use nx_api::codegen::{emit_nx_ir, write_nx_ir_bundle, NxIrEmitOptions};
-use nx_api::ir_runtime::{Session, SessionOptions};
+use nx_api::ir_runtime::{ReloadOptions, Session, SessionOptions};
 use nx_api::language_service::{
     DocumentInput, DocumentUri, SnapshotError, SourceEdit, SourceTreeOptions, TextPosition,
     WorkspaceSnapshot,
@@ -50,7 +50,7 @@ const SESSION_STACK_BYTES: usize = 512 * 1024;
 
 /// ABI version the loader checks before it makes any other call. Bump it whenever an export's
 /// signature, a status code or a payload shape changes.
-pub const ABI_VERSION: u32 = 14;
+pub const ABI_VERSION: u32 = 15;
 
 /// The operation succeeded; the payload is its JSON result.
 pub const STATUS_OK: u32 = 0;
@@ -448,7 +448,8 @@ pub unsafe extern "C" fn nx_wasm_program_free(handle: *mut ProgramArtifact) {
 /// Starts a reactive session over the artifact `handle` names, from `{ root, arguments?,
 /// environment?, options? }` JSON: the root entrypoint of the entry module, its arguments and the
 /// root environment values as canonical values by name, and the session's limits by the names
-/// diagnostics give them. The payload is not JSON: four bytes, the session's handle as a
+/// diagnostics give them, with `keepUndo` to keep what [`nx_wasm_session_undo_flush`] needs. The
+/// payload is not JSON: four bytes, the session's handle as a
 /// little-endian `u32`, then the first batch, value-stream bytes that build the root's output.
 /// The session copies what it needs of the artifact, which may be released before it.
 ///
@@ -581,6 +582,52 @@ pub unsafe extern "C" fn nx_wasm_session_flush(handle: *mut Session) -> *mut NxW
 #[no_mangle]
 pub unsafe extern "C" fn nx_wasm_session_reset(handle: *mut Session) -> *mut NxWasmResult {
     into_result(session_result(nx_api::session_reset(&mut *handle)))
+}
+
+/// The bit of [`nx_wasm_session_reload`]'s `flags` that starts every component instance over.
+pub const RELOAD_RESET_ALL: u32 = 1;
+
+/// Swaps the program `program` names into the session `handle` names: each component instance
+/// keeps its state where the new program declares that state as the old one did, and `flags`
+/// bit 0 ([`RELOAD_RESET_ALL`]) starts every instance over. The payload is not JSON: a reset
+/// batch that builds the new program's output from nothing, in the next epoch. A reload that
+/// fails answers with diagnostics, as does a flag the call does not have (`nx-session-request`),
+/// and the session goes on with the program it had. The session copies what it needs of the
+/// artifact, which may be released before it.
+///
+/// # Safety
+/// `handle` must be a live handle from [`nx_wasm_session_start`], and `program` one from
+/// [`nx_wasm_program_build`] or [`nx_wasm_workspace_build`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_reload(
+    handle: *mut Session,
+    program: *mut ProgramArtifact,
+    flags: u32,
+) -> *mut NxWasmResult {
+    into_result(session_reload(&mut *handle, &*program, flags))
+}
+
+/// What the last successful reload of the session `handle` names did to the state of its
+/// component instances, as JSON: `{ all, changed: [{ component, module, path }], below,
+/// unmatched }`, or `null` for a session that has not reloaded or whose reload was undone.
+///
+/// # Safety
+/// `handle` must be a live handle from [`nx_wasm_session_start`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_reload_report(handle: *mut Session) -> *mut NxWasmResult {
+    into_result(Ok(nx_api::session_reload_report(&*handle).into_bytes()))
+}
+
+/// Backs out the last successful flush, reset or reload of the session `handle` names, whose
+/// batch the host did not apply. The payload is a JSON array of the inputs that are gone with
+/// it, each written as a failed flush's note writes it. A session started without `keepUndo`,
+/// or with nothing to undo, answers with the diagnostic `nx-session-undo`.
+///
+/// # Safety
+/// `handle` must be a live handle from [`nx_wasm_session_start`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_wasm_session_undo_flush(handle: *mut Session) -> *mut NxWasmResult {
+    into_result(session_result(nx_api::session_undo_flush(&mut *handle)).map(String::into_bytes))
 }
 
 /// Releases the session `handle` names.
@@ -882,6 +929,23 @@ fn session_start(program: &ProgramArtifact, argument: Result<&str, OperationErro
     payload.extend_from_slice(&handle.to_le_bytes());
     payload.extend_from_slice(&batch);
     Ok(payload)
+}
+
+fn session_reload(session: &mut Session, program: &ProgramArtifact, flags: u32) -> Operation {
+    if flags & !RELOAD_RESET_ALL != 0 {
+        return session_result(Err(SessionError::Diagnostics(vec![NxDiagnostic {
+            severity: NxSeverity::Error,
+            code: Some(nx_api::SESSION_REQUEST_CODE.to_string()),
+            message: format!("The reload flags {flags:#x} name a bit the call does not have."),
+            labels: Vec::new(),
+            help: None,
+            note: None,
+        }])));
+    }
+    let options = ReloadOptions {
+        reset_all: flags & RELOAD_RESET_ALL != 0,
+    };
+    session_result(nx_api::session_reload(session, program, options))
 }
 
 fn session_result<T>(result: Result<T, SessionError>) -> Result<T, OperationError> {

@@ -459,6 +459,39 @@ cross as canonical JSON, the form `@nx-lang/ir-runtime` uses. The limits are tho
 `SessionOptions` in [`crates/nx-ir-runtime`](../../crates/nx-ir-runtime/README.md), under the names
 its diagnostics use (`maxFuel`, `maxLiveNodes`, `maxStackBytes` and the rest).
 
+### Hot reload
+
+`session.reload(program, { resetAll })` swaps a new program into the session, for an editor that
+rebuilds on each edit. It is what React Fast Refresh and Flutter's hot reload do: each component
+instance keeps its state where the new program declares that state as the old one did, at the same
+place of the output, and an instance whose state declaration changed starts over with everything
+below it. `resetAll` starts every instance over.
+
+```ts
+using edited = host.buildProgramArtifact(newSource, { fileName: "main.nx" });
+const { batch, report } = session.reload(edited);
+applier = new DomApplier(container, options); // a reload batch builds the output from nothing
+applier.apply(batch);
+for (const entry of report.changed) {
+  console.log(`Reset: ${entry.component} (${entry.path})`);
+}
+```
+
+The batch is a reset batch in the next epoch, as `reset()`'s: handler tokens and realized items of
+the old epoch are gone. `report.changed` lists the instances that started over, `report.below` the
+ones under them, and `report.unmatched` the ones the new output has no place for; after `resetAll`,
+`report.all` is set and the lists are empty. A reload that
+fails throws `NxEvaluationError` and changes nothing: the session goes on with the program it had.
+
+### Undoing a flush
+
+A host that cannot apply a batch (its tree is too deep to draw, say) drops the batch and calls
+`session.undoFlush()`. The session is then what it was after the flush before, which is what the
+host still shows, and the call answers with the inputs that are gone, such as `["dispatch 3"]`. It
+undoes the last successful `flush`, `reset` or `reload`, once. A session keeps what this needs only
+when started with `keepUndo: true`, and only until its next flush; without it `undoFlush` throws
+`NxEvaluationError` with the code `nx-session-undo`.
+
 ### Realized items
 
 A host that shows a few items of a long list realizes them one at a time, as a virtualized list in
@@ -554,9 +587,10 @@ The names and shapes match `@nx-lang/sdk-node`, so code can move between the two
 ## ABI
 
 The module exports `nx_wasm_abi_version`, which the loader checks before any other call and refuses
-when it disagrees, naming both versions. The current version is 14, which added
-`nx_wasm_session_realize_item`, `nx_wasm_session_release_item` and
-`nx_wasm_session_item_failures`; 13 added the other `nx_wasm_session_*` exports. Version 4 added library
+when it disagrees, naming both versions. The current version is 15, which added
+`nx_wasm_session_reload`, `nx_wasm_session_reload_report` and `nx_wasm_session_undo_flush` and the
+`keepUndo` start option; 14 added `nx_wasm_session_realize_item`, `nx_wasm_session_release_item`
+and `nx_wasm_session_item_failures`; 13 added the other `nx_wasm_session_*` exports. Version 4 added library
 registries (`nx_wasm_registry_new`, `nx_wasm_registry_load`, `nx_wasm_registry_free`), build
 contexts (`nx_wasm_build_context_new`, `nx_wasm_build_context_free`) and
 `nx_wasm_workspace_validate`, and gave `nx_wasm_workspace_build` a build-context handle argument
@@ -572,7 +606,7 @@ and `nx_wasm_program_type_schema`; 7 added `nx_wasm_snapshot_source_tree`; 8 add
 | `nx_wasm_registry_new`, `nx_wasm_registry_load`, `nx_wasm_registry_free`, `nx_wasm_build_context_new`, `nx_wasm_build_context_free` | Library registries and build contexts |
 | `nx_wasm_snapshot_new`, `nx_wasm_snapshot_hover`, `nx_wasm_snapshot_completions`, `nx_wasm_snapshot_diagnostics`, `nx_wasm_snapshot_document_symbols`, `nx_wasm_snapshot_source_tree`, `nx_wasm_snapshot_free` | Language snapshots |
 | `nx_wasm_ir_explain` | Explaining an image |
-| `nx_wasm_session_start`, `nx_wasm_session_set_arguments`, `nx_wasm_session_set_environment`, `nx_wasm_session_dispatch`, `nx_wasm_session_realize_item`, `nx_wasm_session_release_item`, `nx_wasm_session_item_failures`, `nx_wasm_session_flush`, `nx_wasm_session_reset`, `nx_wasm_session_free` | Reactive sessions |
+| `nx_wasm_session_start`, `nx_wasm_session_set_arguments`, `nx_wasm_session_set_environment`, `nx_wasm_session_dispatch`, `nx_wasm_session_realize_item`, `nx_wasm_session_release_item`, `nx_wasm_session_item_failures`, `nx_wasm_session_flush`, `nx_wasm_session_reset`, `nx_wasm_session_reload`, `nx_wasm_session_reload_report`, `nx_wasm_session_undo_flush`, `nx_wasm_session_free` | Reactive sessions |
 
 Arguments cross as UTF-8 JSON in buffers from `nx_wasm_alloc`, or as an image's bytes for
 `nx_wasm_ir_explain`; every operation answers with a pointer to a `{ status, ptr, len }` record
@@ -580,9 +614,9 @@ whose payload is UTF-8 JSON, except that `nx_wasm_program_nx_ir` answers with an
 `u32` header length, a JSON header `[{ identity, metadata, offset, length }]`, padding to four
 bytes, then the images), released through `nx_wasm_result_free` before the call returns. A session
 batch crosses as value-stream bytes: `nx_wasm_session_dispatch` takes one,
-`nx_wasm_session_flush` and `nx_wasm_session_reset` answer with one (an empty payload when a flush
-has nothing to say), and `nx_wasm_session_start` answers with the session's handle as a
-little-endian `u32` followed by the first batch. Handles
+`nx_wasm_session_flush`, `nx_wasm_session_reset` and `nx_wasm_session_reload` answer with one (an
+empty payload when a flush has nothing to say), and `nx_wasm_session_start` answers with the
+session's handle as a little-endian `u32` followed by the first batch. Handles
 to artifacts, snapshots, registries and build contexts are opaque to the loader, and a build
 context is refused by any host but the one that created it.
 

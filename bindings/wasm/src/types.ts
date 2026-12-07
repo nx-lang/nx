@@ -682,6 +682,58 @@ export interface NxSessionOptions {
   environment?: Readonly<Record<string, unknown>>;
   /** The session's limits that differ from the defaults. */
   limits?: NxSessionLimits;
+  /**
+   * Keeps what `NxSession.undoFlush` needs: until the next flush, what the session held before
+   * its last one. Off by default, since a session that never undoes then keeps nothing; with it,
+   * a session holds its kept results twice between two flushes.
+   */
+  keepUndo?: boolean;
+}
+
+/** How `NxSession.reload` treats component state. */
+export interface NxReloadOptions {
+  /**
+   * Starts every component instance over, whatever its state declaration: what an editor's
+   * "restart" does without a new session.
+   */
+  resetAll?: boolean;
+}
+
+/** A component instance a reload report names. */
+export interface NxReloadEntry {
+  /** The component's name. */
+  component: string;
+  /** The identity of the module that declares it. */
+  module: string;
+  /**
+   * Where the instance stood in the output before the reload, for a person to read: the
+   * component instances that enclose it, outermost first, each with the keys of the keyed rows
+   * it stands in and its position among its like, as `Page#0/TodoList["a"]#0`.
+   */
+  path: string;
+}
+
+/** What a reload did to the state of the component instances that held state. */
+export interface NxReloadReport {
+  /** Whether the reload was asked to reset all: every instance started over, and the lists are empty. */
+  all: boolean;
+  /**
+   * The instances that started over because their state declaration changed, or a value of
+   * their state no longer fits the new program.
+   */
+  changed: readonly NxReloadEntry[];
+  /** The instances that started over because an instance above them did. */
+  below: readonly NxReloadEntry[];
+  /** The instances of the old output the new one has no place for. */
+  unmatched: readonly NxReloadEntry[];
+}
+
+/** What `NxSession.reload` answers with. */
+export interface NxSessionReloaded {
+  /** The reset batch that builds the new program's output: apply it to an empty tree. */
+  batch: Uint8Array;
+  /** Which instances started over. Every other instance kept its state. */
+  report: NxReloadReport;
 }
 
 /** An action a dispatch left for the host: no handler of the output took it. */
