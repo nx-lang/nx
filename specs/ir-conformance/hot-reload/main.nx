@@ -1,0 +1,229 @@
+// Hot reload: the components a session is reloaded over. `hot-reload.v2` is this program after an
+// edit to each of them, and a session started on a root here is reloaded with that program. A
+// component keeps its state when its state declaration is unchanged; one whose declaration
+// changed starts over, with every component below it. Each root is one kind of edit.
+abstract external component <Node />
+external component <Label extends Node text:string />
+external component <Button extends Node label:string emits { Tapped { } } />
+external component <Panel extends Node title:string content children?:Node+ />
+external component <List extends Node TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
+
+type Entry = {
+  key id
+
+  id: int
+}
+
+type Tag = {
+  key name
+
+  name: string
+}
+
+type Model = { entries?: Entry+ }
+type Point = { x: int y: int }
+type Pin = { x: int }
+type Count = int
+
+abstract type Entity = { id: int }
+
+type User extends Entity = { name: string }
+
+let entry(i:int): Entry = <Entry id={i} />
+let entries(): Entry* = { entry(1) entry(2) entry(3) }
+let first(entries?:Entry+): Entry* = { for e, i in entries { if i == 0 { e } } }
+let rest(entries?:Entry+): Entry* = { for e, i in entries { if i > 0 { e } } }
+let tags(): Tag* = { <Tag name="a" /> <Tag name="b" /> }
+
+// The component every root places. It is the same in both programs.
+component <Counter extends Node start:int = 0 label:string = "count" /> = {
+  state { count:int = {start} }
+  <Panel title={label + " " + count}>
+    <Button label="More" onTapped=<State.Update count={count + 1} /> />
+  </Panel>
+}
+
+// A label changes: every state is kept.
+component <Labeled extends Node /> = { <Panel title="before"><Counter start=3 /></Panel> }
+
+// A state field is added to `Form`: it starts over beside a counter that keeps its count.
+component <Form extends Node /> = {
+  state { text:string = "" }
+  <Panel title={"form " + text}>
+    <Button label="Type" onTapped=<State.Update text={text + "x"} /> />
+  </Panel>
+}
+
+component <Forms extends Node /> = { <Panel title="forms"><Counter /><Form /></Panel> }
+
+// A state field is added to `Wizard`: it starts over, and so does the counter it places, whose
+// declaration did not change. The counter beside it keeps its count.
+component <Wizard extends Node /> = {
+  state { step:int = 0 }
+  <Panel title={"step " + step}>
+    <Button label="Next" onTapped=<State.Update step={step + 1} /> />
+    <Counter label="answer" />
+  </Panel>
+}
+
+component <Wizards extends Node /> = { <Panel title="wizards"><Wizard /><Counter label="beside" /></Panel> }
+
+// One component for each change to a state declaration: a field removed, renamed and retyped,
+// fields reordered, a record type that gains a field, an alias whose target changes, a derived
+// record that gains a field, and a record held in an `object` field that renames a field.
+component <Removed extends Node /> = {
+  state { a:int = 1 b:int = 2 }
+  <Panel title={"removed " + a + " " + b}><Button label="A" onTapped=<State.Update a={a + 1} /> /></Panel>
+}
+
+component <Renamed extends Node /> = {
+  state { count:int = 0 }
+  <Panel title={"renamed " + count}><Button label="Up" onTapped=<State.Update count={count + 1} /> /></Panel>
+}
+
+component <Retyped extends Node /> = {
+  state { count:int = 0 }
+  <Panel title={"retyped " + count}><Button label="Up" onTapped=<State.Update count={count + 1} /> /></Panel>
+}
+
+component <Reordered extends Node /> = {
+  state { a:int = 1 b:string = "x" }
+  <Panel title={"reordered " + a + " " + b}>
+    <Button label="A" onTapped=<State.Update a={a + 1} /> />
+    <Button label="B" onTapped=<State.Update b={b + "x"} /> />
+  </Panel>
+}
+
+component <Plotted extends Node /> = {
+  state { at:Point = <Point x=1 y=2 /> }
+  <Panel title={"plotted " + at.x + " " + at.y}>
+    <Button label="Move" onTapped=<State.Update at=<Point x={at.x + 1} y={at.y} /> /> />
+  </Panel>
+}
+
+component <Aliased extends Node /> = {
+  state { count:Count = 0 }
+  <Panel title={"aliased " + count}><Button label="Up" onTapped=<State.Update count={count + 1} /> /></Panel>
+}
+
+component <Holder extends Node /> = {
+  state { current:Entity = <User id=1 name="ada" /> }
+  <Panel title={"holder " + current.id}>
+    <Button label="Next" onTapped=<State.Update current=<User id={current.id + 1} name="kai" /> /> />
+  </Panel>
+}
+
+component <Boxed extends Node /> = {
+  state { any:object = <Pin x=1 /> seen:int = 0 }
+  <Panel title={"boxed " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /></Panel>
+}
+
+component <Fields extends Node /> = {
+  <Panel title="fields">
+    <Removed />
+    <Renamed />
+    <Retyped />
+    <Reordered />
+    <Plotted />
+    <Aliased />
+    <Holder />
+    <Boxed />
+  </Panel>
+}
+
+// A component with no state gains a state field: it starts over, and so does the counter in it.
+component <Shell extends Node /> = { <Panel title="shell"><Counter label="inside" /></Panel> }
+
+component <Shells extends Node /> = { <Panel title="shells"><Shell /><Counter label="outside" /></Panel> }
+
+// A component is renamed: the new one starts from its initial state, and no instance takes the
+// old one's.
+component <Old extends Node /> = {
+  state { n:int = 0 }
+  <Panel title={"tally " + n}><Button label="Up" onTapped=<State.Update n={n + 1} /> /></Panel>
+}
+
+component <Renames extends Node /> = { <Panel title="renames"><Old /><Counter /></Panel> }
+
+// A component is wrapped in a new element: it is still the first counter of its parent.
+component <Wrapped extends Node /> = { <Panel title="wrapped"><Counter /></Panel> }
+
+// A second counter is placed before the first: the new one is now the first counter of its
+// parent and takes the state.
+component <Inserted extends Node /> = { <Panel title="inserted"><Counter label="b" /></Panel> }
+
+// Rows by the key of their type: each counter is found again by its row's key, wherever the row
+// stands.
+component <Keyed extends Node /> = {
+  state { model:Model = <Model entries={entries()} /> }
+  <Panel title="keyed">
+    <Button label="Rotate" onTapped=<State.Update model=<Model entries={rest(model.entries) first(model.entries)} /> /> />
+    {for e in model.entries { <Counter start={e.id} label="row" /> }}
+  </Panel>
+}
+
+// Keyed rows inside keyed rows: each counter is found by the keys of both.
+component <Grid extends Node /> = {
+  state { model:Model = <Model entries={entry(1) entry(2)} /> }
+  <Panel title="grid">
+    <Button label="Flip" onTapped=<State.Update model=<Model entries={rest(model.entries) first(model.entries)} /> /> />
+    {for a in model.entries { for b in entries() { <Counter start={a.id * 10 + b.id} label="cell" /> } }}
+  </Panel>
+}
+
+// An input not yet flushed removes the first counter: the one that is left is the second.
+component <Gate extends Node /> = {
+  state { open:boolean = true }
+  <Panel title="gate">
+    <Button label="Close" onTapped=<State.Update open={open == false} /> />
+    {if open { <Counter label="first" /> }}
+    <Counter label="second" />
+  </Panel>
+}
+
+// A keyed component under the root gains a state field: the report names it by its path.
+component <TodoList extends Node name:string /> = {
+  state { done:int = 0 }
+  <Panel title={name + " " + done}><Button label="Done" onTapped=<State.Update done={done + 1} /> /></Panel>
+}
+
+component <Page extends Node /> = { <Panel title="page">{for t in tags() { <TodoList name={t.name} /> }}</Panel> }
+
+// Realized items whose rows hold state: a reload releases them and reports none of them.
+let <EntryRow Item:Entry Index:int />: Node = <Counter start={Item.id} label="item" />
+
+component <Listed extends Node /> = {
+  <Panel title="listed"><List TItem=Entry ItemsSource={entries()} ItemTemplate={EntryRow} /></Panel>
+}
+
+// The root's argument changes its type: the new program refuses the one the session holds.
+component <Sized extends Node size:int = 1 /> = { <Panel title={"sized " + size}><Counter /></Panel> }
+
+// The new body fails to render: the reload fails and the session goes on with this one.
+component <Broken extends Node /> = {
+  state { d:int = 1 }
+  <Panel title={"broken " + 10 / d}><Button label="Up" onTapped=<State.Update d={d + 1} /> /></Panel>
+}
+
+// A pending input makes the old body fail, and the new body does not divide: the reload goes on
+// from the tree as it stands.
+component <Fixed extends Node /> = {
+  state { d:int = 1 }
+  <Panel title={"fixed " + 10 / d}><Button label="Down" onTapped=<State.Update d={d - 1} /> /></Panel>
+}
+
+type Chain = { next?: Chain }
+
+let wrap(chain:Chain): Chain = <Chain next={chain} />
+
+// State of a type that names itself: each tap wraps the chain four deep. A reload checks the kept
+// chain against its type link by link, so a long chain on a small stack runs out of it there: the
+// reload fails, and `Nested` does not start over as if its declaration had changed.
+component <Nested extends Node /> = {
+  state { chain:Chain = <Chain /> }
+  <Panel title="nested">
+    <Button label="Grow" onTapped=<State.Update chain={wrap(wrap(wrap(wrap(chain))))} /> />
+  </Panel>
+}
+
+let page() = { <Label text="hot reload" /> }

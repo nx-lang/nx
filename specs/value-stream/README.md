@@ -71,6 +71,10 @@ three files in `runtime/<program>/`, named for the module and the root, `/` writ
 | `<module>--<root>.nxcs` | The batches the session writes, end to end. |
 | `<module>--<root>.expected.json` | What is recorded for the start and for each step. |
 
+A second script of the same root has a name of its own after the root, as
+`main.nx--Labeled.undo-flush.json`: the runner takes the program, the module and the root from the
+script, not from its file name.
+
 A script is one JSON object:
 
 ```json
@@ -106,9 +110,12 @@ A step is an object with one member:
 | `{ "reset": true }` | Reset the session. |
 | `{ "realizeItem": { "element": k, "template": "ItemTemplate", "items": "ItemsSource", "index": i, "item": "Item", "indexParam": "Index" } }` | Realize the item at `index` of an element's list. The element is the `k`-th node, from `0`, that has the `template` field, in document order in the value the mirror holds: the root first, then each realized item's content in ascending item id. `indexParam` may be left out. |
 | `{ "releaseItem": n }` | Release the item the `n`-th `realizeItem` step that realized a new item returned, from `0`. A step that failed or returned an item already realized is not counted. |
+| `{ "reload": "rows.v2" }`, `{ "reload": { "program": "rows.v2", "resetAll": true } }` | Reload the session with another corpus program, linked from the module of the same identity. `resetAll` starts every component instance over. |
+| `{ "undoFlush": true }` | Undo the session's last successful flush, reset or reload. A script with such a step starts its session with `keep_undo`. |
 
 A dispatch may name its handler by `"token": n` in place of `"handler": k`, to send a token the
-output does not hold.
+output does not hold. A dispatch step with `"epoch": "before"` beside `dispatch` sends its batch
+in the epoch before the session's, as a host that has not applied a reload batch does.
 
 `<script>.expected.json` holds a `start` entry and one entry of `steps` for each step. An entry
 whose `batch` is `true` wrote the next batch of the `.nxcs` file, and its `value` is the tagged
@@ -125,6 +132,13 @@ is `false` wrote nothing:
 | `reset` | As a flush that wrote a batch; the mirror starts again from it. |
 | `realizeItem` | `item`, the realized item's id, and `new`, whether the step realized it. Or `failure`, which changes nothing. |
 | `releaseItem` | Nothing more. |
+| `reload` | As a reset, with `report`, the reload report: `all`, and `changed`, `below` and `unmatched`, each entry a `component`, its `module` and its written `path`. Or `failure`, which changes nothing. |
+| `undoFlush` | `discarded`, the inputs that are gone with the undone call, in the form a failed flush records them. Or `failure` when the session has nothing to undo. |
+
+An `undoFlush` step that undid a batch also marks the entry of the step that wrote it with
+`"undone": true`. The batch stays in the `.nxcs` file, and the entry's `value` is what a mirror
+reads with it applied; but a host does not keep an undone batch, so a suite that replays the file
+applies it to a copy of its mirror, or leaves it out, and goes on from the mirror it had before.
 
 The entry of a flush or reset also records `items` when the mirror holds realized items: each
 one's `item` id, the `element` type and `field` it is realized under, its `index`, and its
@@ -144,7 +158,9 @@ and a session's the handlers of the whole output, so they do not convert. The sc
 `session-updates` and `rows` exercise each kind of update (a branch that switches, rows added,
 dropped and moved by key and by position, an override computed from state, data that holds a
 component, a bound emit, new arguments and environment values, a refused argument, a reset). The
-scripts of `realized-items` realize and release items of templated lists. The others tap each
+scripts of `realized-items` realize and release items of templated lists. The scripts of
+`hot-reload` reload the session with `hot-reload.v2`, one root for each kind of edit, and undo a
+flush, a reset and a reload. The others tap each
 handler of their output once, then one twice before a flush.
 
 After every flush and reset the runner also checks the session against its rebuild model: a mirror

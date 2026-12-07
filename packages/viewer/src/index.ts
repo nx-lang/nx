@@ -375,8 +375,10 @@ interface Live {
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
-/** How long typing pauses before its entry goes live. */
+/** How long typing pauses before its entry goes live, unless the host sets `liveTypingDelay`. */
 const LIVE_TYPING_DELAY = 300;
+/** The longest delay a timer takes; a longer one fires at once. */
+const MAX_TIMER_DELAY = 2_147_483_647;
 /** A number's lead pressed, and dragged sideways to scrub the number once the press became a drag. */
 interface Scrub {
   target: EditTarget;
@@ -456,7 +458,7 @@ function keyOf(element: Element): string | undefined {
  * The `<nx-viewer>` element.
  *
  * <para>The attribute `stale` mirrors the property of the same name. Everything else is a property:
- * `tree`, `text`, `colors`, `icons`, `markdown`, `folded`, `selection` and `editable`.</para>
+ * `tree`, `text`, `colors`, `icons`, `markdown`, `folded`, `selection`, `editable` and `liveTypingDelay`.</para>
  */
 export class NxViewerElement extends ElementBase {
   static observedAttributes = ["stale"];
@@ -524,6 +526,8 @@ export class NxViewerElement extends ElementBase {
   #cardStillAt: { readonly x: number; readonly y: number } | undefined;
   /** Whether the reader may edit values in place. */
   #editable = false;
+  /** How long typing pauses before its entry goes live: `liveTypingDelay`. */
+  #liveTypingDelay = LIVE_TYPING_DELAY;
   /** The values of the tree shown that the reading can edit, by key, while it may. */
   #targets = new Map<string, EditTarget>();
   /** The editor open, if any. */
@@ -1194,6 +1198,23 @@ export class NxViewerElement extends ElementBase {
     this.toggleAttribute("stale", stale);
     // Set during an upgrade, the attribute arrives without `attributeChangedCallback`.
     this.#badge.hidden = !stale;
+  }
+
+  /**
+   * How long, in milliseconds, typing in a field pauses before its entry goes live; 300 by default. 0 fires each
+   * keystroke's entry live at once, for a host that shows a change quickly. `undefined` or `null` puts back the
+   * default; a value that is not a number from 0 to 2,147,483,647 (the longest timer) is refused.
+   */
+  get liveTypingDelay(): number {
+    return this.#liveTypingDelay;
+  }
+
+  set liveTypingDelay(delay: number | null | undefined) {
+    const next = delay ?? LIVE_TYPING_DELAY;
+    if (typeof next !== "number" || !Number.isFinite(next) || next < 0 || next > MAX_TIMER_DELAY) {
+      throw new RangeError(`liveTypingDelay must be a number from 0 to ${MAX_TIMER_DELAY}, not ${String(delay)}`);
+    }
+    this.#liveTypingDelay = next;
   }
 
   /**
@@ -2445,14 +2466,29 @@ export class NxViewerElement extends ElementBase {
     const session: EditSession = { target, span, host, restore, field, closed: false };
     this.#session = session;
     field.addEventListener("keydown", (event) => this.#onFieldKey(event, session));
-    field.addEventListener("input", () => {
+    field.addEventListener("input", (event) => {
       lines();
-      this.#validate(session);
+      // An entry being composed, as with an input method or a dead key, goes live once it is composed:
+      // drawing the field again mid-composition would end it.
+      this.#validate(session, false, (event as InputEvent).isComposing ? null : this.#liveTypingDelay);
       // Typing lists the choices that hold what is typed.
       this.#filterChoices(session, field.textContent ?? "", true);
       // On a line, a growing field moves what follows, so the line's highlight is redrawn to fit.
       if (field.closest(".line-element, .sheet-head, .tag-line") !== null) {
         this.#paintHighlights();
+      }
+    });
+    // A value waiting to go live waits for the composition too, as the field is not drawn again in it.
+    field.addEventListener("compositionstart", () => {
+      const live = this.#live;
+      if (live !== undefined && live.target.key === session.target.key) {
+        clearTimeout(live.timer);
+        live.timer = undefined;
+      }
+    });
+    field.addEventListener("compositionend", () => {
+      if (!session.closed) {
+        this.#validate(session);
       }
     });
     field.addEventListener("blur", (event) => {
@@ -2464,7 +2500,9 @@ export class NxViewerElement extends ElementBase {
         this.#finishField(session, outside ? "blur" : "key");
       }
     });
-    this.#validate(session);
+    // Opening a field changes nothing, so its entry does not go live: a color's part is set only once
+    // the field is open, and one opened again goes on with a value already going live.
+    this.#validate(session, false, null);
     this.#paintHighlights();
     field.focus({ preventScroll: true });
     // A field opened afresh is selected whole, so typing replaces it; one opened again keeps the caret.
@@ -2521,9 +2559,9 @@ export class NxViewerElement extends ElementBase {
   /**
    * Marks the editor's entry as invalid while the editor cannot take it, and says why under it: once
    * typing pauses, so a number half typed, as `-`, does not flash a message, or at once, `now`, as
-   * when Enter is pressed on it.
+   * when Enter is pressed on it. The entry goes live after `liveDelay`, or not at all when it is `null`.
    */
-  #validate(session: EditSession, now = false, liveDelay = LIVE_TYPING_DELAY): void {
+  #validate(session: EditSession, now = false, liveDelay: number | null = this.#liveTypingDelay): void {
     const input = session.field ?? session.input;
     if (input === undefined || session.target.kind === "case") {
       return;
@@ -2533,7 +2571,9 @@ export class NxViewerElement extends ElementBase {
     // What the editor holds goes live: a number or a color as it is committed, trimmed.
     const draft = this.#draftOf(session) ?? "";
     const entry = session.target.kind === "number" || session.target.kind === "color" ? draft.trim() : draft;
-    this.#goLive(session.target, entry, liveDelay);
+    if (liveDelay !== null) {
+      this.#goLive(session.target, entry, liveDelay);
+    }
     input.classList.toggle("invalid", problem !== undefined);
     input.setAttribute("aria-invalid", String(problem !== undefined));
     clearTimeout(this.#problemTimer);
@@ -2675,8 +2715,10 @@ export class NxViewerElement extends ElementBase {
       value = value.trim();
     }
     if (value === this.#currentOf(target) && target.detach !== true) {
-      this.#revertLive(target.key);
+      // The session ends before the value it began from is fired back, so a host that draws the
+      // reading again as it handles that edit does not open the editor again.
       this.#endSession(session, how === "key");
+      this.#revertLive(target.key);
       session.host!.replaceChildren(...session.restore!);
       return true;
     }
@@ -2713,8 +2755,9 @@ export class NxViewerElement extends ElementBase {
 
   /** Closes `session` without an edit, putting back what its value showed. */
   #cancel(session: EditSession, refocus: boolean): void {
-    this.#revertLive(session.target.key);
+    // Ended first, as in `#finishField`, so a host drawing again on the reverting edit leaves it closed.
     this.#endSession(session, refocus);
+    this.#revertLive(session.target.key);
     session.host?.replaceChildren(...session.restore!);
   }
 

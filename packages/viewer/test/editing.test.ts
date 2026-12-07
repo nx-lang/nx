@@ -1460,6 +1460,95 @@ describe("live edits", () => {
     assert.equal(lives.length, 1, "an entry it cannot take waits");
   });
 
+  it("goes live with every keystroke when the host sets no typing delay", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const element = show(await fixture("adding"));
+    assert.equal(element.liveTypingDelay, 300, "300 ms by default");
+    element.liveTypingDelay = 0;
+    const { edits, lives } = events(element);
+    rendered(element, "base.value.size.value").click();
+    const open = field(element)!;
+    for (const text of ["2", "24"]) {
+      open.textContent = text;
+      open.dispatchEvent(new window.Event("input", { bubbles: true }));
+    }
+    assert.deepEqual(lives.map((detail) => detail.edit), [number("2"), number("24")]);
+    assert.deepEqual(edits, []);
+    assert.throws(() => {
+      element.liveTypingDelay = -1;
+    }, RangeError);
+    assert.equal(element.liveTypingDelay, 0);
+  });
+
+  it("with no typing delay and a host that draws on each live edit, Escape still takes the change back", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const item = await fixture("adding");
+    const element = show(item);
+    element.liveTypingDelay = 0;
+    const { edits, lives } = events(element);
+    // The host draws again as it handles each edit, before the viewer goes on.
+    element.addEventListener("nx-edit", () => {
+      element.tree = structuredClone(item.tree);
+    });
+    rendered(element, "base.value.size.value").click();
+    for (const text of ["2", "24"]) {
+      const open = field(element)!;
+      open.textContent = text;
+      open.dispatchEvent(new window.Event("input", { bubbles: true }));
+    }
+    assert.deepEqual(lives.map((detail) => detail.edit), [number("2"), number("24")]);
+    assert.equal(field(element)?.textContent, "24", "the field opened again holds what was typed");
+    press(field(element)!, "Escape");
+    assert.equal(field(element), null, "Escape closes the field");
+    assert.deepEqual(edits, [{ key: "base.value.size.value", edit: number("16") }], "and takes the change back once");
+    assert.equal(lives.length, 2, "with nothing more going live");
+  });
+
+  it("goes live with a composed entry once it is composed, not while composing", async () => {
+    const element = show(await fixture("adding"));
+    element.liveTypingDelay = 0;
+    const { lives } = events(element);
+    rendered(element, "base.value.size.value").click();
+    const open = field(element)!;
+    open.textContent = "2";
+    open.dispatchEvent(new window.InputEvent("input", { bubbles: true, isComposing: true }));
+    assert.equal(lives.length, 0, "not while composing");
+    open.dispatchEvent(new window.Event("compositionend", { bubbles: true }));
+    assert.deepEqual(lives.map((detail) => detail.edit), [number("2")]);
+  });
+
+  it("holds a typed entry waiting to go live while a composition starts", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const element = show(await fixture("adding"));
+    const { lives } = events(element);
+    rendered(element, "base.value.size.value").click();
+    const open = field(element)!;
+    open.textContent = "5";
+    open.dispatchEvent(new window.Event("input", { bubbles: true }));
+    t.mock.timers.tick(100);
+    open.dispatchEvent(new window.Event("compositionstart", { bubbles: true }));
+    open.textContent = "52";
+    open.dispatchEvent(new window.InputEvent("input", { bubbles: true, isComposing: true }));
+    t.mock.timers.tick(1000);
+    assert.equal(lives.length, 0, "nothing goes live while composing");
+    open.dispatchEvent(new window.Event("compositionend", { bubbles: true }));
+    t.mock.timers.tick(300);
+    assert.deepEqual(lives.map((detail) => detail.edit), [number("52")]);
+  });
+
+  it("puts back the default typing delay for undefined, and refuses one no timer can wait", async () => {
+    const element = show(await fixture("adding"));
+    element.liveTypingDelay = 0;
+    element.liveTypingDelay = undefined;
+    assert.equal(element.liveTypingDelay, 300);
+    for (const delay of [Number.NaN, Infinity, -1, 2 ** 31]) {
+      assert.throws(() => {
+        element.liveTypingDelay = delay;
+      }, RangeError);
+    }
+    assert.equal(element.liveTypingDelay, 300);
+  });
+
   it("goes live as the color picker moves, and takes it back on Escape", async () => {
     const element = show(await cup());
     const { edits, lives } = events(element);
@@ -1659,6 +1748,15 @@ describe("colors in an inspector", () => {
     open.dispatchEvent(new window.Event("input", { bubbles: true }));
     press(open, "Enter");
     assert.deepEqual(edits.at(-1), { key, edit: color("#ff000040") }, "on the hex it committed");
+  });
+
+  it("opens a color's hex with no typing delay and fires nothing until it is typed in", async () => {
+    const { element, value } = await fill();
+    element.liveTypingDelay = 0;
+    const { edits, lives } = events(element);
+    value().querySelector<HTMLElement>(".color-hex")!.click();
+    press(field(element)!, "Escape");
+    assert.deepEqual([edits, lives], [[], []]);
   });
 
   it("opens the color picker from the swatch, live as it moves, committing once", async () => {

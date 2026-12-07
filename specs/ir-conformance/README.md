@@ -64,6 +64,19 @@ values (`Tabs`), an emit a parent binds (`Tally`), intrinsic content between sta
 (`Mixed`), a root function with arguments (`sized`), and one whose default reads the environment
 (`localized`). Its session scripts and the session stress test drive it.
 
+`hot-reload` and `hot-reload.v2` are one program before and after an edit, for a session's reload:
+each root holds one kind of edit. A label changes beside a counter (`Labeled`); a state field is
+added (`Forms`); a stateless component gains state (`Wizards`); a field is removed, renamed and
+retyped, the fields are reordered, and a record, an alias, a record derived of an abstract one and
+the record of an `object` field change under an unchanged declaration (`Fields`); a parent changes
+above unchanged children (`Shells`); a component is renamed (`Renames`), wrapped in an element
+(`Wrapped`), given an unkeyed sibling before it (`Inserted`); keyed rows move (`Keyed`), also
+nested in keyed rows (`Grid`); a pending input removes an instance (`Gate`); a list holds stateful
+realized rows (`Listed`); and a new program fails to render (`Broken`) or refuses the root's
+argument (`Sized`), an old program whose pending input fails (`Fixed`), and state of a type that
+names itself, which grows as deep as a test needs (`Nested`). Their session scripts and the
+runtime's reload tests drive them.
+
 `environment-placed-content` holds markup that reads the environment where its place is not known
 where it is written, so it is a markup formula run where its value is placed: passed as an argument,
 returned by a function, held by a top-level value, in a record field and in a list, each placed
@@ -120,7 +133,8 @@ are held to their recorded results, counts and input sizes as every program is.
 
 Overwriting a cell of an image links and runs its whole program again, so that sweep grows with
 the square of a program's size. A program with an image above 20,480 bytes is left out of it, and
-the test names the programs it leaves out: the two large ones, `session-updates`, `realized-items`, and the three that emit
+the test names the programs it leaves out: the two large ones, `session-updates`, `realized-items`,
+`hot-reload` and `hot-reload.v2`, and the three that emit
 `@nx/color`'s `color.nx` image, and in the design programs also `@nx/design`'s `tokens.nx` and
 `palette.nx`, which are above the limit (`color-library`, `design-tokens` and
 `design-tokens-theme`). Another program that grows past the limit fails the test until it is added

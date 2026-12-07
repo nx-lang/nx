@@ -12,6 +12,7 @@ pub(crate) mod meter;
 mod options;
 mod place;
 pub(crate) mod probe;
+mod reload;
 mod tables;
 
 pub use meter::{ActiveMeter, GuardMeter, Meter, Site, SiteKind};
@@ -21,6 +22,7 @@ pub use options::{
     SessionOptions, NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH,
     NX_DEFAULT_MAX_LIVE_NODES,
 };
+pub use reload::{ReloadEntry, ReloadOptions, ReloadReport, Reloaded};
 
 use crate::environment::Environment;
 use crate::error::{fail, fail_limit, Limit, Result};
@@ -267,6 +269,47 @@ struct Held {
     live: Live,
 }
 
+/// What a reload swaps: everything a session holds that the program gives or that was built
+/// under it. A reload builds one aside and puts it in whole, and with `keep_undo` keeps the one
+/// it replaced, so that an undone reload puts it back as it was.
+#[derive(Debug, Clone)]
+struct Swapped {
+    program: Program,
+    caches: Caches,
+    now: Held,
+    flushed: Held,
+    tables: Journaled,
+    inputs: Vec<DiscardedInput>,
+    item_failures: Vec<ItemFailure>,
+    epoch: u32,
+    inbound: u32,
+    report: Option<ReloadReport>,
+}
+
+/// What [`Session::undo_flush`] puts back, kept by the last successful flush, reset or reload
+/// of a session started with `keep_undo`.
+// One slot for each session, filled in place by each flush: the larger variant is not boxed.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone)]
+enum Undo {
+    /// A flush or a reset: what the session held after the successful flush before it, moved
+    /// here where it would have been dropped. The journal's first segment takes the tables
+    /// back to it.
+    Flush {
+        /// Whether the call was a reset, which changed the epoch and the dispatch sequence.
+        reset: bool,
+        held: Held,
+        /// The inputs the call flushed.
+        inputs: Vec<DiscardedInput>,
+        /// The item failures of the flush before the call.
+        item_failures: Vec<ItemFailure>,
+        epoch: u32,
+        inbound: u32,
+    },
+    /// A reload: the whole session it replaced.
+    Reload(Box<Swapped>),
+}
+
 /// A root entrypoint rendered and kept: the producer of one value stream.
 ///
 /// <para>[`start`](Self::start) renders the root and returns the first batch, which a host
@@ -279,10 +322,18 @@ struct Held {
 /// cells and write nothing. [`flush`](Self::flush) runs the computations whose inputs changed
 /// and returns one batch, or none when there is nothing to say.</para>
 ///
+/// <para>[`reload`](Self::reload) swaps a new program into the session and keeps each
+/// component's state where its state declaration is unchanged. A session started with
+/// [`SessionOptions::keep_undo`] can back out its last successful flush, reset or reload with
+/// [`undo_flush`](Self::undo_flush): it keeps, until the next one, the snapshot it held before
+/// that call and the journal of the call's interval, and after a reload the whole session the
+/// reload replaced. Without the option it keeps neither.</para>
+///
 /// <para>A clone is another session that holds what this one holds and shares nothing a later
 /// input changes: the tests tap a handler in a clone to see what it does. It copies the id
-/// tables, the marks and their journal whole, which no call does, so that it can undo its own
-/// next failed flush.</para>
+/// tables, the marks and their journal whole, both segments, which no call does, so that it can
+/// undo its own next failed flush, and it copies what `undo_flush` would put back, the tables
+/// of a replaced session included.</para>
 ///
 /// <para>A clone goes on from the same epoch, batch sequence, dispatch sequence and handler
 /// tokens as the session it was made from, so the batches of the two are numbered alike and
@@ -299,7 +350,9 @@ pub struct Session {
     /// What it held after its last successful flush: the host's tree.
     flushed: Held,
     /// The stream tables and the handler table, as `now` has them, with the journal of the
-    /// writes since the last successful flush: what takes them back to `flushed`.
+    /// writes since the last successful flush: what takes them back to `flushed`. With
+    /// `keep_undo` the journal also holds the writes of the flush interval before, which take
+    /// them back to what `undo` holds.
     tables: Journaled,
     /// The inputs since the last successful flush.
     inputs: Vec<DiscardedInput>,
@@ -310,8 +363,17 @@ pub struct Session {
     inbound: u32,
     caches: Caches,
     fuel: u64,
+    /// What `undo_flush` puts back: `None` without `keep_undo`, before the first successful
+    /// flush, reset or reload, and after an undo.
+    undo: Option<Undo>,
+    /// The report of the last successful reload, if the session was reloaded.
+    report: Option<ReloadReport>,
     #[cfg(feature = "metered")]
     counted: meter::Counted,
+    /// The counts taken under a program the session has since swapped out, named from that
+    /// program, for the next report.
+    #[cfg(feature = "metered")]
+    named: MeterReport,
 }
 
 /// The fields of a session one call of the engine works with, beside the tables its guard lends.
@@ -385,7 +447,8 @@ impl Session {
         let ops = std::mem::take(&mut finished.ops);
         let bytes = batch(&mut finished, &guard, &ops, false, 0, options)?.unwrap_or_default();
         guard.commit();
-        tables.settle();
+        // A first build has nothing before it to undo to: its journal is dropped, not kept.
+        tables.clear();
         debug_assert!(tables.marks().is_empty(), "a build left a mark");
         #[cfg(feature = "metered")]
         let counted = counted(&finished, ops.len(), Some(&bytes), started);
@@ -408,8 +471,12 @@ impl Session {
                 inbound: 0,
                 caches: finished.caches,
                 fuel: finished.fuel,
+                undo: None,
+                report: None,
                 #[cfg(feature = "metered")]
                 counted,
+                #[cfg(feature = "metered")]
+                named: MeterReport::default(),
             },
             bytes,
         ))
@@ -758,7 +825,7 @@ impl Session {
         let bytes =
             batch(&mut finished, &guard, &ops, false, 0, &self.options)?.unwrap_or_default();
         guard.commit();
-        tables.settle();
+        tables.clear();
         debug_assert!(tables.marks().is_empty(), "a build left a mark");
         #[cfg(feature = "metered")]
         let counted = counted(&finished, ops.len(), Some(&bytes), started);
@@ -782,8 +849,12 @@ impl Session {
                 inbound: 0,
                 caches: finished.caches,
                 fuel: finished.fuel,
+                undo: None,
+                report: None,
                 #[cfg(feature = "metered")]
                 counted,
+                #[cfg(feature = "metered")]
+                named: MeterReport::default(),
             },
             bytes,
         ))
@@ -798,6 +869,32 @@ impl Session {
         self.now.live.states_written()
     }
 
+    /// How many inputs the session took since its last successful flush: while there are any,
+    /// a host's mirror does not show what the session holds. For the tests; it is no part of
+    /// the session's interface.
+    #[doc(hidden)]
+    pub fn pending_inputs(&self) -> usize {
+        self.inputs.len()
+    }
+
+    /// Whether the session's stream tables, handler table and marks are those of `other`, as
+    /// the tests compare a session with a clone taken earlier. It is no part of the session's
+    /// interface.
+    #[doc(hidden)]
+    pub fn holds_the_tables_of(&self, other: &Session) -> bool {
+        self.tables == other.tables
+    }
+
+    /// The component instances a reload would match, outside realized items and in tree order,
+    /// for the tests: each one's reload path written out, its state values as a host would see
+    /// them written, and whether its state holds a function, a handler, markup or a component
+    /// descriptor, so that a reload with the same program starts it over. It is no part of the
+    /// session's interface.
+    #[doc(hidden)]
+    pub fn reload_instances(&self) -> Vec<(String, Vec<String>, bool)> {
+        reload::instances(&self.program.data, &self.now.live)
+    }
+
     /// Restores the session to what it held after its last successful flush, and reports the
     /// inputs since as discarded. The failed call's guard has undone the call's own writes to
     /// the tables; the journal undoes the writes of the calls before it, back to that flush.
@@ -808,6 +905,28 @@ impl Session {
             error,
             discarded: std::mem::take(&mut self.inputs),
         }
+    }
+
+    /// Ends a successful flush or reset: the tables are the host's from here, `now` is what
+    /// the session flushed, and no input is pending. With `keep_undo`, what the session held
+    /// after the flush before goes into the undo slot, moved and not copied, with the inputs
+    /// the call flushed and `item_failures`, the failures that flush left; the journal keeps
+    /// the call's interval. Without, they are dropped. Called before a reset changes the epoch
+    /// and the dispatch sequence, so the slot holds the ones before it.
+    fn settle(&mut self, reset: bool, item_failures: Vec<ItemFailure>) {
+        let keep = self.options.keep_undo;
+        self.tables.settle(keep);
+        debug_assert!(self.tables.marks().is_empty(), "a flush left a mark");
+        let held = std::mem::replace(&mut self.flushed, self.now.clone());
+        let inputs = std::mem::take(&mut self.inputs);
+        self.undo = keep.then_some(Undo::Flush {
+            reset,
+            held,
+            inputs,
+            item_failures,
+            epoch: self.epoch,
+            inbound: self.inbound,
+        });
     }
 
     /// Runs the computations whose inputs changed since the last flush, each once and in tree
@@ -843,7 +962,8 @@ impl Session {
         guard.keep(result.is_ok());
         match result {
             Ok((bytes, _ops, mut finished)) => {
-                self.item_failures = failures(&mut finished);
+                let item_failures =
+                    std::mem::replace(&mut self.item_failures, failures(&mut finished));
                 // The counts are taken only now: a flush whose batch was refused reports none.
                 let live = self.took(finished);
                 #[cfg(feature = "metered")]
@@ -854,11 +974,7 @@ impl Session {
                     started.elapsed(),
                 );
                 self.now.live = live;
-                // The tables are the host's from here: nothing before this flush is undone.
-                self.tables.settle();
-                debug_assert!(self.tables.marks().is_empty(), "a flush left a mark");
-                self.flushed = self.now.clone();
-                self.inputs.clear();
+                self.settle(false, item_failures);
                 Ok(bytes)
             }
             Err(error) => Err(self.fail_flush(error)),
@@ -891,7 +1007,8 @@ impl Session {
         guard.keep(result.is_ok());
         match result {
             Ok((bytes, _ops, mut finished)) => {
-                self.item_failures = failures(&mut finished);
+                let item_failures =
+                    std::mem::replace(&mut self.item_failures, failures(&mut finished));
                 let live = self.took(finished);
                 #[cfg(feature = "metered")]
                 self.counted.wrote(
@@ -899,15 +1016,232 @@ impl Session {
                     started.elapsed(),
                 );
                 self.now.live = live;
-                self.tables.settle();
-                debug_assert!(self.tables.marks().is_empty(), "a reset left a mark");
-                self.flushed = self.now.clone();
-                self.inputs.clear();
+                self.settle(true, item_failures);
                 self.epoch = epoch;
                 self.inbound = 0;
                 Ok(bytes)
             }
             Err(error) => Err(self.fail_flush(error)),
+        }
+    }
+
+    /// Puts `new` in place of everything the session holds that a reload swaps, and returns
+    /// what it held. Moves only: nothing here can fail.
+    fn swap(&mut self, new: Swapped) -> Swapped {
+        Swapped {
+            program: std::mem::replace(&mut self.program, new.program),
+            caches: std::mem::replace(&mut self.caches, new.caches),
+            now: std::mem::replace(&mut self.now, new.now),
+            flushed: std::mem::replace(&mut self.flushed, new.flushed),
+            tables: std::mem::replace(&mut self.tables, new.tables),
+            inputs: std::mem::replace(&mut self.inputs, new.inputs),
+            item_failures: std::mem::replace(&mut self.item_failures, new.item_failures),
+            epoch: std::mem::replace(&mut self.epoch, new.epoch),
+            inbound: std::mem::replace(&mut self.inbound, new.inbound),
+            report: std::mem::replace(&mut self.report, new.report),
+        }
+    }
+
+    /// Names the counts not yet taken from the program they were counted under, before the
+    /// session's program changes, and keeps them for the next report.
+    #[cfg(feature = "metered")]
+    fn name_counts(&mut self) {
+        let report = std::mem::take(&mut self.counted).report(&self.program.data);
+        self.named.sites.extend(report.sites);
+        self.named.flushes.extend(report.flushes);
+    }
+
+    /// Swaps `program` into the session: builds the root of the same name again under it, from
+    /// the session's root arguments, root environment values and component state, the inputs
+    /// not yet flushed included, and returns a reset batch that builds the new output from
+    /// nothing, in the next epoch, with the report of what started over.
+    ///
+    /// <para>State is kept per component. An instance of the new build is matched to the
+    /// instance of the old tree that is the same component at the same place: under the same
+    /// enclosing instance, with the keys of the keyed rows around it, the n-th of its
+    /// component there. A matched instance keeps its whole state when its component's state
+    /// declaration is unchanged, the same field names with the same types by structure, and
+    /// every value it holds fits the new program. Otherwise it starts from its initial state,
+    /// and so does every instance below it. With [`ReloadOptions::reset_all`] every instance
+    /// starts over. Realized items are released, as by [`reset`](Self::reset).</para>
+    ///
+    /// <para>The batch is a reset batch: node, type, template, string and token ids start again
+    /// from `0`, so a dispatch batch of the epoch before runs nothing and reports its tokens
+    /// stale. After a reload the session has no input to flush.</para>
+    ///
+    /// <para>A reload that fails changes nothing: the session holds its program, its tree, its
+    /// pending inputs and what [`undo_flush`](Self::undo_flush) would undo, as before the call.
+    /// It fails when the new program fails to build the root, refuses the root arguments or
+    /// the root environment values, reaches a limit, or has its batch refused.</para>
+    pub fn reload(&mut self, program: &Program, options: ReloadOptions) -> Result<Reloaded> {
+        #[cfg(feature = "metered")]
+        let started = std::time::Instant::now();
+        probe::panic_point();
+        // The state to carry is the state of the tree as a flush would leave it: an input
+        // writes cells and runs no hole, so an instance a pending input adds or removes is in
+        // the tree only after an update. The update runs under the old program on a copy of
+        // the tree, and its guard is never committed, so the session is as it was. When it
+        // fails, the reload goes on from the tree as it stands: the old program may hold the
+        // very fault the new one fixes.
+        let states = if options.reset_all {
+            Vec::new()
+        } else {
+            let updated = if self.inputs.is_empty() {
+                None
+            } else {
+                let guard = self.tables.guard();
+                call(
+                    &self.program.data,
+                    (self.now.environment.clone(), self.now.live.clone()),
+                    &self.options,
+                    self.caches.clone(),
+                    &guard,
+                    true,
+                    |engine, machine| engine.update(machine),
+                )
+                .ok()
+                .map(|((), finished)| finished.live)
+            };
+            updated
+                .as_ref()
+                .unwrap_or(&self.now.live)
+                .reload_states(&self.program.data)
+        };
+        // The new session is built aside, as a first build is: nothing of this one is touched
+        // until the build and its batch have succeeded.
+        let (root, arguments) = (self.root.clone(), self.now.arguments.clone());
+        let epoch = self.epoch.saturating_add(1);
+        let old = self.program.clone();
+        let mut tables = Journaled::default();
+        let guard = tables.guard();
+        let ((), mut finished) = call(
+            &program.data,
+            (self.now.environment.clone(), Live::default()),
+            &self.options,
+            Engine::caches(&program.data)?,
+            &guard,
+            true,
+            |engine, machine| {
+                if !options.reset_all {
+                    engine
+                        .reload
+                        .replace(Some(Box::new(reload::Build::new(&old, states))));
+                }
+                engine.root(machine, &root, &arguments)
+            },
+        )?;
+        let ops = std::mem::take(&mut finished.ops);
+        let bytes =
+            batch(&mut finished, &guard, &ops, true, epoch, &self.options)?.unwrap_or_default();
+        guard.commit();
+        tables.clear();
+        debug_assert!(tables.marks().is_empty(), "a build left a mark");
+        let report = match finished.reload.take() {
+            Some(build) => build.report(),
+            None => ReloadReport {
+                all: true,
+                ..ReloadReport::default()
+            },
+        };
+        // From here nothing fails: the new session goes in by moves.
+        #[cfg(feature = "metered")]
+        {
+            self.name_counts();
+            self.counted = counted(&finished, ops.len(), Some(&bytes), started);
+        }
+        self.fuel = finished.fuel;
+        let now = Held {
+            arguments,
+            environment: self.now.environment.clone(),
+            live: finished.live,
+        };
+        let replaced = self.swap(Swapped {
+            program: program.clone(),
+            caches: finished.caches,
+            flushed: now.clone(),
+            now,
+            tables,
+            inputs: Vec::new(),
+            item_failures: Vec::new(),
+            epoch,
+            inbound: 0,
+            report: Some(report.clone()),
+        });
+        self.undo = self
+            .options
+            .keep_undo
+            .then(|| Undo::Reload(Box::new(replaced)));
+        Ok(Reloaded {
+            batch: bytes,
+            report,
+        })
+    }
+
+    /// The report of the last successful reload, or `None` for a session that was not
+    /// reloaded. An undone reload puts back the report the session held before it.
+    pub fn reload_report(&self) -> Option<&ReloadReport> {
+        self.report.as_ref()
+    }
+
+    /// Backs out the last successful [`flush`](Self::flush), [`reset`](Self::reset) or
+    /// [`reload`](Self::reload), as if it had failed, and returns the inputs it discards, in
+    /// order. Only a session started with [`SessionOptions::keep_undo`] can: without it, and
+    /// with nothing to undo (after [`start`](Self::start), or after an undo), the call fails
+    /// with `nx-session-undo` and changes nothing. One call is undone, never two.
+    ///
+    /// <para>After a flush or a reset the session holds what it held after the successful
+    /// flush before it, and every input since is discarded: those the undone call flushed and
+    /// those taken after it. The dispatch sequence and the epoch go back only for a reset. A
+    /// flush that had no input is not a flush to undo, and a failed call leaves what can be
+    /// undone as it was. After a reload the session holds exactly what it held before the
+    /// reload, with its program, its pending inputs and its epoch, and the inputs taken since
+    /// the reload are discarded.</para>
+    ///
+    /// <para>The host must not have applied the batch it undoes: it drops the batch and the
+    /// realized item ids listed as discarded. The session's next batch follows the last batch
+    /// the host applied: after an undone flush it carries the sequence number the dropped
+    /// batch carried, and after an undone reset or reload it is an ordinary batch in the epoch
+    /// before, as if the call had not run.</para>
+    pub fn undo_flush(&mut self) -> Result<Vec<DiscardedInput>> {
+        probe::panic_point();
+        let Some(undo) = self.undo.take() else {
+            return fail(
+                "nx-session-undo",
+                if self.options.keep_undo {
+                    "The session has no flush to undo."
+                } else {
+                    "The session was started without keepUndo, so it keeps no flush to undo."
+                },
+            );
+        };
+        match undo {
+            Undo::Flush {
+                reset,
+                held,
+                mut inputs,
+                item_failures,
+                epoch,
+                inbound,
+            } => {
+                self.tables.undo_flush();
+                self.now = held.clone();
+                self.flushed = held;
+                self.item_failures = item_failures;
+                if reset {
+                    self.epoch = epoch;
+                    self.inbound = inbound;
+                }
+                inputs.append(&mut self.inputs);
+                Ok(inputs)
+            }
+            Undo::Reload(replaced) => {
+                // The reload's own counts are named from the program it built.
+                #[cfg(feature = "metered")]
+                self.name_counts();
+                let discarded = std::mem::take(&mut self.inputs);
+                self.swap(*replaced);
+                Ok(discarded)
+            }
         }
     }
 
@@ -983,9 +1317,18 @@ impl Session {
 
     /// What the session counted since the report was last taken: each event by its source
     /// site, and what each `start`, `flush` and `reset` wrote.
+    ///
+    /// <para>Counts taken before a [`reload`](Self::reload), or before an undone one, are named
+    /// from the program they were counted under. Their lines come first, in that program's
+    /// order, and the lines counted under the session's program now follow in its order; the
+    /// two are not merged.</para>
     #[cfg(feature = "metered")]
     pub fn take_meter_report(&mut self) -> MeterReport {
-        std::mem::take(&mut self.counted).report(&self.program.data)
+        let mut report = std::mem::take(&mut self.named);
+        let now = std::mem::take(&mut self.counted).report(&self.program.data);
+        report.sites.extend(now.sites);
+        report.flushes.extend(now.flushes);
+        report
     }
 }
 
@@ -1061,6 +1404,12 @@ mod model;
 
 #[cfg(test)]
 mod rollback;
+
+#[cfg(test)]
+mod undo;
+
+#[cfg(test)]
+mod reloading;
 
 #[cfg(test)]
 mod tests {
@@ -1172,29 +1521,38 @@ mod tests {
         assert!(!written.contains("\"box\""), "{written}");
     }
 
+    /// A corpus program.
+    pub(super) fn corpus_program(corpus: &str) -> Program {
+        let image = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "../../specs/ir-conformance/{corpus}/expected/main.nx.nxir"
+        ));
+        Program::prepare(std::fs::read(image).expect("the image")).expect("the program")
+    }
+
     /// A session over a corpus component with a mirror of its output.
     pub(super) fn corpus_session(
         corpus: &str,
         root: &str,
         arguments: &[(&str, NxValue)],
     ) -> (Session, HostMirror) {
-        let image = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
-            "../../specs/ir-conformance/{corpus}/expected/main.nx.nxir"
-        ));
-        let program =
-            Program::prepare(std::fs::read(image).expect("the image")).expect("the program");
+        corpus_session_with(corpus, root, arguments, &SessionOptions::default())
+    }
+
+    /// A session over a corpus component, started with `options`, with a mirror of its output.
+    pub(super) fn corpus_session_with(
+        corpus: &str,
+        root: &str,
+        arguments: &[(&str, NxValue)],
+        options: &SessionOptions,
+    ) -> (Session, HostMirror) {
+        let program = corpus_program(corpus);
         let arguments: BTreeMap<String, NxValue> = arguments
             .iter()
             .map(|(name, value)| (name.to_string(), value.clone()))
             .collect();
-        let (session, batch) = Session::start(
-            &program,
-            root,
-            &arguments,
-            Environment::default(),
-            &SessionOptions::default(),
-        )
-        .expect("the session starts");
+        let (session, batch) =
+            Session::start(&program, root, &arguments, Environment::default(), options)
+                .expect("the session starts");
         let mut mirror = HostMirror::new();
         mirror.apply(&batch).expect("the mirror applies the build");
         (session, mirror)
@@ -1372,11 +1730,17 @@ mod tests {
     /// 2,000 handlers: `sized` places 2,000 counters, each with a title and a handler of its
     /// own, and the tap changes the state of one. The corpus has no program with thousands of
     /// element types; a copy of the tables would copy them with the rest.
-    fn one_tap_copies() -> (probe::Copies, probe::Copies) {
-        let (mut session, mut mirror) = corpus_session(
+    /// With `keep_undo`, the flush is then undone, and what the undo copies is the third.
+    fn one_tap_copies(keep_undo: bool) -> (probe::Copies, probe::Copies, probe::Copies) {
+        let options = SessionOptions {
+            keep_undo,
+            ..SessionOptions::default()
+        };
+        let (mut session, mut mirror) = corpus_session_with(
             "session-updates",
             "sized",
             &[("count", NxValue::Int(2_000))],
+            &options,
         );
         // A first tap, so that the measured one is not the session's first flush.
         for handler in [700, 701] {
@@ -1391,17 +1755,35 @@ mod tests {
         let dispatched = probe::take_copies();
         let batch = session.flush().expect("the flush").expect("a batch");
         let flushed = probe::take_copies();
-        mirror.apply(&batch).expect("the mirror applies the flush");
-        (dispatched, flushed)
+        if keep_undo {
+            // The host refuses the batch: the session goes back with no copy of a table.
+            drop(batch);
+            session.undo_flush().expect("the undo");
+        } else {
+            mirror.apply(&batch).expect("the mirror applies the flush");
+        }
+        (dispatched, flushed, probe::take_copies())
     }
 
     /// A dispatch that changes one state cell, and the flush that rewrites the one hole that
     /// reads it, copy no entry of the id tables, visit no string but the ones counted out, and
     /// copy no slot page but the ones they write. The whole copies a call still makes are
     /// reported with them, so a change that adds one shows here.
+    ///
+    /// <para>With `keep_undo` the two copy the same: the flush moves what it held before into
+    /// the undo slot and keeps one more segment of the journal. Undoing the flush then copies
+    /// nothing at all: the journal takes the tables back, and the tree is the one the slot
+    /// held.</para>
     #[test]
     fn a_one_hole_dispatch_and_flush_copy_no_table() {
-        let (dispatched, flushed) = one_tap_copies();
+        for keep_undo in [false, true] {
+            one_hole_copies(keep_undo);
+        }
+    }
+
+    fn one_hole_copies(keep_undo: bool) {
+        let (dispatched, flushed, undone) = one_tap_copies(keep_undo);
+        assert_eq!(undone, probe::Copies::default(), "the undo copies nothing");
         // The dispatch writes the page that holds the tapped counter's state cell, and marks
         // the two computations that read it without a page.
         assert_eq!(

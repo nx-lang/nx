@@ -7,7 +7,7 @@
 use crate::codegen::{emit_nx_ir, NxIrEmitOptions};
 use crate::ir_runtime::{
     DiscardedInput, Environment, FlushFailure, LinkOptions, NxIrRuntimeError, PreparedModule,
-    Program, RealizeItem, Session, SessionOptions,
+    Program, RealizeItem, ReloadOptions, Session, SessionOptions,
 };
 use crate::{program_diagnostics_to_api, NxDiagnostic, NxSeverity, ProgramArtifact};
 use nx_value::NxValue;
@@ -27,7 +27,8 @@ pub enum SessionError {
 }
 
 /// What [`start_session`] takes, as JSON: `{ "root": "Counter", "arguments": { … },
-/// "environment": { … }, "options": { "maxFuel": 1000 } }`. Every key but `root` is optional.
+/// "environment": { … }, "options": { "maxFuel": 1000, "keepUndo": true } }`. Every key but `root`
+/// is optional.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StartRequest {
@@ -39,7 +40,8 @@ struct StartRequest {
     /// The root environment values, by name.
     #[serde(default)]
     environment: BTreeMap<String, NxValue>,
-    /// The session's limits that differ from the defaults, by the names diagnostics give them.
+    /// The session's limits that differ from the defaults, by the names diagnostics give them,
+    /// and `keepUndo`, which has the session keep what [`session_undo_flush`] needs.
     #[serde(default)]
     options: OptionsRequest,
 }
@@ -56,6 +58,7 @@ struct OptionsRequest {
     max_range_length: Option<u64>,
     max_stack_bytes: Option<usize>,
     max_input_size: Option<u64>,
+    keep_undo: Option<bool>,
 }
 
 impl OptionsRequest {
@@ -87,6 +90,9 @@ impl OptionsRequest {
         }
         if let Some(value) = self.max_input_size {
             options.max_input_size = Some(value);
+        }
+        if let Some(value) = self.keep_undo {
+            options.keep_undo = value;
         }
         options
     }
@@ -159,17 +165,7 @@ fn runtime(error: NxIrRuntimeError) -> SessionError {
 fn flush_failure(failure: FlushFailure) -> SessionError {
     let mut diagnostics = runtime_diagnostics_to_api(&failure.error);
     if let (Some(first), false) = (diagnostics.first_mut(), failure.discarded.is_empty()) {
-        let discarded: Vec<String> = failure
-            .discarded
-            .iter()
-            .map(|input| match input {
-                DiscardedInput::Dispatch(sequence) => format!("dispatch {sequence}"),
-                DiscardedInput::Arguments => "setArguments".to_string(),
-                DiscardedInput::Environment => "setEnvironment".to_string(),
-                DiscardedInput::Item(item) => format!("realizeItem {item}"),
-                DiscardedInput::ItemReleased(item) => format!("releaseItem {item}"),
-            })
-            .collect();
+        let discarded = discarded_inputs(&failure.discarded);
         let discarded = format!("Discarded inputs: {}.", discarded.join(", "));
         first.note = Some(match first.note.take() {
             Some(note) => format!("{note} {discarded}"),
@@ -177,6 +173,22 @@ fn flush_failure(failure: FlushFailure) -> SessionError {
         });
     }
     SessionError::Diagnostics(diagnostics)
+}
+
+/// The inputs a session discarded, each as a failed flush's note and [`session_undo_flush`]
+/// write it: `dispatch 3` with the batch's sequence number, `setArguments`, `setEnvironment`,
+/// and `realizeItem 2` and `releaseItem 2` with the item's id.
+fn discarded_inputs(discarded: &[DiscardedInput]) -> Vec<String> {
+    discarded
+        .iter()
+        .map(|input| match input {
+            DiscardedInput::Dispatch(sequence) => format!("dispatch {sequence}"),
+            DiscardedInput::Arguments => "setArguments".to_string(),
+            DiscardedInput::Environment => "setEnvironment".to_string(),
+            DiscardedInput::Item(item) => format!("realizeItem {item}"),
+            DiscardedInput::ItemReleased(item) => format!("releaseItem {item}"),
+        })
+        .collect()
 }
 
 /// Emits every module of `artifact` as NX IR and links its entry module against the rest: the
@@ -366,4 +378,42 @@ pub fn session_flush(session: &mut Session) -> Result<Option<Vec<u8>>, SessionEr
 /// Resets the session, and returns the batch that builds its output from nothing.
 pub fn session_reset(session: &mut Session) -> Result<Vec<u8>, SessionError> {
     session.reset().map_err(flush_failure)
+}
+
+/// Swaps the program of `artifact` into the session, and returns the reset batch that builds
+/// the new program's output from nothing, in the next epoch. Each component instance keeps its
+/// state where the new program declares that state as the old one did; [`ReloadOptions`]'s
+/// `reset_all` starts every instance over. A reload that fails, with the new program's
+/// diagnostics or the runtime's, changes nothing: the session still runs the old program.
+pub fn session_reload(
+    session: &mut Session,
+    artifact: &ProgramArtifact,
+    options: ReloadOptions,
+) -> Result<Vec<u8>, SessionError> {
+    let program = link_program_artifact(artifact).map_err(SessionError::Diagnostics)?;
+    session
+        .reload(&program, options)
+        .map(|reloaded| reloaded.batch)
+        .map_err(runtime)
+}
+
+/// What the session's last successful reload did to the state of its component instances, as
+/// JSON: `{ "all": false, "changed": [{ "component", "module", "path" }], "below": [ … ],
+/// "unmatched": [ … ] }`, or `null` for a session that has not reloaded.
+pub fn session_reload_report(session: &Session) -> String {
+    match session.reload_report() {
+        Some(report) => report.to_json(),
+        None => "null".to_string(),
+    }
+}
+
+/// Backs out the session's last successful flush, reset or reload, whose batch the host did
+/// not apply, and returns the inputs that are gone with it as a JSON array, each written as a
+/// failed flush's note writes it: `["dispatch 3", "realizeItem 2"]`. Fails with
+/// `nx-session-undo` when the session keeps no undo (`keepUndo`) or has nothing to undo.
+pub fn session_undo_flush(session: &mut Session) -> Result<String, SessionError> {
+    let discarded = session.undo_flush().map_err(runtime)?;
+    serde_json::to_string(&discarded_inputs(&discarded)).map_err(|error| {
+        SessionError::Transport(format!("The discarded inputs do not serialize: {error}"))
+    })
 }

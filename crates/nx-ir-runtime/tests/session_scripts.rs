@@ -11,7 +11,8 @@ mod common;
 
 use common::{corpus_root, link, load_corpus, prepare_all, properties, CorpusProgram};
 use nx_ir_runtime::{
-    DiscardedInput, Environment, NxIrRuntimeError, RealizeItem, Session, SessionOptions,
+    DiscardedInput, Environment, NxIrRuntimeError, RealizeItem, ReloadOptions, Session,
+    SessionOptions,
 };
 use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
 use serde_json::{json, Value as Json};
@@ -242,21 +243,119 @@ fn without_meter(mut recorded: Json) -> Json {
     recorded
 }
 
-/// Runs one step of a script, and returns what is recorded for it.
-fn step(
-    at: &str,
-    session: &mut Session,
-    mirror: &mut HostMirror,
-    step: &Json,
-    stream: &mut Vec<u8>,
-    realized: &mut Vec<u32>,
-) -> Json {
-    let recorded = run_step(at, session, mirror, step, stream, realized);
-    with_meter(session, recorded)
+/// The kinds of step a script holds.
+const STEPS: &[&str] = &[
+    "setArguments",
+    "setEnvironment",
+    "dispatch",
+    "realizeItem",
+    "releaseItem",
+    "flush",
+    "reset",
+    "reload",
+    "undoFlush",
+];
+
+/// The last step that wrote a batch, as an `undoFlush` step finds it: its number, the mirror
+/// the runner held before the batch, and the epoch and batch sequence the session had then.
+/// A session that is back at those has had that batch undone.
+struct Wrote {
+    step: usize,
+    mirror: HostMirror,
+    epoch: u32,
+    sequence: u32,
 }
 
+/// What a script's run holds beside its session: the mirror of a host that applies every
+/// batch, the batches written, the realized items by the step that realized them, and the
+/// last batch an undo could take back.
+struct Runner<'c> {
+    corpus: &'c BTreeMap<String, CorpusProgram>,
+    module: String,
+    mirror: HostMirror,
+    stream: Vec<u8>,
+    realized: Vec<u32>,
+    wrote: Option<Wrote>,
+}
+
+impl Runner<'_> {
+    /// Runs one step of a script, and returns what is recorded for it with the number of an
+    /// earlier step whose batch the step undid.
+    fn step(
+        &mut self,
+        at: &str,
+        index: usize,
+        session: &mut Session,
+        step: &Json,
+    ) -> (Json, Option<usize>) {
+        let before = (
+            self.mirror.clone(),
+            session.epoch(),
+            session.next_sequence(),
+        );
+        let length = self.stream.len();
+        let (recorded, undone) = self.run_step(at, session, step);
+        if self.stream.len() > length {
+            let (mirror, epoch, sequence) = before;
+            self.wrote = Some(Wrote {
+                step: index,
+                mirror,
+                epoch,
+                sequence,
+            });
+        }
+        (with_meter(session, recorded), undone)
+    }
+
+    fn run_step(&mut self, at: &str, session: &mut Session, step: &Json) -> (Json, Option<usize>) {
+        let recorded = match step.get("undoFlush") {
+            Some(_) => return self.undo(at, session),
+            None => run_step(
+                at,
+                self.corpus,
+                &self.module,
+                session,
+                &mut self.mirror,
+                step,
+                &mut self.stream,
+                &mut self.realized,
+            ),
+        };
+        (recorded, None)
+    }
+
+    /// Undoes the session's last flush, reset or reload. The runner's mirror goes back to the
+    /// one it held before the batch that call wrote, as a host that refused the batch holds
+    /// it, and the session is checked against the rebuild model when it has no input pending:
+    /// an undone reload gives back the inputs the session held before it.
+    fn undo(&mut self, at: &str, session: &mut Session) -> (Json, Option<usize>) {
+        match session.undo_flush() {
+            Ok(inputs) => {
+                let undone = self.wrote.take().filter(|wrote| {
+                    (wrote.epoch, wrote.sequence) == (session.epoch(), session.next_sequence())
+                });
+                let step = undone.map(|wrote| {
+                    self.mirror = wrote.mirror;
+                    wrote.step
+                });
+                if session.pending_inputs() == 0 {
+                    rebuilt(at, session, &self.mirror);
+                }
+                (
+                    json!({ "batch": false, "discarded": discarded(&inputs) }),
+                    step,
+                )
+            }
+            Err(error) => (json!({ "batch": false, "failure": code(&error) }), None),
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn run_step(
     at: &str,
+    corpus: &BTreeMap<String, CorpusProgram>,
+    module: &str,
     session: &mut Session,
     mirror: &mut HostMirror,
     step: &Json,
@@ -265,8 +364,12 @@ fn run_step(
 ) -> Json {
     let (kind, body) = step
         .as_object()
-        .and_then(|object| object.iter().next())
-        .unwrap_or_else(|| panic!("{at}: a step is an object with one member"));
+        .and_then(|object| {
+            object
+                .iter()
+                .find(|(name, _)| STEPS.contains(&name.as_str()))
+        })
+        .unwrap_or_else(|| panic!("{at}: a step names none of {STEPS:?}"));
     match kind.as_str() {
         "setArguments" => match session.set_arguments(&properties(Some(body))) {
             Ok(()) => json!({ "batch": false }),
@@ -301,12 +404,18 @@ fn run_step(
                     (token, host_value(mirror, &dispatch["action"]))
                 })
                 .collect();
-            let bytes = encode_dispatch(
-                session.epoch(),
-                session.next_dispatch_sequence(),
-                &dispatches,
-            )
-            .expect("a dispatch batch");
+            // `"epoch": "before"` sends the batch from the epoch before the session's, as a
+            // host does that has not applied a reset or a reload batch yet.
+            let epoch = match step.get("epoch").and_then(Json::as_str) {
+                None => session.epoch(),
+                Some("before") => session
+                    .epoch()
+                    .checked_sub(1)
+                    .unwrap_or_else(|| panic!("{at}: the session has no epoch before")),
+                Some(other) => panic!("{at}: a dispatch step has no epoch '{other}'"),
+            };
+            let bytes = encode_dispatch(epoch, session.next_dispatch_sequence(), &dispatches)
+                .expect("a dispatch batch");
             match session.dispatch(&bytes) {
                 Ok(outcome) => {
                     let effects: Vec<Json> = outcome
@@ -395,6 +504,32 @@ fn run_step(
                 "discarded": discarded(&failure.discarded),
             }),
         },
+        // A reload names the corpus program to swap in, linked from the script's module.
+        "reload" => {
+            let (name, reset_all) = match body {
+                Json::String(name) => (name.as_str(), false),
+                body => (
+                    body["program"].as_str().expect("a program to reload"),
+                    body["resetAll"].as_bool().unwrap_or(false),
+                ),
+            };
+            let program = corpus
+                .get(name)
+                .unwrap_or_else(|| panic!("{at}: the corpus has no program '{name}'"));
+            let linked = link(&prepare_all(&program.images), module);
+            match session.reload(&linked, ReloadOptions { reset_all }) {
+                Ok(reloaded) => {
+                    // The mirror takes a reload batch as it takes a reset batch.
+                    *mirror = HostMirror::new();
+                    let mut recorded = wrote(at, session, mirror, &reloaded.batch, stream);
+                    recorded["report"] =
+                        serde_json::from_str(&reloaded.report.to_json()).expect("a report");
+                    rebuilt(at, session, mirror);
+                    recorded
+                }
+                Err(error) => json!({ "batch": false, "failure": code(&error) }),
+            }
+        }
         other => panic!("{at}: a script has no step '{other}'"),
     }
 }
@@ -410,37 +545,48 @@ fn run(corpus: &BTreeMap<String, CorpusProgram>, script: &Json) -> (Vec<u8>, Jso
     let root = script["root"].as_str().expect("root");
     let arguments = properties(script.get("arguments"));
     let environment = Environment::root(properties(script.get("environment")));
-    let options = options(script);
     let steps = script["steps"].as_array().expect("steps");
+    // A script that undoes a flush starts its session with the undo kept.
+    let options = SessionOptions {
+        keep_undo: steps.iter().any(|step| step.get("undoFlush").is_some()),
+        ..options(script)
+    };
     let at = format!("{name}/{root}");
     let once = linked.render_once(root, &arguments, environment.clone(), &options);
     match Session::start(&linked, root, &arguments, environment, &options) {
         Ok((mut session, batch)) => {
-            let mut mirror = HostMirror::new();
-            let mut stream = Vec::new();
-            let start = wrote(&at, &session, &mut mirror, &batch, &mut stream);
+            let mut runner = Runner {
+                corpus,
+                module: script["module"].as_str().expect("module").to_string(),
+                mirror: HostMirror::new(),
+                stream: Vec::new(),
+                realized: Vec::new(),
+                wrote: None,
+            };
+            let start = wrote(
+                &at,
+                &session,
+                &mut runner.mirror,
+                &batch,
+                &mut runner.stream,
+            );
             let start = with_meter(&mut session, start);
             assert_eq!(
                 once.unwrap_or_else(|error| panic!("{at}: render_once fails: {error}")),
-                mirror.read_value(),
+                runner.mirror.read_value(),
                 "{at}: render_once"
             );
-            let mut realized = Vec::new();
-            let recorded: Vec<Json> = steps
-                .iter()
-                .enumerate()
-                .map(|(index, found)| {
-                    step(
-                        &format!("{at} step {index}"),
-                        &mut session,
-                        &mut mirror,
-                        found,
-                        &mut stream,
-                        &mut realized,
-                    )
-                })
-                .collect();
-            (stream, json!({ "start": start, "steps": recorded }))
+            let mut recorded: Vec<Json> = Vec::with_capacity(steps.len());
+            for (index, found) in steps.iter().enumerate() {
+                let at = format!("{at} step {index}");
+                let (step, undone) = runner.step(&at, index, &mut session, found);
+                // The batch stays in the stream, and its step says that it was undone.
+                if let Some(undone) = undone {
+                    recorded[undone]["undone"] = json!(true);
+                }
+                recorded.push(step);
+            }
+            (runner.stream, json!({ "start": start, "steps": recorded }))
         }
         Err(error) => {
             let once = once.expect_err("render_once fails where start does");

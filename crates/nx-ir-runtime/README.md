@@ -475,6 +475,36 @@ and realizes it again.
 with one record written out. A change to the items list is written with list ops, so the host does
 not read the whole list again.
 
+### Hot reload and undo
+
+`Session::reload` swaps a new program into a session, for an editor that rebuilds on each edit.
+Each component instance keeps its whole state when the new program has the same component at the
+same place with an unchanged state declaration, and its values still fit; otherwise the instance
+starts over, with every instance below it. `ReloadOptions { reset_all: true }` starts every
+instance over.
+
+```rust,ignore
+let reloaded = session.reload(&new_program, ReloadOptions::default())?;
+mirror = HostMirror::new();
+mirror.apply(&reloaded.batch).expect("the reload batch applies");
+for entry in &reloaded.report.changed {
+    println!("Reset: {} at {}", entry.component, entry.path);
+}
+```
+
+A reload takes the inputs not yet flushed and writes a reset batch in the next epoch: the host
+builds its tree again from it, the tokens of the old epoch are stale, and realized items are
+released, as by `reset`. The report lists the instances that started over because they changed
+(`changed`), because one above them did (`below`), and those the new output has no place for
+(`unmatched`). A reload that fails, or panics, changes nothing.
+
+A session started with `SessionOptions::keep_undo` keeps, until its next successful flush, what it
+held before the last one. `Session::undo_flush` then backs out the last successful `flush`, `reset`
+or `reload` for a host that could not apply its batch, and returns the inputs that are gone with
+it. It is off by default: with it a session holds its kept results twice between two flushes, and
+the whole old program after a reload. Without it `undo_flush` fails with `nx-session-undo`. The
+website's *Sessions* page describes both calls for hosts.
+
 ## Limits
 
 | Limit | Default | Set by | Name in a diagnostic |

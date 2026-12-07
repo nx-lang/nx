@@ -14,13 +14,16 @@
 //! dispatch and its flush cost beyond that one hole is what the session pays for the size of its
 //! id tables. *many marks* is a list with realized items that read a root environment value
 //! beside many labels that read it too: `set_environment` marks every one of them, and the flush
-//! runs each realized item as a guarded step.</para>
+//! runs each realized item as a guarded step. *undo* is a tap and its flush undone by
+//! `undo_flush` in a session started with `keep_undo`, on the large-tables page and on a page
+//! with many kept results: what the flush and the undo cost, and how much more memory the
+//! session holds for being able to undo.</para>
 //!
 //! <para>Run it with `cargo run --release -p nx-api --example session_bench`. `--quick` takes
 //! few samples of small pages, for a check that the harness still runs; `--rows <n>` sets the
 //! rows page's size, and `--realized <items> <realized>` runs the realized-items workload alone
-//! on a list of that length; `--tables <rows> [taps]` and `--marks <labels> <realized> [sets]` run
-//! the large-tables and many-marks workloads alone, the count at the end being how many times the
+//! on a list of that length; `--tables <rows> [taps]`, `--marks <labels> <realized> [sets]` and
+//! `--undo <rows> [taps]` run the large-tables, many-marks and undo workloads alone, the count at the end being how many times the
 //! measured calls run, for a profiler. Times are the median of the samples, on the machine it runs on: compare
 //! runs of one machine only.</para>
 
@@ -31,9 +34,47 @@ use nx_api::ir_runtime::{
 use nx_api::{build_program_artifact_from_source, ProgramBuildContext};
 use nx_value::NxValue;
 use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
+use std::alloc::{GlobalAlloc, Layout, System};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+
+/// The system allocator, counting the bytes that are live: what the undo workload reads to
+/// say how much a session holds.
+struct Counting;
+
+static LIVE_BYTES: AtomicUsize = AtomicUsize::new(0);
+
+// SAFETY: every call goes to the system allocator with the layout it was given; the count
+// beside it is not memory.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        LIVE_BYTES.fetch_add(layout.size(), Ordering::Relaxed);
+        // SAFETY: the caller's contract for `alloc` is the system allocator's.
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        LIVE_BYTES.fetch_sub(layout.size(), Ordering::Relaxed);
+        // SAFETY: `pointer` came from `alloc` or `realloc` here, with this layout.
+        unsafe { System.dealloc(pointer, layout) }
+    }
+
+    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        LIVE_BYTES.fetch_add(size, Ordering::Relaxed);
+        LIVE_BYTES.fetch_sub(layout.size(), Ordering::Relaxed);
+        // SAFETY: `pointer` came from `alloc` or `realloc` here, with this layout.
+        unsafe { System.realloc(pointer, layout, size) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+fn live_bytes() -> usize {
+    LIVE_BYTES.load(Ordering::Relaxed)
+}
 
 fn specs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs")
@@ -116,6 +157,11 @@ fn measured_dispatch(session: &mut Session, bytes: &[u8]) {
 #[inline(never)]
 fn measured_flush(session: &mut Session) -> Option<Vec<u8>> {
     session.flush().expect("the flush succeeds")
+}
+
+#[inline(never)]
+fn measured_undo_flush(session: &mut Session) {
+    session.undo_flush().expect("the undo");
 }
 
 #[inline(never)]
@@ -639,6 +685,112 @@ fn many_marks(labels: i64, realized: u32, sets: usize) {
     );
 }
 
+/// A page whose first command's label reads the state its handler writes, beside `values`
+/// labels that each read a top-level value of their own: the session keeps a result for each.
+fn kept_results_source(values: usize) -> String {
+    let mut source = String::from(
+        "abstract external component <Node />\n\
+         external component <Label extends Node text:string />\n\
+         external component <Command extends Node label:string emits { Tapped { } } />\n\
+         external component <Stack extends Node content children?:Node+ />\n",
+    );
+    for value in 0..values {
+        source.push_str(&format!(
+            "let v{value}: string = {{ \"value \" + {value} }}\n"
+        ));
+    }
+    source.push_str(
+        "component <Page extends Node /> = {\n  state { hits:int = 0 }\n  <Stack>\n\
+         \x20   <Command label={\"hits \" + hits} onTapped=<State.Update hits={hits + 1} /> />\n",
+    );
+    for value in 0..values {
+        source.push_str(&format!("    <Label text={{v{value}}} />\n"));
+    }
+    source.push_str("  </Stack>\n}\n");
+    source
+}
+
+/// One page of the undo workload: a tap that changes one hole, its flush, and the flush undone.
+/// Prints the median times of the flush with `keep_undo` off and on and of the undo, and how
+/// many more bytes the session holds after the flush for keeping what the undo needs: the
+/// snapshot before the flush, with its kept-results store, free lists and node runs, and the
+/// journal of the flush's interval.
+fn undo_page(label: &str, program: &Program, props: &BTreeMap<String, NxValue>, taps: usize) {
+    let options = |keep_undo: bool| SessionOptions {
+        max_live_nodes: u64::MAX,
+        max_batch_cells: u64::MAX,
+        keep_undo,
+        ..SessionOptions::default()
+    };
+    // What a session holds after one tap and its flush, with the slot and without. The mirror
+    // is the same in both, so the difference is the session's.
+    let held = |keep_undo: bool| {
+        let before = live_bytes();
+        let (mut run, _, _) = Run::start(program, "Page", props, &options(keep_undo));
+        run.tap(0);
+        let bytes = live_bytes().saturating_sub(before);
+        drop(run);
+        bytes
+    };
+    // A first run fills what the program itself builds on first use, which is not the session's.
+    held(false);
+    let (without, with) = (held(false), held(true));
+    let (mut plain, _, _) = Run::start(program, "Page", props, &options(false));
+    let (mut run, _, _) = Run::start(program, "Page", props, &options(true));
+    let (mut plain_flushes, mut flushes, mut undos) = (Vec::new(), Vec::new(), Vec::new());
+    for _ in 0..taps {
+        plain_flushes.push(plain.tap(0).1);
+        // The host refuses the batch: the mirror keeps its tree and its tokens.
+        let (token, action) = run.mirror.handlers()[0];
+        let action = HostValue::Record {
+            ty: action,
+            fields: Vec::new(),
+        };
+        let bytes = encode_dispatch(
+            run.session.epoch(),
+            run.session.next_dispatch_sequence(),
+            &[(token, action)],
+        )
+        .expect("a dispatch batch");
+        measured_dispatch(&mut run.session, &bytes);
+        let started = Instant::now();
+        let batch = measured_flush(&mut run.session);
+        flushes.push(started.elapsed());
+        assert!(batch.is_some(), "the tap's flush writes a batch");
+        let started = Instant::now();
+        measured_undo_flush(&mut run.session);
+        undos.push(started.elapsed());
+    }
+    println!(
+        "  {label}: flush {:.2} µs, with keep_undo {:.2} µs, undo_flush {:.2} µs; \
+         session and mirror {without} bytes, with keep_undo {with} bytes ({:+} bytes, {:+.1}%)",
+        micros(median(plain_flushes)),
+        micros(median(flushes)),
+        micros(median(undos)),
+        with as i64 - without as i64,
+        (with as f64 - without as f64) * 100.0 / without as f64,
+    );
+}
+
+/// The undo workload: the large-tables page with `rows` rows, and a page with `rows` kept
+/// results.
+fn undo(rows: i64, taps: usize) {
+    println!("undo: a tap, its flush and `undo_flush`, median of {taps}");
+    undo_page(
+        &format!("large tables, {rows} rows"),
+        &compiled(&large_tables_source(200)),
+        &arguments(&[("count", NxValue::Int(rows))]),
+        taps,
+    );
+    undo_page(
+        &format!("{rows} kept results"),
+        &compiled(&kept_results_source(rows as usize)),
+        &BTreeMap::new(),
+        taps,
+    );
+    println!();
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let quick = args.iter().any(|argument| argument == "--quick");
@@ -669,6 +821,10 @@ fn main() {
         large_tables(number(index, 1, None) as i64, number(index, 2, Some(1_001)));
         return;
     }
+    if let Some(index) = args.iter().position(|argument| argument == "--undo") {
+        undo(number(index, 1, None) as i64, number(index, 2, Some(1_001)));
+        return;
+    }
     if let Some(index) = args.iter().position(|argument| argument == "--marks") {
         many_marks(
             number(index, 1, None) as i64,
@@ -683,10 +839,14 @@ fn main() {
         one_cell_report(&[100, 1_000], samples);
         realized_items(200, 20, samples);
         large_tables(100, 11);
+        undo(100, 11);
         many_marks(100, 20, samples);
     } else {
         for rows in [1_000, 5_000, 20_000] {
             large_tables(rows, 1_001);
+        }
+        for rows in [1_000, 5_000] {
+            undo(rows, 1_001);
         }
         many_marks(2_000, 200, samples);
         many_marks(10_000, 1_000, samples);

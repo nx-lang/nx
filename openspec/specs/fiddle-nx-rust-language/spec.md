@@ -55,16 +55,20 @@ SHALL take part in compiling or drawing.
 
 ### Requirement: The player stays loaded across runs
 The player SHALL be loaded once per page and SHALL take each later program without being reloaded.
-Each run SHALL start a new session, from its initial state: no component or realized item state
-SHALL survive a run. A run that changes only property values SHALL update the controls already
-drawn, so that what the engine holds for them, such as a scroll position, is kept. To do this, the
-player SHALL match the new session's first rendered value against the controls that stand, by
-position, keeping a control whose name, bound events and templated-ness are unchanged. It SHALL then
-take the new node ids and tokens for the kept controls, drop the old session's realized items, and
-have DrawnUI bind its cells again against the new session. This match SHALL be the only
-whole-drawing comparison the player makes. A program handed to the player starts from its initial
-state, so a run the page makes by itself SHALL hand the player nothing when the player already holds
-that program.
+A Run SHALL start a new session, from its initial state: no component or realized item state SHALL
+survive a Run. A run HotReload makes from an edit SHALL instead reload the session the player holds
+with the new program (`reactive-runtime`, "A session reloads a new program and writes a reset
+batch"), so component instances keep their state as that capability's rule allows, and realized
+items start over. A reload that fails SHALL leave the drawing and the session as they were and end
+with the diagnostic under the editor. A run that changes only property values SHALL update the
+controls already drawn, so that what the engine holds for them, such as a scroll position, is kept.
+To do this, the player SHALL match the new session's first batch, or the reload batch, read as a
+rendered value, against the controls that stand, by position, keeping a control whose name, bound
+events and templated-ness are unchanged. It SHALL then take the new node ids and tokens for the kept
+controls, drop the old realized items, and have DrawnUI bind its cells again against the session.
+This match SHALL be the only whole-drawing comparison the player makes. A program handed to the
+player by a Run starts from its initial state, so a run the page makes by itself SHALL hand the
+player nothing when the player already holds that program.
 
 #### Scenario: An edit does not reload the player
 - **WHEN** the visitor edits a snippet and it is drawn again
@@ -93,6 +97,11 @@ that program.
   again
 - **THEN** the list control and its scroll position SHALL be kept, and the realized item SHALL show the
   component's initial state
+
+#### Scenario: A HotReload edit keeps a counter's count
+- **WHEN** HotReload is on, a snippet's counter component shows `3` after three taps, and the visitor
+  changes its label text
+- **THEN** the counter SHALL be drawn with the new label and `3`
 
 ### Requirement: The catalog's controls and properties reach DrawnUI for Rust
 Every control the catalog declares SHALL be drawn by the DrawnUI for Rust control of that name.
@@ -259,11 +268,14 @@ A program that reaches a session limit, or nests controls deeper than the player
 with a diagnostic under the editor. The player SHALL count the controls a batch nests, with a
 realized item continuing the depth of its control, and SHALL leave components to the session's
 component depth (`maxComponentDepth` 100 and `maxInstanceDepth` 500, the session's defaults). It
-SHALL check a batch's nesting before taking it, and SHALL restore the session as it was before the
-event or cell bind when the batch nests too deep, so the session never runs ahead of the
-drawing. An event's effects SHALL be held until its batch is taken. Where it is a realized item that
-nests too deep, the realized item SHALL be left empty and named in the console, and the rest of the
-drawing SHALL stand. The player SHALL stay loaded and SHALL draw the next program.
+SHALL start its sessions with `keep_undo`, SHALL check a batch's nesting before taking it, and when
+the batch nests too deep it SHALL call the session's `undo_flush` (`reactive-runtime`, "A session
+undoes its last flush") and not apply the batch, so the session never runs ahead of the drawing and
+keeps every other state. It SHALL NOT clone or restart the session for this. An event's effects
+SHALL be held until its batch is taken. Where it is a realized item that nests too deep, the
+realized item SHALL be left empty and named in the console, and the rest of the drawing SHALL stand.
+Where it is a reload batch, the old program's drawing and session SHALL stand. The player SHALL stay
+loaded and SHALL draw the next program.
 
 #### Scenario: Deep recursion ends with a diagnostic
 - **WHEN** a snippet's function calls itself without end
@@ -288,6 +300,12 @@ drawing SHALL stand. The player SHALL stay loaded and SHALL draw the next progra
 #### Scenario: The next run draws
 - **WHEN** a run has failed at a limit and the visitor fixes the snippet
 - **THEN** the fixed snippet SHALL be drawn by the same player
+
+#### Scenario: A refused event keeps the other state
+- **WHEN** a snippet holds a counter at `5` and a toggle, and tapping the toggle makes a batch that
+  nests too deep
+- **THEN** the drawing SHALL stand, the counter SHALL still read `5` and answer taps, and the toggle
+  SHALL hold its earlier value
 
 ### Requirement: The console and the snapshot work as for other languages
 What a snippet prints, and what the player reports about it, SHALL appear in the fiddle's console

@@ -48,7 +48,11 @@ include = [
     "nx_session_set_environment",
     "nx_session_dispatch",
     "nx_session_flush",
+    "NX_RELOAD_RESET_ALL",
     "nx_session_reset",
+    "nx_session_reload",
+    "nx_session_reload_report",
+    "nx_session_undo_flush",
     "nx_session_free",
 ]
 

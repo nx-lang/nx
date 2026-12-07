@@ -46,9 +46,12 @@ import type {
   NxLibraryInput,
   NxParameterSchema,
   NxRealizeItemOptions,
+  NxReloadEntry,
+  NxReloadOptions,
   NxSessionDispatched,
   NxSessionItemFailure,
   NxSessionOptions,
+  NxSessionReloaded,
   NxSourceBuildOptions,
   NxTextSpan,
   NxTypeSchema,
@@ -399,6 +402,39 @@ export interface NxSession {
    * nothing in the next epoch, for a host that lost its tree.
    */
   reset(): Uint8Array;
+
+  /**
+   * Swaps a new program into the session: hot reload. Each component instance keeps its state
+   * where the new program declares that state as the old one did, at the same place of the
+   * output; an instance whose state declaration changed starts over, with every instance below
+   * it. Inputs not yet flushed are taken first, as a flush takes them.
+   *
+   * <para>The batch is a reset batch in the next epoch: apply it to an empty tree, as `reset`'s.
+   * The handler tokens and the realized items of the old epoch are gone. The report names the
+   * instances that started over.</para>
+   *
+   * <para>The session copies what it needs of the program, so it stays usable after the artifact
+   * is disposed.</para>
+   *
+   * @throws NxEvaluationError when the new program does not link or render, or refuses the
+   *   root's arguments. The session is as it was, and goes on with the program it had.
+   * @throws NxDisposedResourceError when the session or the artifact has been disposed.
+   */
+  reload(program: NxProgramArtifact, options?: NxReloadOptions): NxSessionReloaded;
+
+  /**
+   * Backs out the last successful `flush`, `reset` or `reload`, for a host that could not apply
+   * its batch: the host drops the batch, and the session is again what the host shows. Answers
+   * with the inputs that are gone with the undone call, each written as a failed flush's note
+   * writes it: `["dispatch 3", "realizeItem 2"]`.
+   *
+   * <para>Only a session started with `keepUndo` keeps what this needs, and only until its next
+   * flush.</para>
+   *
+   * @throws NxEvaluationError with an `nx-session-undo` diagnostic when the session was started
+   *   without `keepUndo` or has nothing to undo.
+   */
+  undoFlush(): readonly string[];
 
   /** Releases the session inside the module. Calling `dispose` more than once is allowed. */
   dispose(): void;
@@ -874,7 +910,10 @@ class WasmProgramArtifact implements NxProgramArtifact {
           root: options.root,
           arguments: options.arguments ?? {},
           environment: options.environment ?? {},
-          options: options.limits ?? {}
+          options:
+            options.keepUndo === undefined
+              ? (options.limits ?? {})
+              : { ...options.limits, keepUndo: options.keepUndo }
         })
       )
     );
@@ -906,9 +945,31 @@ class WasmProgramArtifact implements NxProgramArtifact {
     }
     return this.#handle;
   }
+
+  /** The artifact's handle inside the module `host` runs, for a session of that module. */
+  handleIn(host: WasmHost): number {
+    if (host !== this.#host) {
+      throw new NxWasmError("The program artifact belongs to another NX host.");
+    }
+    return this.#live();
+  }
 }
 
 const noBytes = new Uint8Array(0);
+
+/** The bit of `nx_wasm_session_reload`'s flags that starts every component instance over. */
+const reloadResetAll = 1;
+
+function reloadEntries(raw: unknown): NxReloadEntry[] {
+  return (Array.isArray(raw) ? raw : []).map((entry) => {
+    const record = asRecord(entry, "reload entry");
+    return {
+      component: String(record["component"]),
+      module: String(record["module"]),
+      path: String(record["path"])
+    };
+  });
+}
 
 class WasmSession implements NxSession {
   readonly #host: WasmHost;
@@ -1009,6 +1070,47 @@ class WasmSession implements NxSession {
       (exports) => exports.nx_wasm_session_reset(handle),
       noBytes
     );
+  }
+
+  reload(program: NxProgramArtifact, options: NxReloadOptions = {}): NxSessionReloaded {
+    const handle = this.#live();
+    if (!(program instanceof WasmProgramArtifact)) {
+      throw new NxWasmError("The program artifact was not built by an NX host.");
+    }
+    const artifact = program.handleIn(this.#host);
+    const flags = options.resetAll === true ? reloadResetAll : 0;
+    const batch = this.#host.callForBytes(
+      "nx_wasm_session_reload",
+      (exports) => exports.nx_wasm_session_reload(handle, artifact, flags),
+      noBytes
+    );
+    const raw = asRecord(
+      this.#host.callWithBytes<unknown>(
+        "nx_wasm_session_reload_report",
+        (exports) => exports.nx_wasm_session_reload_report(handle),
+        noBytes
+      ),
+      "reload report"
+    );
+    return {
+      batch,
+      report: {
+        all: raw["all"] === true,
+        changed: reloadEntries(raw["changed"]),
+        below: reloadEntries(raw["below"]),
+        unmatched: reloadEntries(raw["unmatched"])
+      }
+    };
+  }
+
+  undoFlush(): readonly string[] {
+    const handle = this.#live();
+    const discarded = this.#host.callWithBytes<unknown>(
+      "nx_wasm_session_undo_flush",
+      (exports) => exports.nx_wasm_session_undo_flush(handle),
+      noBytes
+    );
+    return Array.isArray(discarded) ? discarded.map(String) : [];
   }
 
   dispose(): void {

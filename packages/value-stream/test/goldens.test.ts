@@ -68,6 +68,8 @@ test("every golden batch decodes and encodes back to its bytes", () => {
 
 interface RuntimeStep {
   readonly batch?: boolean;
+  /** The session undid the step's batch: a host tries it and does not keep it. */
+  readonly undone?: boolean;
   readonly value?: unknown;
   readonly items?: readonly unknown[] | undefined;
 }
@@ -93,8 +95,11 @@ function runtimeGoldens(): { path: string; stream: Uint8Array; steps: RuntimeSte
 test("the mirror reads back what every session script recorded", () => {
   const goldens = runtimeGoldens();
   assert.ok(goldens.length >= 15, `only ${goldens.length} session scripts`);
+  let undone = 0;
   for (const golden of goldens) {
     const mirror = new HostMirror();
+    // The batches the mirror holds, so that a copy of it can try a batch the session undid.
+    let applied: Uint8Array[] = [];
     const batches = splitBatches(golden.stream);
     let next = 0;
     for (const step of golden.steps) {
@@ -104,12 +109,28 @@ test("the mirror reads back what every session script recorded", () => {
       const batch = batches[next++];
       assert.ok(batch !== undefined, `${golden.path}: a step has no batch`);
       assert.deepStrictEqual(encodeBatch(decodeBatch(batch)), batch, golden.path);
-      mirror.apply(batch);
-      assert.deepStrictEqual(mirror.readTagged(), step.value, golden.path);
-      assert.deepStrictEqual(mirror.readItemsTagged(), step.items ?? [], golden.path);
+      let reader = mirror;
+      if (step.undone === true) {
+        // An undone batch is applied to a copy, which is dropped: the mirror goes on without it.
+        reader = new HostMirror();
+        for (const earlier of applied) {
+          reader.apply(earlier);
+        }
+        undone += 1;
+      } else if (decodeBatch(batch).header.reset) {
+        // A reset batch builds from nothing: a copy needs no batch before it.
+        applied = [];
+      }
+      reader.apply(batch);
+      if (step.undone !== true) {
+        applied.push(batch);
+      }
+      assert.deepStrictEqual(reader.readTagged(), step.value, golden.path);
+      assert.deepStrictEqual(reader.readItemsTagged(), step.items ?? [], golden.path);
     }
     assert.equal(next, batches.length, `${golden.path}: a batch belongs to no step`);
   }
+  assert.ok(undone > 0, "no session script undoes a batch");
 });
 
 function definesContentType(stream: Uint8Array): boolean {

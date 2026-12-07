@@ -38,6 +38,16 @@ A session's first batch has sequence `0`: either a plain batch in epoch `0`, whi
 reference producer writes, or a reset batch in any epoch. After that, each reset raises the epoch by
 one.
 
+A session's hot reload writes a reset batch too: the new program's output, built from nothing in
+the next epoch, with node, type, template, string and token ids from `0`. The stream has no other
+form for a reload. A dispatch batch carries the epoch its tokens were written in, so every token of
+the epoch before a reload or a reset is stale: a dispatch that names one runs nothing. A producer
+whose host could not apply a batch may take the batch back (a session's `undo_flush`): the host
+drops it, and the next batch follows the last batch the host applied. After an undone flush it
+carries the sequence number the dropped batch carried. After an undone reset or reload, whose
+dropped batch was a reset batch in the next epoch, it is an ordinary batch in the epoch before,
+numbered as if the call had not run.
+
 `0xFFFFFFFF` (`none`) marks an absent optional cell and is never an id or a count. Lists are a count
 followed by their elements, and 64-bit payloads are two cells with the low word first.
 

@@ -1,0 +1,27 @@
+{
+  "main.nx::page": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 57,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 66
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 456
+        }
+      ]
+    }
+  }
+}

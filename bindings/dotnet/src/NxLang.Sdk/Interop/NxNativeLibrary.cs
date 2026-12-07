@@ -13,7 +13,7 @@ namespace NxLang.Nx.Interop;
 
 internal static class NxNativeLibrary
 {
-    internal const uint SupportedAbiVersion = 16;
+    internal const uint SupportedAbiVersion = 17;
 
     private static readonly object SyncRoot = new();
     private static Exception? _loadException;

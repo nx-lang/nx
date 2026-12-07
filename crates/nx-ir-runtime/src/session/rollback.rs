@@ -4,19 +4,19 @@
 
 use super::live::{CompRef, Mark};
 use super::tables::Journaled;
-use super::tests::{corpus_session, tap};
+use super::tests::{corpus_session, corpus_session_with, tap};
 use super::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// Taps the `handler`th handler of the mirror's output.
-fn dispatch(session: &mut Session, mirror: &HostMirror, handler: usize) {
+pub(super) fn dispatch(session: &mut Session, mirror: &HostMirror, handler: usize) {
     let bytes = tap(session, mirror, handler);
     let outcome = session.dispatch(&bytes).expect("the dispatch runs");
     assert!(outcome.stale.is_empty(), "the handler is held");
 }
 
 /// Flushes, and applies the batch to the mirror.
-fn flush(session: &mut Session, mirror: &mut HostMirror) -> Option<Vec<u8>> {
+pub(super) fn flush(session: &mut Session, mirror: &mut HostMirror) -> Option<Vec<u8>> {
     let batch = session.flush().expect("the flush succeeds");
     if let Some(batch) = &batch {
         mirror.apply(batch).expect("the mirror applies the flush");
@@ -27,7 +27,7 @@ fn flush(session: &mut Session, mirror: &mut HostMirror) -> Option<Vec<u8>> {
 /// The mirror reads what a build from the session's source cells alone gives: the same value
 /// and the same realized items, with handlers told by their place and not by their tokens, and
 /// the session holds the same component state.
-fn assert_reads_as_the_model(session: &Session, mirror: &HostMirror) {
+pub(super) fn assert_reads_as_the_model(session: &Session, mirror: &HostMirror) {
     let (built, batch) = session.rebuilt().expect("the rebuild");
     let mut model = HostMirror::new();
     model.apply(&batch).expect("the model's build applies");
@@ -42,7 +42,15 @@ fn assert_tables(session: &Session, expected: &Journaled, position: usize, case:
     assert_eq!(session.tables.position(), position, "{case}: the journal");
 }
 
-fn realize(session: &mut Session, mirror: &HostMirror, index: u32) -> Result<u32> {
+/// The default options, with `keep_undo` as given.
+pub(super) fn undoing(keep_undo: bool) -> SessionOptions {
+    SessionOptions {
+        keep_undo,
+        ..SessionOptions::default()
+    }
+}
+
+pub(super) fn realize(session: &mut Session, mirror: &HostMirror, index: u32) -> Result<u32> {
     session.realize_item(RealizeItem {
         node: mirror.nodes_with_field("ItemTemplate")[0],
         template: "ItemTemplate",
@@ -57,8 +65,19 @@ fn realize(session: &mut Session, mirror: &HostMirror, index: u32) -> Result<u32
 /// and string the stream has not seen, and `Flip` swaps the counter for another, with a string
 /// and a handler of its own. Returns the session, its mirror, and the session as it was after
 /// its last flush.
-fn toggled() -> (Session, HostMirror, Session) {
-    let (mut session, mirror) = corpus_session("session-updates", "Toggle", &[]);
+///
+/// <para>With `keep_undo` the session has flushed once before, so its journal holds that
+/// flush's interval as its first segment and the boundary a failed flush undoes back to is not
+/// the journal's start.</para>
+fn toggled(keep_undo: bool) -> (Session, HostMirror, Session) {
+    let (mut session, mut mirror) =
+        corpus_session_with("session-updates", "Toggle", &[], &undoing(keep_undo));
+    if keep_undo {
+        dispatch(&mut session, &mirror, 1);
+        flush(&mut session, &mut mirror).expect("a batch");
+        assert!(session.tables.settled() > 0, "the flush's interval is kept");
+    }
+    assert_eq!(session.tables.position(), session.tables.settled());
     let flushed = session.clone();
     dispatch(&mut session, &mirror, 2);
     dispatch(&mut session, &mirror, 0);
@@ -84,11 +103,20 @@ fn toggled() -> (Session, HostMirror, Session) {
 /// was never given the discarded inputs writes.
 #[test]
 fn a_failed_flush_undoes_its_table_writes() {
+    for keep_undo in [false, true] {
+        a_failed_flush_undoes_its_table_writes_case(keep_undo);
+    }
+}
+
+fn a_failed_flush_undoes_its_table_writes_case(keep_undo: bool) {
     // `maxLiveNodes` is checked when the engine has written everything, before the batch is
     // encoded; `maxBatchCells` after the encoder has written its ids.
     for limit in ["maxLiveNodes", "maxBatchCells"] {
-        let (mut session, mirror, mut twin) = toggled();
-        assert!(session.tables.position() > 0, "the dispatches wrote marks");
+        let (mut session, mirror, mut twin) = toggled(keep_undo);
+        assert!(
+            session.tables.position() > session.tables.settled(),
+            "the dispatches wrote marks"
+        );
         let options = session.options.clone();
         match limit {
             "maxLiveNodes" => session.options.max_live_nodes = 1,
@@ -99,7 +127,7 @@ fn a_failed_flush_undoes_its_table_writes() {
         assert_eq!(reached, Some(limit));
         assert_eq!(failure.discarded.len(), 2, "{limit}");
         assert!(probe::writes() > 0, "{limit}: the flush wrote the tables");
-        assert_tables(&session, &twin.tables, 0, limit);
+        assert_tables(&session, &twin.tables, twin.tables.position(), limit);
         assert!(session.tables.marks().is_empty(), "{limit}");
         // The same input then leads both sessions to the same batch.
         session.options = options;
@@ -119,14 +147,20 @@ fn a_failed_flush_undoes_its_table_writes() {
 /// from id `0`. It puts them back as they were after the last successful flush.
 #[test]
 fn a_failed_reset_puts_the_tables_back() {
-    let (mut session, mirror, mut twin) = toggled();
+    for keep_undo in [false, true] {
+        a_failed_reset_puts_the_tables_back_case(keep_undo);
+    }
+}
+
+fn a_failed_reset_puts_the_tables_back_case(keep_undo: bool) {
+    let (mut session, mirror, mut twin) = toggled(keep_undo);
     let options = session.options.clone();
     session.options.max_batch_cells = 1;
     let failure = session.reset().expect_err("the reset fails");
     let reached = failure.error.diagnostics[0].limit.map(|limit| limit.name);
     assert_eq!(reached, Some("maxBatchCells"));
     assert!(probe::writes() > 0, "the reset wrote the tables");
-    assert_tables(&session, &twin.tables, 0, "reset");
+    assert_tables(&session, &twin.tables, twin.tables.position(), "reset");
     session.options = options;
     // Both sessions go on alike: the same tap, the same batch, and then the same reset.
     let mut other = mirror.clone();
@@ -175,12 +209,23 @@ fn a_call_whose_result_is_discarded_leaves_the_tables() {
 /// had been made.
 #[test]
 fn a_clone_that_fails_a_flush_leaves_both_sessions_whole() {
-    let (mut session, mirror, flushed) = toggled();
+    for keep_undo in [false, true] {
+        a_clone_that_fails_a_flush_leaves_both_sessions_whole_case(keep_undo);
+    }
+}
+
+fn a_clone_that_fails_a_flush_leaves_both_sessions_whole_case(keep_undo: bool) {
+    let (mut session, mirror, flushed) = toggled(keep_undo);
     let mut clone = session.clone();
     assert_eq!(clone.tables.position(), session.tables.position());
     clone.options.max_live_nodes = 1;
     clone.flush().expect_err("the clone's flush fails");
-    assert_tables(&clone, &flushed.tables, 0, "the clone");
+    assert_tables(
+        &clone,
+        &flushed.tables,
+        flushed.tables.position(),
+        "the clone",
+    );
     clone.options = session.options.clone();
     assert_reads_as_the_model(&clone, &mirror);
     let (mut mirror, mut other) = (mirror.clone(), mirror);
@@ -241,7 +286,14 @@ fn panics_leave_the_tables(
 /// start is not the last successful flush, and the tables must come back to the call start.
 #[test]
 fn a_call_that_panics_after_writes_leaves_the_tables_and_the_marks() {
-    let (mut session, mut mirror) = corpus_session("realized-items", "Roster", &[]);
+    for keep_undo in [false, true] {
+        a_call_that_panics_after_writes_leaves_the_tables_and_the_marks_case(keep_undo);
+    }
+}
+
+fn a_call_that_panics_after_writes_leaves_the_tables_and_the_marks_case(keep_undo: bool) {
+    let (mut session, mut mirror) =
+        corpus_session_with("realized-items", "Roster", &[], &undoing(keep_undo));
     realize(&mut session, &mirror, 0).expect("the item is realized");
     flush(&mut session, &mut mirror).expect("a batch");
 
@@ -261,7 +313,8 @@ fn a_call_that_panics_after_writes_leaves_the_tables_and_the_marks() {
     panics_leave_the_tables("dispatch", &session, &mirror, &dispatches, false);
 
     realize(&mut session, &mirror, 1).expect("the item is realized");
-    assert!(session.tables.position() > 0);
+    assert!(session.tables.position() > session.tables.settled());
+    assert_eq!(session.tables.settled() > 0, keep_undo);
     let flushes = |session: &mut Session| session.flush().expect("the flush");
     panics_leave_the_tables("flush", &session, &mirror, &flushes, false);
     let resets = |session: &mut Session| Some(session.reset().expect("the reset"));
@@ -317,7 +370,8 @@ fn a_failed_call_leaves_the_marks_it_found() {
     session.set_stack_budget(budget);
     flush(&mut session, &mut mirror).expect("a batch");
     assert!(session.tables.marks().is_empty());
-    assert_eq!(session.tables.position(), 0);
+    assert_eq!(session.tables.position(), session.tables.settled());
+    assert_eq!(session.tables.settled(), 0, "no undo is kept by default");
     assert_reads_as_the_model(&session, &mirror);
 }
 

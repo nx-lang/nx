@@ -206,6 +206,100 @@ describe("a reactive session", () => {
     expect(JSON.stringify(mirror.readTagged())).toContain("1 taps");
   });
 
+  /** The text of the counter's paragraph in what a reset or reload batch builds. */
+  function built(batch: Uint8Array): { mirror: HostMirror; text: string } {
+    const mirror = new HostMirror();
+    mirror.apply(batch);
+    const text = /"(\w+ )?\d+ taps"/.exec(JSON.stringify(mirror.readTagged()))?.[0] ?? "";
+    return { mirror, text };
+  }
+
+  it("reloads an edited program and keeps the count", () => {
+    using artifact = host.buildProgramArtifact(counter, { fileName: "main.nx" });
+    using session = artifact.startSession({ root: "Counter", arguments: { start: 2 } });
+    const view = page(session);
+    // A tap the host has not flushed is taken by the reload.
+    view.button("More").click();
+
+    const edited = host.buildProgramArtifact(counter.replace('{count + " "', '{"count " + count + " "'), {
+      fileName: "main.nx"
+    });
+    const reloaded = session.reload(edited);
+    // The session holds what it needs of the new program.
+    edited.dispose();
+    expect(built(reloaded.batch).text).toBe('"count 3 taps"');
+    expect(decodeBatch(reloaded.batch).header).toMatchObject({ reset: true, epoch: 1 });
+    expect(reloaded.report).toEqual({ all: false, changed: [], below: [], unmatched: [] });
+
+    // Reset all starts every instance over: the report says so and lists none.
+    const restarted = session.reload(artifact, { resetAll: true });
+    expect(built(restarted.batch).text).toBe('"2 taps"');
+    expect(restarted.report).toEqual({ all: true, changed: [], below: [], unmatched: [] });
+    expect(decodeBatch(restarted.batch).header.epoch).toBe(2);
+  });
+
+  it("leaves the session as it was when a reload fails", () => {
+    using artifact = host.buildProgramArtifact(counter, { fileName: "main.nx" });
+    using session = artifact.startSession({ root: "Counter" });
+    const view = page(session);
+    view.button("More").click();
+    view.applier.apply(session.flush()!);
+
+    // The new program has no root of that name.
+    using other = host.buildProgramArtifact("let page() = { 1 }", { fileName: "main.nx" });
+    expect(() => session.reload(other)).toThrowError(NxEvaluationError);
+    expect(host.crashed).toBe(false);
+
+    // The session goes on with the program and the tokens it had.
+    view.button("More").click();
+    view.applier.apply(session.flush()!);
+    expect(view.container.querySelector("p")!.textContent).toBe("2 taps");
+
+    const disposed = host.buildProgramArtifact(counter, { fileName: "main.nx" });
+    disposed.dispose();
+    expect(() => session.reload(disposed)).toThrowError(NxDisposedResourceError);
+  });
+
+  it("undoes a flush and a reload the host could not apply", () => {
+    using artifact = host.buildProgramArtifact(counter, { fileName: "main.nx" });
+    using session = artifact.startSession({ root: "Counter", keepUndo: true });
+    const view = page(session);
+
+    view.button("More").click();
+    // The host drops this batch and undoes the flush: the tap is gone with it.
+    expect(session.flush()).toBeInstanceOf(Uint8Array);
+    expect(session.undoFlush()).toEqual(["dispatch 0"]);
+    expect(session.flush()).toBeUndefined();
+
+    // An undone reload: the session runs the old program, and the page's tokens still run.
+    const reloaded = session.reload(artifact, { resetAll: true });
+    expect(reloaded.report.all).toBe(true);
+    expect(session.undoFlush()).toEqual([]);
+    view.button("More").click();
+    view.applier.apply(session.flush()!);
+    expect(view.container.querySelector("p")!.textContent).toBe("1 taps");
+    expect(view.applier.brokenReason).toBeNull();
+  });
+
+  it("refuses to undo in a session started without keepUndo", () => {
+    using artifact = host.buildProgramArtifact(counter, { fileName: "main.nx" });
+    using session = artifact.startSession({ root: "Counter" });
+    const view = page(session);
+    view.button("More").click();
+    view.applier.apply(session.flush()!);
+    try {
+      session.undoFlush();
+      expect.unreachable("the session keeps nothing to undo with");
+    } catch (error) {
+      expect(error).toBeInstanceOf(NxEvaluationError);
+      expect((error as NxEvaluationError).diagnostics[0]!.code).toBe("nx-session-undo");
+    }
+    // The session goes on.
+    view.button("More").click();
+    view.applier.apply(session.flush()!);
+    expect(view.container.querySelector("p")!.textContent).toBe("2 taps");
+  });
+
   it("refuses a root it cannot render, a batch it cannot read and a disposed session", () => {
     using artifact = host.buildProgramArtifact(counter, { fileName: "main.nx" });
     expect(() => artifact.startSession({ root: "Missing" })).toThrowError(NxEvaluationError);

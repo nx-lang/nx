@@ -22,8 +22,17 @@ function read(golden: { dir: URL; name: string }): Uint8Array {
  * Applies a stream. A DOM host realizes no items, so the first batch that holds a realized-item op
  * is refused whole: the DOM stays as it was and the applier is broken. Returns whether one was.
  */
-function applyStream(applier: DomApplier, container: Element, stream: Uint8Array, what: string): boolean {
-  for (const batch of splitBatches(stream)) {
+function applyStream(
+  applier: DomApplier,
+  container: Element,
+  stream: Uint8Array,
+  what: string,
+  skipped: ReadonlySet<number> = new Set()
+): boolean {
+  for (const [index, batch] of splitBatches(stream).entries()) {
+    if (skipped.has(index)) {
+      continue;
+    }
     if (decodeBatch(batch).ops.some(isItemOp)) {
       const before = container.innerHTML;
       assert.throws(() => applier.apply(batch), /realized-item ops \(ITEM_(REALIZE|INDEX|RELEASE)\)/, what);
@@ -52,6 +61,30 @@ test("the DOM applier applies every golden stream, and refuses a batch with a re
   assert.ok(refused > 0, "no golden holds a realized-item op");
 });
 
+/**
+ * The batches of a session script's stream that the session undid, by their position in the
+ * stream: the expected file marks the step that wrote one. A host does not apply such a batch,
+ * and an applier cannot be copied to try it on, so the suite leaves it out.
+ */
+function undoneBatches(expected: URL): Set<number> {
+  const { start, steps } = readJson(expected) as {
+    start: { batch?: boolean; undone?: boolean };
+    steps: { batch?: boolean; undone?: boolean }[];
+  };
+  const undone = new Set<number>();
+  let next = 0;
+  for (const step of [start, ...steps]) {
+    if (step.batch !== true) {
+      continue;
+    }
+    if (step.undone === true) {
+      undone.add(next);
+    }
+    next += 1;
+  }
+  return undone;
+}
+
 function definesContentType(stream: Uint8Array): boolean {
   return splitBatches(stream).some((batch) => decodeBatch(batch).types.some((type) => type.kind === TypeKind.content));
 }
@@ -75,6 +108,7 @@ test("the DOM applier applies a producer stream with a content type and every se
 
   const root = new URL("runtime/", goldensDir);
   let sessions = 0;
+  let undone = 0;
   for (const program of readdirSync(root).sort()) {
     for (const file of readdirSync(new URL(`${program}/`, root)).sort()) {
       if (!file.endsWith(".nxcs")) {
@@ -83,11 +117,14 @@ test("the DOM applier applies a producer stream with a content type and every se
       const stream = new Uint8Array(readFileSync(new URL(`${program}/${file}`, root)));
       assert.equal(definesContentType(stream), false, `${program}/${file}`);
       const container = document.createElement("div");
-      applyStream(new DomApplier(container), container, stream, `${program}/${file}`);
+      const skipped = undoneBatches(new URL(`${program}/${file.replace(/\.nxcs$/, ".expected.json")}`, root));
+      applyStream(new DomApplier(container), container, stream, `${program}/${file}`, skipped);
+      undone += skipped.size;
       sessions += 1;
     }
   }
   assert.ok(sessions >= 15, `only ${sessions} session streams`);
+  assert.ok(undone > 0, "no session script undoes a batch");
 });
 
 test("the DOM applier refuses detaching a template node without an id", () => {
