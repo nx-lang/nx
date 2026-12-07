@@ -1,0 +1,27 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "hot-reload",
+  "root": "Wrapped",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "reload": "hot-reload.v2"
+    }
+  ]
+}

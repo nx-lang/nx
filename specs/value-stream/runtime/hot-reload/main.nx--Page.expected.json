@@ -1,0 +1,419 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 21,
+    "liveNodes": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 158,
+          "ops": 4
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 54
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 1,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 52
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 53
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 2,
+          "key": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 54
+        },
+        {
+          "holeRun": 2,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 379
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 389
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Page"
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "TodoList"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "tags"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Done"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 0,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "a 0"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Done"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 1,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "b 0"
+                }
+              },
+              "record": "Panel"
+            }
+          ]
+        },
+        "title": {
+          "string": "page"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "TodoList"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 21,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 52
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Done"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "a 0"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Done"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "b 1"
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          },
+          "title": {
+            "string": "page"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 21,
+      "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 158,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 2,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 52
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 52
+          },
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 52
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 53
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "iteration": 2,
+            "key": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 54
+          },
+          {
+            "holeRun": 2,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 398
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 408
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          },
+          {
+            "component": 2,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "TodoList"
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "tags"
+          }
+        ]
+      },
+      "report": {
+        "all": false,
+        "below": [],
+        "changed": [
+          {
+            "component": "TodoList",
+            "module": "main.nx",
+            "path": "Page#0/TodoList[\"a\"]#0"
+          },
+          {
+            "component": "TodoList",
+            "module": "main.nx",
+            "path": "Page#0/TodoList[\"b\"]#0"
+          }
+        ],
+        "unmatched": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Done"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "a 0"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Done"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "b 0"
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          },
+          "title": {
+            "string": "page"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

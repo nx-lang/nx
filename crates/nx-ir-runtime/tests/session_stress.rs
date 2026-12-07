@@ -11,6 +11,17 @@
 //! holds a templated list also has random items realized and released, between the taps that
 //! insert, remove and edit the list's items.</para>
 //!
+//! <para>A run also reloads the session with its own program, at any step and with inputs not
+//! yet flushed. A clone that flushes instead is the reference: when its flush succeeds, the
+//! reload must report exactly the instances whose state names the program (a function, a
+//! handler, markup or a component descriptor) as changed and the stateful instances under them
+//! as below, every other instance must hold the state the clone holds, and with no such
+//! instance the reload batch must read as the clone's reset batch. When the clone's flush
+//! fails the reload must only leave a session that agrees with the model. Every other run is
+//! started with `keep_undo` and has some of its flushes and resets refused and undone: the
+//! session must then hold the state and the tables of a clone taken at the flush before, and
+//! the mirror that never applied the undone batch must agree with the model.</para>
+//!
 //! <para>`NX_SESSION_STRESS_SEEDS` is how many seeds each root runs (default 4),
 //! `NX_SESSION_STRESS_ITERATIONS` how many steps a seed takes (default 40), and
 //! `NX_SESSION_STRESS_BASE_SEED` the first seed (default 1). A failure names the seed,
@@ -20,7 +31,9 @@ mod common;
 
 use common::model::{action, Random};
 use common::{corpus_root, link, load_corpus, prepare_all, properties, CorpusProgram};
-use nx_ir_runtime::{Environment, Program, RealizeItem, RuntimeOptions, Session, SessionOptions};
+use nx_ir_runtime::{
+    Environment, Program, RealizeItem, ReloadOptions, RuntimeOptions, Session, SessionOptions,
+};
 use nx_value::NxValue;
 use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
 use serde_json::Value as Json;
@@ -138,6 +151,163 @@ struct Seen {
     realized: u64,
     released: u64,
     item_failures: u64,
+    reloads: u64,
+    /// Reloads that reset an instance whose state names the program.
+    holder_reloads: u64,
+    /// Reloads whose clone's flush failed, so that only the model was checked.
+    unflushed_reloads: u64,
+    undone_flushes: u64,
+    undone_resets: u64,
+}
+
+/// The session after an undone flush or reset holds what `earlier`, a clone taken at the
+/// flush before, holds: the component state, the tables and the marks, and the numbering of
+/// its next batch. The mirror, which never applied the undone batch, agrees with the model.
+fn undone(
+    at: &str,
+    session: &Session,
+    earlier: &Session,
+    mirror: &HostMirror,
+    random: &mut Random,
+) {
+    assert_eq!(session.states(), earlier.states(), "{at}: the undone state");
+    assert!(
+        session.holds_the_tables_of(earlier),
+        "{at}: the undone session holds other tables or marks"
+    );
+    assert_eq!(session.epoch(), earlier.epoch(), "{at}: the epoch");
+    assert_eq!(
+        session.next_sequence(),
+        earlier.next_sequence(),
+        "{at}: the batch sequence"
+    );
+    assert_eq!(
+        session.realized_items(),
+        earlier.realized_items(),
+        "{at}: the realized items"
+    );
+    assert_eq!(session.pending_inputs(), 0, "{at}: an input is pending");
+    rebuilt(at, session, mirror, random);
+}
+
+/// Reloads the session with its own program and checks it against a clone that flushes
+/// instead. Returns the mirror of the reload batch, or `None` when the reload failed, which
+/// must leave the session as it was.
+fn reload(
+    at: &str,
+    program: &Program,
+    session: &mut Session,
+    random: &mut Random,
+    seen: &mut Seen,
+) -> Option<HostMirror> {
+    let before = session.clone();
+    let mut reference = session.clone();
+    let flushed = reference.flush().is_ok();
+    let reloaded = match session.reload(program, ReloadOptions::default()) {
+        Ok(reloaded) => reloaded,
+        Err(_) => {
+            // A failed reload discards nothing and changes nothing.
+            assert_eq!(session.states(), before.states(), "{at}: a failed reload");
+            assert!(
+                session.holds_the_tables_of(&before),
+                "{at}: a failed reload"
+            );
+            assert_eq!(
+                (
+                    session.epoch(),
+                    session.next_sequence(),
+                    session.pending_inputs()
+                ),
+                (
+                    before.epoch(),
+                    before.next_sequence(),
+                    before.pending_inputs()
+                ),
+                "{at}: a failed reload"
+            );
+            return None;
+        }
+    };
+    seen.reloads += 1;
+    let mut mirror = HostMirror::new();
+    mirror
+        .apply(&reloaded.batch)
+        .unwrap_or_else(|error| panic!("{at}: the mirror refuses the reload: {error}"));
+    assert_eq!(session.epoch(), before.epoch() + 1, "{at}: the epoch");
+    assert_eq!(
+        session.pending_inputs(),
+        0,
+        "{at}: a reload leaves an input"
+    );
+    assert!(
+        session.realized_items().is_empty(),
+        "{at}: a reload keeps items"
+    );
+    rebuilt(at, session, &mirror, random);
+    if !flushed {
+        // The update the reload ran first failed as the clone's flush did, so the reload went
+        // on from the tree as it stood: only the model holds.
+        seen.unflushed_reloads += 1;
+        return Some(mirror);
+    }
+    let expected = reference.reload_instances();
+    let holders: Vec<&str> = expected
+        .iter()
+        .filter(|(_, _, holder)| *holder)
+        .map(|(path, _, _)| path.as_str())
+        .collect();
+    let under = |path: &str| {
+        holders.iter().any(|holder| {
+            path.strip_prefix(holder)
+                .is_some_and(|rest| rest.starts_with('/'))
+        })
+    };
+    let paths = |entries: &[nx_ir_runtime::ReloadEntry]| -> Vec<String> {
+        entries.iter().map(|entry| entry.path.clone()).collect()
+    };
+    let report = &reloaded.report;
+    assert!(!report.all, "{at}: the report");
+    assert_eq!(
+        paths(&report.changed),
+        holders,
+        "{at}: the changed instances"
+    );
+    let below: Vec<&str> = expected
+        .iter()
+        .filter(|(path, state, holder)| !holder && !state.is_empty() && under(path))
+        .map(|(path, _, _)| path.as_str())
+        .collect();
+    assert_eq!(paths(&report.below), below, "{at}: the instances below");
+    assert_eq!(report.unmatched, [], "{at}: an instance was not matched");
+    // The new build holds the same instances, and each one that did not start over holds the
+    // state the flushed clone holds.
+    let held = session.reload_instances();
+    assert_eq!(
+        held.iter().map(|(path, _, _)| path).collect::<Vec<_>>(),
+        expected.iter().map(|(path, _, _)| path).collect::<Vec<_>>(),
+        "{at}: the reload built other instances"
+    );
+    for ((path, state, holder), (_, found, _)) in expected.iter().zip(&held) {
+        if !holder && !under(path) {
+            assert_eq!(found, state, "{at}: the state of {path}");
+        }
+    }
+    if holders.is_empty() {
+        // With every state kept, the reload batch reads what a reset of the clone writes.
+        if let Ok(batch) = reference.reset() {
+            let mut reset = HostMirror::new();
+            reset.apply(&batch).expect("the reset batch");
+            assert!(
+                mirror.read_tagged() == reset.read_tagged(),
+                "{at}: the reload batch reads another value than a reset's:\n{}\n{}",
+                mirror.read_tagged(),
+                reset.read_tagged()
+            );
+        }
+    } else {
+        seen.holder_reloads += 1;
+    }
+    Some(mirror)
 }
 
 fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, seen: &mut Seen) {
@@ -146,7 +316,11 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
     let environment = Environment::root(properties(script.get("environment")));
     let pools = Pools::of(program, script);
     let mut random = Random::seeded(seed);
-    let mut options = SessionOptions::default();
+    // Every other seed keeps what an undo needs, and has flushes and resets undone.
+    let mut options = SessionOptions {
+        keep_undo: seed % 2 == 1,
+        ..SessionOptions::default()
+    };
     let Ok((mut session, mut batch)) =
         Session::start(program, root, &arguments, environment.clone(), &options)
     else {
@@ -160,6 +334,9 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
     }
     let mut mirror = HostMirror::new();
     mirror.apply(&batch).expect("the first batch");
+    // The session as it was when its undo slot was last filled or emptied: what an undone
+    // flush or reset must give back.
+    let mut earlier = session.clone();
     for step in 0..iterations {
         // Steps are counted from one, so running that many steps of the seed again reaches it.
         let at = format!("session stress, seed {seed}, step {}, {at}", step + 1);
@@ -207,6 +384,40 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
             }
             continue;
         }
+        // One step in sixteen reloads the session with its own program.
+        if random.below(16) == 0 {
+            if let Some(reloaded) = reload(&at, program, &mut session, &mut random, seen) {
+                mirror = reloaded;
+                earlier = session.clone();
+            }
+            continue;
+        }
+        // In a run that keeps its undo, one flush or reset in four is refused by the host and
+        // undone. A flush with no input fills no slot, so there is none to undo.
+        if options.keep_undo && random.below(8) == 0 {
+            let resets = random.below(3) == 0;
+            let written = if resets {
+                session.reset().is_ok()
+            } else {
+                session.pending_inputs() > 0 && session.flush().is_ok()
+            };
+            if written {
+                session
+                    .undo_flush()
+                    .unwrap_or_else(|error| panic!("{at}: the undo fails: {error}"));
+                match resets {
+                    true => seen.undone_resets += 1,
+                    false => seen.undone_flushes += 1,
+                }
+                undone(&at, &session, &earlier, &mirror, &mut random);
+                assert!(session.undo_flush().is_err(), "{at}: a second undo");
+            } else {
+                // The flush or the reset failed: the session is what the mirror shows.
+                rebuilt(&at, &session, &mirror, &mut random);
+            }
+            earlier = session.clone();
+            continue;
+        }
         match random.below(20) {
             0..=8 => {
                 let handlers = mirror.handlers();
@@ -238,6 +449,7 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
                     }
                     seen.item_failures += session.item_failures().len() as u64;
                     rebuilt(&at, &session, &mirror, &mut random);
+                    earlier = session.clone();
                     // Nothing changed since: a second flush has nothing to say.
                     assert!(
                         matches!(session.flush(), Ok(None)),
@@ -261,6 +473,7 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
                         .apply(&batch)
                         .unwrap_or_else(|error| panic!("{at}: the mirror refuses: {error}"));
                     rebuilt(&at, &session, &mirror, &mut random);
+                    earlier = session.clone();
                 }
                 Err(_) => rebuilt(&at, &session, &mirror, &mut random),
             },
@@ -329,13 +542,18 @@ fn every_script_root_survives_random_inputs() {
         }
     }
     println!(
-        "{runs} runs of {iterations} steps: {} environment changes, {} argument changes, {} failed flushes, {} items realized, {} released, {} item failures",
+        "{runs} runs of {iterations} steps: {} environment changes, {} argument changes, {} failed flushes, {} items realized, {} released, {} item failures, {} reloads ({} with a reset instance, {} after a failed update), {} undone flushes, {} undone resets",
         seen.environment_changes,
         seen.argument_changes,
         seen.failed_flushes,
         seen.realized,
         seen.released,
-        seen.item_failures
+        seen.item_failures,
+        seen.reloads,
+        seen.holder_reloads,
+        seen.unflushed_reloads,
+        seen.undone_flushes,
+        seen.undone_resets
     );
     // The default settings reach each kind of input the test is for.
     if only.is_none() && seeds >= 4 && iterations >= 40 {
@@ -345,5 +563,8 @@ fn every_script_root_survives_random_inputs() {
         assert!(seen.realized > 0, "no item realized");
         assert!(seen.released > 0, "no item released");
         assert!(seen.item_failures > 0, "no realized item failed in a flush");
+        assert!(seen.reloads > 0, "no reload");
+        assert!(seen.undone_flushes > 0, "no undone flush");
+        assert!(seen.undone_resets > 0, "no undone reset");
     }
 }
