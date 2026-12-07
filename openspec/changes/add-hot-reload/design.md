@@ -49,9 +49,9 @@ The two users:
 
 **Goals:**
 
-- `reload(program)`: the new program runs, each component instance keeps its state where its
-  component, place and state still match, and the host gets one batch that takes it to the new
-  output.
+- `reload(program)`: the new program runs, each component instance keeps its whole state where it is
+  the same component at the same place with an unchanged state declaration, and the host gets one
+  batch that takes it to the new output. A `resetAll` option starts every instance over.
 - A failed reload leaves the session exactly as it was.
 - `undo_flush()`: back out the last successful flush, reset or reload, with no copy of the tables and
   no work in proportion to the session, so the player can undo one event.
@@ -152,8 +152,9 @@ each write; keeping one more segment of it is the cheapest rollback the tables h
 
 1. Check the root arguments and root environment values against the new program as `start` does.
    The root keeps its name; a program whose entry module lacks it fails.
-2. Take the seeds from `now`: each component instance's state by its *reload path* (decision 3),
-   with the inputs not yet flushed included, since they are in the state cells.
+2. Take the seeds from `now`: each component instance's state, with its state declaration, by its
+   *reload path* (decision 3), with the inputs not yet flushed included, since they are in the
+   state cells. With `reset_all`, take none.
 3. Build into `Live::default()`, a fresh `Journaled` and `Engine::caches(new program)`, with tracking
    on and keeping on as `start` does, each component instance seeded by decision 4.
 4. Encode the first batch as a reset batch in `epoch + 1`, sequence `0`.
@@ -180,10 +181,19 @@ already matches a new first batch against its drawn controls by position and kee
 (`fiddle-nx-rust-language`, "The player stays loaded across runs"), so it applies a reload batch the
 same way. A same-epoch reload that keeps node ids is open question 1.
 
-**The report.** `reload` returns `Reloaded { batch, reset }`, where `reset` lists the component
-instances whose state started over, each by its reload path written out, in tree order. An instance
-that is new in this program is not listed: it had no state to keep. The C and wasm ABIs return the
-batch as the payload, as `flush` does, and give the list through `nx_session_reload_report` /
+**The report.** `reload` returns `Reloaded { batch, report }`. The report names every instance that
+started over, each by its reload path written out, in tree order, in three lists:
+
+- `changed`: matched instances whose state declaration changed. These are the roots of the resets.
+- `below`: instances reset only because an instance above them is in `changed`.
+- `unmatched`: old instances that held state and that no new instance took (a component renamed,
+  moved to another parent, or removed).
+
+and `all: true` when `reset_all` was given, with the lists empty. Separating `changed` from `below`
+is free: the build knows, at each instance, whether it is the first reset on its path. A host can
+show a quiet note such as "Reset: TodoList" from `changed`. An instance that is new in this program
+is not listed: it had no state to keep. The C and wasm ABIs return the batch as the payload, as
+`flush` does, and give the report through `nx_session_reload_report` /
 `nx_wasm_session_reload_report` as JSON, like `nx_session_item_failures`.
 
 ### 3. A component instance is matched by its component and its place among instances
@@ -199,42 +209,55 @@ ending with the instance itself. A step is:
 - an ordinal: how many instances of the same component, with the same key, come before it under the
   same enclosing instance, in tree order.
 
-So an instance keeps its state when its component's name is the same, its parent instance kept its
-path, and it is still the n-th of its kind (or the one with its key) inside that parent. Elements,
-`if` branches and unkeyed rows between two instances do not count, only the order of instances of
-that component. A component renamed or moved to another module is another component, and starts
-over. Two old instances can't claim one new one: the ordinal makes paths unique.
+So an instance is matched when its component's name is the same, its parent instance kept its path,
+and it is still the n-th of its kind (or the one with its key) inside that parent. Elements, `if`
+branches and unkeyed rows between two instances do not count, only the order of instances of that
+component. Whether a matched instance keeps its state is decision 4. A component renamed or moved
+to another module is another component, and starts over. Two old instances can't claim one new
+one: the ordinal makes paths unique.
 
 This is the same idea as React's: type and position, or key. It differs in what "position" is.
 React matches by the element's position in its parent's rendered children, so wrapping a component
-in a new `<div>` resets it. Here, only instances of the same component under the same parent count,
-so wrapping, adding an element beside it, or moving it into an `if` keeps it. Inserting a second
-instance of the same component before it shifts the ordinal, as inserting before an unkeyed child
-does in React.
+in a new `<div>` remounts it. That is a side effect of React's reconciliation, not something Fast
+Refresh intends. Here, only instances of the same component under the same parent count, so
+wrapping, adding an element beside it, or moving it into an `if` keeps its state, on purpose; the
+docs say so. Inserting a second instance of the same component before it shifts the ordinal, as
+inserting before an unkeyed child does in React.
 
-### 4. State is kept field by field, by name and by a value check
+### 4. State is kept per component, and a reset takes the subtree with it
 
-For a matched instance, each state field of the new component is:
+**Rule.** A matched instance keeps its whole state when its component's state declaration is
+unchanged: the same field names, each with the same declared type. Otherwise the instance starts
+from its initial state, and so does every component instance below it in the tree, whatever their
+own declarations. Every other instance keeps its state. With `reset_all`, every instance starts
+over.
 
-- **kept** when the old instance had a state field of the same name and its value fits the new
-  field: written out as a host value (`to_host`), it is accepted by the new field's declared type as
-  a root argument is, and it holds no function, handler or component descriptor (those name the old
-  program);
-- **initialized** from its initializer, as in a first build, otherwise: a field that is new, renamed,
-  or whose value no longer fits.
+- **Same declared type** means the same type after names are resolved to qualified names, and every
+  record, union or alias it names has an unchanged declaration in turn (compared by structure, not
+  by program index). A record type that gains a field is a change: an old value would not fit it.
+- **Order does not matter.** The runtime holds state as a vector in declaration order
+  (`Component::state`, `live.rs:171`), but the seed is mapped to the new order by name, so
+  reordering fields is not a change. Nothing in the engine reads state by old position.
+- **No program values.** A state value holding a function, handler or component descriptor names the
+  old program, so an instance whose state holds one resets, as a changed declaration does.
+- **Subtree.** A child may have initialized its state from the parent's state or props. Keeping the
+  child's state under a reset parent could leave it out of step with what the parent now passes
+  down, so the child resets too, as a React remount resets the whole subtree. A subtree reset is a
+  property of the build: once an instance resets, the seeds of every instance below it are ignored.
+- Initializers run for every field, as today's seeding does (`place.rs:2360-2382`), and a kept
+  state replaces the initialized one whole.
 
-Old fields with no new field of the same name are dropped. Initializers run for every field, as
-today's seeding does (`place.rs:2360-2382`), and a kept value then replaces the initialized one, so a
-new field's initializer sees the props, not the kept values. The report lists an instance under
-`reset` when any of its fields was initialized rather than kept; open question 2 asks whether it
-should also say which fields.
+**Why per component.** The fields of one component usually hold invariants together: `items` and
+`selectedIndex`, `step` and `answers`. Keeping some fields and initializing others can make a
+combination the code could never reach. Flutter's hot reload shows the confusion: a field added to a
+`State` is not initialized, because the old state object is kept. Resetting the whole app on every
+edit, as Elm's reload does when the model changes, throws away navigation and half-filled forms,
+which defeats hot reload. React Fast Refresh and Compose Live Edit both keep or reset state per
+component, and so does this.
 
-React Fast Refresh keeps or resets a component's state as a whole: hooks are positional, so a change
-to their order or kinds resets all of them. NX state fields are named and typed, so a field can be
-kept on its own. The alternative, all or nothing per instance, is open question 2.
-
-The value check is what preview-session's "the new program accepts the current state" means for one
-component, so its rule and this one can meet.
+**`reset_all`.** For when kept state gets in the way, a reload can start every instance over: React's
+`// @refresh reset` for a file, or Flutter's hot restart. It is an option on the call in every host
+(decision 9), not a directive in the source.
 
 ### 5. Arguments, environment and keyed lists
 
@@ -282,11 +305,11 @@ the session's again, with their ids.
 
 | Host | Reload | Undo |
 | --- | --- | --- |
-| Rust | `Session::reload(&Program) -> Result<Reloaded>` | `Session::undo_flush() -> Result<Vec<DiscardedInput>>` |
-| `nx-api` | `session_reload(session, &ProgramArtifact)` | `session_undo_flush(session)` |
-| C ABI | `nx_session_reload(handle, program_artifact_ptr, out_buffer)`: the reset batch, or diagnostics; `nx_session_reload_report(handle, out_buffer)`: `{ "reset": [ ... ] }` | `nx_session_undo_flush(handle, out_buffer)`: a JSON array of the discarded inputs, written as a failed flush's note writes them (`"dispatch 3"`, `"realizeItem 2"`, ...), or diagnostics |
-| wasm | `nx_wasm_session_reload(handle, program)`, `nx_wasm_session_reload_report(handle)` | `nx_wasm_session_undo_flush(handle)` |
-| SDK | `NxSession.reload(program: NxProgramArtifact): { batch: Uint8Array; reset: string[] }` | `NxSession.undoFlush(): string[]` |
+| Rust | `Session::reload(&Program, ReloadOptions { reset_all }) -> Result<Reloaded>` | `Session::undo_flush() -> Result<Vec<DiscardedInput>>` |
+| `nx-api` | `session_reload(session, &ProgramArtifact, ReloadOptions)` | `session_undo_flush(session)` |
+| C ABI | `nx_session_reload(handle, program_artifact_ptr, flags, out_buffer)`, `flags` bit 0 `NX_RELOAD_RESET_ALL`, other bits `0`: the reset batch, or diagnostics; `nx_session_reload_report(handle, out_buffer)`: `{ "all", "changed", "below", "unmatched" }` | `nx_session_undo_flush(handle, out_buffer)`: a JSON array of the discarded inputs, written as a failed flush's note writes them (`"dispatch 3"`, `"realizeItem 2"`, ...), or diagnostics |
+| wasm | `nx_wasm_session_reload(handle, program, flags)`, `nx_wasm_session_reload_report(handle)` | `nx_wasm_session_undo_flush(handle)` |
+| SDK | `NxSession.reload(program: NxProgramArtifact, options?: { resetAll?: boolean }): { batch: Uint8Array; report: NxReloadReport }` | `NxSession.undoFlush(): string[]` |
 
 The C ABI version goes from `16` to `17`, the wasm ABI from `14` to `15` (`native/src/lib.rs` and
 `abi.ts` together). The session copies what it needs of the new artifact, as `start` does, so the
@@ -294,16 +317,20 @@ artifact may be freed after the call. `bindings/c/nx.h` is generated again.
 
 ### 10. Tests
 
-- **Rebuild model.** `reload` and `undoFlush` become session script steps. The model follows them:
-  at a `reload` step it maps its state map through reload paths with decision 4's rule, swaps its
-  program, drops its realized items and builds again; at an `undoFlush` step it goes back to the
+- **Rebuild model.** `reload` (with an optional `resetAll`) and `undoFlush` become session script
+  steps. The model follows them: at a `reload` step it maps its state map through reload paths with
+  decision 4's rule, subtree resets included, swaps its program, drops its realized items and builds
+  again; at an `undoFlush` step it goes back to the
   state map, source cells and realized items it held after the build before the last one. Every
   step's mirror is compared with the model's build, as today.
 - **Corpus.** A few corpus programs gain an edited twin (`<program>.v2`), and scripts reload between
-  them: a label changed (all state kept), a state field added, removed, renamed and retyped, a
-  component renamed, an instance wrapped in an element, a second instance inserted before, keyed
-  rows reordered then reloaded, a root argument the new program refuses, a reload with pending
-  inputs, a dispatch from the old epoch after a reload, and an undone reload followed by a dispatch.
+  them: a label changed (all state kept); a state field added, removed, renamed, retyped and
+  reordered (reordered keeps, the others reset); a record type a state field names gaining a field;
+  a parent whose declaration changed, so its children reset though theirs did not, beside an
+  unchanged sibling component that keeps its state; a component renamed; an instance wrapped in an
+  element; a second instance inserted before; keyed rows reordered then reloaded; `resetAll` on an
+  unchanged program; a root argument the new program refuses; a reload with pending inputs; a
+  dispatch from the old epoch after a reload; and an undone reload followed by a dispatch.
   The goldens pin the batches and the reports.
 - **Rollback.** A failed reload (build error, limit, refused batch size) and a panicking reload at
   several `n` leave the session equal to a clone taken before (tables, journal, marks, slot, epoch,
@@ -316,15 +343,20 @@ artifact may be freed after the call. `bindings/c/nx.h` is generated again.
 
 ### 11. Same as React Fast Refresh, and different
 
-Same: an edit swaps code in a running app; a component keeps its state when it is the same component
-at the same place, by key where there is one; a renamed component, or one whose state changed shape,
-starts over; an edit that fails to build changes nothing.
+Same: an edit swaps code in a running app; state is kept or reset per component; a component keeps
+its state when it is the same component at the same place, by key where there is one; a renamed
+component, or one whose state changed shape, starts over with its whole subtree, as a remount does;
+a reset-all escape hatch exists; an edit that fails to build changes nothing.
 
 Different, for the docs to call out:
 
-- State is kept field by field, not as a whole (decision 4).
+- "Same shape" is the state declaration's names and types, not the order and kinds of hooks.
+  Reordering fields keeps state; React resets on reordered hooks.
 - "Position" counts instances of the same component under the same parent, not element positions, so
-  wrapping keeps state (decision 3).
+  wrapping a component in a new element keeps its state (decision 3). In React that remount is a
+  side effect of reconciliation, not intent.
+- Reset-all is an option on the reload call, not a `// @refresh reset` comment in a file.
+- The report says which components reset and why; React resets silently.
 - The host gets a reset batch: its mirror is rebuilt, and host-side state that the NX state does not
   hold (focus, scroll) survives only where the host matches its views itself, as the fiddle does.
 - Realized items, the virtualized rows, start over.
@@ -335,8 +367,11 @@ Different, for the docs to call out:
 
 - **Reload paths keep the wrong state.** Two different instances of one component may swap state
   when an edit reorders them without keys, as in React. The report shows what reset, and keys fix it.
-- **The value check is the only guard on kept state.** A field that keeps its name and type but
-  changes meaning keeps its value. React has the same gap; a renamed field is the fix.
+- **A declaration check misses changes of meaning.** A field that keeps its name and type but
+  changes meaning, or an initializer that changes, keeps the old value. React has the same gap; a
+  renamed field or `resetAll` is the fix.
+- **Subtree resets lose more than needed.** A parent that adds an unrelated field resets every
+  component below it. That is the price of never mixing old and new state, and the report shows it.
 - **Memory for undo.** One more interval of journal and pages, and two table sets for one interval
   after a reset (decision 1). Measured by the bench, and open question 4 offers an option.
 - **The settled journal boundary.** A write that undoes past `settled` on a failed flush would undo
@@ -350,13 +385,11 @@ Different, for the docs to call out:
    section that frees type and template ids (a wire version bump in every mirror), and a diff of the
    new build against the old tree, or of their values. *Recommendation:* not in this change; reload
    writes a reset batch. Revisit when a host that cannot match views itself needs it.
-2. **State rule: by field, or per instance?** *Recommendation:* by field (decision 4), since NX state
-   is named and typed. The alternative, React's rule, keeps an instance's state only when every
-   field keeps its name and its value fits and no field was added, and otherwise resets the whole
-   instance: simpler to explain, and it never mixes kept and initialized fields whose initializers
-   depend on each other. If the owner prefers it, only decision 4 and the scenarios change. Either
-   way, should the report name the fields that reset? *Recommendation:* yes, cheaply, as
-   `Instance.field` entries beside the instance.
+2. **Keep state when only fields were appended?** A component whose new declaration only adds fields
+   at the end could keep the old fields and initialize the new ones. *Recommendation:* start strict:
+   any change resets. Add this later only if it is missed, since it brings back a small risk of
+   mixed state (the new field's initializer cannot see the kept values it may be meant to agree
+   with).
 3. **Keep realized items across a reload?** The session could keep each realized item's state by its
    element's reload path, items field and key, and use it when the host realizes the same key again
    before the next flush. *Recommendation:* not now; reload releases them as reset does. Add it if

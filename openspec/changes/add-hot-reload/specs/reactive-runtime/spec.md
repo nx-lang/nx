@@ -1,14 +1,17 @@
 ## ADDED Requirements
 
 ### Requirement: A session reloads a new program and writes a reset batch
-`Session::reload(program)` SHALL swap a new program into a live session. It SHALL build the root of
-the same name in the new program's entry module from the session's root arguments, root environment
-values and component state as they stand, the inputs not yet flushed included, with each component
-instance's state carried as "A reload keeps a component instance's state by its name and place"
-states. It SHALL return a reset batch in the next epoch, with sequence `0` and new node, type,
-template, string and token ids from `0`, built with stream and handler tables that hold only what
-the new output uses, and a report that lists, in tree order and by reload path written out, the
-component instances that held state before and whose state did not all carry over. After a reload
+`Session::reload(program, options)` SHALL swap a new program into a live session. It SHALL build the
+root of the same name in the new program's entry module from the session's root arguments, root
+environment values and component state as they stand, the inputs not yet flushed included, with
+each component instance's state carried as "A reload keeps a component's state when its state
+declaration is unchanged" states, or with no state carried when the options ask to reset all. It
+SHALL return a reset batch in the next epoch, with sequence `0` and new node, type, template,
+string and token ids from `0`, built with stream and handler tables that hold only what the new
+output uses, and a report that names, in tree order and by reload path written out, every instance
+that started over: in `changed`, matched instances whose state declaration changed; in `below`,
+instances that started over only because an instance above them did; in `unmatched`, old instances
+that held state and that no new instance took; and `all` when every instance was reset. After a reload
 the session SHALL have no input to flush, its dispatch sequence SHALL be `0`, and its next batch
 SHALL follow the reload batch. A reload SHALL release every realized item and discard its state,
 the reload batch SHALL hold no realized-item op, and realized item ids SHALL start again from `0`,
@@ -21,7 +24,7 @@ program as `start` checks them.
   only change is the counter's label text
 - **THEN** a fresh mirror that applies the reload batch SHALL read the new label with `count` equal
   to `3`, the batch SHALL have the reset flag, sequence `0` and the next epoch, and the report SHALL
-  list no instance
+  name no instance
 
 #### Scenario: A reload takes the inputs that were not flushed
 - **WHEN** a host dispatches a tap that takes a `Counter` from `3` to `4` and reloads with no flush
@@ -44,36 +47,49 @@ program as `start` checks them.
 - **THEN** the reload batch SHALL send 3 types, and the session's stream tables SHALL hold no type
   of the old program
 
-### Requirement: A reload keeps a component instance's state by its name and place
+### Requirement: A reload keeps a component's state when its state declaration is unchanged
 A reload SHALL match each component instance of the new build to at most one instance of the old
 tree by its *reload path*: from the root, one step for each component instance that encloses it and
 one for itself, each step holding the component's module identity and declared name, the key of the
 nearest keyed `for` row between the enclosing instance and this one when there is one, and the
 number of instances of the same component with the same key that come before it under the same
 enclosing instance, in tree order. Elements, blocks and unkeyed rows between two instances SHALL NOT
-be part of the path. For a matched instance, each state field of the new component SHALL keep the
-old instance's value of the field with the same name when that value, written as a host value, is
-accepted by the new field's declared type as a root argument is and holds no function, handler or
-component descriptor; every other state field SHALL take its initial value. An instance with no match
-SHALL start from its initial state, and state fields the new component does not declare SHALL be
-dropped.
+be part of the path. A matched instance SHALL keep its whole state when its component's state
+declaration is unchanged: the same field names, each with the same declared type, where a type is the
+same when it resolves to the same qualified names and every declaration it names is unchanged in
+turn. The order of the fields SHALL NOT matter: kept values SHALL be placed by name. Otherwise, or
+when its state holds a function, handler or component descriptor, the instance SHALL start from its
+initial state, and so SHALL every component instance below it, whatever their own declarations. An
+instance with no match SHALL start from its initial state. Every other instance SHALL keep its
+state. With the reset-all option, every instance SHALL start from its initial state.
 
-#### Scenario: A state field added
-- **WHEN** a `Counter` holding `count` equal to `3` is reloaded with a program whose `Counter` adds
-  a `step` state field initialized to `1`
-- **THEN** the instance SHALL hold `count` equal to `3` and `step` equal to `1`, and the report SHALL
-  list it
+#### Scenario: An unchanged component keeps its state beside a changed one
+- **WHEN** a page holds a `Counter` at `3` and a `Form` with typed text, and the program is reloaded
+  with a `Form` that adds a `touched` state field
+- **THEN** the `Counter` SHALL hold `3`, the `Form` SHALL hold its initial state, and the report
+  SHALL name the `Form` in `changed`
+
+#### Scenario: A reset parent resets its children
+- **WHEN** a `Wizard` with a state field `step` places a `Question` component holding an answer, and
+  the program is reloaded with a `Wizard` that adds a state field and an unchanged `Question`
+- **THEN** both SHALL hold their initial state, and the report SHALL name the `Wizard` in `changed`
+  and the `Question` in `below`
 
 #### Scenario: A state field retyped
 - **WHEN** a `Counter` holding `count` equal to `3` is reloaded with a program whose `count` field is
   a `string` initialized to `""`
 - **THEN** the instance SHALL hold `count` equal to `""`
 
+#### Scenario: Reordered fields keep their values
+- **WHEN** a component with state fields `a` and `b` is reloaded with a program that declares them as
+  `b` and `a`, with the same types
+- **THEN** the instance SHALL keep both values, each under its name
+
 #### Scenario: A component renamed
 - **WHEN** a `Counter` holding `count` equal to `3` is reloaded with a program that renames the
   component to `Tally`
-- **THEN** the `Tally` instance SHALL hold its initial state, and the report SHALL list the old
-  `Counter` instance
+- **THEN** the `Tally` instance SHALL hold its initial state, and the report SHALL name the old
+  `Counter` instance in `unmatched`
 
 #### Scenario: A wrapped component keeps its state
 - **WHEN** a `Counter` holding `count` equal to `3` is reloaded with a program that wraps it in a new
@@ -84,6 +100,11 @@ dropped.
 - **WHEN** a list of `Row` components keyed by id holds state in each row, the rows are reordered,
   and the program is reloaded with a label change
 - **THEN** each row SHALL hold the state of the row with its key
+
+#### Scenario: Reset all
+- **WHEN** a `Counter` holding `count` equal to `3` is reloaded with the same program and the reset-all
+  option
+- **THEN** the instance SHALL hold its initial state, and the report SHALL say `all`
 
 ### Requirement: A failed reload changes nothing
 A failed reload SHALL report the runtime's diagnostics and SHALL leave the session exactly as it
@@ -151,14 +172,15 @@ stream, handler or token table.
 
 ### Requirement: The rebuild model follows reloads and undone flushes
 The rebuild model SHALL follow a `reload` step by carrying its state for each identity path through
-reload paths and the state rule of "A reload keeps a component instance's state by its name and
-place", taking the new program, dropping its realized items and building again; and an `undoFlush`
+reload paths and the rule of "A reload keeps a component's state when its state declaration is
+unchanged", subtree resets and the reset-all option included, taking the new program, dropping its
+realized items and building again; and an `undoFlush`
 step by going back to the source cells, state and realized items it held after the build before its
 last one. Each step's mirror SHALL be compared with the model's build, as for the other steps.
 
 #### Scenario: A reload matches the model
-- **WHEN** a script dispatches three taps, flushes, reloads a twin program that adds a state field,
-  and dispatches once more
+- **WHEN** a script dispatches three taps, flushes, reloads a twin program whose parent component
+  adds a state field, and dispatches once more
 - **THEN** after each step, the session's mirror SHALL read the value of the model's build
 
 ## MODIFIED Requirements
@@ -282,8 +304,10 @@ batch, the failures, the report, the discarded inputs or a failed call's diagnos
 `nx_session_realize_item(handle, node, template, items, index, item, index_param, out_item,
 out_buffer)`, `nx_session_release_item(handle, item, out_buffer)`,
 `nx_session_item_failures(handle, out_buffer)`, `nx_session_reload(handle, program_artifact_ptr,
-out_buffer)`, whose payload is the reload batch, `nx_session_reload_report(handle, out_buffer)`,
-whose payload is the JSON `{ "reset": [...] }` of the last successful reload, and
+flags, out_buffer)`, whose payload is the reload batch and whose `flags` bit `0`
+(`NX_RELOAD_RESET_ALL`) asks to reset all, every other bit `0` or the call is refused,
+`nx_session_reload_report(handle, out_buffer)`, whose payload is the JSON `{ "all", "changed",
+"below", "unmatched" }` of the last successful reload, and
 `nx_session_undo_flush(handle, out_buffer)`, whose payload is a JSON array of the discarded inputs
 written as a failed flush's first note writes them. The session SHALL copy what it needs of the
 artifact `nx_session_reload` names, which may be freed after the call. A failure SHALL return the
@@ -307,8 +331,8 @@ managed wrapper is required by this change.
   `ITEM_REALIZE` op with it
 
 #### Scenario: A C host reloads and undoes
-- **WHEN** a C caller with a `Counter` at `3` reloads a program artifact that changes the label, frees
-  that artifact, and then calls `nx_session_undo_flush`
+- **WHEN** a C caller with a `Counter` at `3` reloads, with `flags` `0`, a program artifact that
+  changes the label, frees that artifact, and then calls `nx_session_undo_flush`
 - **THEN** the reload's buffer SHALL be a reset batch that reads `count` equal to `3`, and after the
   undo a dispatch of the old button's token and a flush SHALL succeed with the old label
 
@@ -317,28 +341,28 @@ A session script SHALL be a JSON file `specs/value-stream/runtime/<program>/<scr
 names a conformance corpus program, the root entrypoint, its arguments, the root environment values,
 the session options that differ from the defaults, and a list of steps. A step SHALL be one of
 `setArguments`, `setEnvironment`, `dispatch`, `realizeItem`, `releaseItem`, `flush`, `reset`,
-`reload` and `undoFlush`. A `reload` step SHALL name another conformance corpus program, the
-program to reload. A `realizeItem` step SHALL name its element by a number `k`, the `k`-th node in
-document order whose type has the named template field, together with the template field, the items
-field, the index and the parameter names. A `releaseItem` step SHALL name a realized item by `k`,
-the `k`-th `realizeItem` step of the script, from `0`, that realized a new item; a `realizeItem`
-that returned a realized item or failed SHALL not be counted, and releasing a realized item the
-session already released SHALL change nothing. A `dispatch` step SHALL hold the dispatches of one
-batch, each naming its handler by a number `k`, the `k`-th handler value from `0` in the value a
-mirror holds when the step runs, the root first and then each realized item in ascending id, in
-document order (pre-order, each node's fields ascending, list items in order), and its action in the
-tagged value form of the value stream's goldens. After an `undoFlush` step the runner's mirror SHALL
-be the one it held before the undone batch. A script SHALL never hold a token, a node id, a realized
-item id or a string id. Beside each script the corpus SHALL record: the batches the session writes,
-end to end, in `<script>.nxcs`; and in `<script>.expected.json`, for each step, the mirror's value
-after it, the realized items and their values, the realized item failures of a flush, the effects
-and stale reports of a dispatch, a realized item's failure, a failure's diagnostic code and
-discarded inputs, the report of a reload, the discarded inputs of an undo, and the meter report. Each
-component lifecycle of the conformance corpus SHALL be converted once to a script: its
-initialization to the root, and each batch to one `dispatch` step followed by `flush`, each
-`h<generation>-<n>` token replaced by the number of the handler at that place. The format SHALL be
-documented in `specs/value-stream/README.md`. A second runtime SHALL reproduce every `.nxcs` file
-byte for byte and every recorded report count for count.
+`reload` and `undoFlush`. A `reload` step SHALL name another conformance corpus program, the program
+to reload, and MAY ask to reset all. A `realizeItem` step SHALL name its element by a number `k`,
+the `k`-th node in document order whose type has the named template field, together with the
+template field, the items field, the index and the parameter names. A `releaseItem` step SHALL name
+a realized item by `k`, the `k`-th `realizeItem` step of the script, from `0`, that realized a new
+item; a `realizeItem` that returned a realized item or failed SHALL not be counted, and releasing a
+realized item the session already released SHALL change nothing. A `dispatch` step SHALL hold the
+dispatches of one batch, each naming its handler by a number `k`, the `k`-th handler value from `0`
+in the value a mirror holds when the step runs, the root first and then each realized item in
+ascending id, in document order (pre-order, each node's fields ascending, list items in order), and
+its action in the tagged value form of the value stream's goldens. After an `undoFlush` step the
+runner's mirror SHALL be the one it held before the undone batch. A script SHALL never hold a token,
+a node id, a realized item id or a string id. Beside each script the corpus SHALL record: the
+batches the session writes, end to end, in `<script>.nxcs`; and in `<script>.expected.json`, for
+each step, the mirror's value after it, the realized items and their values, the realized item
+failures of a flush, the effects and stale reports of a dispatch, a realized item's failure, a
+failure's diagnostic code and discarded inputs, the report of a reload, the discarded inputs of an
+undo, and the meter report. Each component lifecycle of the conformance corpus SHALL be converted
+once to a script: its initialization to the root, and each batch to one `dispatch` step followed by
+`flush`, each `h<generation>-<n>` token replaced by the number of the handler at that place. The
+format SHALL be documented in `specs/value-stream/README.md`. A second runtime SHALL reproduce every
+`.nxcs` file byte for byte and every recorded report count for count.
 
 #### Scenario: A script names a handler without a token
 - **WHEN** a script's step is `{ "dispatch": [{ "handler": 1, "action": { "record": "Button.Tapped",

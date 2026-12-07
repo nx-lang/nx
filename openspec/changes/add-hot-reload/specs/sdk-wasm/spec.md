@@ -9,9 +9,10 @@ session object with `dispatch`, `setArguments`, `setEnvironment`, `realizeItem`,
 stream node id and its fields and parameters by name, and SHALL return the realized item's id.
 `releaseItem(realized item)` SHALL return nothing. `itemFailures()` SHALL return the realized item
 failures of the last successful flush, each a realized item id and the SDK's diagnostics.
-`reload(program)` SHALL take another program artifact the SDK built, which the caller may dispose
-after the call, and SHALL return `{ batch, reset }`: the reload's reset batch and the reload paths
-of the component instances whose state did not all carry over. `undoFlush()` SHALL return the
+`reload(program, { resetAll })` SHALL take another program artifact the SDK built, which the caller
+may dispose after the call, and an optional `resetAll` that starts every component instance over,
+and SHALL return `{ batch, report }`: the reload's reset batch and the report of the instances that
+started over (`all`, `changed`, `below`, `unmatched`, each a list of reload paths). `undoFlush()` SHALL return the
 discarded inputs, written as a failed flush's note writes them. The first batch and each flush's
 and reload's batch SHALL be returned as a `Uint8Array` the caller owns, copied out of the module's
 memory before the result is released, and a flush that writes no batch SHALL return `undefined`.
@@ -51,7 +52,13 @@ SHALL raise the ABI version, to `15` for `reload` and `undoFlush`, and the SDK S
 #### Scenario: A page hot reloads a counter
 - **WHEN** a page's counter shows `3`, the page builds an edited program that changes the label,
   calls `reload` with it and applies the batch to a new `HostMirror`
-- **THEN** the mirror SHALL read the new label with `3`, and `reset` SHALL be empty
+- **THEN** the mirror SHALL read the new label with `3`, and the report's lists SHALL be empty
+
+#### Scenario: A page reloads with reset all
+- **WHEN** a page's counter shows `3` and the page calls `reload` with the same program and
+  `{ resetAll: true }`
+- **THEN** a new mirror that applies the batch SHALL read the initial count, and the report SHALL
+  have `all` set
 
 #### Scenario: A page undoes a flush it refuses
 - **WHEN** a page dispatches a tap, flushes, does not apply the batch, and calls `undoFlush`

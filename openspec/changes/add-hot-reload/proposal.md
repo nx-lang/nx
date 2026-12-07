@@ -15,11 +15,14 @@ program swap whose batch the host refuses, so the owner chose to add both in one
 
 - **`Session::reload(program)`.** Swaps a new program into a live session. It builds the root again
   under the new program from the session's root arguments, root environment values and inputs not
-  yet flushed. Each component instance keeps its state when its component, its place and its state
-  fields still match (decisions 3 and 4 in `design.md`); otherwise that instance starts from its
-  initial state. It returns a reset batch in the next epoch, built with fresh stream and handler
-  tables, which a host applies as it applies any reset batch, plus a report of the instances whose
-  state started over.
+  yet flushed. State is kept per component, as in React Fast Refresh: an instance keeps its whole
+  state when it is the same component at the same place and its state declaration is unchanged
+  (same field names and declared types). Otherwise it starts from its initial state, and so does
+  every component instance below it, as a React remount does (decisions 3 and 4 in `design.md`).
+  All other instances keep their state. A `resetAll` option starts every instance over, like
+  React's `// @refresh reset` or Flutter's hot restart. It returns a reset batch in the next epoch,
+  built with fresh stream and handler tables, which a host applies as it applies any reset batch,
+  plus a report that names every instance that started over and why.
 - **A failed reload changes nothing.** A new program that fails to build, a panic or a limit leaves
   the session exactly as it was, with its program, tree, tables, pending inputs and epoch, and
   reports the runtime's diagnostics.
@@ -29,10 +32,10 @@ program swap whose batch the host refuses, so the owner chose to add both in one
   built on #99's journal: the journal keeps the writes of the last flush interval and the session
   keeps the snapshot it held after the flush before, both moved, not copied.
 - **Hosts.** Both calls are exposed on every host: the Rust API (`nx-ir-runtime` and `nx-api`), the
-  C ABI (`nx_session_reload`, `nx_session_reload_report`, `nx_session_undo_flush`; ABI version 16 to
-  17), the wasm module (`nx_wasm_session_reload`, `nx_wasm_session_reload_report`,
-  `nx_wasm_session_undo_flush`; ABI version 14 to 15) and the TypeScript SDK's `NxSession`
-  (`reload(program)`, `undoFlush()`).
+  C ABI (`nx_session_reload` with a reset-all flag, `nx_session_reload_report`,
+  `nx_session_undo_flush`; ABI version 16 to 17), the wasm module (`nx_wasm_session_reload`,
+  `nx_wasm_session_reload_report`, `nx_wasm_session_undo_flush`; ABI version 14 to 15) and the
+  TypeScript SDK's `NxSession` (`reload(program, { resetAll })`, `undoFlush()`).
 - **Session scripts** gain `reload` and `undoFlush` steps, and the rebuild model follows both, so
   the corpus pins the batches and the kept state.
 - **Docs.** A website reference page on sessions for hosts, with hot reload and undo: where it is the
@@ -58,7 +61,8 @@ None.
 
 - `crates/nx-ir-runtime/src/session/`: `mod.rs` (`reload`, `undo_flush`, the undo slot,
   `fail_flush`), `tables.rs` (the journal keeps the last interval's records), `identity.rs` (reload
-  paths), `place.rs` (seeding state by reload path and the state rule), `probe.rs` (panic points).
+  paths), `place.rs` (seeding state by reload path, the state declaration check and subtree
+  resets), `probe.rs` (panic points).
 - `crates/nx-api/src/session.rs`, `crates/nx-ffi/src/lib.rs`, `bindings/c/nx.h` and its README,
   `bindings/wasm/native/src/lib.rs`, `bindings/wasm/src/{abi,host,types}.ts` and its README.
 - `specs/value-stream/runtime/` and its README: new steps, new corpus program pairs, goldens.
