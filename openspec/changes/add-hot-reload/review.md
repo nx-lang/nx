@@ -306,7 +306,7 @@ form, so both can be given to another program.
 
 ## New Findings Discovered During 2026-12-07 04:46 Verification
 
-### 🟡 Fixed - RF13 The same-program reload oracle does not hold in three cases the stress run draws
+### ✅ Verified - RF13 The same-program reload oracle does not hold in three cases the stress run draws
 - **Severity:** Medium
 - **Evidence:** The requirement "Reloads and undone flushes are checked against the rebuild model and stress oracles",
   decision 10 and task 3.4 say a `reload` with the same program "SHALL leave `states()` equal for every instance outside
@@ -329,8 +329,15 @@ form, so both can be given to another program.
   exactly those holders, `below` the stateful instances under them, and `unmatched` nothing. Update the requirement,
   decision 10 and task 3.4 together.
 - **Fix:** The oracle now compares against a flushed clone with the same inputs: if that flush fails, the reload must only not panic and pass `check`. Otherwise, with *holders* the instances outside realized items whose state holds a handler or function, `changed` must be exactly the holders, `below` exactly the stateful instances under them, `unmatched` empty, every other instance must hold the flushed clone's state, and with no holder the reload batch must read as the clone's `reset` batch. The requirement (two scenarios), decision 10 and task 3.4 changed together.
+- **Verification:** The requirement with its two scenarios, decision 10 and task 3.4 now compare with a flushed clone,
+  skip the comparison when that flush fails, name the holders, and ask for the `reset` comparison only with no holder.
+  All three cases of the finding are covered. Two things to settle when task 3.4 is written, neither a finding: the
+  oracle does not say what holds when the reload itself returns an error (the session should then equal a clone taken
+  before, as task 2.8 has it, and the model check does not apply to a session with pending inputs); and a holder under
+  another holder is in `changed` by the report's word "only", so the value check has to be evaluated under a reset
+  ancestor too, though decision 4 says the seeds below a reset are ignored.
 
-### 🟡 Fixed - RF14 A stateless component that gains state resets its subtree but is in no list, so `below` names no cause
+### ✅ Verified - RF14 A stateless component that gains state resets its subtree but is in no list, so `below` names no cause
 - **Severity:** Low
 - **Evidence:** Task 2.7 tests "a stateless component gaining state resets its subtree", which the rule gives: the
   declaration changed, so the instance and everything below start over. The report requirement lists in `changed` only
@@ -342,8 +349,11 @@ form, so both can be given to another program.
 - **Recommendation:** Say that an instance holds state when its component declares a state field in the old program or
   in the new one, so the root of every reset is in `changed`. Add the stateless-to-stateful report to the test of 2.7.
 - **Fix:** An instance holds state when its component declares a state field in the old program or in the new one, so the root of every reset is in `changed` (report requirement, decision 2). Scenario "A stateless component that gains state" and the report check in task 2.7 added.
+- **Verification:** The report requirement and decision 2 count a state field in the old or the new declaration, so
+  the root of every reset is in `changed`. The scenario "A stateless component that gains state" and the report check
+  in task 2.7 pin it.
 
-### 🟡 Fixed - RF15 The `packages/web` replay suite cannot apply an undone batch "to a copy"
+### ✅ Verified - RF15 The `packages/web` replay suite cannot apply an undone batch "to a copy"
 - **Severity:** Low
 - **Evidence:** The script requirement says "a suite that replays a `.nxcs` file into one mirror or applier SHALL apply
   an undone batch to a copy and drop the copy", and task 3.3 lists `packages/web/test/goldens.test.ts`. That suite
@@ -356,6 +366,11 @@ form, so both can be given to another program.
   batch to the mirror or applier it goes on with; it MAY apply it to a copy". In task 3.3, have the web suite read the
   expected file and skip the batch, and drop the Rust goldens suite from the list or say it needs nothing.
 - **Fix:** A replaying suite SHALL NOT apply an undone batch to the mirror or applier it goes on with, and MAY apply it to a copy (scripts requirement and its scenario). Decision 10 and task 3.3: the value-stream suite applies it to a copy; the web suite reads the expected file and skips it; `crates/nx-value-stream/tests/goldens.rs` applies no session batch and is dropped from the list. Also fixed the two slips: decision 1a now says the flag is read in `flush`, `reset`, `reload` and `settle`, and decision 1's long line is re-wrapped.
+- **Verification:** The script requirement and its scenario now forbid applying an undone batch to the mirror or
+  applier the suite goes on with and allow a copy; decision 10, task 3.3 and the proposal have the value-stream suite
+  copy, the web suite read the expected file and skip, and the Rust goldens suite need nothing. The two slips are
+  fixed too: decision 1a names `flush`, `reset`, `reload` and `settle`, and decision 1's line is wrapped. Task 3.4 now
+  has one line over the file's width.
 
 ## Summary
 - The core of the plan holds against the code. `undo_flush` restores everything a failed flush restores plus the one
@@ -385,3 +400,6 @@ form, so both can be given to another program.
   pre-update and under an instance whose state holds a handler; RF14 (Low), the report has no place for a stateless
   component that gains state; RF15 (Low), the web suite cannot copy a `DomApplier`. None changes the design; each is
   a wording fix in the deltas and tasks.
+- **Verification 2026-12-07** against `7a4f68a5`: RF13, RF14 and RF15 are verified, with the two wording slips of
+  RF7 and RF12. All fifteen findings are now verified and no new one is added. `openspec validate add-hot-reload
+  --strict` passes. The plan is ready to build; the notes under RF10 and RF13 are for the implementer.
