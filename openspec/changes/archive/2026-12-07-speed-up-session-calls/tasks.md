@@ -101,4 +101,4 @@
 
 ## 6. Archive
 
-- [ ] 6.1 Sync the spec delta and archive the change on the PR before merge.
+- [x] 6.1 Sync the spec delta and archive the change on the PR before merge.
