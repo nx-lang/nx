@@ -619,7 +619,7 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
 - **Verification:** The prose is rewrapped and says what the code does; the field has its doc comment; the host test
   draws on each live edit. The table's new row is still wider than its columns, which changes nothing rendered.
 
-### 🔧 Fixed - RF27 A value waiting for a pause still goes live after composing begins
+### ✅ Verified - RF27 A value waiting for a pause still goes live after composing begins
 - **Severity:** Low
 - **Evidence:** `packages/viewer/src/index.ts:2473`: an `input` with `isComposing` skips `#goLive`, which is also what
   clears the timer of the entry before it. At the default 300 ms, typing `5` and beginning to compose within the
@@ -632,6 +632,10 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
   live with the whole entry. Test: "holds a typed entry waiting to go live while a composition starts". Holding a
   tree a host sets mid-composition, by its own timing, is not done: the host chooses when to draw, and no host here
   draws later than the edit with an input method in use.
+- **Verification:** `index.ts:2481-2488` clears the timer on `compositionstart` when the value going live is this
+  field's; `compositionend` then goes live with the whole entry, or with the entry typed before when the composition
+  is cancelled. The test types `5`, starts composing at 100 ms and sees nothing live until `compositionend`. Not
+  holding a tree set mid-composition is accepted as the host's timing. Not run in a browser.
 
 ## Summary
 - The core of the plan holds against the code. `undo_flush` restores everything a failed flush restores plus the one
@@ -696,3 +700,5 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
   and one that sets it in a microtask, each with Escape, Enter and typing back to the first value. Not going live on
   the opening validate loses no value waiting at 300 ms, and ending the session before the revert is safe for every
   caller. One new Low finding, RF27, is open. `pnpm test` in `packages/viewer` passes, 277 tests.
+- **Fix verification 2026-12-07** against `14a78ac9`: RF27 is verified, with no new findings. All twenty-seven findings
+  are now verified. `pnpm test` in `packages/viewer` passes, 278 tests.
