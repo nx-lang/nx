@@ -150,21 +150,29 @@ given, and three lists, empty when `all` is `true`: `changed`, the matched insta
 whose state declaration changed or whose kept value failed the value check; `below`, the matched
 instances that held state and started over only because an instance above them is in `changed` or
 `below`; and `unmatched`, the old instances that held state and that no new instance took. An
-instance holds state when its component declares at least one state field. Instances with no state,
-instances new in the new program and instances under a realized item SHALL NOT be listed. `changed`
-and `below` SHALL be in the new build's tree order and `unmatched` in the old tree's. Each entry
-SHALL be an object `{ "component", "module", "path" }`: the declared name, the identity of the
-declaring module, and the reload path written out, each step as the component's name (written
-`module::Name` only when two linked modules declare that name), then its keys, if any, in brackets,
-comma-separated and outermost first, each written as `identity::signature` writes a key, then `#` and
-the ordinal, steps joined by `/` from the root's component down, as in `Page#0/TodoList["a"]#0`. The
-report SHALL be kept with the session: it answers for the last successful reload, and an undone
-reload SHALL restore the report the session held before it, or none.
+instance holds state when its component declares at least one state field in the old program or in
+the new one, so the root of every reset is in `changed`. Instances with no state, instances new in
+the new program and instances under a realized item SHALL NOT be listed. `changed` and `below` SHALL
+be in the new build's tree order and `unmatched` in the old tree's. Each entry SHALL be an object `{
+"component", "module", "path" }`: the declared name, the identity of the declaring module, and the
+reload path written out, each step as the component's name (written `module::Name` only when two
+linked modules declare that name), then its keys, if any, in brackets, comma-separated and outermost
+first, each written as `identity::signature` writes a key, then `#` and the ordinal, steps joined by
+`/` from the root's component down, as in `Page#0/TodoList["a"]#0`. The report SHALL be kept with
+the session: it answers for the last successful reload, and an undone reload SHALL restore the
+report the session held before it, or none.
+
 
 #### Scenario: A note from the report
 - **WHEN** a page's `TodoList` keyed `"a"` under `Page` adds a state field in a reload
 - **THEN** `changed` SHALL hold `{ "component": "TodoList", "module": <its module>, "path":
   "Page#0/TodoList[\"a\"]#0" }`
+
+#### Scenario: A stateless component that gains state
+- **WHEN** a stateless `Panel` places a `Counter` at `3`, and the program is reloaded with a `Panel`
+  that declares a state field
+- **THEN** the report SHALL name the `Panel` in `changed` and the `Counter` in `below`, and the
+  `Counter` SHALL hold its initial state
 
 #### Scenario: The report after an undone reload
 - **WHEN** a session that was never reloaded is reloaded, and the reload is undone
@@ -247,12 +255,17 @@ default; without it the session SHALL keep nothing to undo, and `undo_flush` SHA
 After a `reload` or an `undoFlush` step, the session SHALL be checked against the rebuild model,
 `rebuilt()`, as after any other step. Since the model takes its seeds from the session's own state,
 the per-component rule SHALL be pinned by tests of each case and by the reports recorded in the
-goldens. The randomized session stress run SHALL also draw `reload` and `undo_flush`: a `reload`
-with the same program and no option SHALL leave `states()` equal for every instance outside realized
-items whose state holds no handler or function, with empty report lists, and its batch SHALL read
-what a `reset`'s batch reads; an `undo_flush` in a session with `keep_undo`, after a random flush or
-reset, SHALL leave `states()`, the tables and the marks equal to a clone taken at the earlier flush,
-and the mirror that never applied the undone batch SHALL pass the model check.
+goldens. The randomized session stress run SHALL also draw `reload` and `undo_flush`. A `reload`
+with the same program and no option SHALL be compared with a clone of the session that is flushed:
+when that flush fails, the reload SHALL only not panic and pass the model check. Otherwise, with the
+*holders* being the instances outside realized items whose state holds a handler or function, the
+report's `changed` SHALL hold exactly the holders, `below` exactly the instances that hold state
+under them, and `unmatched` nothing; every other instance outside realized items SHALL hold the
+flushed clone's state; and with no holder, the reload batch SHALL read what the clone's `reset`
+batch reads. An `undo_flush` in a session with `keep_undo`, after a random flush or reset, SHALL
+leave `states()`, the tables and the marks equal to a clone taken at the earlier flush, and the
+mirror that never applied the undone batch SHALL pass the model check.
+
 
 #### Scenario: A reload matches the model
 - **WHEN** a script dispatches three taps, flushes, reloads a twin program whose parent component
@@ -260,9 +273,15 @@ and the mirror that never applied the undone batch SHALL pass the model check.
 - **THEN** after each step, the session's mirror SHALL read the value of the model's build
 
 #### Scenario: A same-program reload keeps every state
-- **WHEN** the stress run reloads a session with its own program at a random step
-- **THEN** `states()` SHALL be equal before and after for every instance outside realized items whose
-  state holds no handler or function
+- **WHEN** the stress run reloads a session with its own program at a random step, with inputs not
+  yet flushed, and a clone of the session flushes without failing
+- **THEN** every instance outside realized items that is not a holder or below one SHALL hold the
+  flushed clone's state, and the report SHALL list the holders in `changed` and the instances that
+  hold state under them in `below`
+
+#### Scenario: A same-program reload when the flush would fail
+- **WHEN** the stress run reloads a session whose clone's flush fails
+- **THEN** the reload SHALL NOT panic, and the session SHALL pass the model check
 
 ## MODIFIED Requirements
 
@@ -439,18 +458,18 @@ its action in the tagged value form of the value stream's goldens. A script that
 `undoFlush` step SHALL start its session with `keep_undo`. After an `undoFlush` step the runner's
 mirror SHALL be the one it held before the undone batch. The undone batch SHALL stay in
 `<script>.nxcs`, and the expected file SHALL mark the step that wrote it `"undone": true`; a suite
-that replays a `.nxcs` file into one mirror or applier SHALL apply an undone batch to a copy and
-drop the copy. A script SHALL never hold a token, a node id, a realized item id or a string id.
-Beside each script the corpus SHALL record: the batches the session writes, end to end, in
-`<script>.nxcs`; and in `<script>.expected.json`, for each step, the mirror's value after it, the
-realized items and their values, the realized item failures of a flush, the effects and stale
-reports of a dispatch, a realized item's failure, a failure's diagnostic code and discarded inputs,
-the report of a reload, the discarded inputs of an undo, and the meter report. Each component
-lifecycle of the conformance corpus SHALL be converted once to a script: its initialization to the
-root, and each batch to one `dispatch` step followed by `flush`, each `h<generation>-<n>` token
-replaced by the number of the handler at that place. The format SHALL be documented in
-`specs/value-stream/README.md`. A second runtime SHALL reproduce every `.nxcs` file byte for byte
-and every recorded report count for count.
+that replays a `.nxcs` file into one mirror or applier SHALL NOT apply an undone batch to the mirror
+or applier it goes on with; it MAY apply it to a copy. A script SHALL never hold a token, a node id,
+a realized item id or a string id. Beside each script the corpus SHALL record: the batches the
+session writes, end to end, in `<script>.nxcs`; and in `<script>.expected.json`, for each step, the
+mirror's value after it, the realized items and their values, the realized item failures of a flush,
+the effects and stale reports of a dispatch, a realized item's failure, a failure's diagnostic code
+and discarded inputs, the report of a reload, the discarded inputs of an undo, and the meter report.
+Each component lifecycle of the conformance corpus SHALL be converted once to a script: its
+initialization to the root, and each batch to one `dispatch` step followed by `flush`, each
+`h<generation>-<n>` token replaced by the number of the handler at that place. The format SHALL be
+documented in `specs/value-stream/README.md`. A second runtime SHALL reproduce every `.nxcs` file
+byte for byte and every recorded report count for count.
 
 
 #### Scenario: A script names a handler without a token
@@ -482,8 +501,8 @@ and every recorded report count for count.
 #### Scenario: Replaying a stream with an undone batch
 - **WHEN** a script flushes, undoes the flush and flushes again, and a golden suite replays its
   `.nxcs` into one mirror
-- **THEN** the suite SHALL apply the undone batch to a copy of the mirror, and the mirror SHALL take
-  the next batch, which carries the same sequence number
+- **THEN** the suite SHALL NOT apply the undone batch to its mirror, which SHALL take the next batch,
+  carrying the same sequence number
 
 ### Requirement: The metered build reports deterministic counts by source site
 Under the feature `metered`, a session and `render_once` SHALL be able to return a *meter report*:

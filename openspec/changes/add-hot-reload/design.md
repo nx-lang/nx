@@ -87,10 +87,10 @@ The two users:
 `SessionOptions::keep_undo` (decision 1a). Without it, `undo_flush` fails with `nx-session-undo`.
 
 A `flush` that returned early with no input (`mod.rs:825-831`) changed nothing an undo restores (it
-clears `item_failures` and the fuel only) and is not a flush to undo. A failed `flush` or `reload` leaves the undo slot as it was: the last successful call can
-still be undone. A `start` cannot be undone. After an undo there is nothing to undo until the next
-successful flush, reset or reload; a second `undo_flush` fails with `nx-session-undo` and changes
-nothing.
+clears `item_failures` and the fuel only) and is not a flush to undo. A failed `flush` or `reload`
+leaves the undo slot as it was: the last successful call can still be undone. A `start` cannot be
+undone. After an undo there is nothing to undo until the next successful flush, reset or reload; a
+second `undo_flush` fails with `nx-session-undo` and changes nothing.
 
 **What is restored**, for a flush or reset:
 
@@ -161,16 +161,14 @@ Because that cost is per session on every host, and most hosts never call `undo_
 kept only when the session is started with `keep_undo: true`. With it off (the default), `settle`
 clears the journal as today, the old `flushed` is dropped as today, a reload keeps nothing of the
 old session, and `undo_flush` fails with `nx-session-undo`. Production sessions pay nothing. The
-option is one flag read at the two places the slot is filled. Hosts set it at start: `keepUndo` in
-the C and wasm start request's `options`, `keepUndo` in the SDK's `startSession` options. The
-fiddle's player turns it on. Task 1.6 measures the slot's memory with the kept store, free lists and
-runs counted, on a session with many kept results as well as the large-tables case, and records it
-here.
-
-**`Session: Clone`** copies the slot with everything else. The rebuild model starts with no slot.
-
-*Why not snapshot the tables?* That is the copy #99 removed. The journal already holds how to undo
-each write; keeping one more segment of it is the cheapest rollback the tables have.
+option is one flag read where the slot is filled, in `flush`, `reset` and `reload`, and by `settle`.
+Hosts set it at start: `keepUndo` in the C and wasm start request's `options`, `keepUndo` in the
+SDK's `startSession` options. The fiddle's player turns it on. Task 1.6 measures the slot's memory
+with the kept store, free lists and runs counted, on a session with many kept results as well as the
+large-tables case, and records it here. **`Session: Clone`** copies the slot with everything else.
+The rebuild model starts with no slot. *Why not snapshot the tables?* That is the copy #99 removed.
+The journal already holds how to undo each write; keeping one more segment of it is the cheapest
+rollback the tables have.
 
 ### 2. `reload` builds the new session aside, as `rebuilt` does, and swaps it in
 
@@ -234,7 +232,8 @@ brackets, comma-separated and outermost first, each written by `identity::signat
 the ordinal; steps are joined by `/`, from the root's component down. A name declared in two modules
 is written `module::Name` in the path; otherwise the module is left out of the path.
 
-- `changed`: matched instances that held state (a non-empty state declaration) and whose state
+- `changed`: matched instances that held state (a state field in the old or the new declaration,
+  so a stateless component that gains state is listed) and whose state
   declaration changed or whose kept value failed the value check (decision 4). These are the roots
   of the resets.
 - `below`: matched instances that held state, below an instance in `changed` or `below`, reset only
@@ -431,9 +430,15 @@ any other C ABI version at load (`bindings/dotnet/src/NxLang.Sdk/Interop/NxNativ
   with the state they hold, not which state a reload kept. The per-component rule itself is pinned
   by the hand-written tests (task 2.5) and the goldens' reports, plus two oracles in the stress run.
 - **Stress oracles** (`tests/session_stress.rs`, which draws `flush` and `reset` at `:232-257`):
-  (a) draw `reload` with the same program and no option: `states()` must be equal before and after
-  for every instance outside realized items whose state holds no handler or function, the report's
-  lists empty, and its batch must read what a `reset`'s batch reads; (b) with `keep_undo`, draw
+  (a) draw `reload` with the same program and no option, compared against a reference with the
+  same inputs: take a clone and `flush` it. If that flush fails, skip the comparison and require
+  only that the reload does not panic and the session passes `check` (a failed update makes the
+  reload fall back to stale seeds, where `reset` would fail). Otherwise let *holders* be the
+  instances outside realized items whose state holds a handler or function; they fail the value
+  check. The report's `changed` must be exactly the holders, `below` exactly the stateful instances
+  under them, and `unmatched` empty; every other instance outside realized items must hold the
+  flushed clone's state; and when there are no holders, the reload batch must read what the clone's
+  `reset` batch reads. (b) with `keep_undo`, draw
   `undo_flush` after a random flush or reset: `states()`, the tables and the marks must equal a clone
   taken at the earlier flush, and the old mirror, which never applied the undone batch, must pass
   `check` against `rebuilt()`.
@@ -451,11 +456,14 @@ any other C ABI version at load (`bindings/dotnet/src/NxLang.Sdk/Interop/NxNativ
   goldens pin the batches and the reports.
 - **Undone batches in `.nxcs`.** The undone batch stays in `<script>.nxcs`, since it is bytes a
   second runtime must reproduce, and its step is recorded with `"undone": true` in the expected
-  file. Three suites replay each `.nxcs` into one mirror or applier
-  (`packages/value-stream/test/goldens.test.ts:93-112`, `packages/web/test/goldens.test.ts:76-92`,
-  `crates/nx-value-stream/tests/goldens.rs:547-565`); they apply an undone batch to a copy of the
-  mirror and drop the copy, since the next batch reuses its sequence number. A reload batch needs
-  nothing: it is a reset batch, and the same mirror takes it (`packages/value-stream/src/mirror.ts:836-864`).
+  file. Two suites replay each `.nxcs` into one mirror or applier
+  (`packages/value-stream/test/goldens.test.ts:93-112`, `packages/web/test/goldens.test.ts:76-92`).
+  Neither applies an undone batch to the mirror or applier it goes on with, since the next batch
+  reuses its sequence number: the value-stream suite may apply it to a copy of its mirror; the web
+  suite, whose `DomApplier` cannot be copied, reads the expected file and skips it.
+  `crates/nx-value-stream/tests/goldens.rs:547-565` applies no session batch and needs nothing. A
+  reload batch needs nothing: it is a reset batch, and the same mirror takes it
+  (`packages/value-stream/src/mirror.ts:836-864`).
 - **Rollback.** A failed reload (build error, limit, refused batch size) and a panicking reload at
   several `n` leave the session equal to a clone taken before (tables, journal, marks, slot, epoch,
   `inbound`, pending inputs), and a later flush matches the rebuild model. `undo_flush` after a

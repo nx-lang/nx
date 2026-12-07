@@ -78,7 +78,8 @@
       stateless component gaining state resets its subtree; component renamed (`unmatched`);
       wrapped; keyed rows moved; nested keyed rows with the outer rows reordered; unkeyed instance
       inserted before; stateful realized rows (empty report); `reset_all` on an unchanged program;
-      the report after an undone reload.
+      the report after an undone reload; a stateless component gaining state, reported in `changed`
+      with its stateful children in `below`.
 - [ ] 2.8 Rollback tests: a reload whose program fails to render, whose root arguments the new program
       refuses, that reaches fuel, node and batch-cell limits, and that panics at the panic point and at
       several `panic_after_writes(n)` of the new build and of the step-2 update; each leaves the
@@ -98,12 +99,16 @@
 - [ ] 3.2 Corpus twins (`<program>.v2`) and scripts for the cases of task 2.7 and an undo after each of
       flush, reset and reload. Generate the `.nxcs` and expected goldens; the undone batch stays in
       `.nxcs`.
-- [ ] 3.3 The three suites that replay `.nxcs` into one mirror or applier apply a batch marked undone
-      to a copy and drop it: `packages/value-stream/test/goldens.test.ts`,
-      `packages/web/test/goldens.test.ts`, `crates/nx-value-stream/tests/goldens.rs`.
-- [ ] 3.4 `tests/session_stress.rs`: draw `reload` with the same program (oracle: `states()` equal
-      outside realized items for states with no handler or function, empty report, batch reads as a
-      `reset`'s) and, in sessions started with `keep_undo`, `undo_flush` after a random flush or reset
+- [ ] 3.3 The suites that replay `.nxcs` into one mirror or applier don't apply a batch marked undone
+      to the one they go on with: `packages/value-stream/test/goldens.test.ts` applies it to a copy of
+      its mirror and drops the copy; `packages/web/test/goldens.test.ts` reads the expected file and
+      skips it, since a `DomApplier` cannot be copied. `crates/nx-value-stream/tests/goldens.rs`
+      applies no session batch and needs nothing.
+- [ ] 3.4 `tests/session_stress.rs`: draw `reload` with the same program (oracle: flush a clone; if
+      that fails, only no panic and `check`; otherwise `changed` is exactly the instances whose state
+      holds a handler or function, `below` exactly the stateful instances under them, `unmatched`
+      empty, every other instance outside realized items holds the flushed clone's state, and with no
+      such holder the reload batch reads as the clone's `reset` batch) and, in sessions started with `keep_undo`, `undo_flush` after a random flush or reset
       (oracle: `states()`, tables and marks equal a clone at the earlier flush; the old mirror passes
       `check`).
 

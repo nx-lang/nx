@@ -72,8 +72,8 @@ None.
   `bindings/dotnet` (`SupportedAbiVersion` to `17`, no new wrapper),
   `bindings/wasm/native/src/lib.rs`, `bindings/wasm/src/{abi,host,types}.ts` and its README.
 - `specs/value-stream/runtime/` and its README: new steps, new corpus program pairs, goldens; the
-  three suites that replay `.nxcs` files (`packages/value-stream`, `packages/web`,
-  `crates/nx-value-stream`) learn undone batches; `crates/nx-ir-runtime/tests/session_stress.rs`
+  two suites that replay `.nxcs` files (`packages/value-stream`, `packages/web`) skip undone
+  batches; `crates/nx-ir-runtime/tests/session_stress.rs`
   draws `reload` and `undo_flush`.
 - `sites/website/src/content/docs/reference/concepts/`: a new page on sessions for hosts.
 - The DrawnUI fiddle's player, in its own repository.
