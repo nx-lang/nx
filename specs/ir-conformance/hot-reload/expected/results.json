@@ -253,6 +253,24 @@
       "title": "listed"
     }
   },
+  "main.nx::Nested": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Grow",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        }
+      ],
+      "title": "nested"
+    }
+  },
   "main.nx::Page": {
     "batches": [],
     "initial": {

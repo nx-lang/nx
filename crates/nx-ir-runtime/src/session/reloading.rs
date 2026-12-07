@@ -591,6 +591,53 @@ fn a_reload_out_of_stack_fails_and_resets_nothing() {
     assert!(reload::refused_by_type(&error));
 }
 
+/// The check of a kept state value runs out of stack where the rest of the reload does not:
+/// `Nested` holds a chain of a type that names itself, grown long, and the reload is given
+/// twice the stack a reload of the same page with a short chain needs. The reload fails with
+/// the limit named and changes nothing. It does not take the value it could not check for one
+/// that no longer fits, which would start `Nested` over and list it as changed.
+#[test]
+fn a_kept_value_too_deep_to_check_fails_the_reload() {
+    let same = corpus_program("hot-reload");
+    // The least stack a reload of the page needs with a chain one link long, to 256 bytes.
+    let (short, _) = started("Nested", false);
+    let enough = (0..)
+        .map(|step| step * 256)
+        .find(|bytes| {
+            let mut tried = short.clone();
+            tried.set_stack_budget(*bytes);
+            tried.reload(&same, ReloadOptions::default()).is_ok()
+        })
+        .expect("a budget");
+    let budget = 2 * enough;
+
+    // Each tap wraps the chain four deep, so twelve make forty-eight links. The chain is no
+    // part of the output, so the flush writes nothing.
+    let (mut session, mirror) = started("Nested", false);
+    for _ in 0..12 {
+        dispatch(&mut session, &mirror, 0);
+    }
+    assert_eq!(session.flush().expect("the flush"), None);
+    let before = session.clone();
+    let default = session.options.max_stack_bytes;
+    session.set_stack_budget(budget);
+    let error = session
+        .reload(&same, ReloadOptions::default())
+        .expect_err("the chain is too deep to check on this stack");
+    assert_eq!(
+        error.diagnostics[0].limit.map(|limit| limit.name),
+        Some("maxStackBytes")
+    );
+    session.set_stack_budget(default);
+    assert_unchanged(&session, &before, "a kept value too deep to check");
+    assert_eq!(session.reload_report(), None);
+
+    // With the stack for it the same reload keeps the chain: nothing started over.
+    let (report, _) = reload(&mut session, &same);
+    assert_eq!(report, ReloadReport::default());
+    assert_eq!(session.states(), before.states());
+}
+
 /// A reload whose update under the old program fails still reloads, from the tree as it
 /// stands: the old program may hold the fault the new one fixes. `Fixed` divides by a state a
 /// pending tap takes to zero, and the new body does not divide.

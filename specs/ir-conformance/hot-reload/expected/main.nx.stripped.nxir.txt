@@ -1,6 +1,6 @@
-module main.nx fingerprint 4006577059277828565
+module main.nx fingerprint 12251889201262031835
 requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 record-keys-v1
-entrypoints functions [entry entries first rest tags EntryRow page] components [Node Label Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells Old Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed]
+entrypoints functions [entry entries first rest tags EntryRow wrap page] components [Node Label Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells Old Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested]
 
 component Node abstract external
 
@@ -397,6 +397,24 @@ component Fixed state Fixed.State
       </Button>
     </Panel>
 
+record Chain
+  next: Chain?
+
+function wrap(chain: Chain): Chain =
+  <Chain next=chain />
+
+component Nested state Nested.State
+  state
+    chain: Chain = <Chain />
+  body =
+    <Panel title="nested">
+      <Button label="Grow"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Nested =>
+          <Nested.State.Update chain=wrap(wrap(wrap(wrap(chain)))) />
+      >
+      </Button>
+    </Panel>
+
 function page() =
   <Label text="hot reload" />
 
@@ -513,6 +531,12 @@ record Fixed.State
 
 record Fixed.State.Update update of Fixed.State
   d: int
+
+record Nested.State
+  chain: Chain required
+
+record Nested.State.Update update of Nested.State
+  chain: Chain
 
 templates
   template @1 in entry
@@ -822,6 +846,20 @@ templates
       children[0]=<Button> @435
         label="Down"
         onTapped={hole 1: value @434}
-  template @438 in page
-    <Label> @438
+  template @438 in wrap
+    <Chain> @438
+      next={hole 0: value @437}
+  template @439 in Nested
+    <Chain> @439
+  template @451 in Nested handler @452
+    <Nested.State.Update> @451
+      chain={hole 0: value @450}
+  template @454 in Nested
+    <Panel> @454
+      title="nested"
+      children[0]=<Button> @453
+        label="Grow"
+        onTapped={hole 0: value @452}
+  template @456 in page
+    <Label> @456
       text="hot reload"

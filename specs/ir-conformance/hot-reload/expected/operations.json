@@ -40,6 +40,10 @@
       "batches": [],
       "initial": 62
     },
+    "main.nx::Nested": {
+      "batches": [],
+      "initial": 18
+    },
     "main.nx::Page": {
       "batches": [],
       "initial": 40

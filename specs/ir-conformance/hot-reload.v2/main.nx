@@ -209,4 +209,16 @@ component <Fixed extends Node /> = {
   <Panel title={"fixed " + d}><Button label="Down" onTapped=<State.Update d={d - 1} /> /></Panel>
 }
 
+type Chain = { next?: Chain }
+
+let wrap(chain:Chain): Chain = <Chain next={chain} />
+
+// The title changed.
+component <Nested extends Node /> = {
+  state { chain:Chain = <Chain /> }
+  <Panel title="nested again">
+    <Button label="Grow" onTapped=<State.Update chain={wrap(wrap(wrap(wrap(chain))))} /> />
+  </Panel>
+}
+
 let page() = { <Label text="hot reload" /> }

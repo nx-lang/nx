@@ -438,7 +438,7 @@ That costs memory until its next flush and is harmless, because `fail_flush` sti
   or cases that neither program declares, with the `<b />` example, matching `reload.rs:495-517`. `keepUndo` in
   `types.ts:686-689` names the old program held after a reload.
 
-### 🔴 Open - RF18 A limit reached while a kept state value is normalized resets the instance silently, as if its type changed
+### 🟡 Fixed - RF18 A limit reached while a kept state value is normalized resets the instance silently, as if its type changed
 - **Severity:** Low
 - **Evidence:** `reload_state` normalizes each kept value with `machine.normalize(...).ok()`
   (`crates/nx-ir-runtime/src/session/reload.rs:760-773`). `normalize` fails with a stack limit on a deep value
@@ -462,6 +462,15 @@ That costs memory until its next flush and is harmless, because `fail_flush` sti
   of stack while the rest of the build does not, and assert that the reload fails naming `maxStackBytes`, that
   `changed` does not list the instance, and that the session is unchanged. Confirm the test fails with the arm mutated
   as above.
+- **Fix (test):** The corpus pair gains the root `Nested`, whose state field is of the type `Chain = { next?: Chain }`
+  and whose tap wraps the chain four deep. `a_kept_value_too_deep_to_check_fails_the_reload` measures the least stack
+  a reload of the page needs with a chain one link long, grows a second session's chain to forty-eight links, and
+  reloads it with twice that stack: the reload fails naming `maxStackBytes`, the session equals a clone taken before
+  (so nothing is in `changed` and there is no report), and with the default stack the same reload keeps the chain
+  with an empty report. With the arm put back to the old behavior (any error of `normalize` starts the instance
+  over) the test fails: the reload succeeds and reports `changed: [Nested#0]`. The fix was then restored. The
+  earlier sweep test stays. `Nested` has a session script, and the corpus images and the render-once
+  goldens of the pair are regenerated; the producer goldens and every other script's batches are unchanged.
 
 ## Summary
 - The core of the plan holds against the code. `undo_flush` restores everything a failed flush restores plus the one

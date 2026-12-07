@@ -73,7 +73,9 @@ above unchanged children (`Shells`); a component is renamed (`Renames`), wrapped
 (`Wrapped`), given an unkeyed sibling before it (`Inserted`); keyed rows move (`Keyed`), also
 nested in keyed rows (`Grid`); a pending input removes an instance (`Gate`); a list holds stateful
 realized rows (`Listed`); and a new program fails to render (`Broken`) or refuses the root's
-argument (`Sized`), and an old program whose pending input fails (`Fixed`). Their session scripts and the runtime's reload tests drive them.
+argument (`Sized`), an old program whose pending input fails (`Fixed`), and state of a type that
+names itself, which grows as deep as a test needs (`Nested`). Their session scripts and the
+runtime's reload tests drive them.
 
 `environment-placed-content` holds markup that reads the environment where its place is not known
 where it is written, so it is a markup formula run where its value is placed: passed as an argument,

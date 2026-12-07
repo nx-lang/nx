@@ -212,4 +212,18 @@ component <Fixed extends Node /> = {
   <Panel title={"fixed " + 10 / d}><Button label="Down" onTapped=<State.Update d={d - 1} /> /></Panel>
 }
 
+type Chain = { next?: Chain }
+
+let wrap(chain:Chain): Chain = <Chain next={chain} />
+
+// State of a type that names itself: each tap wraps the chain four deep. A reload checks the kept
+// chain against its type link by link, so a long chain on a small stack runs out of it there: the
+// reload fails, and `Nested` does not start over as if its declaration had changed.
+component <Nested extends Node /> = {
+  state { chain:Chain = <Chain /> }
+  <Panel title="nested">
+    <Button label="Grow" onTapped=<State.Update chain={wrap(wrap(wrap(wrap(chain))))} /> />
+  </Panel>
+}
+
 let page() = { <Label text="hot reload" /> }

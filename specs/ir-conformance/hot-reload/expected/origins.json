@@ -91,6 +91,13 @@
       {"path": "/children/0/ItemsSource/2", "module": "main.nx", "start": 1039, "end": 1055}
     ]
   },
+  "main.nx::Nested": {
+    "batches": [],
+    "initial": [
+      {"path": "", "module": "main.nx", "start": 8930, "end": 9055},
+      {"path": "/children/0", "module": "main.nx", "start": 8957, "end": 9044}
+    ]
+  },
   "main.nx::Page": {
     "batches": [],
     "initial": [
@@ -138,6 +145,6 @@
     ]
   },
   "main.nx::page": [
-    {"path": "", "module": "main.nx", "start": 8500, "end": 8527}
+    {"path": "", "module": "main.nx", "start": 9074, "end": 9101}
   ]
 }
