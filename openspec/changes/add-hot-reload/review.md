@@ -478,6 +478,79 @@ That costs memory until its next flush and is harmless, because `fail_flush` sti
   ids move by the new declarations (templates 62 to 66, nodes +18). The `Nested` script records an initial render of
   18 operations and no batches. The v2 copy changes only the panel title.
 
+## New Findings Discovered During 2026-12-07 08:13 Second Implementation Review
+
+**Reviewed code:** `git diff origin/feature/template-runtime...5cf4d221`, read again without the first review's
+conclusions: `crates/nx-ir-runtime/src/session/` (`mod.rs`, `reload.rs`, `identity.rs`, `tables.rs`, `place.rs`,
+`encode.rs`, `items.rs`), `crates/nx-api/src/session.rs`, `crates/nx-ffi/src/lib.rs` with `bindings/c/nx.h`,
+`bindings/wasm/native/src/lib.rs`, `bindings/wasm/src/{abi,host,types}.ts`, the script runner, the stress run, the
+two TypeScript golden replay suites, and the host docs.  
+**Tests run** (`CARGO_TARGET_DIR` shared, `CARGO_INCREMENTAL=0`): `cargo test -p nx-ir-runtime` and the same with
+`--features metered` pass. `cargo clippy -p nx-ir-runtime --all-targets -- -D warnings` passes with and without
+`metered`. The stress run passes with 24 seeds of 80 steps from base seed 1000 (1,680 runs, 7,705 reloads, 2,018
+undone flushes, 2,699 undone resets). `bindings/wasm` type-checks and `test/session.test.ts` passes (13 tests)
+against the built module. The golden suites of `packages/value-stream` and `packages/web` pass.
+
+**No correctness bug found.** The three findings below are Low: one doc sentence, one test gap and one cosmetic
+slip. What I tried to break, each with a temporary test that was removed afterward:
+
+- **Undo with inputs taken after the undone call.** A flush, then a dispatch, an item realized and another released,
+  then `undo_flush`: both journal segments are undone in one call, and the tables, marks, state, batch sequence, node
+  count and realized items equal a clone taken at the flush before. The same after a `reset` followed by a dispatch
+  and a realized item in the new epoch.
+- **Deviation 7.** A reload undone, then the restored pending input flushed, then that flush undone: the session
+  equals a clone taken before the pending input, with an empty journal. The flush after the undone reload drains the
+  old first segment as it should.
+- **A failed reload with a filled slot and pending inputs** (`Broken`, with `keep_undo`): the pre-update's guard starts
+  above `settled`, the tables, journal position, `settled` and inputs are unchanged, and the undo that follows still
+  goes back past the earlier flush.
+- **Two reloads and one undo**, then a flush and its undo: one call is undone each time, and a third undo fails.
+- **Matching across two programs compiled from source** (through `nx-api`): a component given as a property value
+  beside one given as content, an authored wrapper that places `children`, a function root, unkeyed rows with a row
+  removed, and a generic component. Tree order in the old walk agrees with build order in the new program in each.
+- **The type and value check:** a union that gains a case, a union case whose payload gains a field, a case held in
+  an `object` field, an external element held in a `Node` field and shown, a list of records with an optional field.
+  Each reset or kept its state as the rule says, and the same-program reloads kept everything.
+
+The compare's memo is sound where `ask` nests: `value` reaches `ask` only through `name`, and no `declared` is in
+progress when an inner question starts, so a `true` it leaves cached was fully answered. Deviation 8 holds for a
+second reason beside the first review's: a released handle joins the free list only in `batch`, after the encoder has
+run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that an earlier op still names.
+
+### 🔴 Open - RF19 The C and wasm docs say the reload report is `null` after an undone reload; it is the report held before
+- **Severity:** Low
+- **Evidence:** `bindings/c/nx.h:528-529`, `crates/nx-ffi/src/lib.rs:1421-1422` and
+  `bindings/wasm/native/src/lib.rs:611-612` say the payload is `null` "for a session that has not reloaded, or whose
+  reload was undone". An undone reload swaps the old `report` field back with the rest (`mod.rs:1041`,
+  `mod.rs:1237-1243`), so after two reloads and one undo the call answers with the first reload's report. The test
+  `an_undone_reload_brings_back_the_old_session` asserts exactly that (`reloading.rs:748-755`), and the Rust doc
+  (`mod.rs:1180-1181`) and the spec ("an undone reload SHALL restore the report the session held before it, or none")
+  say it correctly. A C host that reads `null` as "my reload was undone" is wrong on its second reload.
+- **Recommendation:** In the three places write: "`null` for a session that has not reloaded. An undone reload puts
+  back the report the session held before it, which is `null` when that reload was its first."
+
+### 🔴 Open - RF20 No kept test undoes a call after further inputs, or a flush that follows an undone reload
+- **Severity:** Low
+- **Evidence:** The requirement says "every input since that earlier flush SHALL be discarded and returned in order",
+  those of the undone interval and those after it. Every test of `undo.rs` undoes directly after the call
+  (`undo.rs:48-125`) or after a failed flush that has already undone the later inputs (`undo.rs:127`). The stress run
+  undoes directly after its flush or reset (`session_stress.rs:397-412`) and never undoes a reload. So nothing kept
+  runs `Journaled::undo_flush` over two non-empty segments in one call, and nothing kept runs a flush and its undo in
+  the state deviation 7 describes (a first segment and no slot). Both paths are correct today: the temporary tests
+  listed above pass. They are the paths a later change to `settle` or to the slot would break without a failing test.
+- **Recommendation:** Keep three of the temporary tests in `undo.rs` and `reloading.rs`: an undone flush with a
+  dispatch, a realized item and a released item taken after it; an undone reset with a dispatch after it; and an
+  undone reload followed by a flush of the restored input and its undo, compared with a clone taken before that
+  input. In the stress run, take a random input between the flush and its undo in some draws, and undo some reloads
+  against the clone taken before them.
+
+### 🔴 Open - RF21 `take_meter_report` carries `#[cfg(feature = "metered")]` twice, with its doc comment split around the first
+- **Severity:** Low
+- **Evidence:** `crates/nx-ir-runtime/src/session/mod.rs:1318-1327`: the paragraph the change added sits between the
+  existing attribute and a second copy of it. It compiles, and clippy with `-D warnings` accepts it under `metered`,
+  so nothing fails. It reads as a merge slip.
+- **Recommendation:** Move the added paragraph above the first attribute and delete the second.
+
 ## Summary
 - The core of the plan holds against the code. `undo_flush` restores everything a failed flush restores plus the one
   interval before it, with no table copy, and its interaction with `fail_flush`, `reset`, the call guards, the item
@@ -523,3 +596,10 @@ That costs memory until its next flush and is harmless, because `fail_flush` sti
 - **Fix verification 2026-12-07** against `472d9284`: RF18 is verified. The new test fails when the old behavior is
   restored and passes with the fix. There are no new findings. `cargo test -p nx-ir-runtime` passes with default
   features and with `--features metered`.
+- **Second implementation review 2026-12-07 08:13** against `5cf4d221`: no correctness bug found, and three new Low
+  findings. RF19: the C and wasm docs say the reload report is `null` after an undone reload, where it is the report
+  held before. RF20: no kept test undoes a call after further inputs, or a flush that follows an undone reload; both
+  paths pass temporary tests. RF21: a doubled `cfg` attribute on `take_meter_report`. Reload atomicity, the undo of
+  two journal segments, deviation 7's journal, matching across programs compiled from source, the value check and
+  both golden replay suites were tried with temporary tests and hold. `cargo test -p nx-ir-runtime` passes with
+  default features and with `--features metered`, and an extended stress run passes.
