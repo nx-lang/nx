@@ -92,7 +92,7 @@
 - [x] 5.2 The counted test shows no table entries copied, no string entries visited beyond those
       counted out, and no page copied to set or clear a mark; tighten its bounds.
 - [x] 5.3 Re-run the bench and callgrind; record before and after in `design.md`.
-- [ ] 5.4 Re-measure the fiddle presets on BretPC through Remote Control and record them.
+- [x] 5.4 Re-measure the fiddle presets on BretPC through Remote Control and record them.
       *Not done from the cloud container the change was implemented in: the coordinator runs it
       through Remote Control on BretPC and records the numbers in `design.md`, Measurements.*
 - [x] 5.5 Update `specs/future.md`: remove the hotspots this fixes, and add the copies left (the

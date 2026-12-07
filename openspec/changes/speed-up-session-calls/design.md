@@ -331,7 +331,7 @@ map and the handle slab no larger than after the first.
 
 Taken in the cloud container this change was implemented in (4 cores, Linux, `valgrind` 3.22), on
 `session_bench` built `--release`. Compare runs of one machine only. The fiddle presets on BretPC
-are task 5.4.
+are below.
 
 **Method.** Wall time is the bench's median. Instruction counts are callgrind's, limited to the
 session calls the bench times (`measured_dispatch`, `measured_flush`, `measured_set_environment`,
@@ -458,6 +458,26 @@ is the title counted out. The test asserts these counts exactly.
 **The fiddle presets** (Controls, UI, Tokens, Cards on BretPC, task 5.4) are not measured yet: they
 need the fiddle built against this branch and run on that machine, which the coordinator does
 through Remote Control.
+
+### The DrawnUI fiddle on BretPC (task 5.4)
+
+The fiddle's Rust player built natively in release mode, run headless, before = #98 as merged,
+after = this change, each with images compiled by its own packs. Per event is dispatch plus flush
+over 200 taps (`the_walk_an_event_costs`), two runs each. First render is the median of 15 loads,
+including DrawnUI's layout.
+
+| Preset | Per event before (µs) | Per event after (µs) | First render before → after |
+| --- | --- | --- | --- |
+| NxControls (65 controls) | 39.6 / 39.2 | 36.3 / 35.9 | 4.52 → 4.51 ms |
+| NxWelcome (6 controls) | 42.5 / 40.8 | 36.2 / 38.1 | 2.71 → 2.74 ms |
+| NxSettings (27 controls) | 42.1 / 42.5 | 37.4 / 39.9 | 4.52 → 4.50 ms |
+| NxCells (100,000 rows) | | | 280 → 290 ms |
+| NxUnevenCells (1,204 controls) | | | 20.5 → 18.5 ms |
+
+Scrolling NxCells (300 wheel steps, settling after each) went from 351 to 176 ms per step, with
+the same 132,918 controls built. Events are about 10% cheaper; first render is within noise. The
+fiddle builds about 443 controls per NxCells wheel step on both sides, which is a fiddle-side
+recycling question, not this change's. Its Rust (35) and TS (156) test suites pass on the new packs.
 
 ## Deviations
 
