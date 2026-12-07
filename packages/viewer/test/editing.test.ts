@@ -1460,6 +1460,26 @@ describe("live edits", () => {
     assert.equal(lives.length, 1, "an entry it cannot take waits");
   });
 
+  it("goes live with every keystroke when the host sets no typing delay", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const element = show(await fixture("adding"));
+    assert.equal(element.liveTypingDelay, 300, "300 ms by default");
+    element.liveTypingDelay = 0;
+    const { edits, lives } = events(element);
+    rendered(element, "base.value.size.value").click();
+    const open = field(element)!;
+    for (const text of ["2", "24"]) {
+      open.textContent = text;
+      open.dispatchEvent(new window.Event("input", { bubbles: true }));
+    }
+    assert.deepEqual(lives.map((detail) => detail.edit), [number("2"), number("24")]);
+    assert.deepEqual(edits, []);
+    assert.throws(() => {
+      element.liveTypingDelay = -1;
+    }, RangeError);
+    assert.equal(element.liveTypingDelay, 0);
+  });
+
   it("goes live as the color picker moves, and takes it back on Escape", async () => {
     const element = show(await cup());
     const { edits, lives } = events(element);

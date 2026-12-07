@@ -158,6 +158,7 @@ exactly once.
 | `stale`     | property and attribute | The reading is muted and badged "Out of date"; selection still works         |
 | `selection` | property               | The selected node's key; setting it scrolls the node into view               |
 | `editable`  | property               | Values edit in place, and edits fire `nx-edit`; off by default               |
+| `liveTypingDelay` | property         | How long typing pauses, in ms, before its entry goes live; 300 by default, 0 for every keystroke |
 
 ## How it reads
 
@@ -318,7 +319,8 @@ joins its editor's undo history, and sets the new text and tree. Until it does, 
 reads muted; a host that sets the same tree again, as after a refused edit, has it read as before.
 
 While a value is still changing, as with the arrows, scrubbing a number's lead, the color picker or a
-pause of 300 ms in typing, `nx-edit` fires with `live: true` on each change, for the host to show at
+pause in typing (300 ms by default; set `liveTypingDelay` to change it, or to 0 to go live on every
+keystroke, for a host that shows a change quickly), `nx-edit` fires with `live: true` on each change, for the host to show at
 once, outside its undo history. Each live value replaces the one before, and the change ends with an
 edit without `live`: the value committed (Enter, leaving the field, closing the popover, or releasing a
 scrub) or, when it is cancelled with Escape, the value it began from.

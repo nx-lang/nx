@@ -375,7 +375,7 @@ interface Live {
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
-/** How long typing pauses before its entry goes live. */
+/** How long typing pauses before its entry goes live, unless the host sets `liveTypingDelay`. */
 const LIVE_TYPING_DELAY = 300;
 /** A number's lead pressed, and dragged sideways to scrub the number once the press became a drag. */
 interface Scrub {
@@ -456,7 +456,7 @@ function keyOf(element: Element): string | undefined {
  * The `<nx-viewer>` element.
  *
  * <para>The attribute `stale` mirrors the property of the same name. Everything else is a property:
- * `tree`, `text`, `colors`, `icons`, `markdown`, `folded`, `selection` and `editable`.</para>
+ * `tree`, `text`, `colors`, `icons`, `markdown`, `folded`, `selection`, `editable` and `liveTypingDelay`.</para>
  */
 export class NxViewerElement extends ElementBase {
   static observedAttributes = ["stale"];
@@ -524,6 +524,7 @@ export class NxViewerElement extends ElementBase {
   #cardStillAt: { readonly x: number; readonly y: number } | undefined;
   /** Whether the reader may edit values in place. */
   #editable = false;
+  #liveTypingDelay = LIVE_TYPING_DELAY;
   /** The values of the tree shown that the reading can edit, by key, while it may. */
   #targets = new Map<string, EditTarget>();
   /** The editor open, if any. */
@@ -1194,6 +1195,22 @@ export class NxViewerElement extends ElementBase {
     this.toggleAttribute("stale", stale);
     // Set during an upgrade, the attribute arrives without `attributeChangedCallback`.
     this.#badge.hidden = !stale;
+  }
+
+  /**
+   * How long, in milliseconds, typing in a field pauses before its entry goes live; 300 by default. 0 fires each
+   * keystroke's entry live at once, for a host that shows a change quickly. A value that is not a finite number of 0
+   * or more is refused.
+   */
+  get liveTypingDelay(): number {
+    return this.#liveTypingDelay;
+  }
+
+  set liveTypingDelay(delay: number) {
+    if (typeof delay !== "number" || !Number.isFinite(delay) || delay < 0) {
+      throw new RangeError(`liveTypingDelay must be a finite number of 0 or more, not ${String(delay)}`);
+    }
+    this.#liveTypingDelay = delay;
   }
 
   /**
@@ -2523,7 +2540,7 @@ export class NxViewerElement extends ElementBase {
    * typing pauses, so a number half typed, as `-`, does not flash a message, or at once, `now`, as
    * when Enter is pressed on it.
    */
-  #validate(session: EditSession, now = false, liveDelay = LIVE_TYPING_DELAY): void {
+  #validate(session: EditSession, now = false, liveDelay = this.#liveTypingDelay): void {
     const input = session.field ?? session.input;
     if (input === undefined || session.target.kind === "case") {
       return;

@@ -560,6 +560,10 @@ What the implementation does differently from the plan above, each the simplest 
     `NxEvalStatus_InvalidArgument` as planned.
 11. **Reload paths in the stress oracle.** "Stateful instances under a holder" are found by the
     written reload path, a prefix test, which is what the report gives a host.
+12. **`liveTypingDelay` on `<nx-viewer>`.** Not planned: the fiddle's Visual editor showed typed
+    text 300 ms late, since the viewer waited for a pause before firing a live edit. The pause is
+    now a property (300 ms by default); a host that applies a live edit quickly, as the fiddle does
+    with a session, sets it to 0 so text updates with every keystroke.
 
 ## Risks / Trade-offs
 
