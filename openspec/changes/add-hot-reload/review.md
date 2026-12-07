@@ -565,6 +565,44 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
 - **Verification:** `mod.rs:1318-1326` has one doc comment and one attribute. Clippy with `-D warnings` passes under
   `metered`.
 
+## New Findings Discovered During 2026-12-07 Review of `liveTypingDelay` (cbd679d2)
+
+### 🔧 Fixed - RF22 With no typing delay, opening a color's hex part fires edits with nothing typed
+- **Severity:** Medium
+- **Evidence:** `#openField` validated before `#openColorPart` set `colorPart`, so the draft was the bare rgb
+  (`#336699` for `#33669980`), which differs from the value. At 300 ms that armed a timer the second validate
+  cancelled; at 0 it fired a live edit, then the real value, and Escape then committed an unchanged value.
+- **Recommendation:** Do not go live on the validate that opens a field.
+- **Fix:** `#validate` takes `null` for no live edit; `#openField`'s opening validate passes it. A timer already
+  running for a field opened again is left as it is. Test: "opens a color's hex with no typing delay and fires nothing
+  until it is typed in".
+
+### 🔧 Fixed - RF23 Escape does not cancel when the host draws again as it handles the reverting edit
+- **Severity:** Medium (pre-existing for the arrows; delay 0 widened it to all typing)
+- **Evidence:** `#cancel` and the unchanged branch of `#finishField` fired the revert before `#endSession`, so a
+  host that set `tree` in its `nx-edit` handler had the editor opened again, and the reopening validate went live and
+  committed the typed value.
+- **Recommendation:** End the session before firing the revert.
+- **Fix:** Both places now call `#endSession` first. Test: "with no typing delay and a host that draws on each live
+  edit, Escape still takes the change back" (types two keys with the tree set on each live edit, then Escape).
+
+### 🔧 Fixed - RF24 A composed entry goes live, and the field is drawn again, mid-composition
+- **Severity:** Medium
+- **Evidence:** No composition handling; at delay 0 each composition `input` fired a live edit, and a host drawing
+  again would replace the field mid-composition (CJK input methods, dead keys).
+- **Fix:** An `input` with `isComposing` validates without going live; `compositionend` validates with the delay.
+  Test: "goes live with a composed entry once it is composed, not while composing".
+
+### 🔧 Fixed - RF25 The setter throws on `undefined`, and a delay past the longest timer fires at once
+- **Severity:** Low
+- **Fix:** `undefined` or `null` puts back 300; values above 2,147,483,647 are refused with the other bad values.
+  Test: "puts back the default typing delay for undefined, and refuses one no timer can wait".
+
+### 🔧 Fixed - RF26 README wrap, a test only for a host that does not draw again, no field doc comment
+- **Severity:** Low
+- **Fix:** The README prose is rewrapped, with a paragraph and example on `liveTypingDelay`, composing, and drawing
+  during a live edit; the field has a doc comment; RF23's test covers a host that draws on each live edit.
+
 ## Summary
 - The core of the plan holds against the code. `undo_flush` restores everything a failed flush restores plus the one
   interval before it, with no table copy, and its interaction with `fail_flush`, `reset`, the call guards, the item
@@ -620,3 +658,6 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
 - **Fix verification 2026-12-07** against `aaa4efd0`: RF19, RF20 and RF21 are verified, and there are no new
   findings. All twenty-one findings are now verified. `cargo test -p nx-ir-runtime` passes with default features and
   with `--features metered`, and clippy passes under `metered`.
+- **Review 2026-12-07** of `cbd679d2` (`liveTypingDelay` on `<nx-viewer>`, deviation 12): three Medium findings
+  (RF22 opening a color part goes live at delay 0, RF23 Escape with a host that draws during the edit, RF24 input
+  method composition) and two Low (RF25, RF26). All five are fixed; each new test fails without its fix.
