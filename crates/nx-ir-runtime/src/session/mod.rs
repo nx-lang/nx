@@ -1038,6 +1038,8 @@ impl Program {
         )?;
         let ops = std::mem::take(&mut finished.ops);
         let bytes = batch(&mut finished, &guard, &ops, false, 0, options)?.unwrap_or_default();
+        // The tables are dropped with the call: committing spares the undoing of every write.
+        guard.commit();
         let mut mirror = HostMirror::new();
         if let Err(error) = mirror.apply(&bytes) {
             return fail(

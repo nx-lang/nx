@@ -192,8 +192,7 @@ fn a_clone_that_fails_a_flush_leaves_both_sessions_whole() {
     assert_reads_as_the_model(&clone, &other);
 }
 
-/// Runs `call` on clones of `session`, panicking at several of its journaled writes up to the
-/// last, and checks each time that the tables, the marks and the journal are as before the
+/// Runs `call` on clones of `session`, panicking at each of its journaled writes in turn, and checks each time that the tables, the marks and the journal are as before the
 /// call, and that the call then goes through and its flush reads as the rebuild model.
 fn panics_leave_the_tables(
     case: &str,
@@ -211,10 +210,7 @@ fn panics_leave_the_tables(
         writes > 0,
         "{case}: the call writes the tables or the marks"
     );
-    let mut points = vec![1, 2, writes / 2, writes.saturating_sub(1), writes];
-    points.retain(|point| (1..=writes).contains(point));
-    points.dedup();
-    for point in points {
+    for point in 1..=writes {
         let mut session = session.clone();
         let before = session.tables.clone();
         probe::panic_after_writes(point);

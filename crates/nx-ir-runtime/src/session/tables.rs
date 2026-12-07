@@ -467,23 +467,28 @@ impl Journaled {
         if self.stream.noted.is_empty() {
             return Vec::new();
         }
-        let noted = std::mem::take(&mut self.stream.noted);
-        probe::strings_visited(noted.len());
+        probe::strings_visited(self.stream.noted.len());
         let mut freed = Vec::new();
-        for text in &noted {
+        // The list stays in the tables while its strings are removed, and is taken by a record
+        // only after: a panic at any write here leaves a journal that gives back all of it.
+        for index in 0..self.stream.noted.len() {
+            let Some(text) = self.stream.noted.get(index).map(Arc::clone) else {
+                break;
+            };
             let unheld = self
                 .stream
                 .strings
-                .get(text)
+                .get(&text)
                 .is_some_and(|entry| entry.count == 0 && !entry.pinned);
             if !unheld {
                 continue;
             }
-            if let Some(old) = self.stream.strings.remove(text) {
+            if let Some(old) = self.stream.strings.remove(&text) {
                 freed.extend(old.id);
-                self.push(Record::String(Arc::clone(text), Some(old)));
+                self.push(Record::String(text, Some(old)));
             }
         }
+        let noted = std::mem::take(&mut self.stream.noted);
         self.push(Record::Checked(noted));
         freed.sort_unstable();
         freed
@@ -922,7 +927,8 @@ impl PartialEq for Journaled {
 /// that cell, and so does the encoder of the call's batch. Dropping the guard puts the tables
 /// back in the session: as they are after a [`commit`](Self::commit), and otherwise, for a call
 /// that failed, panicked or whose result the session discards, with every write of the call
-/// undone.
+/// undone. The undoing costs a step for each write, so a caller that throws the tables away
+/// after a call that went through commits too.
 #[derive(Debug)]
 pub(crate) struct TablesGuard<'t> {
     home: &'t mut Journaled,
@@ -960,6 +966,11 @@ impl Drop for TablesGuard<'_> {
         // The engine is gone by now, with every borrow it took: it lives inside the call, and
         // the guard outside it.
         let Ok(mut lent) = self.lent.try_borrow_mut() else {
+            // Not reached: it would leave the session with empty tables.
+            debug_assert!(
+                std::thread::panicking(),
+                "the tables are still borrowed when the call's guard is dropped"
+            );
             return;
         };
         let mut tables = std::mem::take(&mut *lent);
@@ -967,5 +978,50 @@ impl Drop for TablesGuard<'_> {
             tables.undo_to(self.start);
         }
         *self.home = tables;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    /// A panic at any write of the free step, the removal of a string or the taking of the
+    /// noted list, leaves tables the guard puts back as they were: the strings, and the list
+    /// of the ones a later free step is to visit.
+    #[test]
+    fn a_panic_inside_the_free_step_leaves_the_noted_strings() {
+        let mut tables = Journaled::default();
+        for text in ["one", "two", "three"] {
+            // Sent with no count and no pin: noted, and freed by the next free step.
+            tables.string_id(text, false);
+        }
+        tables.settle();
+        let before = tables.clone();
+        assert_eq!(before.stream.noted.len(), 3);
+        let writes = {
+            let mut counted = tables.clone();
+            let guard = counted.guard();
+            assert_eq!(guard.tables().free_strings().len(), 3);
+            probe::writes()
+        };
+        // A record for each string removed, and one for the list.
+        assert_eq!(writes, 4);
+        for point in 1..=writes {
+            let mut tables = tables.clone();
+            let panicked = catch_unwind(AssertUnwindSafe(|| {
+                let guard = tables.guard();
+                probe::panic_after_writes(point);
+                guard.tables().free_strings();
+            }))
+            .is_err();
+            probe::panic_never();
+            assert!(panicked, "write {point} of {writes} panics");
+            assert!(tables == before, "write {point} of {writes}");
+            assert_eq!(tables.position(), 0);
+            // The free step then frees what it would have.
+            let guard = tables.guard();
+            assert_eq!(guard.tables().free_strings().len(), 3);
+        }
     }
 }

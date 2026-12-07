@@ -401,7 +401,7 @@ numbers are plausible for removing a 6,019-entry copy per flush. Deviations 1–
 unheld handle gets a token with no map entry) gives the same dispatch result as before (stale) and changes no
 batch.
 
-### 🔴 Open - RF14 A panic inside the free step loses the noted-strings list, so the guard does not restore the tables
+### 🟡 Fixed - RF14 A panic inside the free step loses the noted-strings list, so the guard does not restore the tables
 - **Severity:** Low
 - **Evidence:** `tables.rs:470` takes `stream.noted` with `std::mem::take` before anything is journaled, then the
   loop pushes a `Record::String` for each removed string (`tables.rs:484`), and the `Record::Checked(noted)` that
@@ -422,7 +422,13 @@ batch.
   `tables.rs` like the one above, and in `panics_leave_the_tables` panic at every write from `1` to `w` for at least
   the flush case (or at the writes recorded by the free step), so the test matches its doc.
 
-### 🔴 Open - RF15 `render_once` never commits its guard, so every call undoes the whole build's journal before dropping it
+- **Fix (2026-12-07):** `free_strings` leaves the noted list in the tables while it removes the strings and takes
+  it only after the loop, with the `Checked` record pushed straight after the take, so every write of the step
+  undoes. `tables.rs` has the unit test `a_panic_inside_the_free_step_leaves_the_noted_strings`, which panics at
+  each write of a free step of three strings. `panics_leave_the_tables` now panics at every write from `1` to `w`
+  of each of the four calls, so the test's doc holds.
+
+### 🟡 Fixed - RF15 `render_once` never commits its guard, so every call undoes the whole build's journal before dropping it
 - **Severity:** Low
 - **Evidence:** `mod.rs:1028-1040` (`render_once_reported`) opens `tables.guard()` on a fresh `Journaled`, runs the
   build and `batch()`, and returns without `guard.commit()`. `TablesGuard::drop` (`tables.rs:958-970`) then runs
@@ -435,6 +441,9 @@ batch.
   are dropped with the function either way). Optionally note in `TablesGuard`'s doc that an uncommitted guard
   undoes its whole journal on drop, so a caller that throws the tables away should commit.
 
+- **Fix (2026-12-07):** `render_once_reported` commits its guard after `batch()`, and `TablesGuard`'s doc says an
+  uncommitted guard undoes its writes on drop, so a caller that throws the tables away commits.
+
 ### Summary of the implementation review
 - The implementation matches the design and its deviations. Rollback is correct at every commit point I traced
   (failed, discarded, panicking and failed-flush calls, nested item guards, reset), the journal has no write that
@@ -446,3 +455,6 @@ batch.
   (`tables.rs:962-964`), which would leave the session with empty default tables. No current path keeps a borrow
   past the guard, so a `debug_assert!` there would be enough to keep it that way.
 - Task 5.4 (fiddle presets on BretPC) and 6.1 (archive) remain open as `tasks.md` says.
+- **Fixes (2026-12-07):** RF14 and RF15 are fixed, to be verified. `TablesGuard::drop` now has the
+  `debug_assert!` for a cell still borrowed (it holds off while the thread is unwinding, where a second panic
+  would abort).
