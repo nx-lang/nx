@@ -567,7 +567,7 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
 
 ## New Findings Discovered During 2026-12-07 Review of `liveTypingDelay` (cbd679d2)
 
-### 🔧 Fixed - RF22 With no typing delay, opening a color's hex part fires edits with nothing typed
+### ✅ Verified - RF22 With no typing delay, opening a color's hex part fires edits with nothing typed
 - **Severity:** Medium
 - **Evidence:** `#openField` validated before `#openColorPart` set `colorPart`, so the draft was the bare rgb
   (`#336699` for `#33669980`), which differs from the value. At 300 ms that armed a timer the second validate
@@ -576,8 +576,12 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
 - **Fix:** `#validate` takes `null` for no live edit; `#openField`'s opening validate passes it. A timer already
   running for a field opened again is left as it is. Test: "opens a color's hex with no typing delay and fires nothing
   until it is typed in".
+- **Verification:** `index.ts:2497` passes `null` on the opening validate and `#validate` skips `#goLive` for it
+  (`2566-2568`). At delay 0, opening and Escaping the hex of `#33669980`, `#abc` and `#abcd` now fires nothing (it
+  fired two live edits and a commit on `cbd679d2`). A value waiting at 300 ms is not lost when the host draws again:
+  typed `5`, tree set at 100 ms, `live 5` still fires at 300 ms, and Enter before the timer commits `5`.
 
-### 🔧 Fixed - RF23 Escape does not cancel when the host draws again as it handles the reverting edit
+### ✅ Verified - RF23 Escape does not cancel when the host draws again as it handles the reverting edit
 - **Severity:** Medium (pre-existing for the arrows; delay 0 widened it to all typing)
 - **Evidence:** `#cancel` and the unchanged branch of `#finishField` fired the revert before `#endSession`, so a
   host that set `tree` in its `nx-edit` handler had the editor opened again, and the reopening validate went live and
@@ -585,23 +589,45 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
 - **Recommendation:** End the session before firing the revert.
 - **Fix:** Both places now call `#endSession` first. Test: "with no typing delay and a host that draws on each live
   edit, Escape still takes the change back" (types two keys with the tree set on each live edit, then Escape).
+- **Verification:** `#cancel` (`2749-2754`) and the unchanged branch of `#finishField` (`2709-2716`) end the session
+  first. Both are the only callers of `#revertLive` with a session open; `#endSession` marks it closed before it moves
+  focus, so the field's `blur` does nothing, and `#revertLive` reads only `#live`. With a host that sets `tree`, or
+  `text` and `tree`, in its handler, Escape after typing gives one reverting edit and a closed field, and the arrows
+  at 300 ms no longer commit after the revert (`COMMIT 4, COMMIT 6` on `cbd679d2`). A host that draws later, or not at
+  all, sees the same edits as before; `nx-draft` now comes before the reverting edit, as it does before a commit.
 
-### 🔧 Fixed - RF24 A composed entry goes live, and the field is drawn again, mid-composition
+### ✅ Verified - RF24 A composed entry goes live, and the field is drawn again, mid-composition
 - **Severity:** Medium
 - **Evidence:** No composition handling; at delay 0 each composition `input` fired a live edit, and a host drawing
   again would replace the field mid-composition (CJK input methods, dead keys).
 - **Fix:** An `input` with `isComposing` validates without going live; `compositionend` validates with the delay.
   Test: "goes live with a composed entry once it is composed, not while composing".
+- **Verification:** `index.ts:2473` passes `null` while `isComposing`, and `compositionend` (`2481-2485`) validates
+  with the delay unless the session closed. Not run in a browser. One case is left, RF27.
 
-### 🔧 Fixed - RF25 The setter throws on `undefined`, and a delay past the longest timer fires at once
+### ✅ Verified - RF25 The setter throws on `undefined`, and a delay past the longest timer fires at once
 - **Severity:** Low
 - **Fix:** `undefined` or `null` puts back 300; values above 2,147,483,647 are refused with the other bad values.
   Test: "puts back the default typing delay for undefined, and refuses one no timer can wait".
+- **Verification:** `index.ts:1212-1218`: `undefined` and `null` give 300; `NaN`, `Infinity`, `-1` and `2 ** 31` throw
+  `RangeError` and leave the delay as it was.
 
-### 🔧 Fixed - RF26 README wrap, a test only for a host that does not draw again, no field doc comment
+### ✅ Verified - RF26 README wrap, a test only for a host that does not draw again, no field doc comment
 - **Severity:** Low
 - **Fix:** The README prose is rewrapped, with a paragraph and example on `liveTypingDelay`, composing, and drawing
   during a live edit; the field has a doc comment; RF23's test covers a host that draws on each live edit.
+- **Verification:** The prose is rewrapped and says what the code does; the field has its doc comment; the host test
+  draws on each live edit. The table's new row is still wider than its columns, which changes nothing rendered.
+
+### 🔴 Open - RF27 A value waiting for a pause still goes live after composing begins
+- **Severity:** Low
+- **Evidence:** `packages/viewer/src/index.ts:2473`: an `input` with `isComposing` skips `#goLive`, which is also what
+  clears the timer of the entry before it. At the default 300 ms, typing `5` and beginning to compose within the
+  pause fires `live 5` mid-composition, and a host that draws on it replaces the field being composed in. Delay 0 has
+  no timer, so the fiddle is not affected by this path. A host that draws later than the edit, as the playground does
+  from an effect, can likewise set its tree while the next character is composed; `#render` does not wait.
+- **Recommendation:** Clear `#live.timer` when composing begins (`compositionstart`, or the `isComposing` branch), since
+  `compositionend` goes live with the whole entry. Consider holding a tree set mid-composition until `compositionend`.
 
 ## Summary
 - The core of the plan holds against the code. `undo_flush` restores everything a failed flush restores plus the one
@@ -661,3 +687,8 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
 - **Review 2026-12-07** of `cbd679d2` (`liveTypingDelay` on `<nx-viewer>`, deviation 12): three Medium findings
   (RF22 opening a color part goes live at delay 0, RF23 Escape with a host that draws during the edit, RF24 input
   method composition) and two Low (RF25, RF26). All five are fixed; each new test fails without its fix.
+- **Fix verification 2026-12-07** against `be5bba29`: RF22 to RF26 are verified against the code and by running the
+  review's experiments again on the built element: a host that does not draw, one that sets the tree in its handler
+  and one that sets it in a microtask, each with Escape, Enter and typing back to the first value. Not going live on
+  the opening validate loses no value waiting at 300 ms, and ending the session before the revert is safe for every
+  caller. One new Low finding, RF27, is open. `pnpm test` in `packages/viewer` passes, 277 tests.
