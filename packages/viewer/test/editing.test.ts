@@ -1517,6 +1517,25 @@ describe("live edits", () => {
     assert.deepEqual(lives.map((detail) => detail.edit), [number("2")]);
   });
 
+  it("holds a typed entry waiting to go live while a composition starts", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const element = show(await fixture("adding"));
+    const { lives } = events(element);
+    rendered(element, "base.value.size.value").click();
+    const open = field(element)!;
+    open.textContent = "5";
+    open.dispatchEvent(new window.Event("input", { bubbles: true }));
+    t.mock.timers.tick(100);
+    open.dispatchEvent(new window.Event("compositionstart", { bubbles: true }));
+    open.textContent = "52";
+    open.dispatchEvent(new window.InputEvent("input", { bubbles: true, isComposing: true }));
+    t.mock.timers.tick(1000);
+    assert.equal(lives.length, 0, "nothing goes live while composing");
+    open.dispatchEvent(new window.Event("compositionend", { bubbles: true }));
+    t.mock.timers.tick(300);
+    assert.deepEqual(lives.map((detail) => detail.edit), [number("52")]);
+  });
+
   it("puts back the default typing delay for undefined, and refuses one no timer can wait", async () => {
     const element = show(await fixture("adding"));
     element.liveTypingDelay = 0;

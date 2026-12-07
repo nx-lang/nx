@@ -2478,6 +2478,14 @@ export class NxViewerElement extends ElementBase {
         this.#paintHighlights();
       }
     });
+    // A value waiting to go live waits for the composition too, as the field is not drawn again in it.
+    field.addEventListener("compositionstart", () => {
+      const live = this.#live;
+      if (live !== undefined && live.target.key === session.target.key) {
+        clearTimeout(live.timer);
+        live.timer = undefined;
+      }
+    });
     field.addEventListener("compositionend", () => {
       if (!session.closed) {
         this.#validate(session);

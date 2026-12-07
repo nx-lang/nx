@@ -619,7 +619,7 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
 - **Verification:** The prose is rewrapped and says what the code does; the field has its doc comment; the host test
   draws on each live edit. The table's new row is still wider than its columns, which changes nothing rendered.
 
-### 🔴 Open - RF27 A value waiting for a pause still goes live after composing begins
+### 🔧 Fixed - RF27 A value waiting for a pause still goes live after composing begins
 - **Severity:** Low
 - **Evidence:** `packages/viewer/src/index.ts:2473`: an `input` with `isComposing` skips `#goLive`, which is also what
   clears the timer of the entry before it. At the default 300 ms, typing `5` and beginning to compose within the
@@ -628,6 +628,10 @@ run (`mod.rs:125-126`), so no `hold` of the same flush can reuse a handle that a
   from an effect, can likewise set its tree while the next character is composed; `#render` does not wait.
 - **Recommendation:** Clear `#live.timer` when composing begins (`compositionstart`, or the `isComposing` branch), since
   `compositionend` goes live with the whole entry. Consider holding a tree set mid-composition until `compositionend`.
+- **Fix:** `compositionstart` clears the timer of a value waiting to go live on the same field; `compositionend` goes
+  live with the whole entry. Test: "holds a typed entry waiting to go live while a composition starts". Holding a
+  tree a host sets mid-composition, by its own timing, is not done: the host chooses when to draw, and no host here
+  draws later than the edit with an input method in use.
 
 ## Summary
 - The core of the plan holds against the code. `undo_flush` restores everything a failed flush restores plus the one
