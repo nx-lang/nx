@@ -55,13 +55,15 @@ A program that reaches a session limit, or nests controls deeper than the player
 with a diagnostic under the editor. The player SHALL count the controls a batch nests, with a
 realized item continuing the depth of its control, and SHALL leave components to the session's
 component depth (`maxComponentDepth` 100 and `maxInstanceDepth` 500, the session's defaults). It
-SHALL check a batch's nesting before taking it, and when the batch nests too deep it SHALL call the
-session's `undo_flush` (`reactive-runtime`, "A session undoes its last flush") and not apply the
-batch, so the session never runs ahead of the drawing and keeps every other state. It SHALL NOT
-clone or restart the session for this. An event's effects SHALL be held until its batch is taken.
-Where it is a realized item that nests too deep, the realized item SHALL be left empty and named in
-the console, and the rest of the drawing SHALL stand. Where it is a reload batch, the old program's
-drawing and session SHALL stand. The player SHALL stay loaded and SHALL draw the next program.
+SHALL start its sessions with `keep_undo`, SHALL check a batch's nesting before taking it, and when
+the batch nests too deep it SHALL call the session's `undo_flush` (`reactive-runtime`, "A session
+undoes its last flush") and not apply the batch, so the session never runs ahead of the drawing and
+keeps every other state. It SHALL NOT clone or restart the session for this. An event's effects
+SHALL be held until its batch is taken. Where it is a realized item that nests too deep, the
+realized item SHALL be left empty and named in the console, and the rest of the drawing SHALL stand.
+Where it is a reload batch, the old program's drawing and session SHALL stand. The player SHALL stay
+loaded and SHALL draw the next program.
+
 
 #### Scenario: Deep recursion ends with a diagnostic
 - **WHEN** a snippet's function calls itself without end

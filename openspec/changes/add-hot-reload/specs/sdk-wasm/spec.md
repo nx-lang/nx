@@ -12,20 +12,24 @@ failures of the last successful flush, each a realized item id and the SDK's dia
 `reload(program, { resetAll })` SHALL take another program artifact the SDK built, which the caller
 may dispose after the call, and an optional `resetAll` that starts every component instance over,
 and SHALL return `{ batch, report }`: the reload's reset batch and the report of the instances that
-started over (`all`, `changed`, `below`, `unmatched`, each a list of reload paths). `undoFlush()` SHALL return the
-discarded inputs, written as a failed flush's note writes them. The first batch and each flush's
-and reload's batch SHALL be returned as a `Uint8Array` the caller owns, copied out of the module's
-memory before the result is released, and a flush that writes no batch SHALL return `undefined`.
-`dispatch` SHALL take the bytes `@nx-lang/value-stream` encodes and SHALL return the effects and the
-stale tokens. A failed call SHALL throw the SDK's diagnostics error and SHALL leave the session
-usable; a failed `reload` or `undoFlush` SHALL leave it as it was. A root argument or a dispatch
-value in the SDK's value form MAY hold a markup formula in host form (`{ "$type": "$content", … }`,
-`nx-ir-format`), which the session SHALL enter as the Rust runtime enters one and place where the
-program puts it. The batches hold none, and the mirror and `DomApplier` of `@nx-lang/value-stream`
-and `@nx-lang/web` that a page applies them with SHALL accept the content type kind `6` all the
-same, as `value-stream` requires. The module SHALL be built with the guard meter. Adding the exports
-SHALL raise the ABI version, to `15` for `reload` and `undoFlush`, and the SDK SHALL still expose no
-`evaluateNx()`.
+started over, `{ all, changed, below, unmatched }`, where `all` is a boolean and each list holds `{
+component, module, path }` entries as `reactive-runtime` gives them. `startSession` SHALL take a
+`keepUndo` option, off by default, which starts the session with `keep_undo`; without it
+`undoFlush()` SHALL throw `nx-session-undo`. `undoFlush()` SHALL return the discarded inputs,
+written as a failed flush's note writes them. The first batch and each flush's and reload's batch
+SHALL be returned as a `Uint8Array` the caller owns, copied out of the module's memory before the
+result is released, and a flush that writes no batch SHALL return `undefined`. `dispatch` SHALL take
+the bytes `@nx-lang/value-stream` encodes and SHALL return the effects and the stale tokens. A
+failed call SHALL throw the SDK's diagnostics error and SHALL leave the session usable; a failed
+`reload` or `undoFlush` that returns diagnostics SHALL leave it as it was. A panic in the module
+traps and ends the instance, as for every call. A root argument or a dispatch value in the SDK's
+value form MAY hold a markup formula in host form (`{ "$type": "$content", … }`, `nx-ir-format`),
+which the session SHALL enter as the Rust runtime enters one and place where the program puts it.
+The batches hold none, and the mirror and `DomApplier` of `@nx-lang/value-stream` and `@nx-lang/web`
+that a page applies them with SHALL accept the content type kind `6` all the same, as `value-stream`
+requires. The module SHALL be built with the guard meter. Adding the exports SHALL raise the ABI
+version, to `15` for `reload` and `undoFlush`, and the SDK SHALL still expose no `evaluateNx()`.
+
 
 #### Scenario: A browser host drives a counter end to end
 - **WHEN** a page builds a `Counter` program with the SDK, starts a session, applies the first batch
@@ -61,5 +65,6 @@ SHALL raise the ABI version, to `15` for `reload` and `undoFlush`, and the SDK S
   have `all` set
 
 #### Scenario: A page undoes a flush it refuses
-- **WHEN** a page dispatches a tap, flushes, does not apply the batch, and calls `undoFlush`
+- **WHEN** a page starts a session with `keepUndo: true`, dispatches a tap, flushes, does not apply
+  the batch, and calls `undoFlush`
 - **THEN** `undoFlush` SHALL return `["dispatch 0"]`, and the next `flush` SHALL return `undefined`

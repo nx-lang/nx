@@ -54,9 +54,10 @@ The two users:
   batch that takes it to the new output. A `resetAll` option starts every instance over.
 - A failed reload leaves the session exactly as it was.
 - `undo_flush()`: back out the last successful flush, reset or reload, with no copy of the tables and
-  no work in proportion to the session, so the player can undo one event.
+  no work in proportion to the session, so the player can undo one event. Opt-in per session, so a
+  host that never undoes pays nothing.
 - Every host gets both calls.
-- The rebuild model and the corpus pin both.
+- The rebuild model, the stress run and the corpus pin both.
 
 **Non-Goals:**
 
@@ -82,8 +83,11 @@ The two users:
 - after a `reload`: exactly what the session held just before the reload, with its old program, its
   pending inputs and its epoch, and the inputs taken since the reload listed as discarded.
 
-A `flush` that returned early with no input (`mod.rs:825-831`) changed nothing and is not a flush to
-undo. A failed `flush` or `reload` leaves the undo slot as it was: the last successful call can
+**Only with `keep_undo`.** The slot is kept only when the session was started with
+`SessionOptions::keep_undo` (decision 1a). Without it, `undo_flush` fails with `nx-session-undo`.
+
+A `flush` that returned early with no input (`mod.rs:825-831`) changed nothing an undo restores (it
+clears `item_failures` and the fuel only) and is not a flush to undo. A failed `flush` or `reload` leaves the undo slot as it was: the last successful call can
 still be undone. A `start` cannot be undone. After an undo there is nothing to undo until the next
 successful flush, reset or reload; a second `undo_flush` fails with `nx-session-undo` and changes
 nothing.
@@ -101,7 +105,7 @@ nothing.
 | `item_failures` | the list the flush before the undone one left |
 | `epoch`, `inbound` | unchanged for an undone `flush`: a dispatch batch the session took stays taken, as after a failed flush. For an undone `reset` or `reload`, both go back to what they were just before it, since the host never applied the new epoch |
 | `caches` | unchanged: they hold only what the program gives |
-| fuel, metered counts | unchanged: the undone call ran, and its counts stay reported |
+| fuel, metered counts | unchanged: the undone call ran, and its counts stay reported (decision 8a) |
 
 For a reload, every part above comes back whole from the slot (decision 2).
 
@@ -117,8 +121,10 @@ after the undo, as a host that lost its tree does.
 since it. To undo one flush it keeps one more, and moves rather than copies:
 
 - The undo slot. On a successful `flush` or `reset`, the old `flushed` is moved into
-  `Undo::Flush { held, inputs, item_failures, epoch, inbound }` instead of being dropped by
-  `flushed = now.clone()`. `inputs` is moved too, instead of cleared. On a successful reload, the
+  `Undo::Flush { reset, held, inputs, item_failures, epoch, inbound }` instead of being dropped by
+  `flushed = now.clone()`. `reset: bool` says which call filled it, so the undo knows whether to
+  restore `epoch` and `inbound` (comparing epochs would fail at the top, since `reset` saturates,
+  `mod.rs:876`). `inputs` is moved too, instead of cleared. On a successful reload, the
   whole previous session state is moved in (decision 2). The slot is one `Option<Undo>`.
 - The journal keeps two segments: the records of the last flush interval (the inputs before the last
   flush and the flush itself) and the records since. `Journaled` gains a `settled: usize`, the
@@ -126,20 +132,40 @@ since it. To undo one flush it keeps one more, and moves rather than copies:
   length, where today it clears everything. `undo_all`, used by `fail_flush`, undoes to `settled`
   instead of `0`. `undo_flush` undoes to `0` and sets `settled` to `0`. Records keep their indexes;
   guards and the item guard record lengths as today, and all of them are above `settled`.
+- A first build has nothing to undo, so `start`, `rebuilt` and the reload's new tables *clear* the
+  journal (no records, `settled` `0`) where they call `settle` today (`mod.rs:388`, `mod.rs:761`);
+  settling would keep the whole first build's journal, one record per table entry, as a segment no
+  call can undo. A session without `keep_undo` clears on every flush, as today.
 
-**Cost.** No call copies more than today. A flush moves the old `flushed` into the slot rather than
-dropping it, and drains the older journal segment rather than the whole journal, so its work is the
-same. What changes is memory held until the next successful flush:
+**Cost.** No call copies more than today: a flush moves the old `flushed` into the slot rather
+than dropping it, and drains the older journal segment rather than the whole journal. What changes
+is memory held until the next successful flush, reset or reload, and it is not small:
 
-- the pages of `Live` that the last interval wrote, now held by two snapshots;
-- the journal records of one more interval: one per table entry written and per mark set or cleared
-  (#99 bounds these by the content realized and the computations marked). After a reset, the
-  `Record::Reset` holds the old tables whole for one interval, so a session holds two sets of tables
-  for that long;
-- the `Release` and `Remove` records keep handlers and strings alive one interval longer.
+- `Live` is not all pages. Every flush keeps results and so copies the kept-results store whole
+  (`mod.rs:86-93`, `live.rs:656-661`; the store is plain maps over every kept variant,
+  `kept.rs:91-111`), and a call copies the slot free list, the free item ids and the node runs on
+  their first write (`live.rs:11-14`). Today the old copies die at `flushed = now.clone()`
+  (`mod.rs:860`). In the slot they live on, so a session holds a second kept-results store, free
+  lists and node runs, in proportion to the session, not to the event;
+- the pages of `Live` the last interval wrote, now held by two snapshots;
+- the journal records of one more interval: one per table entry written and per mark set or
+  cleared. After a reset, the `Record::Reset` holds the old tables whole for one interval;
+- the `Release` and `Remove` records keep handlers and strings alive one interval longer;
+- after a reload, the whole old session (program, caches, tree, tables) until the next successful
+  flush, reset or reload. A flush with no input does not replace the slot, so a page that reloads
+  and then sits idle holds two programs.
 
-The fiddle's events are small, so this is a few KiB per event. A session that does not want it could
-turn it off with an option (open question 4).
+### 1a. The slot is opt-in: `SessionOptions::keep_undo`, off by default
+
+Because that cost is per session on every host, and most hosts never call `undo_flush`, the slot is
+kept only when the session is started with `keep_undo: true`. With it off (the default), `settle`
+clears the journal as today, the old `flushed` is dropped as today, a reload keeps nothing of the
+old session, and `undo_flush` fails with `nx-session-undo`. Production sessions pay nothing. The
+option is one flag read at the two places the slot is filled. Hosts set it at start: `keepUndo` in
+the C and wasm start request's `options`, `keepUndo` in the SDK's `startSession` options. The
+fiddle's player turns it on. Task 1.6 measures the slot's memory with the kept store, free lists and
+runs counted, on a session with many kept results as well as the large-tables case, and records it
+here.
 
 **`Session: Clone`** copies the slot with everything else. The rebuild model starts with no slot.
 
@@ -152,18 +178,31 @@ each write; keeping one more segment of it is the cheapest rollback the tables h
 
 1. Check the root arguments and root environment values against the new program as `start` does.
    The root keeps its name; a program whose entry module lacks it fails.
-2. Take the seeds from `now`: each component instance's state, with its state declaration, by its
-   *reload path* (decision 3), with the inputs not yet flushed included, since they are in the
-   state cells. With `reset_all`, take none.
+2. Bring the tree up to date first, as `reset` does: run `engine.update` under the *old* program on
+   a copy of `now`, with a guard that is never committed, and write no batch. An input writes cells
+   and marks and runs no hole (`flush.rs:74-94`), so without this the reload paths would count the
+   instances of the last flush, and a pending input that removes an instance (`if a { <C/> } <C/>`
+   with `a` set to false) would shift the ordinals and hand the wrong state on. The copy and its
+   table writes are dropped after the seeds are taken, so the session and what `undo_flush`
+   restores stay as they are. If that update fails (the old program may hold the bug the edit
+   fixes), the reload does not fail: it takes the seeds from `now` as it stands, which is right
+   except for instances a pending input would have added or removed. Then take the seeds: each
+   component instance's state, with its component's state declaration, by its *reload path*
+   (decision 3), leaving out everything under a realized item (decision 7). With `reset_all`, take
+   none and skip the update.
 3. Build into `Live::default()`, a fresh `Journaled` and `Engine::caches(new program)`, with tracking
    on and keeping on as `start` does, each component instance seeded by decision 4.
 4. Encode the first batch as a reset batch in `epoch + 1`, sequence `0`.
-5. Only now, with nothing left that can fail, swap: move the old program, caches, `now`, `flushed`,
-   `tables`, `inputs`, `item_failures`, `epoch` and `inbound` into `Undo::Reload(Box<...>)`, and put
-   the new ones in. `flushed` is the new `now`, `inputs` empty, `epoch + 1`, `inbound` `0`.
+5. Only now, with nothing left that can fail, swap: with `keep_undo`, move the old program, caches,
+   `now`, `flushed`, `tables`, `inputs`, `item_failures`, `epoch`, `inbound` and reload report into
+   `Undo::Reload(Box<...>)`; without it, drop them. Put the new ones in. `flushed` is the new `now`,
+   `inputs` empty, `epoch + 1`, `inbound` `0`, and the new journal is cleared, not settled.
 
-Steps 1 to 4 touch no field of the session, so a failure or a panic in them leaves it exactly as it
-was (the C and wasm exports already catch panics). Step 5 is moves only.
+Steps 1 to 4 touch no field of the session (the step-2 update works on a copy under an uncommitted
+guard), so a failure leaves it exactly as it was, and so does a panic in the Rust API and the C ABI,
+which catches it (`crates/nx-ffi/src/lib.rs:1030-1033`). The wasm module does not catch panics: on
+`wasm32-wasip1` a panic traps and ends the instance (`bindings/wasm/native/src/lib.rs:9-10`), as for
+every other call. Step 5 is moves only.
 
 **Why a reset batch.** It is the batch every host already applies, it needs no wire change, and it
 answers the table question with what exists:
@@ -181,18 +220,37 @@ already matches a new first batch against its drawn controls by position and kee
 (`fiddle-nx-rust-language`, "The player stays loaded across runs"), so it applies a reload batch the
 same way. A same-epoch reload that keeps node ids is open question 1.
 
-**The report.** `reload` returns `Reloaded { batch, report }`. The report names every instance that
-started over, each by its reload path written out, in tree order, in three lists:
+**The report.** `reload` returns `Reloaded { batch, report }`, with
+`ReloadReport { all: bool, changed, below, unmatched }`. Each list entry is an object, so hosts need
+no parsing:
 
-- `changed`: matched instances whose state declaration changed. These are the roots of the resets.
-- `below`: instances reset only because an instance above them is in `changed`.
-- `unmatched`: old instances that held state and that no new instance took (a component renamed,
-  moved to another parent, or removed).
+```json
+{ "component": "TodoList", "module": "app/todo", "path": "Page#0/TodoList[\"a\"]#0" }
+```
 
-and `all: true` when `reset_all` was given, with the lists empty. Separating `changed` from `below`
-is free: the build knows, at each instance, whether it is the first reset on its path. A host can
-show a quiet note such as "Reset: TodoList" from `changed`. An instance that is new in this program
-is not listed: it had no state to keep. The C and wasm ABIs return the batch as the payload, as
+`component` is the declared name, `module` the identity of the declaring module, and `path` the
+reload path written out: each step is the component's name, then the keys of its step, if any, in
+brackets, comma-separated and outermost first, each written by `identity::signature`, then `#` and
+the ordinal; steps are joined by `/`, from the root's component down. A name declared in two modules
+is written `module::Name` in the path; otherwise the module is left out of the path.
+
+- `changed`: matched instances that held state (a non-empty state declaration) and whose state
+  declaration changed or whose kept value failed the value check (decision 4). These are the roots
+  of the resets.
+- `below`: matched instances that held state, below an instance in `changed` or `below`, reset only
+  for that reason.
+- `unmatched`: old instances that held state that no new instance took (renamed, moved to another
+  parent, removed).
+
+Instances with no state, instances new in this program, and instances under realized items
+(decision 7) are never listed. `changed` and `below` are in the new build's tree order, `unmatched`
+in the old tree's. With `reset_all`, `all` is `true` and the lists are empty. Separating `changed`
+from `below` is free: the build carries a "reset above" flag down the placement. A host can show a
+quiet note such as "Reset: TodoList" from the `component` of each `changed` entry.
+
+The report is part of the session's state: `nx_session_reload_report` answers for the last successful
+reload, and an undone reload restores the report the session held before it (none, before any
+reload), with the rest of the old state. The C and wasm ABIs return the batch as the payload, as
 `flush` does, and give the report through `nx_session_reload_report` /
 `nx_wasm_session_reload_report` as JSON, like `nx_session_item_failures`.
 
@@ -204,13 +262,20 @@ ending with the instance itself. A step is:
 
 - the component's qualified name: its module's identity and its declared name (`live.rs:162-179`
   holds `module`, `name`);
-- the key of the nearest keyed `for` row between the enclosing instance and this one, written out as
-  the `nx-ir-duplicate-key` diagnostic writes keys (`identity.rs:51`), when there is one;
-- an ordinal: how many instances of the same component, with the same key, come before it under the
-  same enclosing instance, in tree order.
+- the keys of every keyed `for` row between the enclosing instance and this one, outermost first
+  (the live tree has each row's key, `Row::key` at `live.rs:281-287`, and the identity path already
+  walks them, `identity.rs:170-186`). Keys are compared and written by `identity::signature`, not by
+  `written`, which prints an int `1` and a float `1.0` alike and a union case without its union
+  (`identity.rs:51-83`);
+- an ordinal: how many instances of the same component, with the same key list, come before it
+  under the same enclosing instance, in tree order.
+
+With nested keyed loops (outer keyed `a1`, `a2`, inner keyed `b1`, `b2`), the four instances have key
+lists `[a1, b1]`, `[a1, b2]`, `[a2, b1]`, `[a2, b2]`, so reordering the outer rows moves each state
+with its row.
 
 So an instance is matched when its component's name is the same, its parent instance kept its path,
-and it is still the n-th of its kind (or the one with its key) inside that parent. Elements, `if`
+and it is still the n-th of its kind (or the one with its keys) inside that parent. Elements, `if`
 branches and unkeyed rows between two instances do not count, only the order of instances of that
 component. Whether a matched instance keeps its state is decision 4. A component renamed or moved
 to another module is another component, and starts over. Two old instances can't claim one new
@@ -232,9 +297,27 @@ from its initial state, and so does every component instance below it in the tre
 own declarations. Every other instance keeps its state. With `reset_all`, every instance starts
 over.
 
-- **Same declared type** means the same type after names are resolved to qualified names, and every
-  record, union or alias it names has an unchanged declaration in turn (compared by structure, not
-  by program index). A record type that gains a field is a change: an old value would not fit it.
+- **Same declared type** is checked in two parts, because a declaration does not name every type a
+  value may have:
+  1. *Statically, by structure.* The two field types are compared entry by entry in image form
+     (`docs/nx-ir-format.md`, type table): primitives by name, `seq` by occurrence, function types by
+     their parameters and result, constrained types by base and bounds, and a nominal entry by the
+     qualified name of the record or union it names and that declaration's structure in turn: its
+     fields (names, types, required and content flags, in order, since records are addressed by
+     index), its abstract bases, its cases, its key fields. Every reachable named declaration is
+     compared, including every record or case that extends an abstract record the type reaches, in
+     any linked module (`normalize.rs:358-370`, `resolve_subtype` at `normalize.rs:507`): a field
+     typed `Entity` can hold a `User`, and the declaration of `Entity` does not name `User`. Cycles
+     are compared once. Aliases need no rule: the compiler resolves an alias in a field type before
+     it emits the type (`build_type_ref_resolving_aliases`, `crates/nx-codegen/src/builder.rs:3757-3768`),
+     so `type Count = int` changed to `string` shows as a changed primitive. A corpus twin pins this.
+  2. *At reload, by value.* What a declaration can't bound, `object` fields and any record or case
+     reached through one, is checked on the kept value: each value is normalized against the new
+     declared type as a prop is at a component's boundary, and the declaration of every record and
+     case the value holds, by its `$type`, is compared across the two programs as in part 1. If any
+     value fails, the component resets, as for a changed declaration.
+
+  A record type that gains a field is a change: an old value would not fit it.
 - **Order does not matter.** The runtime holds state as a vector in declaration order
   (`Component::state`, `live.rs:171`), but the seed is mapped to the new order by name, so
   reordering fields is not a change. Nothing in the engine reads state by old position.
@@ -266,8 +349,9 @@ component, and so does this.
   program refuses fails the reload (open question 5 asks about passing new ones with the reload).
 - **Environment values computed by the program** (defaults, `provide` blocks) are computed again by
   the new build. Nothing of them carries over but the host's values.
-- **Keyed lists**: a component in a keyed row is matched through the row's key (decision 3), so rows
-  that moved keep their state. Rows of a `for` with no key match by the ordinal, as in React.
+- **Keyed lists**: a component in a keyed row is matched through the keys of every keyed row above
+  it up to its enclosing instance (decision 3), so rows that moved keep their state, nested loops
+  included. Rows of a `for` with no key match by the ordinal, as in React.
 
 ### 6. Handler tokens go stale with the epoch
 
@@ -281,7 +365,13 @@ and tokens are the session's again, so a dispatch the host made against them run
 ### 7. Realized items are released, as by a reset
 
 A reload releases every realized item and discards its state, and the reload batch holds no
-realized-item op, exactly as `reset` does (`reactive-runtime`, decision 7 of
+realized-item op, exactly as `reset` does. Everything under a realized item is left out of the
+reload: of the seeds, of the ordinals (an instance in an item would otherwise count among the
+instances of its component under its enclosing instance outside the item, and shift or take the
+place of one outside it), and of the report (otherwise every stateful row of a virtualized list
+would land in `unmatched` on every reload). `Live::states` walks those slots today
+(`identity.rs:264-279`, `Step::Realized` at `identity.rs:187`); the reload's walk stops at a realized
+item. This follows the reset rule (`reactive-runtime`, and decision 7 of
 `move-drawnui-player-to-session`). Realized item ids start again from `0`. The host realizes again
 the items it shows, as after any reset; the fiddle's player already does this across runs. Item
 seeds name elements by program indexes and stream node ids, which both change, so carrying item
@@ -301,6 +391,16 @@ the session's again, with their ids.
   and moves. A `probe::panic_point()` at its start, before any change, is tested to leave the
   session as it was.
 
+### 8a. Metered counts across a program swap
+
+The metered report names each counted site from `self.program` when the report is taken
+(`mod.rs:987-989`, `meter.rs:358-380`), and a site is a module and declaration or node index. So
+whenever the session's program changes, by a reload or by an undone reload, the counts not yet taken
+are first named with the program they were counted under, and kept as named lines that the next
+`take_meter_report` merges in. A reload adds one `flushes` entry, as `reset` does, counted under the
+new program. An undone call's counts stay. The script runner takes the report at each step, so the
+goldens see none of this; the metered requirement gets the sentence as a MODIFIED delta.
+
 ### 9. Hosts
 
 | Host | Reload | Undo |
@@ -311,18 +411,32 @@ the session's again, with their ids.
 | wasm | `nx_wasm_session_reload(handle, program, flags)`, `nx_wasm_session_reload_report(handle)` | `nx_wasm_session_undo_flush(handle)` |
 | SDK | `NxSession.reload(program: NxProgramArtifact, options?: { resetAll?: boolean }): { batch: Uint8Array; report: NxReloadReport }` | `NxSession.undoFlush(): string[]` |
 
+Keeping the undo slot is a start option on every host (decision 1a): `SessionOptions::keep_undo` in
+Rust and `nx-api`, `"keepUndo": true` in the `options` of the C and wasm start request, and
+`keepUndo` in the SDK's `startSession` options. All default to off.
+
 The C ABI version goes from `16` to `17`, the wasm ABI from `14` to `15` (`native/src/lib.rs` and
 `abi.ts` together). The session copies what it needs of the new artifact, as `start` does, so the
-artifact may be freed after the call. `bindings/c/nx.h` is generated again.
+artifact may be freed after the call. `bindings/c/nx.h` is generated again. The .NET binding refuses
+any other C ABI version at load (`bindings/dotnet/src/NxLang.Sdk/Interop/NxNativeLibrary.cs:16`,
+`:53-56`), so its `SupportedAbiVersion` goes to `17` with it; it wraps none of the new exports.
 
 ### 10. Tests
 
-- **Rebuild model.** `reload` (with an optional `resetAll`) and `undoFlush` become session script
-  steps. The model follows them: at a `reload` step it maps its state map through reload paths with
-  decision 4's rule, subtree resets included, swaps its program, drops its realized items and builds
-  again; at an `undoFlush` step it goes back to the
-  state map, source cells and realized items it held after the build before the last one. Every
-  step's mirror is compared with the model's build, as today.
+- **Rebuild model.** The model is `Session::rebuilt` (`mod.rs:734-790`), called on the session under
+  test at each check (`tests/common/model.rs:65-74`, `tests/session_scripts.rs`,
+  `tests/session_stress.rs:116`). It holds nothing between steps and takes its seeds from the
+  session's own state and program. So after a `reload` or an `undoFlush` step the session is checked
+  against `rebuilt()` as after any step: that checks the reload batch and the undone session agree
+  with the state they hold, not which state a reload kept. The per-component rule itself is pinned
+  by the hand-written tests (task 2.5) and the goldens' reports, plus two oracles in the stress run.
+- **Stress oracles** (`tests/session_stress.rs`, which draws `flush` and `reset` at `:232-257`):
+  (a) draw `reload` with the same program and no option: `states()` must be equal before and after
+  for every instance outside realized items whose state holds no handler or function, the report's
+  lists empty, and its batch must read what a `reset`'s batch reads; (b) with `keep_undo`, draw
+  `undo_flush` after a random flush or reset: `states()`, the tables and the marks must equal a clone
+  taken at the earlier flush, and the old mirror, which never applied the undone batch, must pass
+  `check` against `rebuilt()`.
 - **Corpus.** A few corpus programs gain an edited twin (`<program>.v2`), and scripts reload between
   them: a label changed (all state kept); a state field added, removed, renamed, retyped and
   reordered (reordered keeps, the others reset); a record type a state field names gaining a field;
@@ -330,8 +444,18 @@ artifact may be freed after the call. `bindings/c/nx.h` is generated again.
   unchanged sibling component that keeps its state; a component renamed; an instance wrapped in an
   element; a second instance inserted before; keyed rows reordered then reloaded; `resetAll` on an
   unchanged program; a root argument the new program refuses; a reload with pending inputs; a
-  dispatch from the old epoch after a reload; and an undone reload followed by a dispatch.
-  The goldens pin the batches and the reports.
+  dispatch from the old epoch after a reload; a pending input that removes an instance before a
+  reload; nested keyed loops reordered; a derived record of an abstract record that gains a field;
+  an `object` field holding a record that changes; an alias whose target changes; a templated list
+  with stateful realized rows (empty report); and an undone reload followed by a dispatch. The
+  goldens pin the batches and the reports.
+- **Undone batches in `.nxcs`.** The undone batch stays in `<script>.nxcs`, since it is bytes a
+  second runtime must reproduce, and its step is recorded with `"undone": true` in the expected
+  file. Three suites replay each `.nxcs` into one mirror or applier
+  (`packages/value-stream/test/goldens.test.ts:93-112`, `packages/web/test/goldens.test.ts:76-92`,
+  `crates/nx-value-stream/tests/goldens.rs:547-565`); they apply an undone batch to a copy of the
+  mirror and drop the copy, since the next batch reuses its sequence number. A reload batch needs
+  nothing: it is a reset batch, and the same mirror takes it (`packages/value-stream/src/mirror.ts:836-864`).
 - **Rollback.** A failed reload (build error, limit, refused batch size) and a panicking reload at
   several `n` leave the session equal to a clone taken before (tables, journal, marks, slot, epoch,
   `inbound`, pending inputs), and a later flush matches the rebuild model. `undo_flush` after a
@@ -360,7 +484,7 @@ Different, for the docs to call out:
 - The host gets a reset batch: its mirror is rebuilt, and host-side state that the NX state does not
   hold (focus, scroll) survives only where the host matches its views itself, as the fiddle does.
 - Realized items, the virtualized rows, start over.
-- The whole program reloads, not one module, and there is no `// @refresh reset` directive.
+- The whole program reloads, not one module.
 - A host can undo the last flush or reload with `undo_flush`; React has no such call.
 
 ## Risks / Trade-offs
@@ -372,8 +496,10 @@ Different, for the docs to call out:
   renamed field or `resetAll` is the fix.
 - **Subtree resets lose more than needed.** A parent that adds an unrelated field resets every
   component below it. That is the price of never mixing old and new state, and the report shows it.
-- **Memory for undo.** One more interval of journal and pages, and two table sets for one interval
-  after a reset (decision 1). Measured by the bench, and open question 4 offers an option.
+- **Memory for undo.** With `keep_undo`, a second kept-results store, free lists and node runs at all
+  times, one more interval of journal and pages, and after a reload the whole old session until the
+  next successful flush (decision 1). It is off by default, so only hosts that ask pay it; the bench
+  measures it.
 - **The settled journal boundary.** A write that undoes past `settled` on a failed flush would undo
   the previous flush too. `fail_flush`'s tests (#99) run again with a successful flush before them,
   so the boundary is not `0`.
@@ -394,8 +520,10 @@ Different, for the docs to call out:
    element's reload path, items field and key, and use it when the host realizes the same key again
    before the next flush. *Recommendation:* not now; reload releases them as reset does. Add it if
    the fiddle's lists make it worth it.
-4. **An option to turn the undo slot off?** *Recommendation:* no option for now. The cost is one
-   interval of memory; add `SessionOptions::keep_undo` if a host with huge flushes shows a need.
+4. **A call to drop the slot early?** With `keep_undo`, a page that reloads and then sits idle holds
+   two programs until its next flush. A host could call `drop_undo()` once it has applied the reload
+   batch. *Recommendation:* not now; `keep_undo` is off by default and the fiddle's player flushes
+   on its next event. Add it if a host's memory shows the need.
 5. **New root arguments with a reload?** An edit may change the root's parameters, so the held
    arguments no longer check. *Recommendation:* `reload` takes an optional new argument map (`None`
    keeps the held ones), checked as `start` checks it; the C and wasm calls take an optional JSON

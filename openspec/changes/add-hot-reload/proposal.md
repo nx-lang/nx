@@ -30,14 +30,18 @@ program swap whose batch the host refuses, so the owner chose to add both in one
   had failed: the session goes back to what it held before that call, the host discards the batch
   it was given, and the next batch follows the last one the host applied. One level only. It is
   built on #99's journal: the journal keeps the writes of the last flush interval and the session
-  keeps the snapshot it held after the flush before, both moved, not copied.
+  keeps the snapshot it held after the flush before, both moved, not copied. Keeping them costs
+  memory in proportion to the session (a second kept-results store, and after a reload the old
+  program), so it is opt-in: `SessionOptions::keep_undo`, off by default, `keepUndo` in the C, wasm
+  and SDK start options. The fiddle's player turns it on.
 - **Hosts.** Both calls are exposed on every host: the Rust API (`nx-ir-runtime` and `nx-api`), the
   C ABI (`nx_session_reload` with a reset-all flag, `nx_session_reload_report`,
   `nx_session_undo_flush`; ABI version 16 to 17), the wasm module (`nx_wasm_session_reload`,
   `nx_wasm_session_reload_report`, `nx_wasm_session_undo_flush`; ABI version 14 to 15) and the
   TypeScript SDK's `NxSession` (`reload(program, { resetAll })`, `undoFlush()`).
-- **Session scripts** gain `reload` and `undoFlush` steps, and the rebuild model follows both, so
-  the corpus pins the batches and the kept state.
+- **Session scripts** gain `reload` and `undoFlush` steps, checked against the rebuild model as any
+  step, and the stress run draws both with two oracles, so the corpus pins the batches and the
+  reports.
 - **Docs.** A website reference page on sessions for hosts, with hot reload and undo: where it is the
   same as React Fast Refresh and where it differs.
 - **The fiddle's Rust player** (done later on the owner's PC) uses `undo_flush` instead of
@@ -51,8 +55,9 @@ None.
 
 ### Modified Capabilities
 
-- `reactive-runtime`: a session takes a new program by `reload` and backs out its last flush by
-  `undo_flush`; both are in the C ABI, the session scripts and the rebuild model.
+- `reactive-runtime`: a session takes a new program by `reload` and, with `keep_undo`, backs out its
+  last flush by `undo_flush`; both are in the C ABI, the session scripts, the stress run and the
+  metered report.
 - `sdk-wasm`: `NxSession` gains `reload` and `undoFlush`; the module's ABI version rises.
 - `fiddle-nx-rust-language`: the player undoes a refused flush instead of restarting the session,
   and a HotReload edit reloads the running session.
@@ -64,8 +69,12 @@ None.
   paths), `place.rs` (seeding state by reload path, the state declaration check and subtree
   resets), `probe.rs` (panic points).
 - `crates/nx-api/src/session.rs`, `crates/nx-ffi/src/lib.rs`, `bindings/c/nx.h` and its README,
+  `bindings/dotnet` (`SupportedAbiVersion` to `17`, no new wrapper),
   `bindings/wasm/native/src/lib.rs`, `bindings/wasm/src/{abi,host,types}.ts` and its README.
-- `specs/value-stream/runtime/` and its README: new steps, new corpus program pairs, goldens.
+- `specs/value-stream/runtime/` and its README: new steps, new corpus program pairs, goldens; the
+  three suites that replay `.nxcs` files (`packages/value-stream`, `packages/web`,
+  `crates/nx-value-stream`) learn undone batches; `crates/nx-ir-runtime/tests/session_stress.rs`
+  draws `reload` and `undo_flush`.
 - `sites/website/src/content/docs/reference/concepts/`: a new page on sessions for hosts.
 - The DrawnUI fiddle's player, in its own repository.
 - Depends on `speed-up-session-calls` (#99): the branch starts from it.
