@@ -1014,6 +1014,8 @@ pub(crate) struct Finished {
     pub(crate) links: Vec<Link>,
     pub(crate) item_failures: Vec<(u32, crate::NxIrRuntimeError)>,
     pub(crate) fuel: u64,
+    /// What the build of a reload found, when the call was one.
+    pub(crate) reload: Option<Box<super::reload::Build>>,
     #[cfg(feature = "metered")]
     pub(crate) counts: Vec<(Site, super::meter::Event, u64)>,
 }
@@ -1077,6 +1079,9 @@ pub(crate) struct Engine<'p> {
     /// Whether every use of a top-level value evaluates it, with no result kept or reused: the
     /// rebuild model's build, which so owes nothing to the rules for sharing a result.
     pub(crate) fresh: Cell<bool>,
+    /// For the build of a reload: the state of the old program's tree by reload path, and what
+    /// the build has matched and reset so far.
+    pub(crate) reload: RefCell<Option<Box<super::reload::Build>>>,
     /// The environment of the computation running, as `$env` entries, outermost first, and how
     /// many entries of what a handler would capture now were captured before it started. A
     /// fragment that is data takes its environment from the two.
@@ -1151,6 +1156,7 @@ impl<'p> Engine<'p> {
             placing: RefCell::new(Vec::new()),
             seed: RefCell::new(None),
             fresh: Cell::new(false),
+            reload: RefCell::new(None),
             scope: RefCell::new((Value::empty(), 0)),
             #[cfg(test)]
             handlers: RefCell::new(Vec::new()),
@@ -1201,6 +1207,7 @@ impl<'p> Engine<'p> {
             links: self.links.into_inner(),
             item_failures: self.item_failures.into_inner(),
             fuel: self.metering.spent(),
+            reload: self.reload.into_inner(),
             #[cfg(feature = "metered")]
             counts: self.metering.take_counts(),
         }

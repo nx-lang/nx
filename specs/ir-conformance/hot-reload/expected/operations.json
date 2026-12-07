@@ -1,0 +1,69 @@
+{
+  "counts": {
+    "main.nx::Broken": {
+      "batches": [],
+      "initial": 23
+    },
+    "main.nx::Fields": {
+      "batches": [],
+      "initial": 38
+    },
+    "main.nx::Fixed": {
+      "batches": [],
+      "initial": 23
+    },
+    "main.nx::Forms": {
+      "batches": [],
+      "initial": 20
+    },
+    "main.nx::Gate": {
+      "batches": [],
+      "initial": 40
+    },
+    "main.nx::Grid": {
+      "batches": [],
+      "initial": 243
+    },
+    "main.nx::Inserted": {
+      "batches": [],
+      "initial": 16
+    },
+    "main.nx::Keyed": {
+      "batches": [],
+      "initial": 115
+    },
+    "main.nx::Labeled": {
+      "batches": [],
+      "initial": 16
+    },
+    "main.nx::Listed": {
+      "batches": [],
+      "initial": 62
+    },
+    "main.nx::Page": {
+      "batches": [],
+      "initial": 40
+    },
+    "main.nx::Renames": {
+      "batches": [],
+      "initial": 20
+    },
+    "main.nx::Shells": {
+      "batches": [],
+      "initial": 20
+    },
+    "main.nx::Sized": {
+      "batches": [],
+      "initial": 20
+    },
+    "main.nx::Wizards": {
+      "batches": [],
+      "initial": 20
+    },
+    "main.nx::Wrapped": {
+      "batches": [],
+      "initial": 16
+    },
+    "main.nx::page": 5
+  }
+}

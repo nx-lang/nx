@@ -9,6 +9,14 @@
 //! discarded undoes back to where it started; a failed flush undoes back to the last successful
 //! flush; a successful flush drops the journal. No call copies a table.</para>
 //!
+//! <para>A session started with `keep_undo` keeps one more interval of the journal, so that
+//! [`Session::undo_flush`](super::Session::undo_flush) can take the tables back past the last
+//! successful flush. The journal is then two segments: the records of the last flush interval,
+//! the inputs before the last successful flush and that flush itself, and the records since.
+//! [`Journaled::settled`] is the length of the first. A successful flush drops the first segment
+//! and makes the second the first; a failed flush undoes the second; an undone flush undoes
+//! both. Without `keep_undo` the first segment is always empty.</para>
+//!
 //! <para>The marks are here for the same reason. A mark is set on a slot and cleared again within
 //! a call or two, and as a field of the slot each of those writes copied the slot and its page.
 //! As three maps that hold only what is marked, journaled like the tables, setting and clearing
@@ -279,10 +287,14 @@ enum Record {
     Comp(CompRef, Option<Mark>),
 }
 
-/// The undo records of the writes since the last successful flush, oldest first.
+/// The undo records of the writes since the last successful flush, oldest first, after those
+/// of the flush interval before it when the session keeps them to undo that flush.
 #[derive(Debug, Clone, Default)]
 struct Journal {
     records: Vec<Record>,
+    /// How many of the first records are of the last flush interval: what a failed flush
+    /// leaves and an undone flush takes back. `0` in a session that keeps no undo.
+    settled: usize,
 }
 
 /// The tables a session writes in place, with the journal of their writes.
@@ -336,6 +348,7 @@ impl Journaled {
     /// without a [`commit`](TablesGuard::commit).
     pub(crate) fn guard(&mut self) -> TablesGuard<'_> {
         probe::journal_call();
+        debug_assert!(self.journal.settled <= self.journal.records.len());
         TablesGuard {
             start: self.journal.records.len(),
             lent: Rc::new(RefCell::new(std::mem::take(self))),
@@ -349,14 +362,43 @@ impl Journaled {
         self.journal.records.len()
     }
 
-    /// Drops the journal: what the tables hold is what a successful flush left.
-    pub(crate) fn settle(&mut self) {
+    /// How many of the journal's first records are of the last flush interval: where a failed
+    /// flush undoes back to.
+    #[cfg(test)]
+    pub(crate) fn settled(&self) -> usize {
+        self.journal.settled
+    }
+
+    /// Ends a flush interval: what the tables hold is what a successful flush left. With
+    /// `keep`, the records of the interval stay as the journal's first segment, in place of the
+    /// ones of the interval before it, so that the flush can be undone. Without, the journal is
+    /// dropped.
+    pub(crate) fn settle(&mut self, keep: bool) {
+        if keep {
+            let journal = &mut self.journal;
+            journal.records.drain(..journal.settled);
+            journal.settled = journal.records.len();
+        } else {
+            self.clear();
+        }
+    }
+
+    /// Drops every record: the tables of a first build, which no call undoes.
+    pub(crate) fn clear(&mut self) {
         self.journal.records.clear();
+        self.journal.settled = 0;
     }
 
     /// Undoes every write since the last successful flush.
     pub(crate) fn undo_all(&mut self) {
-        self.undo_to(0);
+        self.undo_records(self.journal.settled);
+    }
+
+    /// Undoes every write since the successful flush before the last one: the last flush
+    /// interval with what came after it.
+    pub(crate) fn undo_flush(&mut self) {
+        self.undo_records(0);
+        self.journal.settled = 0;
     }
 
     fn push(&mut self, record: Record) {
@@ -585,14 +627,6 @@ impl Journaled {
         token
     }
 
-    /// Whether a handler is held under `handle`.
-    pub(crate) fn holds(&self, handle: u32) -> bool {
-        self.handlers
-            .held
-            .get(handle as usize)
-            .is_some_and(Option::is_some)
-    }
-
     /// Frees the handles released since the last batch: the batch that could name them is
     /// encoded.
     pub(crate) fn free_released(&mut self) {
@@ -771,8 +805,17 @@ impl Journaled {
 
     // ------------------------------------------------------------------------------------ undo
 
-    /// Undoes every write after the first `position`, newest first.
+    /// Undoes every write after the first `position`, newest first: a call's own writes, or
+    /// a guarded step's. Neither started before the last successful flush.
     pub(crate) fn undo_to(&mut self, position: usize) {
+        debug_assert!(
+            position >= self.journal.settled,
+            "a call undoes into the flush interval before it"
+        );
+        self.undo_records(position);
+    }
+
+    fn undo_records(&mut self, position: usize) {
         while self.journal.records.len() > position {
             let Some(record) = self.journal.records.pop() else {
                 break;
@@ -888,7 +931,6 @@ impl Journaled {
 }
 
 /// The tables and the marks as a test compares them: what they hold, and not the journal.
-#[cfg(test)]
 impl PartialEq for Journaled {
     fn eq(&self, other: &Self) -> bool {
         let held = |left: &Option<Held>, right: &Option<Held>| match (left, right) {
@@ -996,7 +1038,11 @@ mod tests {
             // Sent with no count and no pin: noted, and freed by the next free step.
             tables.string_id(text, false);
         }
-        tables.settle();
+        // Kept as the journal's first segment, as a session with `keep_undo` keeps a flush
+        // interval: the call's guard then starts above it.
+        tables.settle(true);
+        assert_eq!(tables.settled(), tables.position());
+        assert!(tables.settled() > 0);
         let before = tables.clone();
         assert_eq!(before.stream.noted.len(), 3);
         let writes = {
@@ -1018,7 +1064,7 @@ mod tests {
             probe::panic_never();
             assert!(panicked, "write {point} of {writes} panics");
             assert!(tables == before, "write {point} of {writes}");
-            assert_eq!(tables.position(), 0);
+            assert_eq!(tables.position(), tables.settled());
             // The free step then frees what it would have.
             let guard = tables.guard();
             assert_eq!(guard.tables().free_strings().len(), 3);

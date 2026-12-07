@@ -2380,6 +2380,9 @@ impl<'p> Engine<'p> {
             Some(seeded) if seeded.len() == state.len() => seeded,
             _ => state,
         };
+        // The build of a reload starts it from the state the old program's instance held, where
+        // the reload keeps it.
+        let state = self.reload_state(machine, cx, id, component, state);
         if let Some(component) = self.live.borrow_mut().component_mut(id) {
             component.state = state.into_iter().map(Cell::new).collect();
         }

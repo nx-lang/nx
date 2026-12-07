@@ -1,11 +1,18 @@
 //! Identity paths: where a component instance stands in the live tree, in terms a second build
 //! of the same output gives the same instance. The rebuild model carries state from one build
 //! to the next by them.
+//!
+//! <para>Reload paths are here too: where a component instance stands among the instances of
+//! its component, in terms that hold across two programs. A reload carries state from the old
+//! program's tree to the new one's by them.</para>
 
 use super::flush::placed_slots;
 use super::live::{BlockKind, Id, Kind, Live};
+use crate::program::ProgramData;
 use crate::value::Value;
+use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 /// One step of an identity path, from the root down.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -276,5 +283,243 @@ impl Live {
             }
         }
         out
+    }
+}
+
+/// One step of a reload path: a component instance among the instances of its component under
+/// the instance that encloses it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ReloadStep {
+    /// The identity of the module that declares the component, and its declared name.
+    pub module: Arc<str>,
+    pub name: Arc<str>,
+    /// The keys of every keyed row between the enclosing instance and this one, outermost
+    /// first, each as [`signature`] writes it.
+    pub keys: Vec<String>,
+    /// How many instances of the same component with the same keys come before it under the
+    /// same enclosing instance, in tree order.
+    pub ordinal: u32,
+}
+
+/// A reload path: from the root, one step for each component instance that encloses an
+/// instance, and one for the instance itself. It names no program index, so it matches an
+/// instance of one program with an instance of another.
+pub(crate) type ReloadPath = Vec<ReloadStep>;
+
+/// What the instances that share an ordinal count have alike: their component, by its module's
+/// identity and its name, and their keys.
+type InstanceKind = (Arc<str>, Arc<str>, Vec<String>);
+
+/// The next ordinal of each kind of instance under one enclosing instance.
+#[derive(Debug, Default)]
+pub(crate) struct Ordinals(HashMap<InstanceKind, u32>);
+
+impl Ordinals {
+    /// The step of the next instance of a component with these keys.
+    pub(crate) fn step(
+        &mut self,
+        module: Arc<str>,
+        name: Arc<str>,
+        keys: Vec<String>,
+    ) -> ReloadStep {
+        let next = self
+            .0
+            .entry((Arc::clone(&module), Arc::clone(&name), keys.clone()))
+            .or_insert(0);
+        let ordinal = *next;
+        *next = next.saturating_add(1);
+        ReloadStep {
+            module,
+            name,
+            keys,
+            ordinal,
+        }
+    }
+}
+
+/// A reload path written out, as a reload's report gives it: each step as the component's
+/// name, then its keys, if any, in brackets, comma-separated and outermost first, then `#` and
+/// the ordinal, with the steps joined by `/`: `Page#0/TodoList["a"]#0`. A name is written
+/// `module::Name` where `qualified` says more than one module declares it.
+pub(crate) fn written_reload_path(path: &[ReloadStep], qualified: &dyn Fn(&str) -> bool) -> String {
+    let mut out = String::new();
+    for (index, step) in path.iter().enumerate() {
+        if index > 0 {
+            out.push('/');
+        }
+        if qualified(&step.name) {
+            let _ = write!(out, "{}::", step.module);
+        }
+        out.push_str(&step.name);
+        if !step.keys.is_empty() {
+            let _ = write!(out, "[{}]", step.keys.join(","));
+        }
+        let _ = write!(out, "#{}", step.ordinal);
+    }
+    out
+}
+
+/// A component instance as a reload finds it in the old tree: its reload path, its
+/// declaration, and its state in the declaration's order.
+#[derive(Debug, Clone)]
+pub(crate) struct ReloadState {
+    pub path: ReloadPath,
+    pub module: u32,
+    pub index: u32,
+    pub state: Vec<Value>,
+}
+
+/// The walk that gives each component instance its reload path.
+struct ReloadWalk<'a> {
+    live: &'a Live,
+    program: &'a ProgramData,
+    out: Vec<ReloadState>,
+}
+
+/// The instance a walk is under: its path, and the ordinals of the instances it encloses.
+#[derive(Default)]
+struct Enclosing {
+    path: ReloadPath,
+    ordinals: Ordinals,
+}
+
+impl ReloadWalk<'_> {
+    fn slot(&mut self, id: Id, under: &mut Enclosing, keys: &mut Vec<String>) {
+        let Some(slot) = self.live.get(id) else {
+            return;
+        };
+        match &slot.kind {
+            Kind::Root(root) => {
+                if let Some(child) = root.child {
+                    self.slot(child, under, keys);
+                }
+            }
+            Kind::Component(component) => {
+                let name = self
+                    .program
+                    .linked(component.module)
+                    .and_then(|linked| linked.module.declaration(component.index))
+                    .map_or_else(
+                        || Arc::clone(&component.name),
+                        |found| Arc::clone(&found.name),
+                    );
+                let step = under.ordinals.step(
+                    self.program.identity(component.module),
+                    name,
+                    keys.clone(),
+                );
+                let mut inside = Enclosing {
+                    path: under.path.iter().cloned().chain([step]).collect(),
+                    ordinals: Ordinals::default(),
+                };
+                self.out.push(ReloadState {
+                    path: inside.path.clone(),
+                    module: component.module,
+                    index: component.index,
+                    state: component
+                        .state
+                        .iter()
+                        .map(|cell| cell.value.clone())
+                        .collect(),
+                });
+                if let Some(body) = component.body {
+                    self.slot(body, &mut inside, &mut Vec::new());
+                }
+            }
+            // The realized items of an instance are not walked: they take no part in a reload.
+            Kind::Instance(instance) => {
+                for hole in &instance.holes {
+                    self.slot(*hole, under, keys);
+                }
+            }
+            Kind::Block(block) => match &block.kind {
+                BlockKind::Leaf { items } => {
+                    let mut placed = Vec::new();
+                    for item in items {
+                        placed_slots(&item.placed, &mut placed);
+                    }
+                    for id in placed {
+                        self.slot(id, under, keys);
+                    }
+                }
+                BlockKind::If { body, .. } | BlockKind::Provide { body, .. } => {
+                    if let Some(body) = body {
+                        self.slot(*body, under, keys);
+                    }
+                }
+                BlockKind::For { rows } => {
+                    for row in rows {
+                        self.slot(*row, under, keys);
+                    }
+                }
+                BlockKind::Seq { elements } => {
+                    for element in elements {
+                        self.slot(*element, under, keys);
+                    }
+                }
+            },
+            Kind::Row(row) => {
+                if let Some(key) = &row.key {
+                    let mut text = String::new();
+                    signature(key, &mut text);
+                    keys.push(text);
+                }
+                if let Some(body) = row.body {
+                    self.slot(body, under, keys);
+                }
+                if row.key.is_some() {
+                    keys.pop();
+                }
+            }
+            Kind::Realized(_) => {}
+        }
+    }
+}
+
+impl Live {
+    /// Every component instance outside realized items, in tree order, with its reload path
+    /// and its state. `program` is the program the tree was built under.
+    pub(crate) fn reload_states(&self, program: &ProgramData) -> Vec<ReloadState> {
+        let mut walk = ReloadWalk {
+            live: self,
+            program,
+            out: Vec::new(),
+        };
+        walk.slot(
+            super::live::ROOT,
+            &mut Enclosing::default(),
+            &mut Vec::new(),
+        );
+        walk.out
+    }
+
+    /// The component instance that encloses slot `id`, if any, and the keys of every keyed row
+    /// between the two, outermost first.
+    pub(crate) fn enclosing_instance(&self, id: Id) -> (Option<Id>, Vec<String>) {
+        let mut keys = Vec::new();
+        let mut at = self.get(id).and_then(|slot| slot.parent);
+        let mut found = None;
+        while let Some(above) = at {
+            let Some(slot) = self.get(above) else {
+                break;
+            };
+            match &slot.kind {
+                Kind::Component(_) => {
+                    found = Some(above);
+                    break;
+                }
+                Kind::Row(row) => {
+                    if let Some(key) = &row.key {
+                        let mut text = String::new();
+                        signature(key, &mut text);
+                        keys.push(text);
+                    }
+                }
+                _ => {}
+            }
+            at = slot.parent;
+        }
+        keys.reverse();
+        (found, keys)
     }
 }

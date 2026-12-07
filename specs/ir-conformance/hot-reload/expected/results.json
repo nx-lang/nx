@@ -1,0 +1,356 @@
+{
+  "main.nx::Broken": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Up",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        }
+      ],
+      "title": "broken 10"
+    }
+  },
+  "main.nx::Fields": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Removed"
+        },
+        {
+          "$type": "Renamed"
+        },
+        {
+          "$type": "Retyped"
+        },
+        {
+          "$type": "Reordered"
+        },
+        {
+          "$type": "Plotted"
+        },
+        {
+          "$type": "Aliased"
+        },
+        {
+          "$type": "Holder"
+        },
+        {
+          "$type": "Boxed"
+        }
+      ],
+      "title": "fields"
+    }
+  },
+  "main.nx::Fixed": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Down",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        }
+      ],
+      "title": "fixed 10"
+    }
+  },
+  "main.nx::Forms": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Counter",
+          "label": "count",
+          "start": 0
+        },
+        {
+          "$type": "Form"
+        }
+      ],
+      "title": "forms"
+    }
+  },
+  "main.nx::Gate": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Close",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Counter",
+          "label": "first",
+          "start": 0
+        },
+        {
+          "$type": "Counter",
+          "label": "second",
+          "start": 0
+        }
+      ],
+      "title": "gate"
+    }
+  },
+  "main.nx::Grid": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Flip",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Counter",
+          "label": "cell",
+          "start": 11
+        },
+        {
+          "$type": "Counter",
+          "label": "cell",
+          "start": 12
+        },
+        {
+          "$type": "Counter",
+          "label": "cell",
+          "start": 13
+        },
+        {
+          "$type": "Counter",
+          "label": "cell",
+          "start": 21
+        },
+        {
+          "$type": "Counter",
+          "label": "cell",
+          "start": 22
+        },
+        {
+          "$type": "Counter",
+          "label": "cell",
+          "start": 23
+        }
+      ],
+      "title": "grid"
+    }
+  },
+  "main.nx::Inserted": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Counter",
+          "label": "b",
+          "start": 0
+        }
+      ],
+      "title": "inserted"
+    }
+  },
+  "main.nx::Keyed": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "Rotate",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Counter",
+          "label": "row",
+          "start": 1
+        },
+        {
+          "$type": "Counter",
+          "label": "row",
+          "start": 2
+        },
+        {
+          "$type": "Counter",
+          "label": "row",
+          "start": 3
+        }
+      ],
+      "title": "keyed"
+    }
+  },
+  "main.nx::Labeled": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Counter",
+          "label": "count",
+          "start": 3
+        }
+      ],
+      "title": "before"
+    }
+  },
+  "main.nx::Listed": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "List",
+          "ItemTemplate": {
+            "$type": "Function",
+            "module": "main.nx",
+            "name": "EntryRow"
+          },
+          "ItemsSource": [
+            {
+              "$type": "Entry",
+              "id": 1
+            },
+            {
+              "$type": "Entry",
+              "id": 2
+            },
+            {
+              "$type": "Entry",
+              "id": 3
+            }
+          ]
+        }
+      ],
+      "title": "listed"
+    }
+  },
+  "main.nx::Page": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "TodoList",
+          "name": "a"
+        },
+        {
+          "$type": "TodoList",
+          "name": "b"
+        }
+      ],
+      "title": "page"
+    }
+  },
+  "main.nx::Renames": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Old"
+        },
+        {
+          "$type": "Counter",
+          "label": "count",
+          "start": 0
+        }
+      ],
+      "title": "renames"
+    }
+  },
+  "main.nx::Shells": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Shell"
+        },
+        {
+          "$type": "Counter",
+          "label": "outside",
+          "start": 0
+        }
+      ],
+      "title": "shells"
+    }
+  },
+  "main.nx::Sized": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Counter",
+          "label": "count",
+          "start": 0
+        }
+      ],
+      "title": "sized 2"
+    }
+  },
+  "main.nx::Wizards": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Wizard"
+        },
+        {
+          "$type": "Counter",
+          "label": "beside",
+          "start": 0
+        }
+      ],
+      "title": "wizards"
+    }
+  },
+  "main.nx::Wrapped": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Counter",
+          "label": "count",
+          "start": 0
+        }
+      ],
+      "title": "wrapped"
+    }
+  },
+  "main.nx::page": {
+    "$type": "Label",
+    "text": "hot reload"
+  }
+}

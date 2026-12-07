@@ -1,0 +1,212 @@
+// Hot reload, after the edit: `hot-reload` with one change to each root's components. The comment
+// on each says what changed. `Counter` is the same in both programs.
+abstract external component <Node />
+external component <Label extends Node text:string />
+external component <Button extends Node label:string emits { Tapped { } } />
+external component <Panel extends Node title:string content children?:Node+ />
+external component <List extends Node TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
+
+type Entry = {
+  key id
+
+  id: int
+}
+
+type Tag = {
+  key name
+
+  name: string
+}
+
+type Model = { entries?: Entry+ }
+type Point = { x: int y: int z: int = 0 }
+type Pin = { at: int }
+type Count = string
+
+abstract type Entity = { id: int }
+
+type User extends Entity = { name: string age: int = 0 }
+
+let entry(i:int): Entry = <Entry id={i} />
+let entries(): Entry* = { entry(1) entry(2) entry(3) }
+let first(entries?:Entry+): Entry* = { for e, i in entries { if i == 0 { e } } }
+let rest(entries?:Entry+): Entry* = { for e, i in entries { if i > 0 { e } } }
+let tags(): Tag* = { <Tag name="a" /> <Tag name="b" /> }
+
+// The component every root places. It is the same in both programs.
+component <Counter extends Node start:int = 0 label:string = "count" /> = {
+  state { count:int = {start} }
+  <Panel title={label + " " + count}>
+    <Button label="More" onTapped=<State.Update count={count + 1} /> />
+  </Panel>
+}
+
+// The label changed.
+component <Labeled extends Node /> = { <Panel title="after"><Counter start=3 /></Panel> }
+
+// `Form` gained the state field `touched`.
+component <Form extends Node /> = {
+  state { text:string = "" touched:boolean = false }
+  <Panel title={"form " + text}>
+    <Button label="Type" onTapped=<State.Update text={text + "x"} touched={true} /> />
+    <Label text={if touched { "touched" } else { "clean" }} />
+  </Panel>
+}
+
+component <Forms extends Node /> = { <Panel title="forms"><Counter /><Form /></Panel> }
+
+// `Wizard` gained the state field `done`.
+component <Wizard extends Node /> = {
+  state { step:int = 0 done:boolean = false }
+  <Panel title={"step " + step}>
+    <Button label="Next" onTapped=<State.Update step={step + 1} done={step > 0} /> />
+    <Label text={if done { "done" } else { "open" }} />
+    <Counter label="answer" />
+  </Panel>
+}
+
+component <Wizards extends Node /> = { <Panel title="wizards"><Wizard /><Counter label="beside" /></Panel> }
+
+// `Removed` lost `b`, `Renamed` calls `count` `total`, `Retyped` holds a string, `Reordered`
+// declares `b` first, and the types `Point`, `Count`, `User` and `Pin` changed above.
+component <Removed extends Node /> = {
+  state { a:int = 1 }
+  <Panel title={"removed " + a}><Button label="A" onTapped=<State.Update a={a + 1} /> /></Panel>
+}
+
+component <Renamed extends Node /> = {
+  state { total:int = 0 }
+  <Panel title={"renamed " + total}><Button label="Up" onTapped=<State.Update total={total + 1} /> /></Panel>
+}
+
+component <Retyped extends Node /> = {
+  state { count:string = "" }
+  <Panel title={"retyped " + count}><Button label="Up" onTapped=<State.Update count={count + "i"} /> /></Panel>
+}
+
+component <Reordered extends Node /> = {
+  state { b:string = "x" a:int = 1 }
+  <Panel title={"reordered " + a + " " + b}>
+    <Button label="A" onTapped=<State.Update a={a + 1} /> />
+    <Button label="B" onTapped=<State.Update b={b + "x"} /> />
+  </Panel>
+}
+
+component <Plotted extends Node /> = {
+  state { at:Point = <Point x=1 y=2 /> }
+  <Panel title={"plotted " + at.x + " " + at.y}>
+    <Button label="Move" onTapped=<State.Update at=<Point x={at.x + 1} y={at.y} /> /> />
+  </Panel>
+}
+
+component <Aliased extends Node /> = {
+  state { count:Count = "" }
+  <Panel title={"aliased " + count}><Button label="Up" onTapped=<State.Update count={count + "i"} /> /></Panel>
+}
+
+component <Holder extends Node /> = {
+  state { current:Entity = <User id=1 name="ada" /> }
+  <Panel title={"holder " + current.id}>
+    <Button label="Next" onTapped=<State.Update current=<User id={current.id + 1} name="kai" /> /> />
+  </Panel>
+}
+
+component <Boxed extends Node /> = {
+  state { any:object = <Pin at=1 /> seen:int = 0 }
+  <Panel title={"boxed " + seen}><Button label="See" onTapped=<State.Update seen={seen + 1} /> /></Panel>
+}
+
+component <Fields extends Node /> = {
+  <Panel title="fields">
+    <Removed />
+    <Renamed />
+    <Retyped />
+    <Reordered />
+    <Plotted />
+    <Aliased />
+    <Holder />
+    <Boxed />
+  </Panel>
+}
+
+// `Shell` gained state.
+component <Shell extends Node /> = {
+  state { open:boolean = true }
+  <Panel title={if open { "shell open" } else { "shell" }}><Counter label="inside" /></Panel>
+}
+
+component <Shells extends Node /> = { <Panel title="shells"><Shell /><Counter label="outside" /></Panel> }
+
+// `Old` is now `New`.
+component <New extends Node /> = {
+  state { n:int = 0 }
+  <Panel title={"tally " + n}><Button label="Up" onTapped=<State.Update n={n + 1} /> /></Panel>
+}
+
+component <Renames extends Node /> = { <Panel title="renames"><New /><Counter /></Panel> }
+
+// The counter is wrapped in a panel.
+component <Wrapped extends Node /> = { <Panel title="wrapped"><Panel title="inner"><Counter /></Panel></Panel> }
+
+// The counter `a` is new, before `b`.
+component <Inserted extends Node /> = { <Panel title="inserted"><Counter label="a" /><Counter label="b" /></Panel> }
+
+// The title changed.
+component <Keyed extends Node /> = {
+  state { model:Model = <Model entries={entries()} /> }
+  <Panel title="keyed rows">
+    <Button label="Rotate" onTapped=<State.Update model=<Model entries={rest(model.entries) first(model.entries)} /> /> />
+    {for e in model.entries { <Counter start={e.id} label="row" /> }}
+  </Panel>
+}
+
+// The title changed.
+component <Grid extends Node /> = {
+  state { model:Model = <Model entries={entry(1) entry(2)} /> }
+  <Panel title="grid cells">
+    <Button label="Flip" onTapped=<State.Update model=<Model entries={rest(model.entries) first(model.entries)} /> /> />
+    {for a in model.entries { for b in entries() { <Counter start={a.id * 10 + b.id} label="cell" /> } }}
+  </Panel>
+}
+
+// The title changed.
+component <Gate extends Node /> = {
+  state { open:boolean = true }
+  <Panel title="gate v2">
+    <Button label="Close" onTapped=<State.Update open={open == false} /> />
+    {if open { <Counter label="first" /> }}
+    <Counter label="second" />
+  </Panel>
+}
+
+// `TodoList` gained the state field `archived`.
+component <TodoList extends Node name:string /> = {
+  state { done:int = 0 archived:boolean = false }
+  <Panel title={name + " " + done}><Button label="Done" onTapped=<State.Update done={done + 1} /> /></Panel>
+}
+
+component <Page extends Node /> = { <Panel title="page">{for t in tags() { <TodoList name={t.name} /> }}</Panel> }
+
+// The title changed.
+let <EntryRow Item:Entry Index:int />: Node = <Counter start={Item.id} label="item" />
+
+component <Listed extends Node /> = {
+  <Panel title="listed v2"><List TItem=Entry ItemsSource={entries()} ItemTemplate={EntryRow} /></Panel>
+}
+
+// `size` is a string.
+component <Sized extends Node size:string = "s" /> = { <Panel title={"sized " + size}><Counter /></Panel> }
+
+// The title divides by zero.
+component <Broken extends Node /> = {
+  state { d:int = 1 }
+  <Panel title={"broken " + 10 / (d - d)}><Button label="Up" onTapped=<State.Update d={d + 1} /> /></Panel>
+}
+
+// The title no longer divides.
+component <Fixed extends Node /> = {
+  state { d:int = 1 }
+  <Panel title={"fixed " + d}><Button label="Down" onTapped=<State.Update d={d - 1} /> /></Panel>
+}
+
+let page() = { <Label text="hot reload" /> }

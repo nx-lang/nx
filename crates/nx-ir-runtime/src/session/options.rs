@@ -63,6 +63,12 @@ pub struct SessionOptions {
     /// dispatch values, measured as [`RuntimeOptions::max_input_size`] is. `None`, the default,
     /// is unlimited.
     pub max_input_size: Option<u64>,
+    /// Whether the session keeps what [`Session::undo_flush`](crate::Session::undo_flush) needs
+    /// to back out its last successful flush, reset or reload: the snapshot it held before that
+    /// call and one more interval of its journal, and after a reload the whole session it
+    /// replaced. That is memory in proportion to the session, so it is off by default, and
+    /// without it `undo_flush` fails with `nx-session-undo`. Named `keepUndo`.
+    pub keep_undo: bool,
 }
 
 impl Default for SessionOptions {
@@ -77,6 +83,7 @@ impl Default for SessionOptions {
             max_range_length: NX_DEFAULT_MAX_RANGE_LENGTH,
             max_stack_bytes: NX_DEFAULT_MAX_STACK_BYTES,
             max_input_size: None,
+            keep_undo: false,
         }
     }
 }

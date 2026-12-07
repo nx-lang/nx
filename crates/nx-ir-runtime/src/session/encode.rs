@@ -214,11 +214,10 @@ impl Encoder<'_> {
             Sv::Handler { action, handle } => {
                 // A handle is looked up when the batch is written, after the flush has released
                 // and held handlers: a released handle is not reused before this, so the handle
-                // still names the handler the op was written for.
-                debug_assert!(
-                    self.sent.holds(*handle),
-                    "a batch names a handler the session let go of"
-                );
+                // still names the handler the op was written for. An op may name a handler the
+                // flush has let go of since, as the op that builds an item realized and then
+                // updated before one flush does: its value takes a token no dispatch finds,
+                // and a later op of the batch writes the handler that took its place.
                 let token = self.sent.send_handler(*handle);
                 Wire::Handler {
                     token,
