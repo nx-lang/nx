@@ -1,0 +1,67 @@
+## Why
+
+An edit to a running program today means a new session: every component's state starts over. The
+DrawnUI fiddle restarts its Rust player's session on each run, and an editor host has no way to swap
+code under a live session. React Fast Refresh shows the model people expect: the new code runs, and
+each component keeps its state when it is still the same component with the same state.
+
+The fiddle's player has a second, related gap. It refuses a batch that nests deeper than it can
+draw, and then has to back the session out to before the event. It did that by cloning the session
+before each event, but since #99 a clone copies the stream and handler tables whole, so the player
+now restarts the session instead and loses all state. Hot reload needs the same back-out for a
+program swap whose batch the host refuses, so the owner chose to add both in one change.
+
+## What Changes
+
+- **`Session::reload(program)`.** Swaps a new program into a live session. It builds the root again
+  under the new program from the session's root arguments, root environment values and inputs not
+  yet flushed. Each component instance keeps its state when its component, its place and its state
+  fields still match (decisions 3 and 4 in `design.md`); otherwise that instance starts from its
+  initial state. It returns a reset batch in the next epoch, built with fresh stream and handler
+  tables, which a host applies as it applies any reset batch, plus a report of the instances whose
+  state started over.
+- **A failed reload changes nothing.** A new program that fails to build, a panic or a limit leaves
+  the session exactly as it was, with its program, tree, tables, pending inputs and epoch, and
+  reports the runtime's diagnostics.
+- **`Session::undo_flush()`.** Backs out the last successful `flush`, `reset` or `reload`, as if it
+  had failed: the session goes back to what it held before that call, the host discards the batch
+  it was given, and the next batch follows the last one the host applied. One level only. It is
+  built on #99's journal: the journal keeps the writes of the last flush interval and the session
+  keeps the snapshot it held after the flush before, both moved, not copied.
+- **Hosts.** Both calls are exposed on every host: the Rust API (`nx-ir-runtime` and `nx-api`), the
+  C ABI (`nx_session_reload`, `nx_session_reload_report`, `nx_session_undo_flush`; ABI version 16 to
+  17), the wasm module (`nx_wasm_session_reload`, `nx_wasm_session_reload_report`,
+  `nx_wasm_session_undo_flush`; ABI version 14 to 15) and the TypeScript SDK's `NxSession`
+  (`reload(program)`, `undoFlush()`).
+- **Session scripts** gain `reload` and `undoFlush` steps, and the rebuild model follows both, so
+  the corpus pins the batches and the kept state.
+- **Docs.** A website reference page on sessions for hosts, with hot reload and undo: where it is the
+  same as React Fast Refresh and where it differs.
+- **The fiddle's Rust player** (done later on the owner's PC) uses `undo_flush` instead of
+  restarting the session on a refused batch, and reloads the running session on a HotReload edit.
+
+## Capabilities
+
+### New Capabilities
+
+None.
+
+### Modified Capabilities
+
+- `reactive-runtime`: a session takes a new program by `reload` and backs out its last flush by
+  `undo_flush`; both are in the C ABI, the session scripts and the rebuild model.
+- `sdk-wasm`: `NxSession` gains `reload` and `undoFlush`; the module's ABI version rises.
+- `fiddle-nx-rust-language`: the player undoes a refused flush instead of restarting the session,
+  and a HotReload edit reloads the running session.
+
+## Impact
+
+- `crates/nx-ir-runtime/src/session/`: `mod.rs` (`reload`, `undo_flush`, the undo slot,
+  `fail_flush`), `tables.rs` (the journal keeps the last interval's records), `identity.rs` (reload
+  paths), `place.rs` (seeding state by reload path and the state rule), `probe.rs` (panic points).
+- `crates/nx-api/src/session.rs`, `crates/nx-ffi/src/lib.rs`, `bindings/c/nx.h` and its README,
+  `bindings/wasm/native/src/lib.rs`, `bindings/wasm/src/{abi,host,types}.ts` and its README.
+- `specs/value-stream/runtime/` and its README: new steps, new corpus program pairs, goldens.
+- `sites/website/src/content/docs/reference/concepts/`: a new page on sessions for hosts.
+- The DrawnUI fiddle's player, in its own repository.
+- Depends on `speed-up-session-calls` (#99): the branch starts from it.
