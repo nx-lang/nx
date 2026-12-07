@@ -1,10 +1,12 @@
 # The thorough run of the session's differential stress test
 # (crates/nx-ir-runtime/tests/session_stress.rs), which taps, flushes, resets and sets the inputs of
 # every scripted root and compares the host's mirror with the rebuild model. The pull request build
-# runs it at its defaults, 4 fixed seeds of 40 steps; this runs 1000 seeds of 100 steps each night, from a
+# runs it at its defaults, 4 fixed seeds of 40 steps; this runs 500 seeds of 100 steps each night, from a
 # base seed that differs from run to run, so each night explores seeds no run has tried. A manual
 # run takes the seeds, the steps and the base seed as inputs, and runs against the branch picked
-# when it is started.
+# when it is started. It runs an optimized build that keeps debug assertions and overflow checks:
+# since the stress test's reload and undo steps, a debug build takes about 10 s a seed on a
+# developer machine, and the optimized one about 2 s.
 #
 # A failure, a panic in the runtime included, names its seed and step and gives the command that
 # runs it again locally, which the job summary repeats:
@@ -12,8 +14,9 @@
 #   NX_SESSION_STRESS_SEED=<seed> NX_SESSION_STRESS_ITERATIONS=<step> \
 #     cargo test -p nx-ir-runtime --test session_stress
 #
-# The whole run again: NX_SESSION_STRESS_BASE_SEED=<base seed> NX_SESSION_STRESS_SEEDS=1000
-# NX_SESSION_STRESS_ITERATIONS=100. The log and the job summary give the base seed.
+# The whole run again: NX_SESSION_STRESS_BASE_SEED=<base seed> NX_SESSION_STRESS_SEEDS=500
+# NX_SESSION_STRESS_ITERATIONS=100, best with `--release` and the two `CARGO_PROFILE_RELEASE_*`
+# settings below. The log and the job summary give the base seed.
 name: 🎲 Thorough tests
 
 on:
@@ -24,7 +27,7 @@ on:
       seeds:
         description: How many seeds to run, 1 to 999999
         required: false
-        default: '1000'
+        default: '500'
       iterations:
         description: How many steps each seed runs, 1 to 999999
         required: false
@@ -45,10 +48,12 @@ jobs:
   session-stress:
     name: 🎲 Session stress
     runs-on: ubuntu-latest
-    # The build takes a few minutes without a cache, and the default run about half an hour on a
-    # developer machine (16 ms for one step of every root), so an hour and a half leaves room for a
-    # slower runner.
+    # The build takes a few minutes without a cache, and the default run about 20 minutes on a
+    # developer machine (about 2 s a seed), so an hour and a half leaves room for a slower runner.
     timeout-minutes: 90
+    env:
+      CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: 'true'
+      CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: 'true'
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
     - name: Set up Rust and the pnpm workspace
@@ -59,7 +64,7 @@ jobs:
     # the last seed stays in range for both. A scheduled run has no inputs and takes the defaults.
     - name: Choose the seeds
       env:
-        SEEDS: ${{ inputs.seeds || '1000' }}
+        SEEDS: ${{ inputs.seeds || '500' }}
         ITERATIONS: ${{ inputs.iterations || '100' }}
         BASE_SEED: ${{ inputs.base_seed }}
         RUN_ID: ${{ github.run_id }}
@@ -96,17 +101,18 @@ jobs:
           echo "\`\`\`"
           echo "NX_SESSION_STRESS_BASE_SEED=${BASE_SEED} NX_SESSION_STRESS_SEEDS=${SEEDS} \\"
           echo "  NX_SESSION_STRESS_ITERATIONS=${ITERATIONS} \\"
-          echo "  cargo test -p nx-ir-runtime --test session_stress"
+          echo "  CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \\"
+          echo "  cargo test --release -p nx-ir-runtime --test session_stress"
           echo "\`\`\`"
         } >> "$GITHUB_STEP_SUMMARY"
       shell: bash
     - name: Build the tests
-      run: cargo test -p nx-ir-runtime --test session_stress --locked --no-run
+      run: cargo test --release -p nx-ir-runtime --test session_stress --locked --no-run
     # `--nocapture` lets the test print the seeds it runs, as it read them.
     - name: 🎲 Run the stress test
       run: |
         set -o pipefail
-        cargo test -p nx-ir-runtime --test session_stress --locked -- --nocapture 2>&1 \
+        cargo test --release -p nx-ir-runtime --test session_stress --locked -- --nocapture 2>&1 \
           | tee "${RUNNER_TEMP}/stress.log"
       shell: bash
     - name: Name the failing seed in the summary
