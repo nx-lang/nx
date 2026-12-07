@@ -681,7 +681,9 @@ impl<'p> Engine<'p> {
     /// The state a component instance starts with in the build of a reload: the state of the
     /// old tree's instance at its reload path when its declaration is unchanged, its values
     /// fit the new program and no instance above it started over, and `initial` otherwise.
-    /// Outside a reload, `initial`.
+    /// Outside a reload, `initial`. Fails when a kept value cannot be checked against its new
+    /// type for another reason than the type refusing it, as when the check reaches a limit:
+    /// the reload then fails, and no instance starts over for it.
     pub(crate) fn reload_state(
         &self,
         machine: &Machine<'p>,
@@ -689,10 +691,10 @@ impl<'p> Engine<'p> {
         id: Id,
         declared: &ComponentDecl,
         initial: Vec<Value>,
-    ) -> Vec<Value> {
+    ) -> crate::Result<Vec<Value>> {
         let mut slot = self.reload.borrow_mut();
         let Some(build) = slot.as_mut() else {
-            return initial;
+            return Ok(initial);
         };
         let name = self
             .program
@@ -700,7 +702,7 @@ impl<'p> Engine<'p> {
             .and_then(|linked| linked.module.declaration(cx.declaration))
             .map(|declaration| Arc::clone(&declaration.name));
         let Some(name) = name else {
-            return initial;
+            return Ok(initial);
         };
         let module = self.program.identity(cx.module);
         let (parent, keys) = self.live.borrow().enclosing_instance(id);
@@ -757,23 +759,31 @@ impl<'p> Engine<'p> {
         drop(slot);
         // Each kept value is normalized against the new field's type, as a prop is at a
         // component's boundary. The build is not borrowed meanwhile: a default may evaluate.
-        let kept = candidate.and_then(|values| {
-            let label = Labeled(&name, " state");
-            let root = Path::Root(&label);
-            declared
-                .state
-                .iter()
-                .zip(values)
-                .map(|(field, value)| {
-                    machine
-                        .normalize(cx, &field.ty, value, &Path::Field(&root, &field.name))
-                        .ok()
-                })
-                .collect::<Option<Vec<Value>>>()
-        });
+        let kept = match candidate {
+            Some(values) => {
+                let label = Labeled(&name, " state");
+                let root = Path::Root(&label);
+                let mut kept = Some(Vec::with_capacity(values.len()));
+                for (field, value) in declared.state.iter().zip(values) {
+                    let path = Path::Field(&root, &field.name);
+                    match machine.normalize(cx, &field.ty, value, &path) {
+                        Ok(value) => kept.iter_mut().for_each(|kept| kept.push(value.clone())),
+                        // The new type refuses the value: the instance starts over.
+                        Err(error) if refused_by_type(&error) => {
+                            kept = None;
+                            break;
+                        }
+                        // A limit, or a fault of the image: no verdict on the value.
+                        Err(error) => return Err(error),
+                    }
+                }
+                kept
+            }
+            None => None,
+        };
         let mut slot = self.reload.borrow_mut();
         let Some(build) = slot.as_mut() else {
-            return initial;
+            return Ok(initial);
         };
         let own = was_matched && kept.is_none();
         if held && was_matched {
@@ -792,9 +802,21 @@ impl<'p> Engine<'p> {
                 reset,
             },
         );
-        match kept {
+        Ok(match kept {
             Some(kept) if !reset => kept,
             _ => initial,
-        }
+        })
     }
+}
+
+/// Whether `error` is a boundary's refusal of a value: the value is of another type than the
+/// one declared, lacks a field, breaks a constraint or holds a function where none may cross.
+/// A kept state value refused so no longer fits its field. Any other error of the check, a
+/// limit among them, says nothing of the value.
+pub(crate) fn refused_by_type(error: &crate::NxIrRuntimeError) -> bool {
+    error.diagnostics.first().is_some_and(|diagnostic| {
+        diagnostic.limit.is_none()
+            && (diagnostic.code.starts_with("nx-ir-boundary-")
+                || diagnostic.code == "nx-ir-function-value")
+    })
 }

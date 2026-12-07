@@ -173,8 +173,10 @@ State is kept or reset per component instance, never per field:
    record that gained a field, an alias with a new target, or a record derived from an abstract
    one that changed all make the field's type different.
 3. **Its values still fit.** A field typed `object` can hold any record, so each kept value is also
-   checked against the new program. A value that holds a function, a handler or markup never fits,
-   since it is code of the old program.
+   checked against the new program. A value never fits when it holds a function, a handler,
+   markup or the descriptor of an authored component, since those are code of the old program. Nor
+   does a record or union case whose type neither program declares, such as an undeclared element
+   `<b />` kept in an `object` field: nothing says what it holds.
 
 An instance that passes all three keeps its whole state. One that fails the second or third starts
 from its initial state, **and so does every instance below it**: a child may have built its state

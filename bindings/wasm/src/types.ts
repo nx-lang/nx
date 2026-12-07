@@ -685,7 +685,8 @@ export interface NxSessionOptions {
   /**
    * Keeps what `NxSession.undoFlush` needs: until the next flush, what the session held before
    * its last one. Off by default, since a session that never undoes then keeps nothing; with it,
-   * a session holds its kept results twice between two flushes.
+   * a session holds its kept results twice between two flushes, and the whole old program after
+   * a reload.
    */
   keepUndo?: boolean;
 }

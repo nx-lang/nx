@@ -1198,8 +1198,10 @@ impl Session {
     /// the reload are discarded.</para>
     ///
     /// <para>The host must not have applied the batch it undoes: it drops the batch and the
-    /// realized item ids listed as discarded. The session's next batch carries the sequence
-    /// number the undone one carried.</para>
+    /// realized item ids listed as discarded. The session's next batch follows the last batch
+    /// the host applied: after an undone flush it carries the sequence number the dropped
+    /// batch carried, and after an undone reset or reload it is an ordinary batch in the epoch
+    /// before, as if the call had not run.</para>
     pub fn undo_flush(&mut self) -> Result<Vec<DiscardedInput>> {
         probe::panic_point();
         let Some(undo) = self.undo.take() else {

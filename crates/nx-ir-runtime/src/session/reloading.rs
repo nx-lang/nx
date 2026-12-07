@@ -539,6 +539,58 @@ fn a_failed_reload_changes_nothing() {
     }
 }
 
+/// A reload on a stack too small for it fails with the limit named and changes nothing,
+/// whatever it was doing when the stack ran out, and one with enough stack keeps the state a
+/// reload with stack to spare keeps. Only a value the new type refuses counts as one that no
+/// longer fits: a limit reached while a kept value is checked fails the reload, and does not
+/// start the instance over as if its declaration had changed.
+#[test]
+fn a_reload_out_of_stack_fails_and_resets_nothing() {
+    let (mut session, mut mirror) = started("Fields", false);
+    for handler in 0..mirror.handlers().len() {
+        taps(&mut session, &mut mirror, handler, 1);
+    }
+    let same = corpus_program("hot-reload");
+    let (expected, _) = reload(&mut session.clone(), &same);
+    assert_eq!(paths(&expected.changed), [] as [&str; 0]);
+    let budget = session.options.max_stack_bytes;
+    let (mut reloaded, mut failed) = (0, 0);
+    for bytes in (0..96 * 1024).step_by(64) {
+        let mut tried = session.clone();
+        tried.set_stack_budget(bytes);
+        match tried.reload(&same, ReloadOptions::default()) {
+            Ok(done) => {
+                assert_eq!(done.report, expected, "with {bytes} bytes of stack");
+                reloaded += 1;
+            }
+            Err(error) => {
+                assert_eq!(
+                    error.diagnostics[0].limit.map(|limit| limit.name),
+                    Some("maxStackBytes"),
+                    "with {bytes} bytes of stack: {error}"
+                );
+                // Such an error is no verdict on a kept value.
+                assert!(!reload::refused_by_type(&error));
+                tried.set_stack_budget(budget);
+                assert_unchanged(&tried, &session, "a reload out of stack");
+                failed += 1;
+            }
+        }
+    }
+    assert!(
+        reloaded > 0 && failed > 0,
+        "{reloaded} reloaded, {failed} failed"
+    );
+
+    // What a type refuses is: the error a boundary gives for a value of another type.
+    let arguments = [("size", NxValue::Int(2))];
+    let (mut session, _) = corpus_session_with("hot-reload", "Sized", &arguments, &undoing(false));
+    let error = session
+        .reload(&edited(), ReloadOptions::default())
+        .expect_err("the argument is refused");
+    assert!(reload::refused_by_type(&error));
+}
+
 /// A reload whose update under the old program fails still reloads, from the tree as it
 /// stands: the old program may hold the fault the new one fixes. `Fixed` divides by a state a
 /// pending tap takes to zero, and the new body does not divide.
