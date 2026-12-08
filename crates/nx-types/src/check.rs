@@ -51,6 +51,12 @@ pub struct ModuleArtifact {
     /// alone no longer says which loop counts and which walks a list. NX IR encodes the two as
     /// different nodes, so the checker's answer is carried here.</para>
     pub range_for_expressions: FxHashSet<ExprId>,
+    /// The key of every `for` loop that has one: the expression it writes, or the fields of its
+    /// item type's key.
+    ///
+    /// <para>A key taken from the item type has no expression in the HIR, so this is what tells
+    /// the IR builder to emit one.</para>
+    pub loop_keys: FxHashMap<ExprId, crate::LoopKey>,
     /// The prepared module analysis ran against, with its imports resolved, if parsing succeeded.
     ///
     /// <para>A consumer that needs a declaration's effective shape across modules — a record's
@@ -273,6 +279,7 @@ pub fn analyze_prepared_module(
         .collect();
     let consumed_type_arguments = ctx.consumed_type_arguments().clone();
     let range_for_expressions = ctx.range_for_expressions().clone();
+    let loop_keys = ctx.loop_keys().clone();
     let element_type_arguments = ctx.resolved_type_arguments().clone();
     let function_value_calls = ctx.function_value_calls().clone();
     let environment_bindings = ctx.environment_bindings().clone();
@@ -395,6 +402,7 @@ pub fn analyze_prepared_module(
     // runtime check, last, so the check holds the value every other rewrite produced. The check
     // takes the value's id and the value moves; what is keyed by the id moves with it.
     let mut range_for_expressions = range_for_expressions;
+    let mut loop_keys = loop_keys;
     for (check, moved) in nx_hir::apply_constraint_checks(&mut prepared_module, &constraint_checks)
     {
         let value_ty = type_env
@@ -410,6 +418,9 @@ pub fn analyze_prepared_module(
         type_env.set_expr_type(check, Type::seq(item, value_ty.occurrence()));
         if range_for_expressions.remove(&check) {
             range_for_expressions.insert(moved);
+        }
+        if let Some(key) = loop_keys.remove(&check) {
+            loop_keys.insert(moved, key);
         }
     }
 
@@ -430,6 +441,7 @@ pub fn analyze_prepared_module(
         element_type_arguments,
         function_value_calls,
         range_for_expressions,
+        loop_keys,
         prepared_module: Some(Arc::new(prepared_module)),
         doc_links,
     }
@@ -547,6 +559,7 @@ fn module_artifact(
         element_type_arguments: FxHashMap::default(),
         function_value_calls: FxHashMap::default(),
         range_for_expressions: FxHashSet::default(),
+        loop_keys: FxHashMap::default(),
         prepared_module: None,
         doc_links: Vec::new(),
     }

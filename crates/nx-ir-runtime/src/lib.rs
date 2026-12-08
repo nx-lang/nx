@@ -28,6 +28,7 @@
 )]
 
 mod component;
+mod content;
 mod environment;
 mod error;
 mod eval;
@@ -39,9 +40,9 @@ mod normalize;
 mod origins;
 mod program;
 mod reuse;
+mod session;
 mod stored;
 mod text;
-mod tree;
 mod update;
 mod usage;
 mod value;
@@ -61,8 +62,15 @@ pub use module::PreparedModule;
 pub use nx_ir::{NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION};
 pub use origins::{OriginEntry, Origins};
 pub use program::{LinkOptions, Program, NX_PRELUDE_MODULE_IDENTITY};
+pub use session::{
+    ActiveMeter, DiscardedInput, Dispatched, Effect, FlushFailure, GuardMeter, ItemFailure, Meter,
+    RealizeItem, ReloadEntry, ReloadOptions, ReloadReport, Reloaded, Rendered, Session,
+    SessionOptions, Site, SiteKind, NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_FUEL,
+    NX_DEFAULT_MAX_INSTANCE_DEPTH, NX_DEFAULT_MAX_LIVE_NODES,
+};
+#[cfg(feature = "metered")]
+pub use session::{Event, FlushCount, MeterReport, SiteCount, SiteMeter};
 pub use text::float32_text;
-pub use tree::{HostEffect, InstanceTree, TreeChanges};
 pub use usage::Usage;
 pub use value::{FunctionValue, ValueFields, ValueItems, ValueKind, ValueView};
 
@@ -81,8 +89,8 @@ mod tests {
         shareable::<PreparedModule>();
         shareable::<Program>();
         shareable::<ComponentInstance>();
-        shareable::<InstanceTree>();
-        shareable::<HostEffect>();
+        shareable::<Session>();
+        shareable::<Effect>();
         shareable::<NxIrRuntimeError>();
         shareable::<RuntimeOptions>();
         shareable::<Usage>();

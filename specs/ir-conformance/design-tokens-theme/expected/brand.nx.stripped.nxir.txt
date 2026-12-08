@@ -20,3 +20,27 @@ value theme: object =
     @nx/design/tokens.nx:env.radius=<@nx/design/tokens.nx:RadiusScale.Update md=8.0 lg=12.0 />
     ui.nx:env.button=<ui.nx:ButtonTokens.Update radius=9999.0 />
   />
+
+templates
+  template @6 in theme
+    <@nx/design/tokens.nx:SemanticColors.Update> @6
+      #6={hole 0: value @3}
+      #5={hole 1: value @5}
+  template @14 in theme
+    <@nx/design/tokens.nx:SemanticColors.Update> @14
+      #6={hole 0: value @9}
+      #7={hole 1: value @11}
+      #5={hole 2: value @13}
+  template @20 in theme
+    <@nx/design/tokens.nx:TextColors.Update> @20
+      #1={hole 0: value @19}
+  template @24 in theme
+    <@nx/design/tokens.nx:TextColors.Update> @24
+      #1={hole 0: value @23}
+  template @28 in theme
+    <@nx/design/tokens.nx:RadiusScale.Update> @28
+      #2={hole 0: value @26}
+      #3={hole 1: value @27}
+  template @30 in theme
+    <ui.nx:ButtonTokens.Update> @30
+      #2={hole 0: value @29}

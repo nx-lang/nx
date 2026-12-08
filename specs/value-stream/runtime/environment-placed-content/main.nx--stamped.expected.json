@@ -1,0 +1,114 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 11,
+    "liveNodes": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 142,
+          "ops": 4
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 0
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 0
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 2
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 65
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 66
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Icon"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "inDark"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "element": "p",
+              "fields": {
+                "content": {
+                  "element": "i",
+                  "fields": {
+                    "tone": {
+                      "string": "dark"
+                    }
+                  },
+                  "ns": 0
+                },
+                "tone": {
+                  "string": "dark"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": []
+}

@@ -23,6 +23,16 @@
           }
         ]
       },
+      "key": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "key_clause",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": true,
@@ -604,6 +614,20 @@
             "named": true
           }
         ]
+      },
+      "key": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "value_expression",
+            "named": true
+          },
+          {
+            "type": "values_braced_expression",
+            "named": true
+          }
+        ]
       }
     }
   },
@@ -1167,6 +1191,22 @@
         "types": [
           {
             "type": "library_path",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "key_clause",
+    "named": true,
+    "fields": {
+      "fields": {
+        "multiple": true,
+        "required": true,
+        "types": [
+          {
+            "type": "markup_identifier",
             "named": true
           }
         ]
@@ -2111,6 +2151,16 @@
           }
         ]
       },
+      "key": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "key_clause",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": true,
@@ -2458,6 +2508,16 @@
     "type": "union_case",
     "named": true,
     "fields": {
+      "key": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "key_clause",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": true,
@@ -2674,6 +2734,20 @@
         "types": [
           {
             "type": "value_expression",
+            "named": true
+          }
+        ]
+      },
+      "key": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "value_expression",
+            "named": true
+          },
+          {
+            "type": "values_braced_expression",
             "named": true
           }
         ]
@@ -3357,6 +3431,10 @@
   },
   {
     "type": "is",
+    "named": false
+  },
+  {
+    "type": "key",
     "named": false
   },
   {

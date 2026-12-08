@@ -1,0 +1,52 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "app/main.nx",
+  "options": {},
+  "program": "two-module",
+  "root": "Panel",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Control.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Control.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Control.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "flush": true
+    }
+  ]
+}

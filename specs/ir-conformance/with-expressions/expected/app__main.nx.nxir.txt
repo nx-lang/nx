@@ -56,3 +56,54 @@ function retagged() @28:1-28:54 =
 record Point.Update update of Point @4:1-4:29
   x: int
   y: int
+
+templates
+  template @2 in origin
+    <Point> @2
+      x=0
+      y=0
+  template @6 in moved
+    <Point.Update> @6
+      x={hole 0: value @5}
+  template @11 in applied
+    <Point.Update> @11
+      x={hole 0: value @10}
+  template @19 in relocated
+    <shared/model.nx:Address.Update> @19
+      #0={hole 0: value @18}
+  template @21 in relocated
+    <shared/model.nx:User.Update> @21
+      #2={hole 0: value @20}
+  template @25 in relocated
+    <shared/model.nx:User.Update> @25
+      #1={hole 0: value @24}
+  template @30 in chained
+    <Point.Update> @30
+      x={hole 0: value @29}
+  template @33 in chained
+    <Point.Update> @33
+      y={hole 0: value @32}
+  template @36 in chained
+    <Point.Update> @36
+      x={hole 0: value @35}
+  template @39 in patch
+    <shared/model.nx:User.Update> @39
+      #0={hole 0: value @38}
+  template @48 in merged
+    <shared/model.nx:User.Update> @48
+      #1={hole 0: value @47}
+  template @64 in fallback
+    <Point.Update> @64
+      y={hole 0: value @63}
+  template @70 in optionalCleared
+    <shared/model.nx:User.Update> @70
+      #3={hole 0: value @69}
+  template @73 in optionalCleared
+    <shared/model.nx:User.Update> @73
+      #3={hole 0: value @72}
+  template @81 in retagged
+    <shared/tags.nx:Tag.Update> @81
+      #0={hole 0: value @80}
+  template @83 in retagged
+    <shared/model.nx:User.Update> @83
+      #4={hole 0: value @82}

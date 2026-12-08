@@ -1,0 +1,611 @@
+{
+  "main.nx::andSkipsRight": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 68
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "answer"
+        }
+      ]
+    }
+  },
+  "main.nx::andTakesRight": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 84
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "answer"
+        }
+      ]
+    }
+  },
+  "main.nx::arithmetic": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 18
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "add"
+        }
+      ]
+    }
+  },
+  "main.nx::bareFailed": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 153
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "bareLabel"
+        }
+      ]
+    }
+  },
+  "main.nx::classified": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 118
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "classify"
+        }
+      ]
+    }
+  },
+  "main.nx::doubled": {
+    "fuel": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 3,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 160
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "items"
+        }
+      ]
+    }
+  },
+  "main.nx::element": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 90,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 174
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "answer"
+        }
+      ]
+    }
+  },
+  "main.nx::failedLoad": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 142
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "loadLabel"
+        }
+      ]
+    }
+  },
+  "main.nx::greeting": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 20,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 98
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "name"
+        }
+      ]
+    }
+  },
+  "main.nx::idleLoad": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 138
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "loadLabel"
+        }
+      ]
+    }
+  },
+  "main.nx::integerDivision": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 21
+        }
+      ]
+    }
+  },
+  "main.nx::integerRemainder": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 27
+        }
+      ]
+    }
+  },
+  "main.nx::logicalNot": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 95
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "flag"
+        }
+      ]
+    }
+  },
+  "main.nx::maybe": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 170
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "flag"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "name"
+        }
+      ]
+    }
+  },
+  "main.nx::negation": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 93
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "answer"
+        }
+      ]
+    }
+  },
+  "main.nx::orSkipsRight": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 77
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "answer"
+        }
+      ]
+    }
+  },
+  "main.nx::orTakesRight": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 91
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "answer"
+        }
+      ]
+    }
+  },
+  "main.nx::ordered": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 59
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "comparisons"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "moreComparisons"
+        }
+      ]
+    }
+  },
+  "main.nx::realDivision": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 24
+        }
+      ]
+    }
+  },
+  "main.nx::realRemainder": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 30
+        }
+      ]
+    }
+  },
+  "main.nx::reviewStage": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 128
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "stageLabel"
+        }
+      ]
+    }
+  },
+  "main.nx::root": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 176
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "add"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "arithmetic"
+        }
+      ]
+    }
+  },
+  "main.nx::small": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 107
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "chooseBig"
+        }
+      ]
+    }
+  },
+  "main.nx::squares": {
+    "fuel": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 3,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 165
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "items"
+        }
+      ]
+    }
+  }
+}

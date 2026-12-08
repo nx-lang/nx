@@ -50,6 +50,72 @@ not see), for a `Card` emit dispatched by the parent's token, and under a bundle
 entry. One more handler reads nothing inside a provide, so it captures nothing and its count is what
 it was before handlers captured overrides. `equalHandlers` and `unequalHandlers` compare two handlers
 of one node made under equal and under different overrides.
+`rows` and `rows-function` are the rows page a session is driven over: a table of rows that a
+host creates, appends to and clears, with a selection. In `rows` each row is an authored component,
+`RowView`, which takes the selection as a prop and emits a pick, and the page also updates every
+tenth row and swaps two; in `rows-function` `RowView` is a function the loop body calls, which
+returns a `tr`.
+
+`session-updates` holds bodies whose output changes shape when a session's host taps a handler or
+sets a root input: a branch that switches and drops what it held (`Toggle`), rows added, dropped
+and moved by the key of their type, by `key i` and as two items each (`Listing`), an override
+computed from state (`Themed`), records that hold a component, written inline and built from
+values (`Tabs`), an emit a parent binds (`Tally`), intrinsic content between static children
+(`Mixed`), a root function with arguments (`sized`), and one whose default reads the environment
+(`localized`). Its session scripts and the session stress test drive it.
+
+`hot-reload` and `hot-reload.v2` are one program before and after an edit, for a session's reload:
+each root holds one kind of edit. A label changes beside a counter (`Labeled`); a state field is
+added (`Forms`); a stateless component gains state (`Wizards`); a field is removed, renamed and
+retyped, the fields are reordered, and a record, an alias, a record derived of an abstract one and
+the record of an `object` field change under an unchanged declaration (`Fields`); a parent changes
+above unchanged children (`Shells`); a component is renamed (`Renames`), wrapped in an element
+(`Wrapped`), given an unkeyed sibling before it (`Inserted`); keyed rows move (`Keyed`), also
+nested in keyed rows (`Grid`); a pending input removes an instance (`Gate`); a list holds stateful
+realized rows (`Listed`); and a new program fails to render (`Broken`) or refuses the root's
+argument (`Sized`), an old program whose pending input fails (`Fixed`), and state of a type that
+names itself, which grows as deep as a test needs (`Nested`). Their session scripts and the
+runtime's reload tests drive them.
+
+`environment-placed-content` holds markup that reads the environment where its place is not known
+where it is written, so it is a markup formula run where its value is placed: passed as an argument,
+returned by a function, held by a top-level value, in a record field and in a list, each placed
+under a `provide` around an external `Panel`; markup that reads forwarded markup; a wrapper that
+maps its children before handing them on; data (a string) computed where it is written; a run that
+builds an `Icon` inside a `p` and stamps it; markup placed twice and never placed; an equality that
+runs the markup where the comparison is; a choice written in an argument, evaluated where it is
+written, beside the same choice inside `Logo`, which follows the place; and an authored `Box` whose
+content stays a `$content` formula in the result, since a result does not render authored
+components; markup in an override's value, whose `$env` entry holds the formula for the child
+that reads it; and a `Card` whose content is typed `Heading`, which refuses `Box`'s formula when a
+host enters it there and the formula first runs. `environment-placed-handlers` dispatches a `Page` whose placed markup holds a handler,
+which reads the environment where it was written while the markup reads its place, and a handler
+that writes markup to state, which is settled in the handler's environment. Its `Framed` writes
+a button with a handler under one provide and gives it to a `Box` that places it under another,
+for the session test that the handler keeps the override it was written under.
+`templates` holds constructions whose templates are easy to get wrong: element and record content
+with `{}` items, which yield no item and so are items holes, one item on a many-valued content
+field, literals that normalization would change, and numbers at `float32` fields and in a `float32`
+content list, which are static entries a consumer reads rounded to the nearest `float32`. Its
+element entrypoints are cases, so generated JavaScript does not run them: it keeps a `{}` content item of an element as an item
+(`[true, [], 3]` where both IR runtimes give `[true, 3]`), a codegen difference outside the IR.
+`keys` iterates keyed items, so its `for` and `forRange` nodes carry the trailing key operand behind
+`keys-v1`: a record keyed by one field and one keyed by two, records that inherit their key from a
+base in the same module and from a base in `shared/model.nx`, a union that extends a keyed abstract
+record, written keys of one item and of two that override the type's, a key that reads the index, a
+range with a key, a loop over an optional keyed item, a keyed loop in a component's element content
+(the templates section's `items` hole), a key field whose type is a record, a record with no key,
+whose loop carries none, and, in `capturedByKey`, two handlers whose only read of a local is a
+loop's key. No runtime evaluates a key yet, so every other value and count is what the same loop
+gives without one. The key is still a child for every walk but evaluation, so each handler captures
+the local its key reads, and two made with different values of it are not equal: `capturedByKey` is
+`false`. Its keyed records carry their key fields behind `record-keys-v1`: a key of one field and
+of two, a key whose written order is not the fields' order (`Tenant`), inherited keys, which a
+record carries in its base's order, and a record with no key, which carries no list.
+`shared/model.nx` iterates nothing, so it lists `record-keys-v1` and not `keys-v1`.
+`color-library` reads every named color of `@nx/color`, each a construction whose channels are
+`float32` literals, and calls most of the library's conversions and adjustments, so the template
+expander reaches every template of its `color.nx`. Its entrypoints are cases, like its first.
 `environment-cycle` holds a case that fails with `nx-ir-environment-cycle`
 through a function the static check cannot follow; it is kept apart because generated JavaScript
 refuses a call of a function-typed value, and would skip the other program's entrypoints with it.
@@ -66,8 +132,9 @@ are shown only for some earlier answers. They are what `runtime/typescript/bench
 are held to their recorded results, counts and input sizes as every program is.
 
 Overwriting a cell of an image links and runs its whole program again, so that sweep grows with
-the square of a program's size. A program with an image above 16,384 bytes is left out of it, and
-the test names the programs it leaves out: the two large ones, and the three that emit
+the square of a program's size. A program with an image above 20,480 bytes is left out of it, and
+the test names the programs it leaves out: the two large ones, `session-updates`, `realized-items`,
+`hot-reload` and `hot-reload.v2`, and the three that emit
 `@nx/color`'s `color.nx` image, and in the design programs also `@nx/design`'s `tokens.nx` and
 `palette.nx`, which are above the limit (`color-library`, `design-tokens` and
 `design-tokens-theme`). Another program that grows past the limit fails the test until it is added
@@ -187,8 +254,12 @@ inclusive and exclusive ends, `NaN`, a host value outside its interval, nested f
 interval patterns, with their operation counts; its interval match arms keep it out of generated
 JavaScript, whose checks the emitter's own tests cover.
 
-The size budget lives here too: every image emitted without its debug section is at most six
-times the UTF-8 length of its module's compiler input: source plus canonical typed runtime-function descriptors when present. Math counts its descriptors alongside its source constants; it is not exempt from the size budget. The images are marked binary in `.gitattributes`;
+The size budget lives here too: every image emitted without its debug and templates sections is at
+most six times the UTF-8 length of its module's compiler input: source plus canonical typed runtime-function descriptors when present. Math counts its descriptors alongside its source constants; it is not exempt from the size budget. The templates section, which describes the node table's
+constructions, has no bound yet: it grows the stripped corpus by more than a quarter (455,368 to
+583,384 bytes), and a library module of one-node constructions, such as `@nx/color`'s `color.nx`,
+by two-thirds of the rest of its image (26,740 to 44,648 bytes). The images are marked binary in
+`.gitattributes`;
 read one with `nxlang ir explain`, or read its `.txt` sibling.
 
 To regenerate the expected files after an intended change to the emitter or a program:

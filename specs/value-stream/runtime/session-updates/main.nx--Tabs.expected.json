@@ -1,0 +1,863 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 39,
+    "liveNodes": 16,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 311,
+          "ops": 9
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 4,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 31
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 35
+        },
+        {
+          "hole": 0,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 1,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 31
+        },
+        {
+          "hole": 1,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 31
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 35
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 35
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 35
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 35
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 35
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 35
+        },
+        {
+          "holeRun": 4,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 70
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 288
+        },
+        {
+          "component": 4,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Counter"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Tabs"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "held"
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "tab"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Note"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "More"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 1,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "count 5"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "tab": {
+                  "fields": {
+                    "body": {
+                      "fields": {
+                        "children": {
+                          "list": [
+                            {
+                              "fields": {
+                                "label": {
+                                  "string": "More"
+                                },
+                                "onTapped": {
+                                  "action": "Button.Tapped",
+                                  "handler": 2,
+                                  "side": 0
+                                }
+                              },
+                              "record": "Button"
+                            }
+                          ]
+                        },
+                        "title": {
+                          "string": "count 7"
+                        }
+                      },
+                      "record": "Panel"
+                    },
+                    "title": {
+                      "string": "n"
+                    }
+                  },
+                  "record": "Tab"
+                }
+              },
+              "record": "TabView"
+            },
+            {
+              "fields": {
+                "tab": {
+                  "fields": {
+                    "body": {
+                      "fields": {
+                        "children": {
+                          "list": [
+                            {
+                              "fields": {
+                                "label": {
+                                  "string": "More"
+                                },
+                                "onTapped": {
+                                  "action": "Button.Tapped",
+                                  "handler": 3,
+                                  "side": 0
+                                }
+                              },
+                              "record": "Button"
+                            }
+                          ]
+                        },
+                        "title": {
+                          "string": "count 9"
+                        }
+                      },
+                      "record": "Panel"
+                    },
+                    "title": {
+                      "string": "fixed"
+                    }
+                  },
+                  "record": "Tab"
+                }
+              },
+              "record": "TabView"
+            },
+            {
+              "fields": {
+                "tab": {
+                  "fields": {
+                    "body": {
+                      "fields": {
+                        "children": {
+                          "list": [
+                            {
+                              "fields": {
+                                "label": {
+                                  "string": "More"
+                                },
+                                "onTapped": {
+                                  "action": "Button.Tapped",
+                                  "handler": 4,
+                                  "side": 0
+                                }
+                              },
+                              "record": "Button"
+                            }
+                          ]
+                        },
+                        "title": {
+                          "string": "count 11"
+                        }
+                      },
+                      "record": "Panel"
+                    },
+                    "title": {
+                      "string": "n"
+                    }
+                  },
+                  "record": "Tab"
+                }
+              },
+              "record": "TabView"
+            }
+          ]
+        },
+        "title": {
+          "string": "n"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Counter.Changed",
+            "value": 6
+          },
+          "component": "Counter"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Counter.Changed",
+            "value": 8
+          },
+          "component": "Counter"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Counter.Changed",
+            "value": 10
+          },
+          "component": "Counter"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Counter.Changed",
+            "value": 12
+          },
+          "component": "Counter"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 4,
+      "liveNodes": 16,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 44,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Note"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "More"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "count 6"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "More"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 2,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "count 8"
+                          }
+                        },
+                        "record": "Panel"
+                      },
+                      "title": {
+                        "string": "n"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "More"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 3,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "count 10"
+                          }
+                        },
+                        "record": "Panel"
+                      },
+                      "title": {
+                        "string": "fixed"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "More"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 4,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "count 12"
+                          }
+                        },
+                        "record": "Panel"
+                      },
+                      "title": {
+                        "string": "n"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              }
+            ]
+          },
+          "title": {
+            "string": "n"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Tabs"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 13,
+      "liveNodes": 16,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 47,
+            "ops": 6
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 3
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 31
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 35
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 35
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 35
+          },
+          {
+            "hole": 5,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 35
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 70
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "held"
+          },
+          {
+            "call": 2,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "tab"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Note"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "More"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "count 6"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "More"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 2,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "count 8"
+                          }
+                        },
+                        "record": "Panel"
+                      },
+                      "title": {
+                        "string": "n!"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "More"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 3,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "count 10"
+                          }
+                        },
+                        "record": "Panel"
+                      },
+                      "title": {
+                        "string": "fixed"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "children": {
+                            "list": [
+                              {
+                                "fields": {
+                                  "label": {
+                                    "string": "More"
+                                  },
+                                  "onTapped": {
+                                    "action": "Button.Tapped",
+                                    "handler": 4,
+                                    "side": 0
+                                  }
+                                },
+                                "record": "Button"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "string": "count 11"
+                          }
+                        },
+                        "record": "Panel"
+                      },
+                      "title": {
+                        "string": "n!"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              }
+            ]
+          },
+          "title": {
+            "string": "n!"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

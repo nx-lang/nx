@@ -1,0 +1,283 @@
+{
+  "app/main.nx::applied": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 50,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 12
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "origin"
+        }
+      ]
+    }
+  },
+  "app/main.nx::chained": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 50,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 37
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "origin"
+        }
+      ]
+    }
+  },
+  "app/main.nx::fallback": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 50,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 66
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "missing"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "origin"
+        }
+      ]
+    }
+  },
+  "app/main.nx::merged": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 78,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 49
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "patch"
+        }
+      ]
+    }
+  },
+  "app/main.nx::mergedApplied": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 145,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 54
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "merged"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "patch"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/model.nx",
+          "name": "ada"
+        }
+      ]
+    }
+  },
+  "app/main.nx::moved": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 50,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 7
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "origin"
+        }
+      ]
+    }
+  },
+  "app/main.nx::optionalCleared": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 144,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 74
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/model.nx",
+          "name": "ada"
+        }
+      ]
+    }
+  },
+  "app/main.nx::relocated": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 144,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 26
+        },
+        {
+          "iteration": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "relocated"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/model.nx",
+          "name": "ada"
+        }
+      ]
+    }
+  },
+  "app/main.nx::renamed": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 145,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 44
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "patch"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/model.nx",
+          "name": "ada"
+        }
+      ]
+    }
+  },
+  "app/main.nx::retagged": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 144,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 85
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/model.nx",
+          "name": "ada"
+        }
+      ]
+    }
+  }
+}

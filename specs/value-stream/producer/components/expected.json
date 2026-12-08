@@ -1,0 +1,69 @@
+{
+  "main.nx::labels": {
+    "source": "components/main.nx::labels",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "FontSize": {
+                "int": "14"
+              },
+              "Text": {
+                "string": "a"
+              }
+            },
+            "record": "Label"
+          },
+          {
+            "fields": {
+              "FontSize": {
+                "int": "14"
+              },
+              "Text": {
+                "string": "b"
+              }
+            },
+            "record": "Label"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "components/main.nx::root",
+    "values": [
+      {
+        "fields": {
+          "Children": {
+            "list": [
+              {
+                "fields": {
+                  "FontSize": {
+                    "int": "14"
+                  },
+                  "Text": {
+                    "string": "a"
+                  }
+                },
+                "record": "Label"
+              },
+              {
+                "fields": {
+                  "name": {
+                    "string": "Ada"
+                  }
+                },
+                "record": "Greeting"
+              }
+            ]
+          },
+          "Spacing": {
+            "int": "8"
+          }
+        },
+        "record": "Stack"
+      }
+    ]
+  }
+}

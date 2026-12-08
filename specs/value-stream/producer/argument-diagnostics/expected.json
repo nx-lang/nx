@@ -1,0 +1,10 @@
+{
+  "main.nx::count#fifty": {
+    "source": "argument-diagnostics/main.nx::count#fifty",
+    "values": [
+      {
+        "int": "1"
+      }
+    ]
+  }
+}

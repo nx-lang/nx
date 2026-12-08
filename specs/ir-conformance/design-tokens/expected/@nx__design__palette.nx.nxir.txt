@@ -177,3 +177,62 @@ union StandardPalette.Property property of StandardPalette @13:1-69:2
   case green800 constant
   case green900 constant
   case green950 constant
+
+templates
+  template @275 in standardPalette
+    <StandardPalette> @275
+      gray50={hole 0: value @4}
+      gray100={hole 1: value @9}
+      gray200={hole 2: value @14}
+      gray300={hole 3: value @19}
+      gray400={hole 4: value @24}
+      gray500={hole 5: value @29}
+      gray600={hole 6: value @34}
+      gray700={hole 7: value @39}
+      gray800={hole 8: value @44}
+      gray900={hole 9: value @49}
+      gray950={hole 10: value @54}
+      blue50={hole 11: value @59}
+      blue100={hole 12: value @64}
+      blue200={hole 13: value @69}
+      blue300={hole 14: value @74}
+      blue400={hole 15: value @79}
+      blue500={hole 16: value @84}
+      blue600={hole 17: value @89}
+      blue700={hole 18: value @94}
+      blue800={hole 19: value @99}
+      blue900={hole 20: value @104}
+      blue950={hole 21: value @109}
+      red50={hole 22: value @114}
+      red100={hole 23: value @119}
+      red200={hole 24: value @124}
+      red300={hole 25: value @129}
+      red400={hole 26: value @134}
+      red500={hole 27: value @139}
+      red600={hole 28: value @144}
+      red700={hole 29: value @149}
+      red800={hole 30: value @154}
+      red900={hole 31: value @159}
+      red950={hole 32: value @164}
+      amber50={hole 33: value @169}
+      amber100={hole 34: value @174}
+      amber200={hole 35: value @179}
+      amber300={hole 36: value @184}
+      amber400={hole 37: value @189}
+      amber500={hole 38: value @194}
+      amber600={hole 39: value @199}
+      amber700={hole 40: value @204}
+      amber800={hole 41: value @209}
+      amber900={hole 42: value @214}
+      amber950={hole 43: value @219}
+      green50={hole 44: value @224}
+      green100={hole 45: value @229}
+      green200={hole 46: value @234}
+      green300={hole 47: value @239}
+      green400={hole 48: value @244}
+      green500={hole 49: value @249}
+      green600={hole 50: value @254}
+      green700={hole 51: value @259}
+      green800={hole 52: value @264}
+      green900={hole 53: value @269}
+      green950={hole 54: value @274}

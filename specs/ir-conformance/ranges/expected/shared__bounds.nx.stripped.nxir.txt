@@ -13,3 +13,20 @@ function sameBounds(): boolean =
 
 function fractional(): @nx/prelude.nx:Range =
   <@nx/prelude.nx:Range start=0.0 end=1.5 endInclusive=false />
+
+templates
+  template @3 in half
+    <@nx/prelude.nx:Range> @3
+      #0=1
+      #1=5
+      #2=false
+  template @7 in closed
+    <@nx/prelude.nx:Range> @7
+      #0=1
+      #1=5
+      #2=true
+  template @16 in fractional
+    <@nx/prelude.nx:Range> @16
+      #0=0.0
+      #1=1.5
+      #2=false

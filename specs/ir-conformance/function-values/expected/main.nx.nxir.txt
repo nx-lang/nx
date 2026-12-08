@@ -56,3 +56,21 @@ function template() @26:1-26:30 =
 
 function root() @27:1-27:85 =
   <List ItemsSource=contacts ItemTemplate=ContactRow />
+
+templates
+  template @22 in contacts
+    <Contact> @22
+      name="Ada"
+  template @24 in contacts
+    <Contact> @24
+      name="Kai"
+  template @36 in exact
+    <Contact> @36
+      name="Ada"
+  template @42 in subset
+    <Contact> @42
+      name="Kai"
+  template @52 in root
+    <List> @52
+      ItemsSource={hole 0: value @50}
+      ItemTemplate={hole 1: value @51}

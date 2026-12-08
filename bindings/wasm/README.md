@@ -1,15 +1,15 @@
 # @nx-lang/sdk-wasm
 
-Browser and Node access to the NX compiler, NX IR generation, and the language service, through one
-WebAssembly module. No server, no native addon.
+Browser and Node access to the NX compiler, NX IR generation, the language service and a reactive
+session over a built program, through one WebAssembly module. No server, no native addon.
 
-This package is separate from `@nx-lang/ir-runtime` under `runtime/typescript`: use `@nx-lang/sdk-wasm`
-when JavaScript needs to *compile* NX source or answer editor queries over it, and the IR runtime when
-JavaScript only needs to *execute* an already persisted NX IR image. It also evaluates a program's
-`root()` to NX text, the form `nxlang run` prints, for showing a value to a person. Filesystem-backed
-workflows — library registries loaded from disk, workspace directories, `root()` evaluation to JSON
-values — belong to [`@nx-lang/sdk-node`](../node/README.md); this package sees only the source text
-it is handed, including the sources of the libraries a host loads into a registry.
+A session runs UI from a program built in the same module: it renders a root and keeps the output
+current as a value stream (see [Sessions](#sessions)). That is the only execution here. To evaluate
+a function, or to run an already persisted NX IR image, use `@nx-lang/ir-runtime` under
+`runtime/typescript`; `artifact.formatValue` then spells its result as NX text. Filesystem-backed
+workflows, such as library registries loaded from disk and workspace directories, belong to
+[`@nx-lang/sdk-node`](../node/README.md); this package sees only the source text it is handed,
+including the sources of the libraries a host loads into a registry.
 
 ## Scope
 
@@ -23,6 +23,7 @@ it is handed, including the sources of the libraries a host loads into a registr
 | JSON Schema and documentation for a function or a type     | Deriving schemas from an NX IR image         |
 | Hover, completions, diagnostics, document symbols          | Threads, streaming, incremental analysis     |
 | An in-process `NxLanguageService` over host documents      |                                              |
+| A reactive session that keeps a root's output current      | One-shot evaluation (use the IR runtime)     |
 
 Everything here answers over in-memory documents. Nothing needs a file to exist.
 
@@ -406,6 +407,143 @@ text `nxlang ir explain` prints, with every table index resolved, and throws `Nx
 for bytes that are not an image this build reads. The layout is documented in
 `docs/nx-ir-format.md`.
 
+## Sessions
+
+`artifact.startSession(options)` renders a root, a function or a component of the entry module, and
+keeps its output current. The model is the one React and SwiftUI use: the output is a function of
+the root's arguments, the environment and component state; a handler changes state; and only what
+depends on a change runs again. A session differs from them in three ways:
+
+- **The output is a value stream, not a tree of objects.** `session.firstBatch` and each
+  `session.flush()` are batches of [`docs/nx-value-stream.md`](../../docs/nx-value-stream.md), which
+  `DomApplier` of `@nx-lang/web` applies to a DOM and `HostMirror` of `@nx-lang/value-stream` to a
+  plain structure.
+- **Nothing is written until the host flushes.** `dispatch`, `setArguments` and `setEnvironment`
+  only record inputs. `flush()` returns one batch for all of them, or `undefined` when nothing
+  changed.
+- **A failed flush changes nothing.** It throws `NxEvaluationError`, the session is what it was
+  after its last successful flush, and the first diagnostic's `note` lists the inputs it dropped.
+  A limit that was reached is named in `help`.
+
+```ts
+import { createNxHost } from "@nx-lang/sdk-wasm";
+import { DomApplier } from "@nx-lang/web";
+
+using artifact = host.buildProgramArtifact(source, { fileName: "main.nx" });
+using session = artifact.startSession({
+  root: "Counter",
+  arguments: { start: 2 },
+  environment: { unit: "taps" },
+  limits: { maxFuel: 1_000_000 }
+});
+
+const applier = new DomApplier(container, {
+  // A tapped handler comes back as a dispatch batch. Actions no handler took are effects.
+  send: (bytes) => {
+    for (const effect of session.dispatch(bytes).effects) {
+      console.log(effect.component, effect.action);
+    }
+    const batch = session.flush();
+    if (batch !== undefined) {
+      applier.apply(batch);
+    }
+  },
+  components: { Button: (context) => makeButton(context) }
+});
+applier.apply(session.firstBatch);
+```
+
+`session.reset()` returns a batch that builds the whole output again, for a host that lost its
+copy. A session holds what it needs of the program, so the artifact may be disposed first. Values
+cross as canonical JSON, the form `@nx-lang/ir-runtime` uses. The limits are those of
+`SessionOptions` in [`crates/nx-ir-runtime`](../../crates/nx-ir-runtime/README.md), under the names
+its diagnostics use (`maxFuel`, `maxLiveNodes`, `maxStackBytes` and the rest).
+
+### Hot reload
+
+`session.reload(program, { resetAll })` swaps a new program into the session, for an editor that
+rebuilds on each edit. It is what React Fast Refresh and Flutter's hot reload do: each component
+instance keeps its state where the new program declares that state as the old one did, at the same
+place of the output, and an instance whose state declaration changed starts over with everything
+below it. `resetAll` starts every instance over.
+
+```ts
+using edited = host.buildProgramArtifact(newSource, { fileName: "main.nx" });
+const { batch, report } = session.reload(edited);
+applier = new DomApplier(container, options); // a reload batch builds the output from nothing
+applier.apply(batch);
+for (const entry of report.changed) {
+  console.log(`Reset: ${entry.component} (${entry.path})`);
+}
+```
+
+The batch is a reset batch in the next epoch, as `reset()`'s: handler tokens and realized items of
+the old epoch are gone. `report.changed` lists the instances that started over, `report.below` the
+ones under them, and `report.unmatched` the ones the new output has no place for; after `resetAll`,
+`report.all` is set and the lists are empty. A reload that
+fails throws `NxEvaluationError` and changes nothing: the session goes on with the program it had.
+
+### Undoing a flush
+
+A host that cannot apply a batch (its tree is too deep to draw, say) drops the batch and calls
+`session.undoFlush()`. The session is then what it was after the flush before, which is what the
+host still shows, and the call answers with the inputs that are gone, such as `["dispatch 3"]`. It
+undoes the last successful `flush`, `reset` or `reload`, once. A session keeps what this needs only
+when started with `keepUndo: true`, and only until its next flush; without it `undoFlush` throws
+`NxEvaluationError` with the code `nx-session-undo`.
+
+### Realized items
+
+A host that shows a few items of a long list realizes them one at a time, as a virtualized list in
+React or SwiftUI renders its visible rows. The list is an external component with an items field
+and a field that holds a template function:
+
+```nx
+external component <List TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
+```
+
+```ts
+const item = session.realizeItem({
+  node, // the list's node id in the value stream
+  template: "ItemTemplate",
+  items: "ItemsSource",
+  index: 12,
+  item: "Item",
+  indexParam: "Index"
+});
+mirror.apply(session.flush()!); // ITEM_REALIZE carries the item's content
+session.releaseItem(item);
+```
+
+It differs from those lists in three ways:
+
+- **The host decides what is realized.** The session builds content only for the items the host
+  asked for, and never realizes or releases one by itself, except to release an item whose key
+  left the list or whose element was removed.
+- **Items are matched by the key of their record type.** When the list changes, a realized item
+  follows the item with the same key (its position, for a type without a key) and the batch says
+  its new index in `ITEM_INDEX`.
+- **State lasts until release.** A component in an item's content keeps its state while the item
+  is realized, however far the host scrolls.
+
+An item whose content fails in a flush is emptied and stays realized, and the rest of the flush
+goes through. `session.itemFailures()` lists the items the last flush emptied, with diagnostics.
+
+`maxStackBytes` defaults to 512 KiB here, half the runtime's own default. It is measured on the
+module's linear-memory stack (16 MiB, never the limit) and stands for the engine's native stack,
+which a module can neither raise nor measure and whose overflow is a trap that ends the host. In
+Node 22 the engine traps when the measured stack reaches about 1.17 times its native stack: about
+1,150 KiB on V8's default stack. So the default ends a runaway build in a diagnostic naming
+`maxStackBytes` on a default stack, with room for about 150 nested component instances. On an
+engine thread with less than half a megabyte of native stack, lower it to what is free.
+
+A request the session cannot read, such as a limit it does not have or a value that is no
+canonical value, throws `NxEvaluationError` with the code `nx-session-request`, like any failed
+call.
+
+The package offers a session and no one-shot evaluation: to evaluate a function for its value, run
+its image with `@nx-lang/ir-runtime`.
+
 ## A trap ends the host; the caller replaces it
 
 The module targets `wasm32-wasip1`, where a panic aborts rather than unwinds. A panic or an
@@ -449,7 +587,10 @@ The names and shapes match `@nx-lang/sdk-node`, so code can move between the two
 ## ABI
 
 The module exports `nx_wasm_abi_version`, which the loader checks before any other call and refuses
-when it disagrees, naming both versions. The current version is 9. Version 4 added library
+when it disagrees, naming both versions. The current version is 15, which added
+`nx_wasm_session_reload`, `nx_wasm_session_reload_report` and `nx_wasm_session_undo_flush` and the
+`keepUndo` start option; 14 added `nx_wasm_session_realize_item`, `nx_wasm_session_release_item`
+and `nx_wasm_session_item_failures`; 13 added the other `nx_wasm_session_*` exports. Version 4 added library
 registries (`nx_wasm_registry_new`, `nx_wasm_registry_load`, `nx_wasm_registry_free`), build
 contexts (`nx_wasm_build_context_new`, `nx_wasm_build_context_free`) and
 `nx_wasm_workspace_validate`, and gave `nx_wasm_workspace_build` a build-context handle argument
@@ -465,12 +606,17 @@ and `nx_wasm_program_type_schema`; 7 added `nx_wasm_snapshot_source_tree`; 8 add
 | `nx_wasm_registry_new`, `nx_wasm_registry_load`, `nx_wasm_registry_free`, `nx_wasm_build_context_new`, `nx_wasm_build_context_free` | Library registries and build contexts |
 | `nx_wasm_snapshot_new`, `nx_wasm_snapshot_hover`, `nx_wasm_snapshot_completions`, `nx_wasm_snapshot_diagnostics`, `nx_wasm_snapshot_document_symbols`, `nx_wasm_snapshot_source_tree`, `nx_wasm_snapshot_free` | Language snapshots |
 | `nx_wasm_ir_explain` | Explaining an image |
+| `nx_wasm_session_start`, `nx_wasm_session_set_arguments`, `nx_wasm_session_set_environment`, `nx_wasm_session_dispatch`, `nx_wasm_session_realize_item`, `nx_wasm_session_release_item`, `nx_wasm_session_item_failures`, `nx_wasm_session_flush`, `nx_wasm_session_reset`, `nx_wasm_session_reload`, `nx_wasm_session_reload_report`, `nx_wasm_session_undo_flush`, `nx_wasm_session_free` | Reactive sessions |
 
 Arguments cross as UTF-8 JSON in buffers from `nx_wasm_alloc`, or as an image's bytes for
 `nx_wasm_ir_explain`; every operation answers with a pointer to a `{ status, ptr, len }` record
 whose payload is UTF-8 JSON, except that `nx_wasm_program_nx_ir` answers with an NX IR bundle (a
 `u32` header length, a JSON header `[{ identity, metadata, offset, length }]`, padding to four
-bytes, then the images), released through `nx_wasm_result_free` before the call returns. Handles
+bytes, then the images), released through `nx_wasm_result_free` before the call returns. A session
+batch crosses as value-stream bytes: `nx_wasm_session_dispatch` takes one,
+`nx_wasm_session_flush`, `nx_wasm_session_reset` and `nx_wasm_session_reload` answer with one (an
+empty payload when a flush has nothing to say), and `nx_wasm_session_start` answers with the
+session's handle as a little-endian `u32` followed by the first batch. Handles
 to artifacts, snapshots, registries and build contexts are opaque to the loader, and a build
 context is refused by any host but the one that created it.
 

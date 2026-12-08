@@ -1,0 +1,213 @@
+{
+  "app/main.nx::equal": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 29
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/bounds.nx",
+          "name": "closed"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/bounds.nx",
+          "name": "half"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/bounds.nx",
+          "name": "sameBounds"
+        }
+      ]
+    }
+  },
+  "app/main.nx::imported": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 4,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 27
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/bounds.nx",
+          "name": "half"
+        }
+      ]
+    }
+  },
+  "app/main.nx::none": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 21
+        }
+      ]
+    }
+  },
+  "app/main.nx::pages": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 3,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 15
+        }
+      ]
+    }
+  },
+  "app/main.nx::passedAlong": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 67,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 31
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/bounds.nx",
+          "name": "fractional"
+        }
+      ]
+    }
+  },
+  "app/main.nx::root": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 33
+        },
+        {
+          "call": 1,
+          "iteration": 4,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "squares"
+        }
+      ]
+    }
+  },
+  "app/main.nx::squares": {
+    "fuel": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 4,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 9
+        }
+      ]
+    }
+  },
+  "shared/bounds.nx::closed": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 63,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "shared/bounds.nx",
+          "node": 7
+        }
+      ]
+    }
+  },
+  "shared/bounds.nx::half": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 63,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "shared/bounds.nx",
+          "node": 3
+        }
+      ]
+    }
+  }
+}

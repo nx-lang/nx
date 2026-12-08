@@ -1,0 +1,2352 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 50,
+    "liveNodes": 29,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 475,
+          "ops": 6
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 4,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "hole": 0,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 1,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 2,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "iteration": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "holeRun": 4,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 29
+        },
+        {
+          "holeRun": 4,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 110
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 114
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 116
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Page"
+        },
+        {
+          "call": 4,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "RowView"
+        },
+        {
+          "call": 4,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "label"
+        },
+        {
+          "call": 1,
+          "iteration": 4,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "make"
+        }
+      ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "class": {
+          "string": "container"
+        },
+        "content": {
+          "list": [
+            {
+              "element": "div",
+              "fields": {
+                "class": {
+                  "string": "jumbotron"
+                },
+                "content": {
+                  "list": [
+                    {
+                      "element": "h1",
+                      "fields": {
+                        "content": {
+                          "string": "NX rows"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Create"
+                        },
+                        "onTapped": {
+                          "action": "Command.Tapped",
+                          "handler": 0,
+                          "side": 0
+                        }
+                      },
+                      "record": "Command"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Append"
+                        },
+                        "onTapped": {
+                          "action": "Command.Tapped",
+                          "handler": 1,
+                          "side": 0
+                        }
+                      },
+                      "record": "Command"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Select"
+                        },
+                        "onTapped": {
+                          "action": "Command.Tapped",
+                          "handler": 2,
+                          "side": 0
+                        }
+                      },
+                      "record": "Command"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Clear"
+                        },
+                        "onTapped": {
+                          "action": "Command.Tapped",
+                          "handler": 3,
+                          "side": 0
+                        }
+                      },
+                      "record": "Command"
+                    }
+                  ]
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "table",
+              "fields": {
+                "class": {
+                  "string": "table table-hover table-striped test-data"
+                },
+                "content": {
+                  "element": "tbody",
+                  "fields": {
+                    "content": {
+                      "list": [
+                        {
+                          "element": "tr",
+                          "fields": {
+                            "class": {
+                              "string": ""
+                            },
+                            "content": {
+                              "list": [
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-1"
+                                    },
+                                    "content": {
+                                      "int": "1"
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-4"
+                                    },
+                                    "content": {
+                                      "element": "a",
+                                      "fields": {
+                                        "class": {
+                                          "string": "lbl"
+                                        },
+                                        "content": {
+                                          "string": "large blue chair"
+                                        }
+                                      },
+                                      "ns": 0
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-6"
+                                    }
+                                  },
+                                  "ns": 0
+                                }
+                              ]
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "element": "tr",
+                          "fields": {
+                            "class": {
+                              "string": ""
+                            },
+                            "content": {
+                              "list": [
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-1"
+                                    },
+                                    "content": {
+                                      "int": "2"
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-4"
+                                    },
+                                    "content": {
+                                      "element": "a",
+                                      "fields": {
+                                        "class": {
+                                          "string": "lbl"
+                                        },
+                                        "content": {
+                                          "string": "big green house"
+                                        }
+                                      },
+                                      "ns": 0
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-6"
+                                    }
+                                  },
+                                  "ns": 0
+                                }
+                              ]
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "element": "tr",
+                          "fields": {
+                            "class": {
+                              "string": ""
+                            },
+                            "content": {
+                              "list": [
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-1"
+                                    },
+                                    "content": {
+                                      "int": "3"
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-4"
+                                    },
+                                    "content": {
+                                      "element": "a",
+                                      "fields": {
+                                        "class": {
+                                          "string": "lbl"
+                                        },
+                                        "content": {
+                                          "string": "pretty red table"
+                                        }
+                                      },
+                                      "ns": 0
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-6"
+                                    }
+                                  },
+                                  "ns": 0
+                                }
+                              ]
+                            }
+                          },
+                          "ns": 0
+                        },
+                        {
+                          "element": "tr",
+                          "fields": {
+                            "class": {
+                              "string": ""
+                            },
+                            "content": {
+                              "list": [
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-1"
+                                    },
+                                    "content": {
+                                      "int": "4"
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-4"
+                                    },
+                                    "content": {
+                                      "element": "a",
+                                      "fields": {
+                                        "class": {
+                                          "string": "lbl"
+                                        },
+                                        "content": {
+                                          "string": "large blue chair"
+                                        }
+                                      },
+                                      "ns": 0
+                                    }
+                                  },
+                                  "ns": 0
+                                },
+                                {
+                                  "element": "td",
+                                  "fields": {
+                                    "class": {
+                                      "string": "col-md-6"
+                                    }
+                                  },
+                                  "ns": 0
+                                }
+                              ]
+                            }
+                          },
+                          "ns": 0
+                        }
+                      ]
+                    }
+                  },
+                  "ns": 0
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          },
+          {
+            "call": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "label"
+          },
+          {
+            "call": 1,
+            "iteration": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "make"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          },
+          {
+            "call": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "label"
+          },
+          {
+            "call": 1,
+            "iteration": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "make"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 33,
+      "liveNodes": 49,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 54,
+            "ops": 5
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 4,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 0,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 1,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 2,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "iteration": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 8
+          },
+          {
+            "holeRun": 4,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 29
+          },
+          {
+            "holeRun": 4,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 110
+          },
+          {
+            "call": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "RowView"
+          }
+        ]
+      },
+      "value": {
+        "element": "div",
+        "fields": {
+          "class": {
+            "string": "container"
+          },
+          "content": {
+            "list": [
+              {
+                "element": "div",
+                "fields": {
+                  "class": {
+                    "string": "jumbotron"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "h1",
+                        "fields": {
+                          "content": {
+                            "string": "NX rows"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Create"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Append"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Select"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Clear"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "table",
+                "fields": {
+                  "class": {
+                    "string": "table table-hover table-striped test-data"
+                  },
+                  "content": {
+                    "element": "tbody",
+                    "fields": {
+                      "content": {
+                        "list": [
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "1"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "large blue chair"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "2"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "big green house"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "3"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "pretty red table"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "4"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "large blue chair"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "5"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "big green house"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "pretty red table"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "7"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "large blue chair"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "8"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "big green house"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          }
+                        ]
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 18,
+      "liveNodes": 49,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 20,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 28
+          },
+          {
+            "holeRun": 8,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 110
+          },
+          {
+            "call": 8,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "RowView"
+          }
+        ]
+      },
+      "value": {
+        "element": "div",
+        "fields": {
+          "class": {
+            "string": "container"
+          },
+          "content": {
+            "list": [
+              {
+                "element": "div",
+                "fields": {
+                  "class": {
+                    "string": "jumbotron"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "h1",
+                        "fields": {
+                          "content": {
+                            "string": "NX rows"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Create"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Append"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Select"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Clear"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "table",
+                "fields": {
+                  "class": {
+                    "string": "table table-hover table-striped test-data"
+                  },
+                  "content": {
+                    "element": "tbody",
+                    "fields": {
+                      "content": {
+                        "list": [
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": "danger"
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "1"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "large blue chair"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "2"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "big green house"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "3"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "pretty red table"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "4"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "large blue chair"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "5"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "big green house"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "pretty red table"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "7"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "large blue chair"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "8"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "big green house"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          }
+                        ]
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 9,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 30,
+            "ops": 9
+          }
+        ],
+        "sites": [
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 8
+          }
+        ]
+      },
+      "value": {
+        "element": "div",
+        "fields": {
+          "class": {
+            "string": "container"
+          },
+          "content": {
+            "list": [
+              {
+                "element": "div",
+                "fields": {
+                  "class": {
+                    "string": "jumbotron"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "h1",
+                        "fields": {
+                          "content": {
+                            "string": "NX rows"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Create"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Append"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Select"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Clear"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "table",
+                "fields": {
+                  "class": {
+                    "string": "table table-hover table-striped test-data"
+                  },
+                  "content": {
+                    "element": "tbody",
+                    "fields": {},
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          },
+          {
+            "call": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "label"
+          },
+          {
+            "call": 1,
+            "iteration": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "make"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Page"
+          },
+          {
+            "call": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "label"
+          },
+          {
+            "call": 1,
+            "iteration": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "make"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 33,
+      "liveNodes": 29,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 71,
+            "ops": 5
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 4,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 0,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 1,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 2,
+            "holeRun": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "iteration": 4,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 8
+          },
+          {
+            "holeRun": 4,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 29
+          },
+          {
+            "holeRun": 4,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 110
+          },
+          {
+            "call": 4,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "RowView"
+          }
+        ]
+      },
+      "value": {
+        "element": "div",
+        "fields": {
+          "class": {
+            "string": "container"
+          },
+          "content": {
+            "list": [
+              {
+                "element": "div",
+                "fields": {
+                  "class": {
+                    "string": "jumbotron"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "h1",
+                        "fields": {
+                          "content": {
+                            "string": "NX rows"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Create"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Append"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Select"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Clear"
+                          },
+                          "onTapped": {
+                            "action": "Command.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Command"
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "table",
+                "fields": {
+                  "class": {
+                    "string": "table table-hover table-striped test-data"
+                  },
+                  "content": {
+                    "element": "tbody",
+                    "fields": {
+                      "content": {
+                        "list": [
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "1"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "large blue chair"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "2"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "big green house"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "3"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "pretty red table"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          },
+                          {
+                            "element": "tr",
+                            "fields": {
+                              "class": {
+                                "string": ""
+                              },
+                              "content": {
+                                "list": [
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-1"
+                                      },
+                                      "content": {
+                                        "int": "4"
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-4"
+                                      },
+                                      "content": {
+                                        "element": "a",
+                                        "fields": {
+                                          "class": {
+                                            "string": "lbl"
+                                          },
+                                          "content": {
+                                            "string": "large blue chair"
+                                          }
+                                        },
+                                        "ns": 0
+                                      }
+                                    },
+                                    "ns": 0
+                                  },
+                                  {
+                                    "element": "td",
+                                    "fields": {
+                                      "class": {
+                                        "string": "col-md-6"
+                                      }
+                                    },
+                                    "ns": 0
+                                  }
+                                ]
+                              }
+                            },
+                            "ns": 0
+                          }
+                        ]
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    }
+  ]
+}

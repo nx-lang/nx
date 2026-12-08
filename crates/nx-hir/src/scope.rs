@@ -759,6 +759,7 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                 item,
                 index,
                 iterable,
+                key,
                 body,
                 ..
             } => {
@@ -777,6 +778,10 @@ impl<'a> UndefinedIdentifierChecker<'a> {
                         SymbolKind::Variable,
                         self.module.raw_module().expr(*body).span(),
                     );
+                }
+                // The key reads the item and index as the body does.
+                if let Some(key) = key {
+                    self.check_expr(*key, for_scope);
                 }
                 self.check_expr(*body, for_scope);
             }

@@ -38,6 +38,68 @@ pub(crate) enum Value {
     Case(Arc<CaseValue>),
     Function(Arc<FunctionRef>),
     Handler(Arc<Handler>),
+    /// A construction the engine has not evaluated yet. Only a call the engine makes holds one.
+    Fragment(Arc<Fragment>),
+}
+
+/// A construction that yields a node, until it is placed or forced.
+///
+/// <para>In the engine a construction that is the root of a template, or a node of one, is not
+/// evaluated where it is written. It is kept with the slots its nodes read, as they stood, and
+/// the overrides stamped on it since. Placing it instantiates its template in the environment of
+/// its place; forcing it evaluates it as ordinary evaluation does, in the environment of the
+/// operation that forces it. A fragment that is neither placed nor forced is never
+/// evaluated.</para>
+#[derive(Debug, Clone)]
+pub(crate) struct Fragment {
+    /// The module and declaration the construction was written in, and the call depth there.
+    pub module: u32,
+    pub declaration: u32,
+    pub depth: u32,
+    /// The construction node, and the template and template node that describe it.
+    pub node: u32,
+    pub template: u32,
+    pub tnode: u32,
+    /// What the node constructs: an element's tag, a record's or component's name, or
+    /// `Union.case`. A check against a declared type reads it and forces nothing.
+    pub type_name: Arc<str>,
+    /// The captures: the slots the construction's nodes read, by slot, as they stood.
+    pub frame: Vec<Option<Value>>,
+    /// The `$env` entries of the provides being evaluated around it where it was made, outermost
+    /// first. A handler its holes make captures them, then the provides inside the fragment, and
+    /// nothing of the place: a handler sees the overrides where it is written.
+    pub around: Value,
+    /// For a fragment whose root is a record or a union case, which is data: the whole
+    /// environment it was made in, as `$env` entries, outermost first. Its holes are evaluated
+    /// in it wherever the fragment is placed. Empty for markup, whose holes are evaluated in the
+    /// environment of its place.
+    pub environment: Value,
+    /// The `$env` entries stamped on it since, outermost first: the provide scopes around its
+    /// place. They are layers of its instance's environment, inside the placing instance's, and
+    /// reach the fragments and descriptors its holes yield.
+    pub stamps: Vec<Value>,
+    /// For a node of a template that is not its root, the namespace context the template around
+    /// it was instantiated in; `None` for a template root, which takes the context of its place.
+    pub ns: Option<u32>,
+    /// The `envContent` node that yielded it, for markup that ordinary evaluation keeps as a
+    /// markup formula. Only an operation that runs a markup formula forces it; a record intrinsic
+    /// and a pattern compared by equality leave it as it is, and compare it as that formula.
+    pub deferred: Option<u32>,
+    /// The scope of the live tree whose computation made it, in a session.
+    pub scope: Option<ScopeRef>,
+    /// Whether it was made in that computation's own frame, so a slot it did not capture is a
+    /// cell of the scope, read from there when a hole runs.
+    pub through: bool,
+}
+
+/// A scope of a session's live tree: an arena slot, how many times that index had been freed when
+/// the reference was taken, and, for a component instance, whether it is the frame of its body or
+/// the fragment it was placed from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ScopeRef {
+    pub id: u32,
+    pub generation: u32,
+    pub body: bool,
 }
 
 pub(crate) type Fields = Vec<(Arc<str>, Value)>;
@@ -50,6 +112,34 @@ pub(crate) struct Record {
     /// The node that constructed the record. It is set only in calls given an origins report, and
     /// a record rebuilt from this one keeps it in any call. It takes no part in equality.
     pub origin: Option<Origin>,
+    /// The runtime's own note on a markup formula: what entering found. It takes no part in equality, the host form or the value stream, and a record rebuilt
+    /// from this one keeps it.
+    pub note: Option<Arc<Note>>,
+}
+
+/// What the runtime notes on a markup formula beside its fields.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Note {
+    /// Set when a host entered the formula for a prop or position whose type its markup does not
+    /// build: the refusal its first run reports.
+    pub refusal: Option<String>,
+}
+
+impl Record {
+    /// The refusal entering noted on this formula, if any.
+    pub(crate) fn refusal(&self) -> Option<&str> {
+        self.note.as_ref().and_then(|note| note.refusal.as_deref())
+    }
+
+    /// This record with `note` changed by `change`.
+    pub(crate) fn noted(&self, change: impl FnOnce(&mut Note)) -> Value {
+        let mut note = self.note.as_deref().cloned().unwrap_or_default();
+        change(&mut note);
+        Value::Record(Arc::new(Record {
+            note: Some(Arc::new(note)),
+            ..self.clone()
+        }))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -91,6 +181,8 @@ pub(crate) struct Handler {
     /// For a handler whose node reads the environment, the overrides of the provides around it
     /// when it was made, as a list of `$env` entries, outermost first; `None` for any other.
     pub environment: Option<Value>,
+    /// In a session, the scope whose computation made the handler. It takes no part in equality.
+    pub scope: Option<ScopeRef>,
 }
 
 impl Value {
@@ -126,6 +218,17 @@ impl Value {
             type_name,
             fields,
             origin,
+            note: None,
+        }))
+    }
+
+    /// `record` with other fields: its type, origin and refusal kept.
+    pub(crate) fn rebuilt(record: &Record, fields: Fields) -> Value {
+        Value::Record(Arc::new(Record {
+            type_name: record.type_name.clone(),
+            fields,
+            origin: record.origin.clone(),
+            note: record.note.clone(),
         }))
     }
 
@@ -159,6 +262,7 @@ impl Value {
             Value::Record(_) => "a record",
             Value::Function(_) => "a function",
             Value::Handler(_) => "an action handler",
+            Value::Fragment(_) => "an element",
         }
     }
 }
@@ -168,12 +272,22 @@ impl Record {
         get_field(&self.fields, name)
     }
 
+    /// The value of the member an expression reads by name.
+    pub(crate) fn member(&self, name: &str) -> Option<&Value> {
+        crate::session::probe::member_read();
+        self.fields
+            .iter()
+            .find(|(key, _)| &**key == name)
+            .map(|(_, value)| value)
+    }
+
     pub(crate) fn type_name(&self) -> Option<&str> {
         self.type_name.as_deref()
     }
 }
 
 pub(crate) fn get_field<'a>(fields: &'a [(Arc<str>, Value)], name: &str) -> Option<&'a Value> {
+    crate::session::probe::name_scan();
     fields
         .iter()
         .find(|(key, _)| &**key == name)
@@ -182,6 +296,7 @@ pub(crate) fn get_field<'a>(fields: &'a [(Arc<str>, Value)], name: &str) -> Opti
 
 /// Sets a field, replacing a value already stored under the name where it stands.
 pub(crate) fn set_field(fields: &mut Fields, name: Arc<str>, value: Value) {
+    crate::session::probe::name_scan();
     match fields.iter_mut().find(|(key, _)| *key == name) {
         Some(entry) => entry.1 = value,
         None => fields.push((name, value)),
@@ -254,7 +369,28 @@ pub(crate) fn values_equal(
         }
         (Value::Function(left), Value::Function(right)) => left == right,
         (Value::Handler(left), Value::Handler(right)) => handlers_equal(left, right, meter, stack)?,
-        (Value::Record(left), Value::Record(right)) => records_equal(left, right, meter, stack)?,
+        // A fragment that stands for a markup formula compares as that formula, with another
+        // such fragment and with a formula alike. Nothing of it is run. Any other fragment is
+        // forced before it is compared, so a pair with one is unequal.
+        (Value::Fragment(_), Value::Fragment(_) | Value::Record(_))
+        | (Value::Record(_), Value::Fragment(_)) => {
+            let formula = |value: &Value| match value {
+                Value::Fragment(_) => formula_of(value, meter),
+                other => Some(other.clone()),
+            };
+            match (formula(left), formula(right)) {
+                (Some(left), Some(right)) => return values_equal(&left, &right, meter, stack),
+                _ => false,
+            }
+        }
+        (Value::Record(left), Value::Record(right)) => {
+            match formulas_equal(left, right, meter, |left, right| {
+                values_equal(left, right, meter, stack)
+            })? {
+                Some(equal) => equal,
+                None => records_equal(left, right, meter, stack)?,
+            }
+        }
         _ => match (left.as_text(), right.as_text()) {
             (Some(left), Some(right)) => {
                 meter.charge(shared_length_cost(left, right, meter))?;
@@ -265,6 +401,33 @@ pub(crate) fn values_equal(
     })
 }
 
+/// The markup formula a fragment stands for, when an `envContent` node of the walk's program
+/// yielded it.
+fn formula_of(value: &Value, meter: &Meter<'_, '_>) -> Option<Value> {
+    match value {
+        Value::Fragment(fragment) => meter.program()?.formula_of(fragment),
+        _ => None,
+    }
+}
+
+/// Two markup formulas of the walk's program compare by computation, with `equal` for their
+/// parts: see [`ProgramData::formulas_equal`](crate::program::ProgramData). `None` for any other
+/// pair, and for a walk that does not know its program, which compares them as records.
+pub(crate) fn formulas_equal(
+    left: &Record,
+    right: &Record,
+    meter: &Meter<'_, '_>,
+    equal: impl FnMut(&Value, &Value) -> Result<bool>,
+) -> Result<Option<bool>> {
+    let content = Some(crate::content::CONTENT_TYPE);
+    match meter.program() {
+        Some(program) if left.type_name() == content && right.type_name() == content => {
+            program.formulas_equal(left, right, equal)
+        }
+        _ => Ok(None),
+    }
+}
+
 /// What reading `text` costs beyond the value it belongs to: one operation for every 64 UTF-16
 /// code units. Text shorter than that in bytes is shorter in code units, and is not measured.
 fn length_cost(text: &str) -> u64 {
@@ -272,6 +435,28 @@ fn length_cost(text: &str) -> u64 {
         return 0;
     }
     (utf16_len(text) / TEXT_UNITS) as u64
+}
+
+/// What matching a for block's key costs: what [`values_equal`] charges for comparing the key
+/// with an equal copy of itself. One for a scalar, and for text one more for every 64 UTF-16
+/// code units; for a sequence, one and each item's cost; for a record, one, its type name, each
+/// field's name for both copies, and each field value's cost.
+pub(crate) fn key_cost(value: &Value) -> u64 {
+    match value {
+        Value::Str(text) => length_cost(text).saturating_add(1),
+        Value::Seq(items) => items.iter().map(key_cost).fold(1, u64::saturating_add),
+        Value::Record(record) => record
+            .fields
+            .iter()
+            .map(|(name, value)| {
+                length_cost(name)
+                    .saturating_mul(2)
+                    .saturating_add(key_cost(value))
+            })
+            .chain(record.type_name().map(length_cost))
+            .fold(1, u64::saturating_add),
+        _ => 1,
+    }
 }
 
 /// What comparing two pieces of text costs beyond the pair: the length of the shorter. Nothing
@@ -336,6 +521,7 @@ fn records_equal(
         return Ok(equal);
     }
     // Each field of `right`, and whether `left` holds one of its name.
+    crate::session::probe::name_map();
     let mut index: HashMap<&str, (&Value, bool)> = right
         .fields
         .iter()
@@ -403,7 +589,21 @@ pub(crate) fn handlers_equal(
 
 /// Whether a value can hold other values, so that a walk over it goes a level deeper.
 fn holds_values(value: &Value) -> bool {
-    matches!(value, Value::Seq(_) | Value::Record(_) | Value::Handler(_))
+    matches!(
+        value,
+        Value::Seq(_) | Value::Record(_) | Value::Handler(_) | Value::Fragment(_)
+    )
+}
+
+/// Whether a value is a fragment or holds one in a sequence or a record's fields, at any depth.
+/// A handler's capture is not read: a handler is compared by what it captured as it stands.
+pub(crate) fn holds_fragment(value: &Value) -> bool {
+    match value {
+        Value::Fragment(_) => true,
+        Value::Seq(items) => items.iter().any(holds_fragment),
+        Value::Record(record) => record.fields.iter().any(|(_, field)| holds_fragment(field)),
+        _ => false,
+    }
 }
 
 pub(crate) fn too_deep<T>() -> Result<T> {
@@ -514,6 +714,7 @@ impl Depths {
 /// it asks `stack`, at each value that holds others, whether the call still has stack for
 /// them.</para>
 pub(crate) fn from_host(value: &NxValue, stack: &Stack) -> Result<Value> {
+    crate::session::probe::conversion();
     from_host_at(value, 0, stack)
 }
 
@@ -542,10 +743,15 @@ fn from_host_at(value: &NxValue, depth: u32, stack: &Stack) -> Result<Value> {
         NxValue::Record {
             type_name,
             properties,
-        } => Value::record(
-            type_name.as_deref().map(Arc::from),
-            fields_from_host_at(properties, deeper, stack)?,
-        ),
+        } => {
+            let mut fields = fields_from_host_at(properties, deeper, stack)?;
+            // A formula's host form may carry a token, which is not one of its fields and which
+            // no runtime reads: it is ignored.
+            if type_name.as_deref() == Some(crate::content::CONTENT_TYPE) {
+                fields.retain(|(name, _)| &**name != FORMULA_TOKEN_FIELD);
+            }
+            Value::record(type_name.as_deref().map(Arc::from), fields)
+        }
     })
 }
 
@@ -581,6 +787,9 @@ impl Tokens {
         }
     }
 }
+
+/// The field a markup formula's host form may carry a token in, which is ignored.
+const FORMULA_TOKEN_FIELD: &str = "token";
 
 /// The token of the `number`th handler of a generation's rendered output, counting from one.
 pub(crate) fn token_text(generation: u64, number: usize) -> String {
@@ -622,6 +831,7 @@ pub(crate) fn to_host_reporting(
     meter: &Meter<'_, '_>,
     stack: &Stack,
 ) -> Result<NxValue> {
+    crate::session::probe::conversion();
     let mut walk = Walk { tokens, origins };
     to_host_at(value, &mut walk, 0, meter, stack)
 }
@@ -638,6 +848,7 @@ pub(crate) fn fields_to_host(
     meter: &Meter<'_, '_>,
     stack: &Stack,
 ) -> Result<BTreeMap<String, NxValue>> {
+    crate::session::probe::conversion();
     let mut output = BTreeMap::new();
     for (name, value) in fields {
         let mut walk = Walk {
@@ -726,6 +937,11 @@ fn to_host_at(
                     NxValue::String(String::from(&*function.name)),
                 ),
             ]),
+        },
+        // Every value that leaves the engine is forced first.
+        Value::Fragment(fragment) => NxValue::Record {
+            type_name: Some(String::from(&*fragment.type_name)),
+            properties: BTreeMap::new(),
         },
         Value::Handler(handler) => {
             let mut properties = BTreeMap::from([(
@@ -847,6 +1063,7 @@ mod tests {
                 owner: None,
                 captured: vec![Some(value)],
                 environment: None,
+                scope: None,
             })
         };
         let (first, second) = (capturing(chain(200)), capturing(chain(200)));
@@ -1016,6 +1233,11 @@ impl<'a> ValueView<'a> {
             },
             Value::Handler(v) => ValueKind::ActionHandler {
                 action: &v.action_name,
+            },
+            // Every value that leaves the engine is forced first.
+            Value::Fragment(v) => ValueKind::Record {
+                type_name: Some(&v.type_name),
+                fields: ValueFields([].iter()),
             },
         }
     }

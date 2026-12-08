@@ -12,10 +12,13 @@ use crate::text::{float32_text, float64_text};
 use crate::update;
 use crate::usage::Usage;
 use crate::value::{
-    get_field, set_field, to_host_reporting, values_equal, CaseValue, Fields, FunctionRef, Handler,
-    Record, Tokens, Value,
+    get_field, holds_fragment, set_field, to_host_reporting, values_equal, CaseValue, Fields,
+    FunctionRef, Handler, Record, Tokens, Value,
 };
 pub(crate) use meter::Meter;
+
+#[cfg(test)]
+pub(crate) mod expander;
 use nx_value::NxValue;
 use std::cell::{Cell, RefCell};
 use std::fmt;
@@ -26,15 +29,12 @@ use std::sync::Arc;
 pub struct RuntimeOptions {
     /// How deeply function calls may nest. 100 by default.
     pub max_call_depth: u32,
-    /// How deeply an [`InstanceTree`](crate::InstanceTree) may nest component instances, counting
-    /// the node a visit is for and every node above it. 100 by default.
+    /// How deeply a [`Session`](crate::Session) may nest component instances in one another,
+    /// counting the instance being created and every instance above it. 100 by default.
     ///
-    /// <para>Every [`visit`](crate::InstanceTree::visit) is a call of its own, so no limit on one
-    /// call stops a component that renders itself: each visit is shallow, and the tree grows
-    /// until the host's own walk runs out of stack. A visit that would put a node deeper than
-    /// this fails with `nx-ir-resource-limit` naming `maxComponentDepth`. How much stack a level
-    /// costs is the host's walk's to say, so a host with deep data and stack to spare may raise
-    /// it, and one on a small stack may lower it.</para>
+    /// <para>A session builds a component inside the call that places it, so a component that
+    /// renders itself nests within one call. A build or a flush that would put an instance deeper
+    /// than this fails with `nx-ir-resource-limit` naming `maxComponentDepth`.</para>
     pub max_component_depth: u32,
     /// The most integers one range may hold when a loop iterates it. One million by default.
     ///
@@ -275,19 +275,36 @@ pub(crate) struct Machine<'p> {
     /// The slots each handler node reads, in ascending order, by module and node: found from
     /// the image once, at no charge.
     handler_slots: RefCell<HandlerSlots>,
-    /// The instance tree's kept results and what has been found of them at the call's place, in
-    /// a call the tree makes: the call then tracks what it reads.
+    /// A session's kept results and what has been found of them at the call's place, in
+    /// a call the session makes: the call then tracks what it reads.
     pub(crate) session: Option<&'p crate::kept::Session<'p>>,
     /// The address of the frame of the body being rendered, while one is; zero otherwise.
     render_frame: Cell<usize>,
+    /// Whether the render that ended last read a value through a layer the call pushed itself.
+    pub(crate) render_overridden: Cell<bool>,
+    /// Whether the computation running captured the overrides written around it.
+    pub(crate) captured: Cell<bool>,
+    /// Whether the computation running made data, which holds the environment it was made in.
+    pub(crate) made_data: Cell<bool>,
+    /// Whether the evaluation under way made a fragment or a handler in a session's engine:
+    /// either belongs to the scope of the computation that made it.
+    pub(crate) made_scoped: Cell<bool>,
     /// The render's record of its prop and state slots, while a body is being rendered.
     render_slots: RefCell<RenderSlots>,
+    /// The engine's meter, in a call the engine makes: the evaluator then reports each function
+    /// call and each loop iteration to it. The value-evaluation APIs have none, and count
+    /// operations as they always did.
+    pub(crate) metering: Option<&'p crate::session::meter::Metering>,
+    /// The engine, in a call it makes: a construction that yields a node is then a fragment
+    /// until it is placed or forced.
+    pub(crate) engine: Option<&'p crate::session::engine::Engine<'p>>,
 }
 
 /// Which of a rendered body's prop and state slots the render read.
 #[derive(Debug, Default)]
 struct RenderSlots {
-    props: usize,
+    /// The slots of the owner's state, which a handler reads live and so does not read here.
+    state: std::ops::Range<usize>,
     read: Vec<bool>,
 }
 
@@ -310,20 +327,173 @@ impl<'p> Machine<'p> {
             handler_slots: RefCell::new(std::collections::HashMap::new()),
             session: None,
             render_frame: Cell::new(0),
+            render_overridden: Cell::new(false),
+            captured: Cell::new(false),
+            made_data: Cell::new(false),
+            made_scoped: Cell::new(false),
             render_slots: RefCell::new(RenderSlots::default()),
+            metering: None,
+            engine: None,
         }
     }
 
-    /// A machine for a call the instance tree makes, with the tree's kept results in `session`.
-    pub(crate) fn with_session(
+    /// A machine for a call the engine makes: it reports calls and iterations to the engine's
+    /// meter, and yields fragments where the engine says a construction is lazy.
+    pub(crate) fn for_engine(
         program: &'p ProgramData,
         options: &'p RuntimeOptions,
+        engine: &'p crate::session::engine::Engine<'p>,
+    ) -> Self {
+        Self {
+            metering: Some(engine.metering()),
+            engine: Some(engine),
+            ..Self::new(program, options)
+        }
+    }
+
+    /// A machine for a call the engine makes that keeps derived results in `session`.
+    pub(crate) fn for_engine_keeping(
+        program: &'p ProgramData,
+        options: &'p RuntimeOptions,
+        engine: &'p crate::session::engine::Engine<'p>,
         session: &'p crate::kept::Session<'p>,
     ) -> Self {
         Self {
             session: Some(session),
+            ..Self::for_engine(program, options, engine)
+        }
+    }
+
+    /// A machine that reports calls and iterations to `metering` and has no engine.
+    #[cfg(test)]
+    pub(crate) fn with_metering(
+        program: &'p ProgramData,
+        options: &'p RuntimeOptions,
+        metering: &'p crate::session::meter::Metering,
+    ) -> Self {
+        Self {
+            metering: Some(metering),
             ..Self::new(program, options)
         }
+    }
+
+    /// Reports an event to the engine's meter, when the engine made the call.
+    #[inline]
+    pub(crate) fn metered(
+        &self,
+        cx: Cx,
+        node: Option<u32>,
+        event: impl FnOnce(&mut crate::session::ActiveMeter) -> std::result::Result<(), Limit>,
+    ) -> Result<()> {
+        let Some(metering) = self.metering else {
+            return Ok(());
+        };
+        match metering.report(event) {
+            Ok(()) => Ok(()),
+            Err(limit) => self.fuel_exhausted(cx, node, limit),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn fuel_exhausted(&self, cx: Cx, node: Option<u32>, limit: Limit) -> Result<()> {
+        self.fail_limit(
+            cx,
+            node,
+            limit,
+            format!(
+                "The call ran out of fuel: it made more than the {} costed events {} allows.",
+                limit.value.unwrap_or(0),
+                limit.name
+            ),
+        )
+    }
+
+    /// Before a `call` or `namedCall` node calls function `index` of `module`: one `call` event at
+    /// the function's site, which becomes the site of the loop iterations its body runs. Returns
+    /// the site to give [`leave_call`](Self::leave_call) when the call returns.
+    ///
+    /// <para>With no meter this is a test in the caller's frame, so a call nests no frame for
+    /// it.</para>
+    #[inline(always)]
+    fn enter_call(
+        &self,
+        cx: Cx,
+        node: u32,
+        module: u32,
+        index: u32,
+    ) -> Result<Option<crate::session::Site>> {
+        if self.metering.is_none() {
+            return Ok(None);
+        }
+        self.enter_metered_call(cx, node, module, index)
+    }
+
+    #[inline(never)]
+    fn enter_metered_call(
+        &self,
+        cx: Cx,
+        node: u32,
+        module: u32,
+        index: u32,
+    ) -> Result<Option<crate::session::Site>> {
+        let Some(metering) = self.metering else {
+            return Ok(None);
+        };
+        use crate::session::Meter as _;
+        let site = crate::session::Site::new(module, crate::session::SiteKind::Function, index);
+        self.metered(cx, Some(node), |meter| meter.call(site))?;
+        Ok(Some(metering.enter(site)))
+    }
+
+    /// After the call [`enter_call`](Self::enter_call) announced: the enclosing site again.
+    #[inline(always)]
+    fn leave_call(&self, outer: Option<crate::session::Site>) {
+        if let (Some(metering), Some(outer)) = (self.metering, outer) {
+            metering.enter(outer);
+        }
+    }
+
+    /// Runs `work` as one computation of the engine: one event at `site`, which is the site of the
+    /// loop iterations the computation runs outside any function. With no meter it is `work`.
+    fn costed<T>(
+        &self,
+        cx: Cx,
+        node: Option<u32>,
+        site: crate::session::Site,
+        event: fn(
+            &mut crate::session::ActiveMeter,
+            crate::session::Site,
+        ) -> std::result::Result<(), Limit>,
+        work: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        let Some(metering) = self.metering else {
+            return work();
+        };
+        self.metered(cx, node, |meter| event(meter, site))?;
+        let outer = metering.enter(site);
+        let result = work();
+        metering.enter(outer);
+        result
+    }
+
+    /// A top-level value, a default or an entry-module provide evaluated for the engine: one
+    /// derived run at the declaration's site.
+    pub(crate) fn derived_run<T>(&self, cx: Cx, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        use crate::session::{Meter as _, Site, SiteKind};
+        let site = Site::new(cx.module, SiteKind::Value, cx.declaration);
+        self.costed(cx, None, site, |meter, site| meter.derived_run(site), work)
+    }
+
+    /// One `iteration` event for a loop body the evaluator runs, at the enclosing site.
+    #[inline]
+    fn metered_iteration(&self, cx: Cx, node: u32) -> Result<()> {
+        let Some(metering) = self.metering else {
+            return Ok(());
+        };
+        use crate::session::Meter as _;
+        let site = metering.site();
+        self.metered(cx, Some(node), |meter| meter.iteration(site))
     }
 
     /// A machine at this one's place, with nothing of its own under way, that spends what this
@@ -332,10 +502,23 @@ impl<'p> Machine<'p> {
     pub(crate) fn fork(&self) -> Result<Machine<'p>> {
         let fork = Self {
             session: self.session,
+            metering: self.metering,
+            engine: self.engine,
             stack: self.stack,
             ..Self::new(self.program, self.options)
         };
-        fork.begin_environment()?;
+        {
+            // The place's layers are the host's and, inside the engine, the ones of the
+            // environment the computation runs in.
+            let state = self.env.borrow();
+            let mut own = fork.env.borrow_mut();
+            let base = state.base.min(state.layers.len()).min(state.ids.len());
+            own.layers = state.layers.get(..base).unwrap_or_default().to_vec();
+            own.ids = state.ids.get(..base).unwrap_or_default().to_vec();
+            own.next_id = state.next_id;
+            own.base = base;
+            own.roots = state.roots.clone();
+        }
         fork.remaining.set(self.remaining.get());
         fork.nesting.set(self.nesting.get());
         Ok(fork)
@@ -346,50 +529,31 @@ impl<'p> Machine<'p> {
         self.remaining.set(fork.remaining.get());
     }
 
-    /// In a call that tracks, starts the render's own track, holding `seed` first: the direct
-    /// inputs of normalizing the props the render reads, whose defaults can read the environment.
-    /// It is started before the props are normalized, so what their defaults read is the render's.
-    pub(crate) fn begin_render_track(&self, seed: &[crate::kept::Input]) {
-        if self.session.is_none() {
-            return;
-        }
-        let mut track = crate::reuse::Track::new(crate::reuse::TrackKind::Render);
-        for input in seed {
-            track.input(input.clone());
-        }
-        self.env.borrow_mut().tracks.push(track);
-    }
-
-    /// Takes the render's track off while something that is not the render's is evaluated, such
-    /// as the defaults of the state, which are evaluated only when the node is created.
-    pub(crate) fn suspend_render_track(&self) -> Option<crate::reuse::Track> {
-        self.session?;
-        self.env.borrow_mut().tracks.pop()
-    }
-
-    /// Puts back the track [`suspend_render_track`](Self::suspend_render_track) took off.
-    pub(crate) fn resume_render_track(&self, track: Option<crate::reuse::Track>) {
-        if let Some(track) = track {
-            self.env.borrow_mut().tracks.push(track);
-        }
-    }
-
     /// Starts recording what the render of a body over `frame`, whose first `props` slots are
-    /// the props and the `state` after them the state, reads of them. In a call that tracks,
-    /// the render's own track was started with [`begin_render_track`](Self::begin_render_track).
+    /// the props and the `state` after them the state, reads of them.
     pub(crate) fn begin_render(&self, frame: &Frame, props: usize, state: usize) {
         self.render_frame.set(frame_address(frame));
         *self.render_slots.borrow_mut() = RenderSlots {
-            props,
+            state: props..props.saturating_add(state),
             read: vec![false; props.saturating_add(state)],
         };
     }
 
-    /// Takes on `spent` operations a check charged before this call, under the same budget, so
-    /// that the call's usage counts them.
-    pub(crate) fn take_on(&self, spent: u64) {
-        self.remaining
-            .set(self.remaining.get().saturating_sub(spent));
+    /// Starts recording which slots of `frame` a computation of the engine reads. `state` is the
+    /// slots of the owner's state, when the frame is a component body's: a handler made over
+    /// the frame reads those live when it runs, so capturing them is no read.
+    pub(crate) fn begin_frame(&self, frame: &Frame, state: std::ops::Range<usize>) {
+        self.render_frame.set(frame_address(frame));
+        *self.render_slots.borrow_mut() = RenderSlots {
+            state,
+            read: vec![false; frame.len()],
+        };
+        if self.session.is_some() {
+            self.env
+                .borrow_mut()
+                .tracks
+                .push(crate::reuse::Track::new(crate::reuse::TrackKind::Render));
+        }
     }
 
     /// Whether `frame` is the frame of the body being rendered.
@@ -403,7 +567,7 @@ impl<'p> Machine<'p> {
     pub(crate) fn note_render_slot(&self, slot: u32, props_only: bool) {
         let mut slots = self.render_slots.borrow_mut();
         let slot = slot as usize;
-        if props_only && slot >= slots.props {
+        if props_only && slots.state.contains(&slot) {
             return;
         }
         if let Some(read) = slots.read.get_mut(slot) {
@@ -420,6 +584,11 @@ impl<'p> Machine<'p> {
             return (slots.read, None);
         }
         let track = self.env.borrow_mut().tracks.pop();
+        self.render_overridden.set(
+            track
+                .as_ref()
+                .is_some_and(crate::reuse::Track::met_own_layer),
+        );
         let inputs = track
             .map(crate::reuse::Track::into_inputs)
             .unwrap_or_default();
@@ -528,7 +697,7 @@ impl<'p> Machine<'p> {
         }
     }
 
-    fn fail<T>(
+    pub(crate) fn fail<T>(
         &self,
         cx: Cx,
         node: u32,
@@ -539,7 +708,7 @@ impl<'p> Machine<'p> {
     }
 
     #[inline]
-    fn node(&self, cx: Cx, index: u32) -> Result<&'p Node> {
+    pub(crate) fn node(&self, cx: Cx, index: u32) -> Result<&'p Node> {
         match self
             .program
             .linked(cx.module)
@@ -567,7 +736,7 @@ impl<'p> Machine<'p> {
         )
     }
 
-    fn resolve(
+    pub(crate) fn resolve(
         &self,
         cx: Cx,
         node: u32,
@@ -635,7 +804,7 @@ impl<'p> Machine<'p> {
         if self.is_limited() {
             Meter::charged(self, cx, node)
         } else {
-            Meter::free()
+            Meter::uncharged(self.program)
         }
     }
 
@@ -692,9 +861,119 @@ impl<'p> Machine<'p> {
         )
     }
 
+    /// Evaluates the fragment `value` is, if it is one, as an operation that needs what a
+    /// fragment holds requires. Outside the engine no value is one.
+    ///
+    /// <para>The value is forced in place and the work is in a cold function, so the callers,
+    /// which every member read and comparison goes through, keep the frames they had.</para>
+    #[inline(always)]
+    pub(crate) fn force(&self, value: &mut Value) -> Result<()> {
+        if matches!(value, Value::Fragment(_)) {
+            return self.force_fragment(value);
+        }
+        Ok(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn force_fragment(&self, value: &mut Value) -> Result<()> {
+        if let Some(engine) = self.engine {
+            let held = std::mem::replace(value, Value::empty());
+            *value = engine.forced(self, held)?;
+        }
+        Ok(())
+    }
+
+    /// Runs `work` as part of an operation that reads what markup holds: in a call the engine
+    /// makes, every construction `work` evaluates is evaluated as ordinary evaluation evaluates
+    /// it, so a markup formula it runs gives its element and no fragment.
+    pub(crate) fn forcing<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        match self.engine {
+            Some(engine) => engine.forcing(work),
+            None => work(),
+        }
+    }
+
+    /// Evaluates every fragment `value` holds, at any depth, as an operation that runs the markup
+    /// it meets requires: `==`, and settling what is written to state. Outside the engine no
+    /// value holds one.
+    #[inline(always)]
+    pub(crate) fn force_deep(&self, value: &mut Value) -> Result<()> {
+        if self.engine.is_some() {
+            return self.force_held(value, true);
+        }
+        Ok(())
+    }
+
+    /// Evaluates every fragment `value` holds, at any depth, that ordinary evaluation would have
+    /// evaluated where it was written, for an operation that reads whole values and runs no
+    /// markup formula: a record intrinsic, and a pattern compared by equality. A fragment an
+    /// `envContent` node yielded stays as it is, as the formula it stands for would.
+    #[inline(always)]
+    pub(crate) fn force_written(&self, value: &mut Value) -> Result<()> {
+        if self.engine.is_some() {
+            return self.force_held(value, false);
+        }
+        Ok(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn force_held(&self, value: &mut Value, deferred: bool) -> Result<()> {
+        if !holds_fragment(value) {
+            return Ok(());
+        }
+        if !self.stack.within() {
+            return self.stack.value_too_deep();
+        }
+        match value {
+            Value::Fragment(fragment) => {
+                if fragment.deferred.is_some() && !deferred {
+                    // It stays a fragment, as the formula it stands for would stay a formula. A
+                    // formula's locals hold what ordinary evaluation made of the markup written
+                    // in place around it, so the captures are forced the same way.
+                    if fragment.frame.iter().flatten().any(holds_fragment) {
+                        let mut held = (**fragment).clone();
+                        for captured in held.frame.iter_mut().flatten() {
+                            self.force_held(captured, false)?;
+                        }
+                        *value = Value::Fragment(Arc::new(held));
+                    }
+                    return Ok(());
+                }
+                self.force_fragment(value)?;
+                // What a forced construction captured may itself be a fragment.
+                self.force_held(value, deferred)
+            }
+            Value::Seq(items) => {
+                let mut forced = items.to_vec();
+                for item in &mut forced {
+                    self.force_held(item, deferred)?;
+                }
+                *value = Value::seq(forced);
+                Ok(())
+            }
+            Value::Record(record) => {
+                let mut forced = (**record).clone();
+                for (_, field) in &mut forced.fields {
+                    self.force_held(field, deferred)?;
+                }
+                *value = Value::Record(Arc::new(forced));
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Fails with an `nx-ir-resource-limit` diagnostic in the declaration of `cx`, at node `node`
     /// when the limit was met at one, that carries `limit`.
-    fn fail_limit<T>(&self, cx: Cx, node: Option<u32>, limit: Limit, message: String) -> Result<T> {
+    pub(crate) fn fail_limit<T>(
+        &self,
+        cx: Cx,
+        node: Option<u32>,
+        limit: Limit,
+        message: String,
+    ) -> Result<T> {
         let mut error = self.error(Some(cx), node, RESOURCE_LIMIT, message);
         if let Some(diagnostic) = error.diagnostics.first_mut() {
             diagnostic.limit = Some(limit);
@@ -727,7 +1006,38 @@ impl<'p> Machine<'p> {
         }
     }
 
+    /// Evaluates a node where it is written: as ordinary evaluation does, or as the engine says
+    /// when one is attached.
+    ///
+    /// <para>The engine's part is in a function of its own, so that a level of nesting pays for
+    /// nothing of it in a call with no engine: the value-evaluation APIs use the stack they
+    /// always did.</para>
+    #[inline(always)]
     fn eval_node(&self, cx: Cx, frame: &mut Frame, index: u32) -> Result<Value> {
+        if self.engine.is_some() {
+            return self.eval_attached(cx, frame, index);
+        }
+        #[cfg(test)]
+        if expander::active() {
+            if let Some(result) = expander::expand_root(self, cx, frame, index) {
+                return result;
+            }
+        }
+        self.eval_plain(cx, frame, index)
+    }
+
+    #[inline(never)]
+    fn eval_attached(&self, cx: Cx, frame: &mut Frame, index: u32) -> Result<Value> {
+        if let Some(engine) = self.engine {
+            if let Some(result) = engine.intercept(self, cx, frame, index) {
+                return result;
+            }
+        }
+        self.eval_plain(cx, frame, index)
+    }
+
+    /// Evaluates a node as ordinary evaluation does, whatever the engine says of the node itself.
+    pub(crate) fn eval_plain(&self, cx: Cx, frame: &mut Frame, index: u32) -> Result<Value> {
         match self.node(cx, index)? {
             Node::Bool(value) => Ok(Value::Bool(*value)),
             Node::String(text) => Ok(Value::Str(Arc::clone(text))),
@@ -814,6 +1124,10 @@ impl<'p> Machine<'p> {
             Node::EnvUpdate { overrides, base } => {
                 self.eval_bundle(cx, frame, index, overrides, *base)
             }
+            Node::EnvContent(body) => match self.engine {
+                Some(engine) => engine.content(self, cx, frame, index, *body),
+                None => self.capture_content(cx, frame, index, *body),
+            },
         }
     }
 
@@ -875,6 +1189,7 @@ impl<'p> Machine<'p> {
         ty: TextType,
     ) -> Result<Value> {
         let operand = self.eval(cx, frame, operand)?;
+        let operand = self.run_if_content(cx, index, operand)?;
         self.text(cx, index, &operand, ty)
     }
 
@@ -906,7 +1221,7 @@ impl<'p> Machine<'p> {
 
     /// The arm an `if … is` takes, or its `else`.
     #[inline(never)]
-    fn taken_arm(
+    pub(crate) fn taken_arm(
         &self,
         cx: Cx,
         frame: &mut Frame,
@@ -914,10 +1229,29 @@ impl<'p> Machine<'p> {
         arms: &[crate::module::Arm],
         otherwise: Option<u32>,
     ) -> Result<Option<u32>> {
-        let scrutinee = self.eval(cx, frame, scrutinee)?;
+        let scrutinee_node = scrutinee;
+        let mut scrutinee = self.eval(cx, frame, scrutinee)?;
+        // A pattern that tests fields tests the markup a formula's run gives, so the formula runs
+        // when the first such pattern is reached, and so is a fragment forced. Any other pattern,
+        // a literal, a constant case, an interval or `{}`, is answered by the formula or the
+        // fragment as it is: a markup value it never equals, and one item, never empty.
+        let mut ran = false;
         for arm in arms {
             for pattern in arm.patterns.iter() {
                 let node = *pattern;
+                if !ran
+                    && matches!(
+                        self.node(cx, node)?,
+                        Node::Record(_)
+                            | Node::Component(_)
+                            | Node::UnionCase(_)
+                            | Node::Element(_)
+                    )
+                {
+                    ran = true;
+                    self.force(&mut scrutinee)?;
+                    scrutinee = self.run_if_content(cx, scrutinee_node, scrutinee)?;
+                }
                 // An interval pattern costs what a literal does: the pattern, then the one
                 // comparison. It never matches the empty value or `NaN`.
                 if let Node::Interval(ty) = self.node(cx, node)? {
@@ -940,7 +1274,16 @@ impl<'p> Machine<'p> {
                     }
                     continue;
                 }
-                let pattern = self.eval_pattern(cx, frame, node)?;
+                let mut pattern = self.eval_pattern(cx, frame, node)?;
+                // Where the pattern is compared by equality, the comparison reads every level.
+                if !pattern.is_empty() && !is_typed_record(&pattern) {
+                    // A fragment is one element, which no such pattern equals: it stays as it is.
+                    // Markup it holds that is deferred is no more run than a formula would be.
+                    if !matches!(scrutinee, Value::Fragment(_)) {
+                        self.force_written(&mut scrutinee)?;
+                    }
+                    self.force_written(&mut pattern)?;
+                }
                 if pattern_matches(
                     &scrutinee,
                     &pattern,
@@ -984,14 +1327,21 @@ impl<'p> Machine<'p> {
         base: u32,
         name: &str,
     ) -> Result<Value> {
-        let base = self.eval(cx, frame, base)?;
+        let mut base = self.eval(cx, frame, base)?;
+        // A member read needs what a fragment holds, and a member read of a markup formula reads
+        // the element its run gives.
+        self.force(&mut base)?;
         if !optional {
+            let base = self.run_if_content(cx, index, base)?;
             return self.read_member(cx, index, &base, name);
         }
         // `x?.m`: the receiver is evaluated once; when it is empty so is the result.
         match optional_item(&base) {
             None => Ok(Value::empty()),
-            Some(receiver) => self.read_member(cx, index, receiver, name),
+            Some(receiver) => {
+                let receiver = self.run_if_content(cx, index, receiver.clone())?;
+                self.read_member(cx, index, &receiver, name)
+            }
         }
     }
 
@@ -1127,7 +1477,7 @@ impl<'p> Machine<'p> {
         Ok(fields)
     }
 
-    fn boolean(&self, cx: Cx, node: u32, value: &Value, what: &str) -> Result<bool> {
+    pub(crate) fn boolean(&self, cx: Cx, node: u32, value: &Value, what: &str) -> Result<bool> {
         match value {
             Value::Bool(value) => Ok(*value),
             other => self.fail(
@@ -1164,6 +1514,26 @@ impl<'p> Machine<'p> {
         }
     }
 
+    /// `==` and `!=`, which need what a fragment holds.
+    #[inline(never)]
+    fn eval_equality(
+        &self,
+        cx: Cx,
+        node: u32,
+        op: BinaryOp,
+        mut left: Value,
+        mut right: Value,
+    ) -> Result<Value> {
+        self.force_deep(&mut left)?;
+        self.force_deep(&mut right)?;
+        // Equality compares what placing would give: the formulas placing would run are run, in
+        // the environment of the comparison.
+        let (left, right) =
+            self.forcing(|| Ok((self.place_output(cx, left)?, self.place_output(cx, right)?)))?;
+        let equal = values_equal(&left, &right, &self.meter(cx, Some(node)), &self.stack)?;
+        Ok(Value::Bool(equal == (op == BinaryOp::Eq)))
+    }
+
     #[inline(never)]
     fn eval_binary(
         &self,
@@ -1192,8 +1562,7 @@ impl<'p> Machine<'p> {
         }
         // Equality walks its operands, and pays for each pair of values it compares.
         if matches!(op, BinaryOp::Eq | BinaryOp::Ne) {
-            let equal = values_equal(&left, &right, &self.meter(cx, Some(node)), &self.stack)?;
-            return Ok(Value::Bool(equal == (op == BinaryOp::Eq)));
+            return self.eval_equality(cx, node, op, left, right);
         }
         match binary(op, &left, &right) {
             Ok(value) => Ok(value),
@@ -1324,14 +1693,16 @@ impl<'p> Machine<'p> {
                 None => None,
             });
         }
-        self.invoke(
+        let outer = self.enter_call(cx, node, module, index)?;
+        let result = self.invoke(
             module,
             index,
             values,
             cx.depth.saturating_add(1),
             Caller::Program,
-        )
-        .map_err(|error| self.math_call_origin(cx, node, error))
+        );
+        self.leave_call(outer);
+        result.map_err(|error| self.math_call_origin(cx, node, error))
     }
 
     /// A call of a function-typed value by name: the arguments are bound to that function's
@@ -1347,14 +1718,16 @@ impl<'p> Machine<'p> {
     ) -> Result<Value> {
         let (module, index) = self.callee(cx, frame, node, callee, "named call")?;
         let args = self.properties(cx, frame, args)?;
-        self.invoke_by_name(
+        let outer = self.enter_call(cx, node, module, index)?;
+        let result = self.invoke_by_name(
             module,
             index,
             &args,
             cx.depth.saturating_add(1),
             Caller::Program,
-        )
-        .map_err(|error| self.math_call_origin(cx, node, error))
+        );
+        self.leave_call(outer);
+        result.map_err(|error| self.math_call_origin(cx, node, error))
     }
 
     fn math_call_origin(&self, cx: Cx, node: u32, mut error: NxIrRuntimeError) -> NxIrRuntimeError {
@@ -1371,7 +1744,11 @@ impl<'p> Machine<'p> {
         error
     }
 
-    fn function(&self, module: u32, index: u32) -> Result<(&'p Arc<str>, &'p FunctionDecl)> {
+    pub(crate) fn function(
+        &self,
+        module: u32,
+        index: u32,
+    ) -> Result<(&'p Arc<str>, &'p FunctionDecl)> {
         match self
             .program
             .linked(module)
@@ -1467,7 +1844,7 @@ impl<'p> Machine<'p> {
     /// and each parameter is bound in its argument's place. This is out of line so its locals are
     /// not on the stack while the body evaluates.</para>
     #[inline(never)]
-    fn bind_parameters(
+    pub(crate) fn bind_parameters(
         &self,
         cx: Cx,
         name: &str,
@@ -1550,6 +1927,52 @@ impl<'p> Machine<'p> {
         self.normalize(cx, &param.ty, value, &Path::Root(&&*param.name))
     }
 
+    /// The items a loop runs its body over, for the value its iterable gave, and whether the
+    /// loop's value is a list: a range's integers, a list's items, or the one item an optional
+    /// holds, whose body's value is the loop's value unchanged.
+    pub(crate) fn loop_items(
+        &self,
+        cx: Cx,
+        node: u32,
+        for_node: &ForNode,
+        iterable: Value,
+    ) -> Result<(Vec<Value>, bool)> {
+        if for_node.is_range {
+            let Some((start, count)) = integer_range(&iterable) else {
+                return self.fail(
+                    cx,
+                    node,
+                    "nx-ir-for",
+                    "For expression iterable must evaluate to a Range record with integer bounds.",
+                );
+            };
+            let limit = self.options.max_range_length;
+            if count > u128::from(limit) {
+                return self.fail_limit(
+                    cx,
+                    Some(node),
+                    Limit {
+                        name: "maxRangeLength",
+                        value: Some(limit),
+                    },
+                    format!(
+                        "Iterating this range would run the loop body {count} times, above the maxRangeLength limit of {limit}."
+                    ),
+                );
+            }
+            return Ok((
+                (0..count as i64)
+                    .map(|position| Value::Int(start.wrapping_add(position)))
+                    .collect(),
+                true,
+            ));
+        }
+        Ok(match iterable {
+            Value::Seq(items) => (items.to_vec(), true),
+            item => (vec![item], false),
+        })
+    }
+
     #[inline(never)]
     fn eval_for(&self, cx: Cx, frame: &mut Frame, node: u32, for_node: &ForNode) -> Result<Value> {
         let iterable = self.eval(cx, frame, for_node.iterable)?;
@@ -1585,6 +2008,7 @@ impl<'p> Machine<'p> {
                 if let Some(index_slot) = index_slot {
                     bind(frame, index_slot, Value::Int(position))?;
                 }
+                self.metered_iteration(cx, node)?;
                 let value = self.eval(cx, frame, for_node.body)?;
                 self.place(cx, node, &mut results, value)?;
             }
@@ -1601,6 +2025,7 @@ impl<'p> Machine<'p> {
                 if let Some(index_slot) = index_slot {
                     bind(frame, index_slot, Value::Int(0))?;
                 }
+                self.metered_iteration(cx, node)?;
                 return self.eval(cx, frame, for_node.body);
             }
         };
@@ -1611,6 +2036,7 @@ impl<'p> Machine<'p> {
             if let Some(index_slot) = index_slot {
                 bind(frame, index_slot, Value::Int(position as i64))?;
             }
+            self.metered_iteration(cx, node)?;
             let value = self.eval(cx, frame, for_node.body)?;
             self.place(cx, node, &mut results, value)?;
         }
@@ -1622,7 +2048,7 @@ impl<'p> Machine<'p> {
     /// record's fields are all of that kind, since an absent one is unchanged.
     fn read_member(&self, cx: Cx, node: u32, base: &Value, member: &str) -> Result<Value> {
         let record = require_record(base, &"member access")?;
-        if let Some(value) = record.get(member) {
+        if let Some(value) = record.member(member) {
             return Ok(value.clone());
         }
         let reads_as_empty = record.type_name().is_some_and(|discriminator| {
@@ -1923,6 +2349,9 @@ impl<'p> Machine<'p> {
             }
         }
         let environment = handler.reads_environment.then(|| self.captured_overrides());
+        if self.engine.is_some() {
+            self.made_scoped.set(true);
+        }
         self.handler(cx, node, handler, captured, environment)
             .map(|handler| Value::Handler(Arc::new(handler)))
     }
@@ -1984,6 +2413,7 @@ impl<'p> Machine<'p> {
             owner,
             captured,
             environment,
+            scope: self.engine.and_then(|engine| engine.scope_now()),
         })
     }
 
@@ -1999,7 +2429,11 @@ impl<'p> Machine<'p> {
     ) -> Result<Value> {
         let mut values = Vec::with_capacity(args.len());
         for arg in args {
-            values.push(self.eval(cx, frame, *arg)?);
+            let mut value = self.eval(cx, frame, *arg)?;
+            // A record intrinsic reads its arguments' fields, and `diff` compares them. Deferred
+            // markup they hold is copied and compared as the formula it stands for.
+            self.force_written(&mut value)?;
+            values.push(value);
         }
         let name = intrinsic.name();
         let arity = if intrinsic == Intrinsic::Changed {
@@ -2095,6 +2529,11 @@ fn number_text(value: &Value) -> String {
         Value::Float(number) => crate::text::float64_text(*number),
         _ => "that is not a number".to_string(),
     }
+}
+
+/// Whether a pattern is a record that names a type, which matches by the type alone.
+fn is_typed_record(pattern: &Value) -> bool {
+    matches!(pattern, Value::Record(record) if record.type_name.is_some())
 }
 
 fn pattern_matches(
@@ -2337,16 +2776,40 @@ mod meter {
     /// is charged to, or nobody, for an evaluation with none and for the helpers a host calls on
     /// values it holds.
     #[derive(Clone, Copy)]
-    pub(crate) struct Meter<'m, 'p>(Option<(&'m Machine<'p>, Cx, Option<u32>)>);
+    pub(crate) struct Meter<'m, 'p> {
+        charge: Option<(&'m Machine<'p>, Cx, Option<u32>)>,
+        /// The program the walk's values belong to, which compares two markup formulas by what
+        /// they compute. A walk without one compares them as records.
+        program: Option<&'p crate::program::ProgramData>,
+    }
 
     impl<'m, 'p> Meter<'m, 'p> {
         pub(super) fn charged(machine: &'m Machine<'p>, cx: Cx, node: Option<u32>) -> Self {
-            Self(Some((machine, cx, node)))
+            Self {
+                charge: Some((machine, cx, node)),
+                program: Some(machine.program),
+            }
         }
 
         /// The meter of a walk nobody pays for.
         pub(crate) fn free() -> Meter<'m, 'p> {
-            Meter(None)
+            Meter {
+                charge: None,
+                program: None,
+            }
+        }
+
+        /// The meter of a walk nobody pays for over values of `program`.
+        pub(crate) fn uncharged(program: &'p crate::program::ProgramData) -> Meter<'m, 'p> {
+            Meter {
+                charge: None,
+                program: Some(program),
+            }
+        }
+
+        /// The program the walk's values belong to, when it is known.
+        pub(crate) fn program(&self) -> Option<&'p crate::program::ProgramData> {
+            self.program
         }
 
         /// Whether a budget pays for the walk. A walk nobody pays for skips whatever only a count
@@ -2354,13 +2817,13 @@ mod meter {
         /// that differs.
         /// It never does anything that could change the walk's result.
         pub(crate) fn is_charged(&self) -> bool {
-            self.0.is_some()
+            self.charge.is_some()
         }
 
         /// Charges `amount` operations for values the walk is about to visit.
         #[inline]
         pub(crate) fn charge(&self, amount: u64) -> Result<()> {
-            match self.0 {
+            match self.charge {
                 Some((machine, cx, node)) => machine.charge(cx, node, amount),
                 None => Ok(()),
             }
@@ -2401,6 +2864,32 @@ mod tests {
                 "{file}: {error}"
             );
         }
+    }
+
+    /// A module that holds an `envContent` node and does not list `environment-v4` is refused.
+    #[test]
+    fn a_markup_formula_image_without_its_feature_is_refused() {
+        let image = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../specs/ir-conformance/environment-placed-content/expected/main.nx.nxir");
+        let mut bytes = std::fs::read(image).unwrap();
+        let (feature, other) = (b"environment-v4", b"environment-v1");
+        let at: Vec<usize> = bytes
+            .windows(feature.len())
+            .enumerate()
+            .filter(|(_, window)| window == feature)
+            .map(|(index, _)| index)
+            .collect();
+        assert!(!at.is_empty(), "the image lists no environment-v4");
+        for index in at {
+            bytes[index..index + other.len()].copy_from_slice(other);
+        }
+        let error = PreparedModule::prepare(bytes).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("requires the feature 'environment-v4' the module does not list"),
+            "{error}"
+        );
     }
 
     /// The nesting bound, checked where an unoptimized build can reach it. Such a build's frames

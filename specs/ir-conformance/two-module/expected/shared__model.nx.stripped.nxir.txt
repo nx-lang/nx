@@ -28,3 +28,9 @@ component Control abstract external
     Tapped = Control.Tapped
 
 record Control.Tapped
+
+templates
+  template @6 in makeUser
+    <User> @6
+      id={hole 0: value @4}
+      name={hole 1: value @5}

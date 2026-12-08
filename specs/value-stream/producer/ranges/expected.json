@@ -1,0 +1,162 @@
+{
+  "app/main.nx::equal": {
+    "source": "ranges/app/main.nx::equal",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "app/main.nx::imported": {
+    "source": "ranges/app/main.nx::imported",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "10"
+          },
+          {
+            "int": "20"
+          },
+          {
+            "int": "30"
+          },
+          {
+            "int": "40"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::none": {
+    "source": "ranges/app/main.nx::none",
+    "values": [
+      {
+        "empty": true
+      }
+    ]
+  },
+  "app/main.nx::pages": {
+    "source": "ranges/app/main.nx::pages",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "1"
+          },
+          {
+            "int": "2"
+          },
+          {
+            "int": "3"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::passedAlong": {
+    "source": "ranges/app/main.nx::passedAlong",
+    "values": [
+      {
+        "open": {
+          "$type": {
+            "string": "Range"
+          },
+          "end": {
+            "float": "3ff8000000000000"
+          },
+          "endInclusive": {
+            "bool": false
+          },
+          "start": {
+            "float": "0000000000000000"
+          }
+        }
+      }
+    ]
+  },
+  "app/main.nx::root": {
+    "source": "ranges/app/main.nx::root",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "0"
+          },
+          {
+            "int": "2"
+          },
+          {
+            "int": "6"
+          },
+          {
+            "int": "12"
+          }
+        ]
+      }
+    ]
+  },
+  "app/main.nx::squares": {
+    "source": "ranges/app/main.nx::squares",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "0"
+          },
+          {
+            "int": "2"
+          },
+          {
+            "int": "6"
+          },
+          {
+            "int": "12"
+          }
+        ]
+      }
+    ]
+  },
+  "shared/bounds.nx::closed": {
+    "source": "ranges/shared/bounds.nx::closed",
+    "values": [
+      {
+        "open": {
+          "$type": {
+            "string": "Range"
+          },
+          "end": {
+            "int": "5"
+          },
+          "endInclusive": {
+            "bool": true
+          },
+          "start": {
+            "int": "1"
+          }
+        }
+      }
+    ]
+  },
+  "shared/bounds.nx::half": {
+    "source": "ranges/shared/bounds.nx::half",
+    "values": [
+      {
+        "open": {
+          "$type": {
+            "string": "Range"
+          },
+          "end": {
+            "int": "5"
+          },
+          "endInclusive": {
+            "bool": false
+          },
+          "start": {
+            "int": "1"
+          }
+        }
+      }
+    ]
+  }
+}

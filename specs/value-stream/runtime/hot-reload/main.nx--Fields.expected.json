@@ -1,0 +1,1540 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 44,
+    "liveNodes": 18,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 471,
+          "ops": 10
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 15
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 17
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 20
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 23
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 25
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 28
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 31
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 32
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 15
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 15
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 17
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 17
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 20
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 20
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 20
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 23
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 23
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 25
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 25
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 28
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 28
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 31
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 31
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 110
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 123
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 136
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 161
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 187
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 200
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 219
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 234
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 244
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Aliased"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Boxed"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Fields"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Holder"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Plotted"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Removed"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Renamed"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Reordered"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Retyped"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "A"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 0,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "removed 1 2"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Up"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 1,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "renamed 0"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Up"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 2,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "retyped 0"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "A"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 3,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "B"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 4,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "reordered 1 x"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Move"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 5,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "plotted 1 2"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Up"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 6,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "aliased 0"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Next"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 7,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "holder 1"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "See"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 8,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "boxed 0"
+                }
+              },
+              "record": "Panel"
+            }
+          ]
+        },
+        "title": {
+          "string": "fields"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Removed"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Renamed"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Retyped"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Reordered"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Reordered"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Plotted"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Aliased"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Holder"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Boxed"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 8,
+      "liveNodes": 18,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 78,
+            "ops": 8
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 13
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 15
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 17
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 20
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 23
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 25
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 28
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 31
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "A"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "removed 2 2"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Up"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "renamed 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Up"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "retyped 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "A"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "B"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "reordered 2 xx"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Move"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 5,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "plotted 2 2"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Up"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 6,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "aliased 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Next"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 7,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "holder 2"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 8,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "boxed 1"
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          },
+          "title": {
+            "string": "fields"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 44,
+      "liveNodes": 18,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 470,
+            "ops": 10
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 13
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 15
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 17
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 20
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 23
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 25
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 28
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 31
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 32
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 13
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 13
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 15
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 15
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 17
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 17
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 20
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 20
+          },
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 20
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 23
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 23
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 25
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 25
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 28
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 28
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 31
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 31
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 122
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 135
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 147
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 172
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 198
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 210
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 229
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 244
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 254
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Aliased"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Boxed"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Fields"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Holder"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Plotted"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Removed"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Renamed"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Reordered"
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Retyped"
+          }
+        ]
+      },
+      "report": {
+        "all": false,
+        "below": [],
+        "changed": [
+          {
+            "component": "Removed",
+            "module": "main.nx",
+            "path": "Fields#0/Removed#0"
+          },
+          {
+            "component": "Renamed",
+            "module": "main.nx",
+            "path": "Fields#0/Renamed#0"
+          },
+          {
+            "component": "Retyped",
+            "module": "main.nx",
+            "path": "Fields#0/Retyped#0"
+          },
+          {
+            "component": "Plotted",
+            "module": "main.nx",
+            "path": "Fields#0/Plotted#0"
+          },
+          {
+            "component": "Aliased",
+            "module": "main.nx",
+            "path": "Fields#0/Aliased#0"
+          },
+          {
+            "component": "Holder",
+            "module": "main.nx",
+            "path": "Fields#0/Holder#0"
+          },
+          {
+            "component": "Boxed",
+            "module": "main.nx",
+            "path": "Fields#0/Boxed#0"
+          }
+        ],
+        "unmatched": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "A"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 0,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "removed 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Up"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "renamed 0"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Up"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "retyped "
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "A"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "B"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "reordered 2 xx"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Move"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 5,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "plotted 1 2"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Up"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 6,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "aliased "
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "Next"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 7,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "holder 1"
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "See"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 8,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "string": "boxed 0"
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          },
+          "title": {
+            "string": "fields"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    }
+  ]
+}

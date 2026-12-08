@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { NX_IR_NONE, NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1, NX_IR_REQUIRED_FEATURE_RANGES_V1, NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION, NX_PRELUDE_MODULE_IDENTITY, NX_PRELUDE_VERSION, NxIrRuntimeError, applyComponentStatePatch, applyUpdate, callFunction, NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1, changedFields, constructComponentDescriptor, declarationKinds, diffRecords, dispatchComponentActions, environment, evaluateComponent, evaluateFunction, float32Text, initializeComponent, linkNxIrProgram, mergeUpdates, nodeKinds, normalizeComponentState, occurrenceFlags, prepareNxIrModule, prepareNxIrProgram, tryLinkNxIrProgram, tryPrepareNxIrModule, tryPrepareNxIrProgram, typeKinds, } from "../src/index.js";
+import { NX_IR_NONE, NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1, NX_IR_REQUIRED_FEATURE_RANGES_V1, NX_IR_REQUIRED_FEATURE_KEYS_V1, NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1, NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION, NX_PRELUDE_MODULE_IDENTITY, NX_PRELUDE_VERSION, NxIrRuntimeError, applyComponentStatePatch, applyUpdate, callFunction, NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1, changedFields, constructComponentDescriptor, declarationKinds, diffRecords, dispatchComponentActions, environment, evaluateComponent, evaluateFunction, float32Text, initializeComponent, linkNxIrProgram, mergeUpdates, nodeKinds, normalizeComponentState, occurrenceFlags, prepareNxIrModule, prepareNxIrProgram, tryLinkNxIrProgram, tryPrepareNxIrModule, tryPrepareNxIrProgram, typeKinds, } from "../src/index.js";
 const tests = [];
 function test(name, run) {
     tests.push([name, run]);
@@ -190,6 +190,7 @@ class ArtifactBuilder {
             ...this.list(options.bases ?? []),
             options.abstract === true ? 1 : 0,
             ...(options.updateTarget ?? [NX_IR_NONE, NX_IR_NONE]),
+            ...(options.keyFields === undefined ? [] : [options.keyFields.length, ...options.keyFields]),
         ]);
     }
     component(name, props, state, body, options = {}) {
@@ -1581,6 +1582,71 @@ test("a feature this runtime does not know is refused by name, and ranges-v1 is 
     }
 });
 // ------------------------------------------------------------------------------------------------
+// Loop keys
+// ------------------------------------------------------------------------------------------------
+/**
+ * `root` is `for item in 2..4 key item / 0 { item }` when `keyed`, and the same loop without a key
+ * otherwise. The key would fail for every item if it were evaluated.
+ */
+function keyedRangeLoop(keyed, features) {
+    const b = new ArtifactBuilder("main.nx", [{ identity: NX_PRELUDE_MODULE_IDENTITY, version: NX_PRELUDE_VERSION, fingerprint: "1" }]);
+    const iterable = rangeNode(b, 2, 4, false);
+    const item = b.node([nodeKinds.slot, 0, b.str("item")]);
+    const cells = [nodeKinds.forRange, 0, b.str("item"), NX_IR_NONE, NX_IR_NONE, iterable, item];
+    if (keyed) {
+        const key = b.node([nodeKinds.binary, 3, b.node([nodeKinds.slot, 0, b.str("item")]), b.int(0)]);
+        cells.push(key);
+    }
+    b.fn("root", b.node(cells));
+    return b.build({ requiredFeatures: features });
+}
+test("a loop key changes no value and no count, and a key that would fail is not evaluated", () => {
+    const keyed = prepareNxIrProgram(keyedRangeLoop(true, [NX_IR_REQUIRED_FEATURE_RANGES_V1, NX_IR_REQUIRED_FEATURE_KEYS_V1]));
+    const plain = prepareNxIrProgram(keyedRangeLoop(false, [NX_IR_REQUIRED_FEATURE_RANGES_V1]));
+    assertEqual(evaluateFunction(keyed, "root"), [2, 3]);
+    assertEqual(evaluateFunction(plain, "root"), [2, 3]);
+    const count = (program) => {
+        const usage = {};
+        evaluateFunction(program, "root", [], { usage, maxOperations: 1e12 });
+        return usage.operations;
+    };
+    assertEqual(count(keyed), count(plain));
+});
+test("a loop key without keys-v1 is refused as malformed", () => {
+    const refused = tryPrepareNxIrProgram(keyedRangeLoop(true, [NX_IR_REQUIRED_FEATURE_RANGES_V1]));
+    assertEqual(refused.ok, false);
+    if (!refused.ok) {
+        assertEqual(refused.diagnostics[0].message.includes("keys-v1"), true);
+    }
+});
+/** A module that declares `Member { key <keyFields> email, name }` and a `root` that yields 1. */
+function keyedRecord(keyFields, features) {
+    const b = new ArtifactBuilder("main.nx");
+    const string = b.primitive("string");
+    b.record("Member", [b.field("email", string, { required: true }), b.field("name", string, { required: true })], {
+        keyFields,
+    });
+    b.fn("root", b.int(1));
+    return b.build({ requiredFeatures: features });
+}
+test("a record's key fields are validated and change no value", () => {
+    const program = prepareNxIrProgram(keyedRecord([1, 0], [NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1]));
+    assertEqual(evaluateFunction(program, "root"), 1);
+    const refusals = [
+        [[0], [], "record-keys-v1"],
+        [[], [NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1], "empty key-field list"],
+        [[2], [NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1], "not one of its 2 fields"],
+        [[0, 0], [NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1], "twice"],
+    ];
+    for (const [keyFields, features, message] of refusals) {
+        const refused = tryPrepareNxIrProgram(keyedRecord(keyFields, features));
+        assertEqual(refused.ok, false);
+        if (!refused.ok) {
+            assertEqual(refused.diagnostics[0].message.includes(message), true);
+        }
+    }
+});
+// ------------------------------------------------------------------------------------------------
 // The occurrence model: seq types, the empty value, the presence operators and the {} pattern
 // ------------------------------------------------------------------------------------------------
 /** The `div` (`/`) operator's number, as `docs/nx-ir-format.md` assigns it. */
@@ -2387,6 +2453,61 @@ test("a formula in a descriptor's $env is computed where the child reads it, and
     const entered = environment().enter(stale);
     const error = assertThrows(() => initializeComponent(program, "Card", {}, { environment: entered }), "another build");
     assertEqual(error.diagnostics[0].code, "nx-ir-boundary-type");
+});
+test("markup handed to an authored component runs where the child places it, and a stale one is refused", () => {
+    const program = corpusProgram("environment-placed-content", "main.nx", [], true);
+    // A result does not render `Box`, so its content stays a formula in host form.
+    const box = fields(evaluateFunction(program, "unrendered", []));
+    const body = box.body[0];
+    assertEqual(fields(body).$type, "$content");
+    // A bare lifecycle hands the formula to the child, whose output places it in its environment.
+    const carried = JSON.parse(JSON.stringify(box.body));
+    const rendered = (given) => initializeComponent(program, "Box", { body: carried }, { environment: given }).rendered;
+    assertEqual(rendered(environment()), { $type: "Panel", children: [{ $type: "b", tone: "light" }] });
+    assertEqual(rendered(environment({ surface: "dim" })), { $type: "Panel", children: [{ $type: "b", tone: "dim" }] });
+    // Entering checks only the shape; the run refuses a formula of another build.
+    const stale = JSON.parse(JSON.stringify(box.body));
+    stale[0].fingerprint = "1";
+    const error = assertThrows(() => initializeComponent(program, "Box", { body: stale }), "another build");
+    assertEqual(error.diagnostics[0].code, "nx-ir-boundary-type");
+    // A formula that builds a `b`, entered where a `Heading` is declared, fails on its first run.
+    const mistyped = assertThrows(() => initializeComponent(program, "Card", { body: carried }), "builds a 'b'");
+    assertEqual(mistyped.diagnostics[0].code, "nx-ir-boundary-type");
+    // The verdict is the runtime's own note (review RF35): `Relay` hands the formula on unrun, and
+    // its output holds it exactly as the host gave it.
+    const relayed = initializeComponent(program, "Relay", { body: carried }).rendered;
+    assertEqual(relayed, { $type: "Box", body: carried });
+    assertEqual(JSON.stringify(relayed).includes("mismatch"), false);
+});
+test("markup in an override's value is a formula in the $env entry, placed where the child reads it", () => {
+    const program = corpusProgram("environment-placed-content", "main.nx", [], true);
+    const given = JSON.parse(JSON.stringify(evaluateFunction(program, "iconGiven", [])));
+    assertEqual(JSON.stringify(given).includes('"to":{"$type":"$content"'), true);
+    const rendered = initializeComponent(program, "IconBox", {}, { environment: environment({ surface: "dim" }).enter(given) }).rendered;
+    assertEqual(rendered, { $type: "Panel", children: [{ $type: "b", tone: "dim" }] });
+});
+test("markup is placed twice, never, under a stamp, and run by an equality where each happens", () => {
+    const program = corpusProgram("environment-placed-content", "main.nx", [], true);
+    const tones = (name) => JSON.stringify(evaluateFunction(program, name, [])).match(/"tone":"[a-z]+"/g);
+    assertEqual(tones("viaArgument"), ['"tone":"dark"']);
+    assertEqual(tones("twice"), ['"tone":"dark"', '"tone":"dim"']);
+    assertEqual(evaluateFunction(program, "never", []), "unused");
+    assertEqual(evaluateFunction(program, "data", []), { $type: "Panel", children: ["on light"] });
+    assertEqual(evaluateFunction(program, "equal", []), true);
+    const stamped = JSON.stringify(evaluateFunction(program, "stamped", []));
+    assertEqual(stamped.includes('"$type":"Icon"') && stamped.includes('"to":"dark"'), true);
+});
+test("a handler in placed markup reads where it was written, and markup written to state is settled", () => {
+    const program = corpusProgram("environment-placed-handlers", "main.nx", [], true);
+    const token = (instance, index) => fields(children(instance)[index].onTapped).token;
+    const first = initializeComponent(program, "Page");
+    // The run reads the override around its place; its handler reads where it was written.
+    assertEqual(children(first)[0].label, "page");
+    const saved = dispatchComponentActions(program, first.instance, [tapped(token(first, 0))]);
+    assertEqual(saved.state.saved, "light");
+    // Settled in the handler's environment, the kept markup reads "light" under the "dim" around it.
+    const kept = dispatchComponentActions(program, saved.instance, [tapped(token(saved, 2))]);
+    assertEqual(children(kept)[3], { $type: "Panel", children: [{ $type: "b", tone: "light" }] });
 });
 test("root values and overrides are named and checked at the boundary", () => {
     const program = environmentProgram();

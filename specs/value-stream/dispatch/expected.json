@@ -1,0 +1,131 @@
+{
+  "escaped-token": {
+    "dispatches": [
+      {
+        "token": 268435456,
+        "value": {
+          "fields": [],
+          "record": 3
+        }
+      }
+    ],
+    "epoch": 0,
+    "sequence": 0,
+    "source": "A dispatch for token 0x10000000, which does not fit in the op word's 28 bits, so it escapes."
+  },
+  "tapped": {
+    "dispatches": [
+      {
+        "token": 0,
+        "value": {
+          "fields": [],
+          "record": 3
+        }
+      }
+    ],
+    "epoch": 0,
+    "sequence": 0,
+    "source": "Tapped { } for token 0: no strings, so the string section is none and 0."
+  },
+  "text-input": {
+    "dispatches": [
+      {
+        "token": 7,
+        "value": {
+          "fields": [
+            [
+              0,
+              {
+                "string": "héllo 😀"
+              }
+            ]
+          ],
+          "record": 2
+        }
+      },
+      {
+        "token": 9,
+        "value": {
+          "open": [
+            [
+              "value",
+              {
+                "string": "héllo 😀"
+              }
+            ],
+            [
+              "key",
+              {
+                "string": "﻿Enter"
+              }
+            ]
+          ]
+        }
+      }
+    ],
+    "epoch": 1,
+    "sequence": 4,
+    "source": "Two dispatches with batch-local strings, one reused, in epoch 1 at sequence 4."
+  },
+  "values": {
+    "dispatches": [
+      {
+        "token": 3,
+        "value": {
+          "fields": [
+            [
+              0,
+              {
+                "int": "-9223372036854775808"
+              }
+            ],
+            [
+              1,
+              {
+                "float": "8000000000000000"
+              }
+            ],
+            [
+              2,
+              {
+                "float": "7ff8000000000000"
+              }
+            ],
+            [
+              3,
+              {
+                "case": [
+                  0,
+                  1
+                ]
+              }
+            ],
+            [
+              4,
+              {
+                "list": [
+                  {
+                    "bool": true
+                  },
+                  {
+                    "int": "2"
+                  }
+                ]
+              }
+            ],
+            [
+              5,
+              {
+                "empty": true
+              }
+            ]
+          ],
+          "record": 5
+        }
+      }
+    ],
+    "epoch": 0,
+    "sequence": 1,
+    "source": "Every value a dispatch may hold: ints, floats, a case, a list and the empty value."
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "main.nx::picked": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 44,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 35
+        }
+      ]
+    }
+  }
+}

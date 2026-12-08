@@ -1,5 +1,9 @@
 {
   "entry": "main.nx",
   "emit": ["main.nx", "@nx/color/color.nx", "@nx/color/operations.nx"],
-  "entrypoints": [{ "module": "main.nx", "function": "root", "case": "mix", "arguments": [] }]
+  "entrypoints": [
+    { "module": "main.nx", "function": "root", "case": "mix", "arguments": [] },
+    { "module": "main.nx", "function": "named", "case": "colors", "arguments": [] },
+    { "module": "main.nx", "function": "operations", "case": "colors", "arguments": [] }
+  ]
 }

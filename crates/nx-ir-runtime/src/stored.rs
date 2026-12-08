@@ -62,6 +62,9 @@ enum StoredValue {
     Record {
         type_name: Option<Arc<str>>,
         fields: StoredFields,
+        /// For a markup formula, the refusal entering found.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        refusal: Option<String>,
     },
     Case {
         union: Arc<str>,
@@ -113,6 +116,7 @@ impl Writer {
             Value::Case(value) => shared(value),
             Value::Function(value) => shared(value),
             Value::Handler(value) => shared(value),
+            Value::Fragment(value) => shared(value),
         };
         if let Some(index) = self.written.get(&key) {
             return *index;
@@ -128,6 +132,7 @@ impl Writer {
             Value::Record(record) => StoredValue::Record {
                 type_name: record.type_name.clone(),
                 fields: self.fields(&record.fields),
+                refusal: record.refusal().map(str::to_string),
             },
             Value::Case(case) => StoredValue::Case {
                 union: Arc::clone(&case.union),
@@ -136,6 +141,12 @@ impl Writer {
             Value::Function(function) => StoredValue::Function {
                 module: Arc::clone(&function.module),
                 name: Arc::clone(&function.name),
+            },
+            // Every value that leaves the engine is forced first, so no state holds a fragment.
+            Value::Fragment(fragment) => StoredValue::Record {
+                type_name: Some(Arc::clone(&fragment.type_name)),
+                fields: Vec::new(),
+                refusal: None,
             },
             Value::Handler(handler) => StoredValue::Handler {
                 module: Arc::clone(&handler.module),
@@ -228,7 +239,6 @@ impl Stored {
             render: Arc::new(Render {
                 handlers: handlers(&mut self.handlers.iter().copied())?,
                 generation: self.generation,
-                reads: None,
             }),
         })
     }
@@ -291,13 +301,25 @@ impl Reader<'_, '_> {
                     .map(|index| child(self, index))
                     .collect::<Result<_>>()?,
             ),
-            StoredValue::Record { type_name, fields } => Value::record(
+            StoredValue::Record {
                 type_name,
-                fields
-                    .into_iter()
-                    .map(|(name, index)| Ok((name, child(self, index)?)))
-                    .collect::<Result<_>>()?,
-            ),
+                fields,
+                refusal,
+            } => {
+                let record = Value::record(
+                    type_name,
+                    fields
+                        .into_iter()
+                        .map(|(name, index)| Ok((name, child(self, index)?)))
+                        .collect::<Result<_>>()?,
+                );
+                match (refusal, &record) {
+                    (Some(refusal), Value::Record(written)) => {
+                        written.noted(|kept| kept.refusal = Some(refusal))
+                    }
+                    _ => record,
+                }
+            }
             StoredValue::Case { union, case } => Value::Case(Arc::new(CaseValue { union, case })),
             StoredValue::Function { module, name } => {
                 let function = FunctionRef { module, name };
@@ -318,15 +340,24 @@ impl Reader<'_, '_> {
                     .map(|slot| slot.map(|index| child(self, index)).transpose())
                     .collect::<Result<_>>()?;
                 let environment = environment.map(|index| child(self, index)).transpose()?;
-                Value::Handler(Arc::new(self.read_handler(
-                    &module,
-                    &declaration,
-                    node,
-                    captured,
-                    environment,
-                )?))
+                let handler =
+                    self.read_handler(&module, &declaration, node, captured, environment)?;
+                Value::Handler(Arc::new(handler))
             }
         };
+        // A markup formula is checked as a handler is: of a module the program links, of its
+        // build, and a markup node its declaration reaches.
+        if let Value::Record(record) = &value {
+            if record.type_name() == Some(crate::content::CONTENT_TYPE) {
+                let (module, declaration, node, _) =
+                    self.machine.locate_content(record).or_else(refuse)?;
+                if !self.reaches(module, declaration, node) {
+                    return refuse(format_args!(
+                        "markup node {node} is not one its declaration reaches"
+                    ));
+                }
+            }
+        }
         if extent.depth > MAX_STORED_DEPTH {
             return refuse(format_args!(
                 "a value nests more than {MAX_STORED_DEPTH} levels deep"
@@ -350,7 +381,12 @@ impl Reader<'_, '_> {
         environment: Option<Value>,
     ) -> Result<Handler> {
         let program = self.machine.program;
-        let Some(module) = program.by_identity.get(module_identity).copied() else {
+        let Some(module) = {
+            crate::session::probe::name_hash();
+            &program.by_identity
+        }
+        .get(module_identity)
+        .copied() else {
             return refuse(format_args!("it names module '{module_identity}'"));
         };
         let Some(linked) = program.linked(module) else {

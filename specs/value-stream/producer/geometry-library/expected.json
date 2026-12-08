@@ -1,0 +1,145 @@
+{
+  "main.nx::point#fractional": {
+    "source": "geometry-library/main.nx::point#fractional",
+    "values": [
+      {
+        "fields": {
+          "x": {
+            "float": "426d1a94a2000400"
+          },
+          "y": {
+            "float": "0000000000000000"
+          }
+        },
+        "record": "Point"
+      }
+    ]
+  },
+  "main.nx::point#max": {
+    "source": "geometry-library/main.nx::point#max",
+    "values": [
+      {
+        "fields": {
+          "x": {
+            "float": "7fefffffffffffff"
+          },
+          "y": {
+            "float": "0000000000000000"
+          }
+        },
+        "record": "Point"
+      }
+    ]
+  },
+  "main.nx::point#negativeMax": {
+    "source": "geometry-library/main.nx::point#negativeMax",
+    "values": [
+      {
+        "fields": {
+          "x": {
+            "float": "ffefffffffffffff"
+          },
+          "y": {
+            "float": "0000000000000000"
+          }
+        },
+        "record": "Point"
+      }
+    ]
+  },
+  "main.nx::root#value": {
+    "source": "geometry-library/main.nx::root#value",
+    "values": [
+      {
+        "fields": {
+          "anchor": {
+            "fields": {
+              "x": {
+                "float": "426d1a94a2000400"
+              },
+              "y": {
+                "float": "c27d1a94a2000400"
+              }
+            },
+            "record": "Point"
+          },
+          "available": {
+            "fields": {
+              "height": {
+                "float": "4040400000000000"
+              },
+              "width": {
+                "float": "0000000000000000"
+              }
+            },
+            "record": "Size"
+          },
+          "bounds": {
+            "fields": {
+              "height": {
+                "float": "0000000000000000"
+              },
+              "width": {
+                "float": "0000000000000000"
+              },
+              "x": {
+                "float": "8000000000000000"
+              },
+              "y": {
+                "float": "4029800000000000"
+              }
+            },
+            "record": "Rect"
+          },
+          "regions": {
+            "list": [
+              {
+                "fields": {
+                  "height": {
+                    "float": "4010000000000000"
+                  },
+                  "width": {
+                    "float": "4008000000000000"
+                  },
+                  "x": {
+                    "float": "3ff0000000000000"
+                  },
+                  "y": {
+                    "float": "4000000000000000"
+                  }
+                },
+                "record": "Rect"
+              },
+              {
+                "fields": {
+                  "height": {
+                    "float": "0000000000000000"
+                  },
+                  "width": {
+                    "float": "0000000000000000"
+                  },
+                  "x": {
+                    "float": "c004000000000000"
+                  },
+                  "y": {
+                    "float": "0000000000000000"
+                  }
+                },
+                "record": "Rect"
+              }
+            ]
+          }
+        },
+        "record": "Document"
+      }
+    ]
+  },
+  "main.nx::unbounded#value": {
+    "source": "geometry-library/main.nx::unbounded#value",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  }
+}

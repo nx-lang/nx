@@ -1,0 +1,449 @@
+module main.nx fingerprint 10166832050236846973
+requires occurrence-v1 environment-v1 environment-v4
+entrypoints functions [mark inDark viaArgument viaFunction viaValue inDarkSlot viaRecord inDarkList viaList inDarkText data stamped both twice ignore never sameIn equal unrendered frame forwarded wrapEach mapped choice inLogo wrapIcon iconGiven failing present typeOnly boxed sameBoxes otherLocals otherMarkup] components [Node Panel Label Button LogoDark LogoLight Icon Box Logo Heading Card Relay IconBox]
+
+component Node abstract external
+
+component Panel external
+  props
+    content children: object*
+
+component Label external
+  props
+    text: string required
+
+component Button external
+  props
+    label: string required
+  emits
+    Tapped = Button.Tapped
+
+record Button.Tapped
+
+component LogoDark external
+
+component LogoLight external
+
+environment surface: string =
+  "light"
+
+component Icon
+  body =
+    <i tone=env.surface />
+
+record Slot
+  body: object required
+
+function mark() =
+  content {
+    <b tone=env.surface />
+  }
+
+value badge =
+  content {
+    <em tone=env.surface />
+  }
+
+function inDark(piece: object) =
+  provide env.surface="dark" {
+    <Panel>
+      piece
+    </Panel>
+  }
+
+function viaArgument() =
+  inDark(
+    content {
+      <b tone=env.surface />
+    }
+  )
+
+function viaFunction() =
+  inDark(mark())
+
+function viaValue() =
+  inDark(badge)
+
+function inDarkSlot(slot: Slot) =
+  provide env.surface="dark" {
+    <Panel>
+      slot.body
+    </Panel>
+  }
+
+function viaRecord() =
+  inDarkSlot(
+    <Slot
+      body=content {
+        <b tone=env.surface />
+      }
+    >
+    </Slot>
+  )
+
+function inDarkList(items: object+) =
+  provide env.surface="dark" {
+    <Panel>
+      for item in items yield
+        <li>
+          item
+        </li>
+    </Panel>
+  }
+
+function viaList() =
+  inDarkList(
+    [
+      content {
+        <b tone=env.surface />
+      }
+      content {
+        <em tone=env.surface />
+      }
+    ]
+  )
+
+function inDarkText(label: string) =
+  provide env.surface="dark" {
+    <Panel>
+      label
+    </Panel>
+  }
+
+function data() =
+  inDarkText(("on " concat env.surface))
+
+function stamped() =
+  inDark(
+    content {
+      <p tone=env.surface>
+        <Icon />
+      </p>
+    }
+  )
+
+function both(piece: object) =
+  [
+    provide env.surface="dark" {
+      <Panel>
+        piece
+      </Panel>
+    }
+    provide env.surface="dim" {
+      <Panel>
+        piece
+      </Panel>
+    }
+  ]
+
+function twice() =
+  both(
+    content {
+      <b tone=env.surface />
+    }
+  )
+
+function ignore(piece: object) =
+  "unused"
+
+function never() =
+  ignore(
+    content {
+      <b tone=env.surface />
+    }
+  )
+
+function sameIn(piece: Label) =
+  provide env.surface="dark" {
+    (piece eq <Label text="dark" />)
+  }
+
+function equal() =
+  sameIn(
+    content {
+      <Label text=env.surface />
+    }
+  )
+
+component Box
+  props
+    content body: object+ required
+  body =
+    <Panel>
+      body
+    </Panel>
+
+function unrendered() =
+  <Box>
+    content {
+      <b tone=env.surface />
+    }
+  </Box>
+
+function frame(piece: object) =
+  content {
+    <div tone=env.surface>
+      piece
+    </div>
+  }
+
+function forwarded() =
+  inDark(
+    frame(
+      content {
+        <b tone=env.surface />
+      }
+    )
+  )
+
+function wrapEach(items: object+) =
+  inDarkList(
+    for item in items yield
+      content {
+        <li tone=env.surface>
+          item
+        </li>
+      }
+  )
+
+function mapped() =
+  wrapEach(
+    content {
+      <b tone=env.surface />
+    }
+  )
+
+function choice() =
+  inDark(
+    if (env.surface eq "dark") then
+      <LogoDark />
+    else
+      <LogoLight />
+  )
+
+component Logo
+  body =
+    if (env.surface eq "dark") then
+      <LogoDark />
+    else
+      <LogoLight />
+
+function inLogo() =
+  inDark(<Logo />)
+
+component Heading
+  props
+    text: string required
+  body =
+    <h1>
+      text
+    </h1>
+
+component Card
+  props
+    content body: Heading required
+  body =
+    <Panel>
+      body
+    </Panel>
+
+component Relay
+  props
+    content body: Heading required
+  body =
+    <Box>
+      body
+    </Box>
+
+environment icon: object =
+  <i />
+
+component IconBox
+  body =
+    <Panel>
+      env.icon
+    </Panel>
+
+function wrapIcon(piece: object) =
+  provide env.icon=piece {
+    <IconBox />
+  }
+
+function iconGiven() =
+  wrapIcon(
+    content {
+      <b tone=env.surface />
+    }
+  )
+
+function failing(n: int) =
+  content {
+    <b tone=env.surface size=(10 idiv n) />
+  }
+
+function present(piece?: object) =
+  if piece is
+    {} =>
+      "none"
+    else =>
+      "some"
+
+function typeOnly() =
+  present(failing(0))
+
+function boxed(tone: string) =
+  <Box>
+    content {
+      <b tone=env.surface size=tone />
+    }
+  </Box>
+
+function sameBoxes() =
+  (boxed("a") eq boxed("a"))
+
+function otherLocals() =
+  (boxed("a") eq boxed("b"))
+
+function otherMarkup() =
+  (
+    boxed("a")
+    eq
+    <Box>
+      content {
+        <b tone=env.surface size="a" />
+      }
+    </Box>
+  )
+
+templates
+  template @2 in Icon
+    <i> @2
+      tone={hole 0: value @1}
+  template @4 in mark
+    <b> @4
+      tone={hole 0: value @3}
+  template @7 in badge
+    <em> @7
+      tone={hole 0: value @6}
+  template @11 in inDark
+    <Panel> @11
+      children[0]={hole 0: items @10}
+  template @15 in viaArgument
+    <b> @15
+      tone={hole 0: value @14}
+  template @28 in inDarkSlot
+    <Panel> @28
+      children[0]={hole 0: items @27}
+  template @32 in viaRecord
+    <b> @32
+      tone={hole 0: value @31}
+  template @34 in viaRecord
+    <Slot> @34
+      body={hole 0: value @33}
+  template @39 in inDarkList
+    <li> @39
+      content[0]={hole 0: items @38}
+  template @41 in inDarkList
+    <Panel> @41
+      children[0]={hole 0: items @40}
+  template @45 in viaList
+    <b> @45
+      tone={hole 0: value @44}
+  template @48 in viaList
+    <em> @48
+      tone={hole 0: value @47}
+  template @54 in inDarkText
+    <Panel> @54
+      children[0]={hole 0: items @53}
+  template @64 in stamped
+    <p> @64
+      tone={hole 0: value @62}
+      content[0]=<Icon> @63
+  template @69 in both
+    <Panel> @69
+      children[0]={hole 0: items @68}
+  template @73 in both
+    <Panel> @73
+      children[0]={hole 0: items @72}
+  template @78 in twice
+    <b> @78
+      tone={hole 0: value @77}
+  template @84 in never
+    <b> @84
+      tone={hole 0: value @83}
+  template @90 in sameIn
+    <Label> @90
+      text="dark"
+  template @95 in equal
+    <Label> @95
+      text={hole 0: value @94}
+  template @99 in Box
+    <Panel> @99
+      children[0]={hole 0: items @98}
+  template @101 in unrendered
+    <b> @101
+      tone={hole 0: value @100}
+  template @103 in unrendered
+    <Box> @103
+      body[0]={hole 0: items @102}
+  template @106 in frame
+    <div> @106
+      tone={hole 0: value @104}
+      content[0]={hole 1: items @105}
+  template @111 in forwarded
+    <b> @111
+      tone={hole 0: value @110}
+  template @119 in wrapEach
+    <li> @119
+      tone={hole 0: value @117}
+      content[0]={hole 1: items @118}
+  template @125 in mapped
+    <b> @125
+      tone={hole 0: value @124}
+  template @132 in choice
+    <LogoDark> @132
+  template @133 in choice
+    <LogoLight> @133
+  template @139 in Logo
+    <LogoDark> @139
+  template @140 in Logo
+    <LogoLight> @140
+  template @143 in inLogo
+    <Logo> @143
+  template @146 in Heading
+    <h1> @146
+      content[0]={hole 0: items @145}
+  template @148 in Card
+    <Panel> @148
+      children[0]={hole 0: items @147}
+  template @150 in Relay
+    <Box> @150
+      body[0]={hole 0: items @149}
+  template @151 in env.icon
+    <i> @151
+  template @153 in IconBox
+    <Panel> @153
+      children[0]={hole 0: items @152}
+  template @155 in wrapIcon
+    <IconBox> @155
+  template @159 in iconGiven
+    <b> @159
+      tone={hole 0: value @158}
+  template @166 in failing
+    <b> @166
+      tone={hole 0: value @162}
+      size={hole 1: value @165}
+  template @180 in boxed
+    <b> @180
+      tone={hole 0: value @178}
+      size={hole 1: value @179}
+  template @182 in boxed
+    <Box> @182
+      body[0]={hole 0: items @181}
+  template @202 in otherMarkup
+    <b> @202
+      tone={hole 0: value @200}
+      size="a"
+  template @204 in otherMarkup
+    <Box> @204
+      body[0]={hole 0: items @203}

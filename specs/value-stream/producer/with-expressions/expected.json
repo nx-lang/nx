@@ -1,0 +1,257 @@
+{
+  "app/main.nx::applied": {
+    "source": "with-expressions/app/main.nx::applied",
+    "values": [
+      {
+        "fields": {
+          "x": {
+            "int": "3"
+          },
+          "y": {
+            "int": "0"
+          }
+        },
+        "record": "Point"
+      }
+    ]
+  },
+  "app/main.nx::chained": {
+    "source": "with-expressions/app/main.nx::chained",
+    "values": [
+      {
+        "fields": {
+          "x": {
+            "int": "5"
+          },
+          "y": {
+            "int": "2"
+          }
+        },
+        "record": "Point"
+      }
+    ]
+  },
+  "app/main.nx::fallback": {
+    "source": "with-expressions/app/main.nx::fallback",
+    "values": [
+      {
+        "fields": {
+          "x": {
+            "int": "0"
+          },
+          "y": {
+            "int": "9"
+          }
+        },
+        "record": "Point"
+      }
+    ]
+  },
+  "app/main.nx::merged": {
+    "source": "with-expressions/app/main.nx::merged",
+    "values": [
+      {
+        "fields": {
+          "age": {
+            "int": "40"
+          },
+          "name": {
+            "string": "Grace"
+          }
+        },
+        "record": "User.Update"
+      }
+    ]
+  },
+  "app/main.nx::mergedApplied": {
+    "source": "with-expressions/app/main.nx::mergedApplied",
+    "values": [
+      {
+        "fields": {
+          "address": {
+            "fields": {
+              "city": {
+                "string": "London"
+              },
+              "zip": {
+                "string": "N1"
+              }
+            },
+            "record": "Address"
+          },
+          "age": {
+            "int": "40"
+          },
+          "name": {
+            "string": "Grace"
+          },
+          "tag": {
+            "fields": {
+              "label": {
+                "string": "admin"
+              }
+            },
+            "record": "Tag"
+          }
+        },
+        "record": "User"
+      }
+    ]
+  },
+  "app/main.nx::moved": {
+    "source": "with-expressions/app/main.nx::moved",
+    "values": [
+      {
+        "fields": {
+          "x": {
+            "int": "3"
+          },
+          "y": {
+            "int": "0"
+          }
+        },
+        "record": "Point"
+      }
+    ]
+  },
+  "app/main.nx::optionalCleared": {
+    "source": "with-expressions/app/main.nx::optionalCleared",
+    "values": [
+      {
+        "fields": {
+          "address": {
+            "fields": {
+              "city": {
+                "string": "London"
+              },
+              "zip": {
+                "string": "N1"
+              }
+            },
+            "record": "Address"
+          },
+          "age": {
+            "int": "36"
+          },
+          "name": {
+            "string": "Ada"
+          },
+          "tag": {
+            "fields": {
+              "label": {
+                "string": "admin"
+              }
+            },
+            "record": "Tag"
+          }
+        },
+        "record": "User"
+      }
+    ]
+  },
+  "app/main.nx::relocated": {
+    "source": "with-expressions/app/main.nx::relocated",
+    "values": [
+      {
+        "fields": {
+          "address": {
+            "fields": {
+              "city": {
+                "string": "Paris"
+              },
+              "zip": {
+                "string": "N1"
+              }
+            },
+            "record": "Address"
+          },
+          "age": {
+            "int": "37"
+          },
+          "name": {
+            "string": "Ada"
+          },
+          "tag": {
+            "fields": {
+              "label": {
+                "string": "admin"
+              }
+            },
+            "record": "Tag"
+          }
+        },
+        "record": "User"
+      }
+    ]
+  },
+  "app/main.nx::renamed": {
+    "source": "with-expressions/app/main.nx::renamed",
+    "values": [
+      {
+        "fields": {
+          "address": {
+            "fields": {
+              "city": {
+                "string": "London"
+              },
+              "zip": {
+                "string": "N1"
+              }
+            },
+            "record": "Address"
+          },
+          "age": {
+            "int": "36"
+          },
+          "name": {
+            "string": "Grace"
+          },
+          "tag": {
+            "fields": {
+              "label": {
+                "string": "admin"
+              }
+            },
+            "record": "Tag"
+          }
+        },
+        "record": "User"
+      }
+    ]
+  },
+  "app/main.nx::retagged": {
+    "source": "with-expressions/app/main.nx::retagged",
+    "values": [
+      {
+        "fields": {
+          "address": {
+            "fields": {
+              "city": {
+                "string": "London"
+              },
+              "zip": {
+                "string": "N1"
+              }
+            },
+            "record": "Address"
+          },
+          "age": {
+            "int": "36"
+          },
+          "name": {
+            "string": "Ada"
+          },
+          "tag": {
+            "fields": {
+              "label": {
+                "string": "owner"
+              }
+            },
+            "record": "Tag"
+          }
+        },
+        "record": "User"
+      }
+    ]
+  }
+}

@@ -5,17 +5,21 @@ use nx_api::codegen::{
     GeneratedJsProgramModuleComponentExport, GeneratedJsProgramModuleFunctionExport,
     JsProgramModuleOptions, NxIrEmitOptions,
 };
+use nx_api::ir_runtime::{RealizeItem, ReloadOptions, Session, SessionOptions};
 use nx_api::{
-    build_workspace_program_artifact, load_program_artifact_from_source, validate_workspace,
-    LibraryRegistry, NxDiagnostic, NxSeverity, NxWorkspace,
-    NxWorkspaceModule as ApiNxWorkspaceModule, ProgramArtifact, ProgramBuildContext,
+    build_workspace_program_artifact, load_program_artifact_from_source, session_dispatch,
+    session_flush, session_item_failures, session_realize, session_release_item, session_reload,
+    session_reload_report, session_reset, session_set_arguments, session_set_environment,
+    session_undo_flush, start_session, validate_workspace, LibraryRegistry, NxDiagnostic,
+    NxSeverity, NxWorkspace, NxWorkspaceModule as ApiNxWorkspaceModule, ProgramArtifact,
+    ProgramBuildContext, SessionError,
 };
 use nx_ir::explain_nx_ir_image;
 use serde::Serialize;
 use std::any::Any;
 use std::panic;
 
-pub const NX_FFI_ABI_VERSION: u32 = 14;
+pub const NX_FFI_ABI_VERSION: u32 = 17;
 
 #[repr(C)]
 pub struct NxBuffer {
@@ -58,6 +62,13 @@ pub struct NxProgramBuildContextHandle;
 
 struct ProgramBuildContextHandleInner {
     build_context: ProgramBuildContext,
+}
+
+/// A reactive session over a program artifact: the producer of one value stream.
+pub struct NxSessionHandle;
+
+struct SessionHandleInner {
+    session: Session,
 }
 
 impl NxBuffer {
@@ -867,6 +878,7 @@ pub unsafe extern "C" fn nx_ir_explain(
             let code = match error {
                 nx_ir::ExplainError::SchemaVersion { .. } => "nx-ir-schema-version",
                 nx_ir::ExplainError::Malformed(_) => "nx-ir-malformed",
+                nx_ir::ExplainError::Templates(_) => "nx-ir-templates",
             };
             let diagnostics = vec![NxDiagnostic {
                 severity: NxSeverity::Error,
@@ -964,6 +976,507 @@ pub unsafe extern "C" fn nx_codegen_nx_ir(
     });
 
     finish_output_entry(out_buffer, result)
+}
+
+/// What a session call gives back: the payload of a success, or the diagnostics of a failure
+/// the session survives.
+fn session_outcome(
+    result: Result<Vec<u8>, SessionError>,
+) -> Result<(NxEvalStatus, FfiPayload), String> {
+    match result {
+        Ok(payload) => Ok((NxEvalStatus::Ok, FfiPayload::Bytes(payload))),
+        Err(SessionError::Diagnostics(diagnostics)) => Ok((
+            NxEvalStatus::Error,
+            serialize_diagnostics_payload(&diagnostics)?,
+        )),
+        Err(SessionError::Transport(message)) => Err(message),
+    }
+}
+
+/// Writes a session call's payload. A success with nothing to say leaves the buffer null.
+fn finish_session_entry(
+    out_buffer: *mut NxBuffer,
+    result: CaughtEntry<FfiPayload>,
+) -> NxEvalStatus {
+    match result {
+        Ok(Ok((NxEvalStatus::Ok, FfiPayload::Bytes(payload)))) if payload.is_empty() => {
+            NxEvalStatus::Ok
+        }
+        other => finish_output_entry(out_buffer, other),
+    }
+}
+
+/// Runs `call` on the session `handle` names.
+///
+/// # Safety
+///
+/// `handle` must be null or a session this library returned and has not yet freed, and no other
+/// call may be using it.
+unsafe fn with_session(
+    handle: *mut NxSessionHandle,
+    out_buffer: *mut NxBuffer,
+    call: impl FnOnce(&mut Session) -> Result<Vec<u8>, SessionError>,
+) -> NxEvalStatus {
+    if let Err(status) = prepare_out_buffer(out_buffer) {
+        return status;
+    }
+    if handle.is_null() {
+        return NxEvalStatus::InvalidArgument;
+    }
+    let inner = unsafe { &mut *handle.cast::<SessionHandleInner>() };
+    // A session call changes the session only once the engine's work is done: it works on a
+    // copy of the tree and undoes its table writes from their journal when it fails or unwinds,
+    // and a reload builds its whole new state aside. So a panic part way through a call leaves
+    // the session as it was before the call, and the handle stays usable after
+    // `NxEvalStatus::Panic`. The runtime's tests pin this for each call.
+    let result = panic::catch_unwind(panic::AssertUnwindSafe(|| {
+        session_outcome(call(&mut inner.session))
+    }));
+    finish_session_entry(out_buffer, result)
+}
+
+/// The stack budget of a session whose start request names none: half the runtime's own
+/// default, a mebibyte.
+///
+/// <para>Measured in a release build, a component nested in itself uses about 8 KiB of stack
+/// for each level and a template instance about 4 KiB, so this budget renders about 60
+/// components, or 125 template instances, nested in one another; the runtime's default reaches
+/// its own `maxComponentDepth` of 100, and needs about 820 KiB for it. No one value both
+/// reaches that depth and fits a thread given half a mebibyte of stack, as a macOS secondary
+/// thread is. Half a mebibyte renders ordinary pages and leaves a thread with a mebibyte of
+/// stack, the usual least, as much again for the frames above the call. A caller on a smaller
+/// stack sets `maxStackBytes` to what it has free, and one that renders deeper output on a
+/// larger stack raises it.</para>
+const SESSION_STACK_BYTES: usize = 512 * 1024;
+
+/// Starts a reactive session over a program artifact.
+///
+/// `request_ptr` and `request_len` describe the request as UTF-8 JSON: `{ "root": "Counter",
+/// "arguments": { … }, "environment": { … }, "options": { "maxFuel": 1000 } }`. `root` names a
+/// function or a component of the entry module; the arguments and the root environment values
+/// are canonical JSON values by name; the options are the session's limits, by the names
+/// diagnostics give them, and `"keepUndo": true`, which has the session keep what
+/// [`nx_session_undo_flush`] needs. Every key but `root` is optional.
+///
+/// `maxStackBytes`, the native stack one call may use, defaults to 512 KiB here. In a release
+/// build that renders about 60 components nested in one another (about 8 KiB a level), or 125
+/// template instances, and output nested deeper fails with a diagnostic naming `maxStackBytes`.
+/// The calling thread must have that much stack free: call on a thread with at least a mebibyte
+/// of stack, or set `maxStackBytes` to what the thread has free (on a thread given 512 KiB,
+/// about 256 KiB, for about 30 nested components). Raise it, on a thread with the stack for it,
+/// to render deeper output: about 820 KiB reaches the default `maxComponentDepth` of 100.
+///
+/// On success `out_handle` is the session and the payload is its first batch, value-stream bytes
+/// that build the root's output. On error `out_handle` is null and the payload is the JSON
+/// diagnostics. The session copies what it needs of the artifact, which may be freed before it.
+///
+/// # Safety
+///
+/// `program_artifact_ptr` must be a program artifact this library returned and has not yet freed.
+///
+/// `request_ptr`/`request_len` must describe one readable region of that many bytes.
+///
+/// `out_handle` must point to a writable pointer; the session written to it is released with
+/// [`nx_session_free`]. `out_buffer` must point to a writable `NxBuffer` the caller owns; the
+/// payload written to it is released with [`nx_free_buffer`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_start(
+    program_artifact_ptr: *const NxProgramArtifactHandle,
+    request_ptr: *const u8,
+    request_len: usize,
+    out_handle: *mut *mut NxSessionHandle,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    if let Err(status) = prepare_out_buffer(out_buffer) {
+        return status;
+    }
+    if out_handle.is_null() {
+        return NxEvalStatus::InvalidArgument;
+    }
+    unsafe {
+        *out_handle = std::ptr::null_mut();
+    }
+    if program_artifact_ptr.is_null() {
+        return NxEvalStatus::InvalidArgument;
+    }
+
+    let result = panic::catch_unwind(|| {
+        let request = unsafe { slice_to_str(request_ptr, request_len) }?;
+        with_program_artifact(
+            program_artifact_ptr,
+            |program_artifact| match start_session(
+                program_artifact,
+                request,
+                SessionOptions {
+                    max_stack_bytes: SESSION_STACK_BYTES,
+                    ..SessionOptions::default()
+                },
+            ) {
+                Ok((session, batch)) => {
+                    let handle = Box::into_raw(Box::new(SessionHandleInner { session }));
+                    unsafe {
+                        *out_handle = handle.cast::<NxSessionHandle>();
+                    }
+                    Ok((NxEvalStatus::Ok, FfiPayload::Bytes(batch)))
+                }
+                Err(error) => session_outcome(Err(error)),
+            },
+        )
+    });
+
+    finish_output_entry(out_buffer, result)
+}
+
+/// Gives a session's root new arguments: a UTF-8 JSON object of canonical values by name.
+/// Nothing is written until the next [`nx_session_flush`]. On success the payload is null; on
+/// error it is the JSON diagnostics and the session is as it was.
+///
+/// # Safety
+///
+/// `handle` must be a session this library returned and has not yet freed, used by one call at a
+/// time. `arguments_ptr`/`arguments_len` must describe one readable region of that many bytes.
+/// `out_buffer` must point to a writable `NxBuffer` the caller owns.
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_set_arguments(
+    handle: *mut NxSessionHandle,
+    arguments_ptr: *const u8,
+    arguments_len: usize,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            let arguments =
+                slice_to_str(arguments_ptr, arguments_len).map_err(SessionError::Transport)?;
+            session_set_arguments(session, arguments).map(|()| Vec::new())
+        })
+    }
+}
+
+/// Gives a session new root environment values: a UTF-8 JSON object of canonical values by name.
+/// Nothing is written until the next [`nx_session_flush`]. On success the payload is null; on
+/// error it is the JSON diagnostics and the session is as it was.
+///
+/// # Safety
+///
+/// As [`nx_session_set_arguments`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_set_environment(
+    handle: *mut NxSessionHandle,
+    environment_ptr: *const u8,
+    environment_len: usize,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            let environment =
+                slice_to_str(environment_ptr, environment_len).map_err(SessionError::Transport)?;
+            session_set_environment(session, environment).map(|()| Vec::new())
+        })
+    }
+}
+
+/// Gives a session a dispatch batch, the value-stream bytes a host encodes for the handlers it
+/// taps, and runs each handler. Nothing is written until the next [`nx_session_flush`].
+///
+/// On success the payload is UTF-8 JSON, `{ "effects": [{ "component", "action" }], "stale":
+/// [token] }`: the actions no handler of the output took, each with the component that produced
+/// it, and the tokens the session does not hold. On error it is the JSON diagnostics and every
+/// state is as it was.
+///
+/// # Safety
+///
+/// `handle` must be a session this library returned and has not yet freed, used by one call at a
+/// time. `batch_ptr`/`batch_len` must describe one readable region of that many bytes.
+/// `out_buffer` must point to a writable `NxBuffer` the caller owns.
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_dispatch(
+    handle: *mut NxSessionHandle,
+    batch_ptr: *const u8,
+    batch_len: usize,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            let batch = slice_to_bytes(batch_ptr, batch_len).map_err(SessionError::Transport)?;
+            session_dispatch(session, batch).map(String::into_bytes)
+        })
+    }
+}
+
+/// Realizes one item of an element's list, as a virtualizing list view asks for a visible row:
+/// calls the function the element's `template` field holds with the item at `index` of its
+/// `items` field. `node` is the element's node id in the value stream. `item` and `index_param`
+/// name the parameters of the template's function type that take the item and its index; a null
+/// `index_param_ptr` passes no index. Each name is UTF-8.
+///
+/// On success `out_item` is the realized item's id and the payload is null. The next
+/// [`nx_session_flush`] writes the item's content and keeps it current from then on. An item
+/// already realized for the same key and index answers with its id. On error the payload is the
+/// JSON diagnostics and the session is as it was.
+///
+/// # Safety
+///
+/// `handle` must be a session this library returned and has not yet freed, used by one call at a
+/// time. Each pointer and length pair must describe one readable region of that many bytes.
+/// `out_item` must point to a writable `uint32_t`, and `out_buffer` to a writable `NxBuffer` the
+/// caller owns.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn nx_session_realize_item(
+    handle: *mut NxSessionHandle,
+    node: u32,
+    template_ptr: *const u8,
+    template_len: usize,
+    items_ptr: *const u8,
+    items_len: usize,
+    index: u32,
+    item_ptr: *const u8,
+    item_len: usize,
+    index_param_ptr: *const u8,
+    index_param_len: usize,
+    out_item: *mut u32,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    if out_item.is_null() {
+        return NxEvalStatus::InvalidArgument;
+    }
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            let text = |ptr, len| slice_to_str(ptr, len).map_err(SessionError::Transport);
+            let index_param = if index_param_ptr.is_null() {
+                None
+            } else {
+                Some(text(index_param_ptr, index_param_len)?)
+            };
+            let item = session_realize(
+                session,
+                RealizeItem {
+                    node,
+                    template: text(template_ptr, template_len)?,
+                    items: text(items_ptr, items_len)?,
+                    index,
+                    item: text(item_ptr, item_len)?,
+                    index_param,
+                },
+            )?;
+            *out_item = item;
+            Ok(Vec::new())
+        })
+    }
+}
+
+/// Releases a realized item by its id. The next [`nx_session_flush`] frees its content and
+/// discards its state. Releasing an item the session does not hold changes nothing. On success
+/// the payload is null.
+///
+/// # Safety
+///
+/// As [`nx_session_flush`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_release_item(
+    handle: *mut NxSessionHandle,
+    item: u32,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            session_release_item(session, item).map(|()| Vec::new())
+        })
+    }
+}
+
+/// Sets how much native stack each later call on the session may use, measured from where that
+/// call begins (`maxStackBytes`). A host that calls from different depths of its own stack, such
+/// as [`nx_session_realize_item`] from inside the layout of a nested list, sets it to what is
+/// free before the call. It changes no output. On success the payload is null. A realized item
+/// that runs out of stack in a flush fails alone and is not rebuilt when the budget is raised:
+/// release it and realize it again.
+///
+/// # Safety
+///
+/// As [`nx_session_flush`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_set_stack_budget(
+    handle: *mut NxSessionHandle,
+    bytes: usize,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            session.set_stack_budget(bytes);
+            Ok(Vec::new())
+        })
+    }
+}
+
+/// The realized items the last successful flush emptied because their content failed. The
+/// payload is UTF-8 JSON, `[{ "item": 3, "diagnostics": [ … ] }]`, in the order the flush
+/// visited them. Each stays realized, and a later flush builds it again when what it read
+/// changes.
+///
+/// # Safety
+///
+/// As [`nx_session_flush`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_item_failures(
+    handle: *mut NxSessionHandle,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            session_item_failures(session).map(String::into_bytes)
+        })
+    }
+}
+
+/// Runs what a session's inputs since its last flush changed. On success the payload is one
+/// batch that brings the host's tree up to date, or a null buffer when there is nothing to say.
+/// On error it is the JSON diagnostics, whose first note names the inputs the session discarded,
+/// and the session is what it was after its last successful flush.
+///
+/// # Safety
+///
+/// `handle` must be a session this library returned and has not yet freed, used by one call at a
+/// time. `out_buffer` must point to a writable `NxBuffer` the caller owns.
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_flush(
+    handle: *mut NxSessionHandle,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            session_flush(session).map(Option::unwrap_or_default)
+        })
+    }
+}
+
+/// Flushes a session without a batch for it, and answers with a reset batch that builds its
+/// output from nothing, in the next epoch. A host that lost its tree applies it to an empty one.
+/// On error the payload is the JSON diagnostics, as [`nx_session_flush`] gives them.
+///
+/// # Safety
+///
+/// As [`nx_session_flush`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_reset(
+    handle: *mut NxSessionHandle,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    unsafe { with_session(handle, out_buffer, session_reset) }
+}
+
+/// The bit of [`nx_session_reload`]'s `flags` that starts every component instance over,
+/// whatever its state declaration: what an editor's "restart" does without a new session.
+pub const NX_RELOAD_RESET_ALL: u32 = 1;
+
+/// Swaps a new program into a session: hot reload. Each component instance keeps its state
+/// where the new program declares that state as the old one did, at the same place of the
+/// output; an instance whose state declaration changed starts over, with every instance below
+/// it. Inputs not yet flushed are taken first, as a flush takes them.
+///
+/// `flags` is `0` or [`NX_RELOAD_RESET_ALL`]; any other bit is refused with
+/// `NxEvalStatus::InvalidArgument`.
+///
+/// On success the payload is a reset batch that builds the new program's output from nothing,
+/// in the next epoch: the host applies it to an empty tree, and the tokens and realized items
+/// of the old epoch are gone. [`nx_session_reload_report`] says which instances started over.
+/// On error the payload is the JSON diagnostics, the new program's or the runtime's, and the
+/// session is as it was: it still runs the old program. The session copies what it needs of
+/// the artifact, which may be freed before it.
+///
+/// # Safety
+///
+/// `handle` must be a session this library returned and has not yet freed, used by one call at a
+/// time. `program_artifact_ptr` must be a program artifact this library returned and has not
+/// yet freed. `out_buffer` must point to a writable `NxBuffer` the caller owns.
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_reload(
+    handle: *mut NxSessionHandle,
+    program_artifact_ptr: *const NxProgramArtifactHandle,
+    flags: u32,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    if program_artifact_ptr.is_null() || flags & !NX_RELOAD_RESET_ALL != 0 {
+        if let Err(status) = prepare_out_buffer(out_buffer) {
+            return status;
+        }
+        return NxEvalStatus::InvalidArgument;
+    }
+    let artifact = unsafe { &*program_artifact_ptr.cast::<ProgramArtifactHandleInner>() };
+    let options = ReloadOptions {
+        reset_all: flags & NX_RELOAD_RESET_ALL != 0,
+    };
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            session_reload(session, &artifact.program_artifact, options)
+        })
+    }
+}
+
+/// What a session's last successful reload did to the state of its component instances, as
+/// JSON: `{ "all": false, "changed": [{ "component", "module", "path" }], "below": [ … ],
+/// "unmatched": [ … ] }`. `changed` lists the instances that started over because their state
+/// declaration or a value of their state no longer fits, `below` the instances under one of
+/// those, and `unmatched` the instances of the old output the new one has no place for. After
+/// a reload asked to reset all, `all` is set and the lists are empty. The payload is `null`
+/// for a session that has not reloaded. An undone reload puts back the report the session
+/// held before it, which is `null` when that reload was its first.
+///
+/// # Safety
+///
+/// As [`nx_session_flush`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_reload_report(
+    handle: *mut NxSessionHandle,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            Ok(session_reload_report(session).into_bytes())
+        })
+    }
+}
+
+/// Backs out a session's last successful flush, reset or reload, for a host that could not
+/// apply its batch: the session is what it was after the flush before, and the host, which
+/// drops the batch, still shows the session's output. Only a session started with
+/// `"keepUndo": true` keeps what this needs, and only until its next flush.
+///
+/// On success the payload is a JSON array of the inputs that are gone with the undone call,
+/// each written as a failed flush's note writes it: `["dispatch 3", "realizeItem 2"]`. On
+/// error it is the JSON diagnostics (`nx-session-undo`: the session keeps no undo, or has
+/// nothing to undo) and the session is as it was.
+///
+/// # Safety
+///
+/// As [`nx_session_flush`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_undo_flush(
+    handle: *mut NxSessionHandle,
+    out_buffer: *mut NxBuffer,
+) -> NxEvalStatus {
+    unsafe {
+        with_session(handle, out_buffer, |session| {
+            session_undo_flush(session).map(String::into_bytes)
+        })
+    }
+}
+
+/// Releases a session.
+///
+/// # Safety
+///
+/// `handle` must be a session this library returned and has not yet freed, or null. It must not
+/// be used again afterwards.
+#[no_mangle]
+pub unsafe extern "C" fn nx_session_free(handle: *mut NxSessionHandle) {
+    if handle.is_null() {
+        return;
+    }
+
+    unsafe {
+        let _ = Box::from_raw(handle.cast::<SessionHandleInner>());
+    }
 }
 
 unsafe fn slice_to_str<'a>(ptr: *const u8, len: usize) -> Result<&'a str, String> {

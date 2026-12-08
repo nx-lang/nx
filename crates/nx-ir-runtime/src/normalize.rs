@@ -95,7 +95,12 @@ impl<'p> Machine<'p> {
         function: &FunctionRef,
         path: &dyn fmt::Display,
     ) -> Result<(u32, u32)> {
-        let Some(module) = self.program.by_identity.get(&function.module).copied() else {
+        let Some(module) = {
+            crate::session::probe::name_hash();
+            &self.program.by_identity
+        }
+        .get(&function.module)
+        .copied() else {
             return fail(
                 "nx-ir-function-value",
                 format!(
@@ -218,6 +223,14 @@ impl<'p> Machine<'p> {
         // the check: a record's fields are values of their own, and so are a sequence's items,
         // which is why a sequence type costs nothing above.
         self.charge(cx, None, 1)?;
+        // A fragment is checked by the type its root constructs, without forcing it. Where that
+        // does not settle it, the value is what ordinary evaluation would check.
+        if let Value::Fragment(fragment) = &value {
+            if self.fragment_fits(cx, ty, fragment, path) {
+                return Ok(value);
+            }
+            self.force(&mut value)?;
+        }
         match ty {
             Type::Primitive(primitive) => normalize_primitive(*primitive, value, path),
             // The value is read at the base first, so a `float32` is compared once rounded.
@@ -248,7 +261,7 @@ impl<'p> Machine<'p> {
             // A function value from the program is already a reference; one from a host is the
             // canonical record, resolved to the declaration it names. The checker related the
             // value's declaration to the type by name, so no parameter is re-checked here.
-            Type::Function => match &value {
+            Type::Function(_) => match &value {
                 Value::Function(_) => Ok(value),
                 other => match as_function_record(other) {
                     Some(function) => {
@@ -262,6 +275,50 @@ impl<'p> Machine<'p> {
                 },
             },
             Type::Seq { .. } => Ok(value),
+        }
+    }
+
+    /// Whether a fragment is a value of `ty` by what its root constructs alone: its own type, a
+    /// record that extends the declared one, a case of the declared union, or anything where
+    /// the type takes any record.
+    fn fragment_fits(
+        &self,
+        cx: Cx,
+        ty: &Type,
+        fragment: &crate::value::Fragment,
+        path: &Path<'_>,
+    ) -> bool {
+        let reference = match ty {
+            Type::Primitive(Primitive::Object) => return true,
+            Type::Nominal(reference) => reference,
+            _ => return false,
+        };
+        let Ok((module, _, declaration)) = self.program.resolve(cx.module, reference) else {
+            return false;
+        };
+        let display = &declaration.name;
+        let constructed = &*fragment.type_name;
+        match &declaration.kind {
+            DeclarationKind::Record(record) if record.update_target.is_some() => false,
+            DeclarationKind::Record(record) => {
+                if constructed == &**display {
+                    !record.is_abstract
+                } else {
+                    self.resolve_subtype(constructed, module, display, path)
+                        .is_ok()
+                }
+            }
+            DeclarationKind::Union(union) => constructed
+                .strip_prefix(&**display)
+                .and_then(|rest| rest.strip_prefix('.'))
+                .is_some_and(|case| {
+                    union
+                        .cases
+                        .iter()
+                        .any(|candidate| !candidate.is_constant && &*candidate.name == case)
+                }),
+            // A component type takes any record, and so does every other declaration.
+            _ => true,
         }
     }
 
@@ -353,6 +410,18 @@ impl<'p> Machine<'p> {
             }
             DeclarationKind::Component(component) => {
                 let object = require_record(&value, path)?;
+                // A markup formula is checked by the type its node builds. Entering checks only
+                // its shape; a formula built for another type is refused when it first runs.
+                if object.type_name() == Some(crate::content::CONTENT_TYPE) {
+                    return Ok(match self.content_builds(object) {
+                        Some(built) if !component.is_abstract && built != *display => {
+                            crate::content::mismatched(object, &format!(
+                                "Expected {path} to be a {display}, got markup that builds a '{built}'."
+                            ))
+                        }
+                        _ => value,
+                    });
+                }
                 // Existing cross-type component compatibility remains unchanged; when the value
                 // names this declaration, its nested props must obey this declaration's schema.
                 if object.type_name().is_some_and(|name| name != &**display) {
@@ -492,21 +561,40 @@ impl<'p> Machine<'p> {
         path: &Path<'_>,
         require_explicit: bool,
     ) -> Result<Fields> {
-        for (key, _) in input {
-            if !fields.iter().any(|field| field.name == *key) {
-                return fail(
-                    "nx-ir-boundary-field",
-                    format!("Unknown {path} field '{key}'."),
-                );
+        // A record the runtime built holds its fields in declared order, some left out. Those
+        // are matched in one pass, by position, with no lookup by name. Input in any other
+        // order, as a host may give it, is matched by name.
+        let mut given: Vec<Option<&Value>> = Vec::with_capacity(fields.len());
+        let mut next = 0;
+        for field in fields {
+            match input.get(next) {
+                Some((name, value)) if *name == field.name => {
+                    given.push(Some(value));
+                    next = next.saturating_add(1);
+                }
+                _ => given.push(None),
+            }
+        }
+        if next != input.len() {
+            for (key, _) in input {
+                if !fields.iter().any(|field| field.name == *key) {
+                    return fail(
+                        "nx-ir-boundary-field",
+                        format!("Unknown {path} field '{key}'."),
+                    );
+                }
+            }
+            for (slot, field) in given.iter_mut().zip(fields) {
+                *slot = get_field(input, &field.name);
             }
         }
         let first_slot = frame.len();
         // Every field takes a slot: one allocation for all of them.
         frame.reserve(fields.len());
         let mut output = Vec::with_capacity(fields.len());
-        for (offset, field) in fields.iter().enumerate() {
+        for (offset, (field, given)) in fields.iter().zip(given).enumerate() {
             let at = Path::Field(path, &field.name);
-            let value = match (get_field(input, &field.name), field.default) {
+            let value = match (given, field.default) {
                 (Some(value), _) => self.normalize(cx, &field.ty, value.clone(), &at)?,
                 (None, Some(default)) if !require_explicit => self
                     .eval(cx, frame, default)

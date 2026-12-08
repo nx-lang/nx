@@ -1,0 +1,1677 @@
+{
+  "escaped-ids": {
+    "source": "Node ids 0x0FFFFFFF and 0x10000000 and handler token 0x10000000, which do not fit in 28 bits: a node value, FREE and the handler's tag cell escape them.",
+    "values": [
+      {
+        "open": {}
+      },
+      {
+        "open": {
+          "a": {
+            "int": "1"
+          },
+          "h": {
+            "action": "Tapped",
+            "handler": 0,
+            "side": 0
+          }
+        }
+      }
+    ]
+  },
+  "instance-rows": {
+    "source": "RowView rows built with INSTANCE (3 ids a row), reordered with LIST_MOVE, one removed and its ids reused, and a row whose class hole is absent.",
+    "values": [
+      {
+        "element": "tbody",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": ""
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "int": "1"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-4"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "lbl"
+                              },
+                              "content": {
+                                "string": "pretty red table"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "remove"
+                              },
+                              "content": {
+                                "element": "span",
+                                "fields": {
+                                  "class": {
+                                    "string": "glyphicon glyphicon-remove"
+                                  }
+                                },
+                                "ns": 0
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-6"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": ""
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "int": "2"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-4"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "lbl"
+                              },
+                              "content": {
+                                "string": "large blue chair"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "remove"
+                              },
+                              "content": {
+                                "element": "span",
+                                "fields": {
+                                  "class": {
+                                    "string": "glyphicon glyphicon-remove"
+                                  }
+                                },
+                                "ns": 0
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-6"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": ""
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "int": "3"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-4"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "lbl"
+                              },
+                              "content": {
+                                "string": "big green house"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "remove"
+                              },
+                              "content": {
+                                "element": "span",
+                                "fields": {
+                                  "class": {
+                                    "string": "glyphicon glyphicon-remove"
+                                  }
+                                },
+                                "ns": 0
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-6"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      },
+      {
+        "element": "tbody",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": "danger"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "int": "30"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-4"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "lbl"
+                              },
+                              "content": {
+                                "string": "big green house"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "remove"
+                              },
+                              "content": {
+                                "element": "span",
+                                "fields": {
+                                  "class": {
+                                    "string": "glyphicon glyphicon-remove"
+                                  }
+                                },
+                                "ns": 0
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-6"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": ""
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "int": "2"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-4"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "lbl"
+                              },
+                              "content": {
+                                "string": "large blue chair"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "remove"
+                              },
+                              "content": {
+                                "element": "span",
+                                "fields": {
+                                  "class": {
+                                    "string": "glyphicon glyphicon-remove"
+                                  }
+                                },
+                                "ns": 0
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-6"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": ""
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "int": "1"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-4"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "lbl"
+                              },
+                              "content": {
+                                "string": "pretty red table"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "remove"
+                              },
+                              "content": {
+                                "element": "span",
+                                "fields": {
+                                  "class": {
+                                    "string": "glyphicon glyphicon-remove"
+                                  }
+                                },
+                                "ns": 0
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-6"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      },
+      {
+        "element": "tbody",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": "danger"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "int": "30"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-4"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "lbl"
+                              },
+                              "content": {
+                                "string": "big green house"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "remove"
+                              },
+                              "content": {
+                                "element": "span",
+                                "fields": {
+                                  "class": {
+                                    "string": "glyphicon glyphicon-remove"
+                                  }
+                                },
+                                "ns": 0
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-6"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": ""
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "int": "1"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-4"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "lbl"
+                              },
+                              "content": {
+                                "string": "pretty red table"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "remove"
+                              },
+                              "content": {
+                                "element": "span",
+                                "fields": {
+                                  "class": {
+                                    "string": "glyphicon glyphicon-remove"
+                                  }
+                                },
+                                "ns": 0
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-6"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      },
+      {
+        "element": "tbody",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": "danger"
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "int": "30"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-4"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "lbl"
+                              },
+                              "content": {
+                                "string": "big green house"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "remove"
+                              },
+                              "content": {
+                                "element": "span",
+                                "fields": {
+                                  "class": {
+                                    "string": "glyphicon glyphicon-remove"
+                                  }
+                                },
+                                "ns": 0
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-6"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": ""
+                  },
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "int": "1"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-4"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "lbl"
+                              },
+                              "content": {
+                                "string": "pretty red table"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "remove"
+                              },
+                              "content": {
+                                "element": "span",
+                                "fields": {
+                                  "class": {
+                                    "string": "glyphicon glyphicon-remove"
+                                  }
+                                },
+                                "ns": 0
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-6"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "content": {
+                    "list": [
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "int": "4"
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-4"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "lbl"
+                              },
+                              "content": {
+                                "string": "small pink bbq"
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-1"
+                          },
+                          "content": {
+                            "element": "a",
+                            "fields": {
+                              "class": {
+                                "string": "remove"
+                              },
+                              "content": {
+                                "element": "span",
+                                "fields": {
+                                  "class": {
+                                    "string": "glyphicon glyphicon-remove"
+                                  }
+                                },
+                                "ns": 0
+                              }
+                            },
+                            "ns": 0
+                          }
+                        },
+                        "ns": 0
+                      },
+                      {
+                        "element": "td",
+                        "fields": {
+                          "class": {
+                            "string": "col-md-6"
+                          }
+                        },
+                        "ns": 0
+                      }
+                    ]
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "namespaces": {
+    "source": "An SVG a and an HTML a are two types; a math element is MathML.",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "svg",
+                "fields": {
+                  "content": {
+                    "element": "a",
+                    "fields": {
+                      "href": {
+                        "string": "#svg"
+                      }
+                    },
+                    "ns": 1
+                  }
+                },
+                "ns": 1
+              },
+              {
+                "element": "a",
+                "fields": {
+                  "href": {
+                    "string": "#html"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "math",
+                "fields": {},
+                "ns": 2
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "numbers": {
+    "source": "i64 edges, an int beyond 2^53, the small-int edges and the ints just past them, canonical NaN, -0.0, infinities, a widened float32 and bools.",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "-9223372036854775808"
+          },
+          {
+            "int": "9223372036854775807"
+          },
+          {
+            "int": "-1"
+          },
+          {
+            "int": "0"
+          },
+          {
+            "int": "9007199254740993"
+          },
+          {
+            "int": "-134217728"
+          },
+          {
+            "int": "134217727"
+          },
+          {
+            "int": "-134217729"
+          },
+          {
+            "int": "134217728"
+          },
+          {
+            "bool": true
+          },
+          {
+            "bool": false
+          },
+          {
+            "float": "7ff8000000000000"
+          },
+          {
+            "float": "8000000000000000"
+          },
+          {
+            "float": "0000000000000000"
+          },
+          {
+            "float": "7ff0000000000000"
+          },
+          {
+            "float": "fff0000000000000"
+          },
+          {
+            "float": "3fb99999a0000000"
+          },
+          {
+            "float": "0010000000000000"
+          },
+          {
+            "float": "3ff0000000000000"
+          },
+          {
+            "float": "4340000000000000"
+          }
+        ]
+      }
+    ]
+  },
+  "open-record-proto-name": {
+    "source": "An open-record node and an inline open record with an entry named __proto__.",
+    "values": [
+      {
+        "open": {
+          "__proto__": {
+            "string": "node"
+          },
+          "data": {
+            "open": {
+              "__proto__": {
+                "int": "1"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "open-records": {
+    "source": "An open-record node made by CREATE with type none, an inline open record with names in UTF-8 order and a $type entry, and SET_NAMED.",
+    "values": [
+      {
+        "open": {
+          "child": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "x"
+              }
+            },
+            "ns": 0
+          },
+          "data": {
+            "open": {
+              "$type": {
+                "string": "nx.int"
+              },
+              "a": {
+                "int": "1"
+              },
+              "z": {
+                "bool": true
+              },
+              "é": {
+                "string": "accent"
+              },
+              "😀": {
+                "empty": true
+              }
+            }
+          }
+        }
+      },
+      {
+        "open": {
+          "child": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "x"
+              }
+            },
+            "ns": 0
+          },
+          "label": {
+            "string": "added"
+          }
+        }
+      }
+    ]
+  },
+  "realized-items": {
+    "items": [
+      [],
+      [
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "a"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "c"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 1
+        }
+      ],
+      [
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "A"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "c"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      [
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "c"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      [
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "a2"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "element": "span",
+            "fields": {
+              "class": {
+                "string": "c"
+              }
+            },
+            "ns": 0
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        },
+        {
+          "content": {
+            "empty": true
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 2
+        },
+        {
+          "content": {
+            "string": "text"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 3
+        }
+      ],
+      []
+    ],
+    "source": "Items of a list realized, replaced, re-indexed and released, a released id realized again, inline and empty content, and a reset with items realized.",
+    "values": [
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      },
+      {
+        "fields": {
+          "ItemTemplate": {
+            "function": {
+              "module": "hand.nx",
+              "name": "RowView"
+            }
+          },
+          "ItemsSource": {
+            "list": [
+              {
+                "string": "a"
+              },
+              {
+                "string": "b"
+              },
+              {
+                "string": "c"
+              }
+            ]
+          }
+        },
+        "record": "List"
+      }
+    ]
+  },
+  "reset": {
+    "source": "Two batches, then a reset in epoch 1 that starts the session over at sequence 0.",
+    "values": [
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "one"
+          }
+        },
+        "ns": 0
+      },
+      {
+        "element": "span",
+        "fields": {
+          "class": {
+            "string": "two"
+          }
+        },
+        "ns": 0
+      },
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "string": "after reset"
+          }
+        },
+        "ns": 0
+      },
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "int": "7"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "schema-kinds": {
+    "source": "A constant case, a union case record, a handler and a function on an external component, an update record whose empty field reads back as null, and one-item lists on * and ? fields.",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "label": {
+                "string": "Add"
+              },
+              "mode": {
+                "case": "dark",
+                "union": "ThemeMode"
+              },
+              "onTapped": {
+                "action": "Tapped",
+                "handler": 0,
+                "side": 0
+              },
+              "render": {
+                "function": {
+                  "module": "hand.nx",
+                  "name": "renderRow"
+                }
+              },
+              "tags": {
+                "list": [
+                  {
+                    "string": "one"
+                  }
+                ]
+              }
+            },
+            "record": "Button"
+          },
+          {
+            "fields": {
+              "one": {
+                "string": "single"
+              },
+              "patch": {
+                "fields": {
+                  "count": {
+                    "int": "3"
+                  },
+                  "note": {
+                    "null": true
+                  }
+                },
+                "record": "State.Update"
+              },
+              "state": {
+                "fields": {
+                  "message": {
+                    "string": "timeout"
+                  }
+                },
+                "record": "LoadState.failed"
+              }
+            },
+            "record": "Card"
+          }
+        ]
+      },
+      {
+        "list": [
+          {
+            "fields": {
+              "label": {
+                "string": "Add"
+              },
+              "onTapped": {
+                "action": "Tapped",
+                "handler": 0,
+                "side": 0
+              },
+              "render": {
+                "function": {
+                  "module": "hand.nx",
+                  "name": "renderRow"
+                }
+              },
+              "tags": {
+                "list": [
+                  {
+                    "string": "one"
+                  }
+                ]
+              }
+            },
+            "record": "Button"
+          },
+          {
+            "fields": {
+              "one": {
+                "string": "single"
+              },
+              "patch": {
+                "fields": {
+                  "count": {
+                    "int": "3"
+                  },
+                  "note": {
+                    "null": true
+                  }
+                },
+                "record": "State.Update"
+              },
+              "state": {
+                "fields": {
+                  "message": {
+                    "string": "timeout"
+                  }
+                },
+                "record": "LoadState.failed"
+              }
+            },
+            "record": "Card"
+          }
+        ]
+      }
+    ]
+  },
+  "string-frees": {
+    "source": "Strings freed after the ops that stop using them; a string sent again takes a new id.",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "first"
+          },
+          {
+            "string": "second"
+          }
+        ]
+      },
+      {
+        "string": "third"
+      },
+      {
+        "list": [
+          {
+            "string": "first"
+          },
+          {
+            "string": "third"
+          }
+        ]
+      }
+    ]
+  },
+  "strings-unicode": {
+    "source": "A leading U+FEFF, astral characters, an empty string and a U+FEFF inside a string, in one blob.",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "﻿leading byte-order mark"
+          },
+          {
+            "string": "astral 😀 and 𝄞"
+          },
+          {
+            "string": ""
+          },
+          {
+            "string": "after ﻿ inside"
+          },
+          {
+            "string": "ünïcödé"
+          }
+        ]
+      }
+    ]
+  },
+  "type-extension": {
+    "source": "The td type sent again with colspan appended, then set.",
+    "values": [
+      {
+        "element": "td",
+        "fields": {
+          "class": {
+            "string": "a"
+          }
+        },
+        "ns": 0
+      },
+      {
+        "element": "td",
+        "fields": {
+          "class": {
+            "string": "a"
+          },
+          "colspan": {
+            "int": "2"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  }
+}

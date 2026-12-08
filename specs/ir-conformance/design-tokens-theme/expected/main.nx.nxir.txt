@@ -2,18 +2,22 @@ module main.nx fingerprint 12303312362900832805
 links @nx/design/tokens.nx version "0c6bda86b7e010ba" fingerprint 3129711657228865219
 links ui.nx version "" fingerprint 5984742701993045455
 links brand.nx version "" fingerprint 12084356762303613976
-requires environment-v1
+requires environment-v1 environment-v4
 entrypoints functions [root buttonRadius coreRadius themedRadius accent background darkAccent buttonFill buttonText focus text] components []
 
 function root() @9:1-16:2 =
-  <ui.nx:Box fill=@nx/design/tokens.nx:env.color.background radius=0.0 paddingX=0.0 paddingY=0.0>
-    <ui.nx:Button text="Save" />
-    provide @nx/design/tokens.nx:env.colorMode=@nx/design/tokens.nx:ColorMode.dark {
-      <ui.nx:Box fill=@nx/design/tokens.nx:env.color.background radius=0.0 paddingX=0.0 paddingY=0.0>
-        <ui.nx:Button text="Save" />
-      </ui.nx:Box>
-    }
-  </ui.nx:Box>
+  content {
+    <ui.nx:Box fill=@nx/design/tokens.nx:env.color.background radius=0.0 paddingX=0.0 paddingY=0.0>
+      <ui.nx:Button text="Save" />
+      provide @nx/design/tokens.nx:env.colorMode=@nx/design/tokens.nx:ColorMode.dark {
+        content {
+          <ui.nx:Box fill=@nx/design/tokens.nx:env.color.background radius=0.0 paddingX=0.0 paddingY=0.0>
+            <ui.nx:Button text="Save" />
+          </ui.nx:Box>
+        }
+      }
+    </ui.nx:Box>
+  }
 
 function buttonRadius() @20:1-20:43 =
   ui.nx:env.button.radius
@@ -48,3 +52,22 @@ function text() @35:1-35:32 =
   @nx/design/tokens.nx:env.color.text
 
 provide brand.nx:theme
+
+templates
+  template @15 in root
+    <ui.nx:Box> @15
+      #0={hole 0: value @9}
+      #1=0.0
+      #2=0.0
+      #3=0.0
+      #4[0]=<ui.nx:Button> @14
+        #0="Save"
+  template @18 in root
+    <ui.nx:Box> @18
+      #0={hole 0: value @1}
+      #1=0.0
+      #2=0.0
+      #3=0.0
+      #4[0]=<ui.nx:Button> @6
+        #0="Save"
+      #4[1]={hole 1: items @17}

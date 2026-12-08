@@ -1,0 +1,172 @@
+{
+  "app/main.nx::card": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 84,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "app/main.nx",
+          "template": 0
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 11
+        }
+      ]
+    }
+  },
+  "app/main.nx::local": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 52,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 13
+        }
+      ]
+    }
+  },
+  "app/main.nx::root": {
+    "fuel": 7,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 89,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "app/main.nx",
+          "template": 2
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "app/main.nx",
+          "template": 2
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "app/main.nx",
+          "template": 2
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 20
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "nameOf"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "user"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/model.nx",
+          "name": "makeUser"
+        }
+      ]
+    }
+  },
+  "app/main.nx::total": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 4
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/model.nx",
+          "name": "answer"
+        }
+      ]
+    }
+  },
+  "app/main.nx::user": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 53,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 8
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "shared/model.nx",
+          "name": "makeUser"
+        }
+      ]
+    }
+  },
+  "shared/model.nx::answer": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "shared/model.nx",
+          "node": 2
+        }
+      ]
+    }
+  }
+}

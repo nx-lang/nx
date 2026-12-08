@@ -1,0 +1,569 @@
+{
+  "main.nx::bound": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 168
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "Count"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "numbers"
+        }
+      ]
+    }
+  },
+  "main.nx::checked": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 105
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "sum"
+        }
+      ]
+    }
+  },
+  "main.nx::compared": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 112
+        }
+      ]
+    }
+  },
+  "main.nx::comparedHandlers": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 124
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "button"
+        }
+      ]
+    }
+  },
+  "main.nx::comparedLists": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 115
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "numbers"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "others"
+        }
+      ]
+    }
+  },
+  "main.nx::comparedText": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 160
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "accents"
+        }
+      ]
+    }
+  },
+  "main.nx::concat": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 59,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 95
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "accents"
+        }
+      ]
+    }
+  },
+  "main.nx::content": {
+    "fuel": 12,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 112,
+          "ops": 5
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 9
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 8
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 9
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 92
+        }
+      ]
+    }
+  },
+  "main.nx::defaults": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 20,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 97
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "greet"
+        }
+      ]
+    }
+  },
+  "main.nx::directCall": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 60
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "one"
+        }
+      ]
+    }
+  },
+  "main.nx::forItems": {
+    "fuel": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 3,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 74
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "numbers"
+        }
+      ]
+    }
+  },
+  "main.nx::forRange": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 20,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 5,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 82
+        }
+      ]
+    }
+  },
+  "main.nx::misaligned": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 184
+        }
+      ]
+    }
+  },
+  "main.nx::notedHandlers": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 139
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "noted"
+        }
+      ]
+    }
+  },
+  "main.nx::orderedHandlers": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 153
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "tallied"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "numbers"
+        }
+      ]
+    }
+  },
+  "main.nx::patched": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 54,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 186
+        }
+      ]
+    }
+  },
+  "main.nx::patterns": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 58
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "corners"
+        }
+      ]
+    }
+  },
+  "main.nx::spliced": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 21,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 69
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "twice"
+        }
+      ]
+    }
+  },
+  "main.nx::updated": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 177
+        }
+      ]
+    }
+  },
+  "main.nx::valueCall": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 63
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "through"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "triple"
+        }
+      ]
+    }
+  },
+  "main.nx::valueReference": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 100
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "answer"
+        }
+      ]
+    }
+  },
+  "main.nx::written": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 56,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 165
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "both"
+        }
+      ]
+    }
+  }
+}

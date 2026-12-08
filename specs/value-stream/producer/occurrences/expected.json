@@ -1,0 +1,266 @@
+{
+  "main.nx::ada": {
+    "source": "occurrences/main.nx::ada",
+    "values": [
+      {
+        "fields": {
+          "name": {
+            "string": "Ada"
+          }
+        },
+        "record": "Person"
+      }
+    ]
+  },
+  "main.nx::anonymous": {
+    "source": "occurrences/main.nx::anonymous",
+    "values": [
+      {
+        "string": "by anonymous"
+      }
+    ]
+  },
+  "main.nx::cleared": {
+    "source": "occurrences/main.nx::cleared",
+    "values": [
+      {
+        "fields": {
+          "nick": {
+            "null": true
+          }
+        },
+        "record": "Person.Update"
+      }
+    ]
+  },
+  "main.nx::clearedNick": {
+    "source": "occurrences/main.nx::clearedNick",
+    "values": [
+      {
+        "fields": {
+          "name": {
+            "string": "Ada"
+          }
+        },
+        "record": "Person"
+      }
+    ]
+  },
+  "main.nx::has": {
+    "source": "occurrences/main.nx::has",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::hasNot": {
+    "source": "occurrences/main.nx::hasNot",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::isNotTagged": {
+    "source": "occurrences/main.nx::isNotTagged",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::isTagged": {
+    "source": "occurrences/main.nx::isTagged",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::lone": {
+    "source": "occurrences/main.nx::lone",
+    "values": [
+      {
+        "fields": {
+          "items": {
+            "list": [
+              {
+                "fields": {
+                  "n": {
+                    "int": "1"
+                  }
+                },
+                "record": "Item"
+              }
+            ]
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::name": {
+    "source": "occurrences/main.nx::name",
+    "values": [
+      {
+        "string": "Ada"
+      }
+    ]
+  },
+  "main.nx::named": {
+    "source": "occurrences/main.nx::named",
+    "values": [
+      {
+        "string": "by Ada"
+      }
+    ]
+  },
+  "main.nx::noName": {
+    "source": "occurrences/main.nx::noName",
+    "values": [
+      {
+        "empty": true
+      }
+    ]
+  },
+  "main.nx::noNick": {
+    "source": "occurrences/main.nx::noNick",
+    "values": [
+      {
+        "empty": true
+      }
+    ]
+  },
+  "main.nx::renamed": {
+    "source": "occurrences/main.nx::renamed",
+    "values": [
+      {
+        "fields": {
+          "name": {
+            "string": "Bo"
+          }
+        },
+        "record": "Person.Update"
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "occurrences/main.nx::root",
+    "values": [
+      {
+        "fields": {
+          "author": {
+            "fields": {
+              "name": {
+                "string": "Ada"
+              }
+            },
+            "record": "Person"
+          },
+          "tags": {
+            "list": [
+              {
+                "string": "x"
+              },
+              {
+                "string": "y"
+              }
+            ]
+          },
+          "title": {
+            "string": "A"
+          }
+        },
+        "record": "Book"
+      }
+    ]
+  },
+  "main.nx::several": {
+    "source": "occurrences/main.nx::several",
+    "values": [
+      {
+        "fields": {
+          "items": {
+            "list": [
+              {
+                "fields": {
+                  "n": {
+                    "int": "1"
+                  }
+                },
+                "record": "Item"
+              },
+              {
+                "fields": {
+                  "n": {
+                    "int": "2"
+                  }
+                },
+                "record": "Item"
+              }
+            ]
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::withAuthor": {
+    "source": "occurrences/main.nx::withAuthor",
+    "values": [
+      {
+        "fields": {
+          "author": {
+            "fields": {
+              "name": {
+                "string": "Ada"
+              }
+            },
+            "record": "Person"
+          },
+          "tags": {
+            "list": [
+              {
+                "string": "x"
+              },
+              {
+                "string": "y"
+              }
+            ]
+          },
+          "title": {
+            "string": "A"
+          }
+        },
+        "record": "Book"
+      }
+    ]
+  },
+  "main.nx::withoutAuthor": {
+    "source": "occurrences/main.nx::withoutAuthor",
+    "values": [
+      {
+        "fields": {
+          "title": {
+            "string": "B"
+          }
+        },
+        "record": "Book"
+      }
+    ]
+  },
+  "main.nx::writtenEmpty": {
+    "source": "occurrences/main.nx::writtenEmpty",
+    "values": [
+      {
+        "fields": {
+          "title": {
+            "string": "C"
+          }
+        },
+        "record": "Book"
+      }
+    ]
+  }
+}

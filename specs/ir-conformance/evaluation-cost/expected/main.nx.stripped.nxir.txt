@@ -193,3 +193,99 @@ record Tally.State
 
 record Tally.State.Update update of Tally.State
   count: int
+
+templates
+  template @15 in corners
+    <Shape.ring> @15
+  template @17 in corners
+    <Shape.box> @17
+  template @37 in button handler @38
+    <Ping> @37
+      n={hole 0: value @36}
+  template @39 in button
+    <Button> @39
+      onTapped={hole 0: value @38}
+  template @52 in repeated
+    <@nx/prelude.nx:Range> @52
+      #0=0
+      #1={hole 0: value @50}
+      #2=false
+  template @57 in patterns
+    <Shape.box> @57
+      side=2
+  template @78 in forRange
+    <@nx/prelude.nx:Range> @78
+      #0=0
+      #1=5
+      #2=false
+  template @88 in content
+    <@nx/prelude.nx:Range> @88
+      #0=0
+      #1=3
+      #2=false
+  template @90 in content
+    <item> @90
+      index={hole 0: value @89}
+  template @92 in content
+    <list> @92
+      content[0]=<item> @83
+      content[1]=<item> @84
+      content[2]={hole 0: items @91}
+  template @104 in checked
+    <Point> @104
+      x=1
+      y=2
+  template @108 in compared
+    <Point> @108
+      x=1
+      y=2
+  template @111 in compared
+    <Point> @111
+      x=3
+      y=2
+  template @126 in noted handler @127
+    <Ping> @126
+      n={hole 0: value @125}
+  template @128 in noted
+    <Button> @128
+      onTapped={hole 0: value @127}
+  template @142 in tallied handler @143
+    <Counted> @142
+      n={hole 0: value @140}
+      xs={hole 1: value @141}
+  template @144 in tallied
+    <Button> @144
+      onTapped={hole 0: value @143}
+  template @164 in written
+    <Point> @164
+      x=1
+      y=2
+  template @170 in updated
+    <Opt> @170
+      c="q"
+      a=1
+  template @172 in updated
+    <Opt.Update> @172
+      b={hole 0: value @171}
+  template @176 in updated
+    <Opt> @176
+      b=5
+      c="q"
+      a=1
+  template @180 in misaligned
+    <pair> @180
+      a=1
+      b=2
+  template @183 in misaligned
+    <pair> @183
+      a=1
+      c=2
+  template @186 in patched
+    <Opt.Update> @186
+      b={hole 0: value @185}
+  template @193 in Tally handler @194
+    <Tally.State.Update> @193
+      count={hole 0: value @192}
+  template @195 in Tally
+    <Button> @195
+      onTapped={hole 0: value @194}

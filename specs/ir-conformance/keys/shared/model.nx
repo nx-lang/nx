@@ -1,0 +1,7 @@
+// A keyed base another module extends. Nothing here iterates, so this module needs no `keys-v1`,
+// only `record-keys-v1` for the key fields its declaration carries.
+export abstract type Keyed = {
+  key slug
+
+  slug: string
+}

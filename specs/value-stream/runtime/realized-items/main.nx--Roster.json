@@ -1,0 +1,324 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "realized-items",
+  "root": "Roster",
+  "steps": [
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 1,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 6
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 8
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 2,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 9
+        }
+      ]
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 3,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 7
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 2
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 2
+        }
+      ]
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 4
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 5
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "releaseItem": 0
+    },
+    {
+      "flush": true
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 2,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "releaseItem": 3
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 6
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "indexParam": "Index",
+        "item": "Row",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 3
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 3
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 0,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 1,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "reset": true
+    },
+    {
+      "realizeItem": {
+        "element": 0,
+        "index": 1,
+        "indexParam": "Index",
+        "item": "Item",
+        "items": "ItemsSource",
+        "template": "ItemTemplate"
+      }
+    },
+    {
+      "flush": true
+    }
+  ]
+}

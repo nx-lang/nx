@@ -1,0 +1,102 @@
+{
+  "entry": "main.nx",
+  "emit": [
+    "main.nx"
+  ],
+  "entrypoints": [
+    {
+      "module": "main.nx",
+      "function": "page"
+    }
+  ],
+  "lifecycles": [
+    {
+      "module": "main.nx",
+      "component": "Labeled",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Forms",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Wizards",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Fields",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Shells",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Renames",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Wrapped",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Inserted",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Keyed",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Grid",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Gate",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Page",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Listed",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Sized",
+      "props": {
+        "size": 2
+      },
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Broken",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Fixed",
+      "batches": []
+    },
+    {
+      "module": "main.nx",
+      "component": "Nested",
+      "batches": []
+    }
+  ]
+}

@@ -4,8 +4,9 @@ The NX IR runtime for Rust. It prepares NX IR images, links them by name and eva
 the same results, handler tokens and diagnostic codes as the TypeScript runtime
 `@nx-lang/ir-runtime`.
 
-It depends on `nx-ir`, the image format, and `nx-value`, the host value type, and on no part of
-the NX compiler. A host that holds compiled images runs them with this crate alone.
+It depends on `nx-ir`, the image format, `nx-value`, the host value type, and `nx-value-stream`,
+the value stream a session writes, and on no part of the NX compiler. A host that holds compiled
+images runs them with this crate alone.
 
 ```toml
 [dependencies]
@@ -13,7 +14,7 @@ nx-ir-runtime = "0.7"
 nx-value = "0.7"
 ```
 
-The three crates are versioned with the NX release they ship in and require each other at exactly
+The four crates are versioned with the NX release they ship in and require each other at exactly
 that version, so name `nx-value` at the version you name `nx-ir-runtime` at. While NX is `0.x`
 the API may change between minor versions.
 
@@ -67,8 +68,11 @@ for it. A resolver that does return a module for that identity is used instead.
 
 Linking fails with `nx-ir-link-missing-module` when nothing supplies a module, with
 `nx-ir-link-version` when a resolved module's version is not the one the entry recorded (unless
-`LinkOptions::allow_version_mismatch` is set), and with `nx-ir-link-missing-declaration` when a
-declaration the entry references is absent.
+`LinkOptions::allow_version_mismatch` is set), with `nx-ir-link-missing-declaration` when a
+declaration the entry references is absent, and with `nx-ir-templates-link` when a module's
+templates assume of a linked declaration what the declaration linked no longer says: a field
+reference, a union case's constness, a literal as a field's value, the content field, a default or
+an emit. That can happen only across versions.
 
 ## Values
 
@@ -216,366 +220,290 @@ fn main() -> nx_ir_runtime::Result<()> {
 }
 ```
 
-The instance tree does this for a host. `InstanceTree::with_environment(program, roots)` starts a
-tree from root values; each node renders in the environment its place gives it, and records the
-direct inputs of its render: each root value it read, each override-supplied value with the value
-found, and an edge to each derived result the tree kept for it. The tree keeps top-level values,
-defaults and entry-module provides across renders (see *Kept results* below), so a palette is
-evaluated once for the whole tree, not once a render. `set_environment(roots, options)` replaces
-the root values, all or nothing. It marks possibly stale, through indexes from each value to the
-nodes and kept results that read it, only what a changed value reaches, then checks those nodes
-from the root down, evaluating a kept result again only where its own inputs changed, and renders
-again, with the state each holds, only the nodes whose inputs changed. A kept result that comes
-back the same value stops the change there. A visit skips a child whose descriptor is equal apart
-from `$env` and whose record holds in its new environment. `environment_value(key, name, options)`
-answers what a node reads for `env.name`.
+A session does this for a host (see *Sessions* below). `Session::start` takes the root values, and
+each computation of the output runs in the environment its place gives it and records what it
+read: each root value, each value an override supplied, and an edge to each derived result the
+session kept for it. The session keeps top-level values, defaults and entry-module provides across
+flushes, so a palette is evaluated once for the whole output, not once for each reader.
+`Session::set_environment` replaces the root values, and the overrides entered with
+`Environment::enter`, all or nothing. The next flush runs again only the computations whose
+inputs changed; a root's default that reads the environment is computed again then too. A kept result that comes back the same value stops the
+change there.
 
-## Instance tree
+## Rendering a root with templates
 
-A component's rendered output can hold descriptors of other components the entry module declares:
-a `Page` renders a `<Card />`, and what the host is handed is a record whose type is `Card`. Each
-needs an instance of its own, initialized through the instance whose output held it, so that a
-handler the parent bound reaches the child. The lifecycle above renders one instance at a time and
-composes nothing. `InstanceTree` is the composition, made only of the lifecycle's operations (an
-initialization, a dispatch that renders only when the tree needs it, and normalizing props
-without rendering), so that a host with nested components does not write it.
-
-The tree does not know what the host does with the output. A host may draw it; it may as well keep
-a document, an index or any other structure derived from it, and update that as the output
-changes. Either way the host names each node by a key of its own choosing for the node's place in
-the output, and the node it was found under by that node's key; it reads what a node rendered,
-interprets the records that are its own, and visits the authored descriptors it finds.
+`Program::render_once` and `Session::start` render a root entrypoint of the entry module, a
+function or a component, through the template engine: every authored component the root reaches
+is rendered in place, with its state at its defaults and the environment of its place, so the
+result holds no descriptor of an authored component. The root's arguments are given by name.
 
 ```rust,no_run
-use nx_ir_runtime::{InstanceTree, NxIrRuntimeError, Program, Result, RuntimeOptions};
+use nx_ir_runtime::{Environment, Program, Result, Session, SessionOptions};
 use nx_value::NxValue;
+use nx_value_stream::HostMirror;
 use std::collections::BTreeMap;
 
-/// Walks `value`, visiting every authored descriptor in it. `key` names the value's place in
-/// the output, and `owner` is the node whose rendered output the value is part of.
-fn walk(
-    tree: &mut InstanceTree,
-    value: &NxValue,
-    key: &str,
-    owner: Option<&str>,
-    options: &RuntimeOptions,
-) -> Result<()> {
-    match value {
-        NxValue::Array(items) => {
-            for (index, item) in items.iter().enumerate() {
-                walk(tree, item, &format!("{key}/{index}"), owner, options)?;
-            }
-        }
-        // A component the entry module declares with a body, which is what the lifecycle can
-        // initialize: its node, and what the node rendered, which stands in its place.
-        NxValue::Record { type_name: Some(name), .. } if tree.can_instantiate(name) => {
-            let rendered = tree.visit(key, value, owner, options)?;
-            // Nothing at this node or under it has rendered since the last pass: what the host
-            // made of it still stands, and the pass keeps everything under it unvisited.
-            if !tree.is_settled(key) {
-                // ... update whatever the host keeps for this node from `rendered` ...
-                walk(tree, &rendered, &format!("{key}/body"), Some(key), options)?;
-            }
-        }
-        // Anything else is the host's to interpret. A handler among its properties carries a
-        // token of `owner`'s output: an event on it is `tree.dispatch(owner, token, action, ..)`.
-        NxValue::Record { properties, .. } => {
-            for (name, property) in properties {
-                walk(tree, property, &format!("{key}/{name}"), owner, options)?;
-            }
-        }
-        _ => {}
-    }
-    Ok(())
-}
+fn show(program: &Program) -> Result<()> {
+    let arguments = BTreeMap::from([("count".to_string(), NxValue::Int(4))]);
+    let options = SessionOptions::default();
 
-/// One pass, as one change to the tree: a pass that fails leaves it as it was.
-fn pass(tree: &mut InstanceTree, root: &NxValue, options: &RuntimeOptions) -> Result<()> {
-    tree.atomically(|tree| {
-        tree.begin();
-        walk(tree, root, "root", None, options)?;
-        tree.finish();
-        Ok::<_, NxIrRuntimeError>(())
-    })
-}
+    // Once: the rendered value, with nothing kept.
+    let page = program.render_once("Page", &arguments, Environment::default(), &options)?;
 
-fn run(program: Program) -> Result<()> {
-    let options = RuntimeOptions::default();
-    let root = program.evaluate_function("root", &[], &options)?;
-    let mut tree = InstanceTree::new(program);
-    pass(&mut tree, &root, &options)?;
-
-    // An event, named by the node whose output held the handler and the token read there.
-    let tapped = NxValue::Record {
-        type_name: Some("Button.Tapped".to_string()),
-        properties: BTreeMap::new(),
-    };
-    for effect in tree.dispatch("root", "h1-1", tapped, &options)? {
-        // What no component above the one that produced it bound a handler for.
-        println!("{} emitted {:?}", effect.component, effect.action);
-    }
-    // Then a pass, before the next event. It walks from the root to the nodes that rendered
-    // and what is under them, and nothing else.
-    pass(&mut tree, &root, &options)
-}
-```
-
-What the tree does:
-
-- **A node is one use of a component at one place.** The first `visit` at a key initializes the
-  component from the descriptor's fields, through the parent's instance. A descriptor of another
-  component at that key, or the same key under another parent, replaces the node, and the nodes
-  under it, with a new one in its initial state.
-- **Props flow down and state stays.** A visit with the descriptor the node was last initialized
-  from, read from the same instance of the parent, does nothing. Any other descriptor initializes
-  the node again with the state it holds, unless it is equal to the one the node holds, or differs
-  only in props the node's render did not read.
-- **A prop the render did not read is not a change.** A render records the props its body read: a
-  prop it evaluated, one an override formula it wrote captured, and one a handler it bound reads.
-  A visit with a descriptor that changes only other props normalizes them (charged as an
-  initialization charges it) and compares the recorded ones as a kept child's are compared below;
-  when they are equal the instance takes the new props and keeps its render, its generation and
-  its tokens, rebound when its parent's instance changed. A prop whose default reads a changed
-  prop counts as changed.
-- **A dispatch renders only when a field the render read changed.** A render also records the
-  state fields its body read. After the handlers run, each patched field the render read is
-  compared with its old value, charged as `diff` charges a field; when none differs and the node's
-  environment record holds, the node takes the new state and keeps its output, tokens and
-  generation, and stays settled. A token read before such a dispatch still dispatches. The bare
-  `dispatch_component_actions` still renders after every batch.
-- **A child handed what it held is kept.** When a parent renders again, a child whose new
-  descriptor is equal to its old one keeps its instance, its state and its rendered output, the
-  same allocation, and does not render. Values are compared by value. A handler the child's body
-  can see, in a prop or in content, must be equal as `==` finds it: the same handler node with an
-  equal capture. A handler the parent bound for one of the child's emits (`onLogged`) need only be
-  there in both, because the body never sees it. Token text does not count, since each render
-  numbers its tokens from one. The kept child is **rebound** instead: every handler it held from
-  the parent's earlier instance is swapped for the parent's new handler at the same place, in its
-  props, its bound handlers, its state, its output's handlers and what its own handlers capture,
-  and so is every node initialized through it, and through those. Its tokens keep naming the
-  handlers at the same places, so a token the host read before stays good. The comparison and the
-  rebinding evaluate no NX code but count against `max_operations`: comparing handlers costs what
-  `==` costs, and rebinding costs one operation for each handler, list and record it walks, walking
-  a value many handlers capture once. They leave the usage and origins reports alone, and a visit
-  that compares and then initializes the node spends a budget on each. A handler inside content
-  captures the slots its node reads, so it stays equal across a change to its owner's state or
-  props that it does not read, and a child holding it renders again only when one it reads
-  changed.
-- **An instance lives as long as its place in the output.** `finish` drops what a pass left
-  unvisited under a node it visited that had rendered since the last pass: the host has just
-  walked that node's new output and did not find the place in it. Under a visited node that had
-  not rendered, and under a node the pass never reached, everything is kept, visited or not. A
-  node under no node is dropped unless the pass visits it. `remove` drops a node the output still
-  has a place for and the host no longer wants, such as an item instantiated only while in view.
-  An event may be dispatched while a pass is under way. A visit then counts for what the node held
-  when it was made: a node that rendered again after its visit is still to be walked, and a node
-  under it that was visited only before that was read from output that is gone.
-- **Nesting ends.** A node may be `max_component_depth` deep, 100 unless the host says otherwise,
-  counting itself and the nodes above it. A `visit` for a deeper one fails with
-  `nx-ir-resource-limit` naming `maxComponentDepth` and changes nothing. Each visit is a call of
-  its own, so this is the limit a component that renders itself meets, and a pass run inside
-  `atomically` then leaves the tree as it was.
-- **A pass walks only what changed.** `is_settled` says of a node that neither it nor anything
-  under it has rendered since a pass last visited it, so a pass need not go below it. After a
-  dispatch deep in the tree, a pass visits the nodes from the root down to the one that rendered,
-  and then what under that one was handed something new: a kept child is settled again as soon as
-  the pass visits it, unless it rendered on its own since the last pass. While a node does not
-  render again, `rendered` hands out the same allocation, so `Arc::ptr_eq` tells a host whether
-  what it last read there still stands.
-- **A handler runs where it was bound.** `dispatch` runs the handler against the node whose body
-  created it: the node named, or the ancestor farthest from it that holds the same handler, which
-  is where a handler passed down through content or props came from. A `Page`'s button rendered
-  inside a `Stack`'s output patches the `Page`. The same handler is the very one that was handed
-  down: a component nested under itself, with equal props and state, is still two instances.
-- **Run a pass after every dispatch.** A dispatch gives each node it ran against a new instance,
-  and the nodes under it hold handlers of the old one until a pass visits them again. An event
-  that reaches the tree before that pass, for a handler handed down from an instance since
-  replaced or for an emit whose bound handler was, fails with `nx-ir-handler-token` and changes
-  nothing. A host that queues input runs a pass between two events, or runs one and sends the
-  refused event again. It is never run against a node that was only handed the handler, and its
-  emit is never returned to the host as though no parent had bound it.
-- **Take the new tokens when the pass ends, even if drawing waits.** The node a dispatch ran
-  against has rendered again, so the tokens its old output carried are retired at once. A host
-  that draws later than it dispatches (after the handler returns, on the next frame) must not also
-  leave the tokens its controls hold until then: a scroll or a drag reports several events within
-  one frame, and the second would name a token the first retired. Read the handlers of the new
-  output into what the controls dispatch with as part of the pass, and leave only the drawing for
-  later.
-- **An emitted action goes to the handler the parent bound.** Each effect a dispatch returns whose
-  type the node's component emits, and that the parent bound a handler for, is dispatched in turn
-  against the node that created that handler. Every other effect comes back as a `HostEffect`. A
-  node is dispatched against at most once in a chain, with everything routed to it in one batch.
-- **A change is all or nothing.** A `dispatch` that fails anywhere in its chain leaves every node
-  as it was, so the tokens the host holds still name handlers. `atomically` gives a pass, or a
-  dispatch and the pass after it, the same guarantee.
-- **A handler bound outside any component is inert.** A descriptor visited under no node came
-  from pure evaluation, so a handler record in it has no token and names nothing. The tree leaves
-  such a handler out of what it initializes the node from and lists it in `inert()` for the pass,
-  as `Card.onLogged`.
-
-What it does not do:
-
-- **It does not walk.** The tree never looks into rendered output for descriptors, and it holds
-  no node the host did not visit. The host walks, because the host decides what a place is: which
-  records are its own, what key a list item has, and whether an item out of view has an instance
-  at all.
-- **It does not reuse anything finer than a body.** A body that renders again runs all of it;
-  the tracking above decides only which bodies render.
-
-### Kept results
-
-The tree keeps, across renders, the top-level values, environment defaults and entry-module
-provides its renders evaluated, when no read they made was supplied by an override the render
-itself wrote. A later render of any node takes a kept result instead of evaluating it, and pays
-nothing for it beyond the node that asked; the render that evaluated it first paid. One result
-can have several variants, one for each situation it was used in: a palette under a light section
-and under a dark one. Formulas and the bundles of a body's own `provide` are reused within one
-call only.
-
-Each kept result has a record of its direct inputs, as a node does, and the tree keeps one
-revision counter. `set_environment` evaluates a kept result again only when one of its inputs
-changed, checked in the order it read them and stopping at the first that changed, so a branch no
-longer taken is never evaluated. A result evaluated again to the value it had, written the same
-way (`1` is not `1.0`), keeps its old revision, and nothing that used it renders. A kept result
-nothing uses any more is dropped when the operation ends. Checking a record costs nothing beyond
-what evaluating a result again and looking up an override-supplied value cost, which count against
-the operation's budget; a change that fails leaves the kept results as they were.
-
-### The change set
-
-`take_changes` returns what changed among the nodes since the host last called it and clears it:
-the keys of the nodes that **rendered** (by a dispatch, a visit, `set_environment`, or a rebinding
-that changed what their tokens name), that were **added**, and that were **removed** (every node
-dropped with a removed or replaced one listed under its own key). A key whose node was replaced is
-both removed and added; a node added and removed in between is in no list; a node that only took
-a new descriptor or new state is not listed. A host that keeps something derived from the tree,
-native controls or an index, updates exactly those keys after each change, without walking:
-
-```rust,no_run
-use nx_ir_runtime::{InstanceTree, Result, RuntimeOptions};
-use nx_value::NxValue;
-use std::collections::HashMap;
-use std::sync::Arc;
-
-/// What the host made of each node: here only the output it last drew.
-struct Controls {
-    drawn: HashMap<String, Arc<NxValue>>,
-}
-
-impl Controls {
-    /// Brings the controls up to date with the tree after a dispatch, a pass or
-    /// `set_environment`.
-    fn update(&mut self, tree: &mut InstanceTree) {
-        let changes = tree.take_changes();
-        for key in &changes.removed {
-            self.drawn.remove(key);
-        }
-        for key in changes.added.iter().chain(&changes.rendered) {
-            if let Some(rendered) = tree.rendered(key) {
-                // ... rebuild the native controls for `key` from `rendered`, and read the new
-                // tokens into them ...
-                self.drawn.insert(key.clone(), Arc::clone(rendered));
-            }
-        }
-    }
-}
-
-fn tap(tree: &mut InstanceTree, controls: &mut Controls, token: &str) -> Result<()> {
-    let tapped = NxValue::Record {
-        type_name: Some("Button.Tapped".to_string()),
-        properties: Default::default(),
-    };
-    tree.dispatch("root", token, tapped, &RuntimeOptions::default())?;
-    // A dispatch that patched only fields no render read renders nothing, and the set is empty.
-    controls.update(tree);
+    // As a session: the first batch of a value stream, which a host applies to its own
+    // structure or to a mirror.
+    let (session, first) =
+        Session::start(program, "Page", &arguments, Environment::default(), &options)?;
+    let mut mirror = HostMirror::new();
+    mirror.apply(&first).expect("the session's batch applies");
+    assert_eq!(mirror.read_value(), page);
+    assert_eq!(mirror.live_nodes() as u64, session.live_nodes());
     Ok(())
 }
 ```
 
-A dispatch updates only the nodes it ran against; the nodes under one that rendered are still
-visited by the host's next pass, which adds and removes them, so a host takes the change set after
-that pass as well. `is_settled` agrees with the change set: a node is unsettled exactly when it or
-a node under it rendered or was added since a pass last walked it.
+The engine reads each image's templates section, so a program with an image that has none is
+refused with `nx-ir-templates`, naming the module; the value-evaluation methods still run it. In
+the engine a construction that yields a node is not evaluated where it is written. It is a
+*fragment* until it is placed in the output, where its template is instantiated and its holes run,
+or until an operation needs what it holds (a member read, `==`, a pattern that tests fields), which
+evaluates it as the value-evaluation methods do. A fragment that is neither placed nor read is
+never evaluated, so a failure only its holes would raise is not raised.
 
-### Cells a host binds outside a pass
+Markup reads the environment where it is placed, in a session as in the value-evaluation methods.
+A fragment's holes run in the environment of its place: the placing component's, with the
+`provide`s around the position inside it. So in
 
-A host that draws a virtualized list does not walk the list's cells. Its layout engine realizes a
-cell when it scrolls into view and asks the host to fill it then, between passes. A component in
-that cell cannot be a node of the drawing's tree: no pass visits it, so the next `finish` would
-drop it as a node under no node that the pass did not visit.
+```nx
+environment mode: string = "light"
 
-Keep those nodes in a second tree over the same program, and never end a pass on it. With no
-`finish`, nothing is dropped: a node lives until the host removes it. Call `begin` before each
-bind all the same. It drops nothing; it empties what the tree recorded since the last one, so
-that `inert` is what this bind found and does not grow for as long as the program stands. The template is a function value, so a
-cell's content comes from `call_function`, and what it returns is visited under no node at a key
-the host makes from the list and the item.
+component <Box content body: object+ /> = { <div>{provide env.mode="box" { body }}</div> }
+
+let page() = { provide env.mode="page" { <Box><b>{env.mode}</b></Box> } }
+```
+
+the `b` holds `"box"`. A record is data and is computed where it is written, and so is text or an
+`if` written directly between a component's tags; a handler sees the overrides where it was
+written. A component's state holds no markup that still waits for a place: a state default that
+builds markup reads the environment the component starts in.
+
+The first batch creates the output children before parents, one `INSTANCE` op for each template
+instance, and defines types, templates and strings in order of first use
+([`docs/nx-value-stream.md`](https://github.com/nx-lang/nx/blob/main/docs/nx-value-stream.md)).
+`render_once` returns what a mirror reads from that batch.
+
+A session and `render_once` run under `SessionOptions`. They count *fuel* in place of operations:
+one for each template instantiated, each hole and nested block run, each component instance, each
+function call and each loop iteration, and one for each piece of markup deferred to its place (an
+`envContent` node).
+
+| Limit | Default | Set by | Name in a diagnostic |
+| --- | --- | --- | --- |
+| Fuel one call may spend | 10,000,000 | `SessionOptions::max_fuel` | `maxFuel` |
+| Template instances nested in one another | 500 | `SessionOptions::max_instance_depth` | `maxInstanceDepth` |
+| Nodes the output may hold | 1,000,000 | `SessionOptions::max_live_nodes` | `maxLiveNodes` |
+| Cells one batch may hold | 16,777,216 | `SessionOptions::max_batch_cells` | `maxBatchCells` |
+
+`max_call_depth`, `max_component_depth`, `max_range_length`, `max_stack_bytes` and
+`max_input_size` are the limits of the same names below. The stack budget is measured from the
+start of the host's call, so a host with a small stack sets it to what is free and gets a
+diagnostic naming `maxStackBytes` where the build would have overflowed.
+
+### Metering
+
+Fuel is the guard every build has. The crate feature `metered` compiles the engine against a second
+meter that also counts each event at its source site, for tests and for finding what an update ran.
+`Session::take_meter_report` gives a `MeterReport` of the calls since the last one taken, and
+`Program::render_once_reported` the report of one render:
+
+```rust,ignore
+let (mut session, _first) = Session::start(&program, "Page", &arguments, environment, &options)?;
+session.dispatch(&select_row_7)?;
+session.flush().map_err(|failure| failure.error)?;
+let report = session.take_meter_report();
+for site in &report.sites {
+    // main.nx hole 3.0: holeRun 2
+    println!(
+        "{} {} {}.{}: {} {}",
+        site.module,
+        site.kind.name(),
+        site.index,
+        site.hole,
+        site.event.name(),
+        site.count
+    );
+}
+println!("{} ops in {} cells", report.flushes[0].ops, report.flushes[0].cells);
+```
+
+A site is a template (instantiations), a hole of one (hole runs), an expression node (the run of a
+branch, loop body or other block), or a declaration, which `name` names: a component (instances
+and handler runs), a function (calls) or a top-level value (derived runs). A loop's iterations and
+key matches are counted where the loop is: at the hole whose expression it is, at its node when it
+is nested in a block, or at the component or function that holds it. The report is
+sorted by module, kind and index, and is the same for the same images and inputs, so the runtime
+goldens record one for every scripted call (`specs/value-stream/README.md`, *Meter reports*). Each
+`start`, `flush` and `reset` that succeeds also records its op count, its cells and, outside the
+recorded form, the time it took; a call that fails reports nothing. The two
+builds write the same batches. The crates released for hosts are built without the feature, and
+pay for none of it.
+
+`cargo run --release -p nx-api --example session_bench` is the performance harness: the rows page
+(create, select, update, swap, append, clear), a build of every scripted corpus root, and a flush
+that changes one cell of a page of 1,000 to 100,000 rows, which measures what a call costs
+whatever it changes. `--quick` runs each workload briefly; CI runs that as a test, since the
+harness asserts what its workloads do, and reports the full run's timings without comparing them.
+
+## Sessions
+
+A session holds the output of one root and keeps it current. The model is the one React and
+SwiftUI use: the output is a function of the root's arguments, the environment and component
+state, a handler changes state, and what depends on a change runs again. A session differs in
+four ways:
+
+- **The output is a value stream.** `Session::start` returns the first batch and each flush one
+  more ([`docs/nx-value-stream.md`](https://github.com/nx-lang/nx/blob/main/docs/nx-value-stream.md)),
+  which a host applies to its own structure.
+- **The unit that runs again is a hole, not a component's body.** A flush runs each computation
+  whose inputs changed, once, parents before children. A hole whose value comes back the same
+  writes nothing and wakes nothing below it.
+- **Nothing is written until the host flushes.** `dispatch`, `set_arguments` and
+  `set_environment` only record inputs, each all or nothing. `flush` returns one batch for all of
+  them, or `None` when nothing changed. `reset` returns the whole output again as a first batch,
+  for a host that lost its copy.
+- **An action no handler takes comes back to the host.** `dispatch` runs each handler against
+  the component that wrote it; a state update writes the state, an action a parent bound a
+  handler for runs that handler, and any other action is returned as an effect.
 
 ```rust,no_run
-use nx_ir_runtime::{InstanceTree, Program, Result, RuntimeOptions};
+use nx_ir_runtime::{Environment, Program, Result, Session, SessionOptions};
 use nx_value::NxValue;
+use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
 use std::collections::BTreeMap;
 
-/// The layout engine bound a cell of `list` to item `index`: the template's output for it.
-fn bind(
-    cells: &mut InstanceTree,
-    template: &NxValue,
-    list: &str,
-    index: usize,
-    item: &NxValue,
-    options: &RuntimeOptions,
-) -> Result<NxValue> {
-    let args = BTreeMap::from([
-        ("Item".to_string(), item.clone()),
-        ("Index".to_string(), NxValue::Int(index as i64)),
-    ]);
-    let content = cells.program().call_function(template, &args, options)?;
-    // Not a pass that will end: this empties the tree's record of inert handlers.
-    cells.begin();
-    match &content {
-        // A component: its node is the cell's, and keeps its state while the cell is out of view.
-        NxValue::Record { type_name: Some(name), .. } if cells.can_instantiate(name) => {
-            let rendered = cells.visit(&format!("{list}/{index}"), &content, None, options)?;
-            Ok(rendered.as_ref().clone())
-        }
-        _ => Ok(content),
-    }
-}
+fn tap_once(program: &Program) -> Result<()> {
+    let arguments = BTreeMap::from([("count".to_string(), NxValue::Int(4))]);
+    let (mut session, first) = Session::start(
+        program,
+        "Page",
+        &arguments,
+        Environment::default(),
+        &SessionOptions::default(),
+    )?;
+    let mut mirror = HostMirror::new();
+    mirror.apply(&first).expect("the first batch applies");
 
-fn run(program: Program) {
-    let drawing = InstanceTree::new(program.clone());
-    // The same program, and no pass that ends: `finish` is never called on this one.
-    let mut cells = InstanceTree::new(program);
-    // When the list leaves the drawing or its collection changes, drop what was kept for it.
-    cells.remove("list/0");
-    # let _ = drawing;
+    // The first handler of the output, with the type of the action it takes.
+    let (token, action) = mirror.handlers()[0];
+    let tapped = HostValue::Record { ty: action, fields: Vec::new() };
+    let batch = encode_dispatch(
+        session.epoch(),
+        session.next_dispatch_sequence(),
+        &[(token, tapped)],
+    )
+    .expect("the action encodes");
+    let outcome = session.dispatch(&batch)?;
+    for effect in &outcome.effects {
+        println!("{:?} emitted {:?}", effect.component, effect.action);
+    }
+
+    // One batch for everything the dispatch changed, or none.
+    match session.flush() {
+        Ok(Some(batch)) => mirror.apply(&batch).expect("the batch applies"),
+        Ok(None) => {}
+        // The session is as it was after its last flush; the failure lists the inputs it dropped.
+        Err(failure) => return Err(failure.error),
+    }
+    Ok(())
 }
 ```
 
-- **A cell bound again to the same item is left alone.** The template returns the same descriptor,
-  so the visit does nothing and the node keeps its state. That is what lets a recycled cell show an
-  item it showed before as the user left it.
-- **An event names the cell's node.** `dispatch` against the second tree with the key the node was
-  visited at. A handler the template bound outside any component has no instance to run against;
-  a visit under no node leaves it out and reports it through `inert`.
-- **The host decides how long a cell's state lives.** `remove` drops a node and what is under it.
-  Removing when the collection changes gives a cell the life of its item; removing when the cell
-  scrolls away gives it the life of what is on screen. A `remove` looks at every node of the tree,
-  so where one list's cells are all a tree holds, replace the tree instead of removing them one by
-  one. And nothing but `remove` drops a node here: a component nested in a cell's component stays
-  after its place has left the output, where a pass would have dropped it.
-- **Nothing reaches from one tree to the other.** A component in a cell cannot emit to a component
-  in the drawing: an emit nobody bound in the cell's own tree comes back as a `HostEffect`.
-- **The component depth starts again in every cell.** A cell's content is visited under no node,
-  so `max_component_depth` counts from the cell and knows nothing of the list the cell is in. A
-  template that draws a list of itself nests cells in cells without ever nesting components, and
-  no limit of the tree ends it. A host whose layout puts cells inside cells carries its own depth
-  from a list into the cells it binds.
+A flush that fails, on a diagnostic or a limit, writes nothing and changes nothing: the session
+goes back to what it held after its last successful flush, which is still what the host holds, and
+`FlushFailure::discarded` lists the inputs given since. A dispatch that fails leaves every state
+as it was.
 
-Every operation that evaluates takes `RuntimeOptions` and passes them to each lifecycle call it
-makes, so the operation budget and the input limit apply to each of those calls, not to the
-operation as a whole. A key that names no node fails with `nx-ir-instance-key`. The tree is plain
-data over shared values: cloning it copies no value, and it is `Send + Sync`.
+Rows of a loop in the output are kept by key: the key the loop writes (`for m in members key m.id`)
+or the `key` clause of the items' type, and by position when there is neither. A row that keeps
+its key keeps its component instances and their state when the list is reordered, and the stream
+moves its nodes instead of writing them again. A list that repeats a key fails with
+`nx-ir-duplicate-key`; `for m, i in members key i` matches rows by position.
+
+`Session::rebuilt` gives a session started now from this one's arguments, environment and state,
+with its first batch, without changing the session, and `Session::rebuild` the batch alone. A host
+does not need them, and they are hidden from the crate's documentation; after every flush the
+tests compare what a mirror holds with that batch, the component state of the two
+(`Session::states`), and what a handler does when it is tapped in a clone of each.
+
+### Realized items
+
+A host that shows a few items of a long list realizes them one at a time, as a virtualized list in
+React or SwiftUI renders its visible rows. The list is an external component with an items field
+and a field that holds a template function, and `realize_item` calls the template with one item:
+
+```rust,no_run
+use nx_ir_runtime::{RealizeItem, Result, Session};
+
+fn show_row(session: &mut Session, list: u32, index: u32) -> Result<u32> {
+    // `list` is the element's node id in the value stream.
+    let item = session.realize_item(RealizeItem {
+        node: list,
+        template: "ItemTemplate",
+        items: "ItemsSource",
+        index,
+        item: "Item",
+        index_param: Some("Index"),
+    })?;
+    // The next flush writes the item's content in an `ITEM_REALIZE` op.
+    Ok(item)
+}
+```
+
+It differs from those lists in three ways. The host decides what is realized: the session builds
+only what was asked for. Items are matched by the key of their record type when the list changes
+(by position for a type without a key), and a kept item's new position is written as `ITEM_INDEX`.
+State lasts until release: a component in an item keeps its state until `release_item`, or until
+the item's key leaves the list.
+
+A realization that fails changes nothing. An item whose content fails in a later flush is emptied
+and stays realized while the rest of the flush goes through, and `item_failures` lists the items
+the last flush emptied. A failed item loses the state of its components. It is built again when its
+item, its template or an environment value of its position changes, or when the host releases it
+and realizes it again.
+
+`realize_item` refuses a field that no expression sets, such as `ItemsSource={<Contact ... />}`
+with one record written out. A change to the items list is written with list ops, so the host does
+not read the whole list again.
+
+### Hot reload and undo
+
+`Session::reload` swaps a new program into a session, for an editor that rebuilds on each edit.
+Each component instance keeps its whole state when the new program has the same component at the
+same place with an unchanged state declaration, and its values still fit; otherwise the instance
+starts over, with every instance below it. `ReloadOptions { reset_all: true }` starts every
+instance over.
+
+```rust,ignore
+let reloaded = session.reload(&new_program, ReloadOptions::default())?;
+mirror = HostMirror::new();
+mirror.apply(&reloaded.batch).expect("the reload batch applies");
+for entry in &reloaded.report.changed {
+    println!("Reset: {} at {}", entry.component, entry.path);
+}
+```
+
+A reload takes the inputs not yet flushed and writes a reset batch in the next epoch: the host
+builds its tree again from it, the tokens of the old epoch are stale, and realized items are
+released, as by `reset`. The report lists the instances that started over because they changed
+(`changed`), because one above them did (`below`), and those the new output has no place for
+(`unmatched`). A reload that fails, or panics, changes nothing.
+
+A session started with `SessionOptions::keep_undo` keeps, until its next successful flush, what it
+held before the last one. `Session::undo_flush` then backs out the last successful `flush`, `reset`
+or `reload` for a host that could not apply its batch, and returns the inputs that are gone with
+it. It is off by default: with it a session holds its kept results twice between two flushes, and
+the whole old program after a reload. Without it `undo_flush` fails with `nx-session-undo`. The
+website's *Sessions* page describes both calls for hosts.
 
 ## Limits
 
@@ -584,7 +512,7 @@ data over shared values: cloning it copies no value, and it is `Send + Sync`.
 | Operations one call may cost | Unlimited | `RuntimeOptions::max_operations` | `maxOperations` |
 | Input one call may be given | Unlimited | `RuntimeOptions::max_input_size` | `maxInputSize` |
 | Call depth | 100 | `RuntimeOptions::max_call_depth` | `maxCallDepth` |
-| Component instances nested in an instance tree, counting the node visited and those above it | 100 | `RuntimeOptions::max_component_depth` | `maxComponentDepth` |
+| Component instances nested in one another in a session's output | 100 | `RuntimeOptions::max_component_depth` | `maxComponentDepth` |
 | Integers one range may hold when a loop iterates it | 1,000,000 | `RuntimeOptions::max_range_length` | `maxRangeLength` |
 | Nested expressions, across every call of one evaluation | 1,000 | fixed | `maxExpressionNesting` |
 | Native stack one call may use, from where it began | 1 MiB | `RuntimeOptions::max_stack_bytes` | `maxStackBytes` |
@@ -613,20 +541,18 @@ diagnostic. A host on such a stack does one of two things:
   less a margin. An evaluation that needs more then fails with `nx-ir-resource-limit` naming
   `maxStackBytes` and the budget that was in force. A budget may be lower than a legitimate
   program needs, in which case that program gets the diagnostic too.
+  A session's budget is set at `Session::start` and can be set again before any call with
+  `Session::set_stack_budget`, for a host that calls from different depths of its stack, such as
+  `realize_item` from inside a list's layout.
 - **Links a larger stack.** With the deepest evaluation's need free below the deepest point the
   host calls from, the nesting limit is met before the stack is.
 
-The budget covers one call, from where that call begins. It does not cover the host. A host that
-walks rendered output by recursion and visits components as it goes (the instance tree's `walk`
-above) uses stack between its calls that no call counts, and every `visit` is a call of its own
-with its own call depth, so no single call of a component that renders itself ever goes deep.
-What ends that tree is `max_component_depth`: a `visit` for a node more than that many component
-instances deep fails with `nx-ir-resource-limit` naming `maxComponentDepth`. What a level costs in
-stack is the walk's to say, so lower the limit where the walk's frames are large, and raise it for
-deep data on a stack that has the room. The limit counts component instances only.
-Records the host interprets itself can nest as deeply as a program writes them with no component
-between, so a host that recurses over those bounds that depth itself, and states the stack budget
-where each call is made, not once where the walk began.
+The budget covers one call, from where that call begins. It does not cover the host. A session
+builds a component inside the call that places it, so a component that renders itself goes deep
+within one call and meets a limit there: `max_component_depth` counts the component instances
+nested in one another, and a build or a flush that would nest more fails with
+`nx-ir-resource-limit` naming `maxComponentDepth`. Records the host interprets itself can nest as
+deeply as a program writes them, so a host that recurses over a mirror bounds that depth itself.
 
 How much the deepest evaluation needs was measured on `wasm32-unknown-emscripten`, in a release
 build linked with a 1 MiB stack and run in Chromium, with a function that recurses until the
@@ -947,21 +873,28 @@ same argument for the same call, and the conformance corpus holds the two to it.
 | `nx-ir-format`, `nx-ir-schema-version`, `nx-ir-malformed` | The bytes are not an image, are of another schema version, or break the format. |
 | `nx-ir-runtime-abi`, `nx-ir-required-feature` | The image needs a runtime ABI or a feature this runtime does not implement. |
 | `nx-ir-duplicate-declaration`, `nx-ir-entrypoint`, `nx-ir-reference` | The module's declarations, entrypoints or references are inconsistent. |
-| `nx-ir-link-missing-module`, `nx-ir-link-version`, `nx-ir-link-identity`, `nx-ir-link-missing-declaration`, `nx-ir-prelude-image` | Linking failed. |
+| `nx-ir-link-missing-module`, `nx-ir-link-version`, `nx-ir-link-identity`, `nx-ir-link-missing-declaration`, `nx-ir-templates-link`, `nx-ir-prelude-image` | Linking failed. |
 | `nx-ir-unlinked` | A module that names other modules was used as a program without linking. |
 | `nx-ir-missing-entrypoint`, `nx-ir-component` | The name is not a function or component entrypoint, or the instance belongs to another program. |
 | `nx-ir-arguments`, `nx-ir-call`, `nx-ir-function-value` | A call has the wrong arguments, or its callee is not a function. |
 | `nx-ir-boundary-type`, `nx-ir-boundary-field`, `nx-ir-schema` | A value does not fit the type of the site it reached. |
 | `nx-ir-state-field`, `nx-ir-state-patch` | A state patch names an unknown field or is another component's update record. |
 | `nx-ir-handler-token`, `nx-ir-handler-result`, `nx-ir-component-action` | A dispatch entry names no handler, a handler returned something that is not a record, or the component does not emit the action. |
-| `nx-ir-instance-key` | An instance tree was asked for a node at a key that names none, or to visit a node under itself. The TypeScript runtime has no instance tree and does not report it. |
+| `nx-ir-duplicate-key` | Two items of a loop in a session's output have the same key. The diagnostic prints the key and suggests `key i`. |
 | `nx-ir-division-by-zero`, `nx-ir-number`, `nx-ir-operator`, `nx-ir-type` | An operator met an operand it cannot take. |
 | `nx-ir-member`, `nx-ir-slot`, `nx-ir-for`, `nx-ir-record`, `nx-ir-union`, `nx-ir-intrinsic` | An expression could not be evaluated as written. |
 | `nx-ir-resource-limit` | A limit above was exceeded. |
 
 ## Tests
 
-`cargo test -p nx-ir-runtime` runs the conformance corpus in `specs/ir-conformance` (every
+`cargo test -p nx-ir-runtime` runs the template engine's build over every corpus entrypoint and
+lifecycle start against a model that shares no code with it (the root evaluated by the
+value-evaluation methods, each authored component replaced by what the bare lifecycle renders),
+with `render_once` checked against the first batch in value and in fuel, and the session scripts
+of `specs/value-stream/runtime`, whose batches are pinned byte for byte
+(`tests/session_scripts.rs`), with the meter reports beside them compared under
+`--features metered`, which CI also runs; the engine's scenarios that compile NX source are in
+`cargo test -p nx-api --test codegen_parity ir_session`. It also runs the conformance corpus in `specs/ir-conformance` (every
 entrypoint and lifecycle, with and without debug sections, with and without an origins report),
 `tests/origins.rs` (the origin of a record built in a loop, shown through a step, built by a
 library or by `apply`, held in state through a dispatch given no report, passed back by the host
@@ -972,29 +905,23 @@ tests, and `tests/allocation.rs`, which counts the bytes a refused concatenation
 that the budget is charged before a string is built, and the bytes refused input allocates to show
 that it is measured before it is copied. The tests that compile NX source, including
 the differential run against the interpreter, need the compiler and live in `nx-api/tests/codegen`
-(`cargo test -p nx-api --test codegen_parity ir_runtime`), as do the instance tree's, one for each scenario of its
-specification (`cargo test -p nx-api --test codegen_parity ir_instance_tree`). Beside them, a
-differential stress test drives the tree with seeded random root changes, taps, host descriptors
-and removals, and checks it after each step against a model built on the bare lifecycle
-(`cargo test -p nx-api --test codegen_parity ir_instance_tree_stress`). The model holds each
-node's state by key, runs each tap through `dispatch_component_actions` on instances it
-initialized itself, against the node that created the handler and with emits routed to the
-parent's handler, and initializes every node afresh from the root values, the place's overrides
-and that state. The tree must hold the model's nodes and no others, with the model's state and
-output; an operation must fail exactly when the model's does, and then change nothing; the host
-effects must be the model's; every node must be settled after the pass, and before it unsettled
-exactly where something rendered; the change set must be the model's in both directions; and a
-node that rendered to equal output must have had a reason to, such as a changed value at its
-place. The module documentation lists what its program covers and what it does not.
-`NX_TREE_STRESS_SEEDS` and `NX_TREE_STRESS_ITERATIONS` set how much it runs (20 seeds of 30 steps
-by default), `NX_TREE_STRESS_BASE_SEED` the first seed (0 by default, so a pull request's run
-always tries the same seeds), and `NX_TREE_STRESS_SEED` runs one seed; a value that is set must
-be a whole number, and the counts at least 1. A failure, a panic in the runtime included, names
-the seed and the step and gives the command that runs it again. `NX_TREE_STRESS_ALL` runs every
-seed past differences of output or state and sums them up by node. The nightly `thorough.yml`
-workflow runs 1000 seeds of 100 steps from a base seed it derives from the run's id, so each
-night tries new seeds; it can also be started by hand with other counts, a base seed and a
-branch, and its job summary gives the base seed and the command that reruns a failing seed.
+(`cargo test -p nx-api --test codegen_parity ir_runtime`), as do the session's update scenarios
+(`cargo test -p nx-api --test codegen_parity ir_session_update`). Beside them, a differential
+stress test (`cargo test -p nx-ir-runtime --test session_stress`) drives a session over every
+scripted root with seeded random taps, flushes, resets, argument changes and environment changes,
+and after each flush checks it against the rebuild model, a session started from the same
+arguments, environment and state: a mirror reads the same value, the two hold the same component
+state, and two handlers drawn at random do the same in a clone of each. An environment change
+sets some of the environment values the program declares to values drawn by the kind of their
+defaults and clears the others; an argument change draws from the values the root's script gives
+it. One seed in three runs with `maxLiveNodes` just above the first build, so some flushes fail
+and the session restores. A flush right after a flush must write nothing. `NX_SESSION_STRESS_SEEDS` and `NX_SESSION_STRESS_ITERATIONS` set how much it runs
+(4 seeds of 40 steps for each root by default), `NX_SESSION_STRESS_BASE_SEED` the first seed (1 by
+default, so a pull request's run always tries the same seeds), and `NX_SESSION_STRESS_SEED` runs
+one seed. A failure names the seed, the step and the root. The nightly `thorough.yml` workflow
+runs 1000 seeds of 100 steps from a base seed it derives from the run's id, so each night tries
+new seeds; it can also be started by hand with other counts, a base seed and a branch, and its job
+summary gives the base seed and the command that reruns a failing seed.
 The cost tests remain in `nx-codegen`; they run generated host values
 through this runtime and the TypeScript one and hold this runtime's allocations to its counts
 (`cargo test -p nx-codegen --test cost_differential` and `--test cost_allocation`).

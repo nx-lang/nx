@@ -145,7 +145,7 @@ reader that evaluates by index never needs to look ahead and no node reaches its
 | 10 | if | `[10, node, node, node?]` | Condition, then-branch, else-branch. An `if` with no else yields the empty value, `[]`, when the condition is false. |
 | 11 | ifIs | `[11, node, [[[node...], node]...], node?]` | Scrutinee, arms (each a pattern list and a body), else-branch. The `{}` pattern, which matches the empty value, is an empty `array` node, `[12, []]`, in an arm's pattern list; a module with one requires `occurrence-v1`. |
 | 12 | array | `[12, [node...]]` | A list literal. With no elements it is the empty value, `{}` in source, and `ir explain` prints it as `{}`. |
-| 13 | for | `[13, slot, str, slot?, str?, node, node]` | Item slot and name, index slot and name (both absent when there is no index), iterable, body. Yields the list of body values. |
+| 13 | for | `[13, slot, str, slot?, str?, node, node, node?]` | Item slot and name, index slot and name (both absent when there is no index), iterable, body, and the loop's *key* when it has one. Yields the list of body values. The key is a trailing node operand, present only for a loop over items that have a key, written after the iterable as `key …` or taken from the item type's key clause, and only in a module that lists `keys-v1`. It is evaluated, when a runtime evaluates it, in the loop's frame with the item and index slots bound, and yields the item's key: for a type's key of one field a `member` node reading that field from a `slot` node of the item, for several an `array` of such nodes in clause order, and for a written key the written expression. A key taken from the item type carries the whole loop's debug span. The key is a child for every analysis but evaluation; see *Evaluation cost*. A `for` the compiler writes for a binding that is not a loop, as the `with` rewrite does, never has one. |
 | 14 | member | `[14, node, str]` | Reads the named member of the base object. |
 | 15 | record | `[15, ref, [[str, node]...], [node...]]` | Constructs the record the reference names from named properties and content children. Defaults, required fields, the content field and whether the record is an update record all come from the declaration. |
 | 16 | unionCase | `[16, ref, str, [[str, node]...], [node...]]` | Constructs a case of the union the reference names. The string is the case name. A constant case evaluates to its bare name. |
@@ -154,7 +154,7 @@ reader that evaluates by index never needs to look ahead and no node reaches its
 | 19 | actionHandler | `[19, ref, str, ref, slot, ref?, node, 1?]` | An action handler, `onTapped=<State.Update count={count + 1} />`: the component and the name of the emit it answers, the action record it accepts, the slot of its `action` binding, the owner component whose body bound it (absent at the root), the body, and an optional environment flag `1`, present when the body can read an environment value. Evaluating the node captures the slots the node and the nodes beneath it read, and a flagged node also the overrides of the `envProvide` nodes around it; the body runs when a host dispatches the action. A flag requires `environment-v3`, and a flag cell other than `1` is malformed. See *Action handlers*. |
 | 20 | text | `[20, node, str]` | The canonical text form of a primitive value: the operand, and the name of its static type, one of `int`, `int32`, `int64`, `float32`, `float64` or `boolean`. See *Text conversion*. |
 | 21 | namedCall | `[21, node, [[str, node]...]]` | A call of a function-typed value by name, `<Row Item={c} Index={i} />` where `Row` is a parameter, a prop or a `let`: the callee, which evaluates to a function value, then each argument as a name and a node, in source order like any property list. The runtime binds the arguments to the callee's own parameters by name — a name the declaration lacks is dropped, a parameter it declares must be present. See *Function values*. |
-| 22 | forRange | `[22, slot, str, slot?, str?, node, node]` | A `for` whose iterable evaluates to a `Range` record, with the layout of a `for`. The body runs once per integer from the range's `start` upward, stopping before `end` or after it when `endInclusive` is true, with the item bound to that integer and the index, when present, to its position from zero. An empty or reversed range runs the body no times. Yields the list of body values. Requires `ranges-v1`. |
+| 22 | forRange | `[22, slot, str, slot?, str?, node, node, node?]` | A `for` whose iterable evaluates to a `Range` record, with the layout of a `for`, its optional trailing key included. The body runs once per integer from the range's `start` upward, stopping before `end` or after it when `endInclusive` is true, with the item bound to that integer and the index, when present, to its position from zero. An empty or reversed range runs the body no times. Yields the list of body values. Requires `ranges-v1`. |
 | 23 | exists | `[23, node]` | `x?`: `true` when the operand holds at least one item, `false` when it is the empty value. Requires `occurrence-v1`. |
 | 24 | optionalMember | `[24, node, str]` | `x?.m`: the named member of the base when the base holds a value, and the empty value when the base is empty. Requires `occurrence-v1`. |
 | 25 | coalesce | `[25, node, node]` | `x ?? y`: the left operand when it holds at least one item, otherwise the right, which is evaluated only when the left is empty. Requires `occurrence-v1`. |
@@ -165,6 +165,7 @@ reader that evaluates by index never needs to look ahead and no node reaches its
 | 30 | envRead | `[30, ref]` | `env.name`: the value the environment gives the `environment` declaration the reference names. A field read after it is an ordinary `member`. Requires `environment-v1`; see *Environment values*. |
 | 31 | envProvide | `[31, [override...], node]` | A `provide` block, or an element written with `env.` attributes: the overrides, each `[ref?, [str...], node, formula?]` naming an `environment` declaration, a field path that may be empty and the value, evaluated in order outside the block, and the body, evaluated inside them. An override with no reference is a bundle: its value is an `env.Update`, applied entry by entry (`provide env with b { … }`). An override with the formula flag `1` is a formula: its value is captured where it is written and computed at each read that reaches it. Requires `environment-v1`; a bundle or formula override requires `environment-v2`. |
 | 32 | envUpdate | `[32, [override...], base?]` | An `<env.Update>` bundle, or the bundle a `with` field list makes: the overrides, in the layout of `envProvide`, and an optional base bundle node whose entries come first, so `b with { x=1 }` is `b`'s entries then `x`. Requires `environment-v1`; a base, a bundle override or a formula requires `environment-v2`. |
+| 33 | envContent | `[33, node]` | Deferred markup: an `element` or `component` node whose own reads include the environment, written where its place in the output is not known (a call argument, a function's result, a top-level value, a record field, an authored component's content). Evaluating it does not evaluate the body: it captures a *markup formula*, which runs where its value is placed. The body is an `element` or `component` node, or the image is malformed. Requires `environment-v4`. See *Markup formulas*. |
 
 A `{ expression }` block in NX source is its expression; it has no node of its own. NX has no
 syntax for a local `let` binding or an index expression, so neither has a node kind. A function
@@ -263,7 +264,7 @@ declarations use the names the language gives them: `User.Update`, `User.Propert
 | --- | --- | --- |
 | 0 | function | `[0, str, [[str, type, node?, flags]...], node, type?, flags]` — name, parameters (name, type, default, flags: bit 0 content, bit 1 optional), body, declared result type and result flags. A parameter declared `p?:T` is typed by its read type, `T?` (`T*` for `p?:T+`), and sets the optional bit, so a call that leaves it out binds the empty value. A default is a node of the function's frame. See *Parameters a call leaves out* and *Results*. |
 | 1 | value | `[1, str, node, type?]` — name, value and declared type. See *Results*. |
-| 2 | record | `[2, str, [field...], [ref...], isAbstract, ref?]` — name, fields, abstract bases nearest first, `0` or `1`, and the update target when the record is a derived `T.Update`: the record, action or state record it patches. |
+| 2 | record | `[2, str, [field...], [ref...], isAbstract, ref?, [int...]?]` — name, fields, abstract bases nearest first, `0` or `1`, the update target when the record is a derived `T.Update`: the record, action or state record it patches, and the record's *key fields* when its type has a key clause, its own or an inherited one: the indexes into the flattened field list of the clause's fields, in the clause's written order. The list is a trailing operand, present only in a module that lists `record-keys-v1`; it is never empty, names each field once, and a derived record carries none. A runtime that realizes items reads an item's key from it; any other runtime validates it and ignores it. |
 | 3 | component | `[3, str, [field...], [field...], node?, flags, [[str, ref]...], ref?]` — name, props, state, body (absent for an external component), flags: bit 0 abstract, bit 1 external, the emits: each an emit's local name and a reference to its action record, inherited emits included, in declaration order, and the component's state record, `<Component>.State`. An inherited emit's reference names the module that declared it. The state record is present only when the image emits it, which it does when the module references the state record, its update record or its property union; a component whose state no handler patches and nothing names has none. The state fields stay in the component's own list, with their defaults, since the state record carries none. |
 | 4 | union | `[4, str, [[str, [field...], isConstant]...], [ref...], ref?]` — name, cases (name, fields, `0` or `1`), abstract bases, and the property target when the union is a derived `T.Property`. |
 | 5 | typeAlias | `[5, str]` — name only. |
@@ -334,8 +335,11 @@ The tables live in *sections*, each starting on a four-byte boundary and listed 
 | 4 | nodes | The node table. |
 | 5 | declarations | The declaration list. |
 | 6 | debug | Spans and source text; optional (see *Debug section*). |
+| 7 | templates | The constructions of the node table as templates (see *Templates*). |
 
-Kinds `0` to `5` are required, each exactly once. A reader skips a directory entry whose kind it
+Kinds `0` to `5` are required, each exactly once. Kinds `6` and `7` are optional and appear at most
+once; the compiler always writes `templates`, and it lists no required feature, so a reader that
+does not use templates skips it like an unknown section. A reader skips a directory entry whose kind it
 does not know, so a section can be added later without a schema change; a section whose layout
 changes is a schema change.
 
@@ -462,6 +466,296 @@ The CLI writes the section; the SDKs omit it unless asked. An image without it p
 evaluates exactly as one with it. A runtime diagnostic cites the span when the section is present
 and the declaration's name when it is not.
 
+### Templates section
+
+The templates section describes the constructions of the node table as *templates*: for each tree
+of constructions, which fields are fixed and which are expressions, with every field addressed by a
+small integer. It points into the node table and copies nothing out of it, so a runtime that skips
+the section evaluates exactly as one that reads it. The Rust reader validates it when it opens an
+image; the TypeScript runtime skips it. Neither evaluates through it yet.
+
+#### Templates and where they split
+
+A *construction node* is a `record`, `component` or `element` node, or a `unionCase` node of a case
+that is not constant. An `element` node tagged `$bindings` is a binding bag, not a construction, and
+belongs to no template. A *template* is a tree of construction nodes in which each child is a
+property value or content item of its parent; its *root* is a construction node that is not a
+property value or content item of another construction node: a declaration body, a `for` body, an
+`if` branch, a call argument, a default, an `envProvide` body, a handler body. Every construction
+node is in exactly one template.
+
+Each property entry and content item of a template node is exactly one of these:
+
+| In the source | In the template |
+| --- | --- |
+| A construction node | A child template node at `(field, position)` |
+| A literal whose value at the field's type is itself, or a number at a `float32` field (see *Static entries*) | A static entry |
+| Any other node in a single-valued field, or the whole body of a single-valued content field | A *value hole* |
+| Any other content item on an element, on a many-valued content field, or when the body has more than one item | An *items hole*, yielding zero or more items |
+| A `$spread` entry | A *spread hole* |
+| A field left out whose default is a local literal at its own type | A static entry, from the default |
+| Any other field left out that has a default | A *default hole* |
+
+So `if`, `ifIs`, `for`, `forRange`, `call`, `namedCall`, `slot`, `envProvide`, `member` and
+`concat` nodes all become holes, and a call such as `RowView(row)` is a hole whose callee's body is
+a template of its own. A text body bound to a `string` content field is one `concat` chain, and so
+one value hole.
+
+#### Layout
+
+The section is two tables, each a `count`, then `count + 1` cell offsets, then a pool, like every
+other table. The template table starts at the cell after the shape table's pool.
+
+```
+shape:     [str tag, n, str...]
+template:  [decl, case?, handler?, root, n, tnode..., n, static..., n, hole..., n, (n, field...)...]
+tnode:     node, shape?, parent?, field?, position?, staticStart, staticCount, holeStart, holeCount
+static:    field, position?, node
+hole:      kind, tnode, field?, position?, node?, extra
+```
+
+`?` marks a cell that may be `none`.
+
+- `decl`, `case` and `handler` are the frame the template's holes run in: the declaration whose
+  nodes these are, the index of the union case when the frame is a case's (a case field's default),
+  and the innermost `actionHandler` node when the template is in a handler body. `root` is template
+  node `0`'s node.
+- Template nodes (*tnodes*) are 9 cells, in pre-order. `shape` is present exactly on an element
+  tnode. A child tnode names its parent tnode and the `(field, position)` it holds in it. Each
+  tnode's static entries and holes are contiguous runs of the template's static and hole lists,
+  together covering each list in tnode order, so tnode `k`, its statics and its holes are indexed
+  in place.
+- Static entries are 3 cells, sorted by `(field, position)` within a tnode. `node` is the literal's
+  node: a `bool`, `string` or `number` node, an empty `array` (only at position `none`), or a
+  `unionCase` of a constant case.
+- Holes are 6 cells. `kind` is `0` value, `1` items, `2` default or `3` spread. Within a tnode, value,
+  items and spread holes come in the order of their entries in the node's property and content
+  lists, and default holes follow in field order. `node` is the hole's expression; for a default
+  hole it is the declared default, or `none` for a default of a declaration in a linked module,
+  which the runtime finds in the declaring module when it links. A spread hole's `field` is `none`
+  and its `position` is its index in the node's property list, which orders spreads against each
+  other and against plain properties.
+- `extra` is a default hole's flags (bit `0`: conditional) and, for a spread hole, the index into
+  the template's last list, which holds each spread hole's field references. It is `0` on value
+  and items holes.
+- Templates are sorted by root node index, so a runtime finds a construction's template by binary
+  search and its tnode by a scan of the template, or by an index it builds once.
+
+#### Field references
+
+A field reference is one cell:
+
+- on a `record` or `unionCase`, the index into the declaration's flattened field list, inherited
+  fields first, or into the case's fields;
+- on a `component`, the index into the declaration's prop list, or, with bit `30` set, the index
+  into its emit list: a property named `on<Emit>` for an emit the component declares is a handler,
+  even when it could also name a prop, which is the rule evaluation applies;
+- on an `element`, the index into the module's *element shape* for the tag.
+
+The module has one shape per element tag: the tag, then property names. Shapes are in the order
+their tags are first used and names in the order they are first used, where "first" is the lowest
+node index, scanning each node's property list in order, then the property lists of the binding
+bags spread into it, then `content` when the node has content items. Bit `31` is never set, so
+`0xFFFFFFFF` stays `none`. A string only the section names, such as `content` or a tag no other
+section names, is appended to the string table after every string the other sections name, so no
+other index moves and every other section is the bytes it would be without templates.
+
+#### Static entries
+
+A literal is a static entry only when its value at the field's declared type is the literal itself,
+or a number at a `float32` field, so a consumer uses it without normalizing it. Otherwise it is a
+value hole. That makes a hole of:
+
+- a literal at a `+` or `*` field, which normalization wraps in a list;
+- `{}` at an optional field, which normalization omits;
+- `{}` at a content position, which yields no item (see *Content*);
+- any value on an update record, where `{}` means cleared;
+- a float at an integer field, and a literal that normalization refuses at its field's type: an
+  integral value that is not exactly a `float32` at a `float32` field, an integer outside the range
+  of an `int32` field, a wide integer;
+- a value under a constrained field that has a `check` node, which is never a literal.
+
+A constrained field counts as its base type. A literal bound to it is checked when the program
+compiles and has no `check` node, so `r: float32 where in 0.0..=1.0` takes a static `0.5`.
+
+A consumer reads a `number` static entry at a field whose type, or item type, is `float32`,
+constrained or not, as the literal rounded to the nearest `float32`, ties to even, which is what
+normalization makes of it; it reads every other static entry as the literal. The compiler writes a
+literal at a `float32` site already at that width, so `<Swatch l=0.623 />` holds the constant
+`0.6230000257492065` and the rounding leaves it as it is, but a consumer rounds regardless. An
+element has no field types, so its literals are read as they are.
+
+An integer at a float field is static, since widening it is unobservable. Every literal on an
+element is static, since an element's properties are not normalized. A constant union case is a
+literal, written as its `unionCase` node.
+
+#### Spreads
+
+A spread hole runs the existing bag evaluation (`conditional-properties-v1`) and carries the list
+of the target's field references that any of its bags can set. An element's shape includes the
+names its bags set, and a handler property inside a bag sets bit `30` like any other. A field a
+spread hole can set and no plain property sets is *conditional*: its default is always a default
+hole with the conditional flag, never a static entry, and a consumer evaluates it only when no bag
+set the field. A required field that only a spread sets is in the spread's list and has no entry
+of its own.
+
+#### Content
+
+Content is the field the declaration marks as content, or `content` on an element. On an element, on
+a many-valued content field, and whenever the body has more than one item, entries carry the item's
+position in the node's content list, dense from `0`, and anything that is not a construction or a
+static literal is an items hole. Each static entry there is exactly one item, so `{}`, which yields
+none, is an items hole: `<i>{true}{}{3}</i>` has statics at positions `0` and `2`, an items hole at
+`1`, and binds `content` to `[true, 3]`. A single-valued content field's one-item body is one entry
+at position `none`: a value hole, a static entry or a child tnode. How the items become the field's
+value is the rule of `record`, `element` and `component` evaluation: no body leaves the field to its
+default; on an element one item is bound as itself, several as a list and none leaves the field
+absent; elsewhere a field that admits many items binds a list, even for one item, and a field of
+exactly one or `?` binds a single item as itself. Content supplied as an ordinary property is a
+value hole or a static entry like any other property.
+
+#### Defaults
+
+A template describes the complete value, so a defaulted field the construction leaves out has an
+entry. A local declaration's literal default at its own type, a number at a `float32` field
+included, is a static entry holding the default's node, frozen at compile time, which is safe
+because the declaration and the construction are compiled together. Any other default of a local declaration is a default hole naming the
+default's node, run in the declaration's frame after the fields before it are bound. A default of
+a declaration in a linked module is a default hole whose node is `none`. A field left out with no
+default has no entry, and neither has an element's or an update record's left-out field, which
+normalization does not default.
+
+#### Validation
+
+The Rust reader checks, when it opens an image, that the section follows its layout, with every
+index inside its table; that templates strictly increase by root and `root` is tnode `0`'s node;
+that each parent precedes its child and a child's `(field, position)` is the parent's entry that
+holds it; that every construction node is exactly one tnode's node and each tnode accounts for each
+property entry and content item exactly once; that the static and hole runs tile their lists and a
+hole's `tnode` is its run's; that `shape` is present exactly on element tnodes and names the tag;
+that `case` is a case of `decl` and `handler` an `actionHandler` node; that a field is never both
+static and a hole, value and default holes are unique per field, and items holes and positions
+appear only where *Content* allows them; that bit `30` appears only on component tnodes and bit
+`31` never; that static nodes are of the kinds above, and a static `number` at a local
+declaration's `float32` field is not an integral value inexact as a `float32`; that tnodes are in
+pre-order, statics sorted by `(field, position)` and holes in the order *Layout* gives, with no node held by two entries of
+a tnode; that a root is not a property value or content item of another construction node and a
+value or items hole's node is not a local construction node; that a spread hole's field list, for
+an element or a local declaration, is exactly the fields its bags set, each once, in the order
+they first set them; that a conditional default's field is in a
+spread's list on its tnode and a default for a field in that list is conditional; that a `none`
+default node appears only for a linked declaration; that for a local declaration every defaulted
+field the node leaves out has exactly one default entry whose node is that field's declared default;
+and that field references are inside their shape or the local declaration's lists. A `unionCase` of
+a linked union is accepted as a tnode or a static entry, since its constness is known only from the
+linked declaration. A section that fails is refused with the diagnostic `nx-ir-templates`. The
+reader checks the section in place over the image's cells, decoding no table into a model and no
+string, so opening an image stays linear in its size.
+
+What a template assumes about a declaration in a linked module (field references into it, the
+constness of its union cases, which literals are its fields' values, its content field and that
+field's occurrence, which fields have a default, and its emits) is checked when the Rust runtime
+links a program: `Program::link` makes the reader's checks again for every template that holds a
+node of a linked declaration, this time against the declarations linked, and a template that fails
+makes linking fail with `nx-ir-templates-link`, naming the module, the template and the declaration.
+Modules linked at the versions they were compiled against always pass; under
+`LinkOptions::allow_version_mismatch` a module compiled against another revision of a library may
+not. One resolver in `nx_ir::construct` answers what a node constructs for the compiler's template
+extractor, the reader, `ir explain`, the stream-template derivation and the runtime, over the image
+or over the compiler's model, so the rules are written once.
+
+The Rust runtime's test suite checks the rest. Its template expander rebuilds every construction of every corpus entrypoint
+and component lifecycle from its template, and requires the value ordinary evaluation produces,
+field order included. It uses each static entry exactly as stored, as the field's final value,
+without normalizing it, except that it rounds a number at a `float32` field as every consumer must,
+and at a content position as exactly one item, so a static that is not the field's value shows as a
+disagreement. It also checks each template's `decl`, `case` and `handler`
+against the frame the construction runs in. Tests that seed a wrong static or a wrong hole into a
+section the reader accepts show that the expander reports them.
+
+#### Worked example
+
+The spike's row view and the page around it:
+
+```nx
+type Row = { id: int label: string }
+
+let RowView(row: Row, selected: boolean) = <tr class={if selected { "danger" } else { "" }}>
+  <td class="col-md-1">{row.id}</td>
+  <td class="col-md-4"><a>{row.label}</a></td>
+  <td class="col-md-1"><a><span class="remove" /></a></td>
+  <td class="col-md-6" />
+</tr>
+
+let page(selected: int, rows?: Row+) = <div class="container">
+  <div class="jumbotron"><h1>{"NX rows"}</h1></div>
+  <table class="table">
+    <tbody>
+      {for row in rows { RowView(row, row.id == selected) }}
+    </tbody>
+  </table>
+</div>
+```
+
+`nxlang ir explain` ends with the templates block, one tree per template, each tnode as
+`field[position]=<tag> @node`, static entries as `name=value`, the literal as the image holds it, and
+holes as `name={hole k: kind @node}`:
+
+```
+templates
+  template @20 in RowView
+    <tr> @20
+      class={hole 0: value @3}
+      content[0]=<td> @7
+        class="col-md-1"
+        content[0]={hole 1: items @6}
+      content[1]=<td> @12
+        class="col-md-4"
+        content[0]=<a> @11
+          content[0]={hole 2: items @10}
+      content[2]=<td> @17
+        class="col-md-1"
+        content[0]=<a> @16
+          content[0]=<span> @15
+            class="remove"
+      content[3]=<td> @19
+        class="col-md-6"
+  template @38 in page
+    <div> @38
+      class="container"
+      content[0]=<div> @25
+        class="jumbotron"
+        content[0]=<h1> @24
+          content[0]="NX rows"
+      content[1]=<table> @37
+        class="table"
+        content[0]=<tbody> @36
+          content[0]={hole 0: items @35}
+```
+
+`RowView`'s `tr`, its four `td`s, two `a`s and the `span` are one template of eight tnodes, in
+pre-order, with the `tr` as tnode `0` and no frame beyond the declaration. Every `class` but the
+`tr`'s is a static entry naming its string node, and the only holes are the `tr`'s `class`, a value
+hole on the `if`, and the two member reads, items holes because element content takes any number of
+items. In `page`, the `for` splits the structure: the `div`s down to the `tbody` are one template,
+and the `for`, whose body calls `RowView`, is one items hole in the `tbody`'s content. Element
+fields are addressed through the shapes, one per tag, with names in the order they are first used.
+In this module `class` is used before any content, so `content` is field `1` of the `td` shape,
+after `class`, and field `0` of the `a` shape. The module's statistics:
+
+```
+module main.nx
+templates 2
+template nodes 13 (mean 6.50 per template, max 8)
+static entries 9
+holes 4 (value 1, items 3, default 0 with 0 conditional, spread 0)
+binding bags 0
+```
+
+`nxlang ir explain --stats` prints the module's totals in place of the explanation: templates,
+template nodes with the mean and largest template, static entries, holes by kind, conditional
+defaults and the binding bags of its spreads.
+
 ## Image
 
 An image begins with a 16-byte header of four cells:
@@ -508,9 +802,9 @@ node and type cell of every image with its own entry index, which is the bound t
 describes. The TypeScript suite damages the smallest image that owns a function entrypoint and links
 and evaluates every damaged image it accepted, so a hostile artifact is exercised through evaluation
 and not only through opening. The Rust runtime's suite does the same over every cell of every
-image of every corpus program whose images are all within 16,384 bytes, running each damaged
-image's function entrypoints and component lifecycles. That is every program but the two large
-ones: overwriting a cell runs the whole program again, so they are cut at every boundary and not
+image of every corpus program whose images are all within 20,480 bytes, templates section included,
+running each damaged image's function entrypoints and component lifecycles. That is every program
+but the large ones: overwriting a cell runs the whole program again, so they are cut at every boundary and not
 swept cell by cell.
 
 ## Required features
@@ -525,7 +819,10 @@ callee, or which contains a `namedCall` lists `function-values-v1`; one whose ty
 function reference type (kind `6`) lists `function-reference-type-v1`, so that a runtime that
 predates the kind refuses the module by name rather than as malformed, and lists
 `function-values-v1` too only on that feature's own terms; one that contains a `forRange`
-lists `ranges-v1`; one that contains an `exists`, `optionalMember` or `coalesce` node, or an `ifIs`
+lists `ranges-v1`; one that contains a `for` or `forRange` node with a key lists `keys-v1`, and a
+reader refuses as malformed a module that holds a key without listing it; one that declares a
+record with a key-field list lists `record-keys-v1`, and a reader refuses as malformed a module
+that holds such a list without listing it; one that contains an `exists`, `optionalMember` or `coalesce` node, or an `ifIs`
 arm with the `{}` pattern, lists `occurrence-v1`; one that contains a `standardMath` node lists
 `standard-math-v1`; a `standardColor` node lists `standard-color-v2`; one whose type table holds a
 `constrained` entry, or whose nodes hold a `check` or an `interval`, lists `constraints-v1`; one that
@@ -535,7 +832,9 @@ bundle override in an `envProvide`, or an `envUpdate` with a base lists `environ
 a runtime refuses such a module that does not list it, rather than evaluating a formula where it is
 written. One that holds an `actionHandler` with the environment flag lists `environment-v3`; a
 runtime refuses such a module that does not list it, rather than running the handler without the
-overrides around it. Constructing a range needs no feature: that is an
+overrides around it. One that holds an `envContent` node lists `environment-v4`, and a runtime
+refuses as malformed a module that holds one without listing it, rather than evaluating the markup
+where it is written. Constructing a range needs no feature: that is an
 ordinary record construction, and only iterating one is a node a runtime may not know. A `seq` type
 needs none either: it is a type kind, not a node, so a module that declares `string?` fields and
 never tests, steps through or falls back from one lists nothing. A runtime that does not know a
@@ -719,7 +1018,7 @@ component <LocaleList items?:string+ emits { Picked { item:string locale:string 
 
 A dispatch runs each handler in the environment the host gives for the call, so a host gives the
 environment of the instance that created the handler. For an emit, the exact route is to dispatch
-the parent's `on<Emit>` token against the parent's instance, as the instance tree does. A host that
+the parent's `on<Emit>` token against the parent's instance, as a session of the Rust runtime does. A host that
 dispatches the emit against the child, in the child's environment, applies the overrides on the
 child's descriptor and the handler's captured ones one after the other: the same for an override
 that sets a value, but twice for one that reads the value it sets, such as
@@ -797,6 +1096,66 @@ descriptor costs one operation. The lookup itself costs nothing beyond the nodes
 A handler's captured overrides cost nothing to capture or to push when it runs; its reads are
 charged as any other reads (*Action handlers*).
 
+### Markup formulas
+
+Markup reads the environment of the place it ends up in the output. Markup in a component's own
+output is already at its place and is emitted as before. Markup written anywhere else whose own
+reads include the environment (its properties' and content's reads, through the functions and
+values it names, leaving out handler bodies, formula override values and nested markup) is an
+`envContent` node, and evaluating it captures a markup formula instead of building the markup.
+
+**The formula.** A formula holds the module, the declaration and the node, the module's
+fingerprint, the values of the locals the node and the nodes beneath it read in ascending slot
+order, found from the image as a handler's slots are, and, as `around`, the `$env` entries of the
+`envProvide` nodes being evaluated around it, outermost first. It passes through locals, arguments,
+lists, records and props unrun, as one item of the type its node names, never empty.
+
+**Stamps.** The `envProvide` walk that adds overrides to component descriptors also stops at each
+formula and adds the overrides in front of any it holds: its *stamps*.
+
+**Placing.** A runtime places the output of each component render and the result of each
+entrypoint call: a walk through sequences, records, and the fields and content of elements, which
+stops at each descriptor of a component declared with a body (its props are the child's to place),
+runs each formula it reaches in the environment of the evaluation, and places the result in turn.
+
+**Running.** Every run, to place a formula, for an operation or to settle it, evaluates the body
+with the captured locals bound, as an `envProvide` of the stamps would: the stamps are layers of the
+run's environment, the last nearest, and are then added in front of any already there to every
+component descriptor and formula the result reaches. While a formula runs, a handler or a nested
+`envContent` node captures the formula's `around` followed by the `envProvide` nodes evaluated
+inside the run, never the stamps or the place.
+
+**Operations.** A `member` or `optionalMember` read, an `ifIs` pattern and text conversion run a
+formula they read, and `eq` and `ne` place both operands first, in the environment of the
+operation. Sequence operations (counting, indexing, iterating) never run one. A value written to
+state, emitted in an action or returned by a handler is *settled*: every formula it holds, at any
+depth, authored descriptors' props included, is run in the handler's environment.
+
+**Host form.** A formula a host value holds inside an authored component descriptor's props, in the
+value of an `$env` entry, or in a handler's captured slots or overrides is written
+`{ "$type": "$content", "module", "declaration", "node", "fingerprint", "locals", "$env"?,
+"around"? }`, with `fingerprint` as a decimal string, `locals` a record by local name in canonical
+form, and `$env` (the stamps) and `around` as lists of `$env` entries, each left out when empty.
+A formula's host form may also carry `token`, a string the retired instance tree wrote to name the
+formula's builder. No runtime writes one now, and one a host hands in is ignored: it is not a field
+of the formula and takes no part in equality.
+Entering one checks only its shape. A formula whose module is not in the program, whose fingerprint
+is not that module's or whose node is not an `envContent` node is refused with
+`nx-ir-boundary-type` when it runs. A host value holds a formula nowhere else, since outputs and
+results are placed before they are converted.
+
+**Cost.**
+
+| Event | Cost |
+| --- | --- |
+| Evaluating an `envContent` node | one operation; finding its locals and capturing `around` cost nothing |
+| Adding an `envProvide`'s overrides to one formula | one operation, as for one descriptor |
+| Adding a run's stamps to one descriptor or formula its result reaches | one operation |
+| The placement and settling walks | nothing |
+| Running a formula (placing, an operation, settling) | its body's nodes, each time; a failing run up to the node that fails |
+| Comparing two formulas by computation | one operation for the pair, then their locals in slot order (a state field only handler bodies beneath the markup read left out), then their stamps and `around`, stopping at the first difference |
+| Writing a formula's host form | one operation, then its locals and entries as values are written |
+
 ### Reusing derived results
 
 Within one call, a runtime keeps the last result of each *derived result* it evaluates and reuses
@@ -841,70 +1200,62 @@ place of the old. A reused result's recorded values count as reads of every deri
 evaluated around the use, each with its token computed again below where that evaluation began.
 Comparing tokens costs nothing, so a reused result costs nothing beyond the node that asked for
 it: one operation for the `reference` or `envRead` node. Its nodes are not evaluated and its value
-is not checked against its type again. Outside the instance tree nothing is kept from one call to
+is not checked against its type again. Outside a session nothing is kept from one call to
 the next, so a call's count depends only on its images and input. A failure ends the call, so no
-failure is kept. For a call the instance tree makes, a reused result's use is added to the render's
-record of its inputs, as evaluating it would have added it.
+failure is kept. In a session, a reused result's use is added to the record of the computation that
+used it, as evaluating it would have added it.
 
 Reuse changes no result. Because it does less work, a call may stay under a call depth, native
 stack or operation limit that evaluating every use afresh would reach: a default evaluated near the
 top of a call and reused far down it is not evaluated at the depth of the deep read. Both runtimes
 reuse alike, so they reach the same limits.
 
-**Results the instance tree keeps.** The Rust instance tree also keeps derived results across the
-calls it makes. A top-level value, a default or an entry-module provide that a render evaluated is
-kept when none of the reads it made, at any depth, was supplied or capped by a layer the render
-pushed; a formula, and the bundle of a render's own `envProvide`, is reused within one call only.
+**Results a session keeps.** A session of the Rust runtime also keeps derived results across its
+flushes. A *computation* of a session is one run of a hole, of a block nested in one, of a
+component's body or of a provide scope's override. A top-level value, a default or an entry-module
+provide that a computation evaluated is kept when none of the reads it made, at any depth, was
+supplied or capped by a layer the computation pushed itself; a formula, and the bundle of an
+`envProvide` inside an expression, is reused within one run of one computation only. The provide
+scopes and stamps around a computation are layers of its place, not layers it pushed. A result that
+is or holds markup still waiting for a place, or a handler, is not kept: it is evaluated again at
+each use. A dispatch keeps what it evaluates for the length of the call only.
+
 A kept result has a record of its *direct inputs* in the order it read them: a read no layer of
 its place sets is a root read, with an edge to the kept result that supplied it when a default or
 a provide did; a read a layer sets is an override-supplied read holding the value found; and a
 kept result used otherwise is an edge. What no kept result stands for is a direct input of what
 encloses it: a formula's reads, the reads of a formula entry of an entry-module bundle, and the
-reads of a result evaluated under the render's own overrides, and, after an override-supplied
-read, the sources of the render's own field overrides on top of it; the place's own formulas are
-not, since the value found stands for them. A read inside the source of
-an override the render pushed itself, as `env.x` in `provide env.x={env.x + 1}`, is a read of what
-is beneath it. A read a layer of the place sets, when a source of it was evaluated under an
-override the render pushed itself, counts as changed at every check, since the value found there
-is not one a lookup at the place gives. So with
+reads of a result evaluated under the computation's own overrides. A read inside the source of an
+override the computation pushed itself, as `env.x` in `provide env.x={env.x + 1}` inside an
+expression, is a read of what is beneath it. So with
 `provide env with <env.Update gap={env.space * 2} />`, a read of `gap` is a root read of `gap`, with
-an edge to the bundle, and a root read of `space`. A render's record has the same form, starting
-with what normalizing its props read, a default that reads `env` included, with the props and
-state fields it read beside it.
+an edge to the bundle, and a root read of `space`. A computation's record has the same form, with
+the cells it read beside it: the parameters, props and state fields of its component, and the
+loop items in scope.
 
-A kept result is taken into a later render, of any node, when no layer that render pushed sets a
-value any of its reads reached, and it is valid there: each input, in order, is classified at the
-use as it was recorded, a root read's value has not changed since the result was last found valid,
-an override-supplied read's lookup gives the same value as a host sees it written (evaluating any
-formula there), and an
-edge's result, validated first by the same rule and evaluated again when it is not valid, has not
-changed since. The check stops at the first input that does not hold, and the result is then
-evaluated again, so a check never evaluates what a fresh evaluation would not. A result evaluated
-again keeps its old value when the two are the same as a host sees them written: of one number
-kind, `-0.0` distinct from `0.0`, NaN never the same, and with equal origins when origins are
-collected. A result whose reads are classified or supplied differently at two places keeps a
-variant for each, and a use takes the first valid one in the order they were kept. The variant a
-result evaluated again replaces is the first one found not valid at the place whose reads are all
-classified there as they were recorded, those after the input that stopped its check included.
-A root value that a host changes to one written otherwise, such as `0.0` to `-0.0`, is a change.
-So is a prop of a descriptor a node is visited with, and an override of the node's place: a node
-whose place moves from under `env.z={-0.0}` to under `env.z={0.0}` checks its record there.
+A kept result is taken into a later computation, at any place, when no layer that computation
+pushed sets a value any of its reads reached, and it is valid there: each input, in order, is
+classified at the use as it was recorded, a root read's value has not changed since the result was
+last found valid, an override-supplied read's lookup gives the same value as a host sees it written
+(evaluating any formula there), and an edge's result, validated first by the same rule and
+evaluated again when it is not valid, has not changed since. The check stops at the first input
+that does not hold, and the result is then evaluated again, so a check never evaluates what a fresh
+evaluation would not. A result evaluated again keeps its old value when the two are the same as a
+host sees them written: of one number kind, `-0.0` distinct from `0.0`, NaN never the same. A
+result whose reads are classified or supplied differently at two places keeps a variant for each,
+and a use takes the first valid one in the order they were kept. A variant no computation uses any
+longer is dropped, so a provide scope that ends leaves none behind. A root value that a host
+changes to one written otherwise, such as `0.0` to `-0.0`, is a change.
 
-Taking a kept result costs nothing beyond the node that asked for it, as reuse within a call does;
-the render that evaluated it first paid for it. Classifying a read and comparing revisions cost
-nothing. Looking up an override-supplied value costs what the lookup's reads and its comparison
-cost, evaluating a kept result again costs what the evaluation costs, and comparing it with the
-value it replaces costs what a comparison of the two values costs. Checking a node's record before
-a visit, a `set_environment` or a dispatch decides whether it renders is charged to the lifecycle
-call that follows it at the node: the call starts with what the check left of the operation budget
-and reports the check's operations as its own. A check that holds with nothing after it is
-reported as a call of its own. So a render's count is a function of its images, its input and
-what the tree holds.
+A session counts fuel, not operations (*Rust runtime* below). Evaluating a derived result is one
+`derivedRun` event at its declaration, each time; taking a kept one is no event, and neither is
+checking a record. So the fuel of a flush is a function of the images, the inputs and what the
+session holds.
 
 ## Evaluation cost
 
 The cost of an evaluation is counted in *operations*, and the count is a property of the images,
-the input and, for a call the instance tree makes, the state the tree holds: two runtimes that evaluate the same images with the same values and compute the
+the input: two runtimes that evaluate the same images with the same values and compute the
 same result count the same operations, in the same order. That is what lets a host give one
 evaluation a budget of operations and mean the same thing in every runtime. Six things cost
 operations:
@@ -1020,6 +1371,48 @@ Worked counts, which both runtimes' tests and the corpus pin:
 | `let ignore(content c:object): int = { 1 }` | a list of 100 integers, held as `xs:object` and passed as `ignore(xs)` | 106 for the call: the `call`, its callee and its `slot` argument, 100 items bound, the list checked as one value, the literal, and the result checked |
 | `let passObject(o:object): object = { o }` | `{ "a": null, "b": [null, null], "c": [] }` | 9: the argument and the result checked, the `slot`, and six values written, the record, the empty value under `a`, the list under `b` and its two empty items, and the empty list under `c` |
 | `a == b` for two host objects at `object` | `{ "a": 1, "b": 2 }` and `{ "a": 1, "c": 2 }` | 4 for the comparison: the two records, the pair under `a`, and one for each of `b` and `c`, which only one holds |
+
+A loop's key (`for` and `forRange`, behind `keys-v1`) costs nothing in a value evaluation. The
+value-evaluation APIs evaluate a loop for its value only, so they never evaluate the key: a keyed
+loop's value, and every operation its evaluation counts, are what the same loop gives without a key,
+and a key that would fail does not fail the loop.
+
+A session of the Rust runtime keeps the rows of a *for block* by key. A for block is a `for` or
+`forRange` at a block position: a hole on a stream node, a component's body, or a branch, loop body,
+sequence element or provide body nested in one. Each time the loop's iterable is computed, when the
+session is built and in every flush that runs it again, the session evaluates the key once for each
+item, in item order, with the item and its index bound, before it matches any item to a row and
+before it evaluates the body of a new row. The key's reads are reads of the iterable's computation,
+so a change to anything the key reads runs that computation again. A loop that is not a for block,
+such as one in a function that returns data, is evaluated for its value and its key is not.
+
+A key costs a session two things. Its nodes cost what any node of a computation costs: a call it
+makes is one `call` event. Matching one item's key to a row is one `key` event, which costs, in
+place of one unit of fuel, what the comparison rule above charges for comparing the key with an
+equal copy of itself:
+
+| Key | Fuel of one match |
+| --- | --- |
+| An integer, a boolean or a constant case | 1 |
+| A string | 1, and 1 more for every 64 UTF-16 code units |
+| A composite key, `key { a b }` | 1, and the cost of each part |
+| A record | 1, its type name and each field name twice by their length (nothing under 64 code units), and the cost of each field value |
+
+A list of keyed items must not repeat a key. An item whose key equals the key of an earlier item of
+the same run fails the build or the flush with `nx-ir-duplicate-key`, before the item is matched.
+The diagnostic prints the key as written (`7`, `["w1", "a@x.dev"]`,
+`MemberRef { workspace="w1" email="a@x.dev" }`) and says whose key it is: the key of the items' type,
+when the type's `key` clause gave it, or the loop's, when the loop wrote `key`. An image without its
+debug section can't tell the two apart, and the diagnostic then names the item's type and says the
+key is the loop's or that type's. Every loop over a keyed type has a key whether or not it writes
+one, so a list that repeats an item fails in a session. To match such a loop's rows by position,
+write the index as its key:
+
+```nx
+{for member, i in members key i { <MemberRow member={member} /> }}
+```
+
+A failed flush leaves the session as it was before the flush's inputs.
 
 ### Input size
 
@@ -1390,96 +1783,146 @@ let root() =
 ```
 
 Its image without the debug section, `specs/ir-conformance/snippet/expected/input.nx.stripped.nxir`,
-is 848 bytes. Cells are shown as little-endian values, sixteen bytes per line, offsets in hex.
+is 1,248 bytes. Cells are shown as little-endian values, sixteen bytes per line, offsets in hex.
 
 ```
-0000  "NXIR"  6         350       6           header: magic, schema 6, 848 bytes, 6 sections
-0010  0       58        118       1           directory: strings at 0x58, 280 bytes; module …
-0020  170     38        2         1a8         … at 0x170, 56 bytes; types at 0x1a8 …
-0030  8       3         1b0       28          … 8 bytes; constants at 0x1b0, 40 bytes
-0040  4       1d8       140       5           nodes at 0x1d8, 320 bytes; declarations …
-0050  318     38                              … at 0x318, 56 bytes
+0000  "NXIR"    6         4e0       7         header: magic, schema 6, 1,248 bytes, 7 sections
+0010  0         64        118       1         directory: strings at 0x64, 280 bytes; module …
+0020  17c       38        2         1b4       … at 0x17c, 56 bytes; types at 0x1b4 …
+0030  8         3         1bc       28        … 8 bytes; constants at 0x1bc, 40 bytes
+0040  4         1e4       140       5         nodes at 0x1e4, 320 bytes; declarations …
+0050  324       38        7         35c       … at 0x324, 56 bytes; templates …
+0060  184                                     … at 0x35c, 388 bytes
 ```
 
 The string section holds 20 strings: a count, 21 offsets and the blob.
 
 ```
-0058  14      0         5         10          count 20; offsets 0, 5, 16, …
-0068  14      1b        21        25
-0078  2d      31        3a        79
-0088  7c      86        8d        92
-0098  9c      a4        a4        ae          strings 15 and 16: "input.nx", then ""
-00a8  af      bf                              … and the blob ends at byte 191
-00b0  "titleConformancerootSpacingColumnTypeFontSizeTextSkiaLabelA snippet links by name
-       to a catalog the runtime already holds.RunSkiaButtonEnabledShareSkiaLayoutinput.nx
+0064  14        0         5         10        count 20; offsets 0, 5, 16, …
+0074  14        1a        1e        25
+0084  29        31        3a        79
+0094  7c        86        8b        92
+00a4  9c        a4        a4        ae        strings 15 and 16: "input.nx", then ""
+00b4  af        bf                            … and the blob ends at byte 191
+00bc  "titleConformancerootColumnTypeSpacingTextFontSizeSkiaLabelA snippet links by name
+       to a catalog the runtime already holds.RunSkiaButtonShareEnabledSkiaLayoutinput.nx
        drawnui.nx9nx-ir-runtime-v2" + one zero byte of padding
 ```
 
-So string `0` is `title`, `1` `Conformance`, `2` `root`, `3` `Spacing`, `4` `Column`, `5` `Type`,
-`6` `FontSize`, `7` `Text`, `8` `SkiaLabel`, `9` the long literal, `10` `Run`, `11` `SkiaButton`,
-`12` `Enabled`, `13` `Share`, `14` `SkiaLayout`, `15` `input.nx`, `16` `""`, `17` `drawnui.nx`,
-`18` `9` and `19` `nx-ir-runtime-v2`.
+So string `0` is `title`, `1` `Conformance`, `2` `root`, `3` `Column`, `4` `Type`, `5` `Spacing`,
+`6` `Text`, `7` `FontSize`, `8` `SkiaLabel`, `9` the long literal, `10` `Run`, `11` `SkiaButton`,
+`12` `Share`, `13` `Enabled`, `14` `SkiaLayout`, `15` `input.nx`, `16` `""`, `17` `drawnui.nx`,
+`18` `9` and `19` `nx-ir-runtime-v2`. The templates section names no string of its own here, so
+none is appended.
 
 The module section:
 
 ```
-0170  13      0         2         f           ABI string 19; no features; 2 modules; module 0 …
-0180  10      a3ea564e  1cde592b  11          … "input.nx", "", fingerprint 2080198121860257358 …
-0190  12      fa81ea66  3767a802  1           … module 1: "drawnui.nx", "9", fingerprint 3992344325433453158
-01a0  1       0                               function entrypoints [1]; component entrypoints []
+017c  13        0         2         f         ABI string 19; no features; 2 modules; module 0 …
+018c  10        a3ea564e  1cde592b  11        … "input.nx", "", fingerprint 2080198121860257358 …
+019c  12        fa81ea66  3767a802  1         … module 1: "drawnui.nx", "9", fingerprint 3992344325433453158
+01ac  1         0                             function entrypoints [1]; component entrypoints []
 ```
 
 The type table is empty (`0` and one offset, `0`), and the constant table holds `8` and `24` as
 `int` constants, two cells each:
 
 ```
-01b0  2       0         3         6           count 2; offsets 0, 3, 6
-01c0  0       8         0                     constant 0: int 8
-01cc  0       18        0                     constant 1: int 24
+01bc  2         0         3         6         count 2; offsets 0, 3, 6
+01cc  0         8         0                   constant 0: int 8
+01d8  0         18        0                   constant 1: int 24
 ```
 
-The node table holds fourteen nodes in 64 cells:
+The node table holds fourteen nodes in 64 cells. Properties are in written order:
 
 ```
-01d8  e       0         2         4           count 14; offsets 0, 2, 4, 6, 8, 11, 20, 22, 29, 31, …
-01e8  6       8         b         14
-01f8  16      1d        1f        26
-0208  28      2a        33        40          … 38, 40, 42, 51, 64
-0218  2       1                               node 0:  string "Conformance"
-0220  3       0                               node 1:  number 8
-0228  2       4                               node 2:  string "Column"
-0230  3       1                               node 3:  number 24
-0238  5       0         0                     node 4:  reference slot 0 "title"
-0244  12      1         8         2           node 5:  component drawnui.nx:SkiaLabel, 2 props:
-0254  6       3         7         4           …        FontSize = node 3, Text = node 4,
-0264  0                                       …        no content
-0268  2       9                               node 6:  string "A snippet links …"
-0270  12      1         8         1           node 7:  component SkiaLabel, 1 prop:
-0280  7       6         0                     …        Text = node 6; no content
-028c  2       a                               node 8:  string "Run"
-0294  12      1         b         1           node 9:  component SkiaButton, 1 prop:
-02a4  7       8         0                     …        Text = node 8; no content
-02b0  1       0                               node 10: bool false
-02b8  2       d                               node 11: string "Share"
-02c0  12      1         b         2           node 12: component SkiaButton, 2 props:
-02d0  c       a         7         b           …        Enabled = node 10, Text = node 11
-02e0  0                                       …        no content
-02e4  12      1         e         2           node 13: component SkiaLayout, 2 props:
-02f4  3       1         5         2           …        Spacing = node 1, Type = node 2,
-0304  4       5         7         9           …        4 children: nodes 5, 7,
-0314  c                                       …        9, 12
+01e4  e         0         2         4         count 14; offsets 0, 2, 4, 6, 9, 11, 20, 22, 29, 31, …
+01f4  6         9         b         14
+0204  16        1d        1f        26
+0214  28        2a        33        40        … 38, 40, 42, 51, 64
+0224  2         1                             node 0:  string "Conformance"
+022c  2         3                             node 1:  string "Column"
+0234  3         0                             node 2:  number 8
+023c  5         0         0                   node 3:  reference slot 0 "title"
+0248  3         1                             node 4:  number 24
+0250  12        1         8         2         node 5:  component drawnui.nx:SkiaLabel, 2 props:
+0260  6         3         7         4         …        Text = node 3, FontSize = node 4,
+0270  0                                       …        no content
+0274  2         9                             node 6:  string "A snippet links …"
+027c  12        1         8         1         node 7:  component SkiaLabel, 1 prop:
+028c  6         6         0                   …        Text = node 6; no content
+0298  2         a                             node 8:  string "Run"
+02a0  12        1         b         1         node 9:  component SkiaButton, 1 prop:
+02b0  6         8         0                   …        Text = node 8; no content
+02bc  2         c                             node 10: string "Share"
+02c4  1         0                             node 11: bool false
+02cc  12        1         b         2         node 12: component SkiaButton, 2 props:
+02dc  6         a         d         b         …        Text = node 10, Enabled = node 11
+02ec  0                                       …        no content
+02f0  12        1         e         2         node 13: component SkiaLayout, 2 props:
+0300  4         1         5         2         …        Type = node 1, Spacing = node 2,
+0310  4         5         7         9         …        4 children: nodes 5, 7,
+0320  c                                       …        9, 12
 ```
 
 The declaration list:
 
 ```
-0318  2       0         4         a           count 2; offsets 0, 4, 10
-0328  1       0         0         ffffffff    declaration 0: value "title" = node 0, no declared type
-0338  0       2         0         d           declaration 1: function "root", no params, body node 13,
-0348  ffffffff 0                              …        no declared result, not optional
+0324  2         0         4         a         count 2; offsets 0, 4, 10
+0334  1         0         0         ffffffff  declaration 0: value "title" = node 0, no declared type
+0344  0         2         0         d         declaration 1: function "root", no params, body node 13,
+0354  ffffffff  0                             …        no declared result, not optional
 ```
 
-`nxlang ir explain` prints the same thing in words:
+The templates section, last, holds an empty shape table, since no element is constructed, and one
+template: the `SkiaLayout` and its four children, five tnodes in pre-order. Field references index
+the components' prop lists in `drawnui.nx`: `Type`, `Spacing` and the content field `Children` are
+fields `0`, `1` and `2` of `SkiaLayout`; `Text` and `FontSize` are `0` and `1` of `SkiaLabel`;
+`Text` and `Enabled` are `0` and `1` of `SkiaButton`. Each child holds one content position of field
+`2`. Every literal is a static entry; `Text={title}` is a value hole; the `FontSize` the second
+label leaves out and the `Enabled` the first button leaves out are default holes with node `none`,
+since their defaults are in the linked module.
+
+```
+035c  0         0                             shapes: count 0; offsets 0 (no element is constructed)
+0364  1         0         5c                  templates: count 1; offsets 0, 92
+0370  1         ffffffff  ffffffff  d         template 0: decl 1 "root", no case or handler, root 13
+0380  5                                       5 tnodes, 9 cells each
+0384  d         ffffffff  ffffffff  ffffffff  tnode 0: node 13; no shape, parent, field, position …
+0394  ffffffff  0         2         0         … statics 0 to 1, no holes
+03a4  0
+03a8  5         ffffffff  0         2         tnode 1: node 5, parent 0, field 2 (Children) …
+03b8  0         2         1         0         … position 0; static 2; hole 0
+03c8  1
+03cc  7         ffffffff  0         2         tnode 2: node 7, field 2, position 1 …
+03dc  1         3         1         1         … static 3; hole 1
+03ec  1
+03f0  9         ffffffff  0         2         tnode 3: node 9, field 2, position 2 …
+0400  2         4         1         2         … static 4; hole 2
+0410  1
+0414  c         ffffffff  0         2         tnode 4: node 12, field 2, position 3 …
+0424  3         5         2         3         … statics 5 to 6, no holes
+0434  0
+0438  7                                       7 static entries: field, position, node
+043c  0         ffffffff  1                   Type = node 1 "Column"
+0448  1         ffffffff  2                   Spacing = node 2, 8
+0454  1         ffffffff  4                   FontSize = node 4, 24
+0460  0         ffffffff  6                   Text = node 6
+046c  0         ffffffff  8                   Text = node 8 "Run"
+0478  0         ffffffff  a                   Text = node 10 "Share"
+0484  1         ffffffff  b                   Enabled = node 11, false
+0490  3                                       3 holes: kind, tnode, field, position, node, extra
+0494  0         1         0         ffffffff  hole 0: value, tnode 1, Text, node 3 …
+04a4  3         0
+04ac  2         2         1         ffffffff  hole 1: default, tnode 2, FontSize, node none …
+04bc  ffffffff  0                             … (the default is in drawnui.nx)
+04c4  2         3         1         ffffffff  hole 2: default, tnode 3, Enabled, node none
+04d4  ffffffff  0
+04dc  0                                       no spread field lists
+```
+
+`nxlang ir explain` prints the same thing in words. On a component of a linked module the
+explanation names template fields by reference, `#0` for field `0`:
 
 ```
 module input.nx fingerprint 2080198121860257358
@@ -1490,12 +1933,30 @@ value title =
   "Conformance"
 
 function root() =
-  <drawnui.nx:SkiaLayout Spacing=8 Type="Column">
-    <drawnui.nx:SkiaLabel FontSize=24 Text=title />
+  <drawnui.nx:SkiaLayout Type="Column" Spacing=8>
+    <drawnui.nx:SkiaLabel Text=title FontSize=24 />
     <drawnui.nx:SkiaLabel Text="A snippet links by name to a catalog the runtime already holds." />
     <drawnui.nx:SkiaButton Text="Run" />
-    <drawnui.nx:SkiaButton Enabled=false Text="Share" />
+    <drawnui.nx:SkiaButton Text="Share" Enabled=false />
   </drawnui.nx:SkiaLayout>
+
+templates
+  template @13 in root
+    <drawnui.nx:SkiaLayout> @13
+      #0="Column"
+      #1=8
+      #2[0]=<drawnui.nx:SkiaLabel> @5
+        #0={hole 0: value @3}
+        #1=24
+      #2[1]=<drawnui.nx:SkiaLabel> @7
+        #0="A snippet links by name to a catalog the runtime already holds."
+        #1={hole 1: default linked}
+      #2[2]=<drawnui.nx:SkiaButton> @9
+        #0="Run"
+        #1={hole 2: default linked}
+      #2[3]=<drawnui.nx:SkiaButton> @12
+        #0="Share"
+        #1=false
 ```
 
 ## CLI usage
@@ -1521,6 +1982,13 @@ renders an image as text with every index resolved, and fails with a diagnostic 
 not an image, is truncated, or is of a schema version the build does not read. The same text comes
 from `explainNxIr` in the wasm and Node SDKs and `NxRuntime.ExplainNxIr` in the .NET SDK, so a
 page that has the SDK can read any image it holds.
+
+```bash
+nxlang ir explain --stats ./generated/main.nxir
+```
+
+prints the template statistics of the image's own module in place of the explanation (see
+*Templates section*).
 
 ## SDK boundaries
 
@@ -1619,11 +2087,22 @@ expression-nesting limit and a stack budget as well as by the host's call-depth 
 budget is `RuntimeOptions::max_stack_bytes`: the native stack one call may use from where it
 began, a mebibyte by default, which a host whose stack is smaller sets to what it has free so that
 an evaluation that would overrun the stack ends in a diagnostic naming `maxStackBytes` and the
-budget in force. The crate also composes the instances of nested components into a tree that
-follows the program's output, as `InstanceTree`; the TypeScript runtime leaves that to its host.
-`RuntimeOptions::max_component_depth`, 100 by default, is how deeply that tree may nest component
-instances: each visit of the tree is a call of its own, so it is the limit a component that
-renders itself meets.
+budget in force. The crate also renders a root with every nested component in place and keeps that output current,
+as `Session`; the TypeScript runtime leaves that to its host. A session writes a value stream
+(`docs/nx-value-stream.md`), and takes dispatches, new root arguments and new root environment
+values between flushes. It places every piece of deferred markup itself, so its stream never holds a
+`$content` record, and a `$content` record a host passes back in a root argument is placed where
+the program puts it. A session reads the environment by place, as ordinary evaluation does (*Environment
+values*): markup reads the values of the place it is put in, and a record, a handler and text read
+them where they are written. A session counts *fuel* in place of operations, one unit for each event
+of the template engine (a template instantiated, a hole or nested block run, a derived result
+evaluated, a component instance, a call, a loop iteration, a handler run) and the cost of each key
+match above. An `envContent` node costs one unit where it is evaluated, for deferring its markup;
+placing the markup later costs nothing of its own, and the markup's template and holes are charged
+at the place, as any template's are;
+`SessionOptions::max_fuel` bounds one call, and the crate's README lists the events and the other
+session limits. `RuntimeOptions::max_component_depth`,
+100 by default, is how deeply a session may nest component instances in one another.
 `RuntimeOptions::max_operations` is the operation budget, counted exactly as the TypeScript runtime
 counts it: the same images, input and budget stop at the same node.
 `RuntimeOptions::max_input_size` is the input limit of *Input size*, measured as the TypeScript
@@ -1670,8 +2149,8 @@ again. Two of its
 programs are of the size a host runs, a snippet against a catalog of 45 external components and a
 question flow with state over a library of 31 question kinds, and they are what the TypeScript
 runtime's performance harness times. It also holds
-the size budget: an image emitted without its debug section is at most six times the UTF-8 length
-of its module's source.
+the size budget: an image emitted without its debug and templates sections is at most six times the
+UTF-8 length of its module's source.
 
 ## Non-goals
 

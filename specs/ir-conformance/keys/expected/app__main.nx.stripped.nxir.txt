@@ -1,0 +1,261 @@
+module app/main.nx fingerprint 12362303911217318582
+links shared/model.nx version "" fingerprint 1851090977863044608
+links @nx/prelude.nx version "1" fingerprint 3805895034114390176
+requires action-handlers-v1 ranges-v1 keys-v1 record-keys-v1
+entrypoints functions [members seats single composite inherited imported shapes writtenSingle writtenComposite byIndex stars admins grants notes optional present root size pinger capturedByKey] components [Item List Roster Button]
+
+record Member key [0]
+  email: string required
+  name: string required
+
+record Seat key [0, 1]
+  row: string required
+  number: int required
+
+record Entity abstract key [0]
+  id: string required
+
+record Person extends Entity key [0]
+  id: string required
+  name: string required
+
+record Article extends shared/model.nx:Keyed key [0]
+  slug: string required
+  title: string required
+
+union Shape extends Entity
+  case circle
+    id: string required
+    radius: int required
+  case square
+    id: string required
+    side: int required
+
+record Owner
+  workspace: string required
+  user: string required
+
+record Grant key [0]
+  owner: Owner required
+  role: string required
+
+record Note
+  text: string required
+
+record Tenant abstract key [1, 0]
+  email: string required
+  workspace: string required
+
+record Admin extends Tenant key [1, 0]
+  email: string required
+  workspace: string required
+  level: int required
+
+component Item external
+  props
+    text: string required
+
+component List external
+  props
+    content items: Item*
+
+function members(): Member+ =
+  [<Member email="ada@example.com" name="Ada" />, <Member email="alan@example.com" name="Alan" />]
+
+function seats(): Seat+ =
+  [<Seat row="A" number=1 />, <Seat row="B" number=2 />]
+
+function single() =
+  for m in members() key m.email yield
+    m.name
+
+function composite() =
+  for s in seats() key [s.row, s.number] yield
+    s.number
+
+value people: Person+ =
+  [<Person id="p1" name="Grace" />, <Person id="p2" name="Edsger" />]
+
+value articles: Article+ =
+  <Article slug="keys" title="Keys" />
+
+value shapeList: Shape+ =
+  [<Shape.circle id="c" radius=2 />, <Shape.square id="s" side=3 />]
+
+function inherited() =
+  for p in people key p.id yield
+    p.name
+
+function imported() =
+  for a in articles key a.slug yield
+    a.title
+
+function shapes() =
+  for shape in shapeList key shape.id yield
+    shape.id
+
+function writtenSingle() =
+  for m in members() key m.name yield
+    m.email
+
+function writtenComposite() =
+  for m in members() key [m.name, m.email] yield
+    m.name
+
+function byIndex() =
+  for m, i in members() key i yield
+    i
+
+function stars() =
+  for i in <@nx/prelude.nx:Range start=0 end=3 endInclusive=false /> key i yield
+    (i mul i)
+
+value grantList: Grant+ =
+  <Grant owner=<Owner workspace="w" user="ada" /> role="admin" />
+
+value noteList: Note+ =
+  [<Note text="one" />, <Note text="two" />]
+
+value adminList: Admin+ =
+  <Admin email="ada@example.com" workspace="w" level=1 />
+
+function admins() =
+  for a in adminList key [a.workspace, a.email] yield
+    a.level
+
+function grants() =
+  for g in grantList key g.owner yield
+    g.role
+
+function notes() =
+  for n in noteList yield
+    n.text
+
+function optional(m?: Member) (optional result) =
+  for x in m key x.email yield
+    x.name
+
+function present() (optional result) =
+  optional(<Member email="ada@example.com" name="Ada" />)
+
+component Roster
+  props
+    people: Member+ required
+  body =
+    <List>
+      for m in people key m.email yield
+        <Item text=m.name />
+    </List>
+
+function root() =
+  <Roster people=members() />
+
+component Button external
+  props
+    label: string required
+  emits
+    Tapped = Button.Tapped
+
+record Button.Tapped
+
+record Ping
+  n: int required
+
+function size(items: string+): int =
+  1
+
+function pinger(w: int) =
+  <Button label="P"
+    onTapped=handler Button.Tapped action@1:Button.Tapped =>
+      <Ping
+        n=size(
+          for m in members() key w yield
+            m.name
+        )
+      >
+      </Ping>
+  >
+  </Button>
+
+function capturedByKey() =
+  (pinger(1) eq pinger(2))
+
+templates
+  template @2 in members
+    <Member> @2
+      email="ada@example.com"
+      name="Ada"
+  template @5 in members
+    <Member> @5
+      email="alan@example.com"
+      name="Alan"
+  template @9 in seats
+    <Seat> @9
+      row="A"
+      number=1
+  template @12 in seats
+    <Seat> @12
+      row="B"
+      number=2
+  template @33 in people
+    <Person> @33
+      id="p1"
+      name="Grace"
+  template @36 in people
+    <Person> @36
+      id="p2"
+      name="Edsger"
+  template @40 in articles
+    <Article> @40
+      slug="keys"
+      title="Keys"
+  template @43 in shapeList
+    <Shape.circle> @43
+      id="c"
+      radius=2
+  template @46 in shapeList
+    <Shape.square> @46
+      id="s"
+      side=3
+  template @91 in stars
+    <@nx/prelude.nx:Range> @91
+      #0=0
+      #1=3
+      #2=false
+  template @101 in grantList
+    <Grant> @101
+      owner=<Owner> @99
+        workspace="w"
+        user="ada"
+      role="admin"
+  template @103 in noteList
+    <Note> @103
+      text="one"
+  template @105 in noteList
+    <Note> @105
+      text="two"
+  template @110 in adminList
+    <Admin> @110
+      email="ada@example.com"
+      workspace="w"
+      level=1
+  template @139 in present
+    <Member> @139
+      email="ada@example.com"
+      name="Ada"
+  template @144 in Roster
+    <Item> @144
+      text={hole 0: value @143}
+  template @148 in Roster
+    <List> @148
+      items[0]={hole 0: items @147}
+  template @151 in root
+    <Roster> @151
+      people={hole 0: value @150}
+  template @162 in pinger handler @163
+    <Ping> @162
+      n={hole 0: value @161}
+  template @164 in pinger
+    <Button> @164
+      label="P"
+      onTapped={hole 0: value @163}

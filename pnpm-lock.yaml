@@ -16,7 +16,7 @@ importers:
     devDependencies:
       '@napi-rs/cli':
         specifier: ^3.7.2
-        version: 3.9.0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)(@types/node@22.20.1)
+        version: 3.9.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@22.20.1)
       '@nx-lang/ir-runtime':
         specifier: workspace:*
         version: link:../../runtime/typescript
@@ -51,12 +51,24 @@ importers:
       '@nx-lang/sdk-node':
         specifier: workspace:*
         version: link:../node
+      '@nx-lang/value-stream':
+        specifier: workspace:*
+        version: link:../../packages/value-stream
+      '@nx-lang/web':
+        specifier: workspace:*
+        version: link:../../packages/web
+      '@types/jsdom':
+        specifier: ^21.1.7
+        version: 21.1.7
       '@types/node':
         specifier: ^22.20.0
         version: 22.20.1
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
+      jsdom:
+        specifier: ^26.1.0
+        version: 26.1.0
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -190,6 +202,15 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  packages/value-stream:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.0
+        version: 22.20.1
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   packages/value-view:
     devDependencies:
       '@nx-lang/ir-runtime':
@@ -235,6 +256,28 @@ importers:
       jsdom:
         specifier: ^26.1.0
         version: 26.1.0
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/web:
+    dependencies:
+      '@nx-lang/value-stream':
+        specifier: workspace:*
+        version: link:../value-stream
+    devDependencies:
+      '@types/jsdom':
+        specifier: ^21.1.7
+        version: 21.1.7
+      '@types/node':
+        specifier: ^22.20.0
+        version: 22.20.1
+      jsdom:
+        specifier: ^26.1.0
+        version: 26.1.0
+      playwright-core:
+        specifier: ^1.64.1
+        version: 1.64.1
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -4634,7 +4677,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@napi-rs/cli@3.9.0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)(@types/node@22.20.1)':
+  '@napi-rs/cli@3.9.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)(@types/node@22.20.1)':
     dependencies:
       '@inquirer/prompts': 8.7.1(@types/node@22.20.1)
       '@napi-rs/cross-toolchain': 1.0.3
@@ -4649,8 +4692,8 @@ snapshots:
       typanion: 3.14.0
       typescript: 6.0.3
     optionalDependencies:
-      '@emnapi/core': 1.9.2
-      '@emnapi/runtime': 1.9.2
+      '@emnapi/core': 1.11.2
+      '@emnapi/runtime': 1.11.2
     transitivePeerDependencies:
       - '@napi-rs/cross-toolchain-arm64-target-aarch64'
       - '@napi-rs/cross-toolchain-arm64-target-armv7'

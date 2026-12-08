@@ -1,0 +1,228 @@
+{
+  "main.nx::andSkipsRight": {
+    "source": "expressions/main.nx::andSkipsRight",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::andTakesRight": {
+    "source": "expressions/main.nx::andTakesRight",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::arithmetic": {
+    "source": "expressions/main.nx::arithmetic",
+    "values": [
+      {
+        "int": "5"
+      }
+    ]
+  },
+  "main.nx::bareFailed": {
+    "source": "expressions/main.nx::bareFailed",
+    "values": [
+      {
+        "string": "Offline"
+      }
+    ]
+  },
+  "main.nx::classified": {
+    "source": "expressions/main.nx::classified",
+    "values": [
+      {
+        "string": "small"
+      }
+    ]
+  },
+  "main.nx::doubled": {
+    "source": "expressions/main.nx::doubled",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "2"
+          },
+          {
+            "int": "5"
+          },
+          {
+            "int": "8"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::element": {
+    "source": "expressions/main.nx::element",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "class": {
+            "string": "box"
+          },
+          "content": {
+            "element": "span",
+            "fields": {},
+            "ns": 0
+          },
+          "count": {
+            "int": "42"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::failedLoad": {
+    "source": "expressions/main.nx::failedLoad",
+    "values": [
+      {
+        "string": "Offline"
+      }
+    ]
+  },
+  "main.nx::greeting": {
+    "source": "expressions/main.nx::greeting",
+    "values": [
+      {
+        "string": "Hello, Ada"
+      }
+    ]
+  },
+  "main.nx::idleLoad": {
+    "source": "expressions/main.nx::idleLoad",
+    "values": [
+      {
+        "string": "idle"
+      }
+    ]
+  },
+  "main.nx::integerDivision": {
+    "source": "expressions/main.nx::integerDivision",
+    "values": [
+      {
+        "int": "3"
+      }
+    ]
+  },
+  "main.nx::integerRemainder": {
+    "source": "expressions/main.nx::integerRemainder",
+    "values": [
+      {
+        "int": "1"
+      }
+    ]
+  },
+  "main.nx::logicalNot": {
+    "source": "expressions/main.nx::logicalNot",
+    "values": [
+      {
+        "bool": false
+      }
+    ]
+  },
+  "main.nx::maybe": {
+    "source": "expressions/main.nx::maybe",
+    "values": [
+      {
+        "string": "Ada"
+      }
+    ]
+  },
+  "main.nx::negation": {
+    "source": "expressions/main.nx::negation",
+    "values": [
+      {
+        "int": "-42"
+      }
+    ]
+  },
+  "main.nx::orSkipsRight": {
+    "source": "expressions/main.nx::orSkipsRight",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::orTakesRight": {
+    "source": "expressions/main.nx::orTakesRight",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::ordered": {
+    "source": "expressions/main.nx::ordered",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::realDivision": {
+    "source": "expressions/main.nx::realDivision",
+    "values": [
+      {
+        "float": "400c000000000000"
+      }
+    ]
+  },
+  "main.nx::realRemainder": {
+    "source": "expressions/main.nx::realRemainder",
+    "values": [
+      {
+        "float": "3ff8000000000000"
+      }
+    ]
+  },
+  "main.nx::reviewStage": {
+    "source": "expressions/main.nx::reviewStage",
+    "values": [
+      {
+        "string": "review"
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "expressions/main.nx::root",
+    "values": [
+      {
+        "int": "5"
+      }
+    ]
+  },
+  "main.nx::small": {
+    "source": "expressions/main.nx::small",
+    "values": [
+      {
+        "string": "small"
+      }
+    ]
+  },
+  "main.nx::squares": {
+    "source": "expressions/main.nx::squares",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "1"
+          },
+          {
+            "int": "4"
+          },
+          {
+            "int": "9"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,228 @@
+{
+  "main.nx::defaulted": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 65,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 24
+        }
+      ]
+    }
+  },
+  "main.nx::distinct": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 52
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "same"
+        }
+      ]
+    }
+  },
+  "main.nx::full": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 70,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 28
+        }
+      ]
+    }
+  },
+  "main.nx::identical": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 48
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "same"
+        }
+      ]
+    }
+  },
+  "main.nx::kit": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 60,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 39
+        }
+      ]
+    }
+  },
+  "main.nx::kitExtra": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 64,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 44
+        }
+      ]
+    }
+  },
+  "main.nx::passed": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 23,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 34
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "pass"
+        }
+      ]
+    }
+  },
+  "main.nx::root": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 65,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 61
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "pass"
+        }
+      ]
+    }
+  },
+  "main.nx::typed": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 56
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "sameTyped"
+        }
+      ]
+    }
+  },
+  "main.nx::wrapped": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 65,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 31
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "wrap"
+        }
+      ]
+    }
+  }
+}

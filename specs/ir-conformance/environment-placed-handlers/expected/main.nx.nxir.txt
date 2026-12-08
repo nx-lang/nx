@@ -1,0 +1,164 @@
+module main.nx fingerprint 3679557291449649651
+requires update-records-v1 action-handlers-v1 environment-v1 environment-v3 environment-v4
+entrypoints functions [onPage] components [Node Panel Button Page Box Framed]
+
+component Node abstract external @6:1-6:37
+
+component Panel external @7:1-7:68
+  props
+    content children: object*
+
+component Button external @8:1-8:77
+  props
+    label: string required
+  emits
+    Tapped = Button.Tapped
+
+record Button.Tapped @8:62-8:72
+
+environment surface: string @10:1-10:38 =
+  "light"
+
+function onPage(piece: object) @12:1-12:69 =
+  provide env.surface="page" {
+    piece
+  }
+
+component Page state Page.State @14:1-23:2
+  state
+    saved: string = ""
+    kept: object?
+    seed: object =
+      content {
+        <b tone=env.surface />
+      }
+  body =
+    <Panel>
+      onPage(
+        content {
+          <Button label=env.surface
+            onTapped=handler Button.Tapped action@3:Button.Tapped owner Page reads env =>
+              <Page.State.Update saved=env.surface />
+          >
+          </Button>
+        }
+      )
+      <Button label=saved />
+      <Button label="keep"
+        onTapped=handler Button.Tapped action@4:Button.Tapped owner Page reads env =>
+          <Page.State.Update
+            kept=content {
+              <b tone=env.surface />
+            }
+          >
+          </Page.State.Update>
+      >
+      </Button>
+      provide env.surface="dim" {
+        <Panel>
+          kept
+        </Panel>
+      }
+      provide env.surface="later" {
+        <Panel>
+          seed
+        </Panel>
+      }
+    </Panel>
+
+component Box @25:1-25:96
+  props
+    content body: object required
+  body =
+    <Panel>
+      provide env.surface="box" {
+        body
+      }
+    </Panel>
+
+component Framed state Framed.State @30:1-38:2
+  state
+    saved: string = ""
+  body =
+    <Panel>
+      provide env.surface="page" {
+        <Box>
+          content {
+            <Button label=env.surface
+              onTapped=handler Button.Tapped action@1:Button.Tapped owner Framed reads env =>
+                <Framed.State.Update saved=env.surface />
+            >
+            </Button>
+          }
+        </Box>
+      }
+      <Button label=saved />
+    </Panel>
+
+record Page.State @14:1-23:2
+  saved: string required
+  kept: object?
+  seed: object required
+
+record Page.State.Update update of Page.State @14:1-23:2
+  saved: string
+  kept: object?
+  seed: object
+
+record Framed.State @30:1-38:2
+  saved: string required
+
+record Framed.State.Update update of Framed.State @30:1-38:2
+  saved: string
+
+templates
+  template @6 in Page
+    <b> @6
+      tone={hole 0: value @5}
+  template @11 in Page handler @12
+    <Page.State.Update> @11
+      saved={hole 0: value @10}
+  template @13 in Page
+    <Button> @13
+      label={hole 0: value @9}
+      onTapped={hole 1: value @12}
+  template @20 in Page handler @23
+    <b> @20
+      tone={hole 0: value @19}
+  template @22 in Page handler @23
+    <Page.State.Update> @22
+      kept={hole 0: value @21}
+  template @27 in Page
+    <Panel> @27
+      children[0]={hole 0: items @26}
+  template @31 in Page
+    <Panel> @31
+      children[0]={hole 0: items @30}
+  template @33 in Page
+    <Panel> @33
+      children[0]={hole 0: items @15}
+      children[1]=<Button> @17
+        label={hole 3: value @16}
+      children[2]=<Button> @24
+        label="keep"
+        onTapped={hole 4: value @23}
+      children[3]={hole 1: items @28}
+      children[4]={hole 2: items @32}
+  template @37 in Box
+    <Panel> @37
+      children[0]={hole 0: items @36}
+  template @42 in Framed handler @43
+    <Framed.State.Update> @42
+      saved={hole 0: value @41}
+  template @44 in Framed
+    <Button> @44
+      label={hole 0: value @40}
+      onTapped={hole 1: value @43}
+  template @46 in Framed
+    <Box> @46
+      body={hole 0: value @45}
+  template @50 in Framed
+    <Panel> @50
+      children[0]={hole 0: items @47}
+      children[1]=<Button> @49
+        label={hole 1: value @48}

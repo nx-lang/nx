@@ -1034,150 +1034,87 @@ their probes exercise.
 
 ### List cells in the fiddle don't see the list's environment
 
-This one lives in the fiddle, not in NX. Cells that DrawnUI draws from an `ItemTemplate` are
-evaluated without the environment where the list sits, so a list inside a dark `provide` block
-shows light-mode tokens. The fiddle's own instance tree passes each component's environment down
-since its 0.12 update; template cells need the same.
+Fixed by the fiddle part of `move-drawnui-player-to-session`. Cells that DrawnUI draws from an
+`ItemTemplate` were evaluated without the environment where the list sits, so a list inside a dark
+`provide` block showed light-mode tokens. The player now realizes each cell as an item of the
+session, which builds it in the environment of the list's position.
 
-## The Instance Tree: What `support-rust-hosts` And `add-tracked-reactivity` Left For Later
+## The Session: What `add-reactive-template-runtime` Left For Later
 
-The Rust IR runtime has an instance tree (`InstanceTree` in `crates/nx-ir-runtime/src/tree.rs`,
-specified by `component-instance-tree`): one instance for each use of an authored component in a
-program's output, props flowing down, state staying with its place, handlers dispatched where
-they were bound and emits carried to the parent. The host drives it. It walks rendered output and
-visits each authored descriptor it finds under a key of its own choosing. After a dispatch or a
-`set_environment` it either takes the change set (`take_changes`), which lists by key the nodes
-that rendered, were added and were removed since it last asked, or runs a pass, asking
-`is_settled` at each node so that it walks only from the root to what rendered and under it.
+The Rust IR runtime keeps a root's output current with a `Session`
+(`crates/nx-ir-runtime/src/session/`, specified by `reactive-runtime`). It replaced the instance
+tree of `support-rust-hosts` and `add-tracked-reactivity`, and settled what that tree had left
+open: the runtime walks its own output, so a host no longer finds and visits descriptors; rows are
+kept by an author's key (`add-type-keys`); and the unit that runs again is a template hole, not a
+component's whole body. The reactive model is the tree's, with finer computations: every hole,
+block and derived result is a tracked computation with a record of what it read, a change marks
+the computations that read it, and a result that comes back the same stops the change there. What
+follows is still open.
 
-### The reactive model: tracked computations
+### The TypeScript runtime has no session
 
-*(Done in `add-tracked-reactivity`.)* The tree follows a change the way Salsa, Adapton and the
-signal libraries do, and the way Jetpack Compose and SwiftUI's Observation framework decide which
-scopes run again: every render and every derived result the tree keeps is a tracked computation
-with a record of the sources it read, and a change reaches exactly the computations that read it.
-A component's body is still the unit that runs again to produce output; tracking decides which
-bodies need to.
+`@nx-lang/ir-runtime` evaluates and runs the bare lifecycle, and a host that wants a session in
+JavaScript runs the Rust one through `@nx-lang/sdk-wasm`. The port is phase 4 of the template
+runtime. The session scripts and meter reports of `specs/value-stream/runtime/` are what it must
+match byte for byte: they name no token, node id or string id.
 
-- **Sources** are root environment values, state fields and props. A render records the state
-  fields and props its body read (slots it evaluated, slots an override formula captured, and the
-  prop slots of the handlers it bound) and the environment values it read, as direct inputs in read
-  order.
-- **Kept results.** Top-level values, environment defaults and entry-module provides that a render
-  evaluated, when none of their reads was supplied by a layer the render pushed, are kept by the
-  tree across renders, one variant per situation (a light and a dark palette, say), and reused by
-  later renders of any node. A render's record holds an edge to each kept result it used in place
-  of the reads made inside it.
-- **Push, then pull.** `set_environment` bumps one revision counter, marks possibly stale through
-  reverse indexes only the nodes and kept results that read a changed root value, and then checks
-  the marked nodes from the root down: each edge is validated first, the result evaluated again
-  where it is stale, and an equality cutoff by written identity stops a result that comes back the
-  same (`1` and `1.0` differ, as the host sees them written) from spreading.
-- **Skips.** A dispatch renders a body again only when a field it patched that the render read
-  changed. A visit with a new descriptor renders again only when a prop the render read changed;
-  otherwise the instance takes the new props and keeps its render, rebound when its parent's
-  instance changed. A handler captures only the slots its node reads, so two handlers made by one
-  node are equal when only a slot they do not read changed.
-- **The change set.** The tree reports a diff by key since the host last took it, so a host that
-  derives native controls or an index from the tree updates exactly what changed without a walk.
+### Hosts still to move
 
-Why this point between fine-grained reactivity and rendering again, as discussed when the tree was
-built: a body is pure by the language's guarantee, so skipping a computation whose inputs are equal
-is always sound with no rules of hooks or annotations; the runtime is the evaluator, so it sees
-every read as it happens and needs no proxies or compiler pass; and an instance is an immutable
-value that serializes, restores and behaves the same in the Rust and the TypeScript runtime, with
-the same tokens and operation counts, which a live graph of subscriptions would give up. Two
-`object` results that the cutoff tells apart by written identity, a NaN never the same as itself,
-and the cost of a skip counted against the visit's budget all follow from that last point.
+The DrawnUI fiddle's `nx-rust` language pins a released runtime with the instance tree, and its
+spec (`fiddle-nx-rust-language`) still says so. It moves in `move-drawnui-player-to-session`. Measured there on 2026-10-09,
+in a native release build, an event cost about 10 µs for each control of the component that
+changed (709 µs for a template of 65 controls), nearly all of it one component rendering its whole
+body again for one changed label. That is the cost a hole-level update removes, and the number to
+compare the session with when the fiddle moves.
 
-### Reuse finer than a body
+### Items a host instantiates lazily
 
-A body that runs again runs all of it. Compose skips a child scope inside a body whose inputs are
-unchanged; NX could do the same for an element or a `for` item whose captured slots are unchanged.
-Nobody has measured a program where it matters: the DrawnUI fiddle measured about 10 µs a control
-for one component rendering its whole body (see below), under a millisecond for its largest
-template.
+A template called for one item at a time (a function-valued property) is covered: a host realizes
+the items it shows with `Session::realize_item` and releases them (`move-drawnui-player-to-session`).
+Two things are still open:
+
+- **A range of a `for` block's rows.** A session builds every row of a loop. A host needs a way to
+  ask for a range of a loop's rows, and to let rows go while the loop still has their place.
+- **Work in proportion to the list on each change.** The items field of a templated list is data
+  the stream writes whole once. After that, a change to a list of two or more items is written
+  with list ops (an edit to one of 10,000 items writes 49 cells, where it wrote about 60,000). The
+  session still runs the list expression again, compares every item and computes every key, which
+  is about 10 ms for 10,000 items in `session_bench`, though only the realized items are built.
+  Sending and diffing the list by range would remove that. The fiddle's 100,000-item template took
+  about 120 ms to load with nothing in the collection visited.
+- **A list of fewer than two items is written whole.** A value hole that holds one item is that
+  item in the stream, not a list, so a change from or to one item writes the field with one `SET`.
+- **One construction written at a field that takes many.** `ItemsSource={<Contact ... />}` is a
+  child of the element's template, with no position. Ordinary evaluation gives the field a list of
+  one record, and the stream template gives it the bare record, so a session's first value differs
+  from `render_once` evaluated by the model there. The IR templates section refuses a position on
+  a property's child today (`property N has a content position`), so the fix is a format change in
+  every reader. Such a field is set by no expression, and `realize_item` refuses it.
+- **A record's key is found by type name.** A record value carries its type's name and no module.
+  When two modules declare a keyed record type of one name, the session takes the one in the module
+  of the template function, else the first in module order. A value's type identity would settle
+  it.
 
 ### A dispatch skip in the bare lifecycle APIs
 
 `dispatch_component_actions` and the TypeScript runtime's dispatch still render the body after
-every batch, so a host that drives the lifecycle without the tree keeps today's behavior and the
+every batch, so a host that drives the lifecycle without a session keeps that behavior and the
 corpus's lifecycle results stay what they were. Skipping there needs the instance to carry what
-its render read, which today lives only in memory in the Rust tree and not in the stored form.
-
-### A tree that walks its own output
-
-The change set tells a host what changed, but the host still finds descriptors in rendered output
-and visits them; a dispatch updates only the nodes it ran against, everything under them waits for
-the host's next pass, and an event that arrives before that pass is refused with
-`nx-ir-handler-token`. The fuller model would walk rendered output itself, instantiate what it
-finds, drop what is gone, and do the same before a dispatch returns. `visit` and `is_settled` are
-what it would be built on, and `visit` would stay for a host that needs it.
-
-What has to be decided first:
-
-- **Keys.** The host chooses them today. A tree that walks needs its own: the path through the
-  output is the obvious one, and an item of a list then loses its state when the list reorders,
-  unless a descriptor can carry a key of the author's.
-- **How output refers to the instances in it.** A host reads a node's output and finds descriptors.
-  Expanded output either has each descriptor replaced by what its node rendered, which copies on
-  every change above it, or keeps a reference the host follows.
-- **Items a host instantiates lazily.** A list that makes a cell only while it is in view, and a
-  template called for one item at a time (a function-valued property), produce descriptors the
-  runtime cannot find by walking, and instances a host wants to let go while the output still has
-  their place. Those keep using `visit` and `remove`; how the two styles share one tree is open.
-- **The TypeScript runtime.** It has no instance tree at all; the DrawnUI fiddle carries its own,
-  which this one was ported from. Whatever model is chosen should be specified once and
-  implemented in both, which is also the follow-up `support-rust-hosts` named for the tree it has.
+its render read, which the stored form does not hold.
 
 ### Looking up a kept result by the variant last used
 
-When the tree keeps several variants of one derived result, a lookup tries them in the order they
-were kept. A lookup could try first the variant the same node's last render used, which is the one
-it most often needs again. This is left out for simplicity: a result has few variants, and a miss
-costs only the free revision checks of the variant tried.
+When the session keeps several variants of one derived result, a lookup tries them in the order
+they were kept. A lookup could try first the variant the same computation last used, which is the
+one it most often needs again. This is left out for simplicity: a result has few variants, and a
+miss costs only the revision checks of the variant tried.
 
-### What the first Rust host measured
+### Static values, constant holes and server components
 
-The DrawnUI fiddle's `nx-rust` language (`nx/rust/` in DrawnUi.FiddleEngine, change
-`add-nx-rust-to-drawnui-fiddle`) is the first host built on the tree. It does not ask
-`is_settled`: after every dispatch it walks the whole render and compares it with what its controls
-were last given. Measured there on 2026-10-09, in a native release build, over the fiddle's own
-templates:
-
-| Template | Controls | Dispatch and pass | Comparing and setting |
-|---|---|---|---|
-| Welcome | 6 | 70 µs | 5 µs |
-| Cards | 16 | 141 µs | 7 µs |
-| UI | 23 | 219 µs | 15 µs |
-| Controls | 65 | 709 µs | 35 µs |
-
-What that said, before `add-tracked-reactivity`, about a tree that keeps itself current and
-about tracked reads:
-
-- **The walk is not what an event costs.** Comparing the whole render with the last one and
-  setting what changed is a twentieth of the time. The rest is the dispatch and the pass, which in
-  these programs is one component rendering its whole body: each template is a single `App`. A
-  runtime-owned tree with a change set would save the twentieth.
-- **Component granularity is what costs.** About 10 µs a control, every control of the component
-  that changed, for one changed label. That is the cost tracked reads would remove, and it is still
-  under a millisecond for the largest template, against a 16.7 ms frame.
-- **A large collection costs outside the tree.** The 100,000-item template takes about 120 ms to
-  load in the browser. Nothing in the collection is visited: the time goes to evaluating it and to
-  the host copying it on the way to the list (the split was not measured). The host had to learn
-  not to walk a collection it hands to a template, which took the load from 170 ms.
-- **Two trees were needed, and were enough.** Cells of a virtualized list are bound during layout,
-  outside any pass, so the host keeps a second tree with no passes for them (the runtime README
-  describes it). Nothing in the tree had to change for that.
-- **Tokens want reading at dispatch time.** The host draws after the handler returns, and at first
-  left its controls holding retired tokens until then; the second event of a scroll was refused. A
-  runtime-owned tree would have made that mistake impossible, which is the strongest argument the
-  fiddle produced for it, and it is about correctness, not speed.
-
-So neither was pressing on the evidence of this host; `add-tracked-reactivity` added tracked
-reads and the change set for the model, and the self-walking tree is still open. The case that
-would make reuse finer than a body pressing is a program of many components with large bodies
-where a small part changes often, which none of the fiddle's templates is.
+A template's constant holes are still computed once for each instance, and a value the compiler
+could build at compile time is built at run time. Both are phase 6. The design also leaves room
+for a session whose components run on a server and whose stream crosses a socket
+(`add-reactive-template-runtime` design, Decision 21); nothing implements it.
 
 ## Integers past 2^53: the Rust IR runtime computes, the TypeScript one refuses or rounds
 
@@ -2402,8 +2339,132 @@ constructors are intentionally unsupported; explicitly declared factories can pr
 interface. Conditional property fragments execute through the IR runtimes. Broader rules for
 function call styles and first-class calling conventions remain a separate design topic.
 
+## `@nx/color`'s `toHsl` and `toOklch` differ in the last digit between the IR runtimes
+
+**Observed.** The Rust and TypeScript IR runtimes give different last digits for some channels of
+`toHsl` and `toOklch`. Over the 14 named colors that the `color-library` corpus program's
+`operations()` converts, 11 fields differ. For example, `toHsl(cornflowerBlue).h` is
+`218.54014384752267` in Rust and `218.5401438475227` in TypeScript, `toHsl(tomato).h` is
+`9.130434405502271` and `9.130434405502285`, and `toOklch(darkOrange).h` is `154.949139974142`
+and `154.9491399741421` (`add-template-ir` review, RF33).
+
+**Why it matters.** The two IR runtimes are meant to agree value for value, and the corpus checks
+that they do. `toHsl` uses only `+ - * /`, `min` and `max`, so the cause is not a math library:
+the runtimes evaluate the same expression in a different order, or round an intermediate value,
+such as a channel at `float32`, in one runtime only. Until it is fixed, `operations()` leaves both
+functions out, so the corpus does not cover them.
+
+**What would settle it.** Its own change: find where the runtimes' `toHsl` differ, starting with
+the order of operations and any intermediate `float32` rounding of a channel, make them agree,
+then do the same for `toOklch`. Then add both functions back to `operations()`.
+
+## The Session's Copy-On-Write Rollback: The Whole Copies A Call Still Makes
+
+`add-reactive-template-runtime` (stage B) makes a failed flush, dispatch or `set_*` go back to the
+state before it by copying on write. The live tree (`crates/nx-ir-runtime/src/session/live.rs`) was
+a flat `Vec<Option<Arc<Slot>>>`: each call first copied that vector, one pointer per slot, and a
+slot is duplicated only when the call first writes it. `move-drawnui-player-to-session` made the
+slots, the generations and the node and item indexes paged (256 entries a page), so a call copies
+one pointer for each page and then the pages it writes.
+
+`speed-up-session-calls` took the id tables and the marks out of that scheme. The stream tables
+(strings, types, templates), the handler table and the marks of the next flush are owned by the
+session, written in place and undone from a journal (`session/tables.rs`): no call copies one, a
+batch frees strings from a list of the ones counted out instead of walking the string table, and
+setting or taking a mark copies no slot page. A one-hole dispatch and flush on a page of 20,000
+rows went from 119 µs and 2,770 µs to 114 µs and 73 µs.
+
+What a call still copies whole, with what the counted test of that change reports for one
+dispatch and one flush that change one hole
+(`a_one_hole_dispatch_and_flush_copy_no_table`, `session/mod.rs`):
+
+- **The engine's caches**, on every call (`Parts::run`, `session/mod.rs`): the four maps `streams`,
+  `derived`, `props` and `captures` are cloned into the call and taken back from it. Five entries
+  in each of the two calls of the test. Their size follows the program, not the session; lending
+  them to the call instead of cloning them is a small change.
+- **The kept-results store**, by every call that keeps results (each flush, each `realize_item`)
+  and by `set_environment`: the call holds a second `Arc` to the store and then writes it, and the
+  state after the last flush shares it too. One whole copy in the flush of the test. It grows with
+  the session and is the largest copy left. It needs its own design: the same journal, or a store
+  split into pages.
+- **The slot free list and the free item ids**, by a call's first slot inserted or removed and
+  first item held or let go (`Live::free_mut`, `Live::items_free_mut`). None in the test, which
+  adds and drops no slot.
+- **The node id runs**, by a call's first allocation and by a batch that releases runs
+  (`Live::runs_mut`). None in the test.
+
+The numbers below are from before the paging and the journal; they show what copying the slot
+vector cost, and the per-page copy that is left follows the same shape at 1/256 of the size.
+
+**The cost.** A journal pays only for what a call changes. Copying on write pays for the size of
+the tree on every call, plus the whole of each table the call writes. For trees of hundreds of
+slots that is a few microseconds, near the cost of one hole run. For a very large
+tree with a small update, such as 100,000 rows where one label changes, the call costs time in
+proportion to the tree; the kept-results store, copied whole on its first write, is the likelier
+hot spot. The upside is that a copy cannot miss an undo the way a journal that forgets one write
+can.
+
+**Measured.** The performance harness (`cargo run --release -p nx-api --example session_bench`,
+task 9.3 of `add-reactive-template-runtime`) builds a page of `n` rows with a title above them,
+then changes the title: one `set_arguments` and one flush that runs one hole and writes one `SET`.
+On 2026-12-05, in a native release build on a cloud x86-64 machine, median of 21:
+
+| Rows | `set_arguments` | Flush, one cell changed | Flush per row | Flush with no input |
+| --- | --- | --- | --- | --- |
+| 1,000 | 53 µs | 102 µs | 102 ns | 0.1 µs |
+| 10,000 | 661 µs | 1.28 ms | 128 ns | 0.4 µs |
+| 100,000 | 18.6 ms | 38.6 ms | 386 ns | 0.9 µs |
+
+The flush runs one hole, so nearly all of its time is the per-call copy: about 0.1 µs a row for
+each call up to 10,000 rows, and three to four times that at 100,000, where the copy no longer fits
+the cache. `set_arguments` pays about half as much. So a keystroke on a page of 1,000 rows pays
+about 0.15 ms for copying, which is small beside a 16.7 ms frame, and on a page of 100,000 rows it
+pays about 57 ms, which is not. The per-row figure is well above one pointer copy: copying the slot
+vector also counts every slot's `Arc` up, and dropping the copy counts it down again.
+
+A flush with no input since the last one copies nothing: it returns at once, so a host that
+flushes after every event pays nothing for an event that changed nothing, such as a stale token.
+Before that early return it cost what the one-cell flush costs (99 µs, 1.24 ms and 36.7 ms), which
+is how the copy was first measured apart from the update. A dispatch that runs a handler still
+pays the copy, and so does its flush.
+
+**What would settle it.** The slots are paged and the id tables journaled, so what is left is the
+list above. Take the kept-results store first: journal its writes as the tables' are, or split it
+into pages. Then lend the caches to the call, and page or journal the two free lists and the node
+runs. Behaviour and the API stay as they are. It becomes pressing when a host shows a page of tens
+of thousands of rows without virtualizing it (*Items a host instantiates lazily* above is the other
+way out).
+
 ## Environment Values, Design Tokens, Color And Named Values
 
 These follow-ups live in [`env-future.md`](env-future.md): what `add-environment-values`,
-`add-design-tokens` and `add-visual-value-suggestions` left for later, wide-gamut color, and the
-playground and Visual tools around them.
+`add-design-tokens`, `add-visual-value-suggestions` and `place-scoped-environment` left for later,
+wide-gamut color, and the playground and Visual tools around them.
+
+## Runtime Errors: A Log Hosts And Tools Can Show
+
+A runtime error in a session is easy to miss today. Each kind is reported in its own way, to the
+caller of one call, and nothing keeps it:
+
+- A realized item that fails in a flush is listed by `Session::item_failures` (`itemFailures()` in
+  the wasm SDK, `nx_session_item_failures` in C), until the next successful flush replaces the list.
+- A failed flush, dispatch or `set_*` returns its diagnostics once, with the inputs the session
+  discarded (`DiscardedInput`).
+- The fiddle's console says a failure once for each source, so a second failure of the same kind
+  shows nothing.
+
+**What is wanted.** A bounded log of runtime errors that a host can read at any time, to find out
+whether an error points to a bug: failed realized items, failed handlers and dispatches, failed
+flushes, and limits that were hit. Each entry needs enough context to investigate: the diagnostic
+code and message, the source span, and where in the output it happened (the realized item, the
+component's identity path). Tooling would show it as it shows the message log: the playground, the
+previewer, the VS Code extension and the fiddle's console.
+
+**Open.**
+
+- The format of an entry, and whether it is the diagnostic JSON the library already writes.
+- Retention: how many entries, whether repeats are counted or listed, and what a reset clears.
+- Which errors are logged. A refused `realize_item` is a host's mistake, a division by zero in a
+  template is the program's, and a limit may be either.
+- Privacy of values. A message can quote a value of the program's data, which a log that leaves
+  the device must not carry without the host's say.

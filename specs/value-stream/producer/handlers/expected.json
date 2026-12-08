@@ -1,0 +1,38 @@
+{
+  "main.nx::clearNote": {
+    "source": "handlers/main.nx::clearNote",
+    "values": [
+      {
+        "fields": {
+          "note": {
+            "null": true
+          }
+        },
+        "record": "Diffed.State.Update"
+      }
+    ]
+  },
+  "main.nx::root": {
+    "source": "handlers/main.nx::root",
+    "values": [
+      {
+        "fields": {
+          "onSearchSubmitted": {
+            "open": {
+              "$type": {
+                "string": "ActionHandler"
+              },
+              "action": {
+                "string": "SearchSubmitted"
+              }
+            }
+          },
+          "placeholder": {
+            "string": "Find"
+          }
+        },
+        "record": "SearchBox"
+      }
+    ]
+  }
+}

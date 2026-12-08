@@ -1,0 +1,53 @@
+{
+  "main.nx::compact": {
+    "source": "realized-items/main.nx::compact",
+    "values": [
+      {
+        "fields": {
+          "text": {
+            "string": "ada"
+          }
+        },
+        "record": "Label"
+      }
+    ]
+  },
+  "main.nx::page": {
+    "source": "realized-items/main.nx::page",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {},
+                "record": "Roster"
+              },
+              {
+                "fields": {},
+                "record": "Notes"
+              }
+            ]
+          },
+          "title": {
+            "string": "page"
+          }
+        },
+        "record": "Panel"
+      }
+    ]
+  },
+  "main.nx::row": {
+    "source": "realized-items/main.nx::row",
+    "values": [
+      {
+        "fields": {
+          "text": {
+            "string": "0: one"
+          }
+        },
+        "record": "Label"
+      }
+    ]
+  }
+}

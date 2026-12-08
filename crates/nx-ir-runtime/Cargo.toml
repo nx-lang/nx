@@ -7,15 +7,21 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Runs compiled NX: prepares NX IR images, links them, evaluates functions and components, and composes nested component instances into a tree that follows their output."
+description = "Runs compiled NX: prepares NX IR images, links them, evaluates functions and components, and keeps a root's rendered output current as a value stream."
 keywords = ["nx", "runtime", "interpreter", "components", "ui"]
 categories = ["compilers"]
 readme = "README.md"
 include = ["src/**", "README.md", "Cargo.toml"]
 
+[features]
+# Counts every costed event of the template engine by source site. Released crates are built
+# without it.
+metered = []
+
 [dependencies]
 nx-ir = { workspace = true }
 nx-value = { workspace = true }
+nx-value-stream = { workspace = true }
 serde = { workspace = true, features = ["rc"] }
 
 [dev-dependencies]

@@ -1,0 +1,172 @@
+{
+  "main.nx::Framed": {
+    "batches": [],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$env": [
+            {
+              "path": [],
+              "to": "page",
+              "value": "main.nx::surface"
+            }
+          ],
+          "$type": "Box",
+          "body": {
+            "$type": "$content",
+            "around": [
+              {
+                "path": [],
+                "to": "page",
+                "value": "main.nx::surface"
+              }
+            ],
+            "declaration": "Framed",
+            "fingerprint": "3679557291449649651",
+            "locals": {},
+            "module": "main.nx",
+            "node": 45
+          }
+        },
+        {
+          "$type": "Button",
+          "label": ""
+        }
+      ]
+    }
+  },
+  "main.nx::Page": {
+    "batches": [
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "Panel",
+          "children": [
+            {
+              "$type": "Button",
+              "label": "page",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h2-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "light"
+            },
+            {
+              "$type": "Button",
+              "label": "keep",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h2-2"
+              }
+            },
+            {
+              "$type": "Panel"
+            },
+            {
+              "$type": "Panel",
+              "children": [
+                {
+                  "$type": "b",
+                  "tone": "light"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "Panel",
+          "children": [
+            {
+              "$type": "Button",
+              "label": "page",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h3-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "label": "light"
+            },
+            {
+              "$type": "Button",
+              "label": "keep",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h3-2"
+              }
+            },
+            {
+              "$type": "Panel",
+              "children": [
+                {
+                  "$type": "b",
+                  "tone": "light"
+                }
+              ]
+            },
+            {
+              "$type": "Panel",
+              "children": [
+                {
+                  "$type": "b",
+                  "tone": "light"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "initial": {
+      "$type": "Panel",
+      "children": [
+        {
+          "$type": "Button",
+          "label": "page",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Button",
+          "label": ""
+        },
+        {
+          "$type": "Button",
+          "label": "keep",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-2"
+          }
+        },
+        {
+          "$type": "Panel"
+        },
+        {
+          "$type": "Panel",
+          "children": [
+            {
+              "$type": "b",
+              "tone": "light"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

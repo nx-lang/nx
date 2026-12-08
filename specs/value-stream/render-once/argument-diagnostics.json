@@ -1,0 +1,45 @@
+{
+  "main.nx::count#fifty": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 25
+        }
+      ]
+    }
+  },
+  "main.nx::findPlans#missing": {
+    "failure": "nx-ir-arguments"
+  },
+  "main.nx::findPlans#wrongType": {
+    "failure": "nx-ir-boundary-type"
+  },
+  "main.nx::ratio#bodyDivides": {
+    "failure": "nx-ir-division-by-zero"
+  },
+  "main.nx::share#defaultDivides": {
+    "failure": "nx-ir-division-by-zero"
+  },
+  "main.nx::stepped#parameterDefault": {
+    "failure": "nx-ir-arguments"
+  },
+  "main.nx::stepperValue#fieldDefault": {
+    "failure": "nx-ir-arguments"
+  },
+  "main.nx::through#noFunction": {
+    "failure": "nx-ir-function-value"
+  },
+  "main.nx::total#deepField": {
+    "failure": "nx-ir-boundary-type"
+  }
+}

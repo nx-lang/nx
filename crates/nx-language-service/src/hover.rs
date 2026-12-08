@@ -234,13 +234,21 @@ fn record_signature(record: &RecordDef) -> String {
         head.push_str(base.as_str());
     }
 
-    // A generic record's parameters are declared before every field, and reading the declaration
-    // without them would leave an applied type's argument unexplained.
+    // The key clause is the body's first line, as the author writes it. A generic record's
+    // parameters are declared before every field, and reading the declaration without them would
+    // leave an applied type's argument unexplained.
     let mut lines = record
-        .type_params
-        .iter()
-        .map(|param| format!("  {}:type", param.name.as_str()))
+        .key
+        .as_ref()
+        .map(|key| format!("  {}", key_clause_text(key)))
+        .into_iter()
         .collect::<Vec<_>>();
+    lines.extend(
+        record
+            .type_params
+            .iter()
+            .map(|param| format!("  {}:type", param.name.as_str())),
+    );
     lines.extend(
         record
             .properties
@@ -252,6 +260,21 @@ fn record_signature(record: &RecordDef) -> String {
         return format!("{} = {{ }}", head);
     }
     format!("{} = {{\n{}\n}}", head, lines.join("\n"))
+}
+
+/// A key clause as the style guide writes it: `key email`, or `key { workspace email }`.
+pub(crate) fn key_clause_text(key: &nx_hir::KeyClause) -> String {
+    match key.fields.as_slice() {
+        [field] => format!("key {}", field.name.as_str()),
+        fields => format!(
+            "key {{ {} }}",
+            fields
+                .iter()
+                .map(|field| field.name.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+    }
 }
 
 /// One record field's name and declared type: `name: string`, or `subtitle?: string`.

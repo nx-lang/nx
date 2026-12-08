@@ -1,0 +1,807 @@
+{
+  "input.nx::root": {
+    "fuel": 202,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 20293,
+          "ops": 13
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "input.nx",
+          "template": 4
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "input.nx",
+          "template": 5
+        },
+        {
+          "instantiation": 4,
+          "kind": "template",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "input.nx",
+          "template": 7
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 4
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 5
+        },
+        {
+          "hole": 0,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 5,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 6,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 7,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 8,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 9,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 10,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 11,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 12,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 13,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 14,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 15,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 16,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 17,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 18,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 19,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 20,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 21,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 22,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 23,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 6
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 7
+        },
+        {
+          "hole": 1,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 7
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 6,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 7,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 8,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 9,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 12,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 13,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 14,
+          "holeRun": 1,
+          "iteration": 4,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 15,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 16,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 17,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 20,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 21,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 22,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 23,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 24,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 25,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 26,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 27,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 28,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 29,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 30,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 31,
+          "holeRun": 1,
+          "iteration": 3,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 32,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 33,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 34,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 35,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 36,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 37,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 38,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 39,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 40,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 41,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 42,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 43,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 44,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 45,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 46,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 47,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 48,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 49,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 50,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 51,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 52,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 53,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 54,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 55,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 56,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 57,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 58,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 59,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 60,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 61,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 62,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 63,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 64,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 65,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 66,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 67,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 68,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 69,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 70,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 71,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 72,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "hole": 73,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "input.nx",
+          "template": 12
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 77
+        },
+        {
+          "holeRun": 4,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 101
+        },
+        {
+          "holeRun": 4,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 107
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 179
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 247
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 250
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 253
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 256
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 374
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 375
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 376
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "input.nx",
+          "node": 382
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "input.nx",
+          "name": "accent"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "input.nx",
+          "name": "metrics"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "input.nx",
+          "name": "muted"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "input.nx",
+          "name": "regions"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "input.nx",
+          "name": "title"
+        }
+      ]
+    }
+  }
+}

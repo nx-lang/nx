@@ -1,0 +1,194 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 5,
+    "liveNodes": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 90,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "app/main.nx",
+          "template": 4
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "app/main.nx",
+          "template": 4
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "app/main.nx",
+          "template": 4
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 28
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "app/main.nx",
+          "name": "Panel"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "count": {
+          "int": "0"
+        },
+        "onTapped": {
+          "action": "Control.Tapped",
+          "handler": 0,
+          "side": 0
+        }
+      },
+      "record": "Tap"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "app/main.nx",
+            "name": "Panel"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 1,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 16,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "app/main.nx",
+            "template": 4
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "count": {
+            "int": "1"
+          },
+          "onTapped": {
+            "action": "Control.Tapped",
+            "handler": 0,
+            "side": 0
+          }
+        },
+        "record": "Tap"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "app/main.nx",
+            "name": "Panel"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "app/main.nx",
+            "name": "Panel"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveNodes": 1,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 16,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "app/main.nx",
+            "template": 4
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "count": {
+            "int": "3"
+          },
+          "onTapped": {
+            "action": "Control.Tapped",
+            "handler": 0,
+            "side": 0
+          }
+        },
+        "record": "Tap"
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    }
+  ]
+}

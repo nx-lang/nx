@@ -945,6 +945,9 @@
     "record-body": {
       "patterns": [
         {
+          "include": "#key-clause"
+        },
+        {
           "include": "#record-property"
         },
         {
@@ -1007,6 +1010,50 @@
               "include": "#record-body"
             }
           ]
+        }
+      ]
+    },
+    "key-clause": {
+      "comment": "A record's key clause, `key email` or `key { workspace email }`, as the first entry of a record body. `key` followed by `:` or `?:` is a field named `key`, which `#record-property` scopes; here `key` must be followed by a field name or a brace.",
+      "patterns": [
+        {
+          "name": "meta.declaration.key.nx",
+          "begin": "(?<![A-Za-z0-9_.-])(key)\\s*(\\{)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.declaration.key.nx"
+            },
+            "2": {
+              "name": "punctuation.section.block.begin.nx"
+            }
+          },
+          "end": "\\}|(?=^\\s*(?:(?:private|export)\\s+)?(?:abstract\\s+)?(?:external\\s+)?(?:type|action|component|let|external(?=\\s+(?:<|[A-Za-z_][A-Za-z0-9_]*\\s*\\())|visualizer|environment(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:)|provide(?=\\s+[A-Za-z_]))\\b(?!\\s*[:=]))",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.block.end.nx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "name": "variable.other.property.nx",
+              "match": "[A-Za-z_][A-Za-z0-9_-]*"
+            }
+          ]
+        },
+        {
+          "name": "meta.declaration.key.nx",
+          "match": "(?<![A-Za-z0-9_.-])(key)[ \\t]+([A-Za-z_][A-Za-z0-9_-]*)(?![A-Za-z0-9_-]|[ \\t]*\\??[ \\t]*:)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.key.nx"
+            },
+            "2": {
+              "name": "variable.other.property.nx"
+            }
+          }
         }
       ]
     },
@@ -2769,11 +2816,53 @@
           "include": "#value-for"
         },
         {
+          "include": "#loop-key"
+        },
+        {
           "name": "variable.other.readwrite.nx",
           "match": "[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*(?![A-Za-z0-9_.-])"
         },
         {
           "include": "#operators"
+        }
+      ]
+    },
+    "loop-key": {
+      "comment": "The keyword `key` after a loop's iterable: a `key` that follows the end of a complete operand (a name, a literal, `)` or `}`) and whitespace, and not `in` or `for` themselves, so `for k in key {`, `for key in keys {`, `for m in pair.key {` and `for m in xs ?? key {` keep `key` a name. A braced key is a context of its own, so its brace is not taken for the body's; the next brace is the body. TextMate reads line by line, so only a key on the line of the loop's `in` is recognised: a `key` that starts a continuation line is scoped as a name, and the body that follows is still the body.",
+      "patterns": [
+        {
+          "name": "meta.control.loop.key.nx",
+          "begin": "(?<=[A-Za-z0-9_)}\"'])(?<![^A-Za-z0-9_]in)(?<!^in)(?<![^A-Za-z0-9_]for)(?<!^for)[ \\t]+(key)[ \\t]*(\\{)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.key.nx"
+            },
+            "2": {
+              "name": "punctuation.section.block.begin.nx"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.block.end.nx"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#loop-header-parts"
+            },
+            {
+              "include": "#values-braced-expression"
+            }
+          ]
+        },
+        {
+          "match": "(?<=[A-Za-z0-9_)}\"'])(?<![^A-Za-z0-9_]in)(?<!^in)(?<![^A-Za-z0-9_]for)(?<!^for)[ \\t]+(key)(?![A-Za-z0-9_-])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.key.nx"
+            }
+          }
         }
       ]
     },

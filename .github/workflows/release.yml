@@ -325,7 +325,7 @@ jobs:
         }
 
         $crates = @(Get-ChildItem $releaseAssets -File -Filter '*.crate')
-        $expectedCrates = @('nx-ir', 'nx-value', 'nx-ir-runtime') | ForEach-Object { "$_-$env:RELEASE_VERSION.crate" }
+        $expectedCrates = @('nx-ir', 'nx-value', 'nx-value-stream', 'nx-ir-runtime') | ForEach-Object { "$_-$env:RELEASE_VERSION.crate" }
         foreach ($expected in $expectedCrates) {
             if (!($crates | Where-Object Name -eq $expected)) {
                 throw "Releases require the runtime crate $expected."

@@ -1,0 +1,245 @@
+module main.nx fingerprint 7142372929221399767
+links @nx/prelude.nx version "1" fingerprint 3805895034114390176
+requires update-records-v1 action-handlers-v1 ranges-v1
+entrypoints functions [label make at swapped page] components [Command RowView Page]
+
+component Command external @4:1-4:65
+  props
+    label: string required
+  emits
+    Tapped = Command.Tapped
+
+record Command.Tapped @4:50-4:60
+
+record RowData @5:1-5:39
+  id: int required
+  label: string required
+
+record Table @6:1-6:32
+  rows: RowData*
+
+function label(i: int): string @8:1-10:2 =
+  if ((i imod 3) eq 0) then
+    "pretty red table"
+  else
+    if ((i imod 3) eq 1) then
+      "large blue chair"
+    else
+      "big green house"
+
+function make(first: int, count: int): RowData* @11:1-11:119 =
+  for i in <@nx/prelude.nx:Range start=first end=(first add count) endInclusive=false /> yield
+    <RowData id=i label=label(i) />
+
+function at(position: int, rows?: RowData+): RowData* @12:1-12:101 =
+  for row, i in rows yield
+    if (i eq position) then
+      row
+
+function swapped(a: int, b: int, rows?: RowData+): RowData* @13:1-15:2 =
+  for row, i in rows yield
+    if (i eq a) then
+      at(b, rows)
+    else
+      if (i eq b) then
+        at(a, rows)
+      else
+        [row]
+
+component RowView @17:1-23:2
+  props
+    row: RowData required
+    selected: boolean required
+  emits
+    Picked = RowView.Picked
+  body =
+    <tr
+      class=if selected then
+        "danger"
+      else
+        ""
+    >
+      <td class="col-md-1">
+        row.id
+      </td>
+      <td class="col-md-4">
+        <Command label=row.label
+          onTapped=handler Command.Tapped action@2:Command.Tapped owner RowView =>
+            <RowView.Picked id=row.id />
+        >
+        </Command>
+      </td>
+      <td class="col-md-6" />
+    </tr>
+
+record RowView.Picked @17:57-17:74
+  id: int required
+
+component Page state Page.State @25:1-50:2
+  props
+    count: int = 3
+  state
+    table: Table = <Table rows=make(1, count) />
+    total: int = count
+    selected: int = 0
+  body =
+    <div class="container">
+      <div class="jumbotron">
+        <h1>
+          "NX rows"
+        </h1>
+        <Command label="Create"
+          onTapped=handler Command.Tapped action@4:Command.Tapped owner Page =>
+            <Page.State.Update table=<Table rows=make(1, count) /> total=count selected=0 />
+        >
+        </Command>
+        <Command label="Append"
+          onTapped=handler Command.Tapped action@5:Command.Tapped owner Page =>
+            <Page.State.Update table=<Table rows=[table.rows, make((total add 1), count)] /> total=(total add count) />
+        >
+        </Command>
+        <Command label="Update"
+          onTapped=handler Command.Tapped action@6:Command.Tapped owner Page =>
+            <Page.State.Update
+              table=<Table
+                rows=for row, i in table.rows yield
+                  if ((i imod 10) eq 0) then
+                    <RowData id=row.id label=(row.label concat " !!!") />
+                  else
+                    row
+              >
+              </Table>
+            >
+            </Page.State.Update>
+        >
+        </Command>
+        <Command label="Swap"
+          onTapped=handler Command.Tapped action@9:Command.Tapped owner Page =>
+            <Page.State.Update table=<Table rows=swapped(1, (total sub 2), table.rows) /> />
+        >
+        </Command>
+        <Command label="Clear"
+          onTapped=handler Command.Tapped action@10:Command.Tapped owner Page =>
+            <Page.State.Update table=<Table /> total=0 selected=0 />
+        >
+        </Command>
+      </div>
+      <table class="table table-hover table-striped test-data">
+        <tbody>
+          for row in table.rows yield
+            <RowView row=row selected=(row.id eq selected)
+              onPicked=handler RowView.Picked action@12:RowView.Picked owner Page =>
+                <Page.State.Update selected=action.id />
+            >
+            </RowView>
+        </tbody>
+      </table>
+    </div>
+
+function page() @52:1-52:30 =
+  <Page count=4 />
+
+record Page.State @25:1-50:2
+  table: Table required
+  total: int required
+  selected: int required
+
+record Page.State.Update update of Page.State @25:1-50:2
+  table: Table
+  total: int
+  selected: int
+
+templates
+  template @20 in make
+    <@nx/prelude.nx:Range> @20
+      #0={hole 0: value @15}
+      #1={hole 1: value @18}
+      #2=false
+  template @25 in make
+    <RowData> @25
+      id={hole 0: value @21}
+      label={hole 1: value @24}
+  template @67 in RowView handler @68
+    <RowView.Picked> @67
+      id={hole 0: value @66}
+  template @73 in RowView
+    <tr> @73
+      class={hole 0: value @57}
+      content[0]=<td> @61
+        class="col-md-1"
+        content[0]={hole 1: items @60}
+      content[1]=<td> @70
+        class="col-md-4"
+        content[0]=<Command> @69
+          label={hole 2: value @64}
+          onTapped={hole 3: value @68}
+      content[2]=<td> @72
+        class="col-md-6"
+  template @79 in Page
+    <Table> @79
+      rows={hole 0: value @78}
+  template @94 in Page handler @95
+    <Page.State.Update> @94
+      table=<Table> @91
+        rows={hole 2: value @90}
+      total={hole 0: value @92}
+      selected={hole 1: value @93}
+  template @111 in Page handler @112
+    <Page.State.Update> @111
+      table=<Table> @107
+        rows={hole 1: value @106}
+      total={hole 0: value @110}
+  template @128 in Page handler @134
+    <RowData> @128
+      id={hole 0: value @123}
+      label={hole 1: value @127}
+  template @133 in Page handler @134
+    <Page.State.Update> @133
+      table=<Table> @132
+        rows={hole 0: value @131}
+  template @146 in Page handler @147
+    <Page.State.Update> @146
+      table=<Table> @145
+        rows={hole 0: value @144}
+  template @153 in Page handler @154
+    <Page.State.Update> @153
+      table=<Table> @150
+      total={hole 0: value @151}
+      selected={hole 1: value @152}
+  template @167 in Page handler @168
+    <Page.State.Update> @167
+      selected={hole 0: value @166}
+  template @169 in Page
+    <RowView> @169
+      row={hole 0: value @160}
+      selected={hole 1: value @164}
+      onPicked={hole 2: value @168}
+  template @173 in Page
+    <div> @173
+      class="container"
+      content[0]=<div> @156
+        class="jumbotron"
+        content[0]=<h1> @85
+          content[0]="NX rows"
+        content[1]=<Command> @96
+          label="Create"
+          onTapped={hole 0: value @95}
+        content[2]=<Command> @113
+          label="Append"
+          onTapped={hole 1: value @112}
+        content[3]=<Command> @135
+          label="Update"
+          onTapped={hole 2: value @134}
+        content[4]=<Command> @148
+          label="Swap"
+          onTapped={hole 3: value @147}
+        content[5]=<Command> @155
+          label="Clear"
+          onTapped={hole 4: value @154}
+      content[1]=<table> @172
+        class="table table-hover table-striped test-data"
+        content[0]=<tbody> @171
+          content[0]={hole 5: items @170}
+  template @175 in page
+    <Page> @175
+      count=4

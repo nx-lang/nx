@@ -95,6 +95,7 @@ fn bare_artifact() -> NxIrArtifact {
         nodes: Vec::new(),
         declarations: Vec::new(),
         debug: None,
+        templates: None,
     }
 }
 

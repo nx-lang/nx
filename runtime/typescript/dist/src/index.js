@@ -41,6 +41,11 @@ export const NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1 = "function-refer
 /** Iteration over a range: the `forRange` node. Building a range needs no feature. */
 export const NX_IR_REQUIRED_FEATURE_RANGES_V1 = "ranges-v1";
 /**
+ * A loop's key: the trailing node of a `for` or `forRange`. This runtime validates the key and walks
+ * it as a child, and evaluates a loop only for its value, which the key does not change.
+ */
+export const NX_IR_REQUIRED_FEATURE_KEYS_V1 = "keys-v1";
+/**
  * The presence operators — `exists`, `optionalMember` and `coalesce` nodes — and the `{}` match
  * pattern. A `seq` type alone needs no feature: it is a type kind, not a node.
  */
@@ -64,6 +69,18 @@ export const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2 = "environment-v2";
  * captures the overrides of the provides around it.
  */
 export const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3 = "environment-v3";
+/**
+ * Markup formulas: the `envContent` node, markup captured where it is written and run where its
+ * value is placed.
+ */
+export const NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4 = "environment-v4";
+/**
+ * A record declaration's key fields: a trailing list of field indexes, the type's key clause. This
+ * runtime validates the list and keys nothing by it.
+ */
+export const NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1 = "record-keys-v1";
+/** The cell of a `for` or `forRange` entry that holds its key, when it has one. */
+const FOR_KEY_CELL = 7;
 /** The bit a flagged list's count cell sets when each element is followed by a flag cell. */
 const NX_IR_FLAGGED = 0x8000_0000;
 const knownFeatures = new Set([
@@ -77,11 +94,14 @@ const knownFeatures = new Set([
     NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
     NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1,
     NX_IR_REQUIRED_FEATURE_RANGES_V1,
+    NX_IR_REQUIRED_FEATURE_KEYS_V1,
     NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
     NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1,
+    NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1,
     NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
     NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2,
     NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3,
+    NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4,
 ]);
 /** The reserved identity of the NX prelude, the module every NX module sees without an import. */
 export const NX_PRELUDE_MODULE_IDENTITY = "@nx/prelude.nx";
@@ -526,6 +546,8 @@ export const nodeKinds = {
     envProvide: 31,
     /** `<env.Update … />`: `[32, overrides, base?]`, the base's entries and the overrides as one bundle value. */
     envUpdate: 32,
+    /** A markup formula: `[33, body]`, the `element` or `component` body run where its value is placed. */
+    envContent: 33,
 };
 /**
  * The start and the number of integers of a `Range` record, or `undefined` when the value is not one.
@@ -940,7 +962,8 @@ const layouts = {
         ["node", "node", "optNode"],
         ["node", { list: ARM }, "optNode"],
         [{ list: NODES }],
-        ["int", "str", "optSlot", "optStr", "node", "node"],
+        // A loop's key, behind `keys-v1`, is left out when the loop has none.
+        ["int", "str", "optSlot", "optStr", "node", "node", { trailing: NODES }],
         ["node", "str"],
         ["ref", { list: PROPERTY }, { list: NODES }],
         ["ref", "str", { list: PROPERTY }, { list: NODES }],
@@ -951,7 +974,7 @@ const layouts = {
         ["node", "textType"],
         ["node", { list: PROPERTY }],
         // A range loop has a `for`'s layout; only what its iterable evaluates to differs.
-        ["int", "str", "optSlot", "optStr", "node", "node"],
+        ["int", "str", "optSlot", "optStr", "node", "node", { trailing: NODES }],
         ["node"],
         ["node", "str"],
         ["node", "node"],
@@ -963,11 +986,13 @@ const layouts = {
         [{ flaggedList: OVERRIDE }, "node"],
         // An `envUpdate`'s base, the bundle whose entries come first, is left out when there is none.
         [{ flaggedList: OVERRIDE }, { trailing: NODES }],
+        ["node"],
     ],
     declarations: [
         ["str", { list: DECLARED_PARAM }, "node", "optType", "int"],
         ["str", "node", "optType"],
-        ["str", { list: FIELD }, { list: REFS }, "int", "optRef"],
+        // A record's key fields, behind `record-keys-v1`, are left out when the type has no key clause.
+        ["str", { list: FIELD }, { list: REFS }, "int", "optRef", { trailing: [{ list: ["int"] }] }],
         ["str", { list: FIELD }, { list: FIELD }, "optNode", "int", { list: EMIT }, "optRef"],
         ["str", { list: UNION_CASE }, { list: REFS }, "optRef"],
         ["str"],
@@ -1009,6 +1034,34 @@ class TableReader {
     #fail(message) {
         this.#diagnostics.push(diagnostic("nx-ir-malformed", message));
         return false;
+    }
+    /**
+     * Checks a record declaration's trailing key fields: listed behind `record-keys-v1`, not empty,
+     * each index a field of the declaration, none twice. The entry's layout has been checked.
+     */
+    #validateRecordKeys(entry, what) {
+        const fields = entry[2];
+        const basesAt = 3 + fields * 4;
+        // The bases, the abstract flag and the update target's two cells.
+        const keysAt = basesAt + 4 + entry[basesAt] * 2;
+        if (keysAt >= entry.length) {
+            return;
+        }
+        if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1)) {
+            this.#fail(`${what} has key fields, which requires the feature '${NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1}' the module does not list.`);
+        }
+        const keys = entry.subarray(keysAt + 1, keysAt + 1 + entry[keysAt]);
+        if (keys.length === 0) {
+            this.#fail(`${what} has an empty key-field list.`);
+        }
+        keys.forEach((index, at) => {
+            if (index >= fields) {
+                this.#fail(`${what} names key field ${index}, which is not one of its ${fields} fields.`);
+            }
+            else if (keys.indexOf(index) !== at) {
+                this.#fail(`${what} names key field ${index} twice.`);
+            }
+        });
     }
     /** Validates every table. Afterwards every index any entry holds is inside the table it names. */
     validate() {
@@ -1094,6 +1147,15 @@ class TableReader {
                 this.#fail(`${what} is an action handler that reads the environment, which requires the feature '${NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3}' the module does not list.`);
             }
         }
+        if (table === "nodes" && kind === nodeKinds.envContent) {
+            const body = this.#image.entry("nodes", entry[1])[0];
+            if (body !== nodeKinds.element && body !== nodeKinds.component) {
+                this.#fail(`${what} is an envContent node whose body is not an element or component node.`);
+            }
+            else if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4)) {
+                this.#fail(`${what} holds a markup formula, which requires the feature '${NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4}' the module does not list.`);
+            }
+        }
         if (table === "types" && kind === typeKinds.constrained) {
             this.#validateConstrained(entry, what);
         }
@@ -1103,6 +1165,9 @@ class TableReader {
                 this.#fail(`${what} names a type that is not a constrained type.`);
             }
         }
+        if (table === "declarations" && kind === declarationKinds.record) {
+            this.#validateRecordKeys(entry, what);
+        }
         if (table === "nodes") {
             this.#validateOccurrenceFeature(entry, kind, what);
             if (kind === nodeKinds.standardColor) {
@@ -1110,6 +1175,11 @@ class TableReader {
                     this.#fail(`${what} requires standard-color-v2.`);
                 if (entry[2] !== nxStandardColorArities[entry[1]])
                     this.#fail(`${what} has wrong color arity.`);
+            }
+            if ((kind === nodeKinds.for || kind === nodeKinds.forRange) && entry.length > FOR_KEY_CELL) {
+                if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_KEYS_V1)) {
+                    this.#fail(`${what} has a key, which requires keys-v1.`);
+                }
             }
             if (kind === nodeKinds.standardMath) {
                 if (!this.#image.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1)) {
@@ -1456,6 +1526,7 @@ class TableReader {
                 const bases = this.#list(cursor, () => this.#ref(cursor));
                 const isAbstract = cursor.next() !== 0;
                 const updateTarget = this.#optRef(cursor);
+                // The key fields were validated with the entry, and this runtime keys nothing by them.
                 prepared = { tag: "record", fields, bases, isAbstract, updateTarget };
                 break;
             }
@@ -1764,18 +1835,18 @@ export function initializeComponent(program, name, props = {}, options = {}) {
         const { fields, handlers: handlerProps } = splitHandlerProperties(linkedProgram.entry, declaration, resolved, path);
         const frame = [];
         const normalizedProps = normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.props, fields, frame, path, false, evaluation);
-        const state = readState === undefined
-            ? normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.state, {}, frame, `${name} state`, false, evaluation)
-            : normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.state, { ...readState }, frame, `${name} state`, true, evaluation);
         const output = declarationContext(linkedProgram, linkedProgram.entry, declaration, evaluation);
-        const { value: rendered, handlers } = reportedOutput(evalNode(component.body, {
+        const state = settleState(output, component, readState === undefined
+            ? normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.state, {}, frame, `${name} state`, false, evaluation)
+            : normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.state, { ...readState }, frame, `${name} state`, true, evaluation), frame);
+        const { value: rendered, handlers } = reportedOutput(placeOutput(output, evalNode(component.body, {
             program: linkedProgram,
             linked: linkedProgram.entry,
             declaration,
             frame,
             evaluation,
             depth: 0,
-        }), 1, output);
+        })), 1, output);
         chargeWrittenFields(state, output);
         const instance = freezeInstance({
             component: name,
@@ -1810,16 +1881,17 @@ export function evaluateComponent(program, name, props, state, options = {}) {
         const { fields } = splitHandlerProperties(linkedProgram.entry, declaration, readProps, path);
         const frame = [];
         normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.props, fields, frame, path, false, evaluation);
-        normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.state, readState, frame, `${name} state`, true, evaluation);
+        const output = declarationContext(linkedProgram, linkedProgram.entry, declaration, evaluation);
+        settleState(output, component, normalizeFields(linkedProgram, linkedProgram.entry, declaration, component.state, readState, frame, `${name} state`, true, evaluation), frame);
         return {
-            rendered: reportedOutput(evalNode(component.body, {
+            rendered: reportedOutput(placeOutput(output, evalNode(component.body, {
                 program: linkedProgram,
                 linked: linkedProgram.entry,
                 declaration,
                 frame,
                 evaluation,
                 depth: 0,
-            }), undefined, declarationContext(linkedProgram, linkedProgram.entry, declaration, evaluation)).value,
+            })), undefined, output).value,
         };
     });
 }
@@ -1921,7 +1993,7 @@ function dispatchBatch(linkedProgram, instance, batch, evaluation) {
     });
     const generation = instance.generation + 1;
     const output = declarationContext(linkedProgram, linked, declaration, evaluation);
-    const { value: rendered, handlers } = reportedOutput(evalNode(component.body, { program: linkedProgram, linked, declaration, frame, evaluation, depth: 0 }), generation, output);
+    const { value: rendered, handlers } = reportedOutput(placeOutput(output, evalNode(component.body, { program: linkedProgram, linked, declaration, frame, evaluation, depth: 0 })), generation, output);
     const writtenEffects = effects.map((effect) => canonicalizeRendered(effect, undefined, output).value);
     chargeWrittenFields(working, output);
     const next = freezeInstance({
@@ -2854,7 +2926,11 @@ function takenBranch(context, entry, index) {
         }
         return entry[3] === NX_IR_NONE ? undefined : entry[3];
     }
-    const scrutinee = evalNode(entry[1], context);
+    // A pattern that tests fields tests the markup a formula's run gives, so the formula runs when
+    // the first such pattern is reached. Any other pattern, a literal, a constant case, an interval
+    // or `{}`, is answered by the formula as it is: a markup value it never equals, and one item.
+    let scrutinee = evalNode(entry[1], context);
+    let ran = false;
     const arms = entry[2];
     let position = 3;
     for (let arm = 0; arm < arms; arm += 1) {
@@ -2865,8 +2941,13 @@ function takenBranch(context, entry, index) {
                 continue;
             }
             const node = entry[pattern];
+            const kind = entryAt(context, node)[0];
+            if (!ran && (kind === nodeKinds.record || kind === nodeKinds.unionCase || kind === nodeKinds.element || kind === nodeKinds.component)) {
+                ran = true;
+                scrutinee = runIfContent(context, index, scrutinee);
+            }
             matched =
-                entryAt(context, node)[0] === nodeKinds.interval
+                kind === nodeKinds.interval
                     ? intervalPatternMatches(context, scrutinee, node)
                     : patternMatches(scrutinee, evalPattern(context, node), context, node);
         }
@@ -3032,7 +3113,7 @@ function evalNodeKind(index, context) {
             return evalBinary(context, index, operator, evalNode(entry[2], context), evalNode(entry[3], context));
         }
         case nodeKinds.text:
-            return primitiveText(context, index, evalNode(entry[1], context), image.string(entry[2]));
+            return primitiveText(context, index, runIfContent(context, index, evalNode(entry[1], context)), image.string(entry[2]));
         case nodeKinds.unary: {
             const operand = evalNode(entry[2], context);
             switch (unaryOperators[entry[1]]) {
@@ -3133,11 +3214,12 @@ function evalNodeKind(index, context) {
             return results;
         }
         case nodeKinds.member:
-            return readMember(context, index, evalNode(entry[1], context), image.string(entry[2]));
+            // A member read of a markup formula reads the element its run gives.
+            return readMember(context, index, runIfContent(context, index, evalNode(entry[1], context)), image.string(entry[2]));
         case nodeKinds.optionalMember: {
             // `x?.m`: the receiver is evaluated once; when it is empty so is the result.
             const receiver = optionalItem(evalNode(entry[1], context));
-            return receiver === undefined ? [] : readMember(context, index, receiver, image.string(entry[2]));
+            return receiver === undefined ? [] : readMember(context, index, runIfContent(context, index, receiver), image.string(entry[2]));
         }
         case nodeKinds.exists:
             return !isEmptyValue(evalNode(entry[1], context));
@@ -3179,6 +3261,8 @@ function evalNodeKind(index, context) {
             return evalEnvironmentProvide(context, index, entry);
         case nodeKinds.envUpdate:
             return evalEnvironmentBundle(context, index, entry);
+        case nodeKinds.envContent:
+            return captureContent(context, index, entry[1]);
         default:
             fail("nx-ir-expression", `Unknown NX IR node kind '${String(entry[0])}'.`, context, index);
     }
@@ -3409,7 +3493,8 @@ export function callFunction(program, value, args = {}, options = {}) {
  * type is a standalone `T?` and holds nothing — the host's spelling of an absent single value.
  * Every other result keeps its encoding, so an empty `T*` stays `[]`.
  */
-function entryResult(context, value) {
+function entryResult(context, placed) {
+    const value = placeOutput(context, placed);
     const declaration = context.declaration;
     const isOptionalResult = declaration.kind.tag === "function" && declaration.kind.isOptionalResult;
     return isOptionalResult && isEmptyValue(value) ? null : reportedOutput(value, undefined, context).value;
@@ -3642,7 +3727,8 @@ function environmentIndex(program) {
     const provides = providesDeclaration?.kind.tag === "provides"
         ? { linked: program.entry, declaration: providesDeclaration, list: providesDeclaration.kind.provides }
         : undefined;
-    const index = { qualified, simple, componentNames, provides, formulas };
+    const hasContent = [...modules].some((linked) => linked.module.artifact.requiredFeatures.includes(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4));
+    const index = { qualified, simple, componentNames, provides, formulas, hasContent };
     environmentIndexes.set(program, index);
     return index;
 }
@@ -4411,7 +4497,8 @@ function stampEnvironment(context, nodeIndex, value, entries, index) {
         return value;
     }
     const type = value.$type;
-    if (typeof type === "string" && index.componentNames.has(type)) {
+    // A markup formula is stamped as a descriptor is: its run applies the entries.
+    if (typeof type === "string" && (type === contentTypeName || index.componentNames.has(type))) {
         charge(context, nodeIndex, 1);
         const existing = value[environmentField];
         const carried = Array.isArray(existing) ? [...entries, ...existing] : [...entries];
@@ -4422,6 +4509,374 @@ function stampEnvironment(context, nodeIndex, value, entries, index) {
         output[key] = stampEnvironment(context, nodeIndex, field, entries, index);
     }
     return carryOrigin(output, value, context.evaluation);
+}
+// ------------------------------------------------------------------------------------------------
+// Markup formulas
+// ------------------------------------------------------------------------------------------------
+/** The reserved `$type` of a markup formula, in the runtime and in host form. */
+const contentTypeName = "$content";
+/** Whether `value` is a markup formula. */
+function isContent(value) {
+    return isObject(value) && !isActionHandler(value) && value.$type === contentTypeName;
+}
+/** The slots a formula's body reads, in ascending order, each once, by module and body node. */
+const contentSlotsCache = new WeakMap();
+function contentSlots(linked, body) {
+    let byNode = contentSlotsCache.get(linked);
+    if (byNode === undefined) {
+        byNode = new Map();
+        contentSlotsCache.set(linked, byNode);
+    }
+    let slots = byNode.get(body);
+    if (slots === undefined) {
+        const seen = new Map();
+        for (const [slot, name] of slotsRead(linked, body)) {
+            if (!seen.has(slot)) {
+                seen.set(slot, name);
+            }
+        }
+        slots = [...seen.entries()].sort((left, right) => left[0] - right[0]);
+        byNode.set(body, slots);
+    }
+    return slots;
+}
+/** The slots only handler bodies beneath a formula's body read, by module and body node. */
+const handlerOnlySlotsCache = new WeakMap();
+function handlerOnlySlots(linked, body) {
+    let byNode = handlerOnlySlotsCache.get(linked);
+    if (byNode === undefined) {
+        byNode = new Map();
+        handlerOnlySlotsCache.set(linked, byNode);
+    }
+    let slots = byNode.get(body);
+    if (slots === undefined) {
+        const image = linked.module.artifact;
+        const outside = new Set();
+        const inside = new Set();
+        const stack = [[body, false]];
+        const seen = new Set();
+        while (stack.length > 0) {
+            const [index, inHandler] = stack.pop();
+            const key = `${index}:${inHandler}`;
+            if (seen.has(key)) {
+                continue;
+            }
+            seen.add(key);
+            const entry = image.entry("nodes", index);
+            if (entry[0] === nodeKinds.slot) {
+                (inHandler ? inside : outside).add(entry[1]);
+            }
+            const below = inHandler || entry[0] === nodeKinds.actionHandler;
+            for (const child of nodeChildren(image, index)) {
+                stack.push([child, below]);
+            }
+        }
+        slots = new Set([...inside].filter((slot) => !outside.has(slot)));
+        byNode.set(body, slots);
+    }
+    return slots;
+}
+/**
+ * The locals two formulas of one markup node are compared by, in ascending slot order: every
+ * local the markup captures except a state field only handler bodies beneath it read. `undefined`
+ * when the markup is not one of this program's.
+ */
+function comparedLocals(context, formula) {
+    const { module: identity, declaration: declarationName, node } = formula;
+    if (typeof identity !== "string" || typeof declarationName !== "string" || typeof node !== "number") {
+        return undefined;
+    }
+    const linked = context.program.modulesByIdentity.get(identity) ?? (context.program.entry.module.identity === identity ? context.program.entry : undefined);
+    const declaration = linked?.module.declarationsByName.get(declarationName);
+    if (linked === undefined || declaration === undefined) {
+        return undefined;
+    }
+    const image = linked.module.artifact;
+    if (!Number.isInteger(node) || node < 0 || node >= image.entryCount("nodes") || image.entry("nodes", node)[0] !== nodeKinds.envContent) {
+        return undefined;
+    }
+    const body = image.entry("nodes", node)[1];
+    const kind = declaration.kind;
+    const first = kind.tag === "component" ? kind.props.length : 0;
+    const end = kind.tag === "component" ? first + kind.state.length : 0;
+    const handlerOnly = handlerOnlySlots(linked, body);
+    const names = [];
+    for (const [slot, name] of contentSlots(linked, body)) {
+        if (handlerOnly.has(slot) && slot >= first && slot < end) {
+            continue;
+        }
+        if (!names.includes(name)) {
+            names.push(name);
+        }
+    }
+    return names;
+}
+/**
+ * Whether two markup formulas are equal by computation: one markup node of one build, then their
+ * compared locals in ascending slot order, then their stamps and their `around` as two lists,
+ * stopping at the first difference. The pair is the caller's charge. `undefined` when the markup
+ * is not this program's, for the caller to compare the records.
+ */
+function formulasEqual(left, right, context, nodeIndex) {
+    const names = comparedLocals(context, left);
+    if (names === undefined) {
+        return undefined;
+    }
+    if (["module", "declaration", "node", "fingerprint"].some((name) => left[name] !== right[name])) {
+        return false;
+    }
+    const locals = (formula) => isObject(formula.locals) ? formula.locals : {};
+    const [leftLocals, rightLocals] = [locals(left), locals(right)];
+    for (const name of names) {
+        const has = (locals) => Object.prototype.hasOwnProperty.call(locals, name);
+        if (!has(leftLocals) && !has(rightLocals)) {
+            continue;
+        }
+        if (has(leftLocals) !== has(rightLocals) || !valuesEqual(leftLocals[name], rightLocals[name], context, nodeIndex)) {
+            return false;
+        }
+    }
+    for (const field of ["$env", "around"]) {
+        const list = (formula) => (Array.isArray(formula[field]) ? formula[field] : []);
+        if (!valuesEqual(list(left), list(right), context, nodeIndex)) {
+            return false;
+        }
+    }
+    return true;
+}
+/**
+ * An `envContent` node: the markup formula of `body`, capturing the locals it reads in ascending
+ * slot order and the overrides of the provides around it. Capturing costs one operation.
+ */
+function captureContent(context, nodeIndex, body) {
+    charge(context, nodeIndex, 1);
+    const locals = {};
+    for (const [slot, name] of contentSlots(context.linked, body)) {
+        const bound = slot < context.frame.length ? context.frame[slot] : undefined;
+        if (bound !== undefined && !Object.prototype.hasOwnProperty.call(locals, name)) {
+            locals[name] = bound;
+        }
+    }
+    const formula = {
+        $type: contentTypeName,
+        module: context.linked.module.identity,
+        declaration: context.declaration.name,
+        node: nodeIndex,
+        fingerprint: context.linked.module.fingerprint,
+        locals,
+    };
+    const around = capturedOverrides(context.evaluation.env);
+    if (around.length > 0) {
+        formula.around = [...around];
+    }
+    return originated(formula, context, nodeIndex);
+}
+/**
+ * The refusal a host-supplied formula carries once entering found it builds another type than the
+ * position it was entered in, reported by its first run. A symbol, so it is the runtime's own note:
+ * it takes no part in equality, the host form or the value stream, and a spread copy keeps it.
+ */
+const refusalKey = Symbol("nx.refusal");
+/** The refusal entering noted on `formula`, if any. */
+function refusalOf(formula) {
+    return formula[refusalKey];
+}
+/** The type a formula's markup builds: its component's name or its element's tag; `undefined` when it is not one of this program's. */
+function contentBuilds(program, formula) {
+    const { module: identity, node } = formula;
+    if (typeof identity !== "string" || typeof node !== "number") {
+        return undefined;
+    }
+    const linked = program.modulesByIdentity.get(identity) ?? (program.entry.module.identity === identity ? program.entry : undefined);
+    const image = linked?.module.artifact;
+    if (linked === undefined || image === undefined || !Number.isInteger(node) || node < 0 || node >= image.entryCount("nodes")) {
+        return undefined;
+    }
+    const entry = image.entry("nodes", node);
+    if (entry[0] !== nodeKinds.envContent) {
+        return undefined;
+    }
+    const body = image.entry("nodes", entry[1]);
+    if (body[0] === nodeKinds.element) {
+        return image.string(body[2]);
+    }
+    if (body[0] === nodeKinds.component) {
+        return resolveReference(linked, body[1], image.string(body[2])).declaration.name;
+    }
+    return undefined;
+}
+/**
+ * Runs a markup formula in the environment of the evaluation: its body with its captured locals
+ * bound, its stamps as layers and its `around` as what handlers capture, and then its stamps in
+ * front of every descriptor and formula the result holds. A formula that is not one of this
+ * program's is refused with `nx-ir-boundary-type`.
+ */
+function runContent(context, nodeIndex, formula) {
+    const refuse = (reason) => fail("nx-ir-boundary-type", `A markup formula is not one of this program's: ${reason}.`, context, nodeIndex);
+    const refusal = refusalOf(formula);
+    if (refusal !== undefined) {
+        fail("nx-ir-boundary-type", refusal, context, nodeIndex);
+    }
+    const { module: identity, declaration: declarationName, node, fingerprint } = formula;
+    if (typeof identity !== "string" || typeof declarationName !== "string" || typeof node !== "number" || typeof fingerprint !== "string") {
+        return refuse("it is not {module, declaration, node, fingerprint, locals}");
+    }
+    const linked = context.program.modulesByIdentity.get(identity) ?? (context.program.entry.module.identity === identity ? context.program.entry : undefined);
+    if (linked === undefined) {
+        return refuse(`module '${identity}' is not in the program`);
+    }
+    if (linked.module.fingerprint !== fingerprint) {
+        return refuse(`it was made by another build of '${identity}', whose fingerprint was ${fingerprint}`);
+    }
+    const declaration = linked.module.declarationsByName.get(declarationName);
+    if (declaration === undefined) {
+        return refuse(`'${identity}' declares nothing named '${declarationName}'`);
+    }
+    const image = linked.module.artifact;
+    if (!Number.isInteger(node) || node < 0 || node >= image.entryCount("nodes") || image.entry("nodes", node)[0] !== nodeKinds.envContent) {
+        return refuse(`node ${node} of '${identity}' is not an envContent node`);
+    }
+    const body = image.entry("nodes", node)[1];
+    const frame = [];
+    const locals = formula.locals;
+    if (isObject(locals)) {
+        for (const [slot, name] of contentSlots(linked, body)) {
+            if (Object.prototype.hasOwnProperty.call(locals, name)) {
+                frame[slot] = locals[name];
+            }
+        }
+    }
+    const runContext = {
+        program: context.program,
+        linked,
+        declaration,
+        frame,
+        evaluation: context.evaluation,
+        depth: context.depth,
+    };
+    const stamps = Array.isArray(formula[environmentField]) ? formula[environmentField] : [];
+    const around = Array.isArray(formula.around) ? formula.around : [];
+    const state = context.evaluation.env;
+    const index = environmentIndex(context.program);
+    const layers = [];
+    for (const item of stamps) {
+        const bundle = isObject(item) && item.bundle !== undefined;
+        const entries = [];
+        bundleEntriesOf(runContext, node, [item], index, entries);
+        for (const { target, path, source } of entries) {
+            layers.push({ set: true, key: target.key, path, source, bundle });
+        }
+    }
+    const depth = state.layers.length;
+    state.provided.push({ own: around, whole: true });
+    for (const layer of layers) {
+        pushEnvironmentLayer(state, layer);
+    }
+    // The records a run builds are attributed to the calls the formula was captured under, not to
+    // the place: markup a library function returns maps back to the caller's source.
+    const sites = context.evaluation.callSites;
+    const placeSites = sites?.splice(0, sites.length);
+    const captured = context.evaluation.origins?.get(formula)?.callSites;
+    if (sites !== undefined && captured !== undefined) {
+        sites.push(...captured.slice().reverse());
+    }
+    let result;
+    try {
+        result = evalNode(body, runContext);
+    }
+    finally {
+        state.layers.length = depth;
+        state.provided.pop();
+        if (sites !== undefined) {
+            sites.splice(0, sites.length, ...placeSites);
+        }
+    }
+    return stampEnvironment(runContext, node, result, stamps, index);
+}
+/** `value`, run when it is a markup formula: what a member read, a field pattern and text see. */
+function runIfContent(context, nodeIndex, value) {
+    return isContent(value) ? runContent(context, nodeIndex, value) : value;
+}
+/**
+ * Places an output: every markup formula it holds outside authored component descriptors, whose
+ * props are the child's to place, is run in the environment of the evaluation and replaced by its
+ * result, which is placed in turn. The walk itself costs nothing.
+ */
+function placeOutput(context, value) {
+    const index = environmentIndex(context.program);
+    return index.hasContent ? placeWalk(context, value, false, index.componentNames) : value;
+}
+/**
+ * Settles a value written to state, emitted or returned as an effect: every markup formula it
+ * holds, at any depth, authored descriptors' props included, is run in the environment of the write
+ * and replaced by its result.
+ */
+function settleValue(context, value) {
+    const index = environmentIndex(context.program);
+    return index.hasContent ? placeWalk(context, value, true, index.componentNames) : value;
+}
+/**
+ * Settles a component's state as it starts, a default's value or the host's alike: state holds no
+ * formula, so each one is run in the component's environment and its slot in `frame` rebound.
+ */
+function settleState(context, component, state, frame) {
+    if (!environmentIndex(context.program).hasContent) {
+        return state;
+    }
+    let settled;
+    component.state.forEach((field, index) => {
+        if (!Object.prototype.hasOwnProperty.call(state, field.name)) {
+            return;
+        }
+        const value = state[field.name];
+        const placed = settleValue(context, value);
+        if (placed !== value) {
+            settled ??= { ...state };
+            settled[field.name] = placed;
+            frame[component.props.length + index] = placed;
+        }
+    });
+    return (settled ?? state);
+}
+function placeWalk(context, value, settle, componentNames) {
+    if (Array.isArray(value)) {
+        let changed;
+        value.forEach((item, index) => {
+            const placed = placeWalk(context, item, settle, componentNames);
+            if (placed !== item && changed === undefined) {
+                changed = value.slice(0, index);
+            }
+            changed?.push(placed);
+        });
+        return changed ?? value;
+    }
+    if (!isObject(value) || Object.getPrototypeOf(value) !== Object.prototype || isActionHandler(value)) {
+        return value;
+    }
+    const type = value.$type;
+    if (type === contentTypeName) {
+        return placeWalk(context, runContent(context, undefined, value), settle, componentNames);
+    }
+    if (!settle && typeof type === "string" && componentNames.has(type)) {
+        return value;
+    }
+    let changed;
+    for (const [key, field] of Object.entries(value)) {
+        const placed = key === environmentField ? field : placeWalk(context, field, settle, componentNames);
+        if (placed !== field && changed === undefined) {
+            changed = {};
+            for (const [before, kept] of Object.entries(value)) {
+                if (before === key) {
+                    break;
+                }
+                changed[before] = kept;
+            }
+        }
+        if (changed !== undefined) {
+            changed[key] = placed;
+        }
+    }
+    return changed === undefined ? value : carryOrigin(changed, value, context.evaluation);
 }
 // ------------------------------------------------------------------------------------------------
 // Action handlers: properties, canonical output, instances and dispatch
@@ -4721,7 +5176,8 @@ function invokeHandler(program, handler, action, live, evaluation) {
         evaluation,
         depth: 0,
     };
-    const result = withCapturedOverrides(context, handler.body, handler.environment, () => evalNode(handler.body, context));
+    // What a handler returns is written to state, emitted or an effect: settled.
+    const result = withCapturedOverrides(context, handler.body, handler.environment, () => settleValue(context, evalNode(handler.body, context)));
     const results = Array.isArray(result) ? result.slice() : [result];
     if (results.length === 0) {
         fail("nx-ir-handler-result", `Handler ${label} returned an empty list; a handler returns an action, an update record, or a list of them.`);
@@ -4975,6 +5431,12 @@ function valuesEqual(left, right, context, nodeIndex) {
     if (isObject(left) || isObject(right)) {
         if (!isObject(left) || !isObject(right)) {
             return false;
+        }
+        if (context !== undefined && isContent(left) && isContent(right)) {
+            const equal = formulasEqual(left, right, context, nodeIndex);
+            if (equal !== undefined) {
+                return equal;
+            }
         }
         return recordsEqual(left, right, context, nodeIndex);
     }
@@ -5346,6 +5808,14 @@ function normalizeNominalValue(context, ty, value, path) {
     }
     if (kind.tag === "component") {
         const object = requireObject(value, path);
+        // A markup formula is checked by the type its node builds. Entering checks only its shape; a
+        // formula built for another type is refused when it first runs.
+        if (object.$type === contentTypeName) {
+            const built = contentBuilds(context.program, object);
+            return built !== undefined && !kind.isAbstract && built !== display
+                ? { ...object, [refusalKey]: `Expected ${path} to be a ${display}, got markup that builds a '${built}'.` }
+                : value;
+        }
         if (object.$type !== undefined && object.$type !== display) {
             return value;
         }
@@ -5473,10 +5943,11 @@ function evalBinary(context, nodeIndex, operator, lhs, rhs) {
             // One operation per 64 UTF-16 code units of the result, charged before it is built.
             charge(context, nodeIndex, Math.floor((lhs.length + rhs.length) / TEXT_UNITS));
             return lhs + rhs;
+        // Equality compares what placing would give: the formulas placing would run are run.
         case "eq":
-            return valuesEqual(lhs, rhs, budgeted(context), nodeIndex);
+            return valuesEqual(placeOutput(context, lhs), placeOutput(context, rhs), budgeted(context), nodeIndex);
         case "ne":
-            return !valuesEqual(lhs, rhs, budgeted(context), nodeIndex);
+            return !valuesEqual(placeOutput(context, lhs), placeOutput(context, rhs), budgeted(context), nodeIndex);
         case "lt":
             return number(lhs) < number(rhs);
         case "le":

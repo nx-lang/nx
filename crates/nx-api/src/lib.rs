@@ -11,12 +11,19 @@
 mod eval;
 mod format_value;
 mod nx_text;
+mod session;
 
 pub use eval::{
     format_program_artifact_function_value, format_program_artifact_value,
     load_library_artifact_from_directory, load_program_artifact_from_source, FormatValueError,
 };
 pub use nx_text::{NxValueNode, NxValueRole, NxValueText};
+pub use session::{
+    link_program_artifact, runtime_diagnostics_to_api, session_dispatch, session_flush,
+    session_item_failures, session_realize, session_realize_item, session_release_item,
+    session_reload, session_reload_report, session_reset, session_set_arguments,
+    session_set_environment, session_undo_flush, start_session, SessionError, SESSION_REQUEST_CODE,
+};
 
 pub use nx_program::{
     analyze_workspace_modules, build_library_artifact_from_directory,

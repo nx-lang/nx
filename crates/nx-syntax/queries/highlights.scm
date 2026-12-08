@@ -200,6 +200,14 @@
   (property_definition
     name: (markup_identifier) @property))
 
+;; Keys: `key` is a keyword only where it starts a record's key clause and after a loop's
+;; iterable; a field, member or binding named `key` is a name.
+(key_clause "key" @keyword)
+(key_clause
+  fields: (markup_identifier) @property)
+(value_for_expression "key" @keyword)
+(elements_for_expression "key" @keyword)
+
 ;; Element tags
 (element
   name: (element_name) @tag)

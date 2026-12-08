@@ -1,0 +1,39 @@
+{
+  "counts": {
+    "main.nx::Counter": {
+      "batches": [],
+      "initial": 22
+    },
+    "main.nx::Listing": {
+      "batches": [],
+      "initial": 248
+    },
+    "main.nx::Mixed": {
+      "batches": [],
+      "initial": 64
+    },
+    "main.nx::Nested": {
+      "batches": [],
+      "initial": 58
+    },
+    "main.nx::Tabs": {
+      "batches": [],
+      "initial": 120
+    },
+    "main.nx::Tally": {
+      "batches": [],
+      "initial": 28
+    },
+    "main.nx::Themed": {
+      "batches": [],
+      "initial": 58
+    },
+    "main.nx::Toggle": {
+      "batches": [],
+      "initial": 45
+    },
+    "main.nx::localized": 9,
+    "main.nx::page": 47,
+    "main.nx::sized#two": 44
+  }
+}

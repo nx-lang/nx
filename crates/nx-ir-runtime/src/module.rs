@@ -18,7 +18,7 @@ use nx_ir::{
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
-const KNOWN_FEATURES: [&str; 15] = [
+const KNOWN_FEATURES: [&str; 18] = [
     nx_ir::NX_IR_REQUIRED_FEATURE_CONDITIONAL_PROPERTIES_V1,
     "standard-color-v2",
     nx_ir::NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1,
@@ -29,11 +29,14 @@ const KNOWN_FEATURES: [&str; 15] = [
     NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
     NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1,
     NX_IR_REQUIRED_FEATURE_RANGES_V1,
+    nx_ir::NX_IR_REQUIRED_FEATURE_KEYS_V1,
     NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
     NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1,
+    nx_ir::NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1,
     nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
     nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2,
     nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3,
+    nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4,
 ];
 
 /// How deeply one type may nest others. A type is a tree of shared nodes that is dropped
@@ -177,7 +180,19 @@ pub(crate) enum Type {
         may_be_empty: bool,
         may_be_many: bool,
     },
-    Function,
+    /// A function type, with its stated parameters, or `None` for a function reference type,
+    /// whose parameters are not stated.
+    Function(Option<Arc<[FunctionTypeParam]>>),
+}
+
+/// One parameter of a function type: its name, its type and whether it takes body content or
+/// is optional.
+#[derive(Debug)]
+pub(crate) struct FunctionTypeParam {
+    pub name: Arc<str>,
+    pub ty: Arc<Type>,
+    pub is_content: bool,
+    pub is_optional: bool,
 }
 
 impl Type {
@@ -205,10 +220,45 @@ impl Type {
 }
 
 /// A reference to a declaration: a slot of the module table and a name.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// <para>The name is looked up once: `found` holds the module the reference was first resolved
+/// in, by [`ModuleData::uid`], and the declaration's index there. Programs that link the same
+/// prepared module at the slot find it without hashing the name again.</para>
+#[derive(Debug, Clone)]
 pub(crate) struct Ref {
     pub slot: u32,
     pub name: Arc<str>,
+    found: OnceLock<(u64, u32)>,
+}
+
+impl PartialEq for Ref {
+    fn eq(&self, other: &Self) -> bool {
+        self.slot == other.slot && self.name == other.name
+    }
+}
+
+impl Eq for Ref {}
+
+impl Ref {
+    pub(crate) fn new(slot: u32, name: Arc<str>) -> Self {
+        Self {
+            slot,
+            name,
+            found: OnceLock::new(),
+        }
+    }
+
+    /// The declaration the reference names in `module`, the module its slot is linked to.
+    pub(crate) fn find_in<'m>(&self, module: &'m ModuleData) -> Option<(u32, &'m Declaration)> {
+        if let Some((uid, index)) = self.found.get() {
+            if *uid == module.uid {
+                return Some((*index, module.declarations.get(*index as usize)?));
+            }
+        }
+        let (index, declaration) = module.find(&self.name)?;
+        let _ = self.found.set((module.uid, index));
+        Some((index, declaration))
+    }
 }
 
 #[derive(Debug)]
@@ -259,6 +309,9 @@ pub(crate) struct RecordDecl {
     pub bases: Arc<[Ref]>,
     pub is_abstract: bool,
     pub update_target: Option<Ref>,
+    /// The indexes of the fields of the type's key clause, its own or inherited, in written
+    /// order. Empty for a type without one.
+    pub key_fields: Arc<[u32]>,
 }
 
 #[derive(Debug)]
@@ -463,6 +516,9 @@ pub(crate) struct ForNode {
     pub index_slot: Option<u32>,
     pub iterable: u32,
     pub body: u32,
+    /// The loop's key, when it has one. It is a child for every walk but evaluation: this
+    /// runtime evaluates a `for` only for its value, which the key does not change.
+    pub key: Option<u32>,
 }
 
 /// One node of the node table, decoded. A child is an index into the same table.
@@ -554,6 +610,9 @@ pub(crate) enum Node {
         overrides: Box<[Override]>,
         base: Option<u32>,
     },
+    /// `[33, body]`: a markup formula, the `element` or `component` node `body`, captured where it
+    /// is written and run where its value is placed.
+    EnvContent(u32),
 }
 
 impl Node {
@@ -614,6 +673,7 @@ impl Node {
             Node::For(node) => {
                 visit(node.iterable);
                 visit(node.body);
+                node.key.iter().for_each(|node| visit(*node));
             }
             Node::Record(construct) | Node::Component(construct) => {
                 properties(&construct.properties, visit);
@@ -639,6 +699,7 @@ impl Node {
                 }
                 overrides.iter().for_each(|entry| visit(entry.value));
             }
+            Node::EnvContent(body) => visit(*body),
         }
     }
 }
@@ -656,9 +717,14 @@ pub(crate) struct ModuleData {
     pub identity: Arc<str>,
     pub version: Arc<str>,
     pub fingerprint: u64,
+    /// A number no other prepared module of the process has: what a reference remembers the
+    /// module it was resolved in by.
+    pub uid: u64,
     /// A hash of the image's bytes: what ties a stored component instance to the very images
     /// that rendered it, since its handlers name nodes and slots by index.
     pub image_hash: u64,
+    /// Whether the module lists `environment-v4`, so it can make markup formulas.
+    pub has_content: bool,
     /// The module table; slot `0` is this module.
     pub table: Vec<TableEntry>,
     pub declarations: Vec<Declaration>,
@@ -755,10 +821,7 @@ impl<'a> Decoder<'a> {
 
     fn reference(&self, reader: &mut Reader<'_>) -> std::result::Result<Ref, Malformed> {
         let slot = reader.next()?;
-        Ok(Ref {
-            slot,
-            name: self.string(reader.next()?)?,
-        })
+        Ok(Ref::new(slot, self.string(reader.next()?)?))
     }
 
     fn optional_reference(
@@ -770,10 +833,7 @@ impl<'a> Decoder<'a> {
         if slot == NONE {
             return Ok(None);
         }
-        Ok(Some(Ref {
-            slot,
-            name: self.string(name)?,
-        }))
+        Ok(Some(Ref::new(slot, self.string(name)?)))
     }
 
     fn properties(&self, reader: &mut Reader<'_>) -> std::result::Result<Properties, Malformed> {
@@ -974,6 +1034,11 @@ impl<'a> Decoder<'a> {
                     index_slot,
                     iterable: reader.next()?,
                     body: reader.next()?,
+                    key: if reader.finished() {
+                        None
+                    } else {
+                        Some(reader.next()?)
+                    },
                 })
             }
             node::MEMBER | node::OPTIONAL_MEMBER => Node::Member {
@@ -1045,6 +1110,7 @@ impl<'a> Decoder<'a> {
                 };
                 Node::EnvUpdate { overrides, base }
             }
+            node::ENV_CONTENT => Node::EnvContent(reader.next()?),
             other => return Err(format!("unknown node kind {other}")),
         })
     }
@@ -1098,16 +1164,31 @@ impl<'a> Decoder<'a> {
                         depth.saturating_add(1),
                     )
                 }
-                // The checker related a function value to its type by name, so the runtime keeps
-                // nothing of a function type's parameters or result.
-                kinds::ty::FUNCTION => (Type::Function, 0),
+                // The checker related a function value to its type by name, so the runtime
+                // checks nothing of a function type at a boundary. A session binds a realized
+                // item's parameters by the names the type states, so those are kept.
+                kinds::ty::FUNCTION => {
+                    earlier(reader.next()?)?;
+                    let params = reader.list(|reader| {
+                        let name = self.string(reader.next()?)?;
+                        let (ty, _) = earlier(reader.next()?)?;
+                        let flags = i64::from(reader.next()?);
+                        Ok(FunctionTypeParam {
+                            name,
+                            ty,
+                            is_content: flags & 1 != 0,
+                            is_optional: flags & 2 != 0,
+                        })
+                    })?;
+                    (Type::Function(Some(params.into())), 0)
+                }
                 // A function reference type, `<function ... />: R`: its one operand is the
                 // result type, which has to name a type of the table. The boundary accepts any
                 // function of the linked program there, as it does at a function type, and
                 // compares no part of a signature, so the result is validated and not kept.
                 kinds::ty::ANY_FUNCTION => {
                     earlier(reader.next()?)?;
-                    (Type::Function, 0)
+                    (Type::Function(None), 0)
                 }
                 // `[7, base, low, high, flags]`: a numeric primitive and its bounds.
                 kinds::ty::CONSTRAINED => {
@@ -1248,6 +1329,12 @@ impl<'a> Decoder<'a> {
                 bases: self.references(&mut reader)?,
                 is_abstract: reader.next()? != 0,
                 update_target: self.optional_reference(&mut reader)?,
+                // The image validated the list when it was opened.
+                key_fields: if reader.finished() {
+                    Arc::from([])
+                } else {
+                    Arc::from(reader.list(|reader| reader.next())?)
+                },
             }),
             declaration::COMPONENT => {
                 let props = self.fields(&mut reader, types)?;
@@ -1361,6 +1448,10 @@ impl PreparedModule {
                     ),
                 ),
                 NxIrImageError::Malformed(message) => malformed(message),
+                NxIrImageError::Templates(message) => Diagnostic::new(
+                    "nx-ir-templates",
+                    format!("NX IR image's templates section is malformed: {message}."),
+                ),
             }],
         })?;
         let image = buffer.image();
@@ -1392,6 +1483,7 @@ impl PreparedModule {
         check_environment_entries(&image, &mut diagnostics);
         check_environment_v2_entries(&image, &mut diagnostics);
         check_environment_v3_entries(&image, &mut diagnostics);
+        check_environment_v4_entries(&image, &mut diagnostics);
 
         let strings: Vec<OnceLock<Arc<str>>> =
             (0..image.string_count()).map(|_| OnceLock::new()).collect();
@@ -1493,6 +1585,9 @@ impl PreparedModule {
 
         let shapes = index_shapes(&declarations);
         let image_hash = fnv1a(buffer.bytes());
+        let has_content = image
+            .required_features()
+            .any(|feature| feature == nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4);
         let nodes = (0..image.entry_count(Table::Nodes))
             .map(|_| OnceLock::new())
             .collect();
@@ -1503,6 +1598,12 @@ impl PreparedModule {
                 version,
                 fingerprint,
                 image_hash,
+                uid: {
+                    static NEXT: std::sync::atomic::AtomicU64 =
+                        std::sync::atomic::AtomicU64::new(0);
+                    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                },
+                has_content,
                 table,
                 declarations,
                 by_name,
@@ -1570,6 +1671,7 @@ impl ModuleData {
     }
 
     pub(crate) fn find(&self, name: &str) -> Option<(u32, &Declaration)> {
+        crate::session::probe::name_hash();
         let index = *self.by_name.get(name)?;
         Some((index, self.declarations.get(index as usize)?))
     }
@@ -1829,6 +1931,44 @@ fn check_environment_v3_entries(image: &NxIrImage<'_>, diagnostics: &mut Vec<Dia
         diagnostics.push(malformed(format!(
             "the module holds an action handler that reads the environment, which requires the feature '{}' the module does not list",
             nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3
+        )));
+    }
+}
+
+/// An `envContent` node needs `environment-v4`, and its body is an `element` or `component` node,
+/// so a module that breaks either is refused rather than run with markup computed where written.
+fn check_environment_v4_entries(image: &NxIrImage<'_>, diagnostics: &mut Vec<Diagnostic>) {
+    use kinds::node;
+    let kind_of = |index: u32| {
+        image
+            .entry(Table::Nodes, index)
+            .and_then(|entry| entry.get(0))
+            .map(i64::from)
+    };
+    let mut found = false;
+    for index in 0..image.entry_count(Table::Nodes) as u32 {
+        let Some(entry) = image.entry(Table::Nodes, index) else {
+            continue;
+        };
+        if entry.get(0).map(i64::from) != Some(node::ENV_CONTENT) {
+            continue;
+        }
+        found = true;
+        let body = entry.get(1);
+        if !body.is_some_and(|body| matches!(kind_of(body), Some(node::ELEMENT | node::COMPONENT)))
+        {
+            diagnostics.push(malformed(format!(
+                "node {index} is an envContent node whose body is not an element or component node"
+            )));
+        }
+    }
+    let listed = image
+        .required_features()
+        .any(|feature| feature == nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4);
+    if found && !listed {
+        diagnostics.push(malformed(format!(
+            "the module holds a markup formula, which requires the feature '{}' the module does not list",
+            nx_ir::NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4
         )));
     }
 }

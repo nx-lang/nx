@@ -24,7 +24,8 @@ use nx_ir::{
     NxIrModuleEntry, NX_IR_REQUIRED_FEATURE_ACTION_HANDLERS_V1,
     NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1, NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
     NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2, NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3,
-    NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1, NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
+    NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4, NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1,
+    NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1, NX_IR_REQUIRED_FEATURE_KEYS_V1,
     NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1, NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1,
     NX_IR_REQUIRED_FEATURE_RANGES_V1, NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1,
     NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1, NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION,
@@ -444,6 +445,17 @@ fn required_features(module: &CodegenModule) -> Vec<String> {
     }) {
         features.push(NX_IR_REQUIRED_FEATURE_RANGES_V1.to_string());
     }
+    // A loop's key is a trailing operand a runtime that predates keys does not expect.
+    if module.declarations.iter().any(|declaration| {
+        declaration_contains(declaration, |expression| {
+            matches!(
+                expression.kind,
+                CodegenExpressionKind::For { key: Some(_), .. }
+            )
+        })
+    }) {
+        features.push(NX_IR_REQUIRED_FEATURE_KEYS_V1.to_string());
+    }
     // The presence operators and the `{}` pattern are nodes a runtime that predates them has
     // never seen. A `seq` type alone needs no feature: it is a type kind, not a node.
     if module.declarations.iter().any(|declaration| {
@@ -498,6 +510,26 @@ fn required_features(module: &CodegenModule) -> Vec<String> {
         })
     }) {
         features.push(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3.to_string());
+    }
+    // A markup formula is read by runtimes that run markup where it is placed.
+    if module.declarations.iter().any(|declaration| {
+        declaration_contains(declaration, |expression| match &expression.kind {
+            CodegenExpressionKind::Element(element) => element.deferred,
+            CodegenExpressionKind::ComponentDescriptor(descriptor) => descriptor.deferred,
+            _ => false,
+        })
+    }) || module.provides.iter().any(|provide| {
+        let mut found = false;
+        visit_expression(&provide.value, &mut |expression| {
+            found |= match &expression.kind {
+                CodegenExpressionKind::Element(element) => element.deferred,
+                CodegenExpressionKind::ComponentDescriptor(descriptor) => descriptor.deferred,
+                _ => false,
+            };
+        });
+        found
+    }) {
+        features.push(NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4.to_string());
     }
     features
 }
@@ -684,9 +716,17 @@ pub(crate) fn visit_expression(
             }
         }
         CodegenExpressionKind::Array(elements) => visit_expressions(elements, visit),
-        CodegenExpressionKind::For { iterable, body, .. } => {
+        CodegenExpressionKind::For {
+            iterable,
+            body,
+            key,
+            ..
+        } => {
             visit_expression(iterable, visit);
             visit_expression(body, visit);
+            if let Some(key) = key {
+                visit_expression(key, visit);
+            }
         }
         CodegenExpressionKind::Index { base, index } => {
             visit_expression(base, visit);
@@ -884,9 +924,17 @@ pub(crate) fn visit_expression_mut(
             }
         }
         CodegenExpressionKind::Array(elements) => visit_expressions_mut(elements, visit),
-        CodegenExpressionKind::For { iterable, body, .. } => {
+        CodegenExpressionKind::For {
+            iterable,
+            body,
+            key,
+            ..
+        } => {
             visit_expression_mut(iterable, visit);
             visit_expression_mut(body, visit);
+            if let Some(key) = key {
+                visit_expression_mut(key, visit);
+            }
         }
         CodegenExpressionKind::Index { base, index } => {
             visit_expression_mut(base, visit);
@@ -1202,6 +1250,16 @@ impl<'a> ModuleEmitter<'a> {
         if has_type_kind(kinds::ty::CONSTRAINED) {
             required_features.push(NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1.to_string());
         }
+        // A record's key fields are a trailing operand a runtime that predates them does not
+        // expect.
+        if self.declarations.iter().any(|entry| {
+            entry.as_list().is_some_and(|entry| {
+                entry.first().and_then(IrItem::as_int) == Some(kinds::declaration::RECORD)
+                    && entry.len() == 7
+            })
+        }) {
+            required_features.push(nx_ir::NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1.to_string());
+        }
         self.string(NX_IR_RUNTIME_ABI);
         for feature in &required_features {
             self.string(feature);
@@ -1216,7 +1274,9 @@ impl<'a> ModuleEmitter<'a> {
                 .to_string(),
         });
 
-        Ok(NxIrArtifact {
+        let (program, module, module_slots) =
+            (self.program, self.module, self.module_slots.clone());
+        let mut artifact = NxIrArtifact {
             schema_version: NX_IR_SCHEMA_VERSION,
             runtime_abi: NX_IR_RUNTIME_ABI.to_string(),
             required_features,
@@ -1229,7 +1289,25 @@ impl<'a> ModuleEmitter<'a> {
             nodes: self.nodes,
             declarations: self.declarations,
             debug,
-        })
+            templates: None,
+        };
+        // Last, so a string only the templates section names comes after every other string.
+        #[cfg(test)]
+        if crate::ir_templates::skipped() {
+            return Ok(artifact);
+        }
+        crate::ir_templates::add_templates(&mut artifact, program, module, &module_slots).map_err(
+            |message| {
+                CodegenError::single(
+                    Diagnostic::error("nx-ir-templates")
+                        .with_message(format!(
+                            "failed to describe the module's constructions as templates: {message}"
+                        ))
+                        .build(),
+                )
+            },
+        )?;
+        Ok(artifact)
     }
 
     fn string(&mut self, value: &str) -> i64 {
@@ -1451,18 +1529,32 @@ impl<'a> ModuleEmitter<'a> {
                 bases,
                 is_abstract,
                 update_target,
+                key_fields,
             } => {
+                // A key field the flattened list lacks is the checker's error; the list is then
+                // left out whole rather than written short.
+                let key_indexes = key_fields
+                    .iter()
+                    .map(|key| fields.iter().position(|field| field.name == *key))
+                    .collect::<Option<Vec<_>>>()
+                    .unwrap_or_default();
                 let fields = self.record_fields(fields);
                 let bases = self.references(bases);
                 let update_target = self.optional_reference(update_target.as_ref());
-                IrItem::list([
+                let mut entry = vec![
                     IrItem::Int(kinds::declaration::RECORD),
                     IrItem::Int(name),
                     fields,
                     bases,
                     IrItem::Int(i64::from(*is_abstract)),
                     update_target,
-                ])
+                ];
+                if !key_indexes.is_empty() {
+                    entry.push(IrItem::ints(
+                        key_indexes.into_iter().map(|index| index as i64),
+                    ));
+                }
+                IrItem::List(entry)
             }
             CodegenDeclarationKind::Component(component) => self.component(name, component),
             CodegenDeclarationKind::Union {
@@ -1906,6 +1998,7 @@ impl<'a> ModuleEmitter<'a> {
                 index,
                 iterable,
                 body,
+                key,
                 over_range,
             } => {
                 let iterable = self.expression(iterable);
@@ -1917,6 +2010,9 @@ impl<'a> ModuleEmitter<'a> {
                     None => (-1, -1),
                 };
                 let body = self.expression(body);
+                // The key reads the item and index slots, so it is built in the loop's frame, and
+                // after the body, so its nodes follow the body's.
+                let key = key.as_ref().map(|key| self.expression(key));
                 self.frame.pop();
                 // A range loop is its own kind, with a `for`'s layout: the format grows by a new
                 // kind behind a feature rather than by changing how a runtime reads an old one.
@@ -1925,9 +2021,11 @@ impl<'a> ModuleEmitter<'a> {
                 } else {
                     kinds::node::FOR
                 };
-                IrItem::ints([
+                let mut cells = vec![
                     kind, item_slot, item_name, index_slot, index_name, iterable, body,
-                ])
+                ];
+                cells.extend(key);
+                IrItem::ints(cells)
             }
             // NX has no syntax for an index expression, so nothing reaches here.
             CodegenExpressionKind::Index { .. } => {
@@ -2060,7 +2158,17 @@ impl<'a> ModuleEmitter<'a> {
             // Refused by `validate_ir_program` before emission starts.
             CodegenExpressionKind::Unsupported(_) => Self::empty_node(),
         };
-        self.push_node(entry, span)
+        let deferred = match &expression.kind {
+            CodegenExpressionKind::Element(element) => element.deferred,
+            CodegenExpressionKind::ComponentDescriptor(descriptor) => descriptor.deferred,
+            _ => false,
+        };
+        let index = self.push_node(entry, span);
+        if deferred {
+            // A markup formula wraps its markup node: `[33, body]`.
+            return self.push_node(IrItem::ints([kinds::node::ENV_CONTENT, index]), span);
+        }
+        index
     }
 
     /// The empty value as a node: an `array` with no elements. What a construct that cannot be

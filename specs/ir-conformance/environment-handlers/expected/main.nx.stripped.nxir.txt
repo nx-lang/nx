@@ -184,3 +184,109 @@ record Page.State
 record Page.State.Update update of Page.State
   last: string
   count: int
+
+templates
+  template @1 in Stack
+    <column> @1
+      content[0]={hole 0: items @0}
+  template @14 in pinger handler @15
+    <Ping> @14
+      mode={hole 0: value @13}
+  template @16 in pinger
+    <Button> @16
+      label="Ping"
+      onTapped={hole 0: value @15}
+  template @35 in quietPinger handler @36
+    <Ping> @35
+      mode="x"
+  template @37 in quietPinger
+    <Button> @37
+      label="Ping"
+      onTapped={hole 0: value @36}
+  template @49 in Box
+    <column> @49
+      content[0]={hole 0: items @48}
+  template @51 in Card handler @52
+    <Card.Logged> @51
+  template @53 in Card
+    <Button> @53
+      label="Log"
+      onTapped={hole 0: value @52}
+  template @61 in Page handler @62
+    <Page.State.Update> @61
+      last={hole 0: value @60}
+  template @63 in Page
+    <Button> @63
+      label="Block"
+      onTapped={hole 0: value @62}
+  template @68 in Page handler @69
+    <Page.State.Update> @68
+      last={hole 0: value @67}
+  template @70 in Page
+    <Button> @70
+      label="Attr"
+      onTapped={hole 0: value @69}
+  template @76 in Page handler @77
+    <Page.State.Update> @76
+      last={hole 0: value @75}
+  template @78 in Page
+    <Button> @78
+      label="Call"
+      onTapped={hole 0: value @77}
+  template @85 in Page handler @86
+    <Page.State.Update> @85
+      last={hole 0: value @84}
+  template @87 in Page
+    <Button> @87
+      label="Formula"
+      onTapped={hole 0: value @86}
+  template @102 in Page handler @103
+    <Page.State.Update> @102
+      last={hole 0: value @101}
+  template @104 in Page
+    <Button> @104
+      label="Gap"
+      onTapped={hole 0: value @103}
+  template @109 in Page handler @110
+    <Page.State.Update> @109
+      last={hole 0: value @108}
+  template @112 in Page
+    <Box> @112
+      children[0]=<Button> @111
+        label="Inner"
+        onTapped={hole 0: value @110}
+  template @116 in Page handler @117
+    <Page.State.Update> @116
+      last={hole 0: value @115}
+  template @118 in Page
+    <Card> @118
+      onLogged={hole 0: value @117}
+  template @125 in Page handler @126
+    <Page.State.Update> @125
+      count={hole 0: value @124}
+  template @127 in Page
+    <Button> @127
+      label="Count"
+      onTapped={hole 0: value @126}
+  template @144 in Page handler @145
+    <Page.State.Update> @144
+      last={hole 0: value @143}
+  template @146 in Page
+    <Button> @146
+      label="Bundle"
+      onTapped={hole 0: value @145}
+  template @148 in Page
+    <Stack> @148
+      children[0]=<Label> @57
+        text={hole 9: value @56}
+      children[1]={hole 0: items @64}
+      children[2]={hole 1: items @71}
+      children[3]={hole 2: items @79}
+      children[4]={hole 3: items @88}
+      children[5]={hole 4: items @105}
+      children[6]={hole 5: items @113}
+      children[7]={hole 6: items @119}
+      children[8]={hole 7: items @128}
+      children[9]={hole 8: items @147}
+  template @149 in root
+    <Page> @149

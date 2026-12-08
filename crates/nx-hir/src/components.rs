@@ -1671,9 +1671,17 @@ fn collect_handler_rewrites_in_expr(
         ast::Expr::ActionHandler { body, .. } => {
             collect_handler_rewrites_in_expr(module, *body, owner, rewrites);
         }
-        ast::Expr::For { iterable, body, .. } => {
+        ast::Expr::For {
+            iterable,
+            key,
+            body,
+            ..
+        } => {
             collect_handler_rewrites_in_expr(module, *iterable, owner, rewrites);
             collect_handler_rewrites_in_expr(module, *body, owner, rewrites);
+            if let Some(key) = key {
+                collect_handler_rewrites_in_expr(module, *key, owner, rewrites);
+            }
         }
     }
 }

@@ -1,0 +1,105 @@
+// Keyed loops: a key of one field, a composite key, inherited keys, an inherited composite key,
+// written keys, a key that reads the index, a range with a key, a keyed loop in a component, a
+// record-valued key, and no key. Each keyed record's declaration carries its key fields.
+import { Keyed } from "../shared/model.nx"
+
+type Member = {
+  key email
+
+  email: string
+  name: string
+}
+
+type Seat = {
+  key { row number }
+
+  row: string
+  number: int
+}
+
+abstract type Entity = {
+  key id
+
+  id: string
+}
+
+type Person extends Entity = { name: string }
+
+type Article extends Keyed = { title: string }
+
+type Shape extends Entity = circle { radius: int } | square { side: int }
+
+type Owner = { workspace: string user: string }
+
+type Grant = {
+  key owner
+
+  owner: Owner
+  role: string
+}
+
+type Note = { text: string }
+
+abstract type Tenant = {
+  key { workspace email }
+
+  email: string
+  workspace: string
+}
+
+type Admin extends Tenant = { level: int }
+
+export external component <Item text: string />
+export external component <List content items?: Item+ />
+
+let members(): Member+ = {
+  <Member email="ada@example.com" name="Ada" />
+  <Member email="alan@example.com" name="Alan" />
+}
+
+let seats(): Seat+ = {
+  <Seat row="A" number=1 />
+  <Seat row="B" number=2 />
+}
+
+let single() = { for m in members() { m.name } }
+let composite() = { for s in seats() { s.number } }
+let people: Person+ = { <Person id="p1" name="Grace" /> <Person id="p2" name="Edsger" /> }
+let articles: Article+ = { <Article slug="keys" title="Keys" /> }
+let shapeList: Shape+ = { <Shape.circle id="c" radius=2 /> <Shape.square id="s" side=3 /> }
+
+let inherited() = { for p in people { p.name } }
+let imported() = { for a in articles { a.title } }
+let shapes() = { for shape in shapeList { shape.id } }
+let writtenSingle() = { for m in members() key m.name { m.email } }
+let writtenComposite() = { for m in members() key { m.name m.email } { m.name } }
+let byIndex() = { for m, i in members() key i { i } }
+let stars() = { for i in 0..3 key i { i * i } }
+let grantList: Grant+ = { <Grant owner=<Owner workspace="w" user="ada" /> role="admin" /> }
+let noteList: Note+ = { <Note text="one" /> <Note text="two" /> }
+
+let adminList: Admin+ = { <Admin email="ada@example.com" workspace="w" level=1 /> }
+let admins() = { for a in adminList { a.level } }
+
+let grants() = { for g in grantList { g.role } }
+let notes() = { for n in noteList { n.text } }
+let optional(m?: Member) = { for x in m { x.name } }
+let present() = { optional(<Member email="ada@example.com" name="Ada" />) }
+
+export component <Roster people: Member+ /> = {
+  <List>
+    for m in people {
+      <Item text={m.name} />
+    }
+  </List>
+}
+
+let root() = { <Roster people={members()} /> }
+
+// A handler whose only read of `w` is a loop's key captures `w`, since the key is a child for every
+// walk but evaluation: two handlers made with different values of it are not equal.
+export external component <Button label: string emits { Tapped { } } />
+action Ping = { n: int }
+let size(items: string+): int = { 1 }
+let pinger(w: int) = { <Button label="P" onTapped=<Ping n={size(for m in members() key w { m.name })} /> /> }
+let capturedByKey() = { pinger(1) == pinger(2) }

@@ -613,3 +613,899 @@ union OklchChannels.Property property of OklchChannels
   case c constant
   case h constant
   case alpha constant
+
+templates
+  template @8 in aliceBlue
+    <Color.srgb> @8
+      r=0.9411764740943909
+      g=0.9725490212440491
+      b=1.0
+      alpha=1.0
+  template @13 in antiqueWhite
+    <Color.srgb> @13
+      r=0.9803921580314636
+      g=0.9215686321258545
+      b=0.843137264251709
+      alpha=1.0
+  template @18 in aqua
+    <Color.srgb> @18
+      r=0.0
+      g=1.0
+      b=1.0
+      alpha=1.0
+  template @23 in aquamarine
+    <Color.srgb> @23
+      r=0.49803921580314636
+      g=1.0
+      b=0.8313725590705872
+      alpha=1.0
+  template @28 in azure
+    <Color.srgb> @28
+      r=0.9411764740943909
+      g=1.0
+      b=1.0
+      alpha=1.0
+  template @33 in beige
+    <Color.srgb> @33
+      r=0.9607843160629272
+      g=0.9607843160629272
+      b=0.8627451062202454
+      alpha=1.0
+  template @38 in bisque
+    <Color.srgb> @38
+      r=1.0
+      g=0.8941176533699036
+      b=0.7686274647712708
+      alpha=1.0
+  template @43 in black
+    <Color.srgb> @43
+      r=0.0
+      g=0.0
+      b=0.0
+      alpha=1.0
+  template @48 in blanchedAlmond
+    <Color.srgb> @48
+      r=1.0
+      g=0.9215686321258545
+      b=0.8039215803146362
+      alpha=1.0
+  template @53 in blue
+    <Color.srgb> @53
+      r=0.0
+      g=0.0
+      b=1.0
+      alpha=1.0
+  template @58 in blueViolet
+    <Color.srgb> @58
+      r=0.5411764979362488
+      g=0.16862745583057404
+      b=0.886274516582489
+      alpha=1.0
+  template @63 in brown
+    <Color.srgb> @63
+      r=0.6470588445663452
+      g=0.16470588743686676
+      b=0.16470588743686676
+      alpha=1.0
+  template @68 in burlyWood
+    <Color.srgb> @68
+      r=0.8705882430076599
+      g=0.7215686440467834
+      b=0.529411792755127
+      alpha=1.0
+  template @73 in cadetBlue
+    <Color.srgb> @73
+      r=0.37254902720451355
+      g=0.6196078658103943
+      b=0.6274510025978088
+      alpha=1.0
+  template @78 in chartreuse
+    <Color.srgb> @78
+      r=0.49803921580314636
+      g=1.0
+      b=0.0
+      alpha=1.0
+  template @83 in chocolate
+    <Color.srgb> @83
+      r=0.8235294222831726
+      g=0.4117647111415863
+      b=0.11764705926179886
+      alpha=1.0
+  template @88 in coral
+    <Color.srgb> @88
+      r=1.0
+      g=0.49803921580314636
+      b=0.3137255012989044
+      alpha=1.0
+  template @93 in cornflowerBlue
+    <Color.srgb> @93
+      r=0.3921568691730499
+      g=0.5843137502670288
+      b=0.929411768913269
+      alpha=1.0
+  template @98 in cornsilk
+    <Color.srgb> @98
+      r=1.0
+      g=0.9725490212440491
+      b=0.8627451062202454
+      alpha=1.0
+  template @103 in crimson
+    <Color.srgb> @103
+      r=0.8627451062202454
+      g=0.0784313753247261
+      b=0.23529411852359772
+      alpha=1.0
+  template @108 in cyan
+    <Color.srgb> @108
+      r=0.0
+      g=1.0
+      b=1.0
+      alpha=1.0
+  template @113 in darkBlue
+    <Color.srgb> @113
+      r=0.0
+      g=0.0
+      b=0.545098066329956
+      alpha=1.0
+  template @118 in darkCyan
+    <Color.srgb> @118
+      r=0.0
+      g=0.545098066329956
+      b=0.545098066329956
+      alpha=1.0
+  template @123 in darkGoldenrod
+    <Color.srgb> @123
+      r=0.7215686440467834
+      g=0.5254902243614197
+      b=0.04313725605607033
+      alpha=1.0
+  template @128 in darkGray
+    <Color.srgb> @128
+      r=0.6627451181411743
+      g=0.6627451181411743
+      b=0.6627451181411743
+      alpha=1.0
+  template @133 in darkGreen
+    <Color.srgb> @133
+      r=0.0
+      g=0.3921568691730499
+      b=0.0
+      alpha=1.0
+  template @138 in darkGrey
+    <Color.srgb> @138
+      r=0.6627451181411743
+      g=0.6627451181411743
+      b=0.6627451181411743
+      alpha=1.0
+  template @143 in darkKhaki
+    <Color.srgb> @143
+      r=0.7411764860153198
+      g=0.7176470756530762
+      b=0.41960784792900085
+      alpha=1.0
+  template @148 in darkMagenta
+    <Color.srgb> @148
+      r=0.545098066329956
+      g=0.0
+      b=0.545098066329956
+      alpha=1.0
+  template @153 in darkOliveGreen
+    <Color.srgb> @153
+      r=0.3333333432674408
+      g=0.41960784792900085
+      b=0.18431372940540314
+      alpha=1.0
+  template @158 in darkOrange
+    <Color.srgb> @158
+      r=1.0
+      g=0.5490196347236633
+      b=0.0
+      alpha=1.0
+  template @163 in darkOrchid
+    <Color.srgb> @163
+      r=0.6000000238418579
+      g=0.19607843458652496
+      b=0.800000011920929
+      alpha=1.0
+  template @168 in darkRed
+    <Color.srgb> @168
+      r=0.545098066329956
+      g=0.0
+      b=0.0
+      alpha=1.0
+  template @173 in darkSalmon
+    <Color.srgb> @173
+      r=0.9137254953384399
+      g=0.5882353186607361
+      b=0.47843137383461
+      alpha=1.0
+  template @178 in darkSeaGreen
+    <Color.srgb> @178
+      r=0.5607843399047852
+      g=0.7372549176216125
+      b=0.5607843399047852
+      alpha=1.0
+  template @183 in darkSlateBlue
+    <Color.srgb> @183
+      r=0.2823529541492462
+      g=0.239215686917305
+      b=0.545098066329956
+      alpha=1.0
+  template @188 in darkSlateGray
+    <Color.srgb> @188
+      r=0.18431372940540314
+      g=0.30980393290519714
+      b=0.30980393290519714
+      alpha=1.0
+  template @193 in darkSlateGrey
+    <Color.srgb> @193
+      r=0.18431372940540314
+      g=0.30980393290519714
+      b=0.30980393290519714
+      alpha=1.0
+  template @198 in darkTurquoise
+    <Color.srgb> @198
+      r=0.0
+      g=0.8078431487083435
+      b=0.8196078538894653
+      alpha=1.0
+  template @203 in darkViolet
+    <Color.srgb> @203
+      r=0.5803921818733215
+      g=0.0
+      b=0.8274509906768799
+      alpha=1.0
+  template @208 in deepPink
+    <Color.srgb> @208
+      r=1.0
+      g=0.0784313753247261
+      b=0.5764706134796143
+      alpha=1.0
+  template @213 in deepSkyBlue
+    <Color.srgb> @213
+      r=0.0
+      g=0.7490196228027344
+      b=1.0
+      alpha=1.0
+  template @218 in dimGray
+    <Color.srgb> @218
+      r=0.4117647111415863
+      g=0.4117647111415863
+      b=0.4117647111415863
+      alpha=1.0
+  template @223 in dimGrey
+    <Color.srgb> @223
+      r=0.4117647111415863
+      g=0.4117647111415863
+      b=0.4117647111415863
+      alpha=1.0
+  template @228 in dodgerBlue
+    <Color.srgb> @228
+      r=0.11764705926179886
+      g=0.5647059082984924
+      b=1.0
+      alpha=1.0
+  template @233 in fireBrick
+    <Color.srgb> @233
+      r=0.6980392336845398
+      g=0.13333334028720856
+      b=0.13333334028720856
+      alpha=1.0
+  template @238 in floralWhite
+    <Color.srgb> @238
+      r=1.0
+      g=0.9803921580314636
+      b=0.9411764740943909
+      alpha=1.0
+  template @243 in forestGreen
+    <Color.srgb> @243
+      r=0.13333334028720856
+      g=0.545098066329956
+      b=0.13333334028720856
+      alpha=1.0
+  template @248 in fuchsia
+    <Color.srgb> @248
+      r=1.0
+      g=0.0
+      b=1.0
+      alpha=1.0
+  template @253 in gainsboro
+    <Color.srgb> @253
+      r=0.8627451062202454
+      g=0.8627451062202454
+      b=0.8627451062202454
+      alpha=1.0
+  template @258 in ghostWhite
+    <Color.srgb> @258
+      r=0.9725490212440491
+      g=0.9725490212440491
+      b=1.0
+      alpha=1.0
+  template @263 in gold
+    <Color.srgb> @263
+      r=1.0
+      g=0.843137264251709
+      b=0.0
+      alpha=1.0
+  template @268 in goldenrod
+    <Color.srgb> @268
+      r=0.8549019694328308
+      g=0.6470588445663452
+      b=0.125490203499794
+      alpha=1.0
+  template @273 in gray
+    <Color.srgb> @273
+      r=0.501960813999176
+      g=0.501960813999176
+      b=0.501960813999176
+      alpha=1.0
+  template @278 in green
+    <Color.srgb> @278
+      r=0.0
+      g=0.501960813999176
+      b=0.0
+      alpha=1.0
+  template @283 in greenYellow
+    <Color.srgb> @283
+      r=0.6784313917160034
+      g=1.0
+      b=0.18431372940540314
+      alpha=1.0
+  template @288 in grey
+    <Color.srgb> @288
+      r=0.501960813999176
+      g=0.501960813999176
+      b=0.501960813999176
+      alpha=1.0
+  template @293 in honeydew
+    <Color.srgb> @293
+      r=0.9411764740943909
+      g=1.0
+      b=0.9411764740943909
+      alpha=1.0
+  template @298 in hotPink
+    <Color.srgb> @298
+      r=1.0
+      g=0.4117647111415863
+      b=0.7058823704719543
+      alpha=1.0
+  template @303 in indianRed
+    <Color.srgb> @303
+      r=0.8039215803146362
+      g=0.3607843220233917
+      b=0.3607843220233917
+      alpha=1.0
+  template @308 in indigo
+    <Color.srgb> @308
+      r=0.29411765933036804
+      g=0.0
+      b=0.5098039507865906
+      alpha=1.0
+  template @313 in ivory
+    <Color.srgb> @313
+      r=1.0
+      g=1.0
+      b=0.9411764740943909
+      alpha=1.0
+  template @318 in khaki
+    <Color.srgb> @318
+      r=0.9411764740943909
+      g=0.9019607901573181
+      b=0.5490196347236633
+      alpha=1.0
+  template @323 in lavender
+    <Color.srgb> @323
+      r=0.9019607901573181
+      g=0.9019607901573181
+      b=0.9803921580314636
+      alpha=1.0
+  template @328 in lavenderBlush
+    <Color.srgb> @328
+      r=1.0
+      g=0.9411764740943909
+      b=0.9607843160629272
+      alpha=1.0
+  template @333 in lawnGreen
+    <Color.srgb> @333
+      r=0.48627451062202454
+      g=0.9882352948188782
+      b=0.0
+      alpha=1.0
+  template @338 in lemonChiffon
+    <Color.srgb> @338
+      r=1.0
+      g=0.9803921580314636
+      b=0.8039215803146362
+      alpha=1.0
+  template @343 in lightBlue
+    <Color.srgb> @343
+      r=0.6784313917160034
+      g=0.8470588326454163
+      b=0.9019607901573181
+      alpha=1.0
+  template @348 in lightCoral
+    <Color.srgb> @348
+      r=0.9411764740943909
+      g=0.501960813999176
+      b=0.501960813999176
+      alpha=1.0
+  template @353 in lightCyan
+    <Color.srgb> @353
+      r=0.8784313797950745
+      g=1.0
+      b=1.0
+      alpha=1.0
+  template @358 in lightGoldenrodYellow
+    <Color.srgb> @358
+      r=0.9803921580314636
+      g=0.9803921580314636
+      b=0.8235294222831726
+      alpha=1.0
+  template @363 in lightGray
+    <Color.srgb> @363
+      r=0.8274509906768799
+      g=0.8274509906768799
+      b=0.8274509906768799
+      alpha=1.0
+  template @368 in lightGreen
+    <Color.srgb> @368
+      r=0.5647059082984924
+      g=0.9333333373069763
+      b=0.5647059082984924
+      alpha=1.0
+  template @373 in lightGrey
+    <Color.srgb> @373
+      r=0.8274509906768799
+      g=0.8274509906768799
+      b=0.8274509906768799
+      alpha=1.0
+  template @378 in lightPink
+    <Color.srgb> @378
+      r=1.0
+      g=0.7137255072593689
+      b=0.7568627595901489
+      alpha=1.0
+  template @383 in lightSalmon
+    <Color.srgb> @383
+      r=1.0
+      g=0.6274510025978088
+      b=0.47843137383461
+      alpha=1.0
+  template @388 in lightSeaGreen
+    <Color.srgb> @388
+      r=0.125490203499794
+      g=0.6980392336845398
+      b=0.6666666865348816
+      alpha=1.0
+  template @393 in lightSkyBlue
+    <Color.srgb> @393
+      r=0.529411792755127
+      g=0.8078431487083435
+      b=0.9803921580314636
+      alpha=1.0
+  template @398 in lightSlateGray
+    <Color.srgb> @398
+      r=0.46666666865348816
+      g=0.5333333611488342
+      b=0.6000000238418579
+      alpha=1.0
+  template @403 in lightSlateGrey
+    <Color.srgb> @403
+      r=0.46666666865348816
+      g=0.5333333611488342
+      b=0.6000000238418579
+      alpha=1.0
+  template @408 in lightSteelBlue
+    <Color.srgb> @408
+      r=0.6901960968971252
+      g=0.7686274647712708
+      b=0.8705882430076599
+      alpha=1.0
+  template @413 in lightYellow
+    <Color.srgb> @413
+      r=1.0
+      g=1.0
+      b=0.8784313797950745
+      alpha=1.0
+  template @418 in lime
+    <Color.srgb> @418
+      r=0.0
+      g=1.0
+      b=0.0
+      alpha=1.0
+  template @423 in limeGreen
+    <Color.srgb> @423
+      r=0.19607843458652496
+      g=0.8039215803146362
+      b=0.19607843458652496
+      alpha=1.0
+  template @428 in linen
+    <Color.srgb> @428
+      r=0.9803921580314636
+      g=0.9411764740943909
+      b=0.9019607901573181
+      alpha=1.0
+  template @433 in magenta
+    <Color.srgb> @433
+      r=1.0
+      g=0.0
+      b=1.0
+      alpha=1.0
+  template @438 in maroon
+    <Color.srgb> @438
+      r=0.501960813999176
+      g=0.0
+      b=0.0
+      alpha=1.0
+  template @443 in mediumAquamarine
+    <Color.srgb> @443
+      r=0.4000000059604645
+      g=0.8039215803146362
+      b=0.6666666865348816
+      alpha=1.0
+  template @448 in mediumBlue
+    <Color.srgb> @448
+      r=0.0
+      g=0.0
+      b=0.8039215803146362
+      alpha=1.0
+  template @453 in mediumOrchid
+    <Color.srgb> @453
+      r=0.729411780834198
+      g=0.3333333432674408
+      b=0.8274509906768799
+      alpha=1.0
+  template @458 in mediumPurple
+    <Color.srgb> @458
+      r=0.5764706134796143
+      g=0.43921568989753723
+      b=0.8588235378265381
+      alpha=1.0
+  template @463 in mediumSeaGreen
+    <Color.srgb> @463
+      r=0.23529411852359772
+      g=0.7019608020782471
+      b=0.4431372582912445
+      alpha=1.0
+  template @468 in mediumSlateBlue
+    <Color.srgb> @468
+      r=0.48235294222831726
+      g=0.40784314274787903
+      b=0.9333333373069763
+      alpha=1.0
+  template @473 in mediumSpringGreen
+    <Color.srgb> @473
+      r=0.0
+      g=0.9803921580314636
+      b=0.6039215922355652
+      alpha=1.0
+  template @478 in mediumTurquoise
+    <Color.srgb> @478
+      r=0.2823529541492462
+      g=0.8196078538894653
+      b=0.800000011920929
+      alpha=1.0
+  template @483 in mediumVioletRed
+    <Color.srgb> @483
+      r=0.7803921699523926
+      g=0.08235294371843338
+      b=0.5215686559677124
+      alpha=1.0
+  template @488 in midnightBlue
+    <Color.srgb> @488
+      r=0.09803921729326248
+      g=0.09803921729326248
+      b=0.43921568989753723
+      alpha=1.0
+  template @493 in mintCream
+    <Color.srgb> @493
+      r=0.9607843160629272
+      g=1.0
+      b=0.9803921580314636
+      alpha=1.0
+  template @498 in mistyRose
+    <Color.srgb> @498
+      r=1.0
+      g=0.8941176533699036
+      b=0.8823529481887817
+      alpha=1.0
+  template @503 in moccasin
+    <Color.srgb> @503
+      r=1.0
+      g=0.8941176533699036
+      b=0.7098039388656616
+      alpha=1.0
+  template @508 in navajoWhite
+    <Color.srgb> @508
+      r=1.0
+      g=0.8705882430076599
+      b=0.6784313917160034
+      alpha=1.0
+  template @513 in navy
+    <Color.srgb> @513
+      r=0.0
+      g=0.0
+      b=0.501960813999176
+      alpha=1.0
+  template @518 in oldLace
+    <Color.srgb> @518
+      r=0.9921568632125854
+      g=0.9607843160629272
+      b=0.9019607901573181
+      alpha=1.0
+  template @523 in olive
+    <Color.srgb> @523
+      r=0.501960813999176
+      g=0.501960813999176
+      b=0.0
+      alpha=1.0
+  template @528 in oliveDrab
+    <Color.srgb> @528
+      r=0.41960784792900085
+      g=0.5568627715110779
+      b=0.13725490868091583
+      alpha=1.0
+  template @533 in orange
+    <Color.srgb> @533
+      r=1.0
+      g=0.6470588445663452
+      b=0.0
+      alpha=1.0
+  template @538 in orangeRed
+    <Color.srgb> @538
+      r=1.0
+      g=0.2705882489681244
+      b=0.0
+      alpha=1.0
+  template @543 in orchid
+    <Color.srgb> @543
+      r=0.8549019694328308
+      g=0.43921568989753723
+      b=0.8392156958580017
+      alpha=1.0
+  template @548 in paleGoldenrod
+    <Color.srgb> @548
+      r=0.9333333373069763
+      g=0.9098039269447327
+      b=0.6666666865348816
+      alpha=1.0
+  template @553 in paleGreen
+    <Color.srgb> @553
+      r=0.5960784554481506
+      g=0.9843137264251709
+      b=0.5960784554481506
+      alpha=1.0
+  template @558 in paleTurquoise
+    <Color.srgb> @558
+      r=0.686274528503418
+      g=0.9333333373069763
+      b=0.9333333373069763
+      alpha=1.0
+  template @563 in paleVioletRed
+    <Color.srgb> @563
+      r=0.8588235378265381
+      g=0.43921568989753723
+      b=0.5764706134796143
+      alpha=1.0
+  template @568 in papayaWhip
+    <Color.srgb> @568
+      r=1.0
+      g=0.9372549057006836
+      b=0.8352941274642944
+      alpha=1.0
+  template @573 in peachPuff
+    <Color.srgb> @573
+      r=1.0
+      g=0.8549019694328308
+      b=0.7254902124404907
+      alpha=1.0
+  template @578 in peru
+    <Color.srgb> @578
+      r=0.8039215803146362
+      g=0.5215686559677124
+      b=0.24705882370471954
+      alpha=1.0
+  template @583 in pink
+    <Color.srgb> @583
+      r=1.0
+      g=0.7529411911964417
+      b=0.7960784435272217
+      alpha=1.0
+  template @588 in plum
+    <Color.srgb> @588
+      r=0.8666666746139526
+      g=0.6274510025978088
+      b=0.8666666746139526
+      alpha=1.0
+  template @593 in powderBlue
+    <Color.srgb> @593
+      r=0.6901960968971252
+      g=0.8784313797950745
+      b=0.9019607901573181
+      alpha=1.0
+  template @598 in purple
+    <Color.srgb> @598
+      r=0.501960813999176
+      g=0.0
+      b=0.501960813999176
+      alpha=1.0
+  template @603 in rebeccaPurple
+    <Color.srgb> @603
+      r=0.4000000059604645
+      g=0.20000000298023224
+      b=0.6000000238418579
+      alpha=1.0
+  template @608 in red
+    <Color.srgb> @608
+      r=1.0
+      g=0.0
+      b=0.0
+      alpha=1.0
+  template @613 in rosyBrown
+    <Color.srgb> @613
+      r=0.7372549176216125
+      g=0.5607843399047852
+      b=0.5607843399047852
+      alpha=1.0
+  template @618 in royalBlue
+    <Color.srgb> @618
+      r=0.2549019753932953
+      g=0.4117647111415863
+      b=0.8823529481887817
+      alpha=1.0
+  template @623 in saddleBrown
+    <Color.srgb> @623
+      r=0.545098066329956
+      g=0.2705882489681244
+      b=0.07450980693101883
+      alpha=1.0
+  template @628 in salmon
+    <Color.srgb> @628
+      r=0.9803921580314636
+      g=0.501960813999176
+      b=0.4470588266849518
+      alpha=1.0
+  template @633 in sandyBrown
+    <Color.srgb> @633
+      r=0.95686274766922
+      g=0.6431372761726379
+      b=0.3764705955982208
+      alpha=1.0
+  template @638 in seaGreen
+    <Color.srgb> @638
+      r=0.18039216101169586
+      g=0.545098066329956
+      b=0.34117648005485535
+      alpha=1.0
+  template @643 in seaShell
+    <Color.srgb> @643
+      r=1.0
+      g=0.9607843160629272
+      b=0.9333333373069763
+      alpha=1.0
+  template @648 in sienna
+    <Color.srgb> @648
+      r=0.6274510025978088
+      g=0.32156863808631897
+      b=0.1764705926179886
+      alpha=1.0
+  template @653 in silver
+    <Color.srgb> @653
+      r=0.7529411911964417
+      g=0.7529411911964417
+      b=0.7529411911964417
+      alpha=1.0
+  template @658 in skyBlue
+    <Color.srgb> @658
+      r=0.529411792755127
+      g=0.8078431487083435
+      b=0.9215686321258545
+      alpha=1.0
+  template @663 in slateBlue
+    <Color.srgb> @663
+      r=0.4156862795352936
+      g=0.3529411852359772
+      b=0.8039215803146362
+      alpha=1.0
+  template @668 in slateGray
+    <Color.srgb> @668
+      r=0.43921568989753723
+      g=0.501960813999176
+      b=0.5647059082984924
+      alpha=1.0
+  template @673 in slateGrey
+    <Color.srgb> @673
+      r=0.43921568989753723
+      g=0.501960813999176
+      b=0.5647059082984924
+      alpha=1.0
+  template @678 in snow
+    <Color.srgb> @678
+      r=1.0
+      g=0.9803921580314636
+      b=0.9803921580314636
+      alpha=1.0
+  template @683 in springGreen
+    <Color.srgb> @683
+      r=0.0
+      g=1.0
+      b=0.49803921580314636
+      alpha=1.0
+  template @688 in steelBlue
+    <Color.srgb> @688
+      r=0.27450981736183167
+      g=0.5098039507865906
+      b=0.7058823704719543
+      alpha=1.0
+  template @693 in tan
+    <Color.srgb> @693
+      r=0.8235294222831726
+      g=0.7058823704719543
+      b=0.5490196347236633
+      alpha=1.0
+  template @698 in teal
+    <Color.srgb> @698
+      r=0.0
+      g=0.501960813999176
+      b=0.501960813999176
+      alpha=1.0
+  template @703 in thistle
+    <Color.srgb> @703
+      r=0.8470588326454163
+      g=0.7490196228027344
+      b=0.8470588326454163
+      alpha=1.0
+  template @708 in tomato
+    <Color.srgb> @708
+      r=1.0
+      g=0.38823530077934265
+      b=0.27843138575553894
+      alpha=1.0
+  template @713 in turquoise
+    <Color.srgb> @713
+      r=0.250980406999588
+      g=0.8784313797950745
+      b=0.8156862854957581
+      alpha=1.0
+  template @718 in violet
+    <Color.srgb> @718
+      r=0.9333333373069763
+      g=0.5098039507865906
+      b=0.9333333373069763
+      alpha=1.0
+  template @723 in wheat
+    <Color.srgb> @723
+      r=0.9607843160629272
+      g=0.8705882430076599
+      b=0.7019608020782471
+      alpha=1.0
+  template @728 in white
+    <Color.srgb> @728
+      r=1.0
+      g=1.0
+      b=1.0
+      alpha=1.0
+  template @733 in whiteSmoke
+    <Color.srgb> @733
+      r=0.9607843160629272
+      g=0.9607843160629272
+      b=0.9607843160629272
+      alpha=1.0
+  template @738 in yellow
+    <Color.srgb> @738
+      r=1.0
+      g=1.0
+      b=0.0
+      alpha=1.0
+  template @743 in yellowGreen
+    <Color.srgb> @743
+      r=0.6039215922355652
+      g=0.8039215803146362
+      b=0.19607843458652496
+      alpha=1.0
+  template @748 in transparent
+    <Color.srgb> @748
+      r=0.0
+      g=0.0
+      b=0.0
+      alpha=0.0

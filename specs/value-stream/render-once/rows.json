@@ -1,0 +1,168 @@
+{
+  "main.nx::page": {
+    "fuel": 67,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 479,
+          "ops": 6
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 4,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 0,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 1,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 2,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 3,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 3
+        },
+        {
+          "hole": 0,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 12
+        },
+        {
+          "hole": 1,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 12
+        },
+        {
+          "hole": 2,
+          "holeRun": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 12
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "iteration": 4,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 13
+        },
+        {
+          "holeRun": 4,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 56
+        },
+        {
+          "holeRun": 4,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 73
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 173
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 175
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Page"
+        },
+        {
+          "component": 4,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "RowView"
+        },
+        {
+          "call": 4,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "label"
+        },
+        {
+          "call": 1,
+          "iteration": 4,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "make"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,912 @@
+module main.nx fingerprint 9817811887156388943
+requires update-records-v1 action-handlers-v1 function-values-v1 keys-v1 record-keys-v1
+entrypoints functions [entry entries first rest tags EntryRow wrap page] components [Node Label Button Panel List Counter Labeled Form Forms Wizard Wizards Removed Renamed Retyped Reordered Plotted Aliased Holder Boxed Fields Shell Shells New Renames Wrapped Inserted Keyed Grid Gate TodoList Page Listed Sized Broken Fixed Nested]
+
+component Node abstract external
+
+component Label external
+  props
+    text: string required
+
+component Button external
+  props
+    label: string required
+  emits
+    Tapped = Button.Tapped
+
+record Button.Tapped
+
+component Panel external
+  props
+    title: string required
+    content children: Node*
+
+component List external
+  props
+    ItemsSource: object*
+    ItemTemplate: (<function Item:object Index:int />: Node)?
+
+record Entry key [0]
+  id: int required
+
+record Tag key [0]
+  name: string required
+
+record Model
+  entries: Entry*
+
+record Point
+  x: int required
+  y: int required
+  z: int = 0
+
+record Pin
+  at: int required
+
+alias Count
+
+record Entity abstract
+  id: int required
+
+record User extends Entity
+  id: int required
+  name: string required
+  age: int = 0
+
+function entry(i: int): Entry =
+  <Entry id=i />
+
+function entries(): Entry* =
+  [entry(1), entry(2), entry(3)]
+
+function first(entries?: Entry+): Entry* =
+  for e, i in entries key e.id yield
+    if (i eq 0) then
+      e
+
+function rest(entries?: Entry+): Entry* =
+  for e, i in entries key e.id yield
+    if (i gt 0) then
+      e
+
+function tags(): Tag* =
+  [<Tag name="a" />, <Tag name="b" />]
+
+component Counter state Counter.State
+  props
+    start: int = 0
+    label: string = "count"
+  state
+    count: int = start
+  body =
+    <Panel title=((label concat " ") concat text<int>(count))>
+      <Button label="More"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner Counter =>
+          <Counter.State.Update count=(count add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Labeled
+  body =
+    <Panel title="after">
+      <Counter start=3 />
+    </Panel>
+
+component Form state Form.State
+  state
+    text: string = ""
+    touched: boolean = false
+  body =
+    <Panel title=("form " concat text)>
+      <Button label="Type"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Form =>
+          <Form.State.Update text=(text concat "x") touched=true />
+      >
+      </Button>
+      <Label
+        text=if touched then
+          "touched"
+        else
+          "clean"
+      >
+      </Label>
+    </Panel>
+
+component Forms
+  body =
+    <Panel title="forms">
+      <Counter />
+      <Form />
+    </Panel>
+
+component Wizard state Wizard.State
+  state
+    step: int = 0
+    done: boolean = false
+  body =
+    <Panel title=("step " concat text<int>(step))>
+      <Button label="Next"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Wizard =>
+          <Wizard.State.Update step=(step add 1) done=(step gt 0) />
+      >
+      </Button>
+      <Label
+        text=if done then
+          "done"
+        else
+          "open"
+      >
+      </Label>
+      <Counter label="answer" />
+    </Panel>
+
+component Wizards
+  body =
+    <Panel title="wizards">
+      <Wizard />
+      <Counter label="beside" />
+    </Panel>
+
+component Removed state Removed.State
+  state
+    a: int = 1
+  body =
+    <Panel title=("removed " concat text<int>(a))>
+      <Button label="A"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Removed =>
+          <Removed.State.Update a=(a add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Renamed state Renamed.State
+  state
+    total: int = 0
+  body =
+    <Panel title=("renamed " concat text<int>(total))>
+      <Button label="Up"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Renamed =>
+          <Renamed.State.Update total=(total add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Retyped state Retyped.State
+  state
+    count: string = ""
+  body =
+    <Panel title=("retyped " concat count)>
+      <Button label="Up"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Retyped =>
+          <Retyped.State.Update count=(count concat "i") />
+      >
+      </Button>
+    </Panel>
+
+component Reordered state Reordered.State
+  state
+    b: string = "x"
+    a: int = 1
+  body =
+    <Panel title=((("reordered " concat text<int>(a)) concat " ") concat b)>
+      <Button label="A"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Reordered =>
+          <Reordered.State.Update a=(a add 1) />
+      >
+      </Button>
+      <Button label="B"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner Reordered =>
+          <Reordered.State.Update b=(b concat "x") />
+      >
+      </Button>
+    </Panel>
+
+component Plotted state Plotted.State
+  state
+    at: Point = <Point x=1 y=2 />
+  body =
+    <Panel title=((("plotted " concat text<int>(at.x)) concat " ") concat text<int>(at.y))>
+      <Button label="Move"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Plotted =>
+          <Plotted.State.Update at=<Point x=(at.x add 1) y=at.y /> />
+      >
+      </Button>
+    </Panel>
+
+component Aliased state Aliased.State
+  state
+    count: string = ""
+  body =
+    <Panel title=("aliased " concat count)>
+      <Button label="Up"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Aliased =>
+          <Aliased.State.Update count=(count concat "i") />
+      >
+      </Button>
+    </Panel>
+
+component Holder state Holder.State
+  state
+    current: Entity = <User id=1 name="ada" />
+  body =
+    <Panel title=("holder " concat text<int>(current.id))>
+      <Button label="Next"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Holder =>
+          <Holder.State.Update current=<User id=(current.id add 1) name="kai" /> />
+      >
+      </Button>
+    </Panel>
+
+component Boxed state Boxed.State
+  state
+    any: object = <Pin at=1 />
+    seen: int = 0
+  body =
+    <Panel title=("boxed " concat text<int>(seen))>
+      <Button label="See"
+        onTapped=handler Button.Tapped action@2:Button.Tapped owner Boxed =>
+          <Boxed.State.Update seen=(seen add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Fields
+  body =
+    <Panel title="fields">
+      <Removed />
+      <Renamed />
+      <Retyped />
+      <Reordered />
+      <Plotted />
+      <Aliased />
+      <Holder />
+      <Boxed />
+    </Panel>
+
+component Shell
+  state
+    open: boolean = true
+  body =
+    <Panel
+      title=if open then
+        "shell open"
+      else
+        "shell"
+    >
+      <Counter label="inside" />
+    </Panel>
+
+component Shells
+  body =
+    <Panel title="shells">
+      <Shell />
+      <Counter label="outside" />
+    </Panel>
+
+component New state New.State
+  state
+    n: int = 0
+  body =
+    <Panel title=("tally " concat text<int>(n))>
+      <Button label="Up"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner New =>
+          <New.State.Update n=(n add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Renames
+  body =
+    <Panel title="renames">
+      <New />
+      <Counter />
+    </Panel>
+
+component Wrapped
+  body =
+    <Panel title="wrapped">
+      <Panel title="inner">
+        <Counter />
+      </Panel>
+    </Panel>
+
+component Inserted
+  body =
+    <Panel title="inserted">
+      <Counter label="a" />
+      <Counter label="b" />
+    </Panel>
+
+component Keyed state Keyed.State
+  state
+    model: Model = <Model entries=entries() />
+  body =
+    <Panel title="keyed rows">
+      <Button label="Rotate"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Keyed =>
+          <Keyed.State.Update model=<Model entries=[rest(model.entries), first(model.entries)] /> />
+      >
+      </Button>
+      for e in model.entries key e.id yield
+        <Counter start=e.id label="row" />
+    </Panel>
+
+component Grid state Grid.State
+  state
+    model: Model = <Model entries=[entry(1), entry(2)] />
+  body =
+    <Panel title="grid cells">
+      <Button label="Flip"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Grid =>
+          <Grid.State.Update model=<Model entries=[rest(model.entries), first(model.entries)] /> />
+      >
+      </Button>
+      for a in model.entries key a.id yield
+        for b in entries() key b.id yield
+          <Counter start=((a.id mul 10) add b.id) label="cell" />
+    </Panel>
+
+component Gate state Gate.State
+  state
+    open: boolean = true
+  body =
+    <Panel title="gate v2">
+      <Button label="Close"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Gate =>
+          <Gate.State.Update open=(open eq false) />
+      >
+      </Button>
+      if open then
+        <Counter label="first" />
+      <Counter label="second" />
+    </Panel>
+
+component TodoList state TodoList.State
+  props
+    name: string required
+  state
+    done: int = 0
+    archived: boolean = false
+  body =
+    <Panel title=((name concat " ") concat text<int>(done))>
+      <Button label="Done"
+        onTapped=handler Button.Tapped action@3:Button.Tapped owner TodoList =>
+          <TodoList.State.Update done=(done add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Page
+  body =
+    <Panel title="page">
+      for t in tags() key t.name yield
+        <TodoList name=t.name />
+    </Panel>
+
+function EntryRow(Item: Entry, Index: int): Node =
+  <Counter start=Item.id label="item" />
+
+component Listed
+  body =
+    <Panel title="listed v2">
+      <List ItemsSource=entries() ItemTemplate=EntryRow />
+    </Panel>
+
+component Sized
+  props
+    size: string = "s"
+  body =
+    <Panel title=("sized " concat size)>
+      <Counter />
+    </Panel>
+
+component Broken state Broken.State
+  state
+    d: int = 1
+  body =
+    <Panel title=("broken " concat text<int>((10 idiv (d sub d))))>
+      <Button label="Up"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Broken =>
+          <Broken.State.Update d=(d add 1) />
+      >
+      </Button>
+    </Panel>
+
+component Fixed state Fixed.State
+  state
+    d: int = 1
+  body =
+    <Panel title=("fixed " concat text<int>(d))>
+      <Button label="Down"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Fixed =>
+          <Fixed.State.Update d=(d sub 1) />
+      >
+      </Button>
+    </Panel>
+
+record Chain
+  next: Chain?
+
+function wrap(chain: Chain): Chain =
+  <Chain next=chain />
+
+component Nested state Nested.State
+  state
+    chain: Chain = <Chain />
+  body =
+    <Panel title="nested again">
+      <Button label="Grow"
+        onTapped=handler Button.Tapped action@1:Button.Tapped owner Nested =>
+          <Nested.State.Update chain=wrap(wrap(wrap(wrap(chain)))) />
+      >
+      </Button>
+    </Panel>
+
+function page() =
+  <Label text="hot reload" />
+
+record Counter.State
+  count: int required
+
+record Counter.State.Update update of Counter.State
+  count: int
+
+record Form.State
+  text: string required
+  touched: boolean required
+
+record Form.State.Update update of Form.State
+  text: string
+  touched: boolean
+
+record Wizard.State
+  step: int required
+  done: boolean required
+
+record Wizard.State.Update update of Wizard.State
+  step: int
+  done: boolean
+
+record Removed.State
+  a: int required
+
+record Removed.State.Update update of Removed.State
+  a: int
+
+record Renamed.State
+  total: int required
+
+record Renamed.State.Update update of Renamed.State
+  total: int
+
+record Retyped.State
+  count: string required
+
+record Retyped.State.Update update of Retyped.State
+  count: string
+
+record Reordered.State
+  b: string required
+  a: int required
+
+record Reordered.State.Update update of Reordered.State
+  b: string
+  a: int
+
+record Plotted.State
+  at: Point required
+
+record Plotted.State.Update update of Plotted.State
+  at: Point
+
+record Aliased.State
+  count: string required
+
+record Aliased.State.Update update of Aliased.State
+  count: string
+
+record Holder.State
+  current: Entity required
+
+record Holder.State.Update update of Holder.State
+  current: Entity
+
+record Boxed.State
+  any: object required
+  seen: int required
+
+record Boxed.State.Update update of Boxed.State
+  any: object
+  seen: int
+
+record New.State
+  n: int required
+
+record New.State.Update update of New.State
+  n: int
+
+record Keyed.State
+  model: Model required
+
+record Keyed.State.Update update of Keyed.State
+  model: Model
+
+record Grid.State
+  model: Model required
+
+record Grid.State.Update update of Grid.State
+  model: Model
+
+record Gate.State
+  open: boolean required
+
+record Gate.State.Update update of Gate.State
+  open: boolean
+
+record TodoList.State
+  done: int required
+  archived: boolean required
+
+record TodoList.State.Update update of TodoList.State
+  done: int
+  archived: boolean
+
+record Broken.State
+  d: int required
+
+record Broken.State.Update update of Broken.State
+  d: int
+
+record Fixed.State
+  d: int required
+
+record Fixed.State.Update update of Fixed.State
+  d: int
+
+record Nested.State
+  chain: Chain required
+
+record Nested.State.Update update of Nested.State
+  chain: Chain
+
+templates
+  template @3 in entry
+    <Entry> @3
+      id={hole 0: value @2}
+  template @33 in tags
+    <Tag> @33
+      name="a"
+  template @35 in tags
+    <Tag> @35
+      name="b"
+  template @50 in Counter handler @51
+    <Counter.State.Update> @50
+      count={hole 0: value @49}
+  template @53 in Counter
+    <Panel> @53
+      title={hole 0: value @45}
+      children[0]=<Button> @52
+        label="More"
+        onTapped={hole 1: value @51}
+  template @57 in Labeled
+    <Panel> @57
+      title="after"
+      children[0]=<Counter> @56
+        start=3
+        label="count"
+  template @68 in Form handler @69
+    <Form.State.Update> @68
+      text={hole 0: value @66}
+      touched={hole 1: value @67}
+  template @76 in Form
+    <Panel> @76
+      title={hole 0: value @62}
+      children[0]=<Button> @70
+        label="Type"
+        onTapped={hole 1: value @69}
+      children[1]=<Label> @75
+        text={hole 2: value @74}
+  template @80 in Forms
+    <Panel> @80
+      title="forms"
+      children[0]=<Counter> @78
+        start=0
+        label="count"
+      children[1]=<Form> @79
+  template @94 in Wizard handler @95
+    <Wizard.State.Update> @94
+      step={hole 0: value @90}
+      done={hole 1: value @93}
+  template @104 in Wizard
+    <Panel> @104
+      title={hole 0: value @86}
+      children[0]=<Button> @96
+        label="Next"
+        onTapped={hole 1: value @95}
+      children[1]=<Label> @101
+        text={hole 2: value @100}
+      children[2]=<Counter> @103
+        label="answer"
+        start=0
+  template @109 in Wizards
+    <Panel> @109
+      title="wizards"
+      children[0]=<Wizard> @106
+      children[1]=<Counter> @108
+        label="beside"
+        start=0
+  template @119 in Removed handler @120
+    <Removed.State.Update> @119
+      a={hole 0: value @118}
+  template @122 in Removed
+    <Panel> @122
+      title={hole 0: value @114}
+      children[0]=<Button> @121
+        label="A"
+        onTapped={hole 1: value @120}
+  template @132 in Renamed handler @133
+    <Renamed.State.Update> @132
+      total={hole 0: value @131}
+  template @135 in Renamed
+    <Panel> @135
+      title={hole 0: value @127}
+      children[0]=<Button> @134
+        label="Up"
+        onTapped={hole 1: value @133}
+  template @144 in Retyped handler @145
+    <Retyped.State.Update> @144
+      count={hole 0: value @143}
+  template @147 in Retyped
+    <Panel> @147
+      title={hole 0: value @139}
+      children[0]=<Button> @146
+        label="Up"
+        onTapped={hole 1: value @145}
+  template @162 in Reordered handler @163
+    <Reordered.State.Update> @162
+      a={hole 0: value @161}
+  template @169 in Reordered handler @170
+    <Reordered.State.Update> @169
+      b={hole 0: value @168}
+  template @172 in Reordered
+    <Panel> @172
+      title={hole 0: value @157}
+      children[0]=<Button> @164
+        label="A"
+        onTapped={hole 1: value @163}
+      children[1]=<Button> @171
+        label="B"
+        onTapped={hole 2: value @170}
+  template @175 in Plotted
+    <Point> @175
+      x=1
+      y=2
+      z=0
+  template @195 in Plotted handler @196
+    <Plotted.State.Update> @195
+      at=<Point> @194
+        x={hole 0: value @191}
+        y={hole 1: value @193}
+        z=0
+  template @198 in Plotted
+    <Panel> @198
+      title={hole 0: value @186}
+      children[0]=<Button> @197
+        label="Move"
+        onTapped={hole 1: value @196}
+  template @207 in Aliased handler @208
+    <Aliased.State.Update> @207
+      count={hole 0: value @206}
+  template @210 in Aliased
+    <Panel> @210
+      title={hole 0: value @202}
+      children[0]=<Button> @209
+        label="Up"
+        onTapped={hole 1: value @208}
+  template @213 in Holder
+    <User> @213
+      id=1
+      name="ada"
+      age=0
+  template @226 in Holder handler @227
+    <Holder.State.Update> @226
+      current=<User> @225
+        id={hole 0: value @223}
+        name="kai"
+        age=0
+  template @229 in Holder
+    <Panel> @229
+      title={hole 0: value @218}
+      children[0]=<Button> @228
+        label="Next"
+        onTapped={hole 1: value @227}
+  template @231 in Boxed
+    <Pin> @231
+      at=1
+  template @241 in Boxed handler @242
+    <Boxed.State.Update> @241
+      seen={hole 0: value @240}
+  template @244 in Boxed
+    <Panel> @244
+      title={hole 0: value @236}
+      children[0]=<Button> @243
+        label="See"
+        onTapped={hole 1: value @242}
+  template @254 in Fields
+    <Panel> @254
+      title="fields"
+      children[0]=<Removed> @246
+      children[1]=<Renamed> @247
+      children[2]=<Retyped> @248
+      children[3]=<Reordered> @249
+      children[4]=<Plotted> @250
+      children[5]=<Aliased> @251
+      children[6]=<Holder> @252
+      children[7]=<Boxed> @253
+  template @262 in Shell
+    <Panel> @262
+      title={hole 0: value @259}
+      children[0]=<Counter> @261
+        label="inside"
+        start=0
+  template @267 in Shells
+    <Panel> @267
+      title="shells"
+      children[0]=<Shell> @264
+      children[1]=<Counter> @266
+        label="outside"
+        start=0
+  template @277 in New handler @278
+    <New.State.Update> @277
+      n={hole 0: value @276}
+  template @280 in New
+    <Panel> @280
+      title={hole 0: value @272}
+      children[0]=<Button> @279
+        label="Up"
+        onTapped={hole 1: value @278}
+  template @284 in Renames
+    <Panel> @284
+      title="renames"
+      children[0]=<New> @282
+      children[1]=<Counter> @283
+        start=0
+        label="count"
+  template @289 in Wrapped
+    <Panel> @289
+      title="wrapped"
+      children[0]=<Panel> @288
+        title="inner"
+        children[0]=<Counter> @287
+          start=0
+          label="count"
+  template @295 in Inserted
+    <Panel> @295
+      title="inserted"
+      children[0]=<Counter> @292
+        label="a"
+        start=0
+      children[1]=<Counter> @294
+        label="b"
+        start=0
+  template @298 in Keyed
+    <Model> @298
+      entries={hole 0: value @297}
+  template @311 in Keyed handler @312
+    <Keyed.State.Update> @311
+      model=<Model> @310
+        entries={hole 0: value @309}
+  template @319 in Keyed
+    <Counter> @319
+      start={hole 0: value @317}
+      label="row"
+  template @323 in Keyed
+    <Panel> @323
+      title="keyed rows"
+      children[0]=<Button> @313
+        label="Rotate"
+        onTapped={hole 1: value @312}
+      children[1]={hole 0: items @322}
+  template @331 in Grid
+    <Model> @331
+      entries={hole 0: value @330}
+  template @344 in Grid handler @345
+    <Grid.State.Update> @344
+      model=<Model> @343
+        entries={hole 0: value @342}
+  template @359 in Grid
+    <Counter> @359
+      start={hole 0: value @357}
+      label="cell"
+  template @366 in Grid
+    <Panel> @366
+      title="grid cells"
+      children[0]=<Button> @346
+        label="Flip"
+        onTapped={hole 1: value @345}
+      children[1]={hole 0: items @365}
+  template @373 in Gate handler @374
+    <Gate.State.Update> @373
+      open={hole 0: value @372}
+  template @378 in Gate
+    <Counter> @378
+      label="first"
+      start=0
+  template @382 in Gate
+    <Panel> @382
+      title="gate v2"
+      children[0]=<Button> @375
+        label="Close"
+        onTapped={hole 1: value @374}
+      children[1]={hole 0: items @379}
+      children[2]=<Counter> @381
+        label="second"
+        start=0
+  template @395 in TodoList handler @396
+    <TodoList.State.Update> @395
+      done={hole 0: value @394}
+  template @398 in TodoList
+    <Panel> @398
+      title={hole 0: value @390}
+      children[0]=<Button> @397
+        label="Done"
+        onTapped={hole 1: value @396}
+  template @404 in Page
+    <TodoList> @404
+      name={hole 0: value @403}
+  template @408 in Page
+    <Panel> @408
+      title="page"
+      children[0]={hole 0: items @407}
+  template @412 in EntryRow
+    <Counter> @412
+      start={hole 0: value @410}
+      label="item"
+  template @418 in Listed
+    <Panel> @418
+      title="listed v2"
+      children[0]=<List> @417
+        ItemsSource={hole 0: value @415}
+        ItemTemplate={hole 1: value @416}
+  template @424 in Sized
+    <Panel> @424
+      title={hole 0: value @422}
+      children[0]=<Counter> @423
+        start=0
+        label="count"
+  template @438 in Broken handler @439
+    <Broken.State.Update> @438
+      d={hole 0: value @437}
+  template @441 in Broken
+    <Panel> @441
+      title={hole 0: value @433}
+      children[0]=<Button> @440
+        label="Up"
+        onTapped={hole 1: value @439}
+  template @451 in Fixed handler @452
+    <Fixed.State.Update> @451
+      d={hole 0: value @450}
+  template @454 in Fixed
+    <Panel> @454
+      title={hole 0: value @446}
+      children[0]=<Button> @453
+        label="Down"
+        onTapped={hole 1: value @452}
+  template @456 in wrap
+    <Chain> @456
+      next={hole 0: value @455}
+  template @457 in Nested
+    <Chain> @457
+  template @469 in Nested handler @470
+    <Nested.State.Update> @469
+      chain={hole 0: value @468}
+  template @472 in Nested
+    <Panel> @472
+      title="nested again"
+      children[0]=<Button> @471
+        label="Grow"
+        onTapped={hole 0: value @470}
+  template @474 in page
+    <Label> @474
+      text="hot reload"

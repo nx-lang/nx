@@ -6,8 +6,11 @@
 //! Tests and the CLI both go through it, so there is no second interpretation of the tables to
 //! drift from this one.</para>
 
+use crate::construct::{ArtifactSource, Resolver, Target};
+use crate::image::NONE;
 use crate::image::{NxIrImage, NxIrImageError};
-use crate::model::{kinds, IrItem, NxIrArtifact};
+use crate::model::{kinds, IrItem, NxIrArtifact, NxIrTemplate, NxIrTemplates};
+use crate::templates::NxIrTemplateStats;
 use std::fmt::Write as _;
 
 /// Why an artifact could not be explained.
@@ -17,6 +20,8 @@ pub enum ExplainError {
     Malformed(String),
     /// The artifact is of a schema version this crate does not read.
     SchemaVersion { found: u32, supported: u32 },
+    /// The image's templates section does not describe its node table.
+    Templates(String),
 }
 
 impl From<NxIrImageError> for ExplainError {
@@ -29,6 +34,7 @@ impl From<NxIrImageError> for ExplainError {
                 Self::SchemaVersion { found, supported }
             }
             NxIrImageError::Malformed(message) => Self::Malformed(message),
+            NxIrImageError::Templates(message) => Self::Templates(message),
         }
     }
 }
@@ -37,6 +43,10 @@ impl std::fmt::Display for ExplainError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Malformed(message) => write!(formatter, "NX IR artifact is malformed: {message}"),
+            Self::Templates(message) => write!(
+                formatter,
+                "NX IR artifact's templates section is malformed: {message}"
+            ),
             Self::SchemaVersion { found, supported } => write!(
                 formatter,
                 "NX IR schema version {found} is not supported; this build reads schema version {supported}"
@@ -57,6 +67,50 @@ pub fn explain_nx_ir_image(bytes: &[u8]) -> Result<String, ExplainError> {
 /// Explains an artifact model.
 pub fn explain_nx_ir(artifact: &NxIrArtifact) -> Result<String, ExplainError> {
     Explainer { artifact }.explain()
+}
+
+/// The template statistics of an artifact given as an image: what `nxlang ir explain --stats`
+/// prints.
+pub fn explain_nx_ir_image_stats(bytes: &[u8]) -> Result<String, ExplainError> {
+    let image = NxIrImage::open(bytes)?;
+    explain_nx_ir_stats(&image.to_artifact())
+}
+
+/// The template statistics of an artifact model: per module, the templates and template nodes,
+/// the mean and largest template, the static entries, the holes by kind and the binding bags
+/// under spread holes. Bags are not templates and are not counted as such.
+pub fn explain_nx_ir_stats(artifact: &NxIrArtifact) -> Result<String, ExplainError> {
+    let own = artifact
+        .modules
+        .first()
+        .ok_or_else(|| ExplainError::Malformed("the module table is empty".to_string()))?;
+    let mut output = format!("module {}\n", own.identity);
+    let Some(templates) = &artifact.templates else {
+        output.push_str("no templates section\n");
+        return Ok(output);
+    };
+    let stats = NxIrTemplateStats::of(templates, &artifact.nodes, &artifact.strings);
+    let mean = if stats.templates == 0 {
+        0.0
+    } else {
+        stats.template_nodes as f64 / stats.templates as f64
+    };
+    let _ = writeln!(output, "templates {}", stats.templates);
+    let _ = writeln!(
+        output,
+        "template nodes {} (mean {mean:.2} per template, max {})",
+        stats.template_nodes, stats.largest_template
+    );
+    let _ = writeln!(output, "static entries {}", stats.static_entries);
+    let [value, items, default, spread] = stats.holes;
+    let _ = writeln!(
+        output,
+        "holes {} (value {value}, items {items}, default {default} with {} conditional, spread {spread})",
+        value + items + default + spread,
+        stats.conditional_defaults
+    );
+    let _ = writeln!(output, "binding bags {}", stats.bags);
+    Ok(output)
 }
 
 struct Explainer<'a> {
@@ -110,7 +164,274 @@ impl<'a> Explainer<'a> {
                 output.push('\n');
             }
         }
+        if let Some(templates) = artifact
+            .templates
+            .as_ref()
+            .filter(|templates| !templates.templates.is_empty())
+        {
+            output.push_str("\ntemplates\n");
+            for template in &templates.templates {
+                for line in self.template(templates, template)? {
+                    output.push_str("  ");
+                    output.push_str(&line);
+                    output.push('\n');
+                }
+            }
+        }
         Ok(output)
+    }
+
+    /// One template as a tree: a line per template node, its static entries as `name=value`,
+    /// its holes as `name={hole k: kind @node}`, then its children.
+    fn template(
+        &self,
+        templates: &NxIrTemplates,
+        template: &NxIrTemplate,
+    ) -> Result<Lines, ExplainError> {
+        let mut head = format!(
+            "template @{} in {}",
+            template.root,
+            self.declaration_name(template.declaration as usize)?
+        );
+        if template.case != NONE {
+            let declaration = self.list(
+                self.operand(
+                    self.artifact.declarations.as_slice(),
+                    template.declaration as usize,
+                    "declarations",
+                )?,
+                "declaration",
+            )?;
+            let case = self.list(
+                self.operand(
+                    self.list_operand(declaration, 2, "union")?,
+                    template.case as usize,
+                    "union cases",
+                )?,
+                "union case",
+            )?;
+            let _ = write!(
+                head,
+                " case {}",
+                self.string(self.int_operand(case, 0, "case")?)?
+            );
+        }
+        if template.handler != NONE {
+            let _ = write!(head, " handler @{}", template.handler);
+        }
+        let mut lines = vec![head];
+        lines.extend(indent(self.template_node(templates, template, 0)?));
+        Ok(lines)
+    }
+
+    fn template_node(
+        &self,
+        templates: &NxIrTemplates,
+        template: &NxIrTemplate,
+        k: usize,
+    ) -> Result<Lines, ExplainError> {
+        let tnode = template
+            .nodes
+            .get(k)
+            .ok_or_else(|| self.malformed("a template node is out of range"))?;
+        let entry = self.node_entry(i64::from(tnode.node))?;
+        let kind = self.int_operand(entry, 0, "node")?;
+        let label = match kind {
+            kinds::node::ELEMENT => self
+                .string(self.int_operand(entry, 2, "element")?)?
+                .to_string(),
+            kinds::node::UNION_CASE => format!(
+                "{}.{}",
+                self.reference(
+                    self.int_operand(entry, 1, "unionCase")?,
+                    self.int_operand(entry, 2, "unionCase")?
+                )?,
+                self.string(self.int_operand(entry, 3, "unionCase")?)?
+            ),
+            _ => self.reference(
+                self.int_operand(entry, 1, "construction")?,
+                self.int_operand(entry, 2, "construction")?,
+            )?,
+        };
+        let parent_field = if tnode.parent == NONE {
+            String::new()
+        } else {
+            let parent = template
+                .nodes
+                .get(tnode.parent as usize)
+                .ok_or_else(|| self.malformed("a template node's parent is out of range"))?;
+            format!(
+                "{}=",
+                self.field_label(templates, parent, tnode.field, tnode.position)?
+            )
+        };
+        let mut lines = vec![format!("{parent_field}<{label}> @{}", tnode.node)];
+        // Entries print in source order: properties in property-list order, content items by
+        // position, then the defaults of the fields left out, by field.
+        let (properties, content) = if kind == kinds::node::UNION_CASE {
+            (4, 5)
+        } else {
+            (3, 4)
+        };
+        let written = |items: &[IrItem], at: usize| -> Vec<i64> {
+            match items.get(at) {
+                Some(IrItem::List(list)) => list
+                    .iter()
+                    .map(|item| match item {
+                        IrItem::List(pair) => pair.get(1).and_then(IrItem::as_int).unwrap_or(-1),
+                        other => other.as_int().unwrap_or(-1),
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            }
+        };
+        let property_nodes = written(entry, properties);
+        let content_nodes = written(entry, content);
+        let place = |node: u32, default_field: u32| -> (u8, u32) {
+            let node = i64::from(node);
+            if let Some(at) = property_nodes.iter().position(|n| *n == node) {
+                (0, at as u32)
+            } else if let Some(at) = content_nodes.iter().position(|n| *n == node) {
+                (1, at as u32)
+            } else {
+                (2, default_field)
+            }
+        };
+        let mut entries: Vec<((u8, u32), Lines)> = Vec::new();
+        let start = tnode.static_start as usize;
+        for entry in template
+            .statics
+            .get(start..start + tnode.static_count as usize)
+            .ok_or_else(|| self.malformed("a static run is out of range"))?
+        {
+            let value = self.node(i64::from(entry.node))?.join(" ");
+            entries.push((
+                place(entry.node, entry.field),
+                vec![format!(
+                    "  {}={value}",
+                    self.field_label(templates, tnode, entry.field, entry.position)?
+                )],
+            ));
+        }
+        let start = tnode.hole_start as usize;
+        for (offset, hole) in template
+            .holes
+            .get(start..start + tnode.hole_count as usize)
+            .ok_or_else(|| self.malformed("a hole run is out of range"))?
+            .iter()
+            .enumerate()
+        {
+            let index = start + offset;
+            let kind = kinds::name(kinds::template::NAMES, i64::from(hole.kind)).unwrap_or("?");
+            let at = if hole.node == NONE {
+                " linked".to_string()
+            } else {
+                format!(" @{}", hole.node)
+            };
+            if hole.kind == kinds::template::SPREAD {
+                let fields = template
+                    .spread_fields
+                    .get(hole.extra as usize)
+                    .ok_or_else(|| self.malformed("a spread field list is out of range"))?
+                    .iter()
+                    .map(|field| self.field_label(templates, tnode, *field, NONE))
+                    .collect::<Result<Vec<_>, _>>()?;
+                entries.push((
+                    (0, hole.position),
+                    vec![format!(
+                        "  ...={{hole {index}: {kind}{at}}} sets {}",
+                        fields.join(", ")
+                    )],
+                ));
+                continue;
+            }
+            let conditional = if hole.kind == kinds::template::DEFAULT
+                && hole.extra & kinds::template::CONDITIONAL != 0
+            {
+                " conditional"
+            } else {
+                ""
+            };
+            let place = if hole.kind == kinds::template::DEFAULT {
+                (2, hole.field)
+            } else {
+                place(hole.node, hole.field)
+            };
+            entries.push((
+                place,
+                vec![format!(
+                    "  {}={{hole {index}: {kind}{at}{conditional}}}",
+                    self.field_label(templates, tnode, hole.field, hole.position)?
+                )],
+            ));
+        }
+        for child in k + 1..template.nodes.len() {
+            if template.nodes[child].parent as usize == k {
+                let node = template.nodes[child].node;
+                entries.push((
+                    place(node, template.nodes[child].field),
+                    indent(self.template_node(templates, template, child)?),
+                ));
+            }
+        }
+        entries.sort_by_key(|(place, _)| *place);
+        lines.extend(entries.into_iter().flat_map(|(_, entry)| entry));
+        Ok(lines)
+    }
+
+    /// The name a field reference of `tnode` addresses, with `[position]` for a content item: an
+    /// element shape's name, a local declaration's field or `on<Emit>`, or `#index` in a linked
+    /// declaration.
+    fn field_label(
+        &self,
+        templates: &NxIrTemplates,
+        tnode: &crate::model::NxIrTemplateNode,
+        field: u32,
+        position: u32,
+    ) -> Result<String, ExplainError> {
+        let handler = field & kinds::template::HANDLER_FIELD != 0;
+        let index = (field & !kinds::template::HANDLER_FIELD) as usize;
+        let entry = self.node_entry(i64::from(tnode.node))?;
+        let name = match self.int_operand(entry, 0, "node")? {
+            kinds::node::ELEMENT => templates
+                .shapes
+                .get(tnode.shape as usize)
+                .and_then(|shape| shape.names.get(index))
+                .map(|name| self.string(i64::from(*name)).map(str::to_string))
+                .transpose()?,
+            // A local declaration's names; a linked one's are in its own module.
+            _ => {
+                let source = ArtifactSource::new(self.artifact);
+                match Resolver::new(source).target(tnode.node) {
+                    Ok(Target::Declared(declared)) => {
+                        let name = if handler {
+                            declared
+                                .emits
+                                .as_ref()
+                                .and_then(|emits| emits.get(index))
+                                .map(|emit| format!("on{}", String::from_utf8_lossy(emit)))
+                        } else {
+                            declared
+                                .fields
+                                .get(index)
+                                .map(|field| String::from_utf8_lossy(field.name).into_owned())
+                        };
+                        name
+                    }
+                    _ => None,
+                }
+            }
+        };
+        let name = match (name, handler) {
+            (Some(name), _) => name,
+            (None, true) => format!("on#{index}"),
+            (None, false) => format!("#{index}"),
+        };
+        Ok(if position == NONE {
+            name
+        } else {
+            format!("{name}[{position}]")
+        })
     }
 
     fn malformed(&self, message: impl Into<String>) -> ExplainError {
@@ -411,8 +732,19 @@ impl<'a> Explainer<'a> {
                 };
                 let update_target =
                     self.optional_reference_suffix(self.operand(entry, 5, "record")?, "update of")?;
+                let key = match entry.get(6) {
+                    Some(key) => format!(
+                        " key [{}]",
+                        self.list(key, "record")?
+                            .iter()
+                            .map(|field| self.int(field, "record").map(|field| field.to_string()))
+                            .collect::<Result<Vec<_>, _>>()?
+                            .join(", ")
+                    ),
+                    None => String::new(),
+                };
                 lines.push(format!(
-                    "record {name}{is_abstract}{bases}{update_target}{span}"
+                    "record {name}{is_abstract}{bases}{update_target}{key}{span}"
                 ));
                 lines.extend(indent(self.fields(self.list_operand(entry, 2, "record")?)?));
             }
@@ -751,8 +1083,26 @@ impl<'a> Explainer<'a> {
                     format!("for {binding} in "),
                     self.node(self.int_operand(entry, 5, "for")?)?,
                 );
+                // The key, where it has one, reads where the source writes it. A key of several
+                // lines sits below the header, deeper than the body, and `yield` returns to the
+                // header's depth, so the key's lines and the body's never share one.
+                let mut key = Vec::new();
+                if entry.len() > crate::image::FOR_KEY_CELL {
+                    key =
+                        self.node(self.int_operand(entry, crate::image::FOR_KEY_CELL, "for")?)?;
+                }
                 let last = lines.len() - 1;
-                lines[last].push_str(" yield");
+                match key.as_slice() {
+                    [] => lines[last].push_str(" yield"),
+                    [only] => {
+                        let _ = write!(lines[last], " key {only} yield");
+                    }
+                    _ => {
+                        lines[last].push_str(" key");
+                        lines.extend(indent(indent(key)));
+                        lines.push("yield".to_string());
+                    }
+                }
                 lines.extend(indent(self.node(self.int_operand(entry, 6, "for")?)?));
                 lines
             }
@@ -843,6 +1193,17 @@ impl<'a> Explainer<'a> {
                     }
                     None => update,
                 }
+            }
+            // A markup formula: its body, captured where it is written and run where placed.
+            kinds::node::ENV_CONTENT => {
+                let mut lines = vec!["content {".to_string()];
+                lines.extend(indent(self.node(self.int_operand(
+                    entry,
+                    1,
+                    "envContent",
+                )?)?));
+                lines.push("}".to_string());
+                lines
             }
             kinds::node::COALESCE => {
                 let lhs = self.node(self.int_operand(entry, 1, "coalesce")?)?;

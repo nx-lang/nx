@@ -1,0 +1,36 @@
+// The rows page with `RowView` a function: the loop body is a call that returns a `tr`, so a
+// row's selection reaches its `class` through the call's argument.
+external component <Command label:string emits { Tapped { } } />
+type RowData = { id:int label:string }
+type Table = { rows?:RowData+ }
+
+let label(i:int): string = {
+  if i % 3 == 0 { "pretty red table" } else { if i % 3 == 1 { "large blue chair" } else { "big green house" } }
+}
+let make(first:int, count:int): RowData* = { for i in first..(first + count) { <RowData id={i} label={label(i)} /> } }
+
+let RowView(row:RowData, selected:boolean) = {
+  <tr class={if selected { "danger" } else { "" }}>
+    <td class="col-md-1">{row.id}</td>
+    <td class="col-md-4"><a class="lbl">{row.label}</a></td>
+    <td class="col-md-6" />
+  </tr>
+}
+
+component <Page count:int = 3 /> = {
+  state { table:Table = <Table rows={make(1, count)} /> total:int = {count} selected:int = 0 }
+  <div class="container">
+    <div class="jumbotron">
+      <h1>NX rows</h1>
+      <Command label="Create" onTapped=<State.Update table=<Table rows={make(1, count)} /> total={count} selected=0 /> />
+      <Command label="Append" onTapped=<State.Update table=<Table rows={table.rows make(total + 1, count)} /> total={total + count} /> />
+      <Command label="Select" onTapped=<State.Update selected={selected % total + 1} /> />
+      <Command label="Clear" onTapped=<State.Update table=<Table /> total=0 selected=0 /> />
+    </div>
+    <table class="table table-hover table-striped test-data">
+      <tbody>{for row in table.rows { RowView(row, row.id == selected) }}</tbody>
+    </table>
+  </div>
+}
+
+let page() = <Page count=4 />

@@ -1,0 +1,1567 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 23,
+    "liveNodes": 10,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 392,
+          "ops": 3
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 26
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 26
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 26
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 6,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 7,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 8,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "hole": 9,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 27
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 242
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 249
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 251
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Roster"
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "contact"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "roster"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "template"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Insert"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Remove"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Row"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 2,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Hide"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 3,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Break"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 4,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Fix"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 5,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Extra"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 6,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Twin"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 7,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "ItemTemplate": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "ContactRow"
+                  }
+                },
+                "ItemsSource": {
+                  "list": [
+                    {
+                      "fields": {
+                        "email": {
+                          "string": "ada@x.dev"
+                        },
+                        "name": {
+                          "string": "ada"
+                        },
+                        "weight": {
+                          "int": "1"
+                        }
+                      },
+                      "record": "Contact"
+                    },
+                    {
+                      "fields": {
+                        "email": {
+                          "string": "kai@x.dev"
+                        },
+                        "name": {
+                          "string": "kai"
+                        },
+                        "weight": {
+                          "int": "1"
+                        }
+                      },
+                      "record": "Contact"
+                    },
+                    {
+                      "fields": {
+                        "email": {
+                          "string": "lin@x.dev"
+                        },
+                        "name": {
+                          "string": "lin"
+                        },
+                        "weight": {
+                          "int": "1"
+                        }
+                      },
+                      "record": "Contact"
+                    }
+                  ]
+                }
+              },
+              "record": "List"
+            }
+          ]
+        },
+        "title": {
+          "string": "roster"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Roster"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Roster"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Roster"
+          },
+          {
+            "call": 1,
+            "iteration": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "weigh"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 3,
+      "liveNodes": 10,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 34,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 26
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 26
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "template"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Insert"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Remove"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Row"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Hide"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Break"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 4,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Fix"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 5,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Extra"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 6,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Twin"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 7,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "RatioRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "ada@x.dev"
+                          },
+                          "name": {
+                            "string": "ada"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "kai@x.dev"
+                          },
+                          "name": {
+                            "string": "kai"
+                          },
+                          "weight": {
+                            "int": "0"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "lin@x.dev"
+                          },
+                          "name": {
+                            "string": "lin"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "roster"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "failure": {
+        "code": "nx-ir-division-by-zero"
+      },
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "item": 0,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 6
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 6
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 51
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "RatioRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "ratio 100"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        }
+      ],
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 59,
+            "ops": 2
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Insert"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Remove"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Row"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Hide"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Break"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 4,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Fix"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 5,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Extra"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 6,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Twin"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 7,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "RatioRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "ada@x.dev"
+                          },
+                          "name": {
+                            "string": "ada"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "kai@x.dev"
+                          },
+                          "name": {
+                            "string": "kai"
+                          },
+                          "weight": {
+                            "int": "0"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "lin@x.dev"
+                          },
+                          "name": {
+                            "string": "lin"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "roster"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "item": 1,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 6
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 6
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 51
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "RatioRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "ratio 100"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "text": {
+                "string": "ratio 100"
+              }
+            },
+            "record": "Label"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 1
+        }
+      ],
+      "liveNodes": 12,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 22,
+            "ops": 2
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Insert"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Remove"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Row"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Hide"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Break"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 4,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Fix"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 5,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Extra"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 6,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Twin"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 7,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "RatioRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "ada@x.dev"
+                          },
+                          "name": {
+                            "string": "ada"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "kai@x.dev"
+                          },
+                          "name": {
+                            "string": "kai"
+                          },
+                          "weight": {
+                            "int": "0"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "lin@x.dev"
+                          },
+                          "name": {
+                            "string": "lin"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "roster"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Roster"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Roster"
+          },
+          {
+            "call": 1,
+            "iteration": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "weigh"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 34,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "children": {
+                        "list": [
+                          {
+                            "fields": {
+                              "label": {
+                                "string": "More"
+                              },
+                              "onTapped": {
+                                "action": "Button.Tapped",
+                                "handler": 8,
+                                "side": 0
+                              }
+                            },
+                            "record": "Button"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "string": "count 1"
+                      }
+                    },
+                    "record": "Panel"
+                  },
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "dark"
+                      }
+                    },
+                    "record": "Label"
+                  },
+                  {
+                    "fields": {
+                      "label": {
+                        "string": "Log"
+                      },
+                      "onTapped": {
+                        "action": "Button.Tapped",
+                        "handler": 9,
+                        "side": 0
+                      }
+                    },
+                    "record": "Button"
+                  }
+                ]
+              },
+              "title": {
+                "string": "ada #0"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "children": {
+                        "list": [
+                          {
+                            "fields": {
+                              "label": {
+                                "string": "More"
+                              },
+                              "onTapped": {
+                                "action": "Button.Tapped",
+                                "handler": 10,
+                                "side": 0
+                              }
+                            },
+                            "record": "Button"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "string": "count 1"
+                      }
+                    },
+                    "record": "Panel"
+                  },
+                  {
+                    "fields": {
+                      "text": {
+                        "string": "dark"
+                      }
+                    },
+                    "record": "Label"
+                  },
+                  {
+                    "fields": {
+                      "label": {
+                        "string": "Log"
+                      },
+                      "onTapped": {
+                        "action": "Button.Tapped",
+                        "handler": 11,
+                        "side": 0
+                      }
+                    },
+                    "record": "Button"
+                  }
+                ]
+              },
+              "title": {
+                "string": "lin #2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 2,
+          "item": 1
+        }
+      ],
+      "liveNodes": 20,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 179,
+            "ops": 12
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 2,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 1
+          },
+          {
+            "instantiation": 2,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "instantiation": 2,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 1
+          },
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 1
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 2
+          },
+          {
+            "hole": 0,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 2,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 3,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 26
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 26
+          },
+          {
+            "holeRun": 2,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 16
+          },
+          {
+            "holeRun": 2,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 29
+          },
+          {
+            "holeRun": 2,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 40
+          },
+          {
+            "component": 2,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          },
+          {
+            "key": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "RatioRow"
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "template"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Insert"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Remove"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Row"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Hide"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Break"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 4,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Fix"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 5,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Extra"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 6,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Twin"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 7,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "ContactRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "ada@x.dev"
+                          },
+                          "name": {
+                            "string": "ada"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "kai@x.dev"
+                          },
+                          "name": {
+                            "string": "kai"
+                          },
+                          "weight": {
+                            "int": "4"
+                          }
+                        },
+                        "record": "Contact"
+                      },
+                      {
+                        "fields": {
+                          "email": {
+                            "string": "lin@x.dev"
+                          },
+                          "name": {
+                            "string": "lin"
+                          },
+                          "weight": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Contact"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "roster"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

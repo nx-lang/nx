@@ -1,0 +1,72 @@
+{
+  "main.nx::clearNote": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 52,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 99
+        }
+      ]
+    }
+  },
+  "main.nx::root": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 59,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 9
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 9
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 20
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 48
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 104
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "SearchBox"
+        }
+      ]
+    }
+  }
+}

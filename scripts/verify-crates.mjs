@@ -2,9 +2,9 @@
  * Checks that a Rust project outside this repository can build the runtime from its packaged
  * crates alone.
  *
- * `node scripts/verify-crates.mjs` packs `nx-ir`, `nx-value` and `nx-ir-runtime` at a test version,
- * unpacks the three packages into a scratch directory, and builds a host project there that
- * depends on `nx-ir-runtime` at exactly that version, with the three names patched to the unpacked
+ * `node scripts/verify-crates.mjs` packs `nx-ir`, `nx-value`, `nx-value-stream` and `nx-ir-runtime` at a test version,
+ * unpacks the four packages into a scratch directory, and builds a host project there that
+ * depends on `nx-ir-runtime` at exactly that version, with the four names patched to the unpacked
  * packages in place of the registry. It then reads the project's dependency tree and fails when a
  * crate of the NX compiler is in it: the reason the runtime is split from the compiler is that a
  * host compiles neither the parser nor the type checker.
@@ -62,20 +62,19 @@ try {
   writeFileSync(
     join(host, "src", "main.rs"),
     [
-      "use nx_ir_runtime::{InstanceTree, LinkOptions, PreparedModule, Program, RuntimeOptions};",
+      "use nx_ir_runtime::{Environment, LinkOptions, PreparedModule, Program, Session, SessionOptions};",
       "use nx_value::NxValue;",
+      "use std::collections::BTreeMap;",
       "",
       "fn main() -> nx_ir_runtime::Result<()> {",
       "    let image = std::fs::read(std::env::args().nth(1).unwrap_or_default()).unwrap_or_default();",
       "    let module = PreparedModule::prepare(image)?;",
       "    let program = Program::link(&module, |_| None, &LinkOptions::default())?;",
-      "    let options = RuntimeOptions { max_stack_bytes: 256 << 10, ..RuntimeOptions::default() };",
-      "    let root = program.evaluate_function(\"root\", &[], &options)?;",
-      "    let mut tree = InstanceTree::new(program);",
-      "    tree.begin();",
-      "    let rendered = tree.visit(\"root\", &root, None, &options)?;",
-      "    tree.finish();",
-      "    println!(\"{}\", rendered.to_json_string().unwrap_or_default());",
+      "    let options = SessionOptions::default();",
+      "    let arguments: BTreeMap<String, NxValue> = BTreeMap::new();",
+      "    let (mut session, first) = Session::start(&program, \"root\", &arguments, Environment::default(), &options)?;",
+      "    let next = session.flush().map_err(|failure| failure.error)?;",
+      "    println!(\"{} {}\", first.len(), next.map_or(0, |batch| batch.len()));",
       "    let _ = NxValue::empty();",
       "    Ok(())",
       "}",

@@ -45,6 +45,13 @@ import type {
   NxLanguageSnapshotOptions,
   NxLibraryInput,
   NxParameterSchema,
+  NxRealizeItemOptions,
+  NxReloadEntry,
+  NxReloadOptions,
+  NxSessionDispatched,
+  NxSessionItemFailure,
+  NxSessionOptions,
+  NxSessionReloaded,
   NxSourceBuildOptions,
   NxTextSpan,
   NxTypeSchema,
@@ -305,8 +312,131 @@ export interface NxProgramArtifact {
   typeSchema(reference: NxDeclarationRef, options?: NxTypeSchemaOptions): NxTypeSchema;
 
   /**
+   * Starts a reactive session over this program: renders `options.root` and keeps it, so that
+   * later inputs change only what they reach. The session's `firstBatch` builds the output.
+   *
+   * <para>The session copies what it needs of the program, so it stays usable after the artifact
+   * is disposed.</para>
+   *
+   * @throws NxEvaluationError when the root does not render, with the runtime's diagnostics.
+   * @throws NxDisposedResourceError when this artifact has already been disposed.
+   * @throws NxHostCrashedError when the module traps, or has already trapped.
+   */
+  startSession(options: NxSessionOptions): NxSession;
+
+  /**
    * Releases the artifact inside the module. Calling `dispose` more than once is allowed.
    */
+  dispose(): void;
+
+  [Symbol.dispose](): void;
+}
+
+/**
+ * A root entrypoint rendered and kept: the producer of one value stream, run by the Rust IR
+ * runtime inside the module.
+ *
+ * <para>Batches are the binary value stream (`docs/nx-value-stream.md`): apply them with
+ * `DomApplier` from `@nx-lang/web` or `HostMirror` from `@nx-lang/value-stream`, and encode a
+ * dispatch with that package's `encodeDispatch`. Every batch is a `Uint8Array` the caller owns.
+ * The inputs (`setArguments`, `setEnvironment`, `dispatch`) write nothing; `flush` does.</para>
+ *
+ * <para>A call that fails throws `NxEvaluationError` and leaves the session usable. A failed
+ * `flush` or `reset` goes back to the last successful flush, and its first diagnostic's note
+ * names the inputs it discarded.</para>
+ */
+export interface NxSession {
+  /** The batch that builds the root's output: apply it first. */
+  readonly firstBatch: Uint8Array;
+
+  /**
+   * Runs the handlers a dispatch batch names, each against its component, and answers with the
+   * actions no handler took and the tokens the session does not hold.
+   *
+   * @param batch The bytes `encodeDispatch` of `@nx-lang/value-stream` writes.
+   * @throws NxEvaluationError when the batch is refused or a handler fails.
+   */
+  dispatch(batch: Uint8Array): NxSessionDispatched;
+
+  /** Gives the root new arguments, as canonical JSON values by name. */
+  setArguments(values: Readonly<Record<string, unknown>>): void;
+
+  /** Gives the session new root environment values, as canonical JSON values by name. */
+  setEnvironment(values: Readonly<Record<string, unknown>>): void;
+
+  /**
+   * Realizes one item of a templated list, as a virtualized list in React or SwiftUI renders a
+   * visible row: calls the function the element's template field holds with one item, and
+   * answers with the realized item's id. The next `flush` writes the content in an
+   * `ITEM_REALIZE` op and keeps it current from then on.
+   *
+   * <para>Unlike those lists, the host decides which items are realized. Realized items are
+   * matched by the key of the item's record type when the list changes, and an item's component
+   * state lasts until `releaseItem`. An item already realized for the same key and index answers
+   * with its id.</para>
+   *
+   * @throws NxEvaluationError when the request names something the element does not have
+   *   (`nx-session-item`) or the template fails. The session is as it was.
+   */
+  realizeItem(options: NxRealizeItemOptions): number;
+
+  /** Releases a realized item by its id. The next `flush` frees its content and its state. */
+  releaseItem(item: number): void;
+
+  /**
+   * The realized items the last successful flush emptied because their content failed. Each
+   * stays realized, and a later flush builds it again when what it read changes.
+   */
+  itemFailures(): readonly NxSessionItemFailure[];
+
+  /**
+   * Runs what the inputs since the last flush changed, and answers with one batch that brings the
+   * host's tree up to date, or `undefined` when there is nothing to say.
+   *
+   * @throws NxEvaluationError when a computation fails or reaches a limit.
+   */
+  flush(): Uint8Array | undefined;
+
+  /**
+   * Flushes without a batch for it, and answers with a reset batch that builds the output from
+   * nothing in the next epoch, for a host that lost its tree.
+   */
+  reset(): Uint8Array;
+
+  /**
+   * Swaps a new program into the session: hot reload. Each component instance keeps its state
+   * where the new program declares that state as the old one did, at the same place of the
+   * output; an instance whose state declaration changed starts over, with every instance below
+   * it. Inputs not yet flushed are taken first, as a flush takes them.
+   *
+   * <para>The batch is a reset batch in the next epoch: apply it to an empty tree, as `reset`'s.
+   * The handler tokens and the realized items of the old epoch are gone. The report names the
+   * instances that started over.</para>
+   *
+   * <para>The session copies what it needs of the program, so it stays usable after the artifact
+   * is disposed.</para>
+   *
+   * @throws NxEvaluationError when the new program does not link or render, or refuses the
+   *   root's arguments. The session is as it was, and goes on with the program it had.
+   * @throws NxDisposedResourceError when the session or the artifact has been disposed.
+   */
+  reload(program: NxProgramArtifact, options?: NxReloadOptions): NxSessionReloaded;
+
+  /**
+   * Backs out the last successful `flush`, `reset` or `reload`, for a host that could not apply
+   * its batch: the host drops the batch, and the session is again what the host shows. Answers
+   * with the inputs that are gone with the undone call, each written as a failed flush's note
+   * writes it: `["dispatch 3", "realizeItem 2"]`.
+   *
+   * <para>Only a session started with `keepUndo` keeps what this needs, and only until its next
+   * flush.</para>
+   *
+   * @throws NxEvaluationError with an `nx-session-undo` diagnostic when the session was started
+   *   without `keepUndo` or has nothing to undo.
+   */
+  undoFlush(): readonly string[];
+
+  /** Releases the session inside the module. Calling `dispose` more than once is allowed. */
   dispose(): void;
 
   [Symbol.dispose](): void;
@@ -769,6 +899,32 @@ class WasmProgramArtifact implements NxProgramArtifact {
     return normalizeTypeSchema(raw);
   }
 
+  startSession(options: NxSessionOptions): NxSession {
+    const handle = this.#live();
+    const operation = "nx_wasm_session_start";
+    const payload = this.#host.callForBytes(
+      operation,
+      (exports, pointer, length) => exports.nx_wasm_session_start(handle, pointer, length),
+      encoder.encode(
+        JSON.stringify({
+          root: options.root,
+          arguments: options.arguments ?? {},
+          environment: options.environment ?? {},
+          options:
+            options.keepUndo === undefined
+              ? (options.limits ?? {})
+              : { ...options.limits, keepUndo: options.keepUndo }
+        })
+      )
+    );
+    if (payload.length < 4) {
+      throw new NxWasmError(`${operation} answered with no session handle.`);
+    }
+    // Four bytes of handle, then the first batch.
+    const session = new DataView(payload.buffer, payload.byteOffset, 4).getUint32(0, true);
+    return new WasmSession(this.#host, session, payload.slice(4));
+  }
+
   dispose(): void {
     const handle = this.#handle;
     if (handle === undefined) {
@@ -786,6 +942,194 @@ class WasmProgramArtifact implements NxProgramArtifact {
   #live(): number {
     if (this.#handle === undefined) {
       throw new NxDisposedResourceError("NxProgramArtifact");
+    }
+    return this.#handle;
+  }
+
+  /** The artifact's handle inside the module `host` runs, for a session of that module. */
+  handleIn(host: WasmHost): number {
+    if (host !== this.#host) {
+      throw new NxWasmError("The program artifact belongs to another NX host.");
+    }
+    return this.#live();
+  }
+}
+
+const noBytes = new Uint8Array(0);
+
+/** The bit of `nx_wasm_session_reload`'s flags that starts every component instance over. */
+const reloadResetAll = 1;
+
+function reloadEntries(raw: unknown): NxReloadEntry[] {
+  return (Array.isArray(raw) ? raw : []).map((entry) => {
+    const record = asRecord(entry, "reload entry");
+    return {
+      component: String(record["component"]),
+      module: String(record["module"]),
+      path: String(record["path"])
+    };
+  });
+}
+
+class WasmSession implements NxSession {
+  readonly #host: WasmHost;
+  #handle: number | undefined;
+  readonly firstBatch: Uint8Array;
+
+  constructor(host: WasmHost, handle: number, firstBatch: Uint8Array) {
+    this.#host = host;
+    this.#handle = handle;
+    this.firstBatch = firstBatch;
+  }
+
+  dispatch(batch: Uint8Array): NxSessionDispatched {
+    const handle = this.#live();
+    const raw = asRecord(
+      this.#host.callWithBytes<unknown>(
+        "nx_wasm_session_dispatch",
+        (exports, pointer, length) => exports.nx_wasm_session_dispatch(handle, pointer, length),
+        batch
+      ),
+      "dispatch result"
+    );
+    const effects = Array.isArray(raw["effects"]) ? raw["effects"] : [];
+    const stale = Array.isArray(raw["stale"]) ? raw["stale"] : [];
+    return {
+      effects: effects.map((effect) => {
+        const record = asRecord(effect, "effect");
+        const component = record["component"];
+        return {
+          component: typeof component === "string" ? component : null,
+          action: record["action"]
+        };
+      }),
+      stale: stale.map(Number)
+    };
+  }
+
+  setArguments(values: Readonly<Record<string, unknown>>): void {
+    const handle = this.#live();
+    this.#host.callForBytes(
+      "nx_wasm_session_set_arguments",
+      (exports, pointer, length) => exports.nx_wasm_session_set_arguments(handle, pointer, length),
+      encoder.encode(JSON.stringify(values))
+    );
+  }
+
+  setEnvironment(values: Readonly<Record<string, unknown>>): void {
+    const handle = this.#live();
+    this.#host.callForBytes(
+      "nx_wasm_session_set_environment",
+      (exports, pointer, length) =>
+        exports.nx_wasm_session_set_environment(handle, pointer, length),
+      encoder.encode(JSON.stringify(values))
+    );
+  }
+
+  realizeItem(options: NxRealizeItemOptions): number {
+    const handle = this.#live();
+    return this.#host.callWithBytes<number>(
+      "nx_wasm_session_realize_item",
+      (exports, pointer, length) => exports.nx_wasm_session_realize_item(handle, pointer, length),
+      encoder.encode(JSON.stringify(options))
+    );
+  }
+
+  releaseItem(item: number): void {
+    const handle = this.#live();
+    this.#host.callForBytes(
+      "nx_wasm_session_release_item",
+      (exports) => exports.nx_wasm_session_release_item(handle, item),
+      noBytes
+    );
+  }
+
+  itemFailures(): readonly NxSessionItemFailure[] {
+    const handle = this.#live();
+    return this.#host.callWithBytes<NxSessionItemFailure[]>(
+      "nx_wasm_session_item_failures",
+      (exports) => exports.nx_wasm_session_item_failures(handle),
+      noBytes
+    );
+  }
+
+  flush(): Uint8Array | undefined {
+    const handle = this.#live();
+    const batch = this.#host.callForBytes(
+      "nx_wasm_session_flush",
+      (exports) => exports.nx_wasm_session_flush(handle),
+      noBytes
+    );
+    return batch.length === 0 ? undefined : batch;
+  }
+
+  reset(): Uint8Array {
+    const handle = this.#live();
+    return this.#host.callForBytes(
+      "nx_wasm_session_reset",
+      (exports) => exports.nx_wasm_session_reset(handle),
+      noBytes
+    );
+  }
+
+  reload(program: NxProgramArtifact, options: NxReloadOptions = {}): NxSessionReloaded {
+    const handle = this.#live();
+    if (!(program instanceof WasmProgramArtifact)) {
+      throw new NxWasmError("The program artifact was not built by an NX host.");
+    }
+    const artifact = program.handleIn(this.#host);
+    const flags = options.resetAll === true ? reloadResetAll : 0;
+    const batch = this.#host.callForBytes(
+      "nx_wasm_session_reload",
+      (exports) => exports.nx_wasm_session_reload(handle, artifact, flags),
+      noBytes
+    );
+    const raw = asRecord(
+      this.#host.callWithBytes<unknown>(
+        "nx_wasm_session_reload_report",
+        (exports) => exports.nx_wasm_session_reload_report(handle),
+        noBytes
+      ),
+      "reload report"
+    );
+    return {
+      batch,
+      report: {
+        all: raw["all"] === true,
+        changed: reloadEntries(raw["changed"]),
+        below: reloadEntries(raw["below"]),
+        unmatched: reloadEntries(raw["unmatched"])
+      }
+    };
+  }
+
+  undoFlush(): readonly string[] {
+    const handle = this.#live();
+    const discarded = this.#host.callWithBytes<unknown>(
+      "nx_wasm_session_undo_flush",
+      (exports) => exports.nx_wasm_session_undo_flush(handle),
+      noBytes
+    );
+    return Array.isArray(discarded) ? discarded.map(String) : [];
+  }
+
+  dispose(): void {
+    const handle = this.#handle;
+    if (handle === undefined) {
+      return;
+    }
+
+    this.#handle = undefined;
+    this.#host.free("nx_wasm_session_free", (exports) => exports.nx_wasm_session_free(handle));
+  }
+
+  [Symbol.dispose](): void {
+    this.dispose();
+  }
+
+  #live(): number {
+    if (this.#handle === undefined) {
+      throw new NxDisposedResourceError("NxSession");
     }
     return this.#handle;
   }

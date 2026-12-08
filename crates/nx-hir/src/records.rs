@@ -31,6 +31,23 @@ pub struct EffectiveRecordShape {
     pub ancestors: Vec<RecordAncestor>,
     /// The declaration this shape was resolved from, where the resolving context reached one.
     pub origin: Option<DeclaringOrigin>,
+    /// The record's effective key: the key clause its base chain declares, or its own.
+    pub key: Option<EffectiveKey>,
+}
+
+/// A record's effective key: the fields its own key clause names, or else its base's key.
+///
+/// <para>A key is declared once in an inheritance chain. When a record and its base both declare
+/// one, the base's is the effective key and the record's own clause is the checker's to report
+/// as `redeclared-key`.</para>
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EffectiveKey {
+    /// The key fields, in clause order.
+    pub fields: Vec<Name>,
+    /// The record whose clause declares the key, as the chain spells it.
+    pub declared_by: Name,
+    /// Whether the key comes from a base rather than from the record's own clause.
+    pub inherited: bool,
 }
 
 impl EffectiveRecordShape {
@@ -264,6 +281,7 @@ struct ResolvedRecordShape {
     record: RecordDef,
     fields: Vec<OwnedRecordField>,
     ancestors: Vec<RecordAncestor>,
+    key: Option<EffectiveKey>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -428,6 +446,7 @@ fn effective_record_shape_resolved(
             .collect(),
         ancestors: resolved.ancestors,
         origin: record.origin(),
+        key: resolved.key,
     })
 }
 
@@ -784,6 +803,8 @@ fn resolve_record_shape_inner(
                 })
                 .collect(),
             ancestors: Vec::new(),
+            // An update record's fields may all be absent, so it has no key.
+            key: None,
         });
     }
 
@@ -833,10 +854,19 @@ fn resolve_record_shape_inner(
         }];
         ancestors.extend(base_shape.ancestors);
 
+        let key = match base_shape.key {
+            Some(key) => Some(EffectiveKey {
+                inherited: true,
+                ..key
+            }),
+            None => own_key(&record.record),
+        };
+
         ResolvedRecordShape {
             record: record.record.clone(),
             fields,
             ancestors,
+            key,
         }
     } else {
         let declared_fields = record.declared_fields();
@@ -851,11 +881,21 @@ fn resolve_record_shape_inner(
                 })
                 .collect(),
             ancestors: Vec::new(),
+            key: own_key(&record.record),
         }
     };
 
     stack.pop();
     Ok(result)
+}
+
+/// The key a record's own clause declares.
+fn own_key(record: &RecordDef) -> Option<EffectiveKey> {
+    record.key.as_ref().map(|key| EffectiveKey {
+        fields: key.field_names().cloned().collect(),
+        declared_by: record.name.clone(),
+        inherited: false,
+    })
 }
 
 /// Resolves the effective shape of the record an update record patches, when it patches one.

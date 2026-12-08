@@ -1,0 +1,223 @@
+# Value stream goldens
+
+Golden batches of the NX value stream (`docs/nx-value-stream.md`), which the Rust crate
+`nx-value-stream` and the JavaScript package `@nx-lang/value-stream` must both read back to the
+same values. Each directory holds an `expected.json` and one `<name>.nxcs` file per golden: the
+golden's batches end to end, each a header whose cell count says where it ends. In a file name,
+`/` is written `__` and `::` is written `--`.
+
+| Directory | What it holds |
+| --- | --- |
+| `producer/<program>/` | A build stream for every function entrypoint result of the conformance corpus program (`specs/ir-conformance/<program>`), written by the reference producer from the program's schema. |
+| `diffs/` | Positional diffs of value sequences: the rows page from the binary-runtime spike (create, select, update, swap, append, clear, id reuse), root kinds, an open-record node, SVG namespaces, type extension and a corpus program's component tree. Each entry records its `inputs`. |
+| `hand/` | Hand-built streams for what a positional diff never writes: `INSTANCE` with the `RowView` template, `LIST_MOVE`, open records (one with an entry named `__proto__`), string frees, type extension, reset, U+FEFF and astral strings, i64 and small-int edges, node ids and a handler token that escape the packed cells' 28 bits, NaN, `-0.0`, a widened `float32`, every schema kind, namespaces, and realized items (realized, replaced, re-indexed, released, an id reused, and a reset with items realized). |
+| `dispatch/` | Dispatch batches, with the epoch, sequence and dispatches each encodes, one of them for a token that escapes. |
+| `runtime/<program>/` | Session scripts over conformance corpus programs, with the batches the Rust runtime's session writes for each and what a mirror reads after each step. See [Session scripts](#session-scripts). |
+| `render-once/` | One `<program>.json` for each conformance corpus program: the fuel and the meter report of `render_once` for every entrypoint and lifecycle start. See [Meter reports](#meter-reports). |
+| `refused/` | Batches every host must refuse, one per refusal the mirrors implement: string section, header, op, value and static errors (packed op words and tag cells with an unknown code, reserved bits set, an escape that was not needed or an int that should be small, at the small-int edges too), and sequence, epoch, liveness, ownership, schema and template errors, the realized-item refusals (an element that is not live or not an element, a field out of range, an id realized elsewhere, an index or release of an id not realized, a `FREE` of an element with realized items or of an ancestor of one, leaked content, an item op in a reset batch), and dispatch batches the producer refuses. |
+
+In `producer/`, `diffs/` and `hand/`, an entry's `values` is the tagged value the mirror reads back
+after each batch. In the tagged form, ints are decimal strings and floats the 16 hex digits of
+their bits, so large ints, NaN and `-0.0` compare exactly, and handler tokens are numbered by order
+of first appearance:
+
+| Value | Tagged form |
+| --- | --- |
+| empty | `{"empty": true}` |
+| empty on an update record | `{"null": true}` |
+| bool, int, float, string | `{"bool": true}`, `{"int": "-9"}`, `{"float": "3ff0000000000000"}`, `{"string": "a"}` |
+| constant case | `{"case": "dark", "union": "ThemeMode"}` |
+| list | `{"list": [...]}` |
+| record, union case, component | `{"record": "Name", "fields": {...}}` |
+| element | `{"element": "td", "ns": 0, "fields": {...}}` |
+| open record | `{"open": {...}}` |
+| handler | `{"handler": 0, "side": 0, "action": "Button.Tapped"}` |
+| function | `{"function": {"module": "main.nx", "name": "f"}}` |
+
+An entry whose stream realizes items also has `items`: for each batch, the realized items the
+mirror holds after it, in ascending id, each as
+`{"item": 0, "element": "List", "field": "ItemTemplate", "index": 2, "content": {...}}`. Handler
+tokens in item contents are numbered after the root's.
+
+Fields read back by their occurrence and the element content rule, so an absent field is left out.
+A refused entry's `kind` is `structural` (the decoder refuses the batch), `semantic` (the batch
+decodes and the mirror refuses it) or `dispatch` (a dispatch batch, with no prefix, that the
+dispatch decoder refuses). Its file holds a prefix of batches that apply, whose read-backs
+are its `values`, then the refused batch from byte `refusedAt`. Both mirrors must refuse that batch
+and stay unchanged.
+
+A dispatch entry's `dispatches` hold each token and action value in the host-value form:
+`{"record": 3, "fields": [[0, {"string": "a"}]]}`, `{"open": [["key", {...}]]}`,
+`{"case": [type, index]}`, and the scalar, list and empty forms above.
+
+`cargo test -p nx-value-stream --test goldens` rebuilds every golden and compares it with these
+files, and checks that each committed batch decodes and encodes to the same bytes. After an
+intended change, regenerate them and review the diff:
+
+```sh
+NX_UPDATE_CORPUS=1 cargo test -p nx-value-stream --test goldens
+```
+
+## Session scripts
+
+A session script drives the runtime's template engine (`Session` of `nx-ir-runtime`) over a
+conformance corpus program, and the files beside it pin what the session writes. A script holds no
+token, node id or string id, so any runtime that implements the session can run it. Each script is
+three files in `runtime/<program>/`, named for the module and the root, `/` written `__`:
+
+| File | What it holds |
+| --- | --- |
+| `<module>--<root>.json` | The script. |
+| `<module>--<root>.nxcs` | The batches the session writes, end to end. |
+| `<module>--<root>.expected.json` | What is recorded for the start and for each step. |
+
+A second script of the same root has a name of its own after the root, as
+`main.nx--Labeled.undo-flush.json`: the runner takes the program, the module and the root from the
+script, not from its file name.
+
+A script is one JSON object:
+
+```json
+{
+  "program": "rows",
+  "module": "main.nx",
+  "root": "Page",
+  "arguments": { "count": 4 },
+  "environment": {},
+  "options": { "maxFuel": 100000 },
+  "steps": []
+}
+```
+
+| Member | Meaning |
+| --- | --- |
+| `program` | The corpus program, a directory of `specs/ir-conformance`. |
+| `module` | The identity of the program's module that is linked as the entry. |
+| `root` | A function or component entrypoint of that module. |
+| `arguments` | The root's arguments by name, as canonical NX values. |
+| `environment` | The root environment values by name, as canonical NX values. |
+| `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`, `maxInputSize`. |
+| `steps` | What the host does after the start, in order. |
+
+A step is an object with one member:
+
+| Step | Meaning |
+| --- | --- |
+| `{ "setArguments": { ... } }` | Give the root new arguments, by name. |
+| `{ "setEnvironment": { ... } }` | Give new root environment values, by name. |
+| `{ "dispatch": [{ "handler": k, "action": ... }] }` | Dispatch one batch. Each dispatch names its handler by `k`: the `k`-th handler value, from `0`, in the value the mirror holds when the step runs, in document order (pre-order, a node's fields ascending, list items in order). Its action is in the tagged form above. |
+| `{ "flush": true }` | Flush the session. |
+| `{ "reset": true }` | Reset the session. |
+| `{ "realizeItem": { "element": k, "template": "ItemTemplate", "items": "ItemsSource", "index": i, "item": "Item", "indexParam": "Index" } }` | Realize the item at `index` of an element's list. The element is the `k`-th node, from `0`, that has the `template` field, in document order in the value the mirror holds: the root first, then each realized item's content in ascending item id. `indexParam` may be left out. |
+| `{ "releaseItem": n }` | Release the item the `n`-th `realizeItem` step that realized a new item returned, from `0`. A step that failed or returned an item already realized is not counted. |
+| `{ "reload": "rows.v2" }`, `{ "reload": { "program": "rows.v2", "resetAll": true } }` | Reload the session with another corpus program, linked from the module of the same identity. `resetAll` starts every component instance over. |
+| `{ "undoFlush": true }` | Undo the session's last successful flush, reset or reload. A script with such a step starts its session with `keep_undo`. |
+
+A dispatch may name its handler by `"token": n` in place of `"handler": k`, to send a token the
+output does not hold. A dispatch step with `"epoch": "before"` beside `dispatch` sends its batch
+in the epoch before the session's, as a host that has not applied a reload batch does.
+
+`<script>.expected.json` holds a `start` entry and one entry of `steps` for each step. An entry
+whose `batch` is `true` wrote the next batch of the `.nxcs` file, and its `value` is the tagged
+value a mirror reads once that batch is applied. It also records `liveNodes`, the nodes the output
+holds, and `fuel`, the costed events of the call: the build for `start`, and for a flush the
+computations it ran, and `meter`, the call's [meter report](#meter-reports). An entry whose `batch`
+is `false` wrote nothing:
+
+| Step | What its entry records |
+| --- | --- |
+| `setArguments`, `setEnvironment` | Nothing more, or `failure` when the values were refused. |
+| `dispatch` | `effects`, each the emitting `component` and its `action`, and `stale`, how many dispatches named a token the session does not hold. Or `failure`. |
+| `flush` | `"batch": false` alone when nothing changed. A flush that failed records `failure` and `discarded`, the inputs since the last flush that the failure dropped: `{ "dispatch": sequence }`, `"setArguments"` or `"setEnvironment"`. |
+| `reset` | As a flush that wrote a batch; the mirror starts again from it. |
+| `realizeItem` | `item`, the realized item's id, and `new`, whether the step realized it. Or `failure`, which changes nothing. |
+| `releaseItem` | Nothing more. |
+| `reload` | As a reset, with `report`, the reload report: `all`, and `changed`, `below` and `unmatched`, each entry a `component`, its `module` and its written `path`. Or `failure`, which changes nothing. |
+| `undoFlush` | `discarded`, the inputs that are gone with the undone call, in the form a failed flush records them. Or `failure` when the session has nothing to undo. |
+
+An `undoFlush` step that undid a batch also marks the entry of the step that wrote it with
+`"undone": true`. The batch stays in the `.nxcs` file, and the entry's `value` is what a mirror
+reads with it applied; but a host does not keep an undone batch, so a suite that replays the file
+applies it to a copy of its mirror, or leaves it out, and goes on from the mirror it had before.
+
+The entry of a flush or reset also records `items` when the mirror holds realized items: each
+one's `item` id, the `element` type and `field` it is realized under, its `index`, and its
+`content` as a tagged value. A flush records `itemFailures` when realized items failed in it: each
+`item` and its `failure`. The `discarded` inputs of a failed flush name a realization as
+`{ "realizeItem": id }` and a release as `{ "releaseItem": id }`.
+
+A `failure` is the diagnostic's `code` and, for a resource limit, the `limit` it names. A start
+that fails records `"batch": false` and `failure`, and its `.nxcs` file is empty.
+
+Every component lifecycle of the conformance corpus has a script whose root is the component and
+whose arguments are the lifecycle's props, and a few function roots have one: the rows pages,
+roots that place authored components, and `session-updates` `sized` and `localized`, which are
+written by hand because they take an argument. A script's steps are written by hand, and the runner keeps them when
+the corpus is regenerated: a lifecycle's batches name the handlers of one component's own render
+and a session's the handlers of the whole output, so they do not convert. The scripts of
+`session-updates` and `rows` exercise each kind of update (a branch that switches, rows added,
+dropped and moved by key and by position, an override computed from state, data that holds a
+component, a bound emit, new arguments and environment values, a refused argument, a reset). The
+scripts of `realized-items` realize and release items of templated lists. The scripts of
+`hot-reload` reload the session with `hot-reload.v2`, one root for each kind of edit, and undo a
+flush, a reset and a reload. The others tap each
+handler of their output once, then one twice before a flush.
+
+After every flush and reset the runner also checks the session against its rebuild model: a mirror
+of `Session::rebuild`, the first batch of a session started from the same arguments, environment
+and state, must read what the session's mirror reads. The rebuild realizes the same items again
+by their element's path, and reads the same realized items, with a failed item as `empty`.
+
+`cargo test -p nx-ir-runtime --test session_scripts` runs every script and compares the session's
+batches and the read-backs with these files byte for byte, and checks that `render_once` returns
+what the mirror reads. The default build compares everything but the `meter` members, and a build
+with `--features metered` compares those too. `@nx-lang/value-stream`'s tests apply each `.nxcs`
+file to the JavaScript mirror and compare its read-backs with the same expectations. After an
+intended change to the engine, regenerate with the metered build, which alone can write the
+reports, and review the diff:
+
+```sh
+NX_UPDATE_CORPUS=1 cargo test -p nx-ir-runtime --features metered --test session_scripts
+NX_UPDATE_CORPUS=1 cargo test -p nx-ir-runtime --features metered --lib every_corpus_root
+```
+
+The second command writes `render-once/`.
+
+## Meter reports
+
+A meter report says what one call of the engine ran, by source site, and what it wrote. It is the
+same for the same images and inputs on every machine, so a change that makes an update run more
+shows up as a diff of these files.
+
+```json
+{
+  "sites": [
+    { "module": "main.nx", "kind": "template", "template": 3, "instantiation": 4 },
+    { "module": "main.nx", "kind": "hole", "template": 3, "hole": 0, "holeRun": 4 },
+    { "module": "main.nx", "kind": "node", "node": 41, "holeRun": 1, "iteration": 4, "key": 4 },
+    { "module": "main.nx", "kind": "component", "name": "Page", "component": 1, "handlerRun": 1 },
+    { "module": "main.nx", "kind": "function", "name": "label", "call": 4 },
+    { "module": "main.nx", "kind": "value", "name": "palette", "derivedRun": 1 }
+  ],
+  "flushes": [{ "ops": 6, "cells": 479 }]
+}
+```
+
+| Site `kind` | Named by | Events counted there |
+| --- | --- | --- |
+| `template` | `template`, its index in the module's templates section | `instantiation` |
+| `hole` | `template` and `hole`, the hole's index in it | `holeRun`, and `iteration` and `key` of a loop that is the hole's expression |
+| `node` | `node`, the expression's index in the module | `holeRun` for a block (a branch, a loop body, a sequence element, a provide body or override, a component's or the root's body, an `envContent` node), `iteration`, `key` |
+| `component` | `name` | `component` for each instance, `handlerRun`, and `iteration` and `key` of a loop in a state default |
+| `function` | `name` | `call`, and `iteration` and `key` of a loop in the function |
+| `value` | `name`, a top-level value, an environment default or an entry-module provide | `derivedRun` |
+
+A site appears once, with a member for each event it counted. Sites are sorted by module in link
+order, then kind in the order of the table, then index, hole and name. `flushes` has one entry for
+each `start`, `flush` and `reset` that succeeded, with the op count and the cells of its batch, or
+`0` and `0` for a flush that had nothing to write. A `dispatch` or a `set` call that succeeds adds
+its site counts and no entry. A call that fails reports nothing: no site count and no entry.
+
+`render-once/<program>.json` maps `module::entrypoint`, with `#case` for a lifecycle case, to
+`{ "fuel", "meter" }`, or to `{ "failure" }` for a root `render_once` refuses. The runtime's tests
+also check that `render_once` reports the sites `Session::start` does for the same root.

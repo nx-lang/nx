@@ -153,6 +153,9 @@ pub enum InterfaceItemKind {
         /// Type parameters, in declaration order, so an importing module can apply the record.
         type_params: Vec<TypeParameter>,
         properties: Vec<InterfaceField>,
+        /// The record's own key clause, so a record that extends it and a loop over its items in
+        /// another module see the key.
+        key: Option<crate::KeyClause>,
         span: TextSpan,
     },
 }
@@ -842,6 +845,7 @@ pub fn interface_record(item: &InterfaceItem) -> Option<crate::RecordDef> {
             base,
             type_params,
             properties,
+            key,
             span,
         } => Some(crate::RecordDef {
             name: Name::new(item.item_name.as_str()),
@@ -863,6 +867,7 @@ pub fn interface_record(item: &InterfaceItem) -> Option<crate::RecordDef> {
                     span: field.span,
                 })
                 .collect(),
+            key: key.clone(),
             span: *span,
         }),
         _ => None,

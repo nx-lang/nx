@@ -10,8 +10,9 @@ use nx_ir::{
     explain_nx_ir, explain_nx_ir_image, kinds, write_nx_ir_image, ExplainError, NxIrArtifact,
     NxIrImage, NX_IR_REQUIRED_FEATURE_ACTION_HANDLERS_V1,
     NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1, NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
-    NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1, NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1,
-    NX_IR_REQUIRED_FEATURE_RANGES_V1, NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1,
+    NX_IR_REQUIRED_FEATURE_KEYS_V1, NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
+    NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1, NX_IR_REQUIRED_FEATURE_RANGES_V1,
+    NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1, NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1,
     NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1, NX_IR_RUNTIME_ABI, NX_IR_SCHEMA_VERSION,
 };
 use nx_program::{
@@ -3275,4 +3276,550 @@ fn a_constrained_alias_from_a_library_read_as_an_interface_is_written_as_its_ent
         [("float64".to_string(), Some(0.0), Some(1.0), 0)]
     );
     assert_contains(&explain(&entry), "check amount:");
+}
+
+// ------------------------------------------------------------------------------------------------
+// Loop keys
+// ------------------------------------------------------------------------------------------------
+
+/// The `for` and `forRange` node entries of an artifact, in node order.
+fn loop_nodes(artifact: &NxIrArtifact) -> Vec<Vec<i64>> {
+    artifact
+        .nodes
+        .iter()
+        .filter_map(|node| {
+            let entry = node.as_list()?;
+            let kind = entry.first()?.as_int()?;
+            (kind == kinds::node::FOR || kind == kinds::node::FOR_RANGE)
+                .then(|| entry.iter().filter_map(nx_ir::IrItem::as_int).collect())
+        })
+        .collect()
+}
+
+fn lists_keys(artifact: &NxIrArtifact) -> bool {
+    artifact
+        .required_features
+        .iter()
+        .any(|feature| feature == NX_IR_REQUIRED_FEATURE_KEYS_V1)
+}
+
+const KEYED_MEMBER: &str = "type Member = { key email email: string name: string }\n";
+
+#[test]
+fn a_loop_over_keyed_items_carries_the_key() {
+    let entry = entry_artifact(&artifact_from_source(&format!(
+        "{KEYED_MEMBER}let names(members: Member+) = {{ for m in members {{ m.name }} }}\n\
+         let root() = {{ names(<Member email=\"a\" name=\"A\" />) }}"
+    )));
+    let text = explain(&entry);
+    assert_contains(&text, "for m in members key m.email yield");
+    assert!(lists_keys(&entry), "{:?}", entry.required_features);
+    let loops = loop_nodes(&entry);
+    assert_eq!(loops.len(), 1);
+    assert_eq!(loops[0].len(), 8, "{loops:?}");
+    // The key follows the body in the node table, and is a member read of the item slot.
+    let (body, key) = (loops[0][6], loops[0][7]);
+    assert!(key > body);
+    let key_node = entry.nodes[key as usize].as_list().expect("key node");
+    assert_eq!(key_node[0].as_int(), Some(kinds::node::MEMBER));
+    let base = entry.nodes[key_node[1].as_int().unwrap() as usize]
+        .as_list()
+        .expect("slot node");
+    assert_eq!(base[0].as_int(), Some(kinds::node::SLOT));
+    assert_eq!(base[1].as_int(), Some(loops[0][1]));
+}
+
+#[test]
+fn a_composite_key_is_an_array_of_field_reads() {
+    let text = explain_source(
+        "type Member = { key { workspace email } email: string workspace: string }\n\
+         let names(members: Member+) = { for m in members { m.email } }\n\
+         let root() = { names(<Member email=\"a\" workspace=\"w\" />) }",
+    );
+    assert_contains(&text, "for m in members key [m.workspace, m.email] yield");
+}
+
+#[test]
+fn a_written_key_on_a_range() {
+    let entry = entry_artifact(&artifact_from_source(
+        "let stars(count: int) = { for i in 0..count key i { i } }\nlet root() = { stars(3) }",
+    ));
+    let loops = loop_nodes(&entry);
+    assert_eq!(loops[0][0], kinds::node::FOR_RANGE);
+    let key = entry.nodes[loops[0][7] as usize].as_list().expect("key");
+    assert_eq!(key[0].as_int(), Some(kinds::node::SLOT));
+    assert_eq!(key[1].as_int(), Some(loops[0][1]));
+    assert!(lists_keys(&entry));
+    assert!(entry
+        .required_features
+        .iter()
+        .any(|feature| feature == NX_IR_REQUIRED_FEATURE_RANGES_V1));
+}
+
+#[test]
+fn a_loop_with_no_key_is_emitted_as_before() {
+    let source = "let squares() = { for i in 0..4 { i * i } }\nlet root() = { squares() }";
+    let entry = entry_artifact(&artifact_from_source(source));
+    assert!(!lists_keys(&entry));
+    assert_eq!(loop_nodes(&entry)[0].len(), 7);
+    // A keyed record elsewhere in the module changes nothing for a loop over other items.
+    let with_keyed_record =
+        entry_artifact(&artifact_from_source(&format!("{KEYED_MEMBER}{source}")));
+    assert!(!lists_keys(&with_keyed_record));
+    assert_eq!(loop_nodes(&with_keyed_record)[0].len(), 7);
+}
+
+#[test]
+fn a_loop_over_an_optional_keyed_item_carries_the_key() {
+    let text = explain_source(&format!(
+        "{KEYED_MEMBER}let name(m?: Member) = {{ for x in m {{ x.name }} }}\n\
+         let root() = {{ name(<Member email=\"a\" name=\"A\" />) }}"
+    ));
+    assert_contains(&text, "for x in m key x.email yield");
+}
+
+#[test]
+fn a_with_binding_is_never_keyed() {
+    let entry = entry_artifact(&artifact_from_source(&format!(
+        "{KEYED_MEMBER}let renamed(m: Member) = {{ m with {{ name=\"B\" }} }}\n\
+         let root() = {{ renamed(<Member email=\"a\" name=\"A\" />) }}"
+    )));
+    assert!(!lists_keys(&entry), "{:?}", entry.required_features);
+    assert!(loop_nodes(&entry).iter().all(|entry| entry.len() == 7));
+}
+
+#[test]
+fn keyed_images_are_deterministic_and_read_back() {
+    let source = format!(
+        "{KEYED_MEMBER}let names(members: Member+) = {{ for m, i in members key {{ m.email i }} {{ m.name }} }}\n\
+         let root() = {{ names(<Member email=\"a\" name=\"A\" />) }}"
+    );
+    let first = image_bytes(&artifact_from_source(&source));
+    let second = image_bytes(&artifact_from_source(&source));
+    assert_eq!(first, second);
+    let text = explain(&read_back(&first));
+    assert_contains(&text, "for m, i in members key [m.email, i] yield");
+}
+
+#[test]
+fn a_key_is_a_child_for_static_analysis() {
+    let files = [
+        (
+            "lib.nx",
+            "export let slug(title: string) = { title + \"-\" }",
+        ),
+        (
+            "main.nx",
+            "import \"./lib.nx\" as lib\n\
+             export environment gap: int = 0\n\
+             type Post = { title?: string }\n\
+             let pick(xs: int+): int = { 1 }\n\
+             let slugs(posts: Post+, weight: int) = {\n\
+               provide env.gap={pick(for p in posts key { lib.slug(p.title ?? \"\") weight } { env.gap })} {\n\
+                 env.gap\n\
+               }\n\
+             }\n\
+             let root() = { slugs(<Post title=\"a\" />, 2) }",
+        ),
+    ];
+    let artifact = artifact_from_workspace(&files, "main.nx");
+    let entry = entry_artifact(&artifact);
+    assert!(lists_keys(&entry), "{:?}", entry.required_features);
+    assert!(entry
+        .required_features
+        .iter()
+        .any(|feature| feature == NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1));
+    assert!(
+        entry
+            .modules
+            .iter()
+            .any(|module| module.identity == "lib.nx"),
+        "{:?}",
+        entry.modules
+    );
+    // The override holding the loop is a formula; its key reads `weight`, which the runtime
+    // captures by walking the key as a child of the loop.
+    let text = explain(&entry);
+    assert_contains(&text, "provide env.gap:=pick(");
+    assert_contains(&text, "key [lib.nx:slug((p.title ?? \"\")), weight] yield");
+}
+
+/// A key travels with its record across modules: a record imported through a namespace and a base
+/// in another module supply their key, and a subtype there can't declare another. A range loop
+/// takes a written key.
+#[test]
+fn keys_cross_modules_and_ranges_take_a_written_key() {
+    let model = (
+        "model.nx",
+        "export abstract type Entity = { key id id: string }\n\
+         export type Tag = { key name name: string color: string }",
+    );
+    let main = "import \"./model.nx\" as model\n\
+                type Member extends model.Entity = { name: string }\n\
+                let a(ms: Member+) = { for m in ms { m.name } }\n\
+                let b(tags: model.Tag+) = { for t in tags { t.color } }\n\
+                let c(n: int) = { for i in 0..n key i { i } }";
+    let entry = entry_artifact(&artifact_from_workspace(
+        &[model, ("main.nx", main)],
+        "main.nx",
+    ));
+    let text = explain(&entry);
+    assert_contains(&text, "for m in ms key m.id yield");
+    assert_contains(&text, "for t in tags key t.name yield");
+    assert_contains(&text, " key i yield");
+
+    let modules = [
+        model,
+        (
+            "main.nx",
+            "import \"./model.nx\" as model\n\
+                    type Member extends model.Entity = { key name name: string }",
+        ),
+    ]
+    .iter()
+    .map(|(identity, source)| {
+        NxWorkspaceModule::from_source(*identity, *source).expect("workspace module")
+    })
+    .collect::<Vec<_>>();
+    let workspace = NxWorkspace::new(modules).expect("workspace");
+    let diagnostics =
+        build_workspace_program_artifact(&workspace, "main.nx", &ProgramBuildContext::empty())
+            .expect_err("a second key below a keyed base");
+    assert!(
+        diagnostics.iter().any(
+            |diagnostic| diagnostic.code.as_deref() == Some("redeclared-key")
+                && diagnostic.message.contains("Entity")
+        ),
+        "{diagnostics:?}"
+    );
+}
+
+/// A key of several lines is explained below the loop's header, deeper than the body, with `yield`
+/// back at the header's depth.
+#[test]
+fn a_multi_line_key_is_explained_below_the_header() {
+    let entry = entry_artifact(&artifact_from_source(
+        "let f(items: string+, c: boolean) = { for s, i in items key if c { s } else { \"x\" } { s } }",
+    ));
+    let text = explain(&entry);
+    let at = text.find("for s, i in items key").expect(&text);
+    let lines = text[at..].lines().take(7).collect::<Vec<_>>();
+    let header = &text[text[..at].rfind('\n').map_or(0, |n| n + 1)..at];
+    let depth = header.len();
+    let indent = |n: usize| " ".repeat(depth + n);
+    assert_eq!(
+        lines,
+        [
+            "for s, i in items key".to_string(),
+            format!("{}if c then", indent(4)),
+            format!("{}s", indent(6)),
+            format!("{}else", indent(4)),
+            format!("{}\"x\"", indent(6)),
+            format!("{}yield", indent(0)),
+            format!("{}s", indent(2)),
+        ],
+        "{text}"
+    );
+}
+
+#[test]
+fn a_construction_inside_a_key_is_a_template_root() {
+    let entry = entry_artifact(&artifact_from_source(
+        "type Tag = { name: string }\n\
+         let label(tag: Tag) = { tag.name }\n\
+         let names(items: string+) = { for s in items key label(<Tag name={s} />) { s } }\n\
+         let root() = { names({ \"a\" \"b\" }) }",
+    ));
+    let templates = entry.templates.as_ref().expect("templates");
+    let loops = loop_nodes(&entry);
+    let key = loops[0][7] as usize;
+    // The construction is the call's argument, so it precedes the key node.
+    let construction = (0..key)
+        .rev()
+        .find(|&index| {
+            entry.nodes[index]
+                .as_list()
+                .and_then(|entry| entry.first())
+                .and_then(nx_ir::IrItem::as_int)
+                == Some(kinds::node::RECORD)
+        })
+        .expect("record construction");
+    assert!(
+        templates
+            .templates
+            .iter()
+            .any(|template| template.root as usize == construction),
+        "{templates:?}"
+    );
+}
+
+#[test]
+fn a_key_without_the_feature_is_refused() {
+    let mut entry = entry_artifact(&artifact_from_source(&format!(
+        "{KEYED_MEMBER}let names(members: Member+) = {{ for m in members {{ m.name }} }}\n\
+         let root() = {{ names(<Member email=\"a\" name=\"A\" />) }}"
+    )));
+    entry
+        .required_features
+        .retain(|feature| feature != NX_IR_REQUIRED_FEATURE_KEYS_V1);
+    let bytes = write_nx_ir_image(&entry).expect("the writer does not check features");
+    let error = NxIrImage::open(&bytes).expect_err("a key without keys-v1 is malformed");
+    assert!(error.to_string().contains("keys-v1"), "{error}");
+    let error = explain_nx_ir_image(&bytes).expect_err("explain refuses it too");
+    assert!(format!("{error:?}").contains("keys-v1"), "{error:?}");
+}
+
+#[test]
+fn a_keyed_record_lists_its_key_fields() {
+    let entry = entry_artifact(&artifact_from_source(
+        "abstract type Tenant = { key { workspace email } email: string workspace: string }\n\
+         type Admin extends Tenant = { level: int }\n\
+         type Plain = { name: string }\n\
+         let root() = { <Admin email=\"a\" workspace=\"w\" level={1} /> }\n\
+         let plain() = { <Plain name=\"p\" /> }",
+    ));
+    assert_contains(&explain(&entry), "key [1, 0]");
+    assert!(
+        entry
+            .required_features
+            .iter()
+            .any(|feature| feature == NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1),
+        "{:?}",
+        entry.required_features
+    );
+    let records: Vec<usize> = entry
+        .declarations
+        .iter()
+        .filter_map(nx_ir::IrItem::as_list)
+        .filter(|cells| {
+            cells.first().and_then(nx_ir::IrItem::as_int) == Some(kinds::declaration::RECORD)
+        })
+        .map(<[nx_ir::IrItem]>::len)
+        .collect();
+    // Tenant and Admin carry the list, Admin's in the base's written order. Plain carries none.
+    assert_eq!(
+        records.iter().filter(|len| **len == 7).count(),
+        2,
+        "{records:?}"
+    );
+    assert!(records.contains(&6), "{records:?}");
+}
+
+#[test]
+fn key_fields_without_the_feature_are_refused() {
+    let mut entry = entry_artifact(&artifact_from_source(&format!(
+        "{KEYED_MEMBER}let root() = {{ <Member email=\"a\" name=\"A\" /> }}"
+    )));
+    entry
+        .required_features
+        .retain(|feature| feature != NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1);
+    let bytes = write_nx_ir_image(&entry).expect("the writer does not check features");
+    let error = NxIrImage::open(&bytes).expect_err("key fields need record-keys-v1");
+    assert!(error.to_string().contains("record-keys-v1"), "{error}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Markup formulas: markup whose own read set is not empty and whose place is not known.
+// ---------------------------------------------------------------------------------------------
+
+/// The explained text of the top-level declaration whose header starts with `header`.
+fn declaration_text<'a>(text: &'a str, header: &str) -> &'a str {
+    let start = text
+        .find(&format!("\n{header}"))
+        .unwrap_or_else(|| panic!("no declaration '{header}' in:\n{text}"))
+        + 1;
+    let rest = &text[start..];
+    let end = rest[1..]
+        .find("\n\n")
+        .map(|end| end + 1)
+        .unwrap_or(rest.len());
+    &rest[..end]
+}
+
+const MARKUP_PRELUDE: &str = r#"
+external component <Panel content children?:object+ />
+environment surface: string = "light"
+component <Icon /> = { <i tone={env.surface} /> }
+type Slot = { body: object }
+"#;
+
+fn markup_text(source: &str) -> String {
+    explain_source(&format!("{MARKUP_PRELUDE}{source}"))
+}
+
+#[test]
+fn markup_in_a_component_bodys_output_is_not_a_formula() {
+    let text = markup_text(
+        r#"component <Card /> = { provide env.surface="dark" { if true { <Panel><b tone={env.surface} /></Panel> } } }"#,
+    );
+    assert!(
+        !declaration_text(&text, "component Card").contains("content {"),
+        "{text}"
+    );
+    assert!(!text.contains("environment-v4"), "{text}");
+}
+
+#[test]
+fn markup_in_an_authored_components_content_is_a_formula() {
+    let text = markup_text(
+        r#"component <Box content children?:object+ /> = { <div>{children}</div> }
+component <Card /> = { <Box><b tone={env.surface} /><b tone="fixed" /></Box> }"#,
+    );
+    let card = declaration_text(&text, "component Card");
+    assert_eq!(card.matches("content {").count(), 1, "{card}");
+    assert!(text.contains("environment-v4"), "{text}");
+}
+
+#[test]
+fn markup_a_function_returns_or_passes_is_a_formula() {
+    let text = markup_text(
+        r#"let mark() = { <b tone={env.surface} /> }
+let quiet() = { <b tone="fixed" /> }
+let passed(piece: object) = { piece }
+let call() = { passed(<em tone={env.surface} />) }"#,
+    );
+    assert!(
+        declaration_text(&text, "function mark").contains("content {"),
+        "{text}"
+    );
+    assert!(
+        !declaration_text(&text, "function quiet").contains("content {"),
+        "{text}"
+    );
+    assert!(
+        declaration_text(&text, "function call").contains("content {"),
+        "{text}"
+    );
+}
+
+#[test]
+fn markup_in_a_record_field_or_a_list_item_is_a_formula() {
+    let text = markup_text(
+        r#"let slot() = { <Slot body=<b tone={env.surface} /> /> }
+let items() = { <b tone={env.surface} /> <em tone="fixed" /> }"#,
+    );
+    let slot = declaration_text(&text, "function slot");
+    assert_eq!(slot.matches("content {").count(), 1, "{slot}");
+    // The record is data: it is not a formula itself.
+    assert!(slot.trim_start().contains("<Slot"), "{slot}");
+    let items = declaration_text(&text, "function items");
+    assert_eq!(items.matches("content {").count(), 1, "{items}");
+}
+
+#[test]
+fn an_element_that_only_holds_a_formula_is_not_one() {
+    let text = markup_text(r#"let wrapped() = { <div><span tone={env.surface} /></div> }"#);
+    let wrapped = declaration_text(&text, "function wrapped");
+    assert_eq!(wrapped.matches("content {").count(), 1, "{wrapped}");
+    let div = wrapped.find("<div").expect("div");
+    let content = wrapped.find("content {").expect("formula");
+    assert!(div < content, "the div holds the formula:\n{wrapped}");
+}
+
+#[test]
+fn a_read_only_a_handler_makes_does_not_make_markup_a_formula() {
+    let text = markup_text(
+        r#"external component <Button label:string emits { Tapped { } } />
+action Ping = { mode: string }
+component <Card emits { Pinged { mode: string } } /> = { <Box>{"x"}</Box> }
+component <Box content children?:object+ /> = { <div>{children}</div> }
+component <Page /> = {
+  state { last: string = "" }
+  <Box><Button label="go" onTapped=<State.Update last={env.surface} /> /></Box>
+}"#,
+    );
+    assert!(
+        !declaration_text(&text, "component Page").contains("content {"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_prop_default_that_reads_the_environment_makes_a_use_a_formula() {
+    let text = markup_text(
+        r#"component <Tinted tone: string = {env.surface} /> = { <i tone={tone} /> }
+let tinted() = { <Tinted /> }
+let given() = { <Tinted tone="fixed" /> }"#,
+    );
+    assert!(
+        declaration_text(&text, "function tinted").contains("content {"),
+        "{text}"
+    );
+    // Construction evaluates the default only for a prop the use leaves out, but the analysis is
+    // static: the use names a component whose defaults read, so it is a formula either way.
+    assert!(
+        declaration_text(&text, "function given").contains("content {"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_use_of_a_component_is_a_formula_only_by_its_own_reads() {
+    let text = markup_text(r#"let icon() = { <Icon /> }"#);
+    assert!(
+        !declaration_text(&text, "function icon").contains("content {"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_top_level_value_holding_markup_holds_a_formula() {
+    let text = markup_text(r#"let header = <h1 tone={env.surface} />"#);
+    assert!(
+        declaration_text(&text, "value header").contains("content {"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_equality_of_markup_counts_as_a_read() {
+    let text = markup_text(r#"let same(piece: object) = { <b ok={piece == <i />} /> }"#);
+    assert!(
+        declaration_text(&text, "function same").contains("content {"),
+        "{text}"
+    );
+}
+
+/// Decision 1b's text and external-argument operations never reach markup: joining markup to a
+/// string is refused, and an external function is one of the standard ones, none of which takes
+/// markup. So `node_reads` counts neither.
+#[test]
+fn markup_has_no_text_form_and_no_external_function_takes_it() {
+    let artifact = artifact_from_source(&format!(
+        "{MARKUP_PRELUDE}let label(piece: object) = {{ <b text={{\"\" + piece}} /> }}"
+    ));
+    let error = crate::build_codegen_program(&artifact).expect_err("markup has no text form");
+    assert!(format!("{error:?}").contains("only a string, a number or a boolean has a text form"));
+    let artifact = artifact_from_source(&format!(
+        "{MARKUP_PRELUDE}external describe(piece: object): string"
+    ));
+    let error = crate::build_codegen_program(&artifact).expect_err("no such external function");
+    assert!(format!("{error:?}").contains("No runtime implementation is registered"));
+}
+
+/// Review RF38: an alias of a markup type is markup, so `==` on a value of it is a read.
+#[test]
+fn an_alias_of_a_markup_type_is_markup() {
+    let text = markup_text(
+        r#"type Shown = Icon
+type Holder = { shown: Shown }
+let same(piece: Shown) = { <b ok={piece == <Icon />} /> }
+let held(holder: Holder) = { <b ok={holder == <Holder shown=<Icon /> />} /> }"#,
+    );
+    for header in ["function same", "function held"] {
+        assert!(
+            declaration_text(&text, header).contains("content {"),
+            "{header}: {text}"
+        );
+    }
+}
+
+/// A record field typed `object` may hold markup, so `==` on the record is a read.
+#[test]
+fn a_record_with_an_object_field_may_hold_markup() {
+    let text = markup_text(r#"let same(slot: Slot) = { <b ok={slot == <Slot body=<i /> />} /> }"#);
+    assert!(
+        declaration_text(&text, "function same").contains("content {"),
+        "{text}"
+    );
 }

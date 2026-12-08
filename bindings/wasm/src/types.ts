@@ -642,3 +642,137 @@ export interface NxTypeSchema {
 
   readonly diagnostics: readonly NxDiagnostic[];
 }
+
+/**
+ * The limits of a session, by the names its diagnostics give them. Each one left out keeps the
+ * runtime's default.
+ */
+export interface NxSessionLimits {
+  /** The fuel of one call: each hole run, instantiation, call, iteration and handler costs one. */
+  maxFuel?: number;
+  /** How deeply template instances may nest. */
+  maxInstanceDepth?: number;
+  /** The most nodes the output may hold after a batch. */
+  maxLiveNodes?: number;
+  /** The most 32-bit cells one batch may hold. */
+  maxBatchCells?: number;
+  /** How deeply function calls may nest in one computation. */
+  maxCallDepth?: number;
+  /** How deeply component instances may nest. */
+  maxComponentDepth?: number;
+  /** The most integers one range may hold when a loop iterates it. */
+  maxRangeLength?: number;
+  /**
+   * How much stack one call may use, in bytes, measured on the module's own stack as a stand-in
+   * for the engine's native stack, whose overflow is a trap. 512 KiB by default, which ends a
+   * runaway build before V8's default stack does; lower it on a thread with a smaller stack.
+   */
+  maxStackBytes?: number;
+  /** The largest input one call may be given, as the IR runtimes measure it. Unlimited when left out. */
+  maxInputSize?: number;
+}
+
+/** What a session is started with. */
+export interface NxSessionOptions {
+  /** The root entrypoint of the program's entry module: a function or a component. */
+  root: string;
+  /** The root's arguments as canonical JSON values, by name. */
+  arguments?: Readonly<Record<string, unknown>>;
+  /** The root environment values as canonical JSON values, by name. */
+  environment?: Readonly<Record<string, unknown>>;
+  /** The session's limits that differ from the defaults. */
+  limits?: NxSessionLimits;
+  /**
+   * Keeps what `NxSession.undoFlush` needs: until the next flush, what the session held before
+   * its last one. Off by default, since a session that never undoes then keeps nothing; with it,
+   * a session holds its kept results twice between two flushes, and the whole old program after
+   * a reload.
+   */
+  keepUndo?: boolean;
+}
+
+/** How `NxSession.reload` treats component state. */
+export interface NxReloadOptions {
+  /**
+   * Starts every component instance over, whatever its state declaration: what an editor's
+   * "restart" does without a new session.
+   */
+  resetAll?: boolean;
+}
+
+/** A component instance a reload report names. */
+export interface NxReloadEntry {
+  /** The component's name. */
+  component: string;
+  /** The identity of the module that declares it. */
+  module: string;
+  /**
+   * Where the instance stood in the output before the reload, for a person to read: the
+   * component instances that enclose it, outermost first, each with the keys of the keyed rows
+   * it stands in and its position among its like, as `Page#0/TodoList["a"]#0`.
+   */
+  path: string;
+}
+
+/** What a reload did to the state of the component instances that held state. */
+export interface NxReloadReport {
+  /** Whether the reload was asked to reset all: every instance started over, and the lists are empty. */
+  all: boolean;
+  /**
+   * The instances that started over because their state declaration changed, or a value of
+   * their state no longer fits the new program.
+   */
+  changed: readonly NxReloadEntry[];
+  /** The instances that started over because an instance above them did. */
+  below: readonly NxReloadEntry[];
+  /** The instances of the old output the new one has no place for. */
+  unmatched: readonly NxReloadEntry[];
+}
+
+/** What `NxSession.reload` answers with. */
+export interface NxSessionReloaded {
+  /** The reset batch that builds the new program's output: apply it to an empty tree. */
+  batch: Uint8Array;
+  /** Which instances started over. Every other instance kept its state. */
+  report: NxReloadReport;
+}
+
+/** An action a dispatch left for the host: no handler of the output took it. */
+export interface NxSessionEffect {
+  /** The component whose instance produced the action, or `null` for the root entrypoint. */
+  component: string | null;
+  /** The action as a canonical JSON value. */
+  action: unknown;
+}
+
+/** Which item of a templated list to realize: see `NxSession.realizeItem`. */
+export interface NxRealizeItemOptions {
+  /** The list element's node id in the value stream. */
+  node: number;
+  /** The element's field that holds the template function. */
+  template: string;
+  /** The element's field that holds the items. */
+  items: string;
+  /** The item's position in the items field. */
+  index: number;
+  /** The parameter of the template's function type that takes the item. */
+  item: string;
+  /** The parameter that takes the item's index, when the host passes one. */
+  indexParam?: string;
+}
+
+/** A realized item a flush emptied because its content failed. */
+export interface NxSessionItemFailure {
+  /** The realized item's id. */
+  item: number;
+  /** Why its content failed. */
+  diagnostics: readonly NxDiagnostic[];
+}
+
+/** What a dispatch answers with. */
+export interface NxSessionDispatched {
+  /** The effects, in the order they were produced. */
+  effects: readonly NxSessionEffect[];
+  /** The handler tokens the session does not hold, which ran nothing. */
+  stale: readonly number[];
+}

@@ -1,0 +1,514 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 50,
+    "liveNodes": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 744,
+          "ops": 4
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 0
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 35
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 0
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 35
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 35
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 6,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 7,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 8,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 9,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 10,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 11,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 12,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 13,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 14,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 15,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 16,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 17,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 18,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 19,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 20,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 21,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 22,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 23,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 24,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 25,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 26,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 27,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 28,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 29,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 30,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 31,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 32,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 33,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 34,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 35,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 36,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 37,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "hole": 38,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 104
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 394
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1041
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Flow"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "nameQuestion"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "total"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "answered": {
+                  "int": "0"
+                },
+                "total": {
+                  "int": "30"
+                }
+              },
+              "record": "Progress"
+            },
+            {
+              "fields": {
+                "onTextAnswered": {
+                  "action": "Step.TextAnswered",
+                  "handler": 0,
+                  "side": 0
+                },
+                "question": {
+                  "fields": {
+                    "id": {
+                      "string": "name"
+                    },
+                    "label": {
+                      "string": "What should we call you?"
+                    },
+                    "maxLength": {
+                      "int": "40"
+                    },
+                    "placeholder": {
+                      "string": "First name"
+                    },
+                    "required": {
+                      "bool": true
+                    }
+                  },
+                  "record": "ShortText"
+                }
+              },
+              "record": "Step"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Start over"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            }
+          ]
+        },
+        "subtitle": {
+          "string": "Question 1 of 30"
+        },
+        "title": {
+          "string": "Developer tooling survey"
+        }
+      },
+      "record": "Screen"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Flow"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Flow"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Flow"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    }
+  ]
+}

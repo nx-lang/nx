@@ -1,5 +1,7 @@
 {
   "counts": {
+    "main.nx::named#colors": 3131,
+    "main.nx::operations#colors": 979,
     "main.nx::root#mix": 380
   }
 }

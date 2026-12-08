@@ -29,6 +29,7 @@ include = [
     "NxLibraryRegistryHandle",
     "NxProgramArtifactHandle",
     "NxProgramBuildContextHandle",
+    "NxSessionHandle",
     "nx_ffi_abi_version",
     "nx_build_program_artifact",
     "nx_build_workspace_program_artifact",
@@ -42,6 +43,17 @@ include = [
     "nx_free_program_build_context",
     "nx_load_library_into_registry",
     "nx_free_buffer",
+    "nx_session_start",
+    "nx_session_set_arguments",
+    "nx_session_set_environment",
+    "nx_session_dispatch",
+    "nx_session_flush",
+    "NX_RELOAD_RESET_ALL",
+    "nx_session_reset",
+    "nx_session_reload",
+    "nx_session_reload_report",
+    "nx_session_undo_flush",
+    "nx_session_free",
 ]
 
 [fn]

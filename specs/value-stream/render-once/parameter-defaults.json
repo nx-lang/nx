@@ -1,0 +1,258 @@
+{
+  "app/main.nx::allArguments": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 21
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "add"
+        }
+      ]
+    }
+  },
+  "app/main.nx::elementDefaults": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 46
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "lib/text.nx",
+          "name": "Badge"
+        }
+      ]
+    }
+  },
+  "app/main.nx::elementSkip": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 50
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "lib/text.nx",
+          "name": "Badge"
+        }
+      ]
+    }
+  },
+  "app/main.nx::emptyOptional": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 31
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "fallback"
+        }
+      ]
+    }
+  },
+  "app/main.nx::importedAll": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 43
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "lib/text.nx",
+          "name": "title"
+        }
+      ]
+    }
+  },
+  "app/main.nx::importedDefault": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 38
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "lib/text.nx",
+          "name": "title"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "lib/text.nx",
+          "name": "honorific"
+        }
+      ]
+    }
+  },
+  "app/main.nx::liftedDefault": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 16,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 35
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "count"
+        }
+      ]
+    }
+  },
+  "app/main.nx::oneArgument": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 12
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "add"
+        }
+      ]
+    }
+  },
+  "app/main.nx::skipMiddle": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 25
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "add"
+        }
+      ]
+    }
+  },
+  "app/main.nx::twoArguments": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 16
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "add"
+        }
+      ]
+    }
+  }
+}

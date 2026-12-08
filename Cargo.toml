@@ -8,6 +8,7 @@ members = [
     "crates/nx-value",
     "crates/nx-ir",
     "crates/nx-ir-runtime",
+    "crates/nx-value-stream",
     "crates/nx-program",
     "crates/nx-api",
     "crates/nx-graphics-skia",
@@ -35,6 +36,7 @@ homepage = "https://nxlang.org"
 # `scripts/pack-crates.mjs` pins both to the release's version when it packages them.
 nx-ir = { path = "crates/nx-ir", version = "0.1.0" }
 nx-value = { path = "crates/nx-value", version = "0.1.0" }
+nx-value-stream = { path = "crates/nx-value-stream", version = "0.1.0" }
 
 # Error reporting
 ariadne = "0.6"

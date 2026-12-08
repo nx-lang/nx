@@ -1,0 +1,442 @@
+{
+  "app/main.nx::admins": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 16,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 1,
+          "key": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 119
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "app/main.nx",
+          "name": "adminList"
+        }
+      ]
+    }
+  },
+  "app/main.nx::byIndex": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 2,
+          "key": 2,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 87
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "members"
+        }
+      ]
+    }
+  },
+  "app/main.nx::capturedByKey": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 15,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 171
+        },
+        {
+          "call": 2,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "pinger"
+        }
+      ]
+    }
+  },
+  "app/main.nx::composite": {
+    "fuel": 10,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 17,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 2,
+          "key": 2,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 30
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "seats"
+        }
+      ]
+    }
+  },
+  "app/main.nx::grants": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 20,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 1,
+          "key": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 125
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "app/main.nx",
+          "name": "grantList"
+        }
+      ]
+    }
+  },
+  "app/main.nx::imported": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 19,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 1,
+          "key": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 59
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "app/main.nx",
+          "name": "articles"
+        }
+      ]
+    }
+  },
+  "app/main.nx::inherited": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 23,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 2,
+          "key": 2,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 53
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "app/main.nx",
+          "name": "people"
+        }
+      ]
+    }
+  },
+  "app/main.nx::notes": {
+    "fuel": 4,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 22,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 2,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 129
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "app/main.nx",
+          "name": "noteList"
+        }
+      ]
+    }
+  },
+  "app/main.nx::present": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 140
+        },
+        {
+          "call": 1,
+          "iteration": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "optional"
+        }
+      ]
+    }
+  },
+  "app/main.nx::root": {
+    "fuel": 15,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 102,
+          "ops": 4
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "app/main.nx",
+          "template": 15
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "app/main.nx",
+          "template": 16
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "app/main.nx",
+          "template": 15
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 2,
+          "key": 2,
+          "kind": "hole",
+          "module": "app/main.nx",
+          "template": 16
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "app/main.nx",
+          "template": 17
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 148
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 151
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "app/main.nx",
+          "name": "Roster"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "members"
+        }
+      ]
+    }
+  },
+  "app/main.nx::shapes": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 21,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 2,
+          "key": 2,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 65
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "app/main.nx",
+          "name": "shapeList"
+        }
+      ]
+    }
+  },
+  "app/main.nx::single": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 22,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 2,
+          "key": 2,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 20
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "members"
+        }
+      ]
+    }
+  },
+  "app/main.nx::stars": {
+    "fuel": 7,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 18,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 3,
+          "key": 3,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 96
+        }
+      ]
+    }
+  },
+  "app/main.nx::writtenComposite": {
+    "fuel": 10,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 22,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 2,
+          "key": 2,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 82
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "members"
+        }
+      ]
+    }
+  },
+  "app/main.nx::writtenSingle": {
+    "fuel": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 28,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "iteration": 2,
+          "key": 2,
+          "kind": "node",
+          "module": "app/main.nx",
+          "node": 72
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "app/main.nx",
+          "name": "members"
+        }
+      ]
+    }
+  }
+}

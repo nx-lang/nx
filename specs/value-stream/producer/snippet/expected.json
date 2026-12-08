@@ -1,0 +1,66 @@
+{
+  "input.nx::root": {
+    "source": "snippet/input.nx::root",
+    "values": [
+      {
+        "fields": {
+          "Children": {
+            "list": [
+              {
+                "fields": {
+                  "FontSize": {
+                    "int": "24"
+                  },
+                  "Text": {
+                    "string": "Conformance"
+                  }
+                },
+                "record": "SkiaLabel"
+              },
+              {
+                "fields": {
+                  "FontSize": {
+                    "int": "14"
+                  },
+                  "Text": {
+                    "string": "A snippet links by name to a catalog the runtime already holds."
+                  }
+                },
+                "record": "SkiaLabel"
+              },
+              {
+                "fields": {
+                  "Enabled": {
+                    "bool": true
+                  },
+                  "Text": {
+                    "string": "Run"
+                  }
+                },
+                "record": "SkiaButton"
+              },
+              {
+                "fields": {
+                  "Enabled": {
+                    "bool": false
+                  },
+                  "Text": {
+                    "string": "Share"
+                  }
+                },
+                "record": "SkiaButton"
+              }
+            ]
+          },
+          "Spacing": {
+            "int": "8"
+          },
+          "Type": {
+            "string": "Column"
+          }
+        },
+        "record": "SkiaLayout"
+      }
+    ]
+  }
+}

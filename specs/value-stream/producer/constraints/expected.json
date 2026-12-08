@@ -1,0 +1,195 @@
+{
+  "main.nx::bands": {
+    "source": "constraints/main.nx::bands",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "low"
+          },
+          {
+            "string": "high"
+          },
+          {
+            "string": "high"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::classifyFinite#finite": {
+    "source": "constraints/main.nx::classifyFinite#finite",
+    "values": [
+      {
+        "string": "finite"
+      }
+    ]
+  },
+  "main.nx::classifyNan#nan": {
+    "source": "constraints/main.nx::classifyNan#nan",
+    "values": [
+      {
+        "string": "non-finite"
+      }
+    ]
+  },
+  "main.nx::classifyOverflow#infinite": {
+    "source": "constraints/main.nx::classifyOverflow#infinite",
+    "values": [
+      {
+        "string": "non-finite"
+      }
+    ]
+  },
+  "main.nx::faded": {
+    "source": "constraints/main.nx::faded",
+    "values": [
+      {
+        "float": "3fe0000000000000"
+      }
+    ]
+  },
+  "main.nx::finite32#max": {
+    "source": "constraints/main.nx::finite32#max",
+    "values": [
+      {
+        "float": "47efffffe0000000"
+      }
+    ]
+  },
+  "main.nx::finite32#subnormal": {
+    "source": "constraints/main.nx::finite32#subnormal",
+    "values": [
+      {
+        "float": "36a0000000000000"
+      }
+    ]
+  },
+  "main.nx::finite64#max": {
+    "source": "constraints/main.nx::finite64#max",
+    "values": [
+      {
+        "float": "7fefffffffffffff"
+      }
+    ]
+  },
+  "main.nx::finite64#negativeZero": {
+    "source": "constraints/main.nx::finite64#negativeZero",
+    "values": [
+      {
+        "float": "8000000000000000"
+      }
+    ]
+  },
+  "main.nx::finite64#subnormal": {
+    "source": "constraints/main.nx::finite64#subnormal",
+    "values": [
+      {
+        "float": "0000000000000001"
+      }
+    ]
+  },
+  "main.nx::finiteCase": {
+    "source": "constraints/main.nx::finiteCase",
+    "values": [
+      {
+        "string": "finite case"
+      }
+    ]
+  },
+  "main.nx::flags": {
+    "source": "constraints/main.nx::flags",
+    "values": [
+      {
+        "list": [
+          {
+            "string": "out"
+          },
+          {
+            "string": "in"
+          },
+          {
+            "string": "in"
+          },
+          {
+            "string": "out"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::infiniteCase": {
+    "source": "constraints/main.nx::infiniteCase",
+    "values": [
+      {
+        "string": "infinite case"
+      }
+    ]
+  },
+  "main.nx::paint#inside": {
+    "source": "constraints/main.nx::paint#inside",
+    "values": [
+      {
+        "float": "3ff0000000000000"
+      }
+    ]
+  },
+  "main.nx::pick#inside": {
+    "source": "constraints/main.nx::pick#inside",
+    "values": [
+      {
+        "int": "10"
+      }
+    ]
+  },
+  "main.nx::scores#items": {
+    "source": "constraints/main.nx::scores#items",
+    "values": [
+      {
+        "list": [
+          {
+            "int": "0"
+          },
+          {
+            "int": "1"
+          },
+          {
+            "int": "2"
+          }
+        ]
+      }
+    ]
+  },
+  "main.nx::stroke#computedDefault": {
+    "source": "constraints/main.nx::stroke#computedDefault",
+    "values": [
+      {
+        "int": "1"
+      }
+    ]
+  },
+  "main.nx::tenth#float32Bound": {
+    "source": "constraints/main.nx::tenth#float32Bound",
+    "values": [
+      {
+        "float": "3fb99999a0000000"
+      }
+    ]
+  },
+  "main.nx::toUnit#inside": {
+    "source": "constraints/main.nx::toUnit#inside",
+    "values": [
+      {
+        "float": "3fe0000000000000"
+      }
+    ]
+  },
+  "main.nx::twice#passes": {
+    "source": "constraints/main.nx::twice#passes",
+    "values": [
+      {
+        "float": "3ff0000000000000"
+      }
+    ]
+  }
+}

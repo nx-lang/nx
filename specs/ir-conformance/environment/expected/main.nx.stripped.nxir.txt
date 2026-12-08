@@ -1,6 +1,6 @@
 module main.nx fingerprint 1380572326154553818
 links design.nx version "" fingerprint 9671487728751124515
-requires environment-v1 environment-v2
+requires environment-v1 environment-v2 environment-v4
 entrypoints functions [readDefault readProvided readPath readBundle colors mode provideExpr nestedPath readsOutside cascade markup stacked bundle hosted inContent prose] components [Badge Stack]
 
 record Size
@@ -69,7 +69,9 @@ function markup() =
   provide design.nx:env.colorMode=design.nx:ColorMode.dark {
     <div>
       <Badge />
-      <span mode=design.nx:env.colorMode />
+      content {
+        <span mode=design.nx:env.colorMode />
+      }
     </div>
   }
 
@@ -94,7 +96,9 @@ function inContent() =
   <Stack>
     <Badge />
     provide design.nx:env.colorMode=design.nx:ColorMode.dark {
-      <span mode=design.nx:env.colorMode />
+      content {
+        <span mode=design.nx:env.colorMode />
+      }
     }
   </Stack>
 
@@ -106,3 +110,37 @@ function prose() =
 provide design.nx:env.space = 8
 provide env.size.width = 12
 provide theme
+
+templates
+  template @2 in env.size
+    <Size> @2
+      width=10
+      height=20
+  template @8 in theme
+    <design.nx:Colors.Update> @8
+      #1={hole 0: value @7}
+  template @11 in Badge
+    <span> @11
+      text={hole 0: value @10}
+  template @36 in markup
+    <span> @36
+      mode={hole 0: value @35}
+  template @38 in markup
+    <div> @38
+      content[0]=<Badge> @34
+      content[1]={hole 0: items @37}
+  template @42 in stacked
+    <Badge> @42
+  template @48 in hosted
+    <Stack> @48
+      Children[0]=<Badge> @47
+  template @53 in inContent
+    <span> @53
+      mode={hole 0: value @52}
+  template @56 in inContent
+    <Stack> @56
+      Children[0]=<Badge> @50
+      Children[1]={hole 0: items @55}
+  template @58 in prose
+    <p> @58
+      content[0]="provide feedback, provided it is kind"

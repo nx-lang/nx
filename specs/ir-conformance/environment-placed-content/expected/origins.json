@@ -1,0 +1,72 @@
+{
+  "main.nx::choice": [
+    {"path": "", "module": "main.nx", "start": 1143, "end": 1165},
+    {"path": "/children/0", "module": "main.nx", "start": 3444, "end": 3457}
+  ],
+  "main.nx::data": [
+    {"path": "", "module": "main.nx", "start": 1803, "end": 1825}
+  ],
+  "main.nx::equal": [],
+  "main.nx::forwarded": [
+    {"path": "", "module": "main.nx", "start": 1143, "end": 1165},
+    {"path": "/children/0", "module": "main.nx", "start": 2914, "end": 2951},
+    {"path": "/children/0/content", "module": "main.nx", "start": 2988, "end": 3012}
+  ],
+  "main.nx::iconGiven": [
+    {"path": "", "module": "main.nx", "start": 4546, "end": 4557},
+    {"path": "/$env/0/to", "module": "main.nx", "start": 4592, "end": 4616}
+  ],
+  "main.nx::inLogo": [
+    {"path": "", "module": "main.nx", "start": 1143, "end": 1165},
+    {"path": "/children/0", "module": "main.nx", "start": 3691, "end": 3699}
+  ],
+  "main.nx::mapped": [
+    {"path": "", "module": "main.nx", "start": 1535, "end": 1589},
+    {"path": "/children/0", "module": "main.nx", "start": 1563, "end": 1578},
+    {"path": "/children/0/content", "module": "main.nx", "start": 3174, "end": 3208},
+    {"path": "/children/0/content/content", "module": "main.nx", "start": 3243, "end": 3267}
+  ],
+  "main.nx::never": [],
+  "main.nx::otherLocals": [],
+  "main.nx::otherMarkup": [],
+  "main.nx::sameBoxes": [],
+  "main.nx::stamped": [
+    {"path": "", "module": "main.nx", "start": 1143, "end": 1165},
+    {"path": "/children/0", "module": "main.nx", "start": 1997, "end": 2031},
+    {"path": "/children/0/content", "module": "main.nx", "start": 2019, "end": 2027}
+  ],
+  "main.nx::twice": [
+    {"path": "/0", "module": "main.nx", "start": 2148, "end": 2170},
+    {"path": "/0/children/0", "module": "main.nx", "start": 2252, "end": 2276},
+    {"path": "/1", "module": "main.nx", "start": 2203, "end": 2225},
+    {"path": "/1/children/0", "module": "main.nx", "start": 2252, "end": 2276}
+  ],
+  "main.nx::typeOnly": [],
+  "main.nx::unrendered": [
+    {"path": "", "module": "main.nx", "start": 2763, "end": 2798},
+    {"path": "/body/0", "module": "main.nx", "start": 2768, "end": 2792}
+  ],
+  "main.nx::viaArgument": [
+    {"path": "", "module": "main.nx", "start": 1143, "end": 1165},
+    {"path": "/children/0", "module": "main.nx", "start": 1200, "end": 1224}
+  ],
+  "main.nx::viaFunction": [
+    {"path": "", "module": "main.nx", "start": 1143, "end": 1165},
+    {"path": "/children/0", "module": "main.nx", "start": 945, "end": 969}
+  ],
+  "main.nx::viaList": [
+    {"path": "", "module": "main.nx", "start": 1535, "end": 1589},
+    {"path": "/children/0", "module": "main.nx", "start": 1563, "end": 1578},
+    {"path": "/children/0/content", "module": "main.nx", "start": 1626, "end": 1650},
+    {"path": "/children/1", "module": "main.nx", "start": 1563, "end": 1578},
+    {"path": "/children/1/content", "module": "main.nx", "start": 1651, "end": 1676}
+  ],
+  "main.nx::viaRecord": [
+    {"path": "", "module": "main.nx", "start": 1365, "end": 1391},
+    {"path": "/children/0", "module": "main.nx", "start": 1439, "end": 1463}
+  ],
+  "main.nx::viaValue": [
+    {"path": "", "module": "main.nx", "start": 1143, "end": 1165},
+    {"path": "/children/0", "module": "main.nx", "start": 1057, "end": 1082}
+  ]
+}

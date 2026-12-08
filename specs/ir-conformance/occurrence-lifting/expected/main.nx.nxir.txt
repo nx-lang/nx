@@ -167,3 +167,61 @@ function root() @60:1-60:29 =
 record Person.Update update of Person @9:1-9:50
   name: string
   nick: string?
+
+templates
+  template @1 in aliasItem
+    <Scores> @1
+      values={hole 0: value @0}
+  template @3 in optionalAliasItem
+    <Maybe> @3
+      values={hole 0: value @2}
+  template @6 in aliasContent
+    <Shelf> @6
+      items[0]=<Item> @5
+        n=1
+  template @25 in fallbackAtSite
+    <Scores> @25
+      values={hole 0: value @24}
+  template @63 in emptyNicks
+    <Person> @63
+      name="A"
+  template @65 in emptyNicks
+    <Person> @65
+      name="B"
+  template @70 in differentNicks
+    <Person> @70
+      name="A"
+      nick="a"
+  template @72 in differentNicks
+    <Person> @72
+      name="B"
+  template @76 in samePeople
+    <Person> @76
+      name="A"
+      nick="a"
+  template @79 in samePeople
+    <Person> @79
+      name="A"
+      nick="a"
+  template @82 in otherPeople
+    <Person> @82
+      name="A"
+  template @84 in otherPeople
+    <Person> @84
+      name="B"
+  template @135 in updatedName
+    <Person.Update> @135
+      name={hole 0: value @134}
+  template @138 in absentName
+    <Person.Update> @138
+  template @142 in clearedNick
+    <Person.Update> @142
+      nick={hole 0: value @141}
+  template @146 in updatedNick
+    <Person.Update> @146
+      nick={hole 0: value @145}
+  template @149 in absentRead
+    <Person.Update> @149
+  template @155 in clearedRead
+    <Person.Update> @155
+      nick={hole 0: value @154}

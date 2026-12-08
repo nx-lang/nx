@@ -3,25 +3,25 @@
 ## Purpose
 Defines how NX decides what to compute again when data changes, and how a host learns what changed:
 sources (environment values, host roots, state fields and props), tracked computations that record
-the sources they read at run time, reuse of derived results within one call, and the records the
-instance tree keeps across calls.
-
+the sources they read at run time, reuse of derived results within one call, and the records a
+session keeps across calls.
 ## Requirements
 ### Requirement: Reactivity follows one model of tracked computations
 The runtimes SHALL decide what to compute again when data changes by one model. A *source* SHALL be
 data that can change: an environment value, which an override, a host root value, an entry-module
 provide or a default supplies; a component's state field; and a prop. A *tracked computation* SHALL
-be a component render, a top-level value declaration's value, an environment value's default, an
-entry-module provide or a captured formula. A tracked computation SHALL record the sources it read
+be a computation of a session's live tree (a hole, a block, a leaf or an override of a provide scope,
+as `reactive-runtime` defines them), a component render of the bare lifecycle, a top-level value
+declaration's value, an environment value's default, an entry-module provide or a captured formula. A tracked computation SHALL record the sources it read
 at run time, at any depth, and what it found, and a read of another tracked computation, evaluated
 or reused, SHALL add that computation's reads to its record, directly within one call and through
-an edge to it in the instance tree. A tracked computation SHALL be reused only while every recorded
+an edge to it in a session. A tracked computation SHALL be reused only while every recorded
 read would find the same thing, and SHALL be computed again otherwise. Within one call a read SHALL
-compare by the identity of what supplied it. In the instance tree, across calls, a read SHALL first
-be classified by whether an override supplies it at the use, a read classified otherwise than it
-was recorded SHALL count as changed, a read of a root value or of another kept computation SHALL
-then compare by revision, a read an override supplied SHALL compare by the value found, and a
-computation evaluated again to the same value SHALL count as unchanged for everything that used it.
+compare by the identity of what supplied it. In a session, across calls, a read of a cell, of a root
+value, of an override cell or of another kept computation SHALL compare by revision, a kept result's
+read SHALL first be classified by whether an override supplies it at the use, a read classified
+otherwise than it was recorded SHALL count as changed, and a computation evaluated again to the same
+value SHALL count as unchanged for everything that used it.
 The language SHALL have no syntax for reactivity: authors write plain values and components.
 
 #### Scenario: A branch not taken is not a dependency
@@ -33,6 +33,11 @@ The language SHALL have no syntax for reactivity: authors write plain values and
   `env.colorMode`
 - **THEN** a change of `colorMode` SHALL reach the render, through `color`'s and `button`'s
   defaults
+
+#### Scenario: A hole is the unit that runs again
+- **WHEN** a component's body holds two holes, one reading the state field `count` and one reading
+  the prop `title`, and a dispatch changes `count`
+- **THEN** the hole that read `count` SHALL run again and the other SHALL NOT
 
 ### Requirement: A runtime reuses derived results within one call
 Within one call of an evaluation API, a runtime SHALL keep the last result of each *derived result*
@@ -52,9 +57,10 @@ identity of its own, so a new override has a new token even when it sets an equa
 At a later use of a derived result in the same call, the runtime SHALL reuse the kept result when
 the current token of every recorded value equals the recorded token, and SHALL otherwise evaluate
 it again and keep the new result in its place. A reused result's recorded reads SHALL count as reads
-of any derived result being evaluated around the use, and as reads of the call when the instance
-tree records them, each with its token computed again against where that enclosing evaluation
-began. Results SHALL NOT be kept from one call to the next, except as the instance tree keeps them.
+of any derived result being evaluated around the use, and as reads of the computation when a
+session records them, each with its token computed again against where that enclosing evaluation
+began. Results SHALL NOT be kept from one call to the next, except as a session keeps them, and in a session
+one run of one computation SHALL count as one call.
 The Rust and TypeScript IR runtimes SHALL make the same reuse decisions, so their operation counts
 stay equal. Reuse SHALL change no result. Because it does less work, a call MAY stay under a depth,
 native-stack or operation limit that evaluating every use afresh would reach, and both runtimes
@@ -105,123 +111,119 @@ SHALL do so alike.
 - **WHEN** a host makes the same call twice
 - **THEN** both calls SHALL count the same operations
 
-### Requirement: The instance tree's records hold direct inputs
-In the instance tree, a node's record of its last render and a kept result's record SHALL have one
-form: the direct inputs of the evaluation, in the order it first read them. A read of an environment
-value that no layer of the place sets SHALL be a root read, holding the revision of the value's root
-value and, when a provide or the default supplied it, an edge to that kept result. A kept result the
-evaluation used otherwise SHALL be an edge to it. A read that a layer of the place sets, wholly or
-at a field path, SHALL be an override-supplied read, holding the value found. Reads made inside a
+### Requirement: Deferred markup belongs to the render that places it
+Running a markup formula where it is placed SHALL be part of the placing render, in the
+value-evaluation APIs and the bare component lifecycle: the render whose output holds the formula
+when the output is placed. Every read the run makes SHALL be a read of that render, as any read of the
+render's own body is. A markup formula SHALL NOT be a tracked computation of its own, and its run's
+result SHALL NOT be kept within a call or across calls. A top-level value, default or entry-module
+provide that holds a markup formula SHALL NOT count the reads of the formula's body as its own.
+
+In a session (`reactive-runtime`) deferred markup SHALL be a fragment, and what places it SHALL be
+the instance of its template at the position it is placed. Each hole of that instance SHALL be a
+tracked computation under the scopes around its place: a read of an environment value SHALL be
+recorded through the override cells around the place, up through the placing instance, and a read of
+a slot SHALL be a read of a cell of the scope that made the fragment. Making the fragment SHALL read
+nothing its holes read. It SHALL read only the cells of the captures it copies, as
+`reactive-runtime` defines them; a slot of a live scope is referenced and is a read of the hole that
+reads it, and a state field only a handler body beneath the markup reads SHALL be no read at all,
+since the handler reads it live. Two fragments in a prop cell SHALL be compared by the same-fragment
+test of `reactive-runtime`: one template, one creating scope, equal captures, equal stamps and equal
+around, without forcing either.
+
+#### Scenario: A change at the place runs the hole that read it
+- **WHEN** `Page` renders `<Box><b>{env.mode}</b></Box>`, `Box` places its content without an
+  override of `mode`, and a host changes the root value of `mode`
+- **THEN** the `b`'s hole SHALL run again and the batch SHALL set the new `mode`
+- **AND** no computation of `Page`'s body and no other computation of `Box`'s SHALL run
+
+#### Scenario: A captured state field runs only the hole that reads it
+- **WHEN** `Page` keeps state `label` and renders `<Box><b class={env.mode}>{label}</b></Box>`, and a
+  dispatch patches `label`
+- **THEN** the hole that reads `label` SHALL run again, in `Page`'s scope
+- **AND** the `class` hole, the fragment's maker and every computation of `Box` SHALL NOT run
+
+#### Scenario: A state field only a handler in the markup reads runs nothing
+- **WHEN** `Page` keeps state `taps` and renders
+  `<Box><div class={env.mode}><Button onTapped=<State.Update taps={taps + 1} /> /></div></Box>`, and a
+  dispatch patches only `taps`
+- **THEN** no computation SHALL run and the button SHALL keep its token
+
+#### Scenario: A value that holds markup does not read what the markup reads
+- **WHEN** a module declares `let header = <h1>{env.tone}</h1>` and one call places `header` under
+  `provide env.tone="a"` and under `provide env.tone="b"`
+- **THEN** `header` SHALL be evaluated once in the call, and the two placements SHALL read `"a"` and
+  `"b"`
+
+### Requirement: A session computation's record holds direct inputs
+In a session, the record of a computation's last run and a kept result's record SHALL have one form:
+the direct inputs of the evaluation, in the order it first read them. A read of a scope's slot SHALL
+be a cell read, holding the cell's revision. A read of an environment value that no layer of the
+position sets SHALL be a root read, holding the revision of the value's root value and, when a
+provide or the default supplied it, an edge to that kept result. A kept result the evaluation used
+otherwise SHALL be an edge to it. A read that a layer of the position sets, wholly or at a field
+path, SHALL be an override-supplied read, holding each override cell it went through with its
+revision, followed by the direct inputs of what lies beneath a field override. Reads made inside a
 kept result SHALL NOT be direct inputs of the records that use it: the edge stands for them, and
 checking an edge SHALL validate the used result first, evaluating it again with the equality cutoff
 when it is not valid, the edge holding when that result has not changed since the record was last
-found valid. A kept result SHALL also have the flattened set of the environment values its leaf reads
-read, found from its inputs and edges, used only to take it into a call. An evaluation that is not a
-kept result, a formula, a formula entry of an entry-module bundle and a result evaluated under the
-render's own overrides, SHALL give its direct inputs to the record that encloses it, so that a
-record holds every read, at any depth, that no kept result stands for, and a read the render's own
-override supplies wholly SHALL NOT be one. An override-supplied read SHALL be followed by the
-direct inputs of the sources of the render's own field overrides on top of it, and not by those of
-the place's sources, which its value stands for; and a read inside the source of a layer the render pushed itself SHALL be a read of what
-is beneath that layer. A read that a layer of the place sets, when a source of it was evaluated
-under a layer the render pushed itself, SHALL count as changed at every check, since what it found
-is not what a lookup at the place gives, and the direct inputs of what it evaluated SHALL follow
-it. An override-supplied value SHALL compare as a host would see it written, with the rule
-of the equality cutoff. A render's record SHALL start with what normalizing its props read, so
-that a prop default that reads the environment is a source of the render. A node's record SHALL
-also hold the props and state fields its render read, and the node SHALL hold the revision at
-which its record was last found valid. `set_environment`, the skip check of a visit and a dispatch
-SHALL check a node's record by the rule on kept derived results, so that the tree decides alike
-whether a derived result was evaluated or reused.
-
-#### Scenario: A reader through a reused default renders again
-- **WHEN** a `Footer` node's render reads `env.color.accent` twice, the second read reuses
-  `color`'s default, whose evaluation read `env.colorMode`, and a host changes the root value of
-  `colorMode`
-- **THEN** the `Footer` node SHALL render again and read the colors of the new mode
+found valid. An evaluation that is not a kept result (a formula, a formula entry of a bundle, and a
+result evaluated under an `envProvide` inside the computation) SHALL give its direct inputs to the
+record that encloses it, so a record holds every read, at any depth, that no kept result stands for.
+A read inside the source of a layer SHALL be a read of what is beneath that layer. A value SHALL
+compare as a host would see it written: of the same number kind, with `-0.0` distinct from `0.0`, a
+NaN the same as nothing, and fragments and handlers by their own equality. A computation SHALL hold
+the revision at which its record was last found valid, and a flush SHALL check a marked computation's
+record before it runs it.
 
 #### Scenario: An equal result stops a change from spreading
-- **WHEN** a kept `direction` result reads `env.locale`, a node's render reads only `env.direction`
-  through it, and a host changes `locale` from `en-US` to `en-GB`
+- **WHEN** a kept `direction` result reads `env.locale`, a hole reads only `env.direction` through
+  it, and a host changes `locale` from `en-US` to `en-GB`
 - **THEN** `direction` SHALL be evaluated again and give `ltr` as before
-- **AND** the node SHALL NOT render again
+- **AND** the hole SHALL NOT run again
 
 #### Scenario: A result evaluated again to a value written otherwise is a change
 - **WHEN** a kept result of type `object` evaluates to `1` and, after a root change, to `1.0`
-- **THEN** the result SHALL count as changed, and every node that used it SHALL render again
+- **THEN** the result SHALL count as changed, and every hole that used it SHALL run again
 
-#### Scenario: A read through a bundle's formula entry follows what the formula reads
-- **WHEN** the entry module declares `provide env with <env.Update gap={env.space * 2} />`, a node
-  renders `env.gap`, and a host changes the root value of `space`
-- **THEN** the node SHALL render again and read the new `gap`
-
-#### Scenario: A source read under the body's own override follows its other reads
-- **WHEN** `loud`'s default reads `env.mode` and `env.locale`, and a node's body renders
-  `env.loud` inside its own `provide env.mode="dark"`
-- **THEN** a host change of the root value of `mode` SHALL NOT render the node again
-- **AND** a host change of the root value of `locale` SHALL render it again with the new `locale`
-
-#### Scenario: A place's formula read under the body's own override follows what it reads
-- **WHEN** a node's place sets `locale` to `if env.mode == "dark" { env.region } else { "fixed" }`,
-  its body renders `env.loud`, whose default reads `env.locale`, inside its own
-  `provide env.mode="dark"`, and a host changes the root value of `region`
-- **THEN** the node SHALL render again and show what a fresh render shows
-
-#### Scenario: A place's formula that gives the same value stops a change
-- **WHEN** a node renders `env.gap` under `<Stack env.gap={if env.space > 0 { 1 } else { 0 }}>`, and
-  a host changes the root value of `space` from `1` to `5`
-- **THEN** the node SHALL NOT render again
-
-#### Scenario: A formula the body provides that reads its own value follows what is beneath it
-- **WHEN** a body renders `env.x` inside its own `provide env.x={env.x + 1}`, and a host changes the
-  root value of `x`
-- **THEN** the node SHALL render again with the new value plus one
+#### Scenario: A read under the computation's own override follows its other reads
+- **WHEN** `loud`'s default reads `env.mode` and `env.locale`, and a hole evaluates
+  `provide env.mode="dark" { env.loud }`
+- **THEN** a host change of the root value of `mode` SHALL NOT run the hole again
+- **AND** a host change of the root value of `locale` SHALL run it again
 
 #### Scenario: A prop default that reads the environment is a source
-- **WHEN** a host visits a descriptor that leaves out a prop whose default is `{ env.mode }`, and
-  then changes the root value of `mode`
-- **THEN** the node SHALL render again with the prop's new default
+- **WHEN** a component leaves out a prop whose default is `{ env.mode }`, and the host changes the
+  root value of `mode`
+- **THEN** the default hole SHALL run again, and then the holes that read the prop
 
-### Requirement: A dispatch in the instance tree renders again only when a state field the render read changed
-A component render SHALL record the state fields its body read: a state field's `slot` node it
-evaluated, and a state field captured by a formula the body wrote. A handler's state slots SHALL
-NOT count as reads, since the tree runs every handler against the node whose body created it, with
-that node's state live. After a dispatch's handlers run against a node, the instance tree SHALL
-compare, for each state field the handlers patched that the render read, its value at the end with
-its value at the start by the written identity the tree's equality cutoff uses, charged as `diff`
-compares a field, and SHALL render the body again only
-when one of them differs or the node's other records do not hold. Otherwise the node SHALL take the
-new state and SHALL keep its rendered output, its tokens and its handler generation, with no output
-written and no origins reported for it, and its instance SHALL count as the same render for every
-comparison the tree makes, so that nothing is rebound. The tree SHALL run the batch through one
-internal lifecycle call that applies the handlers and returns the new state and the effects, and
-renders only when the tree needs it. The bare lifecycle APIs of the Rust and TypeScript IR runtimes
-SHALL keep rendering the body after every batch.
+### Requirement: A state change runs only the computations that read the field
+In a session, each state field of a component instance SHALL be a cell. A computation SHALL record a
+state field it read through its `slot` node, and a state field a formula it captured reads. A
+handler's state reads SHALL NOT be recorded, since a handler reads its owner's state live. After a
+dispatch, a flush SHALL run only the computations whose records hold a state cell that changed, and a
+field patched to the value it held, by the equality cutoff, SHALL change no cell. A dispatch that
+changes no cell any computation read SHALL lead to no batch, no new token and no handler made again.
+The bare lifecycle APIs of the Rust and TypeScript IR runtimes SHALL keep rendering the body after
+every batch.
 
-#### Scenario: A field only handlers read causes no render
-- **WHEN** a `Toggle` node's body reads `on` and not `pressedAt`, and a dispatch's handler patches
-  only `pressedAt`
-- **THEN** the node SHALL keep its rendered output and its tokens, SHALL hold the new `pressedAt`,
-  and SHALL stay settled
-- **AND** a later handler that reads `pressedAt` SHALL see the new value
-- **AND** a token read from the output before the dispatch SHALL still dispatch
+#### Scenario: A field only handlers read causes no batch
+- **WHEN** a `Toggle`'s holes read `on` and not `pressedAt`, and a dispatch's handler patches only
+  `pressedAt`
+- **THEN** the next flush SHALL write no batch
+- **AND** a later handler that reads `pressedAt` SHALL see the new value, and a token read before the
+  dispatch SHALL still dispatch
 
-#### Scenario: A field the body read causes a render
+#### Scenario: A field a hole read runs that hole
 - **WHEN** a dispatch's handler patches `on` to another value
-- **THEN** the tree SHALL render the body again with the new `on`, with new tokens
+- **THEN** the flush SHALL run the holes that read `on` and no other hole of the component
 
-#### Scenario: A field patched to the value it had causes no render
+#### Scenario: A field patched to the value it had runs nothing
 - **WHEN** a dispatch's handler patches `on` to the value it already holds
-- **THEN** the node SHALL keep its rendered output
-
-#### Scenario: A field captured by an override formula causes a render
-- **WHEN** a body renders `<Row env.gap={env.space * scale}>` with a state field `scale` and reads
-  no other use of `scale`, and a dispatch patches `scale`
-- **THEN** the tree SHALL render the body again, and the `Row`'s formula SHALL capture the new
-  `scale`
+- **THEN** the next flush SHALL write no batch
 
 #### Scenario: The bare lifecycle renders on every dispatch
 - **WHEN** a host dispatches, through `dispatch_component_actions` or the TypeScript runtime's
   dispatch, a batch that patches only a field the body does not read
-- **THEN** the body SHALL be rendered again with fresh tokens, as before this change
+- **THEN** the body SHALL be rendered again with fresh tokens
 

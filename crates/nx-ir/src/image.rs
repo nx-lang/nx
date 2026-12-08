@@ -13,8 +13,10 @@
 //! can follow them without further checks.</para>
 
 use crate::model::{
-    kinds, IrItem, NxIrArtifact, NxIrDebug, NxIrDebugSpans, NxIrModuleEntry, NX_IR_SCHEMA_VERSION,
+    kinds, IrItem, NxIrArtifact, NxIrDebug, NxIrDebugSpans, NxIrModuleEntry, NxIrTemplates,
+    NX_IR_SCHEMA_VERSION,
 };
+use crate::templates;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -30,6 +32,10 @@ pub const NONE: u32 = u32::MAX;
 /// The bit a [`Op::FlaggedList`]'s count cell sets when its elements are followed by a flag cell.
 pub const FLAGGED: u32 = 1 << 31;
 
+/// The cell of a `for` or `forRange` entry that holds its key, when it has one: after the kind,
+/// the item slot and name, the index slot and name, the iterable and the body.
+pub const FOR_KEY_CELL: usize = 7;
+
 /// Section kinds, as listed in the directory. A kind, once assigned, is never reused.
 pub mod section {
     pub const STRINGS: u32 = 0;
@@ -39,6 +45,8 @@ pub mod section {
     pub const NODES: u32 = 4;
     pub const DECLARATIONS: u32 = 5;
     pub const DEBUG: u32 = 6;
+    /// The templates section (`ir-templates`), which describes the node table's constructions.
+    pub const TEMPLATES: u32 = 7;
 }
 
 /// Why bytes could not be opened as an image.
@@ -50,6 +58,8 @@ pub enum NxIrImageError {
     SchemaVersion { found: u32, supported: u32 },
     /// The image is truncated, or a section, offset, index or string in it is out of range.
     Malformed(String),
+    /// The templates section does not describe the node table as the format requires.
+    Templates(String),
 }
 
 impl std::fmt::Display for NxIrImageError {
@@ -61,6 +71,9 @@ impl std::fmt::Display for NxIrImageError {
                 "NX IR schema version {found} is not supported; this build reads schema version {supported}"
             ),
             Self::Malformed(message) => write!(formatter, "NX IR image is malformed: {message}"),
+            Self::Templates(message) => {
+                write!(formatter, "NX IR image's templates section is malformed: {message}")
+            }
         }
     }
 }
@@ -69,6 +82,58 @@ impl std::error::Error for NxIrImageError {}
 
 fn malformed(message: impl Into<String>) -> NxIrImageError {
     NxIrImageError::Malformed(message.into())
+}
+
+/// A record declaration's field count and its trailing key-field cells, when the entry is a record
+/// that carries the list.
+pub(crate) fn record_key_fields(entry: Cells<'_>) -> Option<(usize, Cells<'_>)> {
+    if i64::from(entry.get(0)?) != kinds::declaration::RECORD {
+        return None;
+    }
+    let fields = entry.get(2)? as usize;
+    let bases_at = 3usize.checked_add(fields.checked_mul(4)?)?;
+    let bases = entry.get(bases_at)? as usize;
+    // The bases, the abstract flag and the update target's two cells.
+    let keys_at = bases_at
+        .checked_add(4)?
+        .checked_add(bases.checked_mul(2)?)?;
+    let count = entry.get(keys_at)? as usize;
+    let keys = entry.slice(keys_at + 1, (keys_at + 1).checked_add(count)?)?;
+    Some((fields, keys))
+}
+
+/// Checks a record declaration's key-field list: listed behind `record-keys-v1`, not empty, each
+/// index a field of the declaration, none twice.
+fn validate_record_keys(
+    declaration: usize,
+    fields: usize,
+    keys: Cells<'_>,
+    has_feature: bool,
+) -> Result<(), NxIrImageError> {
+    if !has_feature {
+        return Err(malformed(format!(
+            "declaration {declaration} has key fields, which requires the feature 'record-keys-v1' the module does not list"
+        )));
+    }
+    if keys.is_empty() {
+        return Err(malformed(format!(
+            "declaration {declaration} has an empty key-field list"
+        )));
+    }
+    for at in 0..keys.len() {
+        let index = keys.get(at).unwrap_or(NONE);
+        if index as usize >= fields {
+            return Err(malformed(format!(
+                "declaration {declaration} names key field {index}, which is not one of its {fields} fields"
+            )));
+        }
+        if (0..at).any(|earlier| keys.get(earlier) == Some(index)) {
+            return Err(malformed(format!(
+                "declaration {declaration} names key field {index} twice"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// The message of a malformed-image error, for nesting under the entry it was found in.
@@ -146,6 +211,8 @@ const FLAG: &[Op] = &[Op::Int];
 /// One top-level provide: the environment value, absent for a bundle, the field path, the value.
 const PROVIDE: &[Op] = &[Op::OptRef, Op::List(STRS), Op::Node];
 const REFS: &[Op] = &[Op::RefPair];
+/// A record declaration's trailing key fields: indexes into its field list, in key-clause order.
+const KEY_FIELDS: &[Op] = &[Op::List(FLAG)];
 const PROPERTY: &[Op] = &[Op::Str, Op::Node];
 const FIELD: &[Op] = &[Op::Str, Op::Type, Op::OptNode, Op::Int];
 const PARAM: &[Op] = &[Op::Str, Op::Type, Op::Int];
@@ -234,7 +301,8 @@ impl Table {
                 node::IF_IS => &[Op::Node, Op::List(ARM), Op::OptNode],
                 node::ARRAY => &[Op::List(NODES)],
                 // A range loop has a `for`'s layout; only the kind, and so what a runtime does
-                // with the iterable, differs.
+                // with the iterable, differs. The key, behind `keys-v1`, is left out when the loop
+                // has none.
                 node::FOR | node::FOR_RANGE => &[
                     Op::Int,
                     Op::Str,
@@ -242,6 +310,7 @@ impl Table {
                     Op::OptStr,
                     Op::Node,
                     Op::Node,
+                    Op::Trailing(NODE),
                 ],
                 node::MEMBER | node::OPTIONAL_MEMBER => &[Op::Node, Op::Str],
                 node::EXISTS => &[Op::Node],
@@ -265,6 +334,7 @@ impl Table {
                 node::ENV_PROVIDE => &[Op::FlaggedList(OVERRIDE), Op::Node],
                 // The base, the bundle whose entries come first, is left out when there is none.
                 node::ENV_UPDATE => &[Op::FlaggedList(OVERRIDE), Op::Trailing(NODE)],
+                node::ENV_CONTENT => &[Op::Node],
                 _ => return None,
             },
             Table::Declarations => match kind {
@@ -276,12 +346,15 @@ impl Table {
                     Op::Int,
                 ],
                 declaration::VALUE => &[Op::Str, Op::Node, Op::OptType],
+                // The key fields, behind `record-keys-v1`, are left out when the type has no key
+                // clause.
                 declaration::RECORD => &[
                     Op::Str,
                     Op::List(FIELD),
                     Op::List(REFS),
                     Op::Int,
                     Op::OptRef,
+                    Op::Trailing(KEY_FIELDS),
                 ],
                 declaration::COMPONENT => &[
                     Op::Str,
@@ -311,7 +384,7 @@ impl Table {
 /// Fails only when the artifact's tables do not follow the layouts, which is a bug in whatever
 /// built them.
 pub fn write_nx_ir_image(artifact: &NxIrArtifact) -> Result<Vec<u8>, NxIrImageError> {
-    let mut sections: Vec<(u32, Vec<u8>)> = Vec::with_capacity(7);
+    let mut sections: Vec<(u32, Vec<u8>)> = Vec::with_capacity(8);
     sections.push((section::STRINGS, write_strings(&artifact.strings)));
     sections.push((section::MODULE, cells_to_bytes(&write_module(artifact)?)));
     for table in Table::ALL {
@@ -328,6 +401,14 @@ pub fn write_nx_ir_image(artifact: &NxIrArtifact) -> Result<Vec<u8>, NxIrImageEr
     }
     if let Some(debug) = &artifact.debug {
         sections.push((section::DEBUG, write_debug(debug)?));
+    }
+    // Last, so every other section keeps the bytes it has without templates. Each moves by the
+    // one directory entry this section adds.
+    if let Some(templates) = &artifact.templates {
+        sections.push((
+            section::TEMPLATES,
+            cells_to_bytes(&templates::write_section(templates)?),
+        ));
     }
 
     let directory_len = sections.len() * DIRECTORY_ENTRY_LEN;
@@ -692,9 +773,21 @@ struct StringTable<'a> {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct CellTable<'a> {
+pub(crate) struct CellTable<'a> {
     offsets: Offsets<'a>,
     pool: Cells<'a>,
+}
+
+impl<'a> CellTable<'a> {
+    pub(crate) fn count(&self) -> usize {
+        self.offsets.count
+    }
+
+    /// Entry `index`, or `None` past the end or for an entry outside the pool.
+    pub(crate) fn entry(&self, index: usize) -> Option<Cells<'a>> {
+        let (start, end) = self.offsets.range(index)?;
+        self.pool.slice(start, end)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -733,6 +826,15 @@ pub struct NxIrImage<'a> {
     module: ModuleSection<'a>,
     tables: [CellTable<'a>; 4],
     debug: Option<DebugSection<'a>>,
+    templates: Option<TemplatesSection<'a>>,
+}
+
+/// The templates section: the shape table, then the template table, each an offset array over a
+/// pool of cells.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TemplatesSection<'a> {
+    pub(crate) shapes: CellTable<'a>,
+    pub(crate) templates: CellTable<'a>,
 }
 
 /// The image's sections, as the directory lists them.
@@ -741,6 +843,7 @@ struct Directory<'a> {
     module: &'a [u8],
     tables: [&'a [u8]; 4],
     debug: Option<&'a [u8]>,
+    templates: Option<&'a [u8]>,
 }
 
 impl<'a> NxIrImage<'a> {
@@ -797,17 +900,102 @@ impl<'a> NxIrImage<'a> {
         {
             return Err(malformed("standardMath requires standard-math-v1"));
         }
+        // A loop's key is its eighth cell; a `for` or `forRange` without one has seven.
+        let has_key = (0..tables[2].offsets.count).any(|i| {
+            let (start, end) = tables[2].offsets.range(i).unwrap();
+            tables[2].pool.slice(start, end).is_some_and(|entry| {
+                matches!(
+                    entry.get(0).map(i64::from),
+                    Some(kinds::node::FOR | kinds::node::FOR_RANGE)
+                ) && entry.len() == FOR_KEY_CELL + 1
+            })
+        });
+        if has_key
+            && !module.features.iter().any(|i| {
+                let (start, end) = strings.offsets.range(i as usize).unwrap();
+                &strings.blob[start..end] == crate::NX_IR_REQUIRED_FEATURE_KEYS_V1.as_bytes()
+            })
+        {
+            return Err(malformed("a for key requires keys-v1"));
+        }
+        let has_record_keys = module.features.iter().any(|i| {
+            let (start, end) = strings.offsets.range(i as usize).unwrap();
+            &strings.blob[start..end] == crate::NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1.as_bytes()
+        });
+        for i in 0..tables[3].offsets.count {
+            let (start, end) = tables[3].offsets.range(i).unwrap();
+            let Some(entry) = tables[3].pool.slice(start, end) else {
+                continue;
+            };
+            if let Some((fields, keys)) = record_key_fields(entry) {
+                validate_record_keys(i, fields, keys, has_record_keys)?;
+            }
+        }
         let debug = directory
             .debug
             .map(|bytes| read_debug(bytes, &bounds))
             .transpose()?;
-        Ok(Self {
+        let templates = directory
+            .templates
+            .map(templates::read_section)
+            .transpose()?;
+        let image = Self {
             schema_version,
             strings,
             module,
             tables,
             debug,
-        })
+            templates,
+        };
+        if let Some(section) = templates {
+            templates::validate(&image, section)?;
+        }
+        Ok(image)
+    }
+
+    pub(crate) fn templates_section(&self) -> Option<TemplatesSection<'a>> {
+        self.templates
+    }
+
+    /// Whether the image carries the templates section.
+    pub fn has_templates(&self) -> bool {
+        self.templates.is_some()
+    }
+
+    /// The templates section, decoded, when the image carries it.
+    pub fn templates(&self) -> Option<NxIrTemplates> {
+        self.templates
+            .map(|section| templates::decode(section).expect("a validated templates section"))
+    }
+
+    /// The number of templates, or `0` without the section.
+    pub fn template_count(&self) -> usize {
+        self.templates
+            .map_or(0, |section| section.templates.count())
+    }
+
+    /// Template `index`, its cells read in place: `decl, case, handler, root`, then the
+    /// counted lists of template nodes (nine cells each), static entries (three), holes (six)
+    /// and spread field lists.
+    pub fn template(&self, index: usize) -> Option<Cells<'a>> {
+        self.templates?.templates.entry(index)
+    }
+
+    /// The template whose root is node `root`, found by binary search over the templates, which
+    /// are sorted by root.
+    pub fn template_for_root(&self, root: u32) -> Option<usize> {
+        let section = self.templates?;
+        let (mut low, mut high) = (0, section.templates.count());
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let at = section.templates.entry(middle)?.get(3)?;
+            match at.cmp(&root) {
+                std::cmp::Ordering::Less => low = middle + 1,
+                std::cmp::Ordering::Greater => high = middle,
+                std::cmp::Ordering::Equal => return Some(middle),
+            }
+        }
+        None
     }
 
     pub fn schema_version(&self) -> u32 {
@@ -823,6 +1011,12 @@ impl<'a> NxIrImage<'a> {
     pub fn string(&self, index: u32) -> Option<&'a str> {
         let (start, end) = self.strings.offsets.range(index as usize)?;
         std::str::from_utf8(self.strings.blob.get(start..end)?).ok()
+    }
+
+    /// String `index`'s bytes, without checking their encoding again, which [`Self::open`] did.
+    pub(crate) fn string_bytes(&self, index: u32) -> Option<&'a [u8]> {
+        let (start, end) = self.strings.offsets.range(index as usize)?;
+        self.strings.blob.get(start..end)
     }
 
     fn string_at(&self, index: u32) -> &'a str {
@@ -983,6 +1177,7 @@ impl<'a> NxIrImage<'a> {
             nodes: table(Table::Nodes),
             declarations: table(Table::Declarations),
             debug,
+            templates: self.templates(),
         }
     }
 }
@@ -1007,7 +1202,12 @@ struct Layout {
     tables: [(usize, Range<usize>, Range<usize>); 4],
     /// Declaration spans, node spans and source.
     debug: Option<(Range<usize>, Range<usize>, Range<usize>)>,
+    /// The shape table and the template table, as `tables` holds a cell table.
+    templates: Option<[TableRanges; 2]>,
 }
+
+/// A cell table's entry count, offsets range and pool range.
+type TableRanges = (usize, Range<usize>, Range<usize>);
 
 /// The range `part` occupies in `bytes`. `part` is a subslice of `bytes`, or empty.
 fn range_in(bytes: &[u8], part: &[u8]) -> Range<usize> {
@@ -1051,6 +1251,9 @@ impl Layout {
                     range(debug.source),
                 )
             }),
+            templates: image
+                .templates
+                .map(|section| [table(&section.shapes), table(&section.templates)]),
         }
     }
 
@@ -1093,6 +1296,13 @@ impl Layout {
                     declaration_spans: cells(declarations),
                     node_spans: cells(nodes),
                     source: part(source),
+                }),
+            templates: self
+                .templates
+                .as_ref()
+                .map(|[shapes, templates]| TemplatesSection {
+                    shapes: table(shapes),
+                    templates: table(templates),
                 }),
         }
     }
@@ -1175,7 +1385,7 @@ fn read_header(bytes: &[u8]) -> Result<(u32, Directory<'_>), NxIrImageError> {
         })?;
     let directory = Cells::from_bytes(&bytes[HEADER_LEN..directory_end]);
 
-    let mut sections: [Option<&[u8]>; 7] = [None; 7];
+    let mut sections: [Option<&[u8]>; 8] = [None; 8];
     for entry in 0..count {
         let kind = directory.get(entry * 3).unwrap();
         let offset = directory.get(entry * 3 + 1).unwrap() as usize;
@@ -1217,6 +1427,7 @@ fn read_header(bytes: &[u8]) -> Result<(u32, Directory<'_>), NxIrImageError> {
                 required(section::DECLARATIONS)?,
             ],
             debug: sections[section::DEBUG as usize],
+            templates: sections[section::TEMPLATES as usize],
         },
     ))
 }
@@ -1249,6 +1460,45 @@ fn read_offsets<'a>(
         )));
     }
     Ok((Offsets { count, offsets }, &bytes[offsets_end * 4..]))
+}
+
+/// Reads an offset array over a pool that starts at cell `start` of `cells` and does not run to the
+/// end of a section, and returns it with the cell after its pool. A message on failure.
+pub(crate) fn read_cell_table<'a>(
+    cells: Cells<'a>,
+    start: usize,
+    what: &str,
+) -> Result<(CellTable<'a>, usize), String> {
+    let count = cells
+        .get(start)
+        .ok_or_else(|| format!("the {what} table is missing"))? as usize;
+    let offsets_end = count
+        .checked_add(2)
+        .and_then(|len| len.checked_add(start))
+        .filter(|end| *end <= cells.len())
+        .ok_or_else(|| format!("the {what} offsets do not fit their section"))?;
+    let offsets = cells.slice(start + 1, offsets_end).unwrap();
+    let mut previous = 0;
+    for offset in offsets.iter() {
+        if offset < previous {
+            return Err(format!("the {what} offsets decrease"));
+        }
+        previous = offset;
+    }
+    if offsets.get(0) != Some(0) {
+        return Err(format!("the {what} offsets do not start at zero"));
+    }
+    let pool_end = offsets_end
+        .checked_add(previous as usize)
+        .filter(|end| *end <= cells.len())
+        .ok_or_else(|| format!("the {what} pool does not fit its section"))?;
+    Ok((
+        CellTable {
+            offsets: Offsets { count, offsets },
+            pool: cells.slice(offsets_end, pool_end).unwrap(),
+        },
+        pool_end,
+    ))
 }
 
 fn read_strings(bytes: &[u8]) -> Result<StringTable<'_>, NxIrImageError> {
@@ -1700,7 +1950,59 @@ fn visit_references(cursor: &mut Cursor<'_>, ops: &[Op], visit: &mut impl FnMut(
 
 /// Rebuilds a validated entry as the model's nested list. The cursor cannot run out or meet an
 /// unknown kind, because validation walked the same layout; a `None` is a bug in this file.
-fn decode_entry(table: Table, entry: Cells<'_>) -> IrItem {
+/// Every node operand of a node entry of the model, in its layout's order, `none` left out: the
+/// children of the node. The walk follows the layout table, so a node kind added to the format is
+/// walked without a change here.
+pub fn node_operands(entry: &[IrItem]) -> Vec<u32> {
+    let mut found = Vec::new();
+    if let Some(ops) = entry
+        .first()
+        .and_then(IrItem::as_int)
+        .and_then(|kind| Table::Nodes.layout(kind))
+    {
+        walk_items(ops, entry.get(1..).unwrap_or(&[]), &mut found);
+    }
+    found
+}
+
+fn walk_items<'a>(ops: &[Op], mut items: &'a [IrItem], found: &mut Vec<u32>) -> &'a [IrItem] {
+    for op in ops {
+        items = walk_item(*op, items, found);
+    }
+    items
+}
+
+/// Walks the operand at the front of `items` and returns the rest, as [`write_op`] reads them.
+fn walk_item<'a>(op: Op, items: &'a [IrItem], found: &mut Vec<u32>) -> &'a [IrItem] {
+    if let Op::Trailing(shape) = op {
+        return walk_items(shape, items, found);
+    }
+    let Some((first, rest)) = items.split_first() else {
+        return items;
+    };
+    match op {
+        Op::Node | Op::OptNode => {
+            if let Some(node) = first.as_int().and_then(|node| u32::try_from(node).ok()) {
+                found.push(node);
+            }
+        }
+        // A reference is two operands in the model: the slot, then the name.
+        Op::Ref => return rest.get(1..).unwrap_or(&[]),
+        Op::List(shape) | Op::FlaggedList(shape) => {
+            for element in first.as_list().unwrap_or(&[]) {
+                if let [op] = shape {
+                    walk_item(*op, std::slice::from_ref(element), found);
+                } else {
+                    walk_items(shape, element.as_list().unwrap_or(&[]), found);
+                }
+            }
+        }
+        _ => {}
+    }
+    rest
+}
+
+pub(crate) fn decode_entry(table: Table, entry: Cells<'_>) -> IrItem {
     let mut cursor = Cursor::new(entry);
     let kind = cursor.next().expect("validated kind");
     let layout = table.layout(i64::from(kind)).expect("validated kind");
@@ -1795,5 +2097,59 @@ fn decode_op(cursor: &mut Cursor<'_>, op: Op, items: &mut Vec<IrItem>) {
             let high = next() as u64;
             items.push(IrItem::Float(f64::from_bits(low | (high << 32))));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Model operands for `ops`, with each node operand a fresh index from `next`.
+    fn synthesize(ops: &[Op], next: &mut i64, nodes: &mut Vec<u32>) -> Vec<IrItem> {
+        let mut items = Vec::new();
+        for op in ops {
+            match op {
+                Op::Node | Op::OptNode => {
+                    nodes.push(*next as u32);
+                    items.push(IrItem::Int(*next));
+                    *next += 1;
+                }
+                Op::Ref => items.extend([IrItem::Int(0), IrItem::Int(0)]),
+                Op::RefPair | Op::OptRef => {
+                    items.push(IrItem::list([IrItem::Int(0), IrItem::Int(0)]))
+                }
+                Op::List(shape) | Op::FlaggedList(shape) => {
+                    let element = synthesize(shape, next, nodes);
+                    items.push(IrItem::list([if shape.len() == 1 {
+                        element.into_iter().next().expect("one operand")
+                    } else {
+                        IrItem::List(element)
+                    }]));
+                }
+                Op::Trailing(shape) => items.extend(synthesize(shape, next, nodes)),
+                Op::F64 => items.push(IrItem::Float(0.0)),
+                _ => items.push(IrItem::Int(0)),
+            }
+        }
+        items
+    }
+
+    /// Every node kind the schema lays out, with a node in every node operand: the walk finds each,
+    /// in order. A kind added to the layouts is walked by this one function, which the template
+    /// extractor uses to find a node's children.
+    #[test]
+    fn every_node_operand_of_every_node_kind_is_walked() {
+        let mut kinds_walked = 0;
+        for kind in 0..256 {
+            let Some(ops) = Table::Nodes.layout(kind) else {
+                continue;
+            };
+            let (mut next, mut nodes) = (10, Vec::new());
+            let mut entry = vec![IrItem::Int(kind)];
+            entry.extend(synthesize(ops, &mut next, &mut nodes));
+            assert_eq!(node_operands(&entry), nodes, "node kind {kind}");
+            kinds_walked += 1;
+        }
+        assert!(kinds_walked > 30, "{kinds_walked} node kinds");
     }
 }

@@ -1,0 +1,793 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 9,
+    "liveNodes": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 145,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 56
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 56
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 56
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 399
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Listed"
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "entries"
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "entry"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "ItemTemplate": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "EntryRow"
+                  }
+                },
+                "ItemsSource": {
+                  "list": [
+                    {
+                      "fields": {
+                        "id": {
+                          "int": "1"
+                        }
+                      },
+                      "record": "Entry"
+                    },
+                    {
+                      "fields": {
+                        "id": {
+                          "int": "2"
+                        }
+                      },
+                      "record": "Entry"
+                    },
+                    {
+                      "fields": {
+                        "id": {
+                          "int": "3"
+                        }
+                      },
+                      "record": "Entry"
+                    }
+                  ]
+                }
+              },
+              "record": "List"
+            }
+          ]
+        },
+        "title": {
+          "string": "listed"
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "item": 0,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 55
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 51
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 393
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "EntryRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": false,
+      "item": 1,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 55
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 51
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 393
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "EntryRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "label": {
+                        "string": "More"
+                      },
+                      "onTapped": {
+                        "action": "Button.Tapped",
+                        "handler": 0,
+                        "side": 0
+                      }
+                    },
+                    "record": "Button"
+                  }
+                ]
+              },
+              "title": {
+                "string": "item 1"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "label": {
+                        "string": "More"
+                      },
+                      "onTapped": {
+                        "action": "Button.Tapped",
+                        "handler": 1,
+                        "side": 0
+                      }
+                    },
+                    "record": "Button"
+                  }
+                ]
+              },
+              "title": {
+                "string": "item 2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 113,
+            "ops": 4
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "EntryRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Entry"
+                      },
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "2"
+                          }
+                        },
+                        "record": "Entry"
+                      },
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "3"
+                          }
+                        },
+                        "record": "Entry"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "listed"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "label": {
+                        "string": "More"
+                      },
+                      "onTapped": {
+                        "action": "Button.Tapped",
+                        "handler": 0,
+                        "side": 0
+                      }
+                    },
+                    "record": "Button"
+                  }
+                ]
+              },
+              "title": {
+                "string": "item 2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 0,
+          "item": 0
+        },
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "label": {
+                        "string": "More"
+                      },
+                      "onTapped": {
+                        "action": "Button.Tapped",
+                        "handler": 1,
+                        "side": 0
+                      }
+                    },
+                    "record": "Button"
+                  }
+                ]
+              },
+              "title": {
+                "string": "item 2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 1
+        }
+      ],
+      "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 18,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "EntryRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Entry"
+                      },
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "2"
+                          }
+                        },
+                        "record": "Entry"
+                      },
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "3"
+                          }
+                        },
+                        "record": "Entry"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "listed"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 9,
+      "liveNodes": 2,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 145,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 56
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 418
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Listed"
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "entries"
+          },
+          {
+            "call": 3,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "entry"
+          }
+        ]
+      },
+      "report": {
+        "all": false,
+        "below": [],
+        "changed": [],
+        "unmatched": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "EntryRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Entry"
+                      },
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "2"
+                          }
+                        },
+                        "record": "Entry"
+                      },
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "3"
+                          }
+                        },
+                        "record": "Entry"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "listed v2"
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "item": 0,
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 4
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 55
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 53
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 412
+          },
+          {
+            "component": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          },
+          {
+            "key": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "EntryRow"
+          }
+        ]
+      },
+      "new": true
+    },
+    {
+      "batch": true,
+      "fuel": 0,
+      "items": [
+        {
+          "content": {
+            "fields": {
+              "children": {
+                "list": [
+                  {
+                    "fields": {
+                      "label": {
+                        "string": "More"
+                      },
+                      "onTapped": {
+                        "action": "Button.Tapped",
+                        "handler": 0,
+                        "side": 0
+                      }
+                    },
+                    "record": "Button"
+                  }
+                ]
+              },
+              "title": {
+                "string": "item 2"
+              }
+            },
+            "record": "Panel"
+          },
+          "element": "List",
+          "field": "ItemTemplate",
+          "index": 1,
+          "item": 0
+        }
+      ],
+      "liveNodes": 4,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 99,
+            "ops": 2
+          }
+        ],
+        "sites": []
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "ItemTemplate": {
+                    "function": {
+                      "module": "main.nx",
+                      "name": "EntryRow"
+                    }
+                  },
+                  "ItemsSource": {
+                    "list": [
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "1"
+                          }
+                        },
+                        "record": "Entry"
+                      },
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "2"
+                          }
+                        },
+                        "record": "Entry"
+                      },
+                      {
+                        "fields": {
+                          "id": {
+                            "int": "3"
+                          }
+                        },
+                        "record": "Entry"
+                      }
+                    ]
+                  }
+                },
+                "record": "List"
+              }
+            ]
+          },
+          "title": {
+            "string": "listed v2"
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

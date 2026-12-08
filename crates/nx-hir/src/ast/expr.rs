@@ -606,6 +606,7 @@ pub enum Expr {
     ///
     /// Example: `for item in items { item * 2 }`
     /// Example with index: `for item, index in items { item + index }`
+    /// Example with a key: `for m in members key m.email { m.name }`
     For {
         /// Loop variable (item)
         item: Name,
@@ -613,6 +614,9 @@ pub enum Expr {
         index: Option<Name>,
         /// Iterable expression
         iterable: ExprId,
+        /// The key the loop writes, `for m in ms key m.email { … }`, evaluated with the item and
+        /// index in scope. A braced key of two or more items is a sequence expression.
+        key: Option<ExprId>,
         /// Loop body expression
         body: ExprId,
         span: TextSpan,

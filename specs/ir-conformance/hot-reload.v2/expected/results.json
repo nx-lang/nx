@@ -1,0 +1,6 @@
+{
+  "main.nx::page": {
+    "$type": "Label",
+    "text": "hot reload"
+  }
+}
