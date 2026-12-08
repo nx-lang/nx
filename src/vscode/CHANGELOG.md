@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.13.0
+
+### Reactive sessions
+- **Breaking.** The instance tree (`InstanceTree`, `take_changes`) is replaced by sessions: a session
+  builds a root once from templates with holes, then on each input (a tap, new root arguments or
+  environment values) re-runs only the holes that read what changed, and writes the result as a
+  binary **value stream** of small edits for the host to apply. Rust `Session`, C `nx_session_*`
+  (ABI 17), and `startSession` in `@nx-lang/sdk-wasm` (ABI 15).
+- Add the value stream: the `nx-value-stream` crate and `@nx-lang/value-stream`, which keeps a
+  mirror of the session's output, and `@nx-lang/web`, which applies it to the DOM.
+- Add type-level keys: `key email`, or `key { workspace email }`, as the first line of a record
+  body. `for` keeps each item's state and output by its key; `for … key …` overrides it.
+- Environment reads follow where markup is placed: markup passed as content reads the environment
+  where it ends up, as in React and SwiftUI; handlers still read it where they are written. Images
+  that use this require `environment-v4`.
+- Realized items: a host builds a long list's items lazily, as they scroll into view, in the list's
+  environment and keyed by the item's key (`realize_item`, `release_item`).
+- Hot reload: `reload` swaps in a new program and keeps each component's state when its state
+  declaration did not change, resetting it and what is inside it otherwise, with a report of what
+  was reset; `resetAll` resets everything. `undoFlush` (with `keepUndo`) backs out the last batch.
+- Session calls are faster: journaled tables make a flush of a 20,000-row list about 38x cheaper.
+- A metered build of the runtime counts each operation by the site that ran it, for cost reports.
+
+### Runtime
+- The Rust IR runtime is faster on common paths: calls, sequences and frames.
+
+### Editor and Visual view (unstable)
+- `<nx-viewer>` has `liveTypingDelay` (300 ms by default); a host that applies live edits
+  quickly sets 0 so typing in a field goes live with every keystroke. Text being composed with an
+  input method goes live once it is composed.
+- The P3 gamut tag in the named-values list is centered on its swatch.
+
 ## 0.12.0
 
 ### Environment values and design tokens
