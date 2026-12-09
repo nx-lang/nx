@@ -651,17 +651,129 @@ fn open_damaged(
     NxIrImage::open(&bytes).map(|_| ())
 }
 
-fn assert_refused(artifact: &NxIrArtifact, needle: &str, damage: impl FnOnce(&mut NxIrTemplates)) {
-    match open_damaged(artifact, damage) {
-        Err(NxIrImageError::Templates(message)) => {
-            assert!(
-                message.contains(needle),
-                "expected {needle:?} in {message:?}"
-            )
+/// An image the reader refuses, as `specs/ir-templates/refused/` keeps it.
+struct RefusedImage {
+    name: &'static str,
+    /// What the reader says of the section, without the diagnostic's frame.
+    message: String,
+    bytes: Vec<u8>,
+}
+
+/// A module and the revision of a library it is refused linking with, as
+/// `specs/ir-templates/refused/link/` keeps the pair.
+struct RefusedLink {
+    name: &'static str,
+    declaration: &'static str,
+    message: String,
+    module: Vec<u8>,
+    library: Vec<u8>,
+}
+
+/// The refusals the tests below make. Each test asserts its own; the corpus test at the end of
+/// the file collects them all and keeps them as files every reader runs.
+#[derive(Default)]
+struct Refusals {
+    images: Vec<RefusedImage>,
+    links: Vec<RefusedLink>,
+}
+
+impl Refusals {
+    /// Asserts that the reader refuses `bytes` with `nx-ir-templates` naming `needle`.
+    fn refused_image(&mut self, name: &'static str, bytes: Vec<u8>, needle: &str) {
+        match NxIrImage::open(&bytes).map(|_| ()) {
+            Err(NxIrImageError::Templates(message)) => {
+                assert!(
+                    message.contains(needle),
+                    "{name}: expected {needle:?} in {message:?}"
+                );
+                self.images.push(RefusedImage {
+                    name,
+                    message,
+                    bytes,
+                });
+            }
+            other => panic!("{name}: expected nx-ir-templates naming {needle:?}, got {other:?}"),
         }
-        other => panic!("expected nx-ir-templates naming {needle:?}, got {other:?}"),
+    }
+
+    /// Asserts that the reader refuses the image of `artifact` after `damage`.
+    fn refused(
+        &mut self,
+        name: &'static str,
+        artifact: &NxIrArtifact,
+        needle: &str,
+        damage: impl FnOnce(&mut NxIrTemplates),
+    ) {
+        let mut artifact = artifact.clone();
+        damage(artifact.templates.as_mut().expect("templates"));
+        let bytes = write_nx_ir_image(&artifact).expect("image");
+        self.refused_image(name, bytes, needle);
+    }
+
+    /// Asserts that linking `app`, compiled against `ui`, with the `ui.nx` compiled from `other`
+    /// fails with `nx-ir-templates-link`, naming `app.nx`, a template and `declaration`.
+    fn link_refused(
+        &mut self,
+        name: &'static str,
+        app: &str,
+        ui: &str,
+        other: &str,
+        declaration: &'static str,
+    ) {
+        let (module, library) = link_pair(app, ui, other);
+        let error = link_images(&module, &library).expect_err("linking is refused");
+        let message = templates_link_message(name, &error, declaration);
+        self.links.push(RefusedLink {
+            name,
+            declaration,
+            message,
+            module,
+            library,
+        });
     }
 }
+
+/// Makes a test of each function that takes the refusals it makes, and collects them all.
+macro_rules! refusal_tests {
+    ($($name:ident),* $(,)?) => {
+        mod refuses {
+            $(
+                #[test]
+                fn $name() {
+                    super::$name(&mut super::Refusals::default());
+                }
+            )*
+        }
+
+        fn all_refusals() -> Refusals {
+            let mut sink = Refusals::default();
+            $($name(&mut sink);)*
+            sink
+        }
+    };
+}
+
+refusal_tests!(
+    each_malformed_section_is_refused_with_nx_ir_templates,
+    entry_rules_are_checked,
+    the_reader_refuses_entries_out_of_order,
+    the_reader_refuses_a_spread_list_its_bags_do_not_set,
+    the_reader_refuses_a_child_cut_out_into_a_template_of_its_own,
+    the_reader_refuses_template_nodes_out_of_pre_order,
+    the_reader_checks_a_static_number_at_a_float32_field,
+    the_reader_refuses_each_remaining_entry_rule,
+    several_items_on_a_single_valued_content_field_are_positioned,
+    a_section_with_cells_after_its_tables_is_refused,
+    a_linked_declaration_that_lost_a_default_is_refused_at_link,
+    a_linked_declaration_that_gained_a_default_is_refused_at_link,
+    a_field_reference_outside_the_linked_field_list_is_refused_at_link,
+    a_linked_union_case_that_is_no_longer_constant_is_refused_at_link,
+    a_linked_union_case_that_became_constant_is_refused_at_link,
+    a_literal_that_is_no_longer_the_linked_fields_value_is_refused_at_link,
+    a_linked_content_field_that_moved_or_admits_many_is_refused_at_link,
+    deferred_markup_is_checked_at_link_like_any_template,
+    a_linked_emit_list_that_changed_is_refused_at_link,
+);
 
 const READER: &str = r#"
 type Item = { label: string size: int = 2 tone: string = "plain" }
@@ -702,8 +814,7 @@ fn an_image_without_the_section_still_opens() {
     assert_eq!(image.template_for_root(0), None);
 }
 
-#[test]
-fn each_malformed_section_is_refused_with_nx_ir_templates() {
+fn each_malformed_section_is_refused_with_nx_ir_templates(sink: &mut Refusals) {
     let artifact = entry(READER);
     // A construction left out of the section, named.
     let first = templates(&artifact).templates[0]
@@ -712,39 +823,59 @@ fn each_malformed_section_is_refused_with_nx_ir_templates() {
         .map(|n| n.node)
         .min()
         .unwrap();
-    assert_refused(
+    sink.refused(
+        "construction-left-out",
         &artifact,
         &format!("node {first} is a construction that no template node describes"),
         |t| {
             t.templates.remove(0);
         },
     );
-    assert_refused(&artifact, "not after the template before it", |t| {
-        t.templates.swap(0, 1);
-    });
-    assert_refused(&artifact, "root is not template node 0's node", |t| {
-        t.templates[0].root += 1;
-    });
-    assert_refused(&artifact, "declaration", |t| {
+    sink.refused(
+        "templates-out-of-root-order",
+        &artifact,
+        "not after the template before it",
+        |t| {
+            t.templates.swap(0, 1);
+        },
+    );
+    sink.refused(
+        "root-not-template-node-0",
+        &artifact,
+        "root is not template node 0's node",
+        |t| {
+            t.templates[0].root += 1;
+        },
+    );
+    sink.refused("declaration-out-of-range", &artifact, "declaration", |t| {
         t.templates[0].declaration = 99;
     });
-    assert_refused(&artifact, "is not an actionHandler node", |t| {
-        t.templates[0].handler = t.templates[0].root;
-    });
-    assert_refused(&artifact, "is not a case", |t| {
+    sink.refused(
+        "handler-not-an-action-handler",
+        &artifact,
+        "is not an actionHandler node",
+        |t| {
+            t.templates[0].handler = t.templates[0].root;
+        },
+    );
+    sink.refused("case-of-no-union", &artifact, "is not a case", |t| {
         t.templates[0].case = 0;
     });
     let last = templates(&artifact).templates.len() - 1;
-    assert_refused(&artifact, "runs do not follow", |t| {
+    sink.refused("runs-do-not-follow", &artifact, "runs do not follow", |t| {
         t.templates[last].nodes[0].static_start = 1;
     });
-    assert_refused(&artifact, "does not follow a parent before it", |t| {
-        t.templates[last].nodes[1].parent = 1;
-    });
+    sink.refused(
+        "parent-not-before-child",
+        &artifact,
+        "does not follow a parent before it",
+        |t| {
+            t.templates[last].nodes[1].parent = 1;
+        },
+    );
 }
 
-#[test]
-fn entry_rules_are_checked() {
+fn entry_rules_are_checked(sink: &mut Refusals) {
     let artifact = entry(READER);
     let last = templates(&artifact).templates.len() - 1;
     let box_template = &templates(&artifact).templates[last];
@@ -761,7 +892,7 @@ fn entry_rules_are_checked() {
         .find(|index| box_template.holes[*index as usize].kind == DEFAULT)
         .unwrap() as usize;
     // A static entry whose node is not a literal.
-    assert_refused(&artifact, "is not a literal", |t| {
+    sink.refused("static-not-a-literal", &artifact, "is not a literal", |t| {
         let template = &mut t.templates[last];
         let hole = template
             .holes
@@ -772,80 +903,140 @@ fn entry_rules_are_checked() {
         template.statics[0].node = hole;
     });
     // A conditional default whose field no spread can set, and a default that should be.
-    assert_refused(&artifact, "conditional", |t| {
-        t.templates[last].holes[default].extra = 0;
-    });
-    assert_refused(&artifact, "not the fields its bags set", |t| {
-        t.templates[last].spread_fields[0].clear();
-    });
+    sink.refused(
+        "default-not-conditional-under-a-spread",
+        &artifact,
+        "conditional",
+        |t| {
+            t.templates[last].holes[default].extra = 0;
+        },
+    );
+    sink.refused(
+        "spread-list-emptied",
+        &artifact,
+        "not the fields its bags set",
+        |t| {
+            t.templates[last].spread_fields[0].clear();
+        },
+    );
     // A spread hole's list out of range, and at another position.
-    assert_refused(&artifact, "field list is out of range", |t| {
-        t.templates[last].holes[spread].extra = 9;
-    });
-    assert_refused(&artifact, "is not one spread hole", |t| {
-        t.templates[last].holes[spread].position = 7;
-    });
+    sink.refused(
+        "spread-list-out-of-range",
+        &artifact,
+        "field list is out of range",
+        |t| {
+            t.templates[last].holes[spread].extra = 9;
+        },
+    );
+    sink.refused(
+        "spread-at-another-position",
+        &artifact,
+        "is not one spread hole",
+        |t| {
+            t.templates[last].holes[spread].position = 7;
+        },
+    );
     // A field reference with bit 31, and the handler bit on a record.
-    assert_refused(&artifact, "bit 31", |t| {
+    sink.refused("field-reference-bit-31", &artifact, "bit 31", |t| {
         t.templates[last].holes[default].field |= 1 << 31;
     });
-    assert_refused(&artifact, "handler bit", |t| {
+    sink.refused("handler-bit-on-a-record", &artifact, "handler bit", |t| {
         t.templates[last].holes[default].field |= HANDLER_FIELD;
     });
     // A field outside the declaration, and a property addressed as the wrong field.
-    assert_refused(&artifact, "outside the field list", |t| {
-        t.templates[last].holes[default].field = 9;
-    });
+    sink.refused(
+        "field-outside-the-declaration",
+        &artifact,
+        "outside the field list",
+        |t| {
+            t.templates[last].holes[default].field = 9;
+        },
+    );
     // A default hole whose node is not the declared default, and one with node none locally.
-    assert_refused(&artifact, "not its declared default", |t| {
-        t.templates[last].holes[default].node = t.templates[last].root;
-    });
-    assert_refused(&artifact, "not its declared default", |t| {
-        t.templates[last].holes[default].node = NONE;
-    });
+    sink.refused(
+        "default-hole-not-the-declared-default",
+        &artifact,
+        "not its declared default",
+        |t| {
+            t.templates[last].holes[default].node = t.templates[last].root;
+        },
+    );
+    sink.refused(
+        "default-hole-node-none-locally",
+        &artifact,
+        "not its declared default",
+        |t| {
+            t.templates[last].holes[default].node = NONE;
+        },
+    );
     // A left-out defaulted field with no default entry.
-    assert_refused(&artifact, "default entries", |t| {
-        let template = &mut t.templates[last];
-        let tnode = template.nodes[item];
-        let statics =
-            tnode.static_start as usize..(tnode.static_start + tnode.static_count) as usize;
-        let tone = statics
-            .clone()
-            .find(|index| template.statics[*index].field == 2)
-            .unwrap();
-        template.statics.remove(tone);
-        template.nodes[item].static_count -= 1;
-        for later in item + 1..template.nodes.len() {
-            template.nodes[later].static_start -= 1;
-        }
-    });
+    sink.refused(
+        "defaulted-field-without-an-entry",
+        &artifact,
+        "default entries",
+        |t| {
+            let template = &mut t.templates[last];
+            let tnode = template.nodes[item];
+            let statics =
+                tnode.static_start as usize..(tnode.static_start + tnode.static_count) as usize;
+            let tone = statics
+                .clone()
+                .find(|index| template.statics[*index].field == 2)
+                .unwrap();
+            template.statics.remove(tone);
+            template.nodes[item].static_count -= 1;
+            for later in item + 1..template.nodes.len() {
+                template.nodes[later].static_start -= 1;
+            }
+        },
+    );
     // An element without its shape, and with another tag's.
-    assert_refused(&artifact, "no shape", |t| {
+    sink.refused("element-without-a-shape", &artifact, "no shape", |t| {
         t.templates[last].nodes[0].shape = NONE;
     });
-    assert_refused(&artifact, "shape is not the shape", |t| {
-        let other = t.templates[last]
-            .nodes
-            .iter()
-            .rposition(|n| n.shape != NONE)
-            .unwrap();
-        t.templates[last].nodes[0].shape = t.templates[last].nodes[other].shape;
-    });
+    sink.refused(
+        "element-with-another-tags-shape",
+        &artifact,
+        "shape is not the shape",
+        |t| {
+            let other = t.templates[last]
+                .nodes
+                .iter()
+                .rposition(|n| n.shape != NONE)
+                .unwrap();
+            t.templates[last].nodes[0].shape = t.templates[last].nodes[other].shape;
+        },
+    );
     // A content item at the wrong position, and an items hole where a value hole belongs.
-    assert_refused(&artifact, "wrong position", |t| {
-        let template = &mut t.templates[last];
-        let child = template.nodes.iter().position(|n| n.position == 1).unwrap();
-        template.nodes[child].position = 5;
-    });
-    assert_refused(&artifact, "hole where the other kind belongs", |t| {
-        let template = &mut t.templates[last];
-        let items = template.holes.iter().position(|h| h.kind == ITEMS).unwrap();
-        template.holes[items].kind = VALUE;
-    });
+    sink.refused(
+        "content-item-at-the-wrong-position",
+        &artifact,
+        "wrong position",
+        |t| {
+            let template = &mut t.templates[last];
+            let child = template.nodes.iter().position(|n| n.position == 1).unwrap();
+            template.nodes[child].position = 5;
+        },
+    );
+    sink.refused(
+        "value-hole-on-many-content",
+        &artifact,
+        "hole where the other kind belongs",
+        |t| {
+            let template = &mut t.templates[last];
+            let items = template.holes.iter().position(|h| h.kind == ITEMS).unwrap();
+            template.holes[items].kind = VALUE;
+        },
+    );
     // A hole naming another template node.
-    assert_refused(&artifact, "names another template node", |t| {
-        t.templates[last].holes[default].tnode = 0;
-    });
+    sink.refused(
+        "hole-names-another-template-node",
+        &artifact,
+        "names another template node",
+        |t| {
+            t.templates[last].holes[default].tnode = 0;
+        },
+    );
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -889,53 +1080,76 @@ let spread(on: boolean) = <td if on { class="a" title="b" } />
 let nested(text: string) = <div><span><i>{text}</i></span><b /></div>
 "#;
 
-#[test]
-fn the_reader_refuses_entries_out_of_order() {
+fn the_reader_refuses_entries_out_of_order(sink: &mut Refusals) {
     let artifact = entry(ORDER);
     // Two static entries swapped, so they are not sorted by field and position.
     let tags = template_in(&artifact, "tags");
-    assert_refused(&artifact, "is not after the one before it by field", |t| {
-        t.templates[tags].statics.swap(0, 1);
-    });
+    sink.refused(
+        "statics-swapped",
+        &artifact,
+        "is not after the one before it by field",
+        |t| {
+            t.templates[tags].statics.swap(0, 1);
+        },
+    );
     // Two items holes swapped, against the order of the content items they hold.
-    assert_refused(&artifact, "out of the order of the entries", |t| {
-        t.templates[tags].holes.swap(0, 1);
-    });
+    sink.refused(
+        "items-holes-swapped",
+        &artifact,
+        "out of the order of the entries",
+        |t| {
+            t.templates[tags].holes.swap(0, 1);
+        },
+    );
     // A default hole moved before the value holes.
     let root = template_in(&artifact, "root");
-    assert_refused(&artifact, "out of the order of the entries", |t| {
-        let template = &mut t.templates[root];
-        let default = template
-            .holes
-            .iter()
-            .position(|hole| hole.kind == DEFAULT)
-            .unwrap();
-        let hole = template.holes.remove(default);
-        template.holes.insert(0, hole);
-    });
+    sink.refused(
+        "default-hole-before-value-holes",
+        &artifact,
+        "out of the order of the entries",
+        |t| {
+            let template = &mut t.templates[root];
+            let default = template
+                .holes
+                .iter()
+                .position(|hole| hole.kind == DEFAULT)
+                .unwrap();
+            let hole = template.holes.remove(default);
+            template.holes.insert(0, hole);
+        },
+    );
 }
 
-#[test]
-fn the_reader_refuses_a_spread_list_its_bags_do_not_set() {
+fn the_reader_refuses_a_spread_list_its_bags_do_not_set(sink: &mut Refusals) {
     let artifact = entry(ORDER);
     let spread = template_in(&artifact, "spread");
     // A field repeated in the list, and a field dropped from it.
-    assert_refused(&artifact, "not the fields its bags set", |t| {
-        let list = &mut t.templates[spread].spread_fields[0];
-        list.push(list[0]);
-    });
-    assert_refused(&artifact, "not the fields its bags set", |t| {
-        t.templates[spread].spread_fields[0].pop();
-    });
+    sink.refused(
+        "spread-list-repeats-a-field",
+        &artifact,
+        "not the fields its bags set",
+        |t| {
+            let list = &mut t.templates[spread].spread_fields[0];
+            list.push(list[0]);
+        },
+    );
+    sink.refused(
+        "spread-list-drops-a-field",
+        &artifact,
+        "not the fields its bags set",
+        |t| {
+            t.templates[spread].spread_fields[0].pop();
+        },
+    );
 }
 
-#[test]
-fn the_reader_refuses_a_child_cut_out_into_a_template_of_its_own() {
+fn the_reader_refuses_a_child_cut_out_into_a_template_of_its_own(sink: &mut Refusals) {
     let artifact = entry(ORDER);
     let nested = template_in(&artifact, "nested");
     // The `b` child of the `div` becomes the root of a template, and the `div` holds it in an
     // items hole. The `b` template comes first, by root, so its root is what the reader refuses.
-    assert_refused(
+    sink.refused(
+        "child-cut-into-a-template-held-by-a-hole",
         &artifact,
         "is a property value or content item of another construction",
         |t| {
@@ -969,7 +1183,8 @@ fn the_reader_refuses_a_child_cut_out_into_a_template_of_its_own() {
         },
     );
     // The same with the hole left out: the `b` template's root is a content item of the `div`.
-    assert_refused(
+    sink.refused(
+        "child-cut-into-a-template",
         &artifact,
         "is a property value or content item of another construction",
         |t| {
@@ -994,22 +1209,26 @@ fn the_reader_refuses_a_child_cut_out_into_a_template_of_its_own() {
     );
 }
 
-#[test]
-fn the_reader_refuses_template_nodes_out_of_pre_order() {
+fn the_reader_refuses_template_nodes_out_of_pre_order(sink: &mut Refusals) {
     let artifact = entry(ORDER);
     let nested = template_in(&artifact, "nested");
     // `div` (0), `span` (1), `i` (2) under `span`, `b` (3): move `b` before `i`, so `i` follows a
     // node that is not its parent's subtree.
-    assert_refused(&artifact, "is not in pre-order", |t| {
-        let template = &mut t.templates[nested];
-        template.nodes.swap(2, 3);
-        for hole in &mut template.holes {
-            if hole.tnode == 2 {
-                hole.tnode = 3;
+    sink.refused(
+        "template-nodes-out-of-pre-order",
+        &artifact,
+        "is not in pre-order",
+        |t| {
+            let template = &mut t.templates[nested];
+            template.nodes.swap(2, 3);
+            for hole in &mut template.holes {
+                if hole.tnode == 2 {
+                    hole.tnode = 3;
+                }
             }
-        }
-        retile(template);
-    });
+            retile(template);
+        },
+    );
 }
 
 const MORE_RULES: &str = r#"
@@ -1026,13 +1245,9 @@ let cells(text: string) = <row><td class="a">{text}</td><td title="b" /></row>
 let label(text: string) = <Holder state={State.idle} />
 "#;
 
-/// `artifact` with the number node of `Swatch`'s static at `field` repointed at a new `float`
-/// constant `value`, opened.
-fn open_with_static_number(
-    artifact: &NxIrArtifact,
-    field: u32,
-    value: f64,
-) -> Result<(), NxIrImageError> {
+/// The image of `artifact` with the number node of `Swatch`'s static at `field` repointed at a new
+/// `float` constant `value`.
+fn image_with_static_number(artifact: &NxIrArtifact, field: u32, value: f64) -> Vec<u8> {
     let mut artifact = artifact.clone();
     let node = templates(&artifact).templates[0]
         .statics
@@ -1046,119 +1261,156 @@ fn open_with_static_number(
     ]));
     let constant = (artifact.constants.len() - 1) as i64;
     artifact.nodes[node as usize] = IrItem::ints([nx_ir::kinds::node::NUMBER, constant]);
-    let bytes = write_nx_ir_image(&artifact).expect("image");
-    NxIrImage::open(&bytes).map(|_| ())
+    write_nx_ir_image(&artifact).expect("image")
 }
 
-#[test]
-fn the_reader_checks_a_static_number_at_a_float32_field() {
+fn the_reader_checks_a_static_number_at_a_float32_field(sink: &mut Refusals) {
     let artifact = entry(SWATCH);
     // A decimal that is not a `float32` is static there: a consumer rounds it.
-    open_with_static_number(&artifact, 0, 0.623).expect("a decimal at a float32 field");
+    NxIrImage::open(&image_with_static_number(&artifact, 0, 0.623))
+        .expect("a decimal at a float32 field");
     // An integral value that is not exactly a `float32` is refused by normalization, not rounded,
     // so it is no static entry, at a constrained field, a plain one or as a default.
-    for field in [0, 1, 3] {
-        match open_with_static_number(&artifact, field, 16_777_217.0) {
-            Err(NxIrImageError::Templates(message)) => assert!(
-                message.contains("is not a value a float32 field takes"),
-                "{message}"
-            ),
-            other => panic!("expected nx-ir-templates, got {other:?}"),
-        }
+    for (name, field) in [
+        ("static-number-inexact-at-a-constrained-float32", 0),
+        ("static-number-inexact-at-a-float32", 1),
+        ("static-number-inexact-as-a-float32-default", 3),
+    ] {
+        sink.refused_image(
+            name,
+            image_with_static_number(&artifact, field, 16_777_217.0),
+            "is not a value a float32 field takes",
+        );
     }
     // At a `float64` field the same value is the field's value.
-    open_with_static_number(&artifact, 5, 16_777_217.0).expect("an integral float64");
+    NxIrImage::open(&image_with_static_number(&artifact, 5, 16_777_217.0))
+        .expect("an integral float64");
 }
 
-#[test]
-fn the_reader_refuses_each_remaining_entry_rule() {
+fn the_reader_refuses_each_remaining_entry_rule(sink: &mut Refusals) {
     let artifact = entry(MORE_RULES);
     let holder = template_in(&artifact, "holder");
     let cells = template_in(&artifact, "cells");
     // A static `unionCase` of a local case that is not constant: `mode`'s default names the
     // `State.loaded` construction.
-    assert_refused(&artifact, "union case that is not constant", |t| {
-        let template = &mut t.templates[holder];
-        let loaded = template.nodes[1].node;
-        template.statics[0].node = loaded;
-    });
+    sink.refused(
+        "static-union-case-not-constant",
+        &artifact,
+        "union case that is not constant",
+        |t| {
+            let template = &mut t.templates[holder];
+            let loaded = template.nodes[1].node;
+            template.statics[0].node = loaded;
+        },
+    );
     // A field both static and a hole: `mode`'s default static moved onto `state`.
-    assert_refused(&artifact, "has a default entry and another entry", |t| {
-        let template = &mut t.templates[holder];
-        let state = template.nodes[1].field;
-        template.statics[0].field = state;
-    });
+    sink.refused(
+        "field-static-and-set",
+        &artifact,
+        "has a default entry and another entry",
+        |t| {
+            let template = &mut t.templates[holder];
+            let state = template.nodes[1].field;
+            template.statics[0].field = state;
+        },
+    );
     // A value hole turned into an items hole on a property.
-    assert_refused(&artifact, "is not held by one value entry", |t| {
-        let template = &mut t.templates[holder];
-        let hole = template.holes.iter().position(|h| h.kind == VALUE).unwrap();
-        template.holes[hole].kind = ITEMS;
-    });
+    sink.refused(
+        "items-hole-on-a-property",
+        &artifact,
+        "is not held by one value entry",
+        |t| {
+            let template = &mut t.templates[holder];
+            let hole = template.holes.iter().position(|h| h.kind == VALUE).unwrap();
+            template.holes[hole].kind = ITEMS;
+        },
+    );
     // A tnode on a node that is not a construction: `label`'s root moved to its `State.idle`.
     let label = template_in(&artifact, "label");
-    assert_refused(&artifact, "not a construction", |t| {
-        let template = &mut t.templates[label];
-        let idle = template.statics[0].node;
-        template.root = idle;
-        template.nodes[0].node = idle;
-    });
+    sink.refused(
+        "template-node-on-a-constant-case",
+        &artifact,
+        "not a construction",
+        |t| {
+            let template = &mut t.templates[label];
+            let idle = template.statics[0].node;
+            template.root = idle;
+            template.nodes[0].node = idle;
+        },
+    );
     // A default entry on an element: the first `td` leaves the shape's `title` out.
-    assert_refused(&artifact, "an element has a default entry", |t| {
-        let template = &mut t.templates[cells];
-        let td = 1;
-        let shape = t.shapes[template.nodes[td].shape as usize].clone();
-        let title = shape
-            .names
-            .iter()
-            .position(|name| {
-                artifact.strings.get(*name as usize).map(String::as_str) == Some("title")
-            })
-            .unwrap() as u32;
-        let at = (template.nodes[td].hole_start + template.nodes[td].hole_count) as usize;
-        template.holes.insert(
-            at,
-            NxIrHole {
-                kind: DEFAULT,
-                tnode: td as u32,
-                field: title,
-                position: NONE,
-                node: NONE,
-                extra: 0,
-            },
-        );
-        template.nodes[td].hole_count += 1;
-        retile(template);
-    });
+    sink.refused(
+        "default-entry-on-an-element",
+        &artifact,
+        "an element has a default entry",
+        |t| {
+            let template = &mut t.templates[cells];
+            let td = 1;
+            let shape = t.shapes[template.nodes[td].shape as usize].clone();
+            let title = shape
+                .names
+                .iter()
+                .position(|name| {
+                    artifact.strings.get(*name as usize).map(String::as_str) == Some("title")
+                })
+                .unwrap() as u32;
+            let at = (template.nodes[td].hole_start + template.nodes[td].hole_count) as usize;
+            template.holes.insert(
+                at,
+                NxIrHole {
+                    kind: DEFAULT,
+                    tnode: td as u32,
+                    field: title,
+                    position: NONE,
+                    node: NONE,
+                    extra: 0,
+                },
+            );
+            template.nodes[td].hole_count += 1;
+            retile(template);
+        },
+    );
     // A default entry on an update record (Implementation Note 1): `note` is left out.
     let handler = templates(&artifact)
         .templates
         .iter()
         .position(|template| template.handler != NONE)
         .expect("the update record's template, in the handler body");
-    assert_refused(&artifact, "an update record has a default entry", |t| {
-        let template = &mut t.templates[handler];
-        let update = 0;
-        let at = (template.nodes[update].hole_start + template.nodes[update].hole_count) as usize;
-        template.holes.insert(
-            at,
-            NxIrHole {
-                kind: DEFAULT,
-                tnode: update as u32,
-                field: 1,
-                position: NONE,
-                node: NONE,
-                extra: 0,
-            },
-        );
-        template.nodes[update].hole_count += 1;
-        retile(template);
-    });
+    sink.refused(
+        "default-entry-on-an-update-record",
+        &artifact,
+        "an update record has a default entry",
+        |t| {
+            let template = &mut t.templates[handler];
+            let update = 0;
+            let at =
+                (template.nodes[update].hole_start + template.nodes[update].hole_count) as usize;
+            template.holes.insert(
+                at,
+                NxIrHole {
+                    kind: DEFAULT,
+                    tnode: update as u32,
+                    field: 1,
+                    position: NONE,
+                    node: NONE,
+                    extra: 0,
+                },
+            );
+            template.nodes[update].hole_count += 1;
+            retile(template);
+        },
+    );
     // A child tnode whose node its parent does not hold: the second `td` hung under the first.
-    assert_refused(&artifact, "is not held by one content entry", |t| {
-        let template = &mut t.templates[cells];
-        let second = template.nodes.len() - 1;
-        template.nodes[second].parent = 1;
-    });
+    sink.refused(
+        "child-its-parent-does-not-hold",
+        &artifact,
+        "is not held by one content entry",
+        |t| {
+            let template = &mut t.templates[cells];
+            let second = template.nodes.len() - 1;
+            template.nodes[second].parent = 1;
+        },
+    );
 }
 
 #[test]
@@ -1207,8 +1459,7 @@ fn a_linked_union_case_is_accepted_as_a_static_entry_or_a_template_node() {
 /// evaluation would reject it, so no program reaches it. The reader's rule for it is exercised on a
 /// hand-built node, a second content item added to a one-item body: the `true` that `flag`
 /// returns, since a node names only nodes before it.
-#[test]
-fn several_items_on_a_single_valued_content_field_are_positioned() {
+fn several_items_on_a_single_valued_content_field_are_positioned(sink: &mut Refusals) {
     let mut artifact = entry(
         "let flag(): boolean = { true }\ntype One = { content body: object }\n\
          let root(x: int) = <One>{x}</One>\n",
@@ -1243,12 +1494,47 @@ fn several_items_on_a_single_valued_content_field_are_positioned() {
     };
     open_damaged(&artifact, positioned).expect("two items, positioned");
     // The same two items with the first left at position `none`, as a one-item body would be.
-    assert_refused(&artifact, "wrong position", |t| {
-        positioned(t);
-        let template = &mut t.templates[0];
-        template.holes[0].kind = VALUE;
-        template.holes[0].position = NONE;
-    });
+    sink.refused(
+        "single-content-first-item-unpositioned",
+        &artifact,
+        "wrong position",
+        |t| {
+            positioned(t);
+            let template = &mut t.templates[0];
+            template.holes[0].kind = VALUE;
+            template.holes[0].position = NONE;
+        },
+    );
+}
+
+/// The header cell that holds the image's length, and the directory after the header: three cells
+/// an entry, its kind, offset and length.
+const IMAGE_LENGTH_AT: usize = 8;
+const DIRECTORY_AT: usize = 16;
+
+/// A section with cells after its template table: the templates section is the image's last, so
+/// one cell is added to it, to its directory entry and to the image's length.
+fn a_section_with_cells_after_its_tables_is_refused(sink: &mut Refusals) {
+    let mut bytes = write_nx_ir_image(&entry(READER)).expect("image");
+    let cell = |bytes: &[u8], at: usize| {
+        u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
+    };
+    let count = cell(&bytes, DIRECTORY_AT - 4) as usize;
+    let templates = (0..count)
+        .map(|entry| DIRECTORY_AT + entry * 12)
+        .find(|at| cell(&bytes, *at) == nx_ir::section::TEMPLATES)
+        .expect("the templates section's directory entry");
+    let (offset, length) = (cell(&bytes, templates + 4), cell(&bytes, templates + 8));
+    assert_eq!((offset + length) as usize, bytes.len(), "the last section");
+    bytes[templates + 8..templates + 12].copy_from_slice(&(length + 4).to_le_bytes());
+    bytes.extend_from_slice(&0u32.to_le_bytes());
+    let total = bytes.len() as u32;
+    bytes[IMAGE_LENGTH_AT..IMAGE_LENGTH_AT + 4].copy_from_slice(&total.to_le_bytes());
+    sink.refused_image(
+        "cells-after-the-template-table",
+        bytes,
+        "cells after the template table",
+    );
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1481,6 +1767,34 @@ fn program_images(app: &str, ui: &str) -> std::collections::BTreeMap<String, Vec
         .collect()
 }
 
+/// The image of `app`, compiled against `ui`, and the image of the `ui.nx` compiled from `other`.
+fn link_pair(app: &str, ui: &str, other: &str) -> (Vec<u8>, Vec<u8>) {
+    let mut images = program_images(app, ui);
+    let replaced = program_images("import \"./ui.nx\"\nlet unused() = 1\n", other)
+        .remove("ui.nx")
+        .expect("the other ui.nx");
+    assert_ne!(images["ui.nx"], replaced, "the two revisions are the same");
+    (images.remove("app.nx").expect("app.nx"), replaced)
+}
+
+/// Links the image of `app.nx` with the image of a `ui.nx`, allowing the version mismatch.
+fn link_images(
+    module: &[u8],
+    library: &[u8],
+) -> Result<nx_ir_runtime::Program, nx_ir_runtime::NxIrRuntimeError> {
+    use nx_ir_runtime::{LinkOptions, PreparedModule, Program};
+
+    let prepare = |bytes: &[u8]| PreparedModule::prepare(bytes.to_vec());
+    let library = prepare(library)?;
+    Program::link(
+        &prepare(module)?,
+        |identity| (identity == "ui.nx").then(|| library.clone()),
+        &LinkOptions {
+            allow_version_mismatch: true,
+        },
+    )
+}
+
 /// Links `app`, compiled against `ui`, with the `ui.nx` compiled from `other` instead, allowing
 /// the version mismatch.
 fn link_against(
@@ -1488,38 +1802,29 @@ fn link_against(
     ui: &str,
     other: &str,
 ) -> Result<nx_ir_runtime::Program, nx_ir_runtime::NxIrRuntimeError> {
-    use nx_ir_runtime::{LinkOptions, PreparedModule, Program};
-
-    let mut images = program_images(app, ui);
-    let replaced = program_images("import \"./ui.nx\"\nlet unused() = 1\n", other)
-        .remove("ui.nx")
-        .expect("the other ui.nx");
-    assert_ne!(images["ui.nx"], replaced, "the two revisions are the same");
-    images.insert("ui.nx".to_string(), replaced);
-    let prepare = |identity: &str| {
-        images
-            .get(identity)
-            .map(|bytes| PreparedModule::prepare(bytes.clone()).expect("the image prepares"))
-    };
-    Program::link(
-        &prepare("app.nx").expect("app.nx"),
-        prepare,
-        &LinkOptions {
-            allow_version_mismatch: true,
-        },
-    )
+    let (module, library) = link_pair(app, ui, other);
+    link_images(&module, &library)
 }
 
-/// Linking fails with `nx-ir-templates-link`, naming `app.nx`, a template and `declaration`.
-fn assert_templates_link_refused(app: &str, ui: &str, other: &str, declaration: &str) {
-    let error = link_against(app, ui, other).expect_err("linking is refused");
-    let found = error.diagnostics.iter().any(|diagnostic| {
-        diagnostic.code == "nx-ir-templates-link"
-            && diagnostic.message.contains("'app.nx'")
-            && diagnostic.message.contains("template ")
-            && diagnostic.message.contains(&format!("'{declaration}'"))
-    });
-    assert!(found, "{:?}", error.diagnostics);
+/// The message of the `nx-ir-templates-link` diagnostic of `error`, which names `app.nx`, a
+/// template and `declaration`.
+fn templates_link_message(
+    name: &str,
+    error: &nx_ir_runtime::NxIrRuntimeError,
+    declaration: &str,
+) -> String {
+    error
+        .diagnostics
+        .iter()
+        .find(|diagnostic| {
+            diagnostic.code == "nx-ir-templates-link"
+                && diagnostic.message.contains("'app.nx'")
+                && diagnostic.message.contains("template ")
+                && diagnostic.message.contains(&format!("'{declaration}'"))
+        })
+        .unwrap_or_else(|| panic!("{name}: {:?}", error.diagnostics))
+        .message
+        .clone()
 }
 
 const LINKED_BUTTON_APP: &str =
@@ -1535,10 +1840,10 @@ fn another_revision_that_keeps_what_templates_assume_links() {
     .expect("the program links");
 }
 
-#[test]
-fn a_linked_declaration_that_lost_a_default_is_refused_at_link() {
+fn a_linked_declaration_that_lost_a_default_is_refused_at_link(sink: &mut Refusals) {
     // The scenario of `ir-templates`: `size:int = 2` compiled in, no default linked.
-    assert_templates_link_refused(
+    sink.link_refused(
+        "linked-default-lost",
         LINKED_BUTTON_APP,
         "export type Button = { label: string size: int = 2 }\n",
         "export type Button = { label: string size?: int }\n",
@@ -1546,9 +1851,9 @@ fn a_linked_declaration_that_lost_a_default_is_refused_at_link() {
     );
 }
 
-#[test]
-fn a_linked_declaration_that_gained_a_default_is_refused_at_link() {
-    assert_templates_link_refused(
+fn a_linked_declaration_that_gained_a_default_is_refused_at_link(sink: &mut Refusals) {
+    sink.link_refused(
+        "linked-default-gained",
         LINKED_BUTTON_APP,
         "export type Button = { label: string size: int = 2 }\n",
         "export type Button = { label: string size: int = 2 tone: string = \"plain\" }\n",
@@ -1556,9 +1861,9 @@ fn a_linked_declaration_that_gained_a_default_is_refused_at_link() {
     );
 }
 
-#[test]
-fn a_field_reference_outside_the_linked_field_list_is_refused_at_link() {
-    assert_templates_link_refused(
+fn a_field_reference_outside_the_linked_field_list_is_refused_at_link(sink: &mut Refusals) {
+    sink.link_refused(
+        "linked-field-list-shortened",
         LINKED_BUTTON_APP,
         "export type Button = { label: string size: int = 2 }\n",
         "export type Button = { label: string }\n",
@@ -1566,10 +1871,10 @@ fn a_field_reference_outside_the_linked_field_list_is_refused_at_link() {
     );
 }
 
-#[test]
-fn a_linked_union_case_that_is_no_longer_constant_is_refused_at_link() {
+fn a_linked_union_case_that_is_no_longer_constant_is_refused_at_link(sink: &mut Refusals) {
     let app = "import \"./ui.nx\"\nlet root() = <Card theme={Theme.dark} />\n";
-    assert_templates_link_refused(
+    sink.link_refused(
+        "linked-case-no-longer-constant",
         app,
         "export type Theme = light | dark\nexport type Card = { theme: Theme }\n",
         "export type Theme =\n  | light\n  | dark { level?: int }\n\
@@ -1578,10 +1883,10 @@ fn a_linked_union_case_that_is_no_longer_constant_is_refused_at_link() {
     );
 }
 
-#[test]
-fn a_linked_union_case_that_became_constant_is_refused_at_link() {
+fn a_linked_union_case_that_became_constant_is_refused_at_link(sink: &mut Refusals) {
     let app = "import \"./ui.nx\"\nlet root() = <Shape.square side=2 />\n";
-    assert_templates_link_refused(
+    sink.link_refused(
+        "linked-case-became-constant",
         app,
         "export type Shape =\n  | circle\n  | square { side?: int }\n",
         "export type Shape = circle | square\n",
@@ -1589,16 +1894,22 @@ fn a_linked_union_case_that_became_constant_is_refused_at_link() {
     );
 }
 
-#[test]
-fn a_literal_that_is_no_longer_the_linked_fields_value_is_refused_at_link() {
+fn a_literal_that_is_no_longer_the_linked_fields_value_is_refused_at_link(sink: &mut Refusals) {
     let app = "import \"./ui.nx\"\nlet root() = <Button label=\"go\" size=3 />\n";
     // `3` is the value of an `int` field as it is; a `float32` field holds it converted, and a
     // list field holds it wrapped.
-    for other in [
-        "export type Button = { label: string size: string }\n",
-        "export type Button = { label: string size: int+ }\n",
+    for (name, other) in [
+        (
+            "linked-literal-at-another-type",
+            "export type Button = { label: string size: string }\n",
+        ),
+        (
+            "linked-literal-at-a-list",
+            "export type Button = { label: string size: int+ }\n",
+        ),
     ] {
-        assert_templates_link_refused(
+        sink.link_refused(
+            name,
             app,
             "export type Button = { label: string size: int }\n",
             other,
@@ -1607,24 +1918,31 @@ fn a_literal_that_is_no_longer_the_linked_fields_value_is_refused_at_link() {
     }
 }
 
-#[test]
-fn a_linked_content_field_that_moved_or_admits_many_is_refused_at_link() {
+fn a_linked_content_field_that_moved_or_admits_many_is_refused_at_link(sink: &mut Refusals) {
     let app = "import \"./ui.nx\"\nlet root() = <Stack gap=1><a /></Stack>\n";
     let ui = "export external component <Stack gap: int content child: object />\n";
-    for other in [
+    for (name, other) in [
         // Many items: a single item is positioned.
-        "export external component <Stack gap: int content child: object+ />\n",
+        (
+            "linked-content-field-admits-many",
+            "export external component <Stack gap: int content child: object+ />\n",
+        ),
         // No content field.
-        "export external component <Stack gap: int child: object />\n",
+        (
+            "linked-content-field-gone",
+            "export external component <Stack gap: int child: object />\n",
+        ),
         // Another field is the content field.
-        "export external component <Stack content gap: int child: object />\n",
+        (
+            "linked-content-field-moved",
+            "export external component <Stack content gap: int child: object />\n",
+        ),
     ] {
-        assert_templates_link_refused(app, ui, other, "Stack");
+        sink.link_refused(name, app, ui, other, "Stack");
     }
 }
 
-#[test]
-fn deferred_markup_is_checked_at_link_like_any_template() {
+fn deferred_markup_is_checked_at_link_like_any_template(sink: &mut Refusals) {
     // The `a` reads the environment in a function, so it is an `envContent` node's body and the
     // root of a template of its own, inside the content of a linked component.
     let app = "import \"./ui.nx\"\nenvironment tone: string = \"plain\"\n\
@@ -1649,7 +1967,8 @@ fn deferred_markup_is_checked_at_link_like_any_template() {
          export type Other = { x: int }\n",
     )
     .expect("the program links");
-    assert_templates_link_refused(
+    sink.link_refused(
+        "deferred-markup-content-admits-many",
         app,
         ui,
         "export external component <Stack gap: int content child: object+ />\n",
@@ -1657,8 +1976,7 @@ fn deferred_markup_is_checked_at_link_like_any_template() {
     );
 }
 
-#[test]
-fn a_linked_emit_list_that_changed_is_refused_at_link() {
+fn a_linked_emit_list_that_changed_is_refused_at_link(sink: &mut Refusals) {
     let app = r#"import "./ui.nx"
 component <Dialog /> = {
   state { open: boolean = true }
@@ -1668,7 +1986,8 @@ component <Dialog /> = {
     let ui = "export action Saved = { }\nexport action Cancelled = { }\n\
               export external component <Editor emits { Saved Cancelled } />\n";
     // The handler reference names emit 1, which is gone.
-    assert_templates_link_refused(
+    sink.link_refused(
+        "linked-emit-list-shortened",
         app,
         ui,
         "export action Saved = { }\nexport action Cancelled = { }\n\
@@ -1708,5 +2027,174 @@ let root() = <Frame header=<Banner tone={env.surface} /> />
             .nodes
             .iter()
             .all(|tnode| tnode.node as usize != formula));
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// The refused images, kept as files
+// ------------------------------------------------------------------------------------------------
+
+/// `specs/ir-templates/refused/`: the images above that a reader refuses, and under `link/` the
+/// pairs linking refuses, with `refused.json` naming each one's diagnostic.
+fn refused_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/ir-templates/refused")
+}
+
+/// The identities of a link pair's two images, which name their files in the pair's directory.
+const LINK_MODULE: &str = "app.nx";
+const LINK_LIBRARY: &str = "ui.nx";
+
+/// The diagnostic the Rust runtime reports for the image, as `(code, message)`.
+fn prepare_refusal(bytes: &[u8]) -> (String, String) {
+    let error = nx_ir_runtime::PreparedModule::prepare(bytes.to_vec())
+        .expect_err("the runtime refuses the image");
+    assert_eq!(error.diagnostics.len(), 1, "{:?}", error.diagnostics);
+    let diagnostic = &error.diagnostics[0];
+    (diagnostic.code.to_string(), diagnostic.message.to_string())
+}
+
+/// Every refusal the tests of this file make is a file under `specs/ir-templates/refused/`, which
+/// every reader of the format runs: an image a reader refuses with `nx-ir-templates`, or a module
+/// and the library revision linking refuses with `nx-ir-templates-link`. `refused.json` names each
+/// one's diagnostic. With `NX_UPDATE_CORPUS=1` the test writes the files; otherwise it checks that
+/// they are what the tests build, and that the Rust runtime refuses each file as recorded.
+#[test]
+fn the_refused_images_are_the_committed_files() {
+    use serde_json::{json, Map, Value};
+
+    let refusals = all_refusals();
+    let mut files: std::collections::BTreeMap<String, &[u8]> = std::collections::BTreeMap::new();
+    let mut images = Map::new();
+    for image in &refusals.images {
+        let (code, message) = prepare_refusal(&image.bytes);
+        assert_eq!(code, "nx-ir-templates", "{}", image.name);
+        assert!(
+            message.contains(&image.message),
+            "{}: {message}",
+            image.name
+        );
+        let file = format!("{}.nxir", image.name);
+        assert!(
+            files.insert(file.clone(), &image.bytes).is_none(),
+            "two refused images are named {}",
+            image.name
+        );
+        images.insert(
+            image.name.to_string(),
+            json!({ "file": file, "code": code, "message": message }),
+        );
+    }
+    let mut links = Map::new();
+    for link in &refusals.links {
+        let module = format!("link/{}/{LINK_MODULE}.nxir", link.name);
+        let library = format!("link/{}/{LINK_LIBRARY}.nxir", link.name);
+        assert!(
+            files.insert(module.clone(), &link.module).is_none(),
+            "two refused links are named {}",
+            link.name
+        );
+        files.insert(library.clone(), &link.library);
+        links.insert(
+            link.name.to_string(),
+            json!({
+                "module": module,
+                "library": library,
+                "code": "nx-ir-templates-link",
+                "names": [LINK_MODULE, "template ", link.declaration],
+                "message": link.message,
+            }),
+        );
+    }
+    let expected = serde_json::to_string_pretty(&Value::Object(Map::from_iter([
+        ("images".to_string(), Value::Object(images)),
+        ("links".to_string(), Value::Object(links)),
+    ])))
+    .expect("json")
+        + "\n";
+
+    let dir = refused_dir();
+    if std::env::var_os("NX_UPDATE_CORPUS").is_some() {
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).expect("remove the refused images");
+        }
+        for (file, bytes) in &files {
+            let path = dir.join(file);
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("create");
+            std::fs::write(path, bytes).expect("write a refused image");
+        }
+        std::fs::write(dir.join("refused.json"), &expected).expect("write refused.json");
+    }
+
+    let mut failures = Vec::new();
+    match std::fs::read_to_string(dir.join("refused.json")) {
+        Ok(text) if text == expected => {}
+        Ok(_) => failures.push("refused.json is stale".to_string()),
+        Err(_) => failures.push("refused.json is missing".to_string()),
+    }
+    for (file, bytes) in &files {
+        match std::fs::read(dir.join(file)) {
+            Ok(found) if found == *bytes => {}
+            Ok(_) => failures.push(format!("{file} differs")),
+            Err(_) => failures.push(format!("{file} is missing")),
+        }
+    }
+    // A file no test builds any more is left over from an earlier set.
+    let mut pending = vec![dir.clone()];
+    while let Some(at) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&at) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let relative = path
+                .strip_prefix(&dir)
+                .expect("under the directory")
+                .to_string_lossy()
+                .replace('\\', "/");
+            if relative != "refused.json" && !files.contains_key(&relative) {
+                failures.push(format!("{relative} is no refusal of the tests"));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "specs/ir-templates/refused is stale (run with NX_UPDATE_CORPUS=1 after an intended \
+         change):\n{}",
+        failures.join("\n")
+    );
+
+    // The Rust runtime refuses every file as it is committed.
+    let recorded: Value = serde_json::from_str(&expected).expect("json");
+    let read = |file: &Value| {
+        std::fs::read(dir.join(file.as_str().expect("a file name"))).expect("a committed file")
+    };
+    for (name, entry) in recorded["images"].as_object().expect("images") {
+        let (code, message) = prepare_refusal(&read(&entry["file"]));
+        assert_eq!(
+            (code.as_str(), message.as_str()),
+            (
+                entry["code"].as_str().unwrap(),
+                entry["message"].as_str().unwrap()
+            ),
+            "{name}"
+        );
+    }
+    for (name, entry) in recorded["links"].as_object().expect("links") {
+        let error = link_images(&read(&entry["module"]), &read(&entry["library"]))
+            .expect_err("linking is refused");
+        let found = error.diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "nx-ir-templates-link"
+                && diagnostic.message == entry["message"].as_str().unwrap()
+                && entry["names"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|part| diagnostic.message.contains(part.as_str().unwrap()))
+        });
+        assert!(found, "{name}: {:?}", error.diagnostics);
     }
 }

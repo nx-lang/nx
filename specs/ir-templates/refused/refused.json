@@ -1,0 +1,358 @@
+{
+  "images": {
+    "case-of-no-union": {
+      "code": "nx-ir-templates",
+      "file": "case-of-no-union.nxir",
+      "message": "NX IR image's templates section is malformed: template 0: case 0 is not a case of declaration 1."
+    },
+    "cells-after-the-template-table": {
+      "code": "nx-ir-templates",
+      "file": "cells-after-the-template-table.nxir",
+      "message": "NX IR image's templates section is malformed: the section has cells after the template table."
+    },
+    "child-cut-into-a-template": {
+      "code": "nx-ir-templates",
+      "file": "child-cut-into-a-template.nxir",
+      "message": "NX IR image's templates section is malformed: template 3: template node 0 (node 22): the root, node 22, is a property value or content item of another construction."
+    },
+    "child-cut-into-a-template-held-by-a-hole": {
+      "code": "nx-ir-templates",
+      "file": "child-cut-into-a-template-held-by-a-hole.nxir",
+      "message": "NX IR image's templates section is malformed: template 3: template node 0 (node 22): the root, node 22, is a property value or content item of another construction."
+    },
+    "child-its-parent-does-not-hold": {
+      "code": "nx-ir-templates",
+      "file": "child-its-parent-does-not-hold.nxir",
+      "message": "NX IR image's templates section is malformed: template 3: template node 0 (node 15): content item 1 is not held by one content entry."
+    },
+    "construction-left-out": {
+      "code": "nx-ir-templates",
+      "file": "construction-left-out.nxir",
+      "message": "NX IR image's templates section is malformed: node 3 is a construction that no template node describes."
+    },
+    "content-item-at-the-wrong-position": {
+      "code": "nx-ir-templates",
+      "file": "content-item-at-the-wrong-position.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 0 (node 15): content item 1 is at the wrong position."
+    },
+    "declaration-out-of-range": {
+      "code": "nx-ir-templates",
+      "file": "declaration-out-of-range.nxir",
+      "message": "NX IR image's templates section is malformed: template 0: declaration 99 is out of range."
+    },
+    "default-entry-on-an-element": {
+      "code": "nx-ir-templates",
+      "file": "default-entry-on-an-element.nxir",
+      "message": "NX IR image's templates section is malformed: template 3: template node 1 (node 12): an element has a default entry."
+    },
+    "default-entry-on-an-update-record": {
+      "code": "nx-ir-templates",
+      "file": "default-entry-on-an-update-record.nxir",
+      "message": "NX IR image's templates section is malformed: template 0: template node 0 (node 4): an update record has a default entry."
+    },
+    "default-hole-before-value-holes": {
+      "code": "nx-ir-templates",
+      "file": "default-hole-before-value-holes.nxir",
+      "message": "NX IR image's templates section is malformed: template 0: template node 0 (node 6): hole 1 is out of the order of the entries the holes hold."
+    },
+    "default-hole-node-none-locally": {
+      "code": "nx-ir-templates",
+      "file": "default-hole-node-none-locally.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 1 (node 11): the default entry of field 1 is not its declared default."
+    },
+    "default-hole-not-the-declared-default": {
+      "code": "nx-ir-templates",
+      "file": "default-hole-not-the-declared-default.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 1 (node 11): the default entry of field 1 is not its declared default."
+    },
+    "default-not-conditional-under-a-spread": {
+      "code": "nx-ir-templates",
+      "file": "default-not-conditional-under-a-spread.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 1 (node 11): the default of field 0x1 is not conditional where a spread can set it."
+    },
+    "defaulted-field-without-an-entry": {
+      "code": "nx-ir-templates",
+      "file": "defaulted-field-without-an-entry.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 1 (node 11): defaulted field 2 is left out with 0 default entries."
+    },
+    "element-with-another-tags-shape": {
+      "code": "nx-ir-templates",
+      "file": "element-with-another-tags-shape.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 0 (node 15): the shape is not the shape of the element's tag."
+    },
+    "element-without-a-shape": {
+      "code": "nx-ir-templates",
+      "file": "element-without-a-shape.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 0 (node 15): an element has no shape."
+    },
+    "field-outside-the-declaration": {
+      "code": "nx-ir-templates",
+      "file": "field-outside-the-declaration.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 1 (node 11): field reference 0x9 is outside the field list."
+    },
+    "field-reference-bit-31": {
+      "code": "nx-ir-templates",
+      "file": "field-reference-bit-31.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 1 (node 11): field reference 0x80000001 sets bit 31."
+    },
+    "field-static-and-set": {
+      "code": "nx-ir-templates",
+      "file": "field-static-and-set.nxir",
+      "message": "NX IR image's templates section is malformed: template 2: template node 0 (node 9): field 0x0 has a default entry and another entry."
+    },
+    "handler-bit-on-a-record": {
+      "code": "nx-ir-templates",
+      "file": "handler-bit-on-a-record.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 1 (node 11): field reference 0x40000001 sets the handler bit on a node that is not a component."
+    },
+    "handler-not-an-action-handler": {
+      "code": "nx-ir-templates",
+      "file": "handler-not-an-action-handler.nxir",
+      "message": "NX IR image's templates section is malformed: template 0: handler 3 is not an actionHandler node."
+    },
+    "hole-names-another-template-node": {
+      "code": "nx-ir-templates",
+      "file": "hole-names-another-template-node.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 1 (node 11): hole 2 names another template node."
+    },
+    "items-hole-on-a-property": {
+      "code": "nx-ir-templates",
+      "file": "items-hole-on-a-property.nxir",
+      "message": "NX IR image's templates section is malformed: template 2: template node 1 (node 8): property 0 ('count') is not held by one value entry."
+    },
+    "items-holes-swapped": {
+      "code": "nx-ir-templates",
+      "file": "items-holes-swapped.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 0 (node 11): hole 1 is out of the order of the entries the holes hold."
+    },
+    "parent-not-before-child": {
+      "code": "nx-ir-templates",
+      "file": "parent-not-before-child.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 1 does not follow a parent before it."
+    },
+    "root-not-template-node-0": {
+      "code": "nx-ir-templates",
+      "file": "root-not-template-node-0.nxir",
+      "message": "NX IR image's templates section is malformed: template 0: the root is not template node 0's node."
+    },
+    "runs-do-not-follow": {
+      "code": "nx-ir-templates",
+      "file": "runs-do-not-follow.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 0's runs do not follow the runs before them."
+    },
+    "single-content-first-item-unpositioned": {
+      "code": "nx-ir-templates",
+      "file": "single-content-first-item-unpositioned.nxir",
+      "message": "NX IR image's templates section is malformed: template 0: template node 0 (node 2): content item 0 is at the wrong position."
+    },
+    "spread-at-another-position": {
+      "code": "nx-ir-templates",
+      "file": "spread-at-another-position.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 1 (node 11): property 1 is not one spread hole."
+    },
+    "spread-list-drops-a-field": {
+      "code": "nx-ir-templates",
+      "file": "spread-list-drops-a-field.nxir",
+      "message": "NX IR image's templates section is malformed: template 2: template node 0 (node 18): spread hole 0's field list is not the fields its bags set."
+    },
+    "spread-list-emptied": {
+      "code": "nx-ir-templates",
+      "file": "spread-list-emptied.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 1 (node 11): spread hole 1's field list is not the fields its bags set."
+    },
+    "spread-list-out-of-range": {
+      "code": "nx-ir-templates",
+      "file": "spread-list-out-of-range.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 1 (node 11): spread hole 1's field list is out of range."
+    },
+    "spread-list-repeats-a-field": {
+      "code": "nx-ir-templates",
+      "file": "spread-list-repeats-a-field.nxir",
+      "message": "NX IR image's templates section is malformed: template 2: template node 0 (node 18): spread hole 0's field list is not the fields its bags set."
+    },
+    "static-not-a-literal": {
+      "code": "nx-ir-templates",
+      "file": "static-not-a-literal.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 0 (node 15): static entry 0: node 5 is not a literal."
+    },
+    "static-number-inexact-as-a-float32-default": {
+      "code": "nx-ir-templates",
+      "file": "static-number-inexact-as-a-float32-default.nxir",
+      "message": "NX IR image's templates section is malformed: template 0: template node 0 (node 7): static entry 2: node 0 is not a value a float32 field takes."
+    },
+    "static-number-inexact-at-a-constrained-float32": {
+      "code": "nx-ir-templates",
+      "file": "static-number-inexact-at-a-constrained-float32.nxir",
+      "message": "NX IR image's templates section is malformed: template 0: template node 0 (node 7): static entry 0: node 3 is not a value a float32 field takes."
+    },
+    "static-number-inexact-at-a-float32": {
+      "code": "nx-ir-templates",
+      "file": "static-number-inexact-at-a-float32.nxir",
+      "message": "NX IR image's templates section is malformed: template 0: template node 0 (node 7): static entry 1: node 4 is not a value a float32 field takes."
+    },
+    "static-union-case-not-constant": {
+      "code": "nx-ir-templates",
+      "file": "static-union-case-not-constant.nxir",
+      "message": "NX IR image's templates section is malformed: template 2: template node 0 (node 9): static entry 0: node 8 is a union case that is not constant."
+    },
+    "statics-swapped": {
+      "code": "nx-ir-templates",
+      "file": "statics-swapped.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 0 (node 11): static entry 1 is not after the one before it by field and position."
+    },
+    "template-node-on-a-constant-case": {
+      "code": "nx-ir-templates",
+      "file": "template-node-on-a-constant-case.nxir",
+      "message": "NX IR image's templates section is malformed: template 4: template node 0 (node 16): the node is not a construction."
+    },
+    "template-nodes-out-of-pre-order": {
+      "code": "nx-ir-templates",
+      "file": "template-nodes-out-of-pre-order.nxir",
+      "message": "NX IR image's templates section is malformed: template 3: template node 3 is not in pre-order."
+    },
+    "templates-out-of-root-order": {
+      "code": "nx-ir-templates",
+      "file": "templates-out-of-root-order.nxir",
+      "message": "NX IR image's templates section is malformed: template 1 is not after the template before it by root."
+    },
+    "value-hole-on-many-content": {
+      "code": "nx-ir-templates",
+      "file": "value-hole-on-many-content.nxir",
+      "message": "NX IR image's templates section is malformed: template 1: template node 2 (node 14): content item 0 is a value hole where the other kind belongs."
+    }
+  },
+  "links": {
+    "deferred-markup-content-admits-many": {
+      "code": "nx-ir-templates-link",
+      "library": "link/deferred-markup-content-admits-many/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Stack' does not hold: template 1: template node 0 (node 5): content item 0 is at the wrong position.",
+      "module": "link/deferred-markup-content-admits-many/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Stack"
+      ]
+    },
+    "linked-case-became-constant": {
+      "code": "nx-ir-templates-link",
+      "library": "link/linked-case-became-constant/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Shape' does not hold: template 0: template node 0 (node 1): the node is not a construction.",
+      "module": "link/linked-case-became-constant/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Shape"
+      ]
+    },
+    "linked-case-no-longer-constant": {
+      "code": "nx-ir-templates-link",
+      "library": "link/linked-case-no-longer-constant/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Card' does not hold: template 0: template node 0 (node 1): static entry 0: node 0 is a union case that is not constant.",
+      "module": "link/linked-case-no-longer-constant/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Card"
+      ]
+    },
+    "linked-content-field-admits-many": {
+      "code": "nx-ir-templates-link",
+      "library": "link/linked-content-field-admits-many/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Stack' does not hold: template 0: template node 0 (node 2): content item 0 is at the wrong position.",
+      "module": "link/linked-content-field-admits-many/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Stack"
+      ]
+    },
+    "linked-content-field-gone": {
+      "code": "nx-ir-templates-link",
+      "library": "link/linked-content-field-gone/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Stack' does not hold: template 0: template node 0 (node 2): the node has content but its declaration no content field.",
+      "module": "link/linked-content-field-gone/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Stack"
+      ]
+    },
+    "linked-content-field-moved": {
+      "code": "nx-ir-templates-link",
+      "library": "link/linked-content-field-moved/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Stack' does not hold: template 0: template node 0 (node 2): content item 0 is not in the content field.",
+      "module": "link/linked-content-field-moved/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Stack"
+      ]
+    },
+    "linked-default-gained": {
+      "code": "nx-ir-templates-link",
+      "library": "link/linked-default-gained/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Button' does not hold: template 0: template node 0 (node 1): defaulted field 2 is left out with 0 default entries.",
+      "module": "link/linked-default-gained/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Button"
+      ]
+    },
+    "linked-default-lost": {
+      "code": "nx-ir-templates-link",
+      "library": "link/linked-default-lost/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Button' does not hold: template 0: template node 0 (node 1): a default entry names a field that is set or has no default.",
+      "module": "link/linked-default-lost/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Button"
+      ]
+    },
+    "linked-emit-list-shortened": {
+      "code": "nx-ir-templates-link",
+      "library": "link/linked-emit-list-shortened/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Editor' does not hold: template 1: template node 0 (node 4): field reference 0x40000001 is outside the field list.",
+      "module": "link/linked-emit-list-shortened/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Editor"
+      ]
+    },
+    "linked-field-list-shortened": {
+      "code": "nx-ir-templates-link",
+      "library": "link/linked-field-list-shortened/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Button' does not hold: template 0: template node 0 (node 1): field reference 0x1 is outside the field list.",
+      "module": "link/linked-field-list-shortened/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Button"
+      ]
+    },
+    "linked-literal-at-a-list": {
+      "code": "nx-ir-templates-link",
+      "library": "link/linked-literal-at-a-list/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Button' does not hold: template 0: template node 0 (node 2): static entry 1: node 1 is not the value of field 1 at its type.",
+      "module": "link/linked-literal-at-a-list/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Button"
+      ]
+    },
+    "linked-literal-at-another-type": {
+      "code": "nx-ir-templates-link",
+      "library": "link/linked-literal-at-another-type/ui.nx.nxir",
+      "message": "Module 'app.nx' was compiled against other declarations than the ones it is linked with. What a template assumes about 'Button' does not hold: template 0: template node 0 (node 2): static entry 1: node 1 is not the value of field 1 at its type.",
+      "module": "link/linked-literal-at-another-type/app.nx.nxir",
+      "names": [
+        "app.nx",
+        "template ",
+        "Button"
+      ]
+    }
+  }
+}
