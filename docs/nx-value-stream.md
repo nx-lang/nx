@@ -123,8 +123,8 @@ float. A host may still pass a float where a parameter says `int`, which no runt
 at an `int` field such a float is written as at an untyped position, except that the TypeScript
 runtime writes `-0` there as the int `0`, as the Rust runtime does once its binding has made a
 host's `-0.0` an int. So `1e20` at an `int` field is a float in every runtime, and never an int
-wrapped to 64 bits. Every other position is untyped: an element's property or content, an open record's entry,
-the root, and a field of type `object`, of a type alias or of any other type that names no number.
+wrapped to 64 bits. Every other position is untyped: an element's property or content, an open
+record's entry, the root, and a field of type `object`, of a type alias or of any other type that names no number.
 There a float whose value is integral and from `-2^53` to `2^53` is written as that int, and every
 other float stays a float: `-0.0`, NaN, the infinities, a float with a fraction and an integral
 float beyond `2^53`. An int is always an int. So `1` and `1.0` at an element's property are the

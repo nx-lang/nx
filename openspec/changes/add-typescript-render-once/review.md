@@ -1238,7 +1238,7 @@ Checked against `bea655b`. Run:
   - *Docs.* `docs/nx-value-stream.md` (*Values*) and `docs/nx-ir-format.md` (*Rust runtime*) say
     what each runtime writes at an `int` field, and `specs/value-stream/README.md` names the
     cases.
-  - *Not changed, for the owner.* The `value-stream` delta says "at a typed position an int SHALL
+  - *Done in 16381207.* The `value-stream` delta says "at a typed position an int SHALL
     be written as an int and a float as a float", which reads as though a float at an `int` field
     stays a float. Neither runtime does that, and the reference producer does not either: all
     three write a float there by the untyped rule, as `reactive-runtime`'s delta says ("a
@@ -1292,7 +1292,7 @@ Checked against `16381207`. Run:
 
 ## New Findings Discovered During 2026-12-09 14:38 Verification
 
-### 🔴 Open - RF35 The `value-stream` delta still says an int is written as an int beyond `2^53`, which the TypeScript runtime no longer does
+### 🟢 Fixed - RF35 The `value-stream` delta still says an int is written as an int beyond `2^53`, which the TypeScript runtime no longer does
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `specs/value-stream/spec.md` (the change's delta), *A number at an untyped position
@@ -1309,3 +1309,8 @@ Checked against `16381207`. Run:
   numbers carry no int variant writes a computed int beyond `2^53` as the float it holds", or
   point to the `rust-ir-runtime` exception. Also drop or mark done RF34's *Not changed, for the
   owner* bullet, which `16381207` addressed.
+
+**RF35 fix (Opus, 2026-12-09).** The sentence now reads "An int SHALL be written as an int at every
+position, beyond `2^53` too, except in a runtime whose numbers carry no int variant, where a computed
+int beyond `2^53` is a float and SHALL be written as one." The stale RF34 bullet is marked done, and
+`docs/nx-value-stream.md` line 126 is wrapped. Wording only; no code changed.

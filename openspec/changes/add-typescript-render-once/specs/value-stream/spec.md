@@ -11,7 +11,9 @@ declared item type is `object`, a type alias or any other type that does not say
 untyped position a float whose value is integral and from `-2^53` to `2^53` SHALL be written as the
 int of that value, by the int rule of this capability, and every other float SHALL be written as a
 float: `-0.0`, NaN, the infinities, a float with a fraction and an integral float beyond `2^53`. An
-int SHALL be written as an int at every position, beyond `2^53` too. The rule SHALL hold for values
+int SHALL be written as an int at every position, beyond `2^53` too, except in a runtime whose
+numbers carry no int variant, where a computed int beyond `2^53` is a float and SHALL be written
+as one. The rule SHALL hold for values
 in ops, for template statics and for the reference producer, so that a runtime whose numbers carry
 no int or float variant writes the same cells.
 
