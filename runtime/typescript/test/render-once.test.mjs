@@ -7,7 +7,8 @@
  * program's `program.json`; the mirror's tagged read of the batch must be the recorded value, then
  * the fuel and the meter report, or the failure as the records hold it: the code, with `:` and the
  * limit's name when the diagnostic names a limit. For a script, the first batch's bytes, the
- * mirror value, the fuel, the live nodes and the meter report must be the script's `start`. A
+ * mirror value, the fuel, the live nodes and the meter report must be the script's `start`. For a
+ * limit probe (`runtime/probes/`), the start's outcome at each value where it changes. A
  * difference fails, naming the program, the entrypoint or script, and the first differing byte,
  * site or path.
  *
@@ -224,6 +225,10 @@ for (const file of readdirSync(recordsRoot).sort()) {
 
 let scripts = 0;
 for (const name of readdirSync(scriptsRoot).sort()) {
+  // The limit probes are no scripts: they are replayed below.
+  if (name === "probes") {
+    continue;
+  }
   const dir = join(scriptsRoot, name);
   for (const file of readdirSync(dir).sort()) {
     if (!file.endsWith(".json") || file.endsWith(".expected.json")) {
@@ -281,13 +286,52 @@ for (const name of readdirSync(scriptsRoot).sort()) {
   }
 }
 
-console.log(`# ${roots} render-once records and ${scripts} session script starts: ${passed} pass, ${failures} fail, ${expected.size} expected differences`);
+// ---------------------------------------------------------------------------- the limit probes
+
+// Each probe lists, for `maxFuel`, `maxLiveNodes` and `maxLiveItems`, the values at which a call
+// of its script changes its outcome, with the outcome of every call, the start first. The start
+// is replayed at each listed value and at the value below it, which gives what the listed value
+// before it gives; the steps wait for the TypeScript session.
+let probes = 0;
+const probesRoot = join(scriptsRoot, "probes");
+for (const file of existsSync(probesRoot) ? readdirSync(probesRoot).sort() : []) {
+  const probe = JSON.parse(readFileSync(join(probesRoot, file), "utf8"));
+  const script = JSON.parse(readFileSync(join(scriptsRoot, probe.script), "utf8"));
+  for (const [limit, changes] of Object.entries(probe.limits)) {
+    probes += 1;
+    check(`probe ${probe.script} ${limit}`, () => {
+      const program = link(loadProgram(script.program), script.module);
+      const startOf = (value) => {
+        const options = { ...script.options, [limit]: value };
+        delete options.maxStackBytes;
+        if (Object.keys(script.environment ?? {}).length > 0) {
+          options.environment = environment(script.environment);
+        }
+        return run(program, script.root, script.arguments ?? {}, options).failure ?? "ok";
+      };
+      changes.forEach((change, index) => {
+        const cases = [[change.value, change.outcomes[0]]];
+        if (index > 0 && change.value - 1 > changes[index - 1].value) {
+          cases.push([change.value - 1, changes[index - 1].outcomes[0]]);
+        }
+        for (const [value, wanted] of cases) {
+          const found = startOf(value);
+          if (found !== wanted) {
+            throw new Error(`with ${limit} ${value} the start gives ${found}, expected ${wanted}`);
+          }
+        }
+      });
+    });
+  }
+}
+
+console.log(`# ${roots} render-once records, ${scripts} session script starts and ${probes} limit probes: ${passed} pass, ${failures} fail, ${expected.size} expected differences`);
 if (differing.length > 0 && process.env.NX_RENDER_LIST) {
   console.log(differing.join("\n"));
 }
 if (failures > 0) {
   process.exitCode = 1;
-} else if (only === undefined && (roots < 400 || scripts < 60)) {
-  console.log(`not ok - the corpus is smaller than it was: ${roots} records and ${scripts} scripts`);
+} else if (only === undefined && (roots < 400 || scripts < 60 || probes < 9)) {
+  console.log(`not ok - the corpus is smaller than it was: ${roots} records, ${scripts} scripts and ${probes} probes`);
   process.exitCode = 1;
 }

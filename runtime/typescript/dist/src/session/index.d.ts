@@ -12,7 +12,7 @@ import { type NxPreparedModule } from "../image.js";
 import { type NxPreparedProgram } from "../link.js";
 import { type HoleBodies } from "./bodies.js";
 import { type NxSessionOptions } from "./options.js";
-export { NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_COMPONENT_DEPTH, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH, NX_DEFAULT_MAX_LIVE_NODES, type NxSessionOptions, } from "./options.js";
+export { NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_COMPONENT_DEPTH, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH, NX_DEFAULT_MAX_LIVE_ITEMS, NX_DEFAULT_MAX_LIVE_NODES, type NxSessionOptions, } from "./options.js";
 export type { NxMeterReport, NxMeterSite } from "./meter.js";
 /** The options a render reads: those of the API, and in the metered build where to report what it ran. */
 type RenderOptions = NxSessionOptions & {
@@ -24,6 +24,8 @@ export interface Rendered {
     readonly batch: Uint8Array;
     readonly fuel: number;
     readonly liveNodes: number;
+    /** The rows and leaf items the build held. */
+    readonly liveItems: number;
 }
 /**
  * Renders the root entrypoint `root` of the entry module once, a function or a component, with
@@ -32,9 +34,11 @@ export interface Rendered {
  * token as a string. Nothing is kept after the call.
  *
  * <para>The render runs under fuel and the session guards, each with the Rust runtime's default
- * (`maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`, `maxBatchCells`,
+ * (`maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`, `maxLiveItems`,
  * `maxCallDepth`, `maxRangeLength`, `maxInputSize`); one that is exceeded fails the call with
- * `nx-ir-resource-limit`, naming the limit. `maxOperations` and `origins` are ignored. With
+ * `nx-ir-resource-limit`, naming the limit. `maxLiveNodes` and `maxLiveItems` are checked as the
+ * output grows. `maxBatchCells` is read and checked as an option, but the render hands no batch to
+ * a host, so it does not bind it. `maxOperations` and `origins` are ignored. With
  * `usage`, `usage.fuel` is the fuel the call spent when it returns. Every image of the program
  * must carry a templates section.</para>
  */

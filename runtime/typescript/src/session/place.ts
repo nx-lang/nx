@@ -148,17 +148,13 @@ export function fill(engine: Engine, block: BlockSlot): void {
       const indexSlot = entry[3] === NX_IR_NONE ? undefined : entry[3]!;
       for (let position = 0; position < looped.count; position += 1) {
         const row: RowSlot = { kind: "row", parent: block, itemSlot, indexSlot, item: looped.item(position), index: position, body: undefined };
+        // The row is counted when it is created, before its iteration is charged.
+        engine.countItems(1);
         engine.meter.iteration(block.site ?? (metered ? engine.meter.site : NO_SITE));
         const body = newBlock(row, childSpec(engine, block, entry[6]!, true));
         row.body = body;
         fill(engine, body);
-        // A build that can only fail keeps no row, so a loop that does not end holds one row at a
-        // time until the fuel stops it.
-        if (engine.pastLiveNodes) {
-          rows.length = 0;
-        } else {
-          rows.push(row);
-        }
+        rows.push(row);
         block.len += body.len;
       }
       return;
@@ -380,16 +376,14 @@ function formula(engine: Engine, block: BlockSlot, held: Record<string, NxCanoni
 
 /** Places the items of a new leaf. */
 function fillLeaf(engine: Engine, block: BlockSlot, ctx: Ctx, values: readonly NxCanonicalValue[], listed: boolean): void {
+  // A new leaf's items are counted together, before any is placed.
+  engine.countItems(values.length);
   const items: Placed[] = [];
   let len = 0;
   for (const value of values) {
     const placed = place(engine, block, value, ctx.hint, ctx.ns);
     len += placedLen(placed);
-    if (engine.pastLiveNodes) {
-      items.length = 0;
-    } else {
-      items.push(placed);
-    }
+    items.push(placed);
   }
   block.content = { kind: "leaf", items };
   block.len = len;
@@ -460,7 +454,7 @@ function place(engine: Engine, owner: BlockSlot, value: NxCanonicalValue, hint: 
     if (action === undefined) {
       return internal(`A handler accepts '${name}', which the schema does not hold.`);
     }
-    return inline({ tag: "handler", action, handle: engine.pastLiveNodes ? 0 : engine.tables.hold(value) });
+    return inline({ tag: "handler", action, handle: engine.tables.hold(value) });
   }
   const record = value as Record<string, NxCanonicalValue>;
   const name = typeof record.$type === "string" ? record.$type : undefined;
@@ -548,9 +542,6 @@ function compose(block: BlockSlot): Sv {
 function create(engine: Engine, type: number | undefined, fields: readonly (readonly [number, Placed])[], named: readonly (readonly [string, Placed])[]): Placed {
   engine.count(1);
   const node = ids(engine, 1);
-  if (engine.pastLiveNodes) {
-    return { kind: "data", node };
-  }
   if (type === undefined) {
     engine.emit({ op: "createOpen", node, named: named.map(([name, placed]) => [name, refs(placed)] as const) });
   } else {
@@ -702,11 +693,9 @@ function instance(engine: Engine, owner: BlockSlot, fragment: NxFragment, key: s
   // The nodes of a template instance whose holes hold their content, and its `INSTANCE`.
   engine.count(info.template.tnodes.length);
   slot.base = ids(engine, info.addressable);
-  if (!engine.pastLiveNodes) {
-    engine.emit({
-      op: "instance", base: slot.base, key, template: info.template, values: info.holes.map((_, index) => holeValue(slot, info, index)),
-    });
-  }
+  engine.emit({
+    op: "instance", base: slot.base, key, template: info.template, values: info.holes.map((_, index) => holeValue(slot, info, index)),
+  });
   return { kind: "instance", slot };
 }
 
@@ -1103,10 +1092,6 @@ export function buildRoot(engine: Engine, root: string, args: NxHostRecord): voi
     fail("nx-ir-missing-entrypoint", `Root entrypoint '${root}' was not found.`);
   }
   engine.emit({ op: "root", value: body === undefined ? SV_EMPTY : compose(body) });
-  const limit = engine.limits.maxLiveNodes;
-  if (engine.liveNodes > limit) {
-    failLimit({ name: "maxLiveNodes", value: limit }, `The output holds more than the ${limit} live nodes maxLiveNodes allows.`);
-  }
 }
 
 export type { ActionHandlerValue };

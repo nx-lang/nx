@@ -22,7 +22,7 @@ import {
 } from "../evaluate.js";
 import type { NxCanonicalValue } from "../host.js";
 import {
-  NX_IR_NONE, NxIrRuntimeError, fail, nodeKinds, type NxIrImage, type NxIrReference, type NxPreparedModule,
+  NX_IR_NONE, NxIrRuntimeError, fail, failLimit, nodeKinds, type NxIrImage, type NxIrReference, type NxPreparedModule,
   type PreparedDeclaration, type PreparedField, type PreparedType,
 } from "../image.js";
 import { isActionHandler } from "../lifecycle.js";
@@ -810,14 +810,8 @@ export class Engine implements EngineHooks {
   readonly tables = new Tables();
   readonly ops: SOp[] = [];
   liveNodes = 0;
-  /**
-   * Whether the output already holds more nodes than `maxLiveNodes` allows. Nothing a first build
-   * does takes a node away, so the call can only fail from here on: at the event the fuel runs out
-   * at, at an error of the program, or at the end with `maxLiveNodes`. The build goes on as before,
-   * with every evaluation and every charge, so that it fails as the Rust runtime does, and keeps
-   * nothing more of what it builds: what it holds stops growing at the limit, whatever the fuel.
-   */
-  pastLiveNodes = false;
+  /** The rows of for blocks and the items of leaves the build holds: what `maxLiveItems` bounds. */
+  liveItems = 0;
   /** The results kept from one computation to the next, by derived result. */
   readonly #kept = new Map<unknown, Variant[]>();
   /** Which variants hold at the place the build stands at. */
@@ -842,20 +836,29 @@ export class Engine implements EngineHooks {
     return this.#schema;
   }
 
-  /** Counts `count` more live nodes. Past `maxLiveNodes` the build keeps no output: see {@link pastLiveNodes}. */
+  /**
+   * Counts `count` more live nodes, created at once: one for a node of data, a template instance's
+   * nodes together. The count is checked each time it rises, so the call fails while creating what
+   * takes it above `maxLiveNodes`, as the Rust runtime's does.
+   */
   count(count: number): void {
     this.liveNodes += count;
-    if (!this.pastLiveNodes && this.liveNodes > this.limits.maxLiveNodes) {
-      this.pastLiveNodes = true;
-      this.ops.length = 0;
+    if (this.liveNodes > this.limits.maxLiveNodes) {
+      pastLimit("maxLiveNodes", this.limits.maxLiveNodes, "live nodes");
     }
   }
 
-  /** Adds an op to the batch, unless the build keeps no output. */
-  emit(op: SOp): void {
-    if (!this.pastLiveNodes) {
-      this.ops.push(op);
+  /** Counts `count` more live items, created at once: a row of a for block, or the items of a leaf. */
+  countItems(count: number): void {
+    this.liveItems += count;
+    if (this.liveItems > this.limits.maxLiveItems) {
+      pastLimit("maxLiveItems", this.limits.maxLiveItems, "live items");
     }
+  }
+
+  /** Adds an op to the batch. */
+  emit(op: SOp): void {
+    this.ops.push(op);
   }
 
   /** The schema as the build may add to it: a copy of the program's, made at the first addition. */
@@ -1468,3 +1471,8 @@ function deriveProps(linked: LinkedModule, ir: IrTemplate | undefined, tnode: nu
 }
 
 export { evalNode };
+
+/** Fails a call whose output holds more than a live limit allows. */
+function pastLimit(name: "maxLiveNodes" | "maxLiveItems", value: number, what: string): never {
+  failLimit({ name, value }, `The output holds more than the ${value} ${what} ${name} allows.`);
+}

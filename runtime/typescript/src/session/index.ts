@@ -15,7 +15,7 @@ import {
 import { beginEnvironment } from "../environment.js";
 import { evaluate } from "../evaluate.js";
 import { measureRecord, measureValue, requirePlainRecord, type InputMeasure, type NxCanonicalValue, type NxHostRecord } from "../host.js";
-import { fail, failLimit, type NxPreparedModule } from "../image.js";
+import { fail, type NxPreparedModule } from "../image.js";
 import { programOf, type NxPreparedProgram } from "../link.js";
 import { irBodies, type HoleBodies } from "./bodies.js";
 import { encode } from "./encode.js";
@@ -26,7 +26,7 @@ import { buildRoot } from "./place.js";
 
 export {
   NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_COMPONENT_DEPTH, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH,
-  NX_DEFAULT_MAX_LIVE_NODES, type NxSessionOptions,
+  NX_DEFAULT_MAX_LIVE_ITEMS, NX_DEFAULT_MAX_LIVE_NODES, type NxSessionOptions,
 } from "./options.js";
 export type { NxMeterReport, NxMeterSite } from "./meter.js";
 
@@ -42,6 +42,8 @@ export interface Rendered {
   readonly batch: Uint8Array;
   readonly fuel: number;
   readonly liveNodes: number;
+  /** The rows and leaf items the build held. */
+  readonly liveItems: number;
 }
 
 /** The `meter` object of a render's options with its members removed, or `undefined` when there is none to fill. */
@@ -132,14 +134,9 @@ function render(
     evaluation.engine = engine;
     evaluation.env.tracks = [];
     buildRoot(engine, root, args);
+    // Nothing receives the batch, so it is not bound by `maxBatchCells`.
     const batch = encode(engine.schema, engine.tables, engine.ops);
     const cells = batch.length / 4;
-    if (cells > limits.maxBatchCells) {
-      failLimit(
-        { name: "maxBatchCells", value: limits.maxBatchCells },
-        `The batch holds ${cells} cells, more than the ${limits.maxBatchCells} maxBatchCells allows.`,
-      );
-    }
     const mirror = new HostMirror();
     try {
       mirror.apply(batch);
@@ -157,7 +154,7 @@ function render(
           cells,
         )
       : undefined;
-    return { value, batch, fuel: engine.meter.spent, liveNodes: engine.liveNodes, report };
+    return { value, batch, fuel: engine.meter.spent, liveNodes: engine.liveNodes, liveItems: engine.liveItems, report };
   });
   // The reports are the host's objects, and a write to one can run the host's code. Whatever that
   // does, the call's own outcome stands.
@@ -305,9 +302,11 @@ function readOpen(mirror: HostMirror, entries: Iterable<readonly [string, MValue
  * token as a string. Nothing is kept after the call.
  *
  * <para>The render runs under fuel and the session guards, each with the Rust runtime's default
- * (`maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`, `maxBatchCells`,
+ * (`maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`, `maxLiveItems`,
  * `maxCallDepth`, `maxRangeLength`, `maxInputSize`); one that is exceeded fails the call with
- * `nx-ir-resource-limit`, naming the limit. `maxOperations` and `origins` are ignored. With
+ * `nx-ir-resource-limit`, naming the limit. `maxLiveNodes` and `maxLiveItems` are checked as the
+ * output grows. `maxBatchCells` is read and checked as an option, but the render hands no batch to
+ * a host, so it does not bind it. `maxOperations` and `origins` are ignored. With
  * `usage`, `usage.fuel` is the fuel the call spent when it returns. Every image of the program
  * must carry a templates section.</para>
  */

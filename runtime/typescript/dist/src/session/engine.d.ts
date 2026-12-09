@@ -218,19 +218,19 @@ export declare class Engine implements EngineHooks {
     readonly tables: Tables<unknown>;
     readonly ops: SOp[];
     liveNodes: number;
-    /**
-     * Whether the output already holds more nodes than `maxLiveNodes` allows. Nothing a first build
-     * does takes a node away, so the call can only fail from here on: at the event the fuel runs out
-     * at, at an error of the program, or at the end with `maxLiveNodes`. The build goes on as before,
-     * with every evaluation and every charge, so that it fails as the Rust runtime does, and keeps
-     * nothing more of what it builds: what it holds stops growing at the limit, whatever the fuel.
-     */
-    pastLiveNodes: boolean;
+    /** The rows of for blocks and the items of leaves the build holds: what `maxLiveItems` bounds. */
+    liveItems: number;
     constructor(program: NxPreparedProgram, limits: SessionLimits, evaluation: Evaluation, bodies: HoleBodies);
     get schema(): Schema;
-    /** Counts `count` more live nodes. Past `maxLiveNodes` the build keeps no output: see {@link pastLiveNodes}. */
+    /**
+     * Counts `count` more live nodes, created at once: one for a node of data, a template instance's
+     * nodes together. The count is checked each time it rises, so the call fails while creating what
+     * takes it above `maxLiveNodes`, as the Rust runtime's does.
+     */
     count(count: number): void;
-    /** Adds an op to the batch, unless the build keeps no output. */
+    /** Counts `count` more live items, created at once: a row of a for block, or the items of a leaf. */
+    countItems(count: number): void;
+    /** Adds an op to the batch. */
     emit(op: SOp): void;
     elementType(ns: number, tag: string): number;
     elementField(key: number, name: string): number;

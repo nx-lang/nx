@@ -12,6 +12,8 @@ export const NX_DEFAULT_MAX_INSTANCE_DEPTH = 500;
 export const NX_DEFAULT_MAX_COMPONENT_DEPTH = 100;
 /** The default of {@link NxSessionOptions.maxLiveNodes}: one million nodes. */
 export const NX_DEFAULT_MAX_LIVE_NODES = 1_000_000;
+/** The default of {@link NxSessionOptions.maxLiveItems}: four million rows and leaf items. */
+export const NX_DEFAULT_MAX_LIVE_ITEMS = 4_000_000;
 /** The default of {@link NxSessionOptions.maxBatchCells}: 16,777,216 cells. */
 export const NX_DEFAULT_MAX_BATCH_CELLS = 1 << 24;
 const defaults = {
@@ -19,6 +21,7 @@ const defaults = {
     maxInstanceDepth: NX_DEFAULT_MAX_INSTANCE_DEPTH,
     maxComponentDepth: NX_DEFAULT_MAX_COMPONENT_DEPTH,
     maxLiveNodes: NX_DEFAULT_MAX_LIVE_NODES,
+    maxLiveItems: NX_DEFAULT_MAX_LIVE_ITEMS,
     maxBatchCells: NX_DEFAULT_MAX_BATCH_CELLS,
     maxCallDepth: NX_DEFAULT_MAX_CALL_DEPTH,
     maxRangeLength: NX_DEFAULT_MAX_RANGE_LENGTH,
@@ -40,6 +43,7 @@ export function readSessionLimits(options) {
         maxInstanceDepth: read("maxInstanceDepth") ?? defaults.maxInstanceDepth,
         maxComponentDepth: read("maxComponentDepth") ?? defaults.maxComponentDepth,
         maxLiveNodes: read("maxLiveNodes") ?? defaults.maxLiveNodes,
+        maxLiveItems: read("maxLiveItems") ?? defaults.maxLiveItems,
         maxBatchCells: read("maxBatchCells") ?? defaults.maxBatchCells,
         maxCallDepth: read("maxCallDepth") ?? defaults.maxCallDepth,
         maxRangeLength: read("maxRangeLength") ?? defaults.maxRangeLength,
