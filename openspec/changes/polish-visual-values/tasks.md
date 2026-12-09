@@ -1,0 +1,37 @@
+## 1. Language service: member completion
+
+- [ ] 1.1 In `crates/nx-language-service/src/positions.rs`, resolve a member access whose member is missing, invented by the parser or partly written (`X.`, `X.bu`, `a.X.`) to a context that carries the qualifier as written and the access's span, inside braces, a `let` value, a condition, an argument and a list item, on one line or several. Verify: new position tests for each of those places, including `{ChatIdentityKind.⟨cursor⟩}` and the multi-line form, and the existing `a_cursor_on_a_member_resolves_to_a_member_access` tests, pass under `cargo test -p nx-language-service positions`.
+- [ ] 1.2 In `completions` (`crates/nx-language-service/src/lib.rs`), answer that context after `environment_completions`: a visible union (spelled bare or under an import alias) gives its payloadless cases with their docs in declaration order, sharing the lookup `property_value_members` uses; an import alias gives the declarations visible through it, named without the alias; anything else, and a `.` in text, a string or a number, gives no items. Verify: tests for every scenario of the editor-language-service delta (cases in braces, a partly written case, outside an attribute, through an alias, a module alias, payloadless only, an unknown qualifier, multi-line, `.` in text) pass, and the existing `env.` and doc-link completion tests are unchanged.
+- [ ] 1.3 Add hover tests that `{ChatIdentityKind.business}` still reports the case and its doc and that `{ChatIdentityKind.}` reports no hover. Verify: `cargo test -p nx-language-service` passes in full.
+- [ ] 1.4 Run the wasm SDK's language-service parity tests on a member completion. Verify: `pnpm --filter @nx-lang/sdk-wasm test` passes with a new case for `kind={Kind.⟨cursor⟩}`.
+
+## 2. Completion triggers
+
+- [ ] 2.1 Add `.` to `NX_COMPLETION_TRIGGER_CHARACTERS` in `packages/monaco/src/index.ts` and to the completion provider's trigger characters in `crates/nx-lsp/src/lib.rs`. Verify: `pnpm --filter @nx-lang/monaco test` passes with a test that typing `.` invokes the provider (fake Monaco), and `cargo test -p nx-lsp` passes with the capability test updated to `[":", "<", "."]` in the order the code lists them.
+- [ ] 2.2 Say in `packages/monaco/README.md` which characters open completions (`<`, `:` and `.`). Verify: the README names them and `packages/monaco/test/readme-examples.ts` still passes under the package's tests.
+
+## 3. Viewer: fonts
+
+- [ ] 3.1 In `packages/viewer/src/styles.ts`, make `--nx-viewer-prose-font-family` fall back to `--nx-viewer-font-family` and the system UI stack instead of `inherit`, and move `.nested-kind`, field labels, row kinds, summaries and case chips onto it; keep numbers, colors, ids, names and braced expressions on `--nx-viewer-source-font-family`. Verify: a viewer test reads the computed `font-family` of a label, a case chip, a number field and a name token with no host property set and with `--nx-viewer-prose-font-family: Geist`, matching the delta's two font scenarios.
+- [ ] 3.2 Update the styling table in `packages/viewer/README.md` (prose default, what reads in it). Verify: the table states the new default and the playground, which sets the property, looks unchanged in a before/after screenshot of `visual-test-cases`.
+
+## 4. Viewer: long comments fold
+
+- [ ] 4.1 Find comment blocks (line comments with no blank line between, or one block comment) over three lines anywhere in the reading, add them to the default folds keyed by their first comment, leave those inside a folded run to the run, and include them in `collapseAll`, `expandAll` and `nx-fold`. Verify: viewer tests for "A long comment at the top", "Opening a long comment" and "A short comment stays open" pass, and `folded = undefined` restores the default comment folds.
+- [ ] 4.2 Draw a folded block as its first sentence (markers dropped, line breaks as spaces, first paragraph when no sentence ends), cut and faded on one line, then a quiet `+N lines` that unfolds it, with the fold control hanging left as other units have. Verify: a test checks the text and `+11 lines` for the Brightfield header fixture, the coverage test (`packages/viewer/test/coverage.test.ts`) still finds every key exactly once, and a screenshot of that fixture shows the first element within the first three lines of the pane.
+
+## 5. Viewer: cases and names read as words and chips
+
+- [ ] 5.1 Add `ai` to the acronyms in `packages/viewer/src/labels.ts`. Verify: the derived-labels test covers `aiNotes` → `AI notes` and the existing labels are unchanged.
+- [ ] 5.2 In `packages/viewer/src/source.ts`, read a case (bare, qualified, aliased, braced, spaced braces) in rows, inspector fields, values on a field's line and summaries as a chip with its name in words, no braces or qualifier; keep the as-written reading for declarations, bodies and line-read elements; keep the hover card on the written form. Verify: viewer tests for "A braced, qualified case", "Words from a case's name" and "Hover keeps the source's form" pass.
+- [ ] 5.3 In `packages/viewer/src/editors.ts` and `src/index.ts`, list cases in words in the case popover and the segmented editor, filter on either form, and show a chosen case in words while stale. Verify: tests for "Choosing a case keeps its qualifier" (source after the round trip reads `{ChatLinkType.embedded}`, using the wasm source edit), "Choosing a bare case keeps it bare" and "Filtering by either name" pass, and the existing case-popover tests pass with their expectations updated to words.
+- [ ] 5.4 Read names (references, member chains, `env.` reads) as chips without braces, swatch first, with a Go to arrow under the pointer or selected when the name starts in this document; a click on the arrow goes to the name, a click elsewhere keeps opening the named-values popover. Verify: the "A shared paint", "An environment token", "A reference to an element value", "Going to a name from its arrow", "A click on a token" and "Binding a padding to a token" tests pass, `packages/viewer/test/named.test.ts` passes with token expectations updated, and `{1 + 2}` still reads with quiet braces.
+
+## 6. Viewer: folded element value summaries
+
+- [ ] 6.1 Extend `headValue` in `packages/viewer/src/source.ts` with the summary step: the first three set properties in inspector order whose value reads on one line as text, a case in words, a name or an element value named by its title, text or id, joined by ` · `, quieter than a title, cut and faded; skip numbers, booleans and colors; a click selects the element value. Leave composition rows on their current rule. Verify: tests for the four summary scenarios of the delta pass, "Nothing names the row" still reads `Star` alone, and inline values and titles read as before.
+
+## 7. Integration
+
+- [ ] 7.1 Render ReachMe's Brightfield showcase document (copied into `packages/viewer/test/fixtures` with its libraries' declarations, or through the playground) in light and dark at desktop and phone widths. Verify: screenshots show the folded header comment, `Standalone`, `Auto`, `brightfieldAgent` as a chip, UI-font labels and summaries on `SchedulingConfig` and `WelcomeInitialExperience`; attach them to the PR.
+- [ ] 7.2 Run the full checks. Verify: `pnpm --filter @nx-lang/viewer test`, `pnpm --filter @nx-lang/monaco test`, `cargo test -p nx-language-service -p nx-lsp` and `npx -y @fission-ai/openspec@latest validate polish-visual-values --strict` all pass.
