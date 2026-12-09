@@ -222,10 +222,19 @@ counts as succeeded:
    written to the journaled tables through the call's guard, so a call that fails later in its
    commit takes them back.
 2. **Check.** The same walk makes the encoder's checks (Rust's and stage 1's `nx-ir-templates`
-   refusals: a field the type lacks, a type that names itself, a type named before it was sent;
-   `encode.ts:101`, `140`, `153`, `encode.rs:268`, `452`), for every sink, so that every sink
-   fails the same calls. They guard invariants a linked image does not break, so no corpus
-   program reaches them; a package test reaches them by handing the commit a broken op log. A
+   refusals), for every sink, so that every sink fails the same calls. Both encoders refuse a
+   static record of a stream template that names, by name, a field its type lacks, met when the
+   template is defined at its first `instance` op (`typeStatic`, `encode.ts:98-101`, `227`;
+   `type_static`, `encode.rs:450-452`), and a type that names itself through its union or an
+   action type (`encode.ts:140`; `send_type`, `nx-value-stream/src/schema.rs:300-304`). Neither
+   checks the field index of a `create` op or of a record value: `fields` passes each index
+   through (`encode.ts:205-207`, `encode.rs:239-244`). The commit makes those two refusals. Each
+   encoder also keeps one guard the other lacks, and neither is a refusal of an op log:
+   TypeScript's "named before it was sent" (`encode.ts:153`), which its own order of sending rules
+   out, and Rust's instance of a derivation that is no stream template (`encode.rs:268`), which
+   cannot arise where TypeScript's `instance` op carries its template. The two refusals guard
+   invariants a linked image does not break, so no corpus program reaches them; a package test
+   reaches them by handing the commit an `instance` op whose template holds such a record. A
    number at an `int` position is not one of them: since stage 1's RF27 and RF34 fixes it is
    written as a float when it is not an integer within `±2^53` (`writesAsInt`, `schema.ts:84-92`,
    as Rust's `float_as_int` does), a choice made when the value is built, so every sink receives
@@ -805,8 +814,9 @@ review thread and wait for the owner's confirmation.
 
 1. **`maxLiveItems`: a new limit, or rows and items counted into `maxLiveNodes`?** Counting into
    `maxLiveNodes` would change the live-node counts every golden records and the meaning hosts know.
-   **Recommended:** a new limit, `maxLiveItems`, default 4,000,000, counting rows, leaf items and a
-   value hole's placed items as D9 defines them (a million rows of three single-value leaves).
+   **Recommended:** a new limit, `maxLiveItems`, default 4,000,000, counting rows and leaf items
+   (a value hole's items among them) as D9 defines them (a million rows of three single-value
+   leaves).
 2. **The in-flight check counts the peak within a call.** Rust builds before it drops
    (`flush.rs:541-558`, `801-803`), so a flush that replaces all rows needs the old rows' and the
    new rows' nodes at once: the usable size of a page that is replaced whole is half the limit.
@@ -827,8 +837,8 @@ review thread and wait for the owner's confirmation.
    `tbody` and top-bar buttons are then built by factories, with the rows' clicks delegated to the
    `tbody`, which the report states (D12).
 7. **A list computed as a value (RF37).** **Recommended:** leave it bounded by `maxRangeLength` and
-   the fuel; consider a `maxListLength` on the evaluator in a later change. A value hole's placed
-   list is counted by `maxLiveItems` (D9).
+   the fuel; consider a `maxListLength` on the evaluator in a later change. The items a value hole
+   places are leaf items and are counted by `maxLiveItems` (D9).
 8. **Rust's `render_once` drops the `maxBatchCells` check too.** **Recommended:** yes, so the two
    runtimes' records agree; no record fails with it today.
 9. **A size budget for the `session` bundle.** **Recommended:** report only in this stage; set a

@@ -67,9 +67,9 @@ The change lands as seven pull requests, each green on its own and each with its
   as stage 1 built them (guarded and metered bundles, Rust's names).
 - **Conformance:** every step of every script in `specs/value-stream/runtime/**` up to its first
   `reload` step: batch bytes, mirror value, realized items, effects, stale tokens, failures and
-  discarded inputs, live nodes, fuel and the meter report, and a session unchanged by every failed
-  step. A seeded differential stress run drives random scripts through Rust and TypeScript and
-  compares their bytes, in CI and nightly.
+  discarded inputs, live nodes, fuel and the meter report, and the session's state after every
+  failed step, as D5 gives it. A seeded differential stress run drives random scripts through Rust
+  and TypeScript and compares their bytes, in CI and nightly.
 
 **Parts C1 and C2: the speed work and the direct DOM sink**
 

@@ -55,8 +55,9 @@ lifecycle SHALL keep their values and operation counts.
   none SHALL fail
 
 #### Scenario: The commit's checks run for every sink
-- **WHEN** a package test hands the commit an op log that names a field index its type lacks, once
-  on the byte path and once with a sink
+- **WHEN** a package test hands the commit an op log whose `instance` op defines a stream template
+  holding a static record that names a field its type lacks, once on the byte path and once with a
+  sink
 - **THEN** both SHALL fail with `nx-ir-templates` and write nothing
 
 ### Requirement: TypeScript renderOnce writes the first batch Rust's session writes
@@ -260,10 +261,11 @@ MAY be called again, and any other member called after it SHALL throw with `nx-s
 ### Requirement: The TypeScript engine numbers and checks its ops before a call succeeds
 A call of the TypeScript session that writes ops (a start, a flush or a reset) SHALL commit them
 before it succeeds: number stream types, templates and handler tokens in op order at first use,
-refuse with `nx-ir-templates` an op log that breaks the encoder's invariants (a field its type
-lacks, a type that names itself, a type used before it is sent) for every sink, and, on the byte
-path, write the batch with its string table and frees and check it against `maxBatchCells`. Those
-refusals guard invariants that a linked image does not break, as Rust's encoder's do; whether a
+refuse with `nx-ir-templates` an op log that breaks the encoder's invariants (a template's static
+record that names a field its type lacks, a type that names itself through its union or an action
+type) for every sink, and, on the byte path, write the batch with its string table and frees and
+check it against `maxBatchCells`. Those refusals guard invariants that a linked image does not
+break, as Rust's encoder's do; whether a
 number is written as an int or a float is decided when the value is built, before the commit, so
 every sink receives the same value. A failure in the commit SHALL fail the call, restored as any
 failed call is. The string table and string counts SHALL be engine state, restored by a failed call

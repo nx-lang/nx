@@ -955,7 +955,7 @@ change valid. All twenty findings are verified; the nine below are defects in wh
 Verified at `a5153e5c`. `openspec validate add-typescript-session --strict` (CLI 1.2.0) reports the
 change valid. RF21 to RF29 are verified; the two below are defects in what their fixes added.
 
-### 🔴 Open - RF30 The scenario "The commit's checks run for every sink" names a trigger neither encoder refuses
+### 🟡 Fixed - RF30 The scenario "The commit's checks run for every sink" names a trigger neither encoder refuses
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The scenario (`specs/typescript-ir-runtime/spec.md:57-60`): "WHEN a package test
@@ -975,8 +975,19 @@ change valid. RF21 to RF29 are verified; the two below are defects in what their
   the template, `encode.ts:250-251`). With a broken schema: a type that names itself through its
   union or an action type. Reword "a field the type lacks" in the requirement and D4 as "a static
   record with a field its type lacks", and correct the scenario and task 11.3.
+- **Fix:** Checked both encoders. The refusals they share are a template's static record naming a
+  field its type lacks (`encode.ts:98-101`, `encode.rs:450-452`) and a type that names itself
+  through its union or an action type (`encode.ts:140`, `nx-value-stream/src/schema.rs:300-304`);
+  neither checks a `create` op's or a record value's field index. TypeScript's "named before it was
+  sent" (`encode.ts:153`) and Rust's non-template instance (`encode.rs:268`) are one-sided guards.
+  D4 step 2 now lists the two shared refusals with their lines, says neither encoder checks a
+  field index, and names the one-sided guards as no refusal of an op log; the commit requirement
+  lists "a template's static record that names a field its type lacks, a type that names itself
+  through its union or an action type" (the "type used before it is sent" item is gone); the
+  scenario and task 11.3 now hand the commit an `instance` op whose template holds a static record
+  naming a field its type lacks.
 
-### 🔴 Open - RF31 Three places keep the wording RF21 and RF25 replaced
+### 🟡 Fixed - RF31 Three places keep the wording RF21 and RF25 replaced
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:**
@@ -991,6 +1002,10 @@ change valid. RF21 to RF29 are verified; the two below are defects in what their
 - **Recommendation:** In the proposal, "and the session's state after every failed step, as D5
   gives it". In task 2.2 and question 1, "rows and leaf items (a value hole's items among them)".
   In question 7, "the items a value hole places are leaf items and are counted".
+- **Fix:** `proposal.md` Conformance now reads "and the session's state after every failed step,
+  as D5 gives it"; task 2.2 and open question 1 count "rows and leaf items (a value hole's items
+  among them)"; open question 7 says "The items a value hole places are leaf items and are counted
+  by `maxLiveItems` (D9)".
 
 ## Questions
 

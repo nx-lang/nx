@@ -42,9 +42,9 @@
 ## 2. Part A: the memory guard in TypeScript, and part A's documents
 
 - [ ] 2.1 `session/options.ts`: `maxLiveItems` with Rust's default and `nx-ir-options`.
-- [ ] 2.2 `Engine.count`: check `maxLiveNodes` as nodes are counted and fail at once; count rows,
-      leaf items and a value hole's placed items against `maxLiveItems`; remove the `pastLiveNodes`
-      mode (RF36 fix).
+- [ ] 2.2 `Engine.count`: check `maxLiveNodes` as nodes are counted and fail at once; count rows
+      and leaf items (a value hole's items among them) against `maxLiveItems`; remove the
+      `pastLiveNodes` mode (RF36 fix).
 - [ ] 2.3 Update `test/session.test.mjs`'s runaway-loop tests to expect `maxLiveNodes` while
       creating the 1,000,001st node, and add the `maxLiveItems` case failing at iteration
       2,000,001; the small-heap test (`--max-old-space-size=256`) keeps passing.
@@ -224,8 +224,9 @@
       value sink; the metered build also writes the batch for its report without the cells check.
       A test that the value equals the mirror path's for every record, every script start and
       numbers at `int` positions written as floats (`1.5`, `1e20`; stage 1 RF27, RF34); a test
-      that an op log breaking an encoder invariant (a field index its type lacks) fails the commit
-      with `nx-ir-templates` on the byte path and on a sink.
+      that an op log breaking an encoder invariant (an `instance` op whose template holds a static
+      record naming a field its type lacks) fails the commit with `nx-ir-templates` on the byte
+      path and on a sink.
 - [ ] 11.4 The render-once runner also runs the guarded entry: value and fuel against the records
       in the host form.
 - [ ] 11.5 Bench workloads: D13's table on the runtime's harness, reported in the PR; whether
