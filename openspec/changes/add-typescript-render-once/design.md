@@ -84,6 +84,25 @@ Validation costs every host that prepares an image, including those that never c
 Part A measures the prepare phase with the harness before and after; a slowdown over 10% on the
 harness's prepare workloads needs a stated reason in the PR before it merges.
 
+*As measured.* Prepare is over the bound, and the first link of a pair of modules costs more than
+prepare's share. Against the merge base's build (`0e8d4fb`), on a shared container whose rounds
+disagree by a factor of two, `bench/compare.mjs` gives a warm prepare 1.0 to 1.35 times the base's
+for `large-catalog` and 1.55 to 1.95 times for `question-flow`, and a cold one 1.25 to 1.9 times.
+Timed in one process in alternating blocks, taking the fastest block, prepare is 457 µs at the base
+and 756 µs now for `question-flow` (1.65 times) and 930 µs and 1.42 ms for `large-catalog` (1.53
+times). The reason is the one above: the section's checks are 28% of a prepare, and they run for
+every image. Their profile is flat, with no line over 1.1% of the prepare.
+
+The link checks run the reader's checks again for each template that holds a node of a linked
+declaration, and describe each linked declaration they name (62 declarations and 2,847 fields for
+`large-catalog`, 41 and 235 for `question-flow`). A pair of modules that was not linked before
+links in 0.2 ms (`question-flow`) and 0.6 ms (`large-catalog`) in a warm isolate, where the base
+took 5 µs, and in 2.1 to 2.7 ms and 4.6 to 5.3 ms in a fresh one, 5.6 to 7.4 and 12.9 to 13.5
+times the base's cold link. A module that passed against the same modules is not checked again,
+so linking the same modules a second time costs what it did. `initializeComponent` is 4 to 6%
+slower than the base in alternating blocks (17.6 µs to 18.4 to 18.6 µs), which is the evaluator's
+hooks for the engine (D4). Whether these costs are accepted is the owner's decision (review RF29).
+
 ### D3. One build, encoded and read back, as Rust does it
 
 `renderOnce` runs the build `start` will run in stage 2: it instantiates templates into the live
@@ -115,6 +134,24 @@ the first time a module table names it, module by module in the order they were 
 TypeScript linker visits them depth first, so the session computes Rust's order itself
 (`linkOrder` in `session/schema.ts`): the schema's type order, the merged element shapes and a
 meter site's module all follow it.
+
+*As measured.* `renderOnce` is slower than `evaluateFunction` on the same program, which the
+non-goal above names as the floor. Each call timed in blocks after warm-up, taking the fastest
+block, with the guarded entry:
+
+| Program / root | `evaluateFunction` | `renderOnce` as reviewed | `renderOnce` now |
+| --- | --- | --- | --- |
+| `components` / `root` | 2.6 to 3.0 µs | 26 to 28 µs, 9.6 to 10.6 times | 16 to 17 µs, 5.7 to 6.1 times |
+| `question-flow` / `definition` | 120 to 126 µs | 439 to 447 µs, 3.65 times | 341 to 346 µs, 2.7 times |
+| `large-catalog` / `root` | 795 to 836 µs | 1.16 to 1.19 ms, 1.4 times | 1.00 to 1.11 ms, 1.25 to 1.4 times |
+
+A render builds the tree, encodes the batch, applies it to a mirror and reads the mirror back,
+where an evaluation returns the value it built. In the profile of `question-flow` the build is a
+third of a render, the encoder a quarter, decoding the batch and applying it to the mirror a
+quarter and the read under a tenth, and no function is over 5.2% of it. The ratio is largest where the program is smallest, because a render defines
+its types and templates in every batch. The floor is not reachable while a render is encoded and
+read back; a direct sink is a stage 2 decision. Whether the non-goal is restated is the owner's
+decision (review RF30).
 
 The value returned is the mirror's read converted to the TypeScript runtime's canonical host form,
 with a handler as the `ActionHandler` record the value-evaluation APIs return, its `token` the

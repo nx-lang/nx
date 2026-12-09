@@ -778,7 +778,7 @@ deltas.
   `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`, `maxBatchCells`: all byte-identical,
   with equal fuel and equal failures, except RF27.
 
-### 🔴 Open - RF26 The `runtime-performance` job never times `renderOnce`: the working tree's session entry cannot resolve `@nx-lang/value-stream`
+### 🟡 Fixed - RF26 The `runtime-performance` job never times `renderOnce`: the working tree's session entry cannot resolve `@nx-lang/value-stream`
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The job installs with `pnpm install --frozen-lockfile --filter @nx-lang/value-stream`
@@ -796,8 +796,14 @@ deltas.
   dependency into the runtime package and builds it. Alternatively, have `compare.mjs`/`run.mjs`
   give the head side the same temporary `node_modules`. Make a head side whose `session` entry
   exists but fails to load a failure of the job, not a warning.
+- **Fix:** The job installs with `--filter "@nx-lang/ir-runtime..."`, which links
+  `@nx-lang/value-stream` into the runtime package, and then builds it (`build.yml:387-388`).
+  `loadSide` returns a `problem` for a build whose `session` entry is there and does not load, and
+  `run.mjs` and `compare.mjs` print it and exit with 2, for either side (`bench/measure.mjs`,
+  `bench/runtime.mjs`). Checked with a copy of `dist` that has no `node_modules`: `run.mjs` exits
+  with 2 and names the package it could not find. (`ce8dcff`)
 
-### 🔴 Open - RF27 `renderOnce` fails with `nx-ir-resource-limit`/`engine` for a non-integral number at an `int` field, where Rust writes a float
+### 🟡 Fixed - RF27 `renderOnce` fails with `nx-ir-resource-limit`/`engine` for a non-integral number at an `int` field, where Rust writes a float
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `writesAsInt` returns `true` for any number when the hint is `DECLARED_INT`
@@ -819,8 +825,18 @@ deltas.
   float otherwise. This is what Rust writes for every value a JavaScript number can hold, short of
   the documented wide-integer case. Add the case to `test/session.test.mjs`, and to the corpus if
   Rust's behavior is meant to be pinned.
+- **Fix:** `writesAsInt` answers `Number.isInteger(value)` at an `int` position, so a
+  fraction, NaN or an infinity there is written as the float it is, and an integral number as an
+  int whatever its size and its sign of zero (`src/session/schema.ts`). The case is in the corpus
+  for both runtimes: `host-values` gains `typedFields(whole:int, real:float64)` with the cases
+  `ints` and `fraction` (`[1.5, 3]`), whose render-once record, written by Rust and compared by the
+  TypeScript runner, holds `whole` as `{"float":"3ff8000000000000"}` with fuel 1
+  (`specs/value-stream/render-once/host-values.json`). `session-encode.test.mjs` checks the rule at
+  an int position for `1`, `-0`, `2^60`, `1.5`, NaN and the infinities. (`3c18ec7`) That commit
+  left the reference producer's goldens stale, which failed
+  `cargo test -p nx-value-stream --test goldens`; they are regenerated in `7ded167`.
 
-### 🔴 Open - RF28 A render refused for its options leaves the previous `usage.fuel` and `meter` report in place
+### 🟡 Fixed - RF28 A render refused for its options leaves the previous `usage.fuel` and `meter` report in place
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `render` reads the limits (`src/session/index.ts:74`) and clears `meter` (`:75`)
@@ -834,6 +850,11 @@ deltas.
 - **Recommendation:** Remove `usage.fuel` and the meter's members first, before any option is
   validated, or validate the session limits inside `evaluate`. Add the two cases to
   `session-meter.test.mjs`.
+- **Fix:** `render` clears `meter` and reads the limits inside a `try`, and a call refused
+  there removes `operations`, `inputSize` and `fuel` from `usage` and `sites` and `flushes` from
+  `meter` before it throws (`src/session/index.ts`, `dropReports`). `session.test.mjs` has the
+  cases: a refused limit after a render that reported leaves both objects empty, a refused `meter`
+  leaves `usage` empty, and the guarded build clears `usage` the same way. (`c27ba7e`)
 
 ### 🔴 Open - RF29 Prepare is over D2's 10% bound, linking is slower too, and no reason is stated in the PR
 - **Severity:** Medium (owner decision, as D2 requires)
@@ -862,6 +883,54 @@ deltas.
 - **Recommendation:** Owner to accept or reject the cost with these numbers. If it is accepted, state
   the reason in the PR as D2 requires. If not, candidates are validating the section lazily (on the
   first link or `renderOnce`) or caching the link checks per module pair.
+- **Status:** Open for the owner's decision. The checks were made cheaper where a profile showed
+  a cost, and the cost that remains is the checks themselves.
+  - *What changed.* A check of one image's templates allocated more than thirty typed arrays
+    outside the engine's heap, each costing about what checking a small template does. The reader
+    and the link checks now take the buffers of the check before them (`ee7d17c`).
+  - *Measured*, against the merge base's build (`0e8d4fb`) on a shared container whose rounds
+    disagree by up to a factor of two. `node bench/compare.mjs --base-runtime <base> --report-only`,
+    7 rounds of 40 samples, three runs now and two of the reviewed build (`e94a8b7`); each cell is
+    the range of the runs' medians:
+
+    | Step | Reviewed | Now |
+    | --- | --- | --- |
+    | large-catalog / prepare, warm | 1.16x to 1.30x | 1.02x to 1.35x |
+    | large-catalog / prepare, cold | 1.07x to 1.49x | 1.25x to 1.40x |
+    | question-flow / prepare, warm | 1.54x to 1.58x | 1.55x to 1.95x |
+    | question-flow / prepare, cold | 1.87x to 2.22x | 1.58x to 1.90x |
+    | large-catalog / link, cold | 14.8x to 15.8x (4.95 to 6.37 ms) | 12.9x to 13.5x (4.61 to 5.30 ms) |
+    | question-flow / link, cold | 6.2x to 7.6x (2.16 to 2.51 ms) | 5.6x to 7.4x (2.09 to 2.69 ms) |
+    | link of the same modules again, warm | 1.00x to 1.43x (under 1.4 µs) | 0.87x to 1.27x (under 1.3 µs) |
+    | question-flow / initialize, warm | 1.02x to 1.07x | 0.85x to 1.58x |
+    | load of the runtime module | 1.14x to 1.17x | 1.08x to 1.23x |
+
+    The harness cannot tell the reviewed build from this one on this machine (head to head, no
+    prepare, link or initialize row is named in either direction). Timed in one process in
+    alternating blocks, taking the fastest block: prepare of `question-flow` is 457 µs at the
+    base, 788 µs as reviewed and 756 µs now (1.72x to 1.65x); of `large-catalog` 930 µs, 1.50 ms
+    and 1.42 ms (1.61x to 1.53x). A link of modules not linked before, in a warm isolate, is 5 µs,
+    222 µs and 191 µs for `question-flow` and 3 µs, 672 µs and 572 µs for `large-catalog`.
+    `initializeComponent` is 17.6 µs at the base, 18.3 to 18.5 µs as reviewed and 18.4 to 18.6 µs
+    now, 1.04x to 1.06x and not the 1.2x of the review's run. `node bench/run.mjs` now: prepare
+    866 µs (`question-flow`) and 1.24 ms (`large-catalog`) warm, 16 to 17 ms cold; link 2.5 ms and
+    4.9 ms cold.
+  - *Where the time is.* The section's checks are 28% of a `question-flow` prepare, which is the
+    whole difference from the base, and their profile is flat: no line is over 1.1% of the prepare.
+    The link checks run the reader's checks again for the templates that hold a node of a linked
+    declaration, and describe each linked declaration they name: 62 declarations and 2,847 fields
+    for `large-catalog`, 41 and 235 for `question-flow`. Reading a field's type only when a check
+    asks for it, and a union's cases only when one is named, was tried and measured no faster, so
+    it is not in the change. A module that passed against the same modules is already not checked
+    again (`checkedTemplates` in `src/link.ts`).
+  - *What remains for the owner.* D2's 10% bound on prepare is not met and will not be by tuning:
+    meeting it needs the checks to cost a quarter of what they do. Either accept prepare at 1.2x to
+    1.9x and a first link at 0.2 to 0.7 ms warm and 2 to 5 ms cold, and state the reason in the PR
+    as D2 requires (the reason and the numbers are in D2, *As measured*), or change what D2
+    decides: check the section at the first link or `renderOnce` and not at prepare, or leave the
+    link checks out when the linked module's version is the one recorded. Both change the specs'
+    requirements, and the second changes Rust too, so neither is made here. The PR body still
+    records no measurement.
 
 ### 🔴 Open - RF30 `renderOnce` is 2-9 times slower than `evaluateFunction` on the same program, below the design's stated floor
 - **Severity:** Medium
@@ -884,8 +953,43 @@ deltas.
 - **Recommendation:** Either profile and close the gap before archiving, or have the owner restate
   the non-goal, for example "within N times the evaluator" with the numbers above. Record it in the
   design either way.
+- **Status:** Open for the owner's decision. The gap is smaller and is not closed.
+  - *What changed.* Profiles of the three renders showed the time in encoding the batch and
+    reading it back, not in the build. A typed array outside the engine's heap costs about 2 µs to
+    allocate, and the cell writer allocated six for a batch of 156 cells: a writer now takes the
+    cells of one that finished, encodes strings where they go and copies once. The mirror keys an
+    instance's entries by number, gives a node one map and checks the end without copying its
+    nodes. The session reads the mirror without a shape object for each field, and a string's id is
+    one number (`0ec4228`, with a wire test of the reused writer in `c187cce`). The batch bytes,
+    the fuel and the meter are unchanged: the render-once runner and the producer goldens pass. In
+    the guarded bundle a hole run's site is the constant `NO_SITE`; the one-element `sites` array
+    the review names is still built, and is not a cost a profile shows.
+  - *Measured*, warm, guarded entry, each call in blocks after warm-up, the fastest block of 11,
+    over 3 or 4 runs of each build:
 
-### 🔴 Open - RF31 The root entry grew 71% gzipped over the change, but the design records only part B's 3.9 KB, and the PR records no sizes
+    | Program / root | `evaluateFunction` | `renderOnce` as reviewed | `renderOnce` now |
+    | --- | --- | --- | --- |
+    | components / root | 2.6 to 3.0 µs | 26 to 28 µs, 9.6x to 10.6x | 16 to 17 µs, 5.7x to 6.1x |
+    | question-flow / definition | 120 to 126 µs | 439 to 447 µs, 3.65x | 341 to 346 µs, 2.7x |
+    | large-catalog / root | 795 to 836 µs | 1.16 to 1.19 ms, 1.4x | 1.00 to 1.11 ms, 1.25x to 1.4x |
+
+    The harness, this build against the reviewed one (two runs of 7 rounds): the warm render is
+    0.79x to 0.81x for `question-flow` and 0.74x to 0.93x for `large-catalog`, with rounds from
+    0.5x to 1.8x. The review's own method (the median of 7 blocks of 500 after 200 calls) gives
+    3.0x to 4.4x, 1.4x and 5.4x to 7.0x now against 3.0x to 3.4x, 1.7x and 6.8x to 9.1x for the
+    reviewed build, and moves by a third between two runs of one build on this machine.
+  - *Where the time is now* (`question-flow`): the build 34%, the encoder 24%, decoding the batch
+    and applying it to the mirror 24%, the read under 10%. No function is over 5.2% of the render
+    and no line over 2.5%, so there is no next single step.
+  - *What remains for the owner.* A render does the evaluation's work and then encodes, applies
+    and reads back, as D3 decides, so it stays slower than the evaluator while that holds; the
+    small program is worst because a render defines its types and templates in each batch. Either
+    restate the non-goal, for example "within 3 times the evaluator on the harness's programs, and
+    within 10 µs of it on a program that small", or take the direct sink for in-process hosts,
+    which D3 leaves to stage 2. The numbers are in D3, *As measured*; the non-goal's wording is not
+    changed.
+
+### 🟡 Fixed - RF31 The root entry grew 71% gzipped over the change, but the design records only part B's 3.9 KB, and the PR records no sizes
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** The root entry was minified with esbuild and gzipped at level 9 for each commit's
@@ -897,8 +1001,17 @@ deltas.
   checked, but the PR body records neither.
 - **Recommendation:** State the before and after for the whole change in D4 and the Risks list,
   and update the PR body with the sizes and the prepare measurement (RF29).
+- **Fix:** D4 has a *Sizes* table: the root entry at the merge base (29,960, and 37,060
+  for the four files it then was as one bundle), after part A (47,294), as reviewed (51,246) and
+  after the review fixes (51,445), with the session bundles (22,928 guarded, 23,823 metered), each
+  minified with esbuild and gzipped at level 9. It gives the growth file against file (72%) and
+  like for like (14,385 bytes, 39%: 10.2 KB for part A's reader, resolver and link checks, 4.2 KB
+  for part B's hooks), and the Risks list says the same. D2 and D3 have the measurements of RF29
+  and RF30. (`cdac892`, and the commit that records these fixes) The PR body is not changed by
+  this fix: it still describes the proposal, and the owner's update of it should take the sizes
+  from D4 and the prepare and link numbers from D2.
 
-### 🔴 Open - RF32 The README says `maxBatchCells` counts 8-byte cells; a cell is 4 bytes
+### 🟡 Fixed - RF32 The README says `maxBatchCells` counts 8-byte cells; a cell is 4 bytes
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `runtime/typescript/README.md:184` says "in 8-byte cells". Both runtimes count
@@ -906,8 +1019,9 @@ deltas.
   wire format is 32-bit cells.
 - **Recommendation:** Write "in 4-byte cells", or "cells of the value stream" with a link to its
   format.
+- **Fix:** The README says `maxBatchCells` counts 4-byte cells. (`6a22265`)
 
-### 🔴 Open - RF33 The "Component nesting is bounded" scenarios hold for Rust only in an optimized build
+### 🟡 Fixed - RF33 The "Component nesting is bounded" scenarios hold for Rust only in an optimized build
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** The `typescript-ir-runtime` delta says a component rendering itself 101 levels deep
@@ -922,6 +1036,14 @@ deltas.
   text asserts parity that the CI build of Rust does not have.
 - **Recommendation:** Word the Rust half of each scenario for an optimized build or a raised
   `maxStackBytes`, or test it in Rust with `max_stack_bytes` raised.
+- **Fix:** The two scenarios state the stack budget. The `rust-ir-runtime` scenario holds "under
+  the default `maxComponentDepth` and a `maxStackBytes` the nesting stays within", and allows
+  either limit under the default budget in a build whose levels use more stack. The
+  `typescript-ir-runtime` scenario names `maxComponentDepth` with the value `100`, and says Rust
+  fails the same way under a `maxStackBytes` the nesting stays within. A Rust test renders 100 and
+  101 levels with the default `max_component_depth` and a raised `max_stack_bytes`, expects
+  `maxComponentDepth` with the value 100, and under the default budget expects one of the two
+  limits (`crates/nx-api/tests/codegen/ir_session_tests.rs`). (`7d47935`)
 
 ### Questions
 
