@@ -535,6 +535,41 @@ So the defaults allow about 2.7 GB in Rust and 1.6 GB in TypeScript. The worker 
 READMEs give for a 128 MB worker is `maxLiveNodes` 25,000 and `maxLiveItems` 50,000: about 45 MB
 in Rust and 30 MB in TypeScript with both limits reached, about 5,000 rows of the `rows` page.
 
+*Measured (task 1.12).* Before is the base of part A (`92e6f7a9`, whose runtimes are
+`051e8807`'s), after is part A, on one 4-core Linux cloud machine, with the two `session_bench`
+builds run alternately so drift falls on both. Rust, the median over rounds of each run's own
+median (µs):
+
+| Step | Rounds | Before | After | Change |
+| --- | --- | --- | --- | --- |
+| `rows`, 1,000 rows: create (start) | 31 | 17,799 | 17,787 | -0.1% |
+| select a row: dispatch, flush | 31 | 599, 3,556 | 599, 3,571 | -0.1%, +0.4% |
+| update every tenth row: flush | 31 | 2,449 | 2,397 | -2.1% |
+| swap two rows: flush | 31 | 1,064 | 1,060 | -0.4% |
+| append 1,000 rows: flush | 31 | 17,760 | 17,971 | +1.2% |
+| clear: flush | 31 | 21,579 | 20,934 | -3.0% |
+| create again: flush | 31 | 16,147 | 16,307 | +1.0% |
+| large tables, 1,000 rows: build | 21 | 7,346 | 7,379 | +0.4% |
+| large tables: one hole's dispatch, flush | 21 | 19.95, 21.73 | 19.67, 22.90 | -1.4%, +5.4% |
+| undo, large tables: flush with `keep_undo`, `undo_flush` | 21 | 20.66, 5.53 | 20.94, 5.51 | +1.4%, -0.4% |
+| undo, 1,000 kept results: flush, `undo_flush` | 21 | 195.2, 53.3 | 194.4, 52.8 | -0.4%, -1.1% |
+| many marks, 2,000 labels: `set_environment`, flush | 11 | 910, 13,248 | 912, 13,264 | +0.2%, +0.1% |
+| realized items, 2,000 of which 20: build, edit one item's flush | 11 | 3,656, 2,542 | 3,593, 2,531 | -1.7%, -0.4% |
+
+`session_bench --quick` (21 rounds) agrees: every step within noise of a few microseconds; its
+`corpus build` row now starts 74 scripts, the four peak scripts more, so it is not comparable.
+One step is more than 3% slower: the large-tables one-hole flush, +5.4% (1.2 µs) in two runs of 11
+and 21 rounds. That flush runs one property hole of an inline string and writes one `SET`: it
+creates no node, row or item and drops none, so part A adds no work to it, and the same flush in
+the undo workload's session (a tap on the same page) measures -3.4% and +5.9% in two runs; it is
+code layout, not the counters. Fuel, cells and batch sizes are unchanged everywhere.
+
+TypeScript, `node bench/compare.mjs --base-runtime <051e8807's dist/src> --report-only` (7 rounds
+of 40 samples): no render step is slower, `large-catalog` render 1.63 ms before and 1.70 ms after
+with a median ratio of 0.95, `question-flow` render 700 µs and 571 µs at 0.79. The one step named
+slower, `question-flow / prepare / 4 images` at 1.07x, runs only the root entry, whose built file
+part A does not change (`dist/src/index.js` is byte-identical to the base's): it is noise.
+
 ### D10. Performance variants: what this stage does and what waits
 
 Every variant here must leave the batches, fuel, meter counts and failures unchanged; the

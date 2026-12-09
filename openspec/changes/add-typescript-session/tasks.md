@@ -38,7 +38,7 @@
       only if its failing step changes, which it probably does not).
 - [x] 1.11 Measure the memory a live node and a live item cost in both runtimes (on `rows` at
       1,000 and 10,000 rows) and record it in *As built*, for the worker profile of 2.5.
-- [ ] 1.12 Measure part A's speed cost before and after in both runtimes (`session_bench --quick`
+- [x] 1.12 Measure part A's speed cost before and after in both runtimes (`session_bench --quick`
       and `bench/compare.mjs` against the merge base) and record it in the PR; the expected cost is
       within noise (a counter and a compare per node and per row), and a step more than 3% slower
       needs a stated reason.
