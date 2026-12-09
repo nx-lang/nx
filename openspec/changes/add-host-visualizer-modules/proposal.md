@@ -13,7 +13,7 @@ means a context document. A context document joins every query's document set, s
 
 ReachMe's chat link editor (`use-nx-workbench-in-chat-link-editor`) works around this with two language
 services over the same documents: one for diagnostics, hover and completion, and one that also holds
-the visualizer module, used only for `sourceTree`. That analyzes every edit twice
+the visualizer module, used for `sourceTree` and `sourceEdit`. That analyzes every edit twice
 while Visual is open, keeps two caches, and takes the tree and the diagnostics from different
 snapshots. The DrawnUI fiddle's catalog visualizers have the same shape.
 
@@ -21,11 +21,12 @@ snapshots. The DrawnUI fiddle's catalog visualizers have the same shape.
 
 - **Host visualizer modules in the language context.** A language snapshot, and the services built on
   one, take host visualizer modules beside their documents: a URI, a source and an optional identity
-  each, in an order. They are analyzed with the snapshot, so they can import what a document can
-  (documents, the build context's libraries, standard libraries), and they import nothing implicitly.
+  each, in an order. They can import what a document can (documents, the build context's libraries,
+  standard libraries), and the snapshot's implicit imports apply to them.
 - **Not importable, not reported.** No document can import one: such an import is reported exactly as
   an import of an identity the snapshot does not hold. Their own diagnostics are not in any answer,
-  and they cannot be queried by URI. They change no document's analysis.
+  and they cannot be queried by URI. The documents' analysis is unchanged: host modules are analyzed
+  apart, only when a source tree asks for visualizers, and that analysis is cached across snapshots.
 - **Applied without being named.** A `sourceTree` request that asks for `visualizers`
   applies the host visualizer modules after the program's visualizer declarations and before any
   modules the request names, in the order the host gave them. A request that does not ask for
@@ -50,17 +51,17 @@ None.
 ### Modified Capabilities
 
 - `editor-language-service`: a snapshot holds host visualizer modules apart from its documents.
-- `visualizer-declarations`: a snapshot's host visualizer modules apply without being named.
+- `visualizer-declarations`: a snapshot's host visualizer modules apply without being named, before named modules, and are not reported.
 - `sdk-wasm`: language snapshots and the in-process service take host visualizer modules.
 - `sdk-node`: language snapshots take host visualizer modules.
 - `language-http-service`: the handler's host context takes host visualizer modules.
 
 ## Impact
 
-- **Rust**: `nx-language-service` (`WorkspaceSnapshot`, visualizer gathering, diagnostics projection,
-  URI lookup) and `nx-program`'s workspace graph (a module that other modules cannot import).
-- **Bindings**: the wasm native snapshot payload and `host.ts`/`language.ts`/`types.ts`; the Node
-  binding's snapshot; the ABI version if the payload change requires one.
+- **Rust**: `nx-language-service` (`WorkspaceSnapshot` constructor, a separate cached analysis of host
+  modules and their import closure, visualizer gathering). `nx-program` is unchanged.
+- **Bindings**: the wasm native snapshot payload and `host.ts`/`language.ts`/`types.ts`, with ABI
+  version 15 to 16; the Node binding's snapshot options, native constructors and addon.
 - **TypeScript packages**: `@nx-lang/language-core` (`HostContext`, collision check), `@nx-lang/language-http`
   (factory option), README examples in `@nx-lang/viewer` and the SDKs.
 - **Hosts**: the DrawnUI fiddle can pass its catalog visualizers once instead of naming them per

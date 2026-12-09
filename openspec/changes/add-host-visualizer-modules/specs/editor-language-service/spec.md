@@ -2,9 +2,9 @@
 
 ### Requirement: A snapshot holds host visualizer modules apart from its documents
 A workspace snapshot SHALL accept, beside its documents, an ordered list of host visualizer modules,
-each with a URI, source text and an optional identity. They SHALL be analyzed with the snapshot, and
+each with a URI, source text and an optional identity. They SHALL be analyzed apart from the documents, and
 their imports SHALL resolve as a document's do (documents, the build context's libraries and the
-standard libraries), with no implicit imports. An identity or URI shared with a document or another
+standard libraries), with the snapshot's implicit imports. An identity or URI shared with a document or another
 host visualizer module SHALL be refused.
 
 #### Scenario: A host visualizer module imports a document's types
@@ -33,6 +33,10 @@ host visualizer modules.
 #### Scenario: Documents analyze the same
 - **WHEN** the same documents are analyzed with and without a host visualizer module
 - **THEN** their diagnostics, and a hover and a completion at the same position, SHALL be equal
+
+#### Scenario: A host module's import does not change the imported document
+- **WHEN** a host visualizer module imports `survey.nx`, a document with a top-level `provide`
+- **THEN** the diagnostics of `survey.nx` SHALL be the same as without the host module
 
 #### Scenario: A host visualizer module cannot be queried
 - **WHEN** a hover or source-tree query names a host visualizer module's URI
