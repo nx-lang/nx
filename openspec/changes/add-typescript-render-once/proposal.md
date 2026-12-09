@@ -76,7 +76,9 @@ None.
 - `ir-templates`: both runtimes validate the section and run the link checks; refused images are
   files both readers run.
 - `reactive-runtime`: evaluate once binds every runtime that implements it; the render-once records
-  hold the rendered value.
+  hold the rendered value; a number at an untyped position is written by its value.
+- `value-stream`: the tag of a number at an untyped position depends on the number alone (open
+  question 3, option (a)).
 - `rust-ir-runtime`: the limits it shares with the TypeScript runtime now include the session's.
 
 ## Impact
@@ -84,8 +86,9 @@ None.
 - **Packages:** `@nx-lang/ir-runtime` (modules, the templates reader, a `session` entry with
   `renderOnce`), which takes `@nx-lang/value-stream` as a dependency of the `session` entry only.
 - **Rust:** `crates/nx-codegen` tests write the refused images; the render-once corpus runner
-  records each entry's value; any parity fix (D9). No runtime behavior changes unless parity finds a
-  bug, or the owner takes open question 3.
+  records each entry's value; any parity fix (D9). The session's value placement, its template statics
+  and the reference producer write an integral float within ±2^53 at an untyped position as an int
+  (open question 3, decided as (a)); nothing else changes unless parity finds a bug.
 - **CI:** the Rust job that runs the cost differential over the committed TypeScript `dist` keeps
   working because the root entry imports nothing new; the `runtime-performance` job builds
   `@nx-lang/value-stream` first for the `renderOnce` workload, and `compare.mjs` supplies it (D4).
