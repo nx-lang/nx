@@ -2,6 +2,8 @@
  * Linking: resolves the modules a prepared entry names, checks versions and referenced
  * declarations, and indexes the program's nominal shapes.
  */
+import { ImageModule, Names } from "./construct.js";
+import { checkLinkedTemplates } from "./templates.js";
 import { NX_PRELUDE_IMAGE_BASE64 } from "./prelude-image.js";
 import { NxIrRuntimeError, diagnostic, fail, nodeKinds, tryPrepareNxIrModule, } from "./image.js";
 /** The reserved identity of the NX prelude, the module every NX module sees without an import. */
@@ -148,6 +150,10 @@ export function tryLinkNxIrProgram(entry, options) {
     if (diagnostics.length > 0) {
         return { ok: false, diagnostics };
     }
+    checkTemplates(modulesByIdentity.values(), diagnostics);
+    if (diagnostics.length > 0) {
+        return { ok: false, diagnostics };
+    }
     return {
         ok: true,
         value: {
@@ -158,6 +164,71 @@ export function tryLinkNxIrProgram(entry, options) {
             nominalShapesFor: (discriminator) => nominalShapesFor(modulesByIdentity, discriminator),
         },
     };
+}
+/**
+ * Checks what each module's templates assume about the declarations of the modules it links.
+ *
+ * <para>A template holds field references into a linked declaration, the constness of its union
+ * cases, literals as its fields' values, its content field, its defaults and its emits, as they
+ * were when the module was compiled. Under `allowVersionMismatch` the module linked can be another
+ * revision, so the assumptions are checked against the declarations linked here. A module none of
+ * whose templates holds a node of a linked declaration is not read at all, and neither is one that
+ * passed these checks before against the same modules.</para>
+ */
+/**
+ * For each module whose templates passed the link checks: the modules the checks read, in slot
+ * order, each module it links followed by the modules that one links. They are held weakly, so a
+ * module does not keep a library it was once linked with.
+ */
+const checkedTemplates = new WeakMap();
+function checkTemplates(modules, diagnostics) {
+    let names;
+    let read;
+    const images = new Map();
+    const linkedOf = new Map();
+    const imageOf = (linked) => {
+        let image = images.get(linked);
+        if (image === undefined) {
+            names ??= new Names();
+            image = new ImageModule(linked.module.artifact, names);
+            images.set(linked, image);
+            linkedOf.set(image, linked);
+        }
+        return image;
+    };
+    for (const linked of modules) {
+        const section = linked.module.artifact.templatesSection;
+        if (section === undefined || section.linked.length === 0) {
+            continue;
+        }
+        // The checks read the modules this one links and the modules those link, and nothing else, so
+        // a module that passed against the same ones passes again.
+        read = [];
+        for (let slot = 1; slot < linked.slots.length; slot += 1) {
+            const library = linked.slots[slot];
+            read.push(library);
+            for (let inner = 1; inner < library.slots.length; inner += 1) {
+                read.push(library.slots[inner]);
+            }
+        }
+        const passed = checkedTemplates.get(linked.module);
+        if (passed !== undefined &&
+            passed.length === read.length &&
+            passed.every((module, index) => module.deref() === read[index].module)) {
+            continue;
+        }
+        const error = checkLinkedTemplates(imageOf(linked), (from, slot) => {
+            const target = linkedOf.get(from)?.slots[slot];
+            return target === undefined ? undefined : imageOf(target);
+        });
+        if (error !== undefined) {
+            const declaration = error.declaration === undefined ? "" : ` about '${error.declaration}'`;
+            diagnostics.push(diagnostic("nx-ir-templates-link", `Module '${linked.module.identity}' was compiled against other declarations than the ones it is linked with. What a template assumes${declaration} does not hold: ${error.message}.`));
+        }
+        else {
+            checkedTemplates.set(linked.module, read.map((library) => new WeakRef(library.module)));
+        }
+    }
 }
 /**
  * The shapes a `$type` names across the linked modules.

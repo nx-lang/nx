@@ -5,6 +5,7 @@
 
 import { nxStandardColorArities, nxStandardColorNames } from "./color.js";
 import { nxStandardMathArities, nxStandardMathNames } from "./math.js";
+import { type TemplatesSection, readTemplatesSection, validateTemplates } from "./templates.js";
 import { NxIrLimit } from "./limits.js";
 import { NominalShapeSkeleton } from "./link.js";
 import { EvalContext } from "./evaluate.js";
@@ -101,7 +102,17 @@ export const NX_IR_NONE = 0xffffffff;
 const magic = 0x5249584e;
 const headerLength = 16;
 const directoryEntryLength = 12;
-const sectionKinds = { strings: 0, module: 1, types: 2, constants: 3, nodes: 4, declarations: 5, debug: 6 } as const;
+const sectionKinds = {
+  strings: 0,
+  module: 1,
+  types: 2,
+  constants: 3,
+  nodes: 4,
+  declarations: 5,
+  debug: 6,
+  /** The templates section (`ir-templates`), which describes the node table's constructions. */
+  templates: 7,
+} as const;
 
 /** The tables whose entries are cells. */
 export type NxIrTable = "types" | "constants" | "nodes" | "declarations";
@@ -118,7 +129,7 @@ export interface NxIrModuleEntry {
   readonly fingerprint: string;
 }
 
-interface CellTable {
+export interface CellTable {
   readonly count: number;
   /** `count + 1` cells. */
   readonly offsets: Uint32Array;
@@ -150,6 +161,7 @@ export class NxIrImage {
   readonly #declarationSpans: Uint32Array | undefined;
   readonly #nodeSpans: Uint32Array | undefined;
   readonly #sourceBytes: Uint8Array | undefined;
+  readonly #templates: TemplatesSection | undefined;
   #source: string | undefined;
 
   private constructor(
@@ -164,6 +176,7 @@ export class NxIrImage {
     },
     tables: Record<NxIrTable, CellTable>,
     debug: { declarationSpans: Uint32Array; nodeSpans: Uint32Array; sourceBytes: Uint8Array } | undefined,
+    templates: TemplatesSection | undefined,
   ) {
     this.schemaVersion = schemaVersion;
     this.#stringOffsets = strings.offsets;
@@ -178,6 +191,7 @@ export class NxIrImage {
     this.#declarationSpans = debug?.declarationSpans;
     this.#nodeSpans = debug?.nodeSpans;
     this.#sourceBytes = debug?.sourceBytes;
+    this.#templates = templates;
   }
 
   /**
@@ -232,7 +246,7 @@ export class NxIrImage {
       if (offset < directoryEnd || offset + length > bytes.byteLength) {
         return fail(`section ${kind} lies outside the image`);
       }
-      if (kind > sectionKinds.debug) {
+      if (kind > sectionKinds.templates) {
         // A kind this reader does not know: skipped, so a section can be added without a schema
         // change.
         continue;
@@ -277,6 +291,12 @@ export class NxIrImage {
     if (debugSection !== undefined && debug === undefined) {
       return undefined;
     }
+    const templatesSection = sections.get(sectionKinds.templates);
+    const templates = templatesSection === undefined ? undefined : readTemplatesSection(cellsOf(templatesSection));
+    if (typeof templates === "string") {
+      diagnostics.push(templatesDiagnostic(templates));
+      return undefined;
+    }
     return new NxIrImage(
       schemaVersion,
       strings,
@@ -296,6 +316,7 @@ export class NxIrImage {
       },
       tables,
       debug,
+      templates,
     );
   }
 
@@ -315,6 +336,14 @@ export class NxIrImage {
     return value;
   }
 
+  /**
+   * The string table as the image holds it, for the runtime's own readers: string `index` is the
+   * bytes of `bytes` from `offsets[index]` to `offsets[index + 1]`, in UTF-8.
+   */
+  get stringTable(): { readonly offsets: Uint32Array; readonly bytes: Uint8Array } {
+    return { offsets: this.#stringOffsets, bytes: this.#stringBytes };
+  }
+
   /** The number of entries in `table`. */
   entryCount(table: NxIrTable): number {
     return this.#tables[table].count;
@@ -324,6 +353,74 @@ export class NxIrImage {
   entry(table: NxIrTable, index: number): Uint32Array {
     const { offsets, pool } = this.#tables[table];
     return pool.subarray(offsets[index]!, offsets[index + 1]!);
+  }
+
+  /**
+   * The offsets and the pool of `table`, for the runtime's own readers of it: entry `index` is the
+   * cells of the pool from `offsets[index]` to `offsets[index + 1]`.
+   */
+  cells(table: NxIrTable): CellTable {
+    return this.#tables[table];
+  }
+
+  /** Whether the image carries the templates section. */
+  get hasTemplates(): boolean {
+    return this.#templates !== undefined;
+  }
+
+  /**
+   * The templates section's two tables, for the runtime's own reader of them; `undefined` without
+   * the section. Preparing the module checks every entry.
+   */
+  get templatesSection(): TemplatesSection | undefined {
+    return this.#templates;
+  }
+
+  /** The number of templates, or `0` without the section. */
+  get templateCount(): number {
+    return this.#templates?.templates.count ?? 0;
+  }
+
+  /**
+   * Template `index`, its cells read in place: `declaration, case, handler, root`, then the
+   * counted lists of template nodes (nine cells each), static entries (three), holes (six) and
+   * spread field lists. `undefined` past the table's end or without the section.
+   */
+  template(index: number): Uint32Array | undefined {
+    const table = this.#templates?.templates;
+    if (table === undefined || index >= table.count) {
+      return undefined;
+    }
+    return table.pool.subarray(table.offsets[index]!, table.offsets[index + 1]!);
+  }
+
+  /**
+   * The template whose root is node `root`, found by binary search over the templates, which are
+   * sorted by root.
+   */
+  templateForRoot(root: number): number | undefined {
+    const table = this.#templates?.templates;
+    if (table === undefined) {
+      return undefined;
+    }
+    let low = 0;
+    let high = table.count;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      const at = table.pool[table.offsets[middle]! + 3];
+      if (at === undefined) {
+        return undefined;
+      }
+      if (at === root) {
+        return middle;
+      }
+      if (at < root) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return undefined;
   }
 
   /** Whether the image carries its debug section. */
@@ -348,6 +445,11 @@ export class NxIrImage {
   nodeSpan(index: number): readonly [number, number] | undefined {
     return spanAt(this.#nodeSpans, index);
   }
+}
+
+/** The diagnostic of a templates section that does not describe the node table as the format requires. */
+function templatesDiagnostic(message: string): NxIrDiagnostic {
+  return diagnostic("nx-ir-templates", `NX IR image's templates section is malformed: ${message}.`);
 }
 
 function alignedBytes(input: Uint8Array | ArrayBuffer): Uint8Array {
@@ -1024,6 +1126,11 @@ export function tryPrepareNxIrModule(input: Uint8Array | ArrayBuffer): NxResult<
   reader.validate();
   if (diagnostics.length > 0) {
     return { ok: false, diagnostics };
+  }
+  // The templates section describes the tables, so it is checked once they are known to be sound.
+  const malformedTemplates = validateTemplates(image);
+  if (malformedTemplates !== undefined) {
+    return { ok: false, diagnostics: [templatesDiagnostic(malformedTemplates)] };
   }
 
   const own = image.modules[0]!;

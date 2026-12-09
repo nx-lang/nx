@@ -2,6 +2,7 @@
  * The image reader: validates an NX IR image's sections, offsets and indices, reads its tables in
  * place and prepares a module from it.
  */
+import { type TemplatesSection } from "./templates.js";
 import { NxIrLimit } from "./limits.js";
 import { NominalShapeSkeleton } from "./link.js";
 import { EvalContext } from "./evaluate.js";
@@ -69,6 +70,12 @@ export interface NxIrModuleEntry {
     readonly version: string;
     readonly fingerprint: string;
 }
+export interface CellTable {
+    readonly count: number;
+    /** `count + 1` cells. */
+    readonly offsets: Uint32Array;
+    readonly pool: Uint32Array;
+}
 /**
  * An opened image. The tables are typed-array views over the bytes the host handed in; a string is
  * decoded the first time it is named and remembered.
@@ -96,10 +103,43 @@ export declare class NxIrImage {
     get stringCount(): number;
     /** String `index`, decoded on first use. The index must be inside the table. */
     string(index: number): string;
+    /**
+     * The string table as the image holds it, for the runtime's own readers: string `index` is the
+     * bytes of `bytes` from `offsets[index]` to `offsets[index + 1]`, in UTF-8.
+     */
+    get stringTable(): {
+        readonly offsets: Uint32Array;
+        readonly bytes: Uint8Array;
+    };
     /** The number of entries in `table`. */
     entryCount(table: NxIrTable): number;
     /** Entry `index` of `table`, kind cell first, as a view over the pool. The index must be inside the table. */
     entry(table: NxIrTable, index: number): Uint32Array;
+    /**
+     * The offsets and the pool of `table`, for the runtime's own readers of it: entry `index` is the
+     * cells of the pool from `offsets[index]` to `offsets[index + 1]`.
+     */
+    cells(table: NxIrTable): CellTable;
+    /** Whether the image carries the templates section. */
+    get hasTemplates(): boolean;
+    /**
+     * The templates section's two tables, for the runtime's own reader of them; `undefined` without
+     * the section. Preparing the module checks every entry.
+     */
+    get templatesSection(): TemplatesSection | undefined;
+    /** The number of templates, or `0` without the section. */
+    get templateCount(): number;
+    /**
+     * Template `index`, its cells read in place: `declaration, case, handler, root`, then the
+     * counted lists of template nodes (nine cells each), static entries (three), holes (six) and
+     * spread field lists. `undefined` past the table's end or without the section.
+     */
+    template(index: number): Uint32Array | undefined;
+    /**
+     * The template whose root is node `root`, found by binary search over the templates, which are
+     * sorted by root.
+     */
+    templateForRoot(root: number): number | undefined;
     /** Whether the image carries its debug section. */
     get hasDebug(): boolean;
     /** The module's source text, when the debug section is present. */
