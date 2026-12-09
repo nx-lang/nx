@@ -272,6 +272,9 @@ importers:
       '@types/node':
         specifier: ^22.20.0
         version: 22.20.1
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       jsdom:
         specifier: ^26.1.0
         version: 26.1.0

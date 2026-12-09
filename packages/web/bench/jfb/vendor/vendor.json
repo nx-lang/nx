@@ -1,0 +1,24 @@
+{
+  "repository": "https://github.com/krausest/js-framework-benchmark.git",
+  "commit": "c821254606a2450de0d90f5c95042ab4ab862e0b",
+  "apps": {
+    "react-hooks": {
+      "directory": "frameworks/keyed/react-hooks",
+      "license": "Apache-2.0",
+      "versions": {
+        "react": "19.2.0",
+        "react-dom": "19.2.0",
+        "scheduler": "0.27.0"
+      }
+    },
+    "solid": {
+      "directory": "frameworks/keyed/solid",
+      "license": "Apache-2.0",
+      "versions": {
+        "solid-js": "1.9.3",
+        "babel-preset-solid": "1.9.3",
+        "rollup": "4.24.3"
+      }
+    }
+  }
+}

@@ -18,11 +18,13 @@ import { measureRecord, measureValue, requirePlainRecord, type InputMeasure, typ
 import { fail, type NxPreparedModule } from "../image.js";
 import { programOf, type NxPreparedProgram } from "../link.js";
 import { irBodies, type HoleBodies } from "./bodies.js";
-import { encode } from "./encode.js";
+import type { StaticValue, StreamTemplate } from "./derive.js";
+import { encode, typeStatic, type Sv } from "./encode.js";
 import { Engine, statics } from "./engine.js";
 import type { NxMeterReport } from "./meter.js";
 import { readSessionLimits, type NxSessionOptions, type SessionLimits } from "./options.js";
 import { buildRoot } from "./place.js";
+import { DECLARED_ANY, type SchemaType } from "./schema.js";
 
 export {
   NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_COMPONENT_DEPTH, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH,
@@ -90,6 +92,48 @@ function dropReports(options: RenderOptions): void {
   }
 }
 
+/**
+ * Runs the first build of `root` under the session guards and hands the engine, holding the
+ * build's op log, to `finish` inside the evaluation, so that what `finish` throws is a failure of
+ * the call.
+ */
+function firstBuild<T>(
+  program: NxPreparedProgram | NxPreparedModule,
+  root: string,
+  args: NxHostRecord,
+  options: NxSessionOptions,
+  bodies: HoleBodies,
+  limits: SessionLimits,
+  finish: (engine: Engine) => T,
+): T {
+  // A render takes fuel and no operation budget, and reports no origins.
+  const runtime = {
+    maxCallDepth: limits.maxCallDepth,
+    maxRangeLength: limits.maxRangeLength,
+    ...(limits.maxInputSize === undefined ? {} : { maxInputSize: limits.maxInputSize }),
+    ...(options.environment === undefined ? {} : { environment: options.environment }),
+    ...(options.usage === undefined ? {} : { usage: options.usage }),
+  };
+  const measured = (input: InputMeasure): void => {
+    measureRecord(input, args);
+    for (const [, value] of options.environment?.roots ?? []) {
+      measureValue(input, value);
+    }
+  };
+  return evaluate(runtime, measured, (evaluation) => {
+    requirePlainRecord(args, "the arguments renderOnce is given");
+    const linked = programOf(program);
+    // Every image carries a templates section, or the program is refused before anything runs.
+    statics(linked);
+    beginEnvironment(linked, evaluation);
+    const engine = new Engine(linked, limits, evaluation, bodies);
+    evaluation.engine = engine;
+    evaluation.env.tracks = [];
+    buildRoot(engine, root, args);
+    return finish(engine);
+  });
+}
+
 function render(
   program: NxPreparedProgram | NxPreparedModule,
   root: string,
@@ -110,30 +154,7 @@ function render(
     dropReports(options);
     throw refusal;
   }
-  // A render takes fuel and no operation budget, and reports no origins.
-  const runtime = {
-    maxCallDepth: limits.maxCallDepth,
-    maxRangeLength: limits.maxRangeLength,
-    ...(limits.maxInputSize === undefined ? {} : { maxInputSize: limits.maxInputSize }),
-    ...(options.environment === undefined ? {} : { environment: options.environment }),
-    ...(options.usage === undefined ? {} : { usage: options.usage }),
-  };
-  const measured = (input: InputMeasure): void => {
-    measureRecord(input, args);
-    for (const [, value] of options.environment?.roots ?? []) {
-      measureValue(input, value);
-    }
-  };
-  const rendered = evaluate(runtime, measured, (evaluation) => {
-    requirePlainRecord(args, "the arguments renderOnce is given");
-    const linked = programOf(program);
-    // Every image carries a templates section, or the program is refused before anything runs.
-    statics(linked);
-    beginEnvironment(linked, evaluation);
-    const engine = new Engine(linked, limits, evaluation, bodies);
-    evaluation.engine = engine;
-    evaluation.env.tracks = [];
-    buildRoot(engine, root, args);
+  const rendered = firstBuild(program, root, args, options, bodies, limits, (engine) => {
     // Nothing receives the batch, so it is not bound by `maxBatchCells`.
     const batch = encode(engine.schema, engine.tables, engine.ops);
     const cells = batch.length / 4;
@@ -291,6 +312,94 @@ function readOpen(mirror: HostMirror, entries: Iterable<readonly [string, MValue
   return out;
 }
 
+
+// ------------------------------------------------------------------------------------------------
+// The first build's seam, for part H's benchmark spike
+// ------------------------------------------------------------------------------------------------
+
+/**
+ * @internal What a first build's sink receives, before part B1's commit numbers and checks the ops
+ * (design D4): each op of the build's log in order, with its types as schema keys, its strings as
+ * text and its templates as derived. Part H times a `DomSink` prototype through it. Not part of
+ * the API.
+ */
+export interface FirstBuildSink {
+  begin(frame: FirstBuildFrame): void;
+  root(value: Sv): void;
+  create(node: number, type: number, fields: readonly (readonly [number, Sv])[]): void;
+  createOpen(node: number, named: readonly (readonly [string, Sv])[]): void;
+  /** `key` names the stream template, which is the same object for every instance of one key. */
+  instance(base: number, key: string, template: StreamTemplate, values: readonly Sv[]): void;
+  end(): void;
+}
+
+/** @internal What a first build's sink reads of the engine. */
+export interface FirstBuildFrame {
+  /** The schema type of a key. */
+  type(key: number): SchemaType;
+  /** A template's static entry as an op's value: typed against field `field` of type `type`. */
+  value(value: StaticValue, type: number, field: number): Sv;
+  /** The token of a handler, numbered at first use as the encoder numbers it. */
+  token(handle: number): number;
+}
+
+/** @internal What a first build gave: the batch on the byte path, the op count, fuel and live nodes. */
+export interface FirstBuilt {
+  readonly batch: Uint8Array | undefined;
+  readonly ops: number;
+  readonly fuel: number;
+  readonly liveNodes: number;
+}
+
+function replay(engine: Engine, sink: FirstBuildSink): void {
+  const schema = engine.schema;
+  sink.begin({
+    type: (key) => schema.get(key),
+    value: (value, type, field) => typeStatic(schema, value, schema.get(type).fields[field]?.declared ?? DECLARED_ANY),
+    token: (handle) => engine.tables.sendHandler(handle),
+  });
+  for (const op of engine.ops) {
+    switch (op.op) {
+      case "root":
+        sink.root(op.value);
+        break;
+      case "create":
+        sink.create(op.node, op.type, op.fields);
+        break;
+      case "createOpen":
+        sink.createOpen(op.node, op.named);
+        break;
+      case "instance":
+        sink.instance(op.base, op.key, op.template, op.values);
+        break;
+    }
+  }
+  sink.end();
+}
+
+/**
+ * The first build alone, for the benchmark: `"ops"` stops at the op log, `"batch"` also writes
+ * the batch (the byte path, with no mirror), and a sink receives the op log in place of a batch.
+ */
+function start(
+  program: NxPreparedProgram | NxPreparedModule,
+  root: string,
+  args: NxHostRecord,
+  options: NxSessionOptions,
+  output: "ops" | "batch" | FirstBuildSink,
+): FirstBuilt {
+  const limits = readSessionLimits(options);
+  return firstBuild(program, root, args, options, irBodies, limits, (engine) => {
+    let batch: Uint8Array | undefined;
+    if (output === "batch") {
+      batch = encode(engine.schema, engine.tables, engine.ops);
+    } else if (output !== "ops") {
+      replay(engine, output);
+    }
+    return { batch, ops: engine.ops.length, fuel: engine.meter.spent, liveNodes: engine.liveNodes };
+  });
+}
+
 // ------------------------------------------------------------------------------------------------
 // The API
 // ------------------------------------------------------------------------------------------------
@@ -333,6 +442,7 @@ export const $session = {
   ): Rendered {
     return render(program, root, args, options, bodies);
   },
+  start,
   bodies: irBodies,
   metered,
 };
