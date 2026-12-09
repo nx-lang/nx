@@ -670,7 +670,7 @@ deltas modify.
 Verified at `aec7dfef`. `openspec validate add-typescript-session --strict` (CLI 1.2.0) reports the
 change valid. All twenty findings are verified; the nine below are defects in what the fixes added.
 
-### 🔴 Open - RF21 The restore proof compares a failed step with the state before it, which is not what a failed flush, reset or dispatch leaves
+### 🟡 Fixed - RF21 The restore proof compares a failed step with the state before it, which is not what a failed flush, reset or dispatch leaves
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** D5 (`design.md:343-344`): "Every test of a failed call compares `dump` before and
@@ -699,8 +699,19 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   `dispatch`: the dump before the call with the inbound sequence one higher when the batch was
   taken, and unchanged when it was refused. Correct D5, D14, the requirement, the scenario and
   tasks 8.1 and 10.5; the runner keeps the dump of the last successful flush to compare with.
+- **Fix:** D5 now states what each failed call leaves, from `mod.rs`: a failed `flush` or `reset`
+  restores the state after the last successful start, flush, reset or undo, keeps the undo slot,
+  the epoch and the inbound sequence (`mod.rs:901-908`); a taken dispatch whose handler fails
+  advances the inbound sequence (`mod.rs:772-776`); every other failure leaves the state before
+  the call. Tests compare the dump after a failure with the dump of the last successful flush and
+  the current inbound sequence for flush and reset (as `rollback.rs`' `toggled` clone does), with
+  the dump before plus one inbound for a taken dispatch, and with the dump before otherwise. D14,
+  the conformance requirement, the risk line, tasks 5.6, 8.1 and 10.5 say the same; the scenario is
+  now "A failed flush restores the last flushed state" (inbound two higher, both dispatches
+  discarded), and a new scenario, "A dispatch whose handler fails is still taken", pins the
+  dispatch case.
 
-### 🔴 Open - RF22 "The value sink refuses what the encoder refuses" names a failure that stage 1 removed
+### 🟡 Fixed - RF22 "The value sink refuses what the encoder refuses" names a failure that stage 1 removed
 - **Severity:** Medium
 - **Confidence:** High (Medium that no encoder refusal is reachable from a linked image)
 - **Evidence:** The scenario (`specs/typescript-ir-runtime/spec.md:51-54`): "WHEN a root places a
@@ -723,8 +734,16 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   checks run for every sink, say that they guard invariants, and test them by handing the commit
   an op log that breaks one (a field index the type lacks) on the byte path and on a sink. Correct
   D4's example and task 11.3.
+- **Fix:** The scenario is replaced by two: "A number an int field cannot hold as an int is a float
+  on every path" (`1.5` and `1e20` give floats from both `renderOnce`s and the mirror's read of
+  `startSession`, none failing) and "The commit's checks run for every sink" (a package test's op
+  log with a field index its type lacks fails with `nx-ir-templates` on the byte path and on a
+  sink). The commit requirement names the encoder's invariant refusals (a field the type lacks, a
+  type that names itself, a type used before it is sent), says they guard invariants a linked image
+  does not break, and that the int-or-float choice is made when the value is built. D4 step 2, D13
+  and task 11.3 drop the `int` example the same way; parity is unchanged.
 
-### 🔴 Open - RF23 The benchmark's `Command` factory does not put a label update on the sink's text path
+### 🟡 Fixed - RF23 The benchmark's `Command` factory does not put a label update on the sink's text path
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:** D12 (`design.md:530-534`): the factory "creates the `<button>` or `<a>` ... and
@@ -742,8 +761,17 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   row's id from the target; the label is then a text child of an intrinsic `a`, and 1,000 rows
   make no factory call. (b) Keep `Command` per link and say that label updates go through
   `update`, and report it. Variant (a) also removes two factory calls a row from the create rows.
+- **Fix:** Variant (a). D12 now gives the app's shape with a markup sketch: every `tr`, `td` and
+  `a` intrinsic, the label a text child of the intrinsic `a`, each `tr` with `data-id`; one `Rows`
+  factory makes the `tbody`, takes the rows as content and keeps its children in order in
+  `update`, and `listen`s for clicks with `args` reading the id from the target's `tr`; a `Command`
+  factory per top-bar button with a fixed label. It says why (a factory has no content setter,
+  `dom.ts:36-46`, `347-353`), that "update every 10th" and select make no factory call, and that
+  create, replace, append, swap, remove and clear call `Rows`' `update` once a batch, which the
+  report states. Tasks 3.2 (with a test that update every 10th calls no `update`) and 13.1 and open
+  question 6 follow; a `dom-applier` scenario covers the bubbling delegation the app uses.
 
-### 🔴 Open - RF24 Delegating to the nearest listening ancestor changes what a non-bubbling event means
+### 🟡 Fixed - RF24 Delegating to the nearest listening ancestor changes what a non-bubbling event means
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** The MODIFIED requirement (`specs/dom-applier/spec.md:33-35`) and D11: one
@@ -759,8 +787,13 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   listening element; walk to ancestors only for types that bubble. Say how the applier tells them
   apart (`event.bubbles`). Add a scenario: a wrapper that listens for `focus` receives nothing
   when a child input gains focus.
+- **Fix:** The `dom-applier` requirement and D11 now dispatch for the nearest listening ancestor only
+  for an event that bubbles (`event.bubbles`), and for one that does not only when the target
+  itself listens. New scenarios: a wrapper listening for `focus` gets nothing when an inner input
+  gains focus; a `tbody` listening for `click` gets a click on a link in a row. Tasks 12.2 and 12.5
+  follow.
 
-### 🔴 Open - RF25 `maxLiveItems`' third unit is not a structure apart from leaf items
+### 🟡 Fixed - RF25 `maxLiveItems`' third unit is not a structure apart from leaf items
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** D9 and the "Guards are always on" delta count "one for each item a leaf holds" and
@@ -775,8 +808,13 @@ change valid. All twenty findings are verified; the nine below are defects in wh
 - **Recommendation:** Drop the third bullet and say that a value hole's items are the items of its
   leaf, or name the structure meant (`Placed::List` entries) and give its arithmetic. State what
   `<div>{names}</div>` with three names counts.
+- **Fix:** The third bullet is dropped from D9 and from the `reactive-runtime` delta: a value hole's
+  several items are its leaf's items (`BlockKind::Leaf`, `place.rs:747-766`) and are counted once,
+  as that leaf's; `<div>{names}</div>` with three names counts three. D9 also says `Placed::List`
+  is not counted (its nodes are). The proposal's summary and task 1.3 (with a unit test for the
+  three-name case) follow.
 
-### 🔴 Open - RF26 The note of a failed flush is not written as `sdk-wasm` writes it
+### 🟡 Fixed - RF26 The note of a failed flush is not written as `sdk-wasm` writes it
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** D1, the live-session requirement, "TypeScript runtime diagnostics carry a note" and
@@ -787,8 +825,12 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   runtimes gets two forms if TypeScript follows the example.
 - **Recommendation:** Quote the sentence form, say it follows any note the diagnostic already
   carries, and keep the array for `undoFlush` only.
+- **Fix:** D1, the live-session requirement's wording, the note requirement, its scenario
+  (`Discarded inputs: setArguments, dispatch 0.`) and task 5.5 now give `sdk-wasm`'s sentence form
+  `Discarded inputs: dispatch 3, realizeItem 2.`, placed after the diagnostic's own note and a
+  space (`crates/nx-api/src/session.rs:163-175`); the array form is kept for `undoFlush` only.
 
-### 🔴 Open - RF27 D5 describes `undoFlush` more narrowly than Rust does it
+### 🟡 Fixed - RF27 D5 describes `undoFlush` more narrowly than Rust does it
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** D5 (`design.md:330-332`) and task 10.2: `undoFlush` "undoes the journal's last
@@ -800,8 +842,14 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   a second undo fails with `nx-session-undo`.
 - **Recommendation:** Write the four points into D5 and task 10.2, and add the item failures to
   what `dump` holds.
+- **Fix:** D5 now lists what `undoFlush` does, from `mod.rs:1205-1236`: it takes the slot (a second
+  undo fails with `nx-session-undo`); puts `Held` back as `now` and `flushed`; undoes both journal
+  segments back to the flush before (`tables.rs:397-402`); puts back that flush's item failures;
+  gives back the epoch and inbound sequence only for an undone reset; and returns the undone
+  flush's inputs followed by those taken after it. Task 10.2 says the same, and `dump` holds the
+  item failures.
 
-### 🔴 Open - RF28 D3's table says suites are ported that need more test access than `$session` gives
+### 🟡 Fixed - RF28 D3's table says suites are ported that need more test access than `$session` gives
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** D3 ports `mod.rs` "except those about reload or the stack budget" and
@@ -819,8 +867,15 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   TypeScript counterpart through a test-only probe in the metered entry (a thrown non-diagnostic
   error at a chosen point, page and slot copy counts), and which stay Rust-only because they
   measure Rust's maps. List `reloading.rs` as stage 3.
+- **Fix:** D3's table lists `reloading.rs` (24) as stage 3 and points to a new list of the probe
+  tests: fault injection, table-write counts and page and slot copy counts are ported through a
+  test-only `$session.probe` in the metered entry (counts, and a fault point that throws a
+  non-diagnostic `Error` after a chosen number of table writes or at the next call); name-hash,
+  name-scan, field-build and conversion counts stay Rust-only; the per-item guard count is ported
+  if the TypeScript engine guards per item, otherwise listed. D5's `$session` and tasks 5.7 and
+  8.2 add the probe and the new reason for leaving a test out.
 
-### 🔴 Open - RF29 Small leftovers of the fixes
+### 🟡 Fixed - RF29 Small leftovers of the fixes
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:**
@@ -842,6 +897,15 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   entry is written; reword the Rust requirement so `maxBatchCells` applies to a session's batches
   only; give `onError` a defined fallback (`console.error`, or rethrow in a new task); use one
   option name; add the refusal to task 9.1 or a scenario.
+- **Fix:** (1) The Migration Plan says part A's PR states the breaking change and that
+  `src/vscode/CHANGELOG.md`, the repository's one changelog, is written per release, so the
+  release that ships this adds the entry and no part writes one; task 2.5 says the same. (2) The
+  `rust-ir-runtime` delta lists five limits for evaluating once and a session, and binds
+  `maxBatchCells` to a session's batches only. (3) `onError` falls back to `globalThis.reportError`
+  where defined and `console.error` otherwise (D11, the `dom-applier` requirement, task 12.3 with a
+  Node test). (4) `MountOptions.factories` is renamed `components`, as `DomApplierOptions` names it,
+  in D11, the requirement and task 12.3. (5) Task 9.1 and a new scenario, "A sink that takes no items
+  refuses a realization", cover `realizeItem` refused with `nx-session-item`.
 
 ## Questions
 

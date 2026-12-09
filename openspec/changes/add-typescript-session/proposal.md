@@ -24,8 +24,8 @@ The change lands as seven pull requests, each green on its own and each with its
 - **`maxLiveNodes` is checked as nodes are counted**, during a build, a flush, a reset and a
   realization, not only once the batch is written, so a runaway loop fails after a bounded number
   of nodes. Rust and TypeScript fail at the same event with the same name.
-- **New guard `maxLiveItems`** (default 4,000,000): the rows of `for` blocks, the items of leaves
-  and the items a value hole places, checked the same way, so a loop that makes no node is
+- **New guard `maxLiveItems`** (default 4,000,000): the rows of `for` blocks and the items of leaves
+  (a value hole's placed items among them), checked the same way, so a loop that makes no node is
   bounded too. The defaults are a ceiling against runaway programs; the READMEs give a profile for
   small heaps.
 - **Rust iterates an unkeyed range without building it**: the session's `loop_items` stops

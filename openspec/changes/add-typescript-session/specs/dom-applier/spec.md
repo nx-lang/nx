@@ -31,13 +31,14 @@ only through those two functions, as a dispatch with the token of the handler fi
 value of the field's action type. `listen` SHALL record, without adding a listener to the element,
 that an event of `type` on the element dispatches the handler in `field` with the action built from
 what `args(event)` gives by the action type's field names; the applier SHALL add at most one
-listener per event type, at its container, in the capture phase, and on an event SHALL dispatch for
-the nearest listening element from the target up to the container. A type with no factory SHALL
-render as a comment placeholder naming the type. Setting a handler field again SHALL give the
-factory the new token, and `absent` SHALL remove it. Once its node is freed, or the session resets,
-a factory's dispatch function and its listened elements SHALL send nothing, and the dispatch
-function SHALL report that it did not, so an event from an old view never reaches the new session
-with a token or type id that now means something else.
+listener per event type, at its container, in the capture phase. On an event that bubbles
+(`event.bubbles`) it SHALL dispatch for the nearest listening element from the target up to the
+container; on one that does not, it SHALL dispatch only when the target itself listens for it. A
+type with no factory SHALL render as a comment placeholder naming the type. Setting a handler field
+again SHALL give the factory the new token, and `absent` SHALL remove it. Once its node is freed, or
+the session resets, a factory's dispatch function and its listened elements SHALL send nothing, and
+the dispatch function SHALL report that it did not, so an event from an old view never reaches the
+new session with a token or type id that now means something else.
 
 #### Scenario: An external button dispatches its handler
 - **WHEN** `action Tapped = { }`, `external component <Button label:string emits { Tapped } />`, a
@@ -53,6 +54,16 @@ with a token or type id that now means something else.
 #### Scenario: An event that does not bubble is delegated
 - **WHEN** a factory calls `listen(input, "focus", "onFocused")` and the input gains focus
 - **THEN** the applier SHALL send one dispatch with the `onFocused` field's token
+
+#### Scenario: A non-bubbling event on a descendant is not delegated to an ancestor
+- **WHEN** a factory calls `listen(wrapper, "focus", "onFocused")` and an input inside the wrapper,
+  which listens for nothing, gains focus
+- **THEN** the applier SHALL send no dispatch
+
+#### Scenario: A bubbling event reaches the nearest listening ancestor
+- **WHEN** a factory calls `listen(tbody, "click", "onRowClicked")` and a link inside a row of the
+  `tbody`, which listens for nothing, is clicked
+- **THEN** the applier SHALL send one dispatch with the `onRowClicked` field's token
 
 #### Scenario: A context from before a reset sends nothing
 - **WHEN** a factory keeps its dispatch function, the session resets, and the old view's button is
@@ -85,7 +96,9 @@ another, and SHALL return it. By default the first dispatch after a flush SHALL 
 that flushes once, so the dispatches made before it runs share one flush; with `flush: "sync"` each
 dispatch SHALL be followed by its flush. What each dispatch returns, its effects and stale tokens,
 SHALL go to the options' `onDispatched`, and a dispatch or flush that throws SHALL go to `onError`,
-or to `globalThis.reportError` when none is given, and SHALL NOT throw into the event listener.
+or, when none is given, to `globalThis.reportError` where the platform defines it and to
+`console.error` where it does not (Node 22), and SHALL NOT throw into the event listener. The
+record of factories SHALL be the options' `components`, as `DomApplierOptions` names it.
 
 #### Scenario: The two DOM paths agree
 - **WHEN** a corpus script with no realized item, undo or reload step runs on a `DomSink`, and the

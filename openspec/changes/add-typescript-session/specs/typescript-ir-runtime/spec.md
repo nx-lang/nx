@@ -48,10 +48,16 @@ lifecycle SHALL keep their values and operation counts.
   starts a session for it and reads the first batch with a `HostMirror`
 - **THEN** the two values SHALL be equal in the host form for every entrypoint that renders
 
-#### Scenario: The value sink refuses what the encoder refuses
-- **WHEN** a root places a number in an `int` field that the wire cannot carry
-- **THEN** the guarded `renderOnce`, the metered `renderOnce` and `startSession` SHALL each fail
-  with `nx-ir-templates`
+#### Scenario: A number an int field cannot hold as an int is a float on every path
+- **WHEN** a root places `1.5` and `1e20` in an `int` field
+- **THEN** the guarded `renderOnce`, the metered `renderOnce` and a `HostMirror`'s read of
+  `startSession`'s first batch SHALL each give both as floats, as Rust's `render_once` does, and
+  none SHALL fail
+
+#### Scenario: The commit's checks run for every sink
+- **WHEN** a package test hands the commit an op log that names a field index its type lacks, once
+  on the byte path and once with a sink
+- **THEN** both SHALL fail with `nx-ir-templates` and write nothing
 
 ### Requirement: TypeScript renderOnce writes the first batch Rust's session writes
 The TypeScript session's first batch on the byte path SHALL be byte-identical to Rust's
@@ -233,10 +239,18 @@ MAY be called again, and any other member called after it SHALL throw with `nx-s
 - **THEN** `flush` SHALL throw `NxIrRuntimeError` carrying `nx-ir-resource-limit`, and a later
   `dispatch` and `flush` on the same session SHALL succeed
 
-#### Scenario: A failed flush restores the whole session
-- **WHEN** a package test dumps a session's state, a flush fails part-way through building new rows
-  for `maxLiveNodes`, and the test dumps it again
-- **THEN** the two dumps SHALL be equal
+#### Scenario: A failed flush restores the last flushed state
+- **WHEN** a package test dumps a session's state after a successful flush, the host then takes two
+  dispatches, a flush fails part-way through building new rows for `maxLiveNodes`, and the test
+  dumps the session again
+- **THEN** the second dump SHALL equal the first except for the inbound dispatch sequence, which
+  SHALL be two higher, and the failure SHALL list both dispatches as discarded
+
+#### Scenario: A dispatch whose handler fails is still taken
+- **WHEN** a package test dumps a session, and a dispatch batch numbered with the next sequence
+  fails because its handler runs out of fuel
+- **THEN** the dump after it SHALL equal the one before except for the inbound dispatch sequence,
+  which SHALL be one higher, and the next dispatch batch SHALL carry that sequence
 
 #### Scenario: A disposed session refuses calls
 - **WHEN** a host disposes a session twice and then calls `flush`
@@ -246,12 +260,16 @@ MAY be called again, and any other member called after it SHALL throw with `nx-s
 ### Requirement: The TypeScript engine numbers and checks its ops before a call succeeds
 A call of the TypeScript session that writes ops (a start, a flush or a reset) SHALL commit them
 before it succeeds: number stream types, templates and handler tokens in op order at first use,
-refuse with `nx-ir-templates` what the wire cannot carry, and, on the byte path, write the batch
-with its string table and frees and check it against `maxBatchCells`. A failure in the commit SHALL
-fail the call, restored as any failed call is. The string table and string counts SHALL be engine
-state, restored by a failed call and by `undoFlush` as the other tables are, and a session started
-with a sink SHALL keep neither. Commit SHALL charge no fuel. `realizeItem` SHALL write no op; the
-next flush SHALL write its `ITEM_REALIZE`.
+refuse with `nx-ir-templates` an op log that breaks the encoder's invariants (a field its type
+lacks, a type that names itself, a type used before it is sent) for every sink, and, on the byte
+path, write the batch with its string table and frees and check it against `maxBatchCells`. Those
+refusals guard invariants that a linked image does not break, as Rust's encoder's do; whether a
+number is written as an int or a float is decided when the value is built, before the commit, so
+every sink receives the same value. A failure in the commit SHALL fail the call, restored as any
+failed call is. The string table and string counts SHALL be engine state, restored by a failed call
+and by `undoFlush` as the other tables are, and a session started with a sink SHALL keep neither.
+Commit SHALL charge no fuel. `realizeItem` SHALL write no op; the next flush SHALL write its
+`ITEM_REALIZE`.
 
 #### Scenario: A batch over the cells limit fails the flush
 - **WHEN** a flush's batch on the byte path holds more cells than `maxBatchCells`
@@ -283,6 +301,11 @@ session SHALL be broken: every later call except `reset` and `dispose` SHALL thr
 - **THEN** decoding the byte path's batches SHALL give the recorded ops, in the same order, with the
   same node ids and tokens
 
+#### Scenario: A sink that takes no items refuses a realization
+- **WHEN** a host starts a session with a sink that does not take realized items and calls
+  `realizeItem`
+- **THEN** the call SHALL fail with `nx-session-item` and change nothing
+
 #### Scenario: A sink without batches refuses undo
 - **WHEN** a host starts a session on the DOM sink with `keepUndo: true`
 - **THEN** `startSession` SHALL fail with `nx-ir-options`
@@ -301,11 +324,15 @@ discarded inputs, an undo's discarded inputs, live nodes, fuel and the meter rep
 script's expected file. A difference SHALL fail the test naming the script, the step and the first
 differing byte, path or site. Expected differences SHALL be a list in the runner, each naming a
 divergence `docs/nx-ir-format.md` documents. After every step that fails, the runner SHALL check that
-the session's state, as the package's tests can dump it, is what it was before the step. The
-runner SHALL also replay the limit probes and compare every outcome. The repository SHALL also
-generate seeded random scripts with the Rust stress test, written with their batches and expected
-files, and the TypeScript runner SHALL replay them with the same comparisons. Both SHALL run in CI,
-and the nightly stress run SHALL replay its seeds through TypeScript too.
+the session's state, as the package's tests can dump it, is what Rust's session holds after the
+same failure: after a failed flush or reset, the state after the last successful start, flush,
+reset or undo, with the inbound dispatch sequence it had before the step; after a dispatch whose
+batch was taken and whose handlers failed, the state before the step with that sequence one
+higher; after any other failed step, the state before the step. The runner SHALL also replay the
+limit probes and compare every outcome. The repository SHALL also generate seeded random scripts
+with the Rust stress test, written with their batches and expected files, and the TypeScript runner
+SHALL replay them with the same comparisons. Both SHALL run in CI, and the nightly stress run SHALL
+replay its seeds through TypeScript too.
 
 #### Scenario: A byte difference in a later batch is located
 - **WHEN** the TypeScript session writes a `LIST_MOVE` where the Rust session wrote a splice in a
@@ -337,13 +364,13 @@ flushes on it, and SHALL report each measurement.
 
 ### Requirement: TypeScript runtime diagnostics carry a note
 `NxIrDiagnostic` SHALL have an optional `note`, a string with more context for the failure. A
-session's failed `flush` or `reset` SHALL set the note of its first diagnostic to the list of the
-inputs it discarded, written as `sdk-wasm` writes it (`["dispatch 3", "realizeItem 2"]`), and a
-sink's failure SHALL set it to the sink's message. No other diagnostic SHALL be required to carry
-one.
+session's failed `flush` or `reset` that discarded inputs SHALL name them in the note of its first
+diagnostic as `sdk-wasm` writes it, the sentence `Discarded inputs: dispatch 3, realizeItem 2.`,
+placed after the diagnostic's own note and a space when it has one, and a sink's failure SHALL set
+the note to the sink's message. No other diagnostic SHALL be required to carry one.
 
 #### Scenario: A failed flush names what it discarded
 - **WHEN** a host sets an argument and dispatches once, and the flush fails
-- **THEN** the thrown error's first diagnostic SHALL have a note that lists the argument change and
-  `dispatch 0`
+- **THEN** the thrown error's first diagnostic SHALL have a note that ends with
+  `Discarded inputs: setArguments, dispatch 0.`
 

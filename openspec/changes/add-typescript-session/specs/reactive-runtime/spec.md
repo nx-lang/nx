@@ -19,20 +19,19 @@ Every call of the engine that evaluates SHALL run under guards, in every build:
   SHALL fail alone, like any item failure, and raising the budget later SHALL NOT build it again:
   a host that wants it back releases it and realizes it again;
 - *output*: `max_live_nodes`, 1,000,000 by default, for the nodes live in the stream, named
-  `maxLiveNodes`; and `max_live_items`, 4,000,000 by default, named `maxLiveItems`, which counts
-  one for each row a for block holds, one for each item a leaf holds (a leaf of one value holds
-  one, a leaf of a list holds its items, an empty leaf none) and one for each item a value hole
-  places as several items, realized items' content included; a block's own slot, a template
-  instance and a component instance are not counted by it. Each count SHALL rise as the engine
-  creates what it counts and fall as it drops it, and SHALL be checked every time it rises, during
-  a build, a flush, a reset or a realization, so that a call fails while creating the node,
-  instance or value that takes a count above its limit, and never holds more than the limit
-  allows plus the nodes of that instance or the items of that value. The defaults bound a runaway
-  program, not a host's memory; a host with a small heap SHALL be able to lower both.
-  `max_batch_cells`, 16,777,216 by default, named
-  `maxBatchCells`, SHALL bound the cells of one batch that a session hands to a host. Evaluate
-  once, which hands no batch to a host, and a session whose sink writes no batch SHALL NOT be bound
-  by it;
+  `maxLiveNodes`; and `max_live_items`, 4,000,000 by default, named `maxLiveItems`, which counts one
+  for each row a for block holds, one for each item a leaf holds (a leaf of one value holds one, a
+  leaf of a list holds its items, an empty leaf none), realized items' content included; a value
+  hole that places several items holds them in its leaf and SHALL count them once, as that leaf's
+  items. A block's own slot, a template instance and a component instance are not counted by it.
+  Each count SHALL rise as the engine creates what it counts and fall as it drops it, and SHALL be
+  checked every time it rises, during a build, a flush, a reset or a realization, so that a call
+  fails while creating the node, instance or value that takes a count above its limit, and never
+  holds more than the limit allows plus the nodes of that instance or the items of that value. The
+  defaults bound a runaway program, not a host's memory; a host with a small heap SHALL be able to
+  lower both. `max_batch_cells`, 16,777,216 by default, named `maxBatchCells`, SHALL bound the cells
+  of one batch that a session hands to a host. Evaluate once, which hands no batch to a host, and a
+  session whose sink writes no batch SHALL NOT be bound by it;
 - *input*: the input limit of the options, for root arguments, root environment values and dispatch
   values.
 

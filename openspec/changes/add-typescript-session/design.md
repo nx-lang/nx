@@ -115,7 +115,10 @@ export interface NxIrItemFailure { item: number; diagnostics: readonly NxIrDiagn
   then ignored: the TypeScript runtime has no stack budget (stage 1 D7).
 - **Failures.** A failed call throws `NxIrRuntimeError` with the diagnostic Rust reports: code and
   `limit`, and for a failed `flush` or `reset` the discarded inputs in the first diagnostic's new
-  `note` member, written as `sdk-wasm` writes them (`["dispatch 3", "realizeItem 2"]`).
+  `note` member, written as `sdk-wasm` writes them: the sentence
+  `Discarded inputs: dispatch 3, realizeItem 2.`, after the diagnostic's own note and a space
+  when it has one (`crates/nx-api/src/session.rs:163-175`). The list form
+  (`["dispatch 3", "realizeItem 2"]`) is what `undoFlush` returns.
   `NxIrDiagnostic` gains `note` for this (`typescript-ir-runtime` delta). `sdk-wasm` throws
   `NxEvaluationError`; a host's `catch` that tests the class changes, and the code and limit are
   read the same way from both.
@@ -173,15 +176,36 @@ The port is file by file and test by test. The Rust session's tests are not in `
 
 | Suite | Tests | In TypeScript |
 | --- | --- | --- |
-| `session/mod.rs` | 15 | ported, except those about reload or the stack budget, which are listed |
-| `session/rollback.rs` | 10 | ported, through `$session.clone` and `$session.setLimits` (D5) |
-| `session/undo.rs` | 11 | ported likewise; the reload cases wait for stage 3 |
+| `session/mod.rs` | 15 | ported, except reload and stack-budget tests (listed); probe tests below |
+| `session/rollback.rs` | 10 | ported, through `$session.clone` and `setLimits` (D5); probe tests below |
+| `session/undo.rs` | 11 | ported likewise; reload cases wait for stage 3; probe tests below |
+| `session/reloading.rs` | 24 | stage 3, with `reload` |
 | `session/tables.rs` | 1 | ported as a unit test of `journal.ts` |
 | `session/model.rs` | 2 | ported |
 | `tests/session_items.rs` | 2 | ported |
 | `nx-api` `ir_session_tests.rs` | 33 | stay in Rust: they compile NX source, which TypeScript cannot |
 | `nx-api` `ir_session_update_tests.rs` | 35 | likewise |
 | `nx-api` `ir_session_meter_tests.rs` | 5 | likewise |
+
+Many tests of `mod.rs`, `rollback.rs` and `undo.rs` rest on `probe.rs`, counters and fault
+injection of the Rust implementation. The metered entry's `$session.probe` (D5) gives TypeScript
+the ones that test the port's own mechanism, and the rest stay Rust-only, named in task 8.2's list:
+
+- **Fault injection**, ported: `rollback.rs:243-327`, `undo.rs:239-261` and `mod.rs`'s
+  `a_call_that_panics_leaves_the_session_as_it_was`. `$session.probe` throws a non-diagnostic
+  `Error` after a chosen number of table writes or at the next call's entry, and the test checks
+  the session as Rust's does.
+- **Table-write counts**, ported (`rollback.rs:129`, `162`, `345`): the probe counts journaled
+  table writes.
+- **Page and slot copy counts**, ported (`rollback.rs:397-449`; `mod.rs`'s `one_tap_copies` and
+  `a_one_hole_dispatch_and_flush_copy_no_table`): the probe counts page and shallow slot copies,
+  which proves D5's barrier copies one page and no more.
+- **Name-hash, name-scan, field-build and conversion counts**, Rust-only (`mod.rs`'s
+  `a_flush_hashes_no_name_...`, `a_dispatch_hashes_a_fixed_number_of_names`,
+  `the_probe_counts_a_conversion_at_the_api`): they measure Rust's maps and conversions.
+- **Guard counts** (`mod.rs`'s `a_flush_guards_the_items_it_works_in_and_not_each_kept_item`):
+  ported through a guard count if the TypeScript engine guards per item as Rust does; otherwise
+  Rust-only and listed.
 
 The 73 `nx-api` tests are audited once: each is mapped to the script that covers its behavior, and
 one with no such script gets one in `specs/value-stream/runtime/`, written by the Rust runner, so
@@ -197,9 +221,15 @@ counts as succeeded:
    first use, nested values included, as Rust's encoder does (`encode.rs:1-8`). The ids are
    written to the journaled tables through the call's guard, so a call that fails later in its
    commit takes them back.
-2. **Check.** The same walk refuses what the wire cannot carry (Rust's and stage 1's
-   `nx-ir-templates` refusals in `encode.ts:52`, such as an `int` field's number outside its
-   range), for every sink, so that every sink fails the same calls.
+2. **Check.** The same walk makes the encoder's checks (Rust's and stage 1's `nx-ir-templates`
+   refusals: a field the type lacks, a type that names itself, a type named before it was sent;
+   `encode.ts:101`, `140`, `153`, `encode.rs:268`, `452`), for every sink, so that every sink
+   fails the same calls. They guard invariants a linked image does not break, so no corpus
+   program reaches them; a package test reaches them by handing the commit a broken op log. A
+   number at an `int` position is not one of them: since stage 1's RF27 and RF34 fixes it is
+   written as a float when it is not an integer within `±2^53` (`writesAsInt`, `schema.ts:84-92`,
+   as Rust's `float_as_int` does), a choice made when the value is built, so every sink receives
+   the same value.
 3. **Write, on the byte path only.** A session started without a sink writes the batch in the
    same walk: string ids from the journaled string table, string frees, the bytes; then checks
    the batch against `maxBatchCells` (Rust checks it after encoding, `mod.rs:141-153`).
@@ -324,24 +354,52 @@ flush, and the journal keeps that flush's segment (`mod.rs:920-925`).
   and string counts), the handler table and the marks are written in place through a guard that
   commits or undoes the call's writes, with the segments Rust keeps for undo.
 - **The calls.** A failed `dispatch`, `setArguments`, `setEnvironment` or `realizeItem` drops its
-  fork and undoes its guard: `now` is untouched. A failed `flush` or `reset` drops its fork, sets
-  `now = flushed`, undoes the whole journal back to the last successful flush, and lists the
-  discarded inputs. The inbound dispatch sequence and the epoch are not journaled; a reset changes
-  both and the undo slot keeps the ones before it. `undoFlush`, with `keepUndo` and the byte path
-  only, puts the undo slot's `Held` back as both `now` and `flushed`, undoes the journal's last
-  flush segment, and returns the inputs that flush had flushed. `reset` brings the tree up to date
-  with no batch, then writes a reset batch from the session's own state.
+  fork and undoes its guard: `now` is untouched. A dispatch whose batch was taken (decoded, in the
+  session's epoch and sequence, its values checked) advances the inbound sequence even when a
+  handler fails, as Rust's does (`mod.rs:772-776`); one refused before that leaves it. A failed
+  `flush` or `reset` drops its fork, sets `now = flushed`, undoes the whole journal back to the
+  last successful flush, and takes and lists the pending inputs (`mod.rs:901-908`); the undo slot,
+  the epoch and the inbound sequence keep their values. The inbound dispatch sequence and the
+  epoch are not journaled; a successful reset changes both and the undo slot keeps the ones
+  before it. `undoFlush`, with `keepUndo` and the byte path only, takes the undo slot, so a second
+  undo fails with `nx-session-undo` and changes nothing, and does what Rust's does
+  (`mod.rs:1205-1236`):
+  - puts the slot's `Held` back as both `now` and `flushed`;
+  - undoes both journal segments, the records since the undone flush and that flush's own
+    interval, back to the flush before it (`tables.rs:397-402`);
+  - puts back the item failures the flush before left (`mod.rs:1229`);
+  - gives back the epoch and the inbound sequence only when the undone call was a reset
+    (`mod.rs:1230-1233`); an undone flush leaves both;
+  - returns the inputs the undone flush flushed followed by those taken after it
+    (`mod.rs:1234`).
+
+  `reset` brings the tree up to date with no batch, then writes a reset batch from the session's
+  own state.
 - **Proving a restore without `Clone`.** The metered entry's internal `$session` (not part of the
   API, absent from the guarded bundle) gives the package's tests:
   - `dump(session)`: a canonical structural dump of `now`, `flushed`, the undo slot, the tables,
-    the journal's positions, the epoch, the sequences and the pending inputs;
+    the journal's positions, the epoch, the sequences, the pending inputs and the item failures;
   - `clone(session)`: a fork that also copies the tables and the journal whole, as Rust's `Clone`
     does, for the `rollback.rs` and `undo.rs` tests that compare against a clone;
   - `setLimits(session, limits)`: the options change those tests make after start
-    (`rollback.rs:81-85`, `120-123`).
+    (`rollback.rs:81-85`, `120-123`);
+  - `probe`: table-write, page-copy and slot-copy counts, and a fault point that throws a
+    non-diagnostic `Error` after a chosen number of table writes or at the next call's entry, for
+    the probe tests of D3's second table.
 
-  Every test of a failed call compares `dump` before and after it; the stress replay does the same
-  for every failed step, including its tight-`maxLiveNodes` runs.
+  Every test of a failed call compares the `dump` after it with the state Rust's session holds
+  after the same failure, which is not always the state before the call:
+  - after a failed `flush` or `reset`: the dump taken after the last successful start, flush,
+    reset or `undoFlush`, with the inbound sequence it had before the failed call, since the
+    dispatches taken since advanced it and nothing restores it. This is what Rust's tests compare
+    with: a clone taken after the last flush (`rollback.rs:72-99`, `toggled`);
+  - after a failed dispatch whose batch was taken: the dump before the call with the inbound
+    sequence one higher;
+  - after any other failed call (`setArguments`, `setEnvironment`, `realizeItem`, a dispatch
+    refused before its batch was taken, an `undoFlush` with no slot): the dump before the call.
+
+  The stress replay does the same for every failed step, including its tight-`maxLiveNodes` runs,
+  and keeps the dump of the last successful start, flush, reset or undo to compare with.
 
 *Alternative:* an undo log of every live-tree write. Rejected: it pays a log entry on every write
 of a successful call, create rows included, to make failure cheap, where pages make success cheap
@@ -387,8 +445,13 @@ reaches exactly the reads it supplies. Kept results classify their reads per pos
 - **`maxLiveItems`** (default 4,000,000) counts live-tree structures that hold no node:
   - one for each `Row` a for block holds;
   - one for each item a `Leaf` holds: a leaf of one value is one, a leaf of a list of `n` items is
-    `n`, an empty leaf is none;
-  - one for each item a value hole places as several items (`<div>{names}</div>`, task 6.6).
+    `n`, an empty leaf is none.
+
+  A value hole that places several items (`<div>{names}</div>`, task 6.6) is a block position
+  whose content is a leaf with one item per value (`BlockKind::Leaf`, `place.rs:747-766`), so its
+  items are that leaf's items and are not counted again: `<div>{names}</div>` with three names
+  counts three. A `Placed::List` (a list inside data that holds a node) is not counted; its nodes
+  are.
 
   A block's own slot, a template instance and a component instance are not counted: nodes bound
   them. Realized items' content counts the same way. The count rises and is checked like
@@ -475,17 +538,19 @@ identically under both. It differs in how:
 - **Text in place:** a `LIST_SET` or `SET` that replaces a string with a string sets the text node's
   `data` instead of replacing the node.
 - **Node table:** a dense array from node id to DOM node, grown by runs.
-- **Events:** a factory's context gains `listen(element, type, field, args?)`, where
-  `args(event)` gives the action's `DispatchArg`s by field name (an input's value, a picked id).
-  It records the element's handler field and `args` for the event type in a `WeakMap` and adds no
-  listener to the element. The sink adds one listener per event type at the container, in the
-  capture phase, so that events that do not bubble (`focus`, `blur`, `mouseenter`) reach it too. On
-  an event it walks from the target to the container and dispatches for the first element that
-  listens for that type. Capture runs before the element's own listeners, and a factory's
-  `stopPropagation` does not stop a delegated dispatch; the README says so. `DomApplier` gains the
-  same `listen`, delegated the same way and sending through `encodeDispatch`, so one set of
-  factories runs under both and the equivalence test uses it. `ExternalContext.dispatch` keeps
-  working in both.
+- **Events:** a factory's context gains `listen(element, type, field, args?)`, where `args(event)`
+  gives the action's `DispatchArg`s by field name (an input's value, a picked id). It records the
+  element's handler field and `args` for the event type in a `WeakMap` and adds no listener to the
+  element. The sink adds one listener per event type at the container, in the capture phase, so that
+  events that do not bubble (`focus`, `blur`, `mouseenter`) reach it too. On an event that bubbles
+  (`event.bubbles`) it walks from the target to the container and dispatches for the first element
+  that listens for that type. On one that does not, it dispatches only when the target itself
+  listens, as a listener on the element would: a wrapper listening for `focus` or `mouseenter` is
+  not told when a descendant gains focus or is entered. Capture runs before the element's own
+  listeners, and a factory's `stopPropagation` does not stop a delegated dispatch; the README says
+  so. `DomApplier` gains the same `listen`, delegated the same way and sending through
+  `encodeDispatch`, so one set of factories runs under both and the equivalence test uses it.
+  `ExternalContext.dispatch` keeps working in both.
 - **Mounting and flushing:**
 
   ```ts
@@ -493,10 +558,10 @@ identically under both. It differs in how:
     container: Element, options?: MountOptions): NxSession<void>;
 
   export interface MountOptions {
-    factories?: Readonly<Record<string, ExternalFactory>>;
+    components?: Readonly<Record<string, ExternalFactory>>;  // as DomApplierOptions names it
     flush?: "microtask" | "sync";                  // default "microtask"
     onDispatched?(dispatched: NxSessionDispatched): void;   // effects and stale tokens
-    onError?(error: unknown): void;                // default: globalThis.reportError
+    onError?(error: unknown): void;  // default: reportError where defined, else console.error
     startSession?: typeof startSession;            // the metered entry's, for tests
   }
   ```
@@ -525,13 +590,47 @@ as `pnpm --filter @nx-lang/web bench:jfb`.
   upstream toolchain (Solid's JSX needs `babel-preset-solid`, which esbuild does not replace), is
   vendored with their licenses, the pinned versions and `vendor.mjs`, which rebuilds it.
 - **NX** is `app.nx`, bundled with esbuild in production mode with the runtime it uses. Its `Page`
-  holds `rows: RowData[]` (keyed by `id`) and `selected: int` as state, and renders every `tr` and
-  `td` and each label's text as NX intrinsic elements and text. NX intrinsic elements take no
-  handlers (`dom-applier`), so one external component, `Command`, renders the clickable elements:
-  its factory creates the `<button>` or `<a>` that js-framework-benchmark's selectors find, calls
-  `listen` (or, before part C2, `dispatch` from its own listener), and places its NX content (the
-  label text) inside, so a label update goes through the sink's text path and not through a
-  factory's `update`. The report states which DOM the factories built and which NX built.
+  holds `rows: RowData[]` (keyed by `id`) and `selected: int` as state. Every `tr`, `td` and `a`
+  of a row is an NX intrinsic element, the label is a text child of the intrinsic `a`, and each
+  `tr` carries its row's id as `data-id`. A factory receives its node's fields as `HostField`
+  values and an external component has no content setter (`packages/web/src/dom.ts:36-46`,
+  `347-353`), so a label placed in a factory's content would be a field of that node and its
+  change a call of the factory's `update`; with the label in an intrinsic `a`, a label update is a
+  string `SET` in a text position and takes the sink's text path, and "update every 10th" makes no
+  factory call. NX intrinsic elements take no handlers (`dom-applier`), so two external
+  components carry the events:
+  - `Rows`, one instance, whose factory creates the `<tbody>`, takes the rows' `tr` nodes as its
+    content and keeps the tbody's children in that order in its `update`, and calls
+    `listen(tbody, "click", "onRowClicked", args)`, where `args(event)` reads the row's id from the
+    target's nearest `tr` and whether the target is the remove link, for one `RowClicked` action
+    (before part C2, its own listener on the tbody calls `dispatch`). A select or label update
+    changes no `Rows` field; create, replace, append, swap, remove and clear change its content
+    and call its `update` once per batch, which the report states.
+  - `Command`, one per button of the top bar (`#run`, `#runlots`, `#add`, `#update`, `#clear`,
+    `#swaprows`), whose factory creates the `<button>` with a label that never changes and listens
+    for its click.
+
+  ```nx
+  external component <Rows emits { RowClicked { id:int remove:boolean } } />
+
+  <table class="table table-hover table-striped test-data">
+    <Rows onRowClicked={clicked}>
+      {for row in rows key row.id {
+        <tr class={if row.id == selected { "danger" } else { "" }} data-id={row.id}>
+          <td class="col-md-1">{row.id}</td>
+          <td class="col-md-4"><a class="lbl">{row.label}</a></td>
+          <td class="col-md-1"><a class="remove">x</a></td>
+          <td class="col-md-6"></td>
+        </tr>
+      }}
+    </Rows>
+  </table>
+  ```
+
+  The markup is a sketch of the shape (`clicked` stands for the page's handler, and how `Rows`
+  declares its content is task 3.2's); the `rows` corpus program has the same row markup. The report states
+  which DOM the factories built (the `tbody` and the top-bar buttons) and which NX built (every
+  row).
 - **Row data.** As the upstream apps do, the host builds row data in JavaScript with
   js-framework-benchmark's label generator and passes it in the action of the create, replace and
   append buttons. Row rendering, keys and every update (update every 10th, select, swap, remove,
@@ -587,12 +686,12 @@ the PR.
 where the encoder fails, with the same code) and replays to a value sink that builds the canonical
 host value directly, so the guarded build no longer encodes a batch, applies it to a mirror and
 reads it back. Its value is the same: a test compares it with the stage-1 path (byte path, mirror,
-conversion) for every render-once record, every script start and a set of values the encoder
-refuses (stage 1 RF27 and RF34). It is not bound by `maxBatchCells`, in either runtime: nothing
-receives a batch. The metered build still writes the batch, without the check, so its report's
-flush entry holds the ops and cells the records hold. The render-once runner checks the metered
-build against the records' tagged values and the guarded build's value and fuel against the same
-records converted to the host form.
+conversion) for every render-once record, every script start, and numbers at `int` positions that
+are written as floats (`1.5`, `1e20`, the values of stage 1 RF27 and RF34). It is not bound by
+`maxBatchCells`, in either runtime: nothing receives a batch. The metered build still writes the
+batch, without the check, so its report's flush entry holds the ops and cells the records hold. The
+render-once runner checks the metered build against the records' tagged values and the guarded
+build's value and fuel against the same records converted to the host form.
 
 Targets, measured with the runtime's harness (`runtime/typescript/bench`) and reported in the PR.
 A gate miss follows D12's rule.
@@ -615,8 +714,11 @@ the `.nxcs` file (an undone batch too), the mirror value, realized items and the
 failures, effects, stale tokens, a failure's code and discarded inputs, an undo's discarded
 inputs, live nodes, fuel and the meter report with `expected.json`. It names the script, the step
 and the first differing byte, path or site. A list in the runner names each script it cuts and
-where. Its expected-differences list starts empty. After each failed step it checks that the
-session's `$session.dump` equals the one before the step.
+where. Its expected-differences list starts empty. After each failed step it checks the
+session's `$session.dump` against the state D5 gives for that kind of call: for a failed flush or
+reset, the dump kept after the last successful start, flush, reset or undo with the current
+inbound sequence; for a taken dispatch whose handler failed, the dump before the step with the
+inbound sequence one higher; for any other failed step, the dump before it.
 
 **Same event.** Scripts record which limit fired, not where, so two more checks pin it:
 
@@ -671,8 +773,8 @@ every part has landed and the gate of D12 and D13 is met or its misses are accep
   they miss; the runner reports the first differing byte.
 - **Copy-on-write in JavaScript.** Shallow slot copies and page copies cost more in V8 than a
   pointer copy does in Rust, and a missed write barrier corrupts `flushed` silently. → Every write
-  goes through `writable`; `$session.dump` before and after every failed step in the scripts and
-  the stress replay catches a missed barrier; the update rows measure the cost.
+  goes through `writable`; comparing `$session.dump` after every failed step in the scripts and
+  the stress replay with the state D5 expects catches a missed barrier; the update rows measure the cost.
 - **The in-flight check changes where some calls fail.** A flush that replaces content close to the
   limit may now fail where it succeeded, because it builds before it drops. → The engine's order is
   pinned and shared; the peak pairs pin it; open question 2.
@@ -690,8 +792,11 @@ every part has landed and the gate of D12 and D13 is met or its misses are accep
 
 Nothing moves. `startSession` and `@nx-lang/web/session` are new. `renderOnce` returns the same
 values; its only behavior change is that it no longer fails with `maxBatchCells`. The memory guard
-changes the limit a runaway build names, in both runtimes; part A's changelog entry says so, and
-goldens are regenerated by the Rust runner.
+changes the limit a runaway build names, in both runtimes; part A's PR states it as a breaking
+change, and goldens are regenerated by the Rust runner. The repository's one changelog,
+`src/vscode/CHANGELOG.md`, is written per release and records runtime changes, breaking ones
+included, under the release's version (as 0.13.0's "Reactive sessions" does); the release that
+ships this change adds its entry then, so no part writes one.
 
 ## Open Questions
 
@@ -719,7 +824,8 @@ review thread and wait for the owner's confirmation.
 6. **Intrinsic elements with event handlers** (`<button onClick=...>`), so that a page needs no
    external factory for a click. **Recommended:** not in this change; factories with delegation
    cover the benchmark, and it is a language change for its own proposal. The benchmark's
-   clickable elements are then built by a factory, which the report states (D12).
+   `tbody` and top-bar buttons are then built by factories, with the rows' clicks delegated to the
+   `tbody`, which the report states (D12).
 7. **A list computed as a value (RF37).** **Recommended:** leave it bounded by `maxRangeLength` and
    the fuel; consider a `maxListLength` on the evaluator in a later change. A value hole's placed
    list is counted by `maxLiveItems` (D9).

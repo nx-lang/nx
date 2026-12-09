@@ -9,11 +9,12 @@
       end-of-call checks it replaces (`flush.rs:183`, `1809`, `place.rs:2560`, `items.rs:839`,
       `1746`); keep the count's fall in `free()`. A unit test that a build stops at the node that
       passes the limit, holding at most the limit plus that instance's nodes.
-- [ ] 1.3 Count for-block rows, leaf items and a value hole's placed items (D9's unit; realized
-      items' content included) in `live.rs`, rising where they are created and falling where they
-      are dropped, checked against `max_live_items` the same way; list `maxLiveItems` among the
-      guards that fail a whole flush in `items.rs` (not an item failure). Unit tests for each
-      structure counted and for one not counted (a block's slot, an instance).
+- [ ] 1.3 Count for-block rows and leaf items (D9's unit; a value hole's placed items counted once,
+      as its leaf's; realized items' content included) in `live.rs`, rising where they are created
+      and falling where they are dropped, checked against `max_live_items` the same way; list
+      `maxLiveItems` among the guards that fail a whole flush in `items.rs` (not an item failure).
+      Unit tests for each structure counted, for `<div>{names}</div>` with three names counting
+      three, and for one not counted (a block's slot, an instance).
 - [ ] 1.4 Lazy ranges: `eval.rs` `loop_items` returns a range as its start and count; `Looped`
       gains a range form; `run_for` (`place.rs:351`, its one caller), the first build's rows and a
       rerun's matching of rows by position read positions and allocate no `Vec` of the integers.
@@ -56,16 +57,19 @@
       a whole flush), `sites/website/src/content/docs/reference/concepts/sessions.md:77`, and the
       doc comments at `crates/nx-ir-runtime/src/error.rs:48-49`, `place.rs:57-58` and
       `bindings/wasm/src/types.ts:655` ("after a batch"). The PR states the breaking change (the
-      limit a runaway loop names); the repository has no package changelog.
+      limit a runaway loop names); `src/vscode/CHANGELOG.md`, the repository's one changelog, is
+      written per release, so its entry is the release's and no part writes one.
 
 ## 3. Part H: the harness first, and an early measurement
 
 - [ ] 3.1 `packages/web/bench/jfb/`: React 19 (`react-hooks`) and Solid (`solid`) keyed apps
       vendored as built output at a pinned js-framework-benchmark commit, with licenses, pinned
       versions and `vendor.mjs`, which rebuilds them with the upstream toolchain (D12).
-- [ ] 3.2 The NX app (`app.nx`, `RowData` keyed by `id`, the `Command` factory placing NX content
-      in the clickable element, row data from the host's label generator), bundled with esbuild
-      in production mode, on `sdk-wasm` with `DomApplier`.
+- [ ] 3.2 The NX app (`app.nx`, `RowData` keyed by `id`, D12's shape: intrinsic `tr`, `td` and
+      `a` with each label a text child of its `a`, one `Rows` factory making the `tbody` and
+      taking clicks for every row, a `Command` factory per top-bar button; row data from the
+      host's label generator), bundled with esbuild in production mode, on `sdk-wasm` with
+      `DomApplier`; a test that "update every 10th" calls no factory's `update`.
 - [ ] 3.3 `scripts/bench-jfb.mjs` and `bench:jfb`: headless Chromium, the keyed checks, the nine
       rows, the upstream CPU slowdowns and warm-ups, trace-based timing from the click to the end
       of the paint, D12's full run and gate run, memory by forced collection and
@@ -109,12 +113,16 @@
       throw `nx-session-disposed`) and `takeMeterReport` in the metered build; `maxStackBytes`
       checked and ignored; `keepUndo` with a sink refused with `nx-ir-options`.
 - [ ] 5.5 `NxIrDiagnostic.note`, and the discarded inputs of a failed flush in the first
-      diagnostic's note, written as `sdk-wasm` writes them; `NxIrItemFailure`.
-- [ ] 5.6 Calls on forks: a failed input drops its fork and undoes its guard; a failed flush sets
-      `now = flushed`, undoes the journal and lists the discarded inputs; a successful flush
-      settles in constant time.
-- [ ] 5.7 `$session` in the metered entry: `dump`, `clone` (tables and journal copied whole) and
-      `setLimits`; the guarded bundle holds none of them.
+      diagnostic's note as `sdk-wasm` writes them (`Discarded inputs: dispatch 3, realizeItem 2.`,
+      after any note the diagnostic carries); `NxIrItemFailure`.
+- [ ] 5.6 Calls on forks: a failed input drops its fork and undoes its guard, and a taken dispatch
+      whose handler fails still advances the inbound sequence; a failed flush sets
+      `now = flushed`, undoes the journal and lists the discarded inputs, keeping the undo slot,
+      the epoch and the inbound sequence; a successful flush settles in constant time.
+- [ ] 5.7 `$session` in the metered entry: `dump`, `clone` (tables and journal copied whole),
+      `setLimits` and `probe` (table-write, page-copy and slot-copy counts; a fault point that
+      throws after a chosen number of table writes or at the next call); the guarded bundle holds
+      none of them.
 - [ ] 5.8 A type test that `NxSession<Uint8Array>` is assignable to `sdk-wasm`'s `NxSession`
       without `reload` and `itemFailures`, compiled in `runtime/typescript`'s tests against
       `bindings/wasm`'s `.d.ts`, and that `NxSessionLimits` objects pass unchanged.
@@ -157,10 +165,15 @@
 
 - [ ] 8.1 `test/session-scripts.test.mjs` (D14) on the metered entry, in the `test` script: every
       step of every script up to its first `realizeItem`, `reset`, `undoFlush` or `reload` step,
-      with the list of scripts cut and where; `$session.dump` unchanged by every failed step; the
-      peak pairs and the probes of 1.7 and 1.8 replayed.
+      with the list of scripts cut and where; `$session.dump` after every failed step compared
+      with the state D5 expects for its kind (the last flushed dump with the current inbound
+      sequence after a failed flush or reset; the dump before, inbound one higher, after a taken
+      dispatch whose handler failed; the dump before otherwise); the peak pairs and the probes of
+      1.7 and 1.8 replayed.
 - [ ] 8.2 Port the Rust session tests of D3's table that part B1 covers (`mod.rs`, `rollback.rs`,
-      `model.rs`), naming each test left out and why (reload, stack budget, or a later part).
+      `model.rs`), the probe tests D3's second table ports through `$session.probe` among them,
+      naming each test left out and why (reload, stack budget, a later part, or a Rust-only
+      measure of Rust's maps and conversions); `reloading.rs` listed as stage 3.
 - [ ] 8.3 Audit the 73 `nx-api` codegen session tests: map each to the script that covers it, and
       add a script, written by the Rust runner, for each that none covers; the table in the PR.
 - [ ] 8.4 Both bundles write identical batches and fuel for every script run; the guarded bundle
@@ -178,7 +191,8 @@
 - [ ] 9.1 `items.ts`: `realizeItem`, `releaseItem`, matching by the item's record key, item failures
       that empty the item and let the flush go on, rebuild rules, `ITEM_REALIZE`, `ITEM_INDEX` and
       `ITEM_RELEASE` in order; the realization's content counted against both live limits as it
-      grows.
+      grows; `realizeItem` on a sink that takes no items refused with `nx-session-item`, changing
+      nothing.
 - [ ] 9.2 The runner stops cutting at `realizeItem`; `tests/session_items.rs` ported; the items
       cases of the audit (8.3) covered; README section on realized items.
 
@@ -186,14 +200,17 @@
 
 - [ ] 10.1 `reset`: bring the tree up to date with no batch, then write a reset batch from the
       session's state in the next epoch, releasing realized items; a broken session mended by it.
-- [ ] 10.2 `undoFlush` with `keepUndo` on the byte path: the undo slot's `Held` put back as `now`
-      and `flushed`, the journal's last flush segment undone, the epoch and sequences restored,
-      the discarded inputs returned; `undo.rs`' tests ported through `$session.clone`.
+- [ ] 10.2 `undoFlush` with `keepUndo` on the byte path, as D5 lists it: the slot taken (a second
+      undo fails with `nx-session-undo`); its `Held` put back as `now` and `flushed`; both journal
+      segments undone, back to the flush before; that flush's item failures put back; the epoch
+      and inbound sequence given back only for an undone reset; the undone flush's inputs
+      returned, followed by those taken after it; `undo.rs`' tests ported through `$session.clone`.
 - [ ] 10.3 The runner cuts only at `reload`.
 - [ ] 10.4 Rust: `NX_SESSION_STRESS_EMIT=<dir>` and `NX_SESSION_STRESS_NO_RELOAD` in
       `tests/session_stress.rs`, writing each run as a script with its `.nxcs` and expected file.
 - [ ] 10.5 `test/session-stress.test.mjs` replays an emitted directory, with `$session.dump`
-      checked after every failed step; CI's `rust` job emits four seeds per root and runs it;
+      checked after every failed step against the state D5 expects for its kind; CI's `rust` job
+      emits four seeds per root and runs it;
       `.github/workflows/thorough.yml` emits its nightly seeds and replays them through TypeScript.
 - [ ] 10.6 `specs/value-stream/README.md` (stress replay), `specs/future.md` (what stage 3 adds).
 
@@ -205,8 +222,10 @@
 - [ ] 11.2 Reference-first equality in the cutoff and in record checks.
 - [ ] 11.3 `value-sink.ts`: `renderOnce` runs the commit's numbering and checks and replays to the
       value sink; the metered build also writes the batch for its report without the cells check.
-      A test that the value equals the mirror path's for every record, every script start and the
-      values the encoder refuses (stage 1 RF27, RF34), which fail with the same code on both.
+      A test that the value equals the mirror path's for every record, every script start and
+      numbers at `int` positions written as floats (`1.5`, `1e20`; stage 1 RF27, RF34); a test
+      that an op log breaking an encoder invariant (a field index its type lacks) fails the commit
+      with `nx-ir-templates` on the byte path and on a sink.
 - [ ] 11.4 The render-once runner also runs the guarded entry: value and fuel against the records
       in the host form.
 - [ ] 11.5 Bench workloads: D13's table on the runtime's harness, reported in the PR; whether
@@ -220,22 +239,25 @@
       text updated in place; reset disposing factory views.
 - [ ] 12.2 `listen(element, type, field, args?)` on `ExternalContext` in both `DomSink` and
       `DomApplier`: one capture-phase container listener per event type, the nearest listening
-      element from the target, `dispatchActions` in the sink and `encodeDispatch` in the applier;
-      freed and reset contexts send nothing.
-- [ ] 12.3 `mountSession` with `factories`, `flush` (`"microtask"` and `"sync"`), `onDispatched`,
-      `onError` and `startSession`, as D11 defines them.
+      element from the target for a bubbling event and the target alone for one that does not,
+      `dispatchActions` in the sink and `encodeDispatch` in the applier; freed and reset contexts
+      send nothing.
+- [ ] 12.3 `mountSession` with `components`, `flush` (`"microtask"` and `"sync"`), `onDispatched`,
+      `onError` (falling back to `console.error` where `reportError` is not defined, tested under
+      Node) and `startSession`, as D11 defines them.
 - [ ] 12.4 `package.json`: the `./session` export, `@nx-lang/ir-runtime` as a peer marked optional;
       a test that a bundle of the root entry holds no `ir-runtime` module.
 - [ ] 12.5 `test/session.test.ts` (jsdom): DOM equivalence with `DomApplier` after every flush and
       reset for every script with no realized item, undo or reload step, with one set of
       factories; the template-clone count; text updated in place; one listener per event type;
-      a non-bubbling event delegated; a throwing factory breaking the session until `reset`.
+      a non-bubbling event delegated to its target and not to a listening ancestor; a throwing
+      factory breaking the session until `reset`.
 - [ ] 12.6 `packages/web/README.md` (`DomSink`, `mountSession`, `listen`, capture-phase delegation).
 
 ## 13. Part C2: the gate run
 
-- [ ] 13.1 Move the NX app's `Command` to `listen`, add the NX `DomSink` and the TypeScript byte
-      path with `DomApplier` columns.
+- [ ] 13.1 Move the NX app's `Rows` and `Command` factories to `listen`, add the NX `DomSink` and
+      the TypeScript byte path with `DomApplier` columns.
 - [ ] 13.2 Run the gate on the machine the owner names, commit the JSON under
       `packages/web/bench/jfb/results/`, and record the result in the PR and in *As built*; a miss
       follows D12's rule.

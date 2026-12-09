@@ -7,11 +7,12 @@ message. A limit the TypeScript runtime also has SHALL carry the name the TypeSc
 it: `maxOperations`, `maxInputSize`, `maxCallDepth`, `maxRangeLength`, `maxExpressionNesting`,
 and for evaluating once `maxComponentDepth` for the nesting of component instances,
 `maxInstanceDepth` for the nesting of template instances, `maxFuel` for the fuel of one call,
-`maxLiveNodes` for the nodes live in the stream, `maxLiveItems` for the rows and leaf items a
-session holds and `maxBatchCells` for the cells of one batch; those last six apply to every call of
-a session as well. The limits only the Rust runtime has SHALL be named `maxStackBytes` for the
-native stack an evaluation may use and `maxValueNesting` for the nesting of a value at the host
-boundary or in component state. A diagnostic with any other code SHALL carry no limit.
+`maxLiveNodes` for the nodes live in the stream and `maxLiveItems` for the rows and leaf items a
+session holds; those last five apply to every call of a session as well. `maxBatchCells`, for the
+cells of one batch, SHALL apply to a session's batches only, since evaluating once hands no batch to
+a host. The limits only the Rust runtime has SHALL be named `maxStackBytes` for the native stack an
+evaluation may use and `maxValueNesting` for the nesting of a value at the host boundary or in
+component state. A diagnostic with any other code SHALL carry no limit.
 
 #### Scenario: The operation budget is named
 - **WHEN** an evaluation fails for an exhausted operation budget of five thousand
