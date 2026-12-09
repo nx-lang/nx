@@ -1,156 +1,247 @@
 ## 1. Part A: the memory guard in Rust
 
 - [ ] 1.1 `session/options.rs`: `max_live_items` (`maxLiveItems`, default 4,000,000) with its
-      constant and the options parse in `nx-ffi`, `bindings/wasm` (`NxSessionLimits`) and the
-      session scripts' `options`.
-- [ ] 1.2 Check `max_live_nodes` in `alive()` each time the count rises (`place.rs`), and remove
-      the end-of-call checks it replaces in `flush.rs`, `items.rs` and `place.rs`; keep the count's
-      fall in `free()`. A unit test that a build stops at the node that passes the limit.
-- [ ] 1.3 Count for-block rows and leaf items (realized items' content included) in `live.rs`,
-      rising where they are created and falling where they are dropped, checked against
-      `max_live_items` the same way; list `maxLiveItems` among the guards that fail a whole flush
-      in `items.rs` (not an item failure).
-- [ ] 1.4 `eval.rs` `loop_items`: return a range as its start and count and iterate positions in
-      `place.rs` and the other callers, allocating no `Vec` of the integers (D9). A test with a
-      `100_000_000` range under a raised `maxRangeLength` that fails with `maxLiveNodes` and whose
-      peak resident memory stays under 1.5 GB.
-- [ ] 1.5 `render_once` does not check `max_batch_cells` (`mod.rs`); `start` and every flush still
+      constant; the options parse in `crates/nx-api/src/session.rs` (`OptionsRequest`), which
+      `nx-ffi` passes through as JSON; `bindings/wasm` (`NxSessionLimits`); the session scripts'
+      `options`.
+- [ ] 1.2 Check `max_live_nodes` in `alive()` each time the count rises (`place.rs:59`), by what is
+      created at once (an `INSTANCE` counts its template's nodes together), and remove the
+      end-of-call checks it replaces (`flush.rs:183`, `1809`, `place.rs:2560`, `items.rs:839`,
+      `1746`); keep the count's fall in `free()`. A unit test that a build stops at the node that
+      passes the limit, holding at most the limit plus that instance's nodes.
+- [ ] 1.3 Count for-block rows, leaf items and a value hole's placed items (D9's unit; realized
+      items' content included) in `live.rs`, rising where they are created and falling where they
+      are dropped, checked against `max_live_items` the same way; list `maxLiveItems` among the
+      guards that fail a whole flush in `items.rs` (not an item failure). Unit tests for each
+      structure counted and for one not counted (a block's slot, an instance).
+- [ ] 1.4 Lazy ranges: `eval.rs` `loop_items` returns a range as its start and count; `Looped`
+      gains a range form; `run_for` (`place.rs:351`, its one caller), the first build's rows and a
+      rerun's matching of rows by position read positions and allocate no `Vec` of the integers.
+      A keyed range loop keeps evaluating its keys into a list before any row is matched.
+- [ ] 1.5 `tests/range_allocation.rs`, alone in its binary with a counting allocator as
+      `tests/allocation.rs` has: `for i in 0..n { <i /> }` with `n` = 100,000,000 under a raised
+      `maxRangeLength` and `maxLiveNodes: 1000` fails naming `maxLiveNodes` and allocates less than
+      16 MiB in all, on every platform.
+- [ ] 1.6 `render_once` does not check `max_batch_cells` (`mod.rs`); `start` and every flush still
       do. A test for each.
-- [ ] 1.6 Update the Rust tests that expect `maxFuel` for a runaway loop, the stress test's tight
-      `maxLiveNodes` runs, and `session_bench.rs`; add a script near the limit to
-      `specs/value-stream/runtime/` that pins where a flush that replaces content fails.
-- [ ] 1.7 Regenerate `specs/value-stream/runtime/` and `render-once/` with `NX_UPDATE_CORPUS=1`
-      and review every changed file in the PR (expected: `Roster-cap` and the new script only).
+- [ ] 1.7 Peak pairs (D14): for a flush that replaces content, the Rust runner measures the call's
+      peak live nodes and writes one script with `maxLiveNodes` at the peak (succeeds) and one at
+      the peak minus one (fails); the same pair for `maxLiveItems`.
+- [ ] 1.8 The differential probe (D14): a Rust test that sweeps `maxFuel`, `maxLiveNodes` and
+      `maxLiveItems` over a few programs and writes each value's outcome to
+      `specs/value-stream/runtime/probes/<program>.json`.
+- [ ] 1.9 Update the Rust tests that expect `maxFuel` for a runaway loop, the stress test's tight
+      `maxLiveNodes` runs, and `session_bench.rs`.
+- [ ] 1.10 Regenerate `specs/value-stream/runtime/` and `render-once/` with `NX_UPDATE_CORPUS=1`
+      and review every changed file in the PR (expected: the new scripts and probes; `Roster-cap`
+      only if its failing step changes, which it probably does not).
+- [ ] 1.11 Measure the memory a live node and a live item cost in both runtimes (on `rows` at
+      1,000 and 10,000 rows) and record it in *As built*, for the worker profile of 2.5.
 
-## 2. Part A: the memory guard in TypeScript
+## 2. Part A: the memory guard in TypeScript, and part A's documents
 
 - [ ] 2.1 `session/options.ts`: `maxLiveItems` with Rust's default and `nx-ir-options`.
-- [ ] 2.2 `Engine.count`: check `maxLiveNodes` as nodes are counted and fail at once; count rows
-      and leaf items against `maxLiveItems`; remove the `pastLiveNodes` mode (RF36 fix) and its
-      README paragraph.
-- [ ] 2.3 Update `test/session.test.mjs`'s runaway-loop tests to expect `maxLiveNodes` and add the
-      `maxLiveItems` case; the small-heap test (`--max-old-space-size=256`) keeps passing.
+- [ ] 2.2 `Engine.count`: check `maxLiveNodes` as nodes are counted and fail at once; count rows,
+      leaf items and a value hole's placed items against `maxLiveItems`; remove the `pastLiveNodes`
+      mode (RF36 fix).
+- [ ] 2.3 Update `test/session.test.mjs`'s runaway-loop tests to expect `maxLiveNodes` while
+      creating the 1,000,001st node, and add the `maxLiveItems` case failing at iteration
+      2,000,001; the small-heap test (`--max-old-space-size=256`) keeps passing.
 - [ ] 2.4 `test/render-once.test.mjs` and the script-start runner pass against the regenerated
-      goldens.
+      goldens; a runner replays the probes of 1.8 through `renderOnce` and the script starts.
+- [ ] 2.5 Documents: `runtime/typescript/README.md` (the limits, `maxLiveItems`, the check's
+      timing, the `pastLiveNodes` paragraph removed, the defaults as a ceiling and a worker
+      profile), `crates/nx-ir-runtime/README.md`, `bindings/wasm/README.md:460`,
+      `docs/nx-ir-format.md` (the limit list), `docs/nx-value-stream.md:355` (the guards that fail
+      a whole flush), `sites/website/src/content/docs/reference/concepts/sessions.md:77`, and the
+      doc comments at `crates/nx-ir-runtime/src/error.rs:48-49`, `place.rs:57-58` and
+      `bindings/wasm/src/types.ts:655` ("after a batch"). The PR states the breaking change (the
+      limit a runaway loop names); the repository has no package changelog.
 
-## 3. Part B: the sink and the session's shell
+## 3. Part H: the harness first, and an early measurement
 
-- [ ] 3.1 `session/sink.ts`: `NxSink`, `SinkValue` and the op log reused across calls (D4); the
-      engine replays a call's ops to the sink only after the call succeeds.
-- [ ] 3.2 `session/bytes.ts`: the byte sink from stage 1's `encode.ts`, owning the string table,
-      string counts and frees and the `maxBatchCells` check; stage 1's tests pass through it.
-- [ ] 3.3 `session/session.ts`: `startSession` and the `NxSession` class with `sdk-wasm`'s member
-      names, `liveNodes`, `fuelSpent`, `dispose`, and `takeMeterReport` in the metered build;
-      option checks (`keepUndo` with a sink that writes no batch, `nx-ir-options`).
-- [ ] 3.4 A type test that `NxSession<Uint8Array>` is assignable to `sdk-wasm`'s `NxSession` without
-      `reload`, compiled in `runtime/typescript`'s tests against `bindings/wasm`'s `.d.ts`.
+- [ ] 3.1 `packages/web/bench/jfb/`: React 19 (`react-hooks`) and Solid (`solid`) keyed apps
+      vendored as built output at a pinned js-framework-benchmark commit, with licenses, pinned
+      versions and `vendor.mjs`, which rebuilds them with the upstream toolchain (D12).
+- [ ] 3.2 The NX app (`app.nx`, `RowData` keyed by `id`, the `Command` factory placing NX content
+      in the clickable element, row data from the host's label generator), bundled with esbuild
+      in production mode, on `sdk-wasm` with `DomApplier`.
+- [ ] 3.3 `scripts/bench-jfb.mjs` and `bench:jfb`: headless Chromium, the keyed checks, the nine
+      rows, the upstream CPU slowdowns and warm-ups, trace-based timing from the click to the end
+      of the paint, D12's full run and gate run, memory by forced collection and
+      `JSHeapUsedSize`, bundle sizes, JSON and markdown output with the gate's four results and
+      which DOM the factories built.
+- [ ] 3.4 CI `dom-performance` job, report-only, writing the table to the job summary.
+- [ ] 3.5 The create rows on stage 1's first build through the byte path and `DomApplier`, as a
+      column of the report.
+- [ ] 3.6 Spike: a minimal sink seam on stage 1's first build and a `DomSink` prototype for
+      `ROOT`, `CREATE` and `INSTANCE`, timed on create 1k and create 10k. The engine-only first
+      build and commit of `rows` `Page` with 1,000 rows, against React 19's create-1k script time.
+- [ ] 3.7 Record the run in *As built* (machine, browser, commit, every column) and hand the owner
+      the checkpoint of D12 before part B1 starts.
 
-## 4. Part B: the reactive core
+## 4. Part B1: the sink seam and the commit
 
-- [ ] 4.1 `live.ts`: cells with changed-at revisions, the session's revision counter, the equality
+- [ ] 4.1 `session/commit.ts`: one walk of the op log that numbers types, templates and handler
+      tokens at first use through the journaled tables, refuses what the wire cannot carry with
+      `nx-ir-templates`, and, on the byte path only, writes the batch with its string table and
+      frees and checks `maxBatchCells` (D4). Stage 1's encoder tests pass through it.
+- [ ] 4.2 `session/sink.ts`: `NxSink`, `SinkFrame`, `SinkValue` and the op log reused across
+      calls; replay after a successful commit, passing the op log's own objects.
+- [ ] 4.3 A throwing sink: the call throws `nx-session-sink`, the session is broken, every call
+      but `reset` and `dispose` is refused with `nx-session-sink`, and `reset` mends it.
+- [ ] 4.4 Tests: a recording sink sees the decoded byte batches' ops, in order, with the same ids;
+      a failed commit (an unencodable value, `maxBatchCells`) writes nothing to the sink; the same
+      calls fail on the byte path and on a recording sink; fuel is equal on both.
+
+## 5. Part B1: the session shell, snapshots and rollback
+
+- [ ] 5.1 `live.ts`: pages of 256 slots, generations, node owners and realized items; a `Held`
+      with its page directory and the parts copied whole on first write (free lists, node-id
+      runs, the kept-results store when a call keeps results).
+- [ ] 5.2 The fork per call and the write barrier `writable(id)`: page and slot copies from older
+      generations, arrays replaced and not mutated; a lint-style test that no module outside
+      `live.ts` writes a slot without it.
+- [ ] 5.3 `journal.ts`: Rust's `Journaled`, with its guard per call, `settle`, `undoAll`, the
+      flush segments for undo, and `tables.rs`' test ported.
+- [ ] 5.4 `session/session.ts`: `startSession` and the `NxSession` class with `sdk-wasm`'s member
+      names, `nextDispatchSequence`, `liveNodes`, `fuelSpent`, `dispose` (repeatable; later calls
+      throw `nx-session-disposed`) and `takeMeterReport` in the metered build; `maxStackBytes`
+      checked and ignored; `keepUndo` with a sink refused with `nx-ir-options`.
+- [ ] 5.5 `NxIrDiagnostic.note`, and the discarded inputs of a failed flush in the first
+      diagnostic's note, written as `sdk-wasm` writes them; `NxIrItemFailure`.
+- [ ] 5.6 Calls on forks: a failed input drops its fork and undoes its guard; a failed flush sets
+      `now = flushed`, undoes the journal and lists the discarded inputs; a successful flush
+      settles in constant time.
+- [ ] 5.7 `$session` in the metered entry: `dump`, `clone` (tables and journal copied whole) and
+      `setLimits`; the guarded bundle holds none of them.
+- [ ] 5.8 A type test that `NxSession<Uint8Array>` is assignable to `sdk-wasm`'s `NxSession`
+      without `reload` and `itemFailures`, compiled in `runtime/typescript`'s tests against
+      `bindings/wasm`'s `.d.ts`, and that `NxSessionLimits` objects pass unchanged.
+
+## 6. Part B1: the reactive core
+
+- [ ] 6.1 `live.ts`: cells with changed-at revisions, the session's revision counter, the equality
       cutoff as a host would see a value written.
-- [ ] 4.2 `bodies.ts`: read hooks in the hole-body context (cells, root values, override cells,
+- [ ] 6.2 `bodies.ts`: read hooks in the hole-body context (cells, root values, override cells,
       kept-result edges), recorded per computation in read order.
-- [ ] 4.3 `flush.ts`: marking through subscriber lists and edges; the pre-order visit (instances'
+- [ ] 6.3 `flush.ts`: marking through subscriber lists and edges; the pre-order visit (instances'
       holes in hole-list order, component bodies, blocks before content, overrides before bodies,
-      rows in new order, realized items after their instance by id); record checks; computations
-      created during the flush run at once; drop and free.
-- [ ] 4.4 Kept results across flushes: variants by classification, changed-at and verified-at
+      rows in new order); record checks; computations created during the flush run at once; drop
+      and free, with string counts released as content is dropped on the byte path.
+- [ ] 6.4 Kept results across flushes: variants by classification, changed-at and verified-at
       revisions, records of direct inputs, validation stopping at the first input that does not
       hold, dropping unreferenced variants (the dependency records stage 1 left out).
-- [ ] 4.5 If blocks keep the same branch and switch with one splice; for blocks match rows by key
+- [ ] 6.5 If blocks keep the same branch and switch with one splice; for blocks match rows by key
       with Rust's list-op rule; provide blocks as scopes of override cells; sequences.
-- [ ] 4.6 Value holes of several items change through `LIST_SET`, `LIST_SPLICE` and `LIST_MOVE`
+- [ ] 6.6 Value holes of several items change through `LIST_SET`, `LIST_SPLICE` and `LIST_MOVE`
       with the run set aside at the end; leaves by position; the root and value holes otherwise
       whole.
-- [ ] 4.7 The environment of a position updates (D8): root values as source cells, override cells,
+- [ ] 6.7 The environment of a position updates (D8): root values as source cells, override cells,
       reads recorded by what supplied them.
 
-## 5. Part B: components, handlers and dispatch
+## 7. Part B1: components, handlers and dispatch
 
-- [ ] 5.1 Component instances with prop and state cells and identity paths (`identity.ts`).
-- [ ] 5.2 The emit table per component instance; handler property holes as computations that read
-      exactly what they capture; tokens numbered and retired as `tables.rs` does them.
-- [ ] 5.3 `dispatch.ts`: decode a dispatch batch, check its sequence, run each handler against its
-      owner, route emitted actions, update records and effects; stale tokens; input limits.
-- [ ] 5.4 `dispatchActions` as one dispatch batch with the next inbound sequence (D7).
-- [ ] 5.5 `setArguments` and `setEnvironment` checked at the boundary, with the equality cutoff.
+- [ ] 7.1 Component instances with prop and state cells and identity paths (`identity.ts`).
+- [ ] 7.2 The emit table per component instance; handler property holes as computations that read
+      exactly what they capture; tokens numbered at commit and retired as `tables.rs` does them.
+- [ ] 7.3 `dispatch.ts`: decode a dispatch batch, check its sequence against
+      `nextDispatchSequence`, run each handler against its owner, route emitted actions, update
+      records and effects; stale tokens; input limits.
+- [ ] 7.4 `dispatchActions` as one dispatch batch with the next inbound sequence (D7): an action as
+      a canonical host value; one that does not fit the action type fails with `nx-ir-dispatch`;
+      a test that mixes byte batches and in-process dispatches on one session.
+- [ ] 7.5 `setArguments` and `setEnvironment` checked at the boundary, with the equality cutoff.
 
-## 6. Part B: realized items, rollback, reset and undo
+## 8. Part B1: conformance, ported tests and documents
 
-- [ ] 6.1 `items.ts`: `realizeItem`, `releaseItem`, matching by the item's record key, item failures
+- [ ] 8.1 `test/session-scripts.test.mjs` (D14) on the metered entry, in the `test` script: every
+      step of every script up to its first `realizeItem`, `reset`, `undoFlush` or `reload` step,
+      with the list of scripts cut and where; `$session.dump` unchanged by every failed step; the
+      peak pairs and the probes of 1.7 and 1.8 replayed.
+- [ ] 8.2 Port the Rust session tests of D3's table that part B1 covers (`mod.rs`, `rollback.rs`,
+      `model.rs`), naming each test left out and why (reload, stack budget, or a later part).
+- [ ] 8.3 Audit the 73 `nx-api` codegen session tests: map each to the script that covers it, and
+      add a script, written by the Rust runner, for each that none covers; the table in the PR.
+- [ ] 8.4 Both bundles write identical batches and fuel for every script run; the guarded bundle
+      still holds no meter code and no `$session` (`test/session-bundles.test.mjs`).
+- [ ] 8.5 Tests for every scenario of the spec deltas that part B1 implements, named in the PR.
+- [ ] 8.6 Any Rust bug parity finds: fix, script and a line in the design (stage 1 D9).
+- [ ] 8.7 `runtime/typescript/README.md` (`startSession`, sinks, the broken state, the differences
+      from `sdk-wasm`: error class, item-failure diagnostics, `maxStackBytes`),
+      `docs/nx-ir-format.md` (the codes `nx-session-sink` and `nx-session-disposed`, the
+      diagnostic's `note`) and `specs/value-stream/README.md` (the TypeScript session runner and
+      its cut list).
+
+## 9. Part B2: realized items
+
+- [ ] 9.1 `items.ts`: `realizeItem`, `releaseItem`, matching by the item's record key, item failures
       that empty the item and let the flush go on, rebuild rules, `ITEM_REALIZE`, `ITEM_INDEX` and
-      `ITEM_RELEASE` in order.
-- [ ] 6.2 `journal.ts`: in-place writes journaled as Rust's `tables.rs` does; a failed input undoes
-      its own writes; a failed flush or reset undoes everything since the last successful flush
-      and lists the discarded inputs.
-- [ ] 6.3 `reset`: bring the tree up to date with no batch, then write a reset batch from the
-      session's state in the next epoch, releasing realized items.
-- [ ] 6.4 `undoFlush` with `keepUndo` on a batch-writing sink, returning the discarded inputs.
-- [ ] 6.5 TypeScript counterparts of the Rust session unit tests in `flush.rs`, `items.rs`,
-      `dispatch.rs`, `rollback.rs` and `undo.rs` that are not about reload or the stack budget, or
-      a note naming the script that covers each.
+      `ITEM_RELEASE` in order; the realization's content counted against both live limits as it
+      grows.
+- [ ] 9.2 The runner stops cutting at `realizeItem`; `tests/session_items.rs` ported; the items
+      cases of the audit (8.3) covered; README section on realized items.
 
-## 7. Part B: conformance and stress
+## 10. Part B3: reset, undo and the differential stress
 
-- [ ] 7.1 `test/session-scripts.test.mjs` (D14) on the metered entry: every step of every script up
-      to its first `reload`, with the list of scripts cut short and where; in the `test` script.
-- [ ] 7.2 Rust: `NX_SESSION_STRESS_EMIT=<dir>` and `NX_SESSION_STRESS_NO_RELOAD` in
+- [ ] 10.1 `reset`: bring the tree up to date with no batch, then write a reset batch from the
+      session's state in the next epoch, releasing realized items; a broken session mended by it.
+- [ ] 10.2 `undoFlush` with `keepUndo` on the byte path: the undo slot's `Held` put back as `now`
+      and `flushed`, the journal's last flush segment undone, the epoch and sequences restored,
+      the discarded inputs returned; `undo.rs`' tests ported through `$session.clone`.
+- [ ] 10.3 The runner cuts only at `reload`.
+- [ ] 10.4 Rust: `NX_SESSION_STRESS_EMIT=<dir>` and `NX_SESSION_STRESS_NO_RELOAD` in
       `tests/session_stress.rs`, writing each run as a script with its `.nxcs` and expected file.
-- [ ] 7.3 `test/session-stress.test.mjs` replays an emitted directory; CI's `rust` job emits four
-      seeds per root and runs it.
-- [ ] 7.4 Both bundles write identical batches and fuel for every script; the guarded bundle still
-      holds no meter code (`test/session-bundles.test.mjs`).
-- [ ] 7.5 Tests for every scenario of the spec deltas, named in the PR.
-- [ ] 7.6 Any Rust bug parity finds: fix, script and a line in the design (stage 1 D9).
+- [ ] 10.5 `test/session-stress.test.mjs` replays an emitted directory, with `$session.dump`
+      checked after every failed step; CI's `rust` job emits four seeds per root and runs it;
+      `.github/workflows/thorough.yml` emits its nightly seeds and replays them through TypeScript.
+- [ ] 10.6 `specs/value-stream/README.md` (stress replay), `specs/future.md` (what stage 3 adds).
 
-## 8. Part C: engine performance
+## 11. Part C1: engine performance
 
-- [ ] 8.1 `static-reads.ts`: at derivation, each hole's static slot reads and whether they are
-      exact; per-instance dirty bitmasks for exact holes; dynamic records for the rest (D10).
-- [ ] 8.2 Reference-first equality in the cutoff and in record checks.
-- [ ] 8.3 `value-sink.ts`: `renderOnce` builds its value from the ops; the metered build also
-      encodes for its report without the cells check; a test that the value equals the mirror
-      path's for every record and script start (D13).
-- [ ] 8.4 Bench workloads: `renderOnce` against `evaluateFunction` on the harness programs, a row
-      selection flush and an empty flush on `rows`; report against D13's table in the PR.
+- [ ] 11.1 `static-reads.ts`: at derivation, each hole's exactness by D10's rule; per-instance dirty
+      bitmasks for exact holes; dynamic records for the rest; unit tests hole by hole on the
+      corpus programs.
+- [ ] 11.2 Reference-first equality in the cutoff and in record checks.
+- [ ] 11.3 `value-sink.ts`: `renderOnce` runs the commit's numbering and checks and replays to the
+      value sink; the metered build also writes the batch for its report without the cells check.
+      A test that the value equals the mirror path's for every record, every script start and the
+      values the encoder refuses (stage 1 RF27, RF34), which fail with the same code on both.
+- [ ] 11.4 The render-once runner also runs the guarded entry: value and fuel against the records
+      in the host form.
+- [ ] 11.5 Bench workloads: D13's table on the runtime's harness, reported in the PR; whether
+      unwrapped scalars in `SinkValue` pay off, measured and recorded.
+- [ ] 11.6 The design's *Findings for Rust*: each variant that paid off, with numbers; README notes.
 
-## 9. Part C: the DOM sink
+## 12. Part C2: the DOM sink
 
-- [ ] 9.1 `packages/web/src/session/`: `DomSink` sharing `DomApplier`'s setter table, namespaces
+- [ ] 12.1 `packages/web/src/session/`: `DomSink` sharing `DomApplier`'s setter table, namespaces
       and factory contract; the dense node table; template build once and clone with hole paths;
       text updated in place; reset disposing factory views.
-- [ ] 9.2 Event delegation: `listen(element, type, field)` for factories, one container listener
-      per event type, dispatch through `dispatchActions`; freed and reset contexts send nothing.
-- [ ] 9.3 `mountSession` with microtask and synchronous flushing.
-- [ ] 9.4 `package.json`: the `./session` export, `@nx-lang/ir-runtime` as an optional peer; a test
-      that a bundle of the root entry holds no `ir-runtime` module.
-- [ ] 9.5 `test/session.test.ts` (jsdom): DOM equivalence with `DomApplier` after every flush and
-      reset for every script with no realized item, undo or reload step; the template-clone count;
-      text updated in place; one listener per event type.
+- [ ] 12.2 `listen(element, type, field, args?)` on `ExternalContext` in both `DomSink` and
+      `DomApplier`: one capture-phase container listener per event type, the nearest listening
+      element from the target, `dispatchActions` in the sink and `encodeDispatch` in the applier;
+      freed and reset contexts send nothing.
+- [ ] 12.3 `mountSession` with `factories`, `flush` (`"microtask"` and `"sync"`), `onDispatched`,
+      `onError` and `startSession`, as D11 defines them.
+- [ ] 12.4 `package.json`: the `./session` export, `@nx-lang/ir-runtime` as a peer marked optional;
+      a test that a bundle of the root entry holds no `ir-runtime` module.
+- [ ] 12.5 `test/session.test.ts` (jsdom): DOM equivalence with `DomApplier` after every flush and
+      reset for every script with no realized item, undo or reload step, with one set of
+      factories; the template-clone count; text updated in place; one listener per event type;
+      a non-bubbling event delegated; a throwing factory breaking the session until `reset`.
+- [ ] 12.6 `packages/web/README.md` (`DomSink`, `mountSession`, `listen`, capture-phase delegation).
 
-## 10. Part C: the benchmark gate
+## 13. Part C2: the gate run
 
-- [ ] 10.1 `packages/web/bench/jfb/`: the keyed NX app (`RowData` keyed by `id`, `Command` factories
-      rendering js-framework-benchmark's markup), React 19 and Solid keyed apps vendored at a
-      pinned commit with their licenses and pinned versions, built with esbuild in production mode.
-- [ ] 10.2 `scripts/bench-jfb.mjs` and `bench:jfb`: headless Chromium, the nine rows, the upstream
-      CPU slowdowns and warm-ups, trace-based timing from the click to the end of the paint, 15
-      runs (5 for create 10k), memory after 1k rows, bundle sizes, JSON and markdown output with
-      the gate's four results.
-- [ ] 10.3 CI `dom-performance` job, report-only, writing the table to the job summary.
-- [ ] 10.4 Run the gate on the machine the owner names, commit the JSON under
-      `packages/web/bench/jfb/results/`, and record the result in the PR and in the design's
-      *As built*; a missed row goes to the owner before the change is archived.
-
-## 11. Part D: measure and document
-
-- [ ] 11.1 Sizes (minified, gzipped) of the root entry, both `session` bundles and
+- [ ] 13.1 Move the NX app's `Command` to `listen`, add the NX `DomSink` and the TypeScript byte
+      path with `DomApplier` columns.
+- [ ] 13.2 Run the gate on the machine the owner names, commit the JSON under
+      `packages/web/bench/jfb/results/`, and record the result in the PR and in *As built*; a miss
+      follows D12's rule.
+- [ ] 13.3 Sizes (minified, gzipped) of the root entry, both `session` bundles and
       `@nx-lang/web/session`, before and after, in the PR.
-- [ ] 11.2 `runtime/typescript/README.md` (`startSession`, sinks, limits, `maxLiveItems`),
-      `packages/web/README.md` (`DomSink`, `mountSession`, `listen`), `docs/nx-ir-format.md` (the
-      TypeScript runtime and the limit list), `specs/value-stream/README.md` (the TypeScript
-      session runner and stress replay), `specs/future.md` (what stage 3 adds), the changelog (the
-      runaway-loop limit name).
-- [ ] 11.3 The design's *Findings for Rust*: each performance variant that paid off, with numbers.
-- [ ] 11.4 `openspec validate add-typescript-session --strict`.
+
+## 14. Every part
+
+- [ ] 14.1 `openspec validate add-typescript-session --strict`.

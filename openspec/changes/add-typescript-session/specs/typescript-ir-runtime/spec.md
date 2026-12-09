@@ -8,17 +8,18 @@ values, through the template engine as Rust's `Program::render_once` does, under
 where they are placed, the environment of each position, provide blocks as scopes, keys evaluated
 for `for` blocks with a repeated key failing with `nx-ir-duplicate-key`, handlers built into the
 output, and derived results kept by the rule on kept results for the length of the call. It SHALL
-run the same build as `startSession`'s first batch and hand its ops to a value sink that builds the
-value directly, in the runtime's canonical host form, a handler as an `ActionHandler` record whose
-`token` is the token the first batch gives it, as a string. That value SHALL equal what a
-`HostMirror` reads from the first batch of a session started with the same inputs, converted to the
-same host form, and the mirror's tagged read of that batch SHALL equal the value Rust's
-`render_once` returns for the same images and inputs, as the render-once records hold it. Nothing
-SHALL be kept after the call. The options SHALL take an `environment` as the other evaluation APIs
-do. Every image of the program SHALL carry a templates section, and an image without one SHALL be
-refused with `nx-ir-templates`, naming the module. The root entry of the package SHALL NOT import
-the `session` entry or its dependencies, and the value-evaluation APIs and the component lifecycle
-SHALL keep their values and operation counts.
+run the same build and commit as `startSession`'s first batch, numbering and checking the ops as the
+byte path does so that it fails where the byte path fails and with the same code, and hand its ops
+to a value sink that builds the value directly, in the runtime's canonical host form, a handler as
+an `ActionHandler` record whose `token` is the token the first batch gives it, as a string. That
+value SHALL equal what a `HostMirror` reads from the first batch of a session started with the same
+inputs, converted to the same host form, and the mirror's tagged read of that batch SHALL equal the
+value Rust's `render_once` returns for the same images and inputs, as the render-once records hold
+it. Nothing SHALL be kept after the call. The options SHALL take an `environment` as the other
+evaluation APIs do. Every image of the program SHALL carry a templates section, and an image without
+one SHALL be refused with `nx-ir-templates`, naming the module. The root entry of the package SHALL
+NOT import the `session` entry or its dependencies, and the value-evaluation APIs and the component
+lifecycle SHALL keep their values and operation counts.
 
 #### Scenario: A component is rendered in place
 - **WHEN** `component <Card title:string /> = { <div class="card">{title}</div> }` and the root
@@ -47,8 +48,13 @@ SHALL keep their values and operation counts.
   starts a session for it and reads the first batch with a `HostMirror`
 - **THEN** the two values SHALL be equal in the host form for every entrypoint that renders
 
+#### Scenario: The value sink refuses what the encoder refuses
+- **WHEN** a root places a number in an `int` field that the wire cannot carry
+- **THEN** the guarded `renderOnce`, the metered `renderOnce` and `startSession` SHALL each fail
+  with `nx-ir-templates`
+
 ### Requirement: TypeScript renderOnce writes the first batch Rust's session writes
-The TypeScript session's first batch on the byte sink SHALL be byte-identical to Rust's
+The TypeScript session's first batch on the byte path SHALL be byte-identical to Rust's
 `Session::start` batch, and so SHALL the batch the metered `renderOnce` encodes for its report.
 For the same images, inputs and options, the bytes SHALL be equal: the same stream schema and
 stream templates, node ids allocated in the same runs, the same string table in the same order,
@@ -63,38 +69,42 @@ a sink.
 ### Requirement: TypeScript renderOnce runs under fuel and guards and reports a meter
 `renderOnce` and every call of a TypeScript session SHALL charge fuel and apply the guards of
 `reactive-runtime` with Rust's defaults and names. The options SHALL take `maxFuel` (10,000,000 by
-default), `maxInstanceDepth` (500), `maxComponentDepth`, `maxLiveNodes` (1,000,000),
-`maxLiveItems` (4,000,000), `maxBatchCells` (16,777,216), `maxCallDepth`, `maxRangeLength` and
-`maxInputSize`, each with Rust's default, and a value that is not a non-negative safe integer
-SHALL be refused with `nx-ir-options`. Each event of `reactive-runtime`'s meter SHALL cost one unit
-of fuel, and a `key` event the units its match costs, charged before the work it stands for, so
-that the call stops at the event where the Rust runtime stops. Live nodes and live items SHALL be
-checked against `maxLiveNodes` and `maxLiveItems` each time their count rises, so that a call stops
-at the node or item where the Rust runtime stops. A batch that a sink writing batches hands to the
-host SHALL be checked against `maxBatchCells`; `renderOnce` and a session on a sink that writes no
-batch SHALL NOT be. Exceeding a guard SHALL fail with `nx-ir-resource-limit` naming the limit.
-`renderOnce` SHALL ignore `maxOperations` and `origins`. The package SHALL ship the engine in two
-builds of one source: the `session` entry, which charges fuel and holds no meter attribution code
-and no per-site table, and the `session/metered` entry, which also counts events by site; both
-SHALL write identical batches and spend identical fuel. Only the metered entry SHALL take `meter`.
-When the options carry `meter`, the runtime SHALL remove its members when the call begins and, when
-the call returns, set the meter report in the form the render-once records hold; a call that throws
-SHALL leave it empty. The report SHALL hold no wall-clock time. The runtime SHALL have no stack
-budget: where Rust fails with `maxStackBytes`, a call MAY fail with another
-`nx-ir-resource-limit`, `engine` among them, and SHALL return no value.
+default), `maxInstanceDepth` (500), `maxComponentDepth`, `maxLiveNodes` (1,000,000), `maxLiveItems`
+(4,000,000), `maxBatchCells` (16,777,216), `maxCallDepth`, `maxRangeLength` and `maxInputSize`, each
+with Rust's default, and a value that is not a non-negative safe integer SHALL be refused with
+`nx-ir-options`. Each event of `reactive-runtime`'s meter SHALL cost one unit of fuel, and a `key`
+event the units its match costs, charged before the work it stands for, so that the call stops at
+the event where the Rust runtime stops. Live nodes and live items SHALL be checked against
+`maxLiveNodes` and `maxLiveItems` each time their count rises, counted as `reactive-runtime`'s
+output guards count them, so that a call stops at the node or item where the Rust runtime stops. A
+batch the byte path hands to the host SHALL be checked against `maxBatchCells`; `renderOnce` and a
+session started with a sink SHALL NOT be. Exceeding a guard SHALL fail with `nx-ir-resource-limit`
+naming the limit. `renderOnce` SHALL ignore `maxOperations` and `origins`. The package SHALL ship
+the engine in two builds of one source: the `session` entry, which charges fuel and holds no meter
+attribution code and no per-site table, and the `session/metered` entry, which also counts events by
+site; both SHALL write identical batches and spend identical fuel. Only the metered entry SHALL take
+`meter`. When the options carry `meter`, the runtime SHALL remove its members when the call begins
+and, when the call returns, set the meter report in the form the render-once records hold; a call
+that throws SHALL leave it empty. The report SHALL hold no wall-clock time. The runtime SHALL have
+no stack budget: where Rust fails with `maxStackBytes`, a call MAY fail with another
+`nx-ir-resource-limit`, `engine` among them, and SHALL return no value. A session's limits SHALL
+take `maxStackBytes`, refuse it as the other limits are refused when it is not a non-negative safe
+integer, and otherwise ignore it.
 
 #### Scenario: A loop that does not end stops at the output limit
 - **WHEN** the root renders `for i in 0..n { <i /> }` with `n` = 100,000,000 under
   `maxRangeLength: 200000000`
 - **THEN** `renderOnce` SHALL fail with `nx-ir-resource-limit` whose limit is `maxLiveNodes` with
   the value `1000000`
-- **AND** the call SHALL have held no more than a million and one nodes
+- **AND** it SHALL fail while creating the 1,000,001st `<i />`, having held no more than
+  1,000,000 nodes before it
 
 #### Scenario: A loop that makes no node stops at the item limit
 - **WHEN** the root renders `for i in 0..n { i }` with `n` = 100,000,000 under
   `maxRangeLength: 200000000`
 - **THEN** `renderOnce` SHALL fail with `nx-ir-resource-limit` whose limit is `maxLiveItems` with
   the value `4000000`
+- **AND** it SHALL fail creating the row of iteration 2,000,001, as Rust does
 
 #### Scenario: The client build carries no meter
 - **WHEN** a host bundles the `session` entry
@@ -145,6 +155,32 @@ SHALL continue to state the limit in words.
 - **WHEN** a session's flush adds rows past `{ maxLiveItems: 100 }`
 - **THEN** the diagnostic's `limit` SHALL be `{ name: "maxLiveItems", value: 100 }`
 
+### Requirement: TypeScript runtime passes the render-once conformance
+The TypeScript tests SHALL run `renderOnce` against every render-once record and session script start.
+For every entry of every `specs/value-stream/render-once/<program>.json`, the runner SHALL take the
+entry module, entrypoint, arguments and root environment from the program's `program.json`, and
+compare, for the `session/metered` entry, the mirror's tagged read of the batch that entry encodes
+for its report with the recorded value, then the fuel and the meter report, or the failure as the
+records hold it: the code, with `:` and the limit's name when the diagnostic names a limit. For the
+`session` entry, which encodes no batch, it SHALL compare the value with the recorded value
+converted to the host form as `renderOnce` converts a mirror's read, then the fuel, or the failure
+in the same form. For every session script in
+`specs/value-stream/runtime/`, it SHALL apply the script's options, arguments and environment and
+compare the first batch's bytes, the mirror value, the fuel, the live nodes and the meter report with
+the script's `start`. A difference SHALL fail the test, naming the program, the entrypoint or
+script, and the first differing byte, site or path. Expected differences SHALL be a list in the
+runner, each naming a divergence `docs/nx-ir-format.md` documents. The runner SHALL run in the
+package's `test` script.
+
+#### Scenario: A byte difference is located
+- **WHEN** the TypeScript encoder writes one op in a different order from the Rust session
+- **THEN** the runner SHALL fail naming the script and the offset of the first differing byte
+
+#### Scenario: The client build is held to the records too
+- **WHEN** the runner renders the `components` program's entries through the `session` entry
+- **THEN** each value SHALL equal the recorded value in the host form, and each fuel the recorded
+  fuel
+
 ## ADDED Requirements
 
 ### Requirement: TypeScript runtime runs a live session shaped like the wasm SDK's
@@ -152,18 +188,22 @@ The `session` and `session/metered` entries SHALL export `startSession(program, 
 SHALL start a session of `reactive-runtime` over a prepared program for a root entrypoint of the
 entry module, with `arguments` and `environment` as host values by name, `limits` by Rust's names,
 and `keepUndo`, and SHALL return a session object with `firstBatch`, `dispatch`, `dispatchActions`,
-`setArguments`, `setEnvironment`, `realizeItem`, `releaseItem`, `itemFailures`, `flush`, `reset`,
-`undoFlush`, `liveNodes`, `fuelSpent` and `dispose`. Each member SHALL have the name, the arguments,
-the result and the failure rule of the member of `@nx-lang/sdk-wasm`'s `NxSession` with that name,
-so that a session started on the byte sink is assignable to that interface without `reload`. A
-failed call SHALL throw `NxIrRuntimeError` with the diagnostic the Rust session reports, its
-discarded inputs written as `sdk-wasm` writes them, and SHALL leave the session as
-`reactive-runtime`'s "A failed call changes nothing" requires. `dispatchActions(actions)` SHALL
-take a list of a handler token and an action as a host value, SHALL count as one dispatch batch
-with the next inbound sequence number, and SHALL refuse what `dispatch` refuses for the same
-content. The metered entry's session SHALL also have `takeMeterReport()`. `reload` SHALL NOT be
-offered until the session implements it. `dispose` SHALL release everything the session holds, and
-a call after it SHALL throw.
+`nextDispatchSequence`, `setArguments`, `setEnvironment`, `realizeItem`, `releaseItem`,
+`itemFailures`, `flush`, `reset`, `undoFlush`, `liveNodes`, `fuelSpent` and `dispose`. Each member
+that `@nx-lang/sdk-wasm`'s `NxSession` also has SHALL have that member's name, arguments, result
+and call sequence, so that a session started on the byte path is assignable to that interface
+without `reload` and `itemFailures`. Errors and diagnostics SHALL be the runtime's own: a failed
+call SHALL throw `NxIrRuntimeError` with the diagnostic the Rust session reports, a failed `flush`
+or `reset` SHALL carry its discarded inputs in its first diagnostic's `note`, written as `sdk-wasm`
+writes them, and `itemFailures` SHALL give each realized item's id with `NxIrDiagnostic`s. A failed
+call SHALL leave the session as `reactive-runtime`'s "A failed call changes nothing" requires.
+`dispatchActions(actions)` SHALL take a list of a handler token and an action as a canonical host
+value, SHALL count as one dispatch batch with the next inbound sequence number, and SHALL refuse
+what `dispatch` refuses for the same content, an action that does not fit its action type with
+`nx-ir-dispatch`. `nextDispatchSequence` SHALL be the sequence number the next dispatch batch must
+carry. The metered entry's session SHALL also have `takeMeterReport()`. `reload` SHALL NOT be
+offered until the session implements it. `dispose` SHALL release everything the session holds and
+MAY be called again, and any other member called after it SHALL throw with `nx-session-disposed`.
 
 #### Scenario: Two dispatches and one flush give one batch
 - **WHEN** a host starts the `session-updates` corpus program's `Counter` with `startSession`,
@@ -171,46 +211,86 @@ a call after it SHALL throw.
 - **THEN** `flush` SHALL return one `Uint8Array` that sets the count to the value two taps give
 
 #### Scenario: A host swaps the wasm SDK for the TypeScript session
-- **WHEN** a TypeScript host written against `sdk-wasm`'s `NxSession` type, which calls no
-  `reload`, is given a session from `startSession`
-- **THEN** it SHALL type-check and drive the session with no other change
+- **WHEN** a TypeScript host written against `sdk-wasm`'s `NxSession` type, which calls no `reload`,
+  reads no item-failure diagnostic and tests no error class, is given a session from
+  `startSession`
+- **THEN** it SHALL type-check and drive the session with no other change, its `limits` object
+  included
 
 #### Scenario: An in-process dispatch is one batch
 - **WHEN** a host calls `dispatchActions` with a tap, the next flush fails, and the host reads the
-  discarded inputs
+  discarded inputs from the diagnostic's `note`
 - **THEN** they SHALL list `dispatch 0`, and a dispatch batch numbered `0` sent afterwards SHALL be
   refused
+
+#### Scenario: A host mixes byte and in-process dispatches
+- **WHEN** a host calls `dispatchActions` once and then sends a dispatch batch numbered with
+  `nextDispatchSequence`
+- **THEN** both SHALL be taken, as dispatches `0` and `1`
 
 #### Scenario: A failed flush throws and the session goes on
 - **WHEN** a flush fails for the fuel
 - **THEN** `flush` SHALL throw `NxIrRuntimeError` carrying `nx-ir-resource-limit`, and a later
   `dispatch` and `flush` on the same session SHALL succeed
 
+#### Scenario: A failed flush restores the whole session
+- **WHEN** a package test dumps a session's state, a flush fails part-way through building new rows
+  for `maxLiveNodes`, and the test dumps it again
+- **THEN** the two dumps SHALL be equal
+
+#### Scenario: A disposed session refuses calls
+- **WHEN** a host disposes a session twice and then calls `flush`
+- **THEN** the second `dispose` SHALL do nothing, and `flush` SHALL throw with
+  `nx-session-disposed`
+
+### Requirement: The TypeScript engine numbers and checks its ops before a call succeeds
+A call of the TypeScript session that writes ops (a start, a flush or a reset) SHALL commit them
+before it succeeds: number stream types, templates and handler tokens in op order at first use,
+refuse with `nx-ir-templates` what the wire cannot carry, and, on the byte path, write the batch
+with its string table and frees and check it against `maxBatchCells`. A failure in the commit SHALL
+fail the call, restored as any failed call is. The string table and string counts SHALL be engine
+state, restored by a failed call and by `undoFlush` as the other tables are, and a session started
+with a sink SHALL keep neither. Commit SHALL charge no fuel. `realizeItem` SHALL write no op; the
+next flush SHALL write its `ITEM_REALIZE`.
+
+#### Scenario: A batch over the cells limit fails the flush
+- **WHEN** a flush's batch on the byte path holds more cells than `maxBatchCells`
+- **THEN** the flush SHALL fail naming `maxBatchCells`, and the session SHALL be as it was after the
+  last successful flush, its string table and handler tokens included
+
 ### Requirement: The TypeScript engine writes its ops through a sink
-The engine SHALL write the ops of each start, flush, reset and realization to a sink given at
-`startSession`, after the call has succeeded, in the op order of `reactive-runtime`, and SHALL write
-nothing to the sink for a call that fails. The default sink SHALL be the byte sink, which encodes
-each call's ops as a value-stream batch and returns it from `firstBatch`, `flush` and `reset`. Node
-ids, type and template ids, handler tokens, realized item ids, the epoch and the sequence SHALL be
-the engine's, the same for every sink. The string table, string counts and frees, the
-`maxBatchCells` check and what `undoFlush` keeps SHALL belong to a sink that writes batches, and a
-sink that writes none SHALL pay for none of them. `keepUndo` with a sink that writes no batch SHALL
-be refused with `nx-ir-options`, and `realizeItem` on a session whose sink does not take realized
-items SHALL fail with `nx-session-item` and change nothing. A sink SHALL receive scalars as
-JavaScript values with no wrapper.
+`startSession` SHALL take an optional `sink`. After a call that writes ops has committed and
+succeeded, the engine SHALL replay its ops to the sink, in the op order of `reactive-runtime`, one
+sink call for each op of Rust's session (`root`, `create`, `createOpen`, `instance`, `set`,
+`listSplice`, `listSet`, `listMove`, `itemRealize`, `itemIndex`, `itemRelease`, `free`), between a
+`begin` with the epoch, the sequence and whether it is a reset and an `end` whose result the call
+returns, with each stream type and template given once before its first use. Values SHALL be the
+engine's placed values, one case for each case of Rust's, open records and function values
+included. A call that fails SHALL write nothing to the sink. Node ids, type and template ids,
+handler tokens, realized item ids, the epoch and the sequence SHALL be the same for every sink and
+for the byte path. `keepUndo` with a sink SHALL be refused with `nx-ir-options`, and `realizeItem`
+on a session whose sink does not take realized items SHALL fail with `nx-session-item` and change
+nothing. When a sink throws during replay, the call SHALL throw with `nx-session-sink` and the
+session SHALL be broken: every later call except `reset` and `dispose` SHALL throw with
+`nx-session-sink`, and a `reset` SHALL write the whole tree to the sink in a new epoch and mend it.
 
 #### Scenario: A failed flush writes nothing to the sink
 - **WHEN** a session on a sink that records every call has a flush that fails in a hole
 - **THEN** the sink SHALL have received no call for that flush
 
 #### Scenario: Every sink sees the same ops
-- **WHEN** a corpus script runs once on the byte sink and once on a sink that records its calls
-- **THEN** decoding the byte sink's batches SHALL give the recorded ops, in the same order, with the
+- **WHEN** a corpus script runs once on the byte path and once on a sink that records its calls
+- **THEN** decoding the byte path's batches SHALL give the recorded ops, in the same order, with the
   same node ids and tokens
 
 #### Scenario: A sink without batches refuses undo
 - **WHEN** a host starts a session on the DOM sink with `keepUndo: true`
 - **THEN** `startSession` SHALL fail with `nx-ir-options`
+
+#### Scenario: A throwing sink breaks the session until a reset
+- **WHEN** a sink throws in the middle of a flush's replay
+- **THEN** `flush` SHALL throw with `nx-session-sink`, a later `dispatch` SHALL throw with
+  `nx-session-sink`, and after `reset` returns a `dispatch` and a `flush` SHALL succeed
 
 ### Requirement: TypeScript runtime passes the session conformance and the differential stress
 The TypeScript tests SHALL run every session script in `specs/value-stream/runtime/` through
@@ -220,9 +300,12 @@ the realized items and their values, item failures, effects, stale tokens, a fai
 discarded inputs, an undo's discarded inputs, live nodes, fuel and the meter report with the
 script's expected file. A difference SHALL fail the test naming the script, the step and the first
 differing byte, path or site. Expected differences SHALL be a list in the runner, each naming a
-divergence `docs/nx-ir-format.md` documents. The repository SHALL also generate seeded random
-scripts with the Rust stress test, written with their batches and expected files, and the
-TypeScript runner SHALL replay them with the same comparisons. Both SHALL run in CI.
+divergence `docs/nx-ir-format.md` documents. After every step that fails, the runner SHALL check that
+the session's state, as the package's tests can dump it, is what it was before the step. The
+runner SHALL also replay the limit probes and compare every outcome. The repository SHALL also
+generate seeded random scripts with the Rust stress test, written with their batches and expected
+files, and the TypeScript runner SHALL replay them with the same comparisons. Both SHALL run in CI,
+and the nightly stress run SHALL replay its seeds through TypeScript too.
 
 #### Scenario: A byte difference in a later batch is located
 - **WHEN** the TypeScript session writes a `LIST_MOVE` where the Rust session wrote a splice in a
@@ -240,8 +323,8 @@ failure unchanged. A hole whose static read set is exact MAY be marked through i
 dirty bitmask without recording its slot reads, and an equality check MAY compare references
 before structure; a hole whose reads depend on a condition, a call or the environment SHALL keep
 its run-time record. The runtime's performance harness SHALL measure `renderOnce` against
-`evaluateFunction` on the harness programs and a session's flushes on the `rows` program, and the
-change that adds a session SHALL report them against stated targets.
+`evaluateFunction` on the harness programs, the first build of the `rows` program and a session's
+flushes on it, and SHALL report each measurement.
 
 #### Scenario: A conditional read keeps its record
 - **WHEN** a hole reads `a` only when `flag` is true, `flag` is false, and `a` changes
@@ -251,3 +334,16 @@ change that adds a session SHALL report them against stated targets.
 - **WHEN** a dispatch updates every 10th row of 1,000 and the iterable's other items are the same
   record values as before
 - **THEN** the flush SHALL run only the holes of the 100 changed rows, as the Rust session does
+
+### Requirement: TypeScript runtime diagnostics carry a note
+`NxIrDiagnostic` SHALL have an optional `note`, a string with more context for the failure. A
+session's failed `flush` or `reset` SHALL set the note of its first diagnostic to the list of the
+inputs it discarded, written as `sdk-wasm` writes it (`["dispatch 3", "realizeItem 2"]`), and a
+sink's failure SHALL set it to the sink's message. No other diagnostic SHALL be required to carry
+one.
+
+#### Scenario: A failed flush names what it discarded
+- **WHEN** a host sets an argument and dispatches once, and the flush fails
+- **THEN** the thrown error's first diagnostic SHALL have a note that lists the argument change and
+  `dispatch 0`
+

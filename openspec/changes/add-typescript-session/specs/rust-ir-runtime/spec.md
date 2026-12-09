@@ -42,19 +42,25 @@ boundary or in component state. A diagnostic with any other code SHALL carry no 
 
 ## ADDED Requirements
 
-### Requirement: The Rust session iterates a range without building it
+### Requirement: The Rust session iterates an unkeyed range without building it
 The Rust template engine SHALL iterate a `forRange` node's range, in a block or not, by position:
 it SHALL check the range's length against `maxRangeLength` and then run the body for each integer
-in turn, and SHALL NOT allocate a list of the range's integers or of values standing for them
-before the first iteration. What a range loop holds while it runs SHALL grow with the iterations
-it has run, not with the range's length.
+in turn. A range loop with no key SHALL NOT allocate a list of the range's integers or of values
+standing for them, on its first build or when a rerun matches its rows, and what it holds while it
+runs SHALL grow with the iterations it has run, not with the range's length. A keyed range loop
+SHALL evaluate the key of every item before any row is matched, as `reactive-runtime` requires, and
+the list of those keys SHALL be the only list it holds that grows with the range's length.
 
 #### Scenario: A huge range costs nothing before its first row
 - **WHEN** a session's root renders `for i in 0..n { <i /> }` with `n` = 100,000,000 under a raised
-  `maxRangeLength`
-- **THEN** `start` SHALL fail naming `maxLiveNodes`, and its peak memory SHALL hold no list of
-  100,000,000 values
+  `maxRangeLength` and `maxLiveNodes` = 1,000
+- **THEN** `start` SHALL fail naming `maxLiveNodes`
+- **AND** the call SHALL allocate less than 16 MiB in all, as a counting allocator measures it
 
 #### Scenario: A range iterates in order
 - **WHEN** a block renders `for i in 2..=4 { <b>{i}</b> }`
 - **THEN** the rows SHALL hold `2`, `3` and `4`, with the same batch as before the change
+
+#### Scenario: A keyed range still checks its keys first
+- **WHEN** a block renders `for i in 0..3 key 0 { <b>{i}</b> }`
+- **THEN** the build SHALL fail with `nx-ir-duplicate-key` before any row is built
