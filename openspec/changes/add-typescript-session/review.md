@@ -1113,3 +1113,171 @@ passes.
 **RF30 and RF31 verification (coordinator, 2026-12-09).** The cited refusals exist as stated
 (`encode.ts:98-101`, `encode.rs:450-452`); `proposal.md` no longer says the session is unchanged by
 every failed step; D9's `Placed::List` wording and open questions 1 and 7 agree.
+
+## New Findings Discovered During 2026-12-09 22:06 Review
+
+Implementation review of **part A** (the memory guard in both runtimes), commits
+`92e6f7a9..ec874237`, against D9, D14, tasks 1 and 2 and the deltas of `reactive-runtime`,
+`rust-ir-runtime`, `typescript-ir-runtime` and `sdk-wasm`. No code was changed.
+
+**Reviewed code:** `crates/nx-ir-runtime/src/{eval.rs,error.rs,session/{place,flush,items,live,mod,options,probe,rollback,undo}.rs}`,
+`crates/nx-ir-runtime/tests/{session_scripts,session_stress}.rs`, `crates/nx-api/src/session.rs`,
+`crates/nx-api/tests/{range_allocation.rs,codegen/ir_session_tests.rs}`,
+`crates/nx-api/examples/session_bench.rs`, `runtime/typescript/src/session/{engine,place,index,options}.ts`
+with the committed `dist`, `runtime/typescript/test/*.mjs`, `runtime/typescript/bench/memory.mjs`,
+`bindings/wasm/{src/types.ts,test/session.test.ts,README.md}`, the READMEs and `docs/`, the peak
+scripts and the probes under `specs/value-stream/runtime/`, and design.md's *As built* and
+*Measured* text.
+
+**What was run, at `ec874237`:**
+
+- `cargo test -p nx-ir-runtime`, the same with `--features metered`, `cargo test -p nx-api --test
+  codegen_parity` (381 pass) and `--test range_allocation`: all pass.
+- `runtime/typescript`: `pnpm test` passes (472 render-once records, 74 script starts, 9 limit
+  probes, 0 expected differences). A clean `node build.mjs` leaves `git status` clean, so the
+  committed `dist` is the build of the sources.
+- `openspec validate add-typescript-session --strict`: valid.
+- **A crossed sweep of my own, both runtimes.** Ten programs (a loop of nodes, a loop of items, a
+  bare loop, nested loops, a keyed range, a value hole placed twice, a list built as a value, data
+  records, branches inside rows, components inside rows), each started under every pair of
+  `maxLiveNodes` 0 to 39 and `maxLiveItems` 0 to 59, and under `maxFuel` 0 to 399 against four
+  pairs of tight live limits: 40,010 starts. Rust's `Session::start` (and `render_once`, which
+  agreed with it at every pair) and TypeScript's `$session.render` gave the same outcome in every
+  case: the same limit name and value on a failure, and the same fuel, live nodes and live items
+  on a success. In Rust `live_items` equalled `counted_live_items` at every success.
+- **Rust flushes of my own.** `page(n)` started at 3, set to 100,000,000 and flushed under
+  `maxLiveNodes` and `maxLiveItems` of 1,000: the unkeyed loops fail naming the live limit having
+  allocated 2.4 MiB and 1.5 MiB in all; then 5, 1 and a `reset` leave `live_items` equal to the
+  walk each time. The keyed loop evaluates keys until the fuel ends, as D9 says it does.
+- **Mutations of the Rust engine**, each run against the session unit tests, `session_scripts`,
+  `session_stress` and the session tests of `codegen_parity`: taking `maxLiveItems` out of
+  `whole_call` fails the `realized-items` probe; counting a replaced leaf item at its net (a lower
+  peak in `reconcile`) fails the probes; a miscount fails the walk check in `session_scripts`. The
+  one that survived is RF32.
+
+Not run: `bindings/wasm`'s tests (no wasm toolchain here; the new test reads correctly), and the
+Rust `session_bench` before/after of task 1.12, whose numbers I did not re-measure. By reading, part
+A adds one add and one compare for each node created and each row or leaf item created or dropped,
+and `probe::live` compiles to nothing outside `cfg(test)`, so "within noise" is plausible.
+
+**Verdict.** The implementation is correct as far as I could drive it: both runtimes fail at the
+same event with the same limit, the counts are right, ranges are lazy on the first build and on a
+rerun, the keyed path still lists its keys first, no golden changed, and a successful run's bytes,
+fuel and value are what they were. No High finding. The findings below are a gap in what the
+committed tests pin, and documents.
+
+### 🔴 Open - RF32 No committed test pins the order of a live count against the fuel, or of the two live counts against each other, in Rust or across the runtimes
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** D9's "same event" depends on where each count rises among the charges:
+  `build_row` counts the row before the iteration is charged (`place.rs:516-518`), `fill_leaf`
+  counts a leaf's items before any is placed (`place.rs:790`), `emit_instance` counts after the
+  holes (`place.rs:1379`). Moving `self.items_alive(1)?` in `build_row` to after
+  `machine.metered(... iteration ...)` passes every Rust test (`--lib session`, `session_scripts`,
+  `session_stress`, `codegen_parity session`). The limit probes sweep one limit at a time with the
+  other two at their defaults (`session_scripts.rs:786-808`), so they cannot see which of two tight
+  limits fires first; `a_loop_that_makes_no_node_stops_at_the_item_limit` (`mod.rs:2115`) checks
+  the item peak, not the fuel. TypeScript does pin it, for itself only
+  (`session.test.mjs`: "the fuel of three rows is enough to reach it", and the fuel sweep against
+  `maxLiveNodes: 5`). So Rust could drift from TypeScript at these three points with every
+  committed test green; my crossed sweep found no difference today.
+- **Recommendation:** Add a crossed sweep to the probes: for each probed script, `maxFuel` across
+  its range under a tight `maxLiveNodes` and a tight `maxLiveItems` (and the two live limits
+  against each other), recorded as the single-limit sweeps are and replayed by TypeScript. A Rust
+  unit test mirroring the TypeScript fuel-of-three-rows check would be the minimum.
+
+### 🔴 Open - RF33 The scripts record no live-item count, so the two runtimes' counts are never compared on a success
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `expected.json` records `liveNodes` for the start and each step and the TypeScript
+  runner compares it; `liveItems` appears in no file under `specs/`. Rust checks its counter
+  against a walk of its own tree (`session_scripts.rs:165`), and TypeScript returns
+  `Rendered.liveItems`, but nothing compares one runtime's count with the other's except through
+  the outcome of a limit on three probed scripts. A TypeScript count that was off by a constant on
+  some structure the three scripts lack would pass. It matters more from part B1, when
+  TypeScript's count also falls.
+- **Recommendation:** Record `liveItems` beside `liveNodes` in each script's `expected.json` (start
+  and steps) and compare it in the TypeScript runner; add it to D14's list of what is compared.
+  This regenerates every expected file once, so it is cheapest to do before B1's runner lands.
+
+### 🔴 Open - RF34 The worker profile's "holds at most about 30 MB" is the live tree only, and a render at the profile needs more than 40 MB
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `runtime/typescript/README.md` ("holds at most about 30 MB in this runtime with
+  both limits reached, and about 45 MB in the Rust runtime") and `crates/nx-ir-runtime/README.md`
+  ("hold at most about 45 MB") compute the figure from `bench/memory.mjs` and
+  `session_bench --memory`, which measure what the engine's live tree holds after the build, on
+  the `rows` page. A call also holds its ops, its batch, the mirror and the value it returns, and
+  a node's or an item's cost depends on the program (a row's nested blocks are not counted; an
+  item's value can be large). Measured here: `renderOnce` of `rows` `Page` with `count: 4990`
+  (24,950 nodes and about 35,000 items, inside the profile) runs out of heap under
+  `--max-old-space-size=40` and succeeds under 48, where the same script at `count: 10` runs under
+  8. The profile still fits a 128 MB worker with room, so the advice stands; the bound stated does
+  not.
+- **Recommendation:** Say what the number is: about 30 MB (45 MB in Rust) for the live tree of a
+  page shaped like `rows`, with a render or a flush needing more while it runs (about half as much
+  again in TypeScript on that page), and drop "at most". The same wording in design.md's
+  *Measured (task 1.11)*.
+
+### 🔴 Open - RF35 The TypeScript speed numbers recorded for task 1.12 do not reproduce; the step is noise in both directions
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** design.md records "`question-flow` render 700 µs and 571 µs at 0.79" and
+  "`large-catalog` render ... 0.95". Three runs here of `node bench/compare.mjs --base 92e6f7a9
+  --report-only` (5, 9 and 9 rounds) gave `question-flow / render` median ratios of 1.16 (named
+  slower), 1.03 and 1.05, with round ratios from 0.66 to 1.94, and `large-catalog / render` 0.99,
+  0.87 and 1.01. Nothing part A does to a render that stays inside its limits explains a 21%
+  gain or a 16% loss (it removes a few `pastLiveNodes` tests and adds a count per row and leaf),
+  so both are the machine. `dist/src/index.js` is byte-identical to the base's, as stated.
+- **Recommendation:** Record the TypeScript result as "within the noise of this machine (round
+  ratios from about 0.7 to 1.9 on `question-flow` render)" and not as a ratio below one. If a
+  real number is wanted, measure on a quiet machine with more rounds.
+
+### 🔴 Open - RF36 The allocation test covers the first build only; the requirement also covers a rerun
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `rust-ir-runtime`'s requirement says a range loop with no key allocates no list
+  "on its first build or when a rerun matches its rows". `tests/range_allocation.rs` starts a
+  session and nothing else. `rerun_for` was changed for this (`flush.rs:616-650`, the `from_of`
+  closure and the capped capacities), and a later change that listed positions again there would
+  pass every test. By hand the rerun is right: 2.4 MiB allocated for a flush that grows the loop
+  from 3 to 100,000,000 and fails at `maxLiveNodes` 1,000.
+- **Recommendation:** In the same test binary, start at a small `n`, `set_arguments` to
+  100,000,000, flush, and assert the limit named and the same 16 MiB bound.
+
+### 🔴 Open - RF37 Three doc comments were damaged by the edits
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** (a) `eval.rs:2599-2603`: `LoopItems` was inserted between `integer_range`'s doc
+  comment and the function, so the comment "The start and the number of integers of a `Range`
+  record..." now documents `LoopItems`, and `integer_range` (`eval.rs:2687`) has none. (b)
+  `session/mod.rs:102` is a 152-character doc-comment line, against AGENTS.md's wrap at 120. (c)
+  `tests/session_scripts.rs`, the doc comment of `probe`, has a line of the same kind ("...the
+  least under which every call gives what it gives under the defaults is run, and each value at
+  which a call's outcome").
+- **Recommendation:** Move the three lines back above `integer_range`; rewrap the other two.
+
+### 🔴 Open - RF38 Task 2.5 is ticked, but the pull request does not state the breaking change
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** Task 2.5 ends "The PR states the breaking change (the limit a runaway loop
+  names)". The body of nx-lang/nx#105 has one line on part A ("`maxLiveNodes` is checked as nodes
+  are counted, and a new `maxLiveItems` ... Evaluate once is no longer bound by `maxBatchCells`")
+  and does not say that anything breaks. Three things a host can observe changed: a runaway loop
+  now fails naming `maxLiveNodes` or `maxLiveItems` where it named `maxFuel`; a call that ends
+  inside `maxLiveNodes` but passes it while it builds before it drops now fails; and
+  `render_once`/`renderOnce` past `maxBatchCells` now succeeds.
+- **Recommendation:** Add a "Breaking changes" paragraph to the PR body naming the three, for the
+  release's changelog entry to be written from.
+
+### Summary of this review
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF32 | Medium | High | No committed test pins a live count's order against the fuel or the other live count in Rust or across runtimes; a moved row count passes every Rust test |
+| RF33 | Low | High | Scripts record no `liveItems`, so the runtimes' counts are never compared on a success |
+| RF34 | Low | High | Worker profile's "at most about 30 MB" is the live tree only; a render at the profile needs over 40 MB of heap |
+| RF35 | Low | Medium | Task 1.12's TypeScript ratios (0.79, 0.95) do not reproduce; the step is noise both ways |
+| RF36 | Low | High | `range_allocation` tests the first build only; the requirement also covers a rerun (correct by hand) |
+| RF37 | Low | High | `integer_range`'s doc comment now sits on `LoopItems`; two doc-comment lines over 120 characters |
+| RF38 | Low | High | Task 2.5 is ticked but the PR body does not state the breaking changes |
