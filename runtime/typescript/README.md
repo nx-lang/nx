@@ -181,7 +181,7 @@ A render runs under fuel and guards that are always on, each with the Rust runti
 | `maxInstanceDepth` | `500` | How deeply template instances nest. |
 | `maxComponentDepth` | `100` | How deeply component instances nest. |
 | `maxLiveNodes` | `1_000_000` | The nodes of the rendered tree. |
-| `maxBatchCells` | `16_777_216` | The size of the batch the render writes, in 8-byte cells. |
+| `maxBatchCells` | `16_777_216` | The size of the batch the render writes, in 4-byte cells. |
 | `maxCallDepth`, `maxRangeLength`, `maxInputSize` | As in *Limits* | As in *Limits*. |
 
 One that is reached fails the call with `nx-ir-resource-limit`, and the diagnostic's `limit` names
