@@ -2,8 +2,10 @@
 
 ### Requirement: A number at an untyped position is written by its value
 A producer SHALL choose the tag of a number at an untyped position from the number alone.
-A position is typed when the declared item type of its field is `int`, `float` or `float32`, and at
-a typed position an int SHALL be written as an int and a float as a float. Every other position is
+A position is typed when the declared item type of its field is `int`, `float` or `float32`. At a
+`float` or `float32` position every number SHALL be written as a float. At an `int` position an int
+SHALL be written as an int, and a float SHALL be written as the int of its value when it is integral
+and from `-2^53` to `2^53` (`-0.0` as `0`) and as a float otherwise. Every other position is
 untyped: an element's property or content, an open record's entry, the root, and a field whose
 declared item type is `object`, a type alias or any other type that does not say int or float. At an
 untyped position a float whose value is integral and from `-2^53` to `2^53` SHALL be written as the
