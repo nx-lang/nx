@@ -62,7 +62,8 @@ See proposal.md for the problem. What the code does today:
 - **Triggers.** `NX_COMPLETION_TRIGGER_CHARACTERS` in `packages/monaco/src/index.ts` is `["<", ":"]`
   and `crates/nx-lsp/src/lib.rs` advertises `[":", "<"]`. The protocol's `CompletionsRequest`
   (`packages/language-protocol/src/index.ts`) carries a position only, and so do the wasm binding
-  (`bindings/wasm/native/src/lib.rs`, `snapshot_completions`) and `packages/language-core`
+  (`bindings/wasm/native/src/lib.rs`, `snapshot_completions`), the Node binding behind
+  `@nx-lang/sdk-node` and `packages/language-http` (`bindings/node/native/src/lib.rs`), and `packages/language-core`
   (`answer.ts`, `cache.ts`), so the service cannot tell a typed `.` from Ctrl+Space. Measured:
   `<div w=1.⟨cursor⟩ />` is `Unresolved`, and `<div>Done.⟨cursor⟩</div>` and `title="a.⟨cursor⟩"`
   are `Expression`, so a `.` trigger with no further change would open the general list there.
