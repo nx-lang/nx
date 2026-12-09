@@ -937,8 +937,12 @@ deltas.
     now, 1.04x to 1.06x and not the 1.2x of the review's run. `node bench/run.mjs` now: prepare
     866 µs (`question-flow`) and 1.24 ms (`large-catalog`) warm, 16 to 17 ms cold; link 2.5 ms and
     4.9 ms cold.
-  - *Where the time is.* The section's checks are 28% of a `question-flow` prepare, which is the
-    whole difference from the base, and their profile is flat: no line is over 1.1% of the prepare.
+  - *Where the time is.* The section's checks are 28% of a `question-flow` prepare, and their
+    profile is flat: no line is over 1.1% of the prepare. They are not the whole difference from
+    the base: by the alternating-block numbers above (457 µs to 756 µs) the difference is 40% of
+    the prepare, so the checks are about seven tenths of it and the profile does not attribute
+    the rest. (Corrected after round 5's verification: this sentence said the checks were "the
+    whole difference from the base".)
     The link checks run the reader's checks again for the templates that hold a node of a linked
     declaration, and describe each linked declaration they name: 62 declarations and 2,847 fields
     for `large-catalog`, 41 and 235 for `question-flow`. Reading a field's type only when a check
@@ -1058,6 +1062,11 @@ deltas.
   hooks" gives the hooks the 199 bytes the fixes added (the checks' kept buffers, part A's code);
   the table itself gives the hooks 3,952 bytes. Not worth reopening. The PR body is unchanged, as
   the fix says, and is left to the owner. Verified.
+- **Fix (the misattribution noted above):** D4 and the Risks list now give 10.4 KB for part A's
+  reader, resolver and link checks (10,234 bytes and the 199 the review fixes added for the
+  checks' kept buffers) and 4.0 KB (3,952 bytes) for part B's hooks, where they said 10.2 KB
+  and 4.2 KB. The "10.2 KB … 4.2 KB" in the fix note above is the split as it then stood. The
+  148-character line of D3 is wrapped too.
 
 ### ✅ Verified - RF32 The README says `maxBatchCells` counts 8-byte cells; a cell is 4 bytes
 - **Severity:** Low
@@ -1145,7 +1154,7 @@ Checked against `bea655b`. Run:
 
 ## New Findings Discovered During 2026-12-09 14:05 Verification
 
-### 🔴 Open - RF34 An integral number outside the 64-bit range at an `int` field is written wrapped, or fails as `nx-ir-templates`
+### 🟡 Fixed - RF34 An integral number outside the 64-bit range at an `int` field is written wrapped, or fails as `nx-ir-templates`
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `writesAsInt` answers `Number.isInteger(value)` at an `int` position
@@ -1179,3 +1188,53 @@ Checked against `bea655b`. Run:
   64-bit range with a diagnostic that names the value (for example `nx-ir-number`), and never wrap
   it. Add `1e20` and `1e300` to the `typedFields` cases and a computed `int` past `2^63` to
   `session-encode.test.mjs`.
+- **Fix:** `writesAsInt` answers true at an `int` position only for an integral number from
+  `-2^53` to `2^53` (`runtime/typescript/src/session/schema.ts`), so `numberValue` never calls
+  `BigInt` on a wider one: nothing wraps, and no host value is reported as `nx-ir-templates`.
+  `-0` at an `int` position stays the int `0`. (`d6621a1`)
+  - *What Rust does, and why.* Rust is unchanged; none of the four rows is a Rust bug.
+    A host's float at an `int` parameter is bound by `normalize::integral`, which makes an
+    integral float within `2^53 - 1` an `Int` (`4.0` is `4`, `-0.0` is `0`) and leaves every
+    other float a float. The encoder then writes a float by `float_as_int`, which exempts only
+    the `float` and `float32` positions: integral and within `±2^53` is an int, so `±2^53`
+    are ints, and `2^53 + 2`, `2^60`, `1e20`, `1e300` and `1.5` are the floats the host passed.
+    `x * x` with `x = 2^40` is the int `0` because `eval.rs` computes `mul` with `wrapping_mul`
+    (`2^80 mod 2^64 = 0`), and an `Int` is written as an int at every position. That is the
+    behavior `rust-ir-runtime`'s spec requires ("wrapping at 64 bits, where the TypeScript
+    runtime … loses precision where arithmetic passes 2^53"), `primitive-type-names` defers
+    checked arithmetic to a later change, and `docs/nx-ir-format.md` (*Rust runtime*) lists it.
+    So TypeScript does not match that row, and cannot: it holds `2^80` as a number and writes
+    the float `2^80`. The two agree for every number a host passes and for every computed int
+    within the safe range.
+
+    | Call | Rust | TypeScript now |
+    | --- | --- | --- |
+    | `rec`, `y = 1e20` | float `4415af1d78b58c40` | the same float |
+    | `rec`, `y = 1e300` | float `7e37e43c8800759c` | the same float |
+    | `rec`, `y = 2^60` as a float | float `43b0000000000000` | the same float |
+    | `rec`, `y = ±2^53`, `4.0`, `-0.0` | ints `±9007199254740992`, `4`, `0` | the same ints |
+    | `big`, `x = 2^26` | int `4503599627370496` | the same int |
+    | `big`, `x = 94906266` | int `9007199326062756` | float `9007199326062756` (documented divergence) |
+    | `big`, `x = 2^40` | int `0` (wrapping multiply) | float `2^80` (documented divergence) |
+
+  - *Tests.* `host-values` gains the `typedFields` cases `wholeFloat`, `negativeZero`,
+    `safeLimit`, `negativeSafeLimit`, `beyondSafe`, `twoToThe60`, `beyond64Bits` and `huge`,
+    and the functions `squared` (case `safe`) and `negated` (case `zero`, which TypeScript
+    computes as `-0`). They were recorded by Rust with the documented `NX_UPDATE_CORPUS=1`
+    commands (`codegen_parity ir_corpus`, `every_corpus_root`, `session_scripts`, `goldens`) and
+    the TypeScript corpus and render-once runners compare them. The corpus cannot hold a product
+    beyond `2^53`, where the runtimes differ by design, so each runtime tests its own side:
+    `a_computed_int_beyond_the_safe_range_is_a_wrapping_64_bit_int` and
+    `a_float_a_host_passes_at_an_int_field_is_an_int_only_within_the_safe_range` in
+    `crates/nx-api/tests/codegen/ir_session_tests.rs`, and "a whole number beyond 2^53 at an int
+    field is the float it is, and never wraps" in `session.test.mjs`, which reads the batch's
+    tag through a mirror. `session-encode.test.mjs` checks the rule up to `Number.MAX_VALUE`.
+  - *Docs.* `docs/nx-value-stream.md` (*Values*) and `docs/nx-ir-format.md` (*Rust runtime*) say
+    what each runtime writes at an `int` field, and `specs/value-stream/README.md` names the
+    cases.
+  - *Not changed, for the owner.* The `value-stream` delta says "at a typed position an int SHALL
+    be written as an int and a float as a float", which reads as though a float at an `int` field
+    stays a float. Neither runtime does that, and the reference producer does not either: all
+    three write a float there by the untyped rule, as `reactive-runtime`'s delta says ("a
+    position whose declared item type is not `float` or `float32`"). The sentence should name
+    only `float` and `float32` as the positions where a float always stays one.

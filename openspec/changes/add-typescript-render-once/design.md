@@ -148,10 +148,10 @@ block, with the guarded entry:
 A render builds the tree, encodes the batch, applies it to a mirror and reads the mirror back,
 where an evaluation returns the value it built. In the profile of `question-flow` the build is a
 third of a render, the encoder a quarter, decoding the batch and applying it to the mirror a
-quarter and the read under a tenth, and no function is over 5.2% of it. The ratio is largest where the program is smallest, because a render defines
-its types and templates in every batch. The floor is not reachable while a render is encoded and
-read back; a direct sink is a stage 2 decision. Whether the non-goal is restated is the owner's
-decision (review RF30).
+quarter and the read under a tenth, and no function is over 5.2% of it. The ratio is largest where
+the program is smallest, because a render defines its types and templates in every batch. The
+floor is not reachable while a render is encoded and read back; a direct sink is a stage 2
+decision. Whether the non-goal is restated is the owner's decision (review RF30).
 
 The value returned is the mirror's read converted to the TypeScript runtime's canonical host form,
 with a handler as the `ActionHandler` record the value-evaluation APIs return, its `token` the
@@ -203,9 +203,10 @@ level 9, in bytes:
 
 File against file the root entry grew 72% over the change, because it also took in the three
 modules it used to import. Like for like a host that only evaluates values loads 14,385 bytes more
-than before the change (39%): 10.2 KB for the validation every prepare and link now runs (D2), and
-4.2 KB for hooks it never calls. The guarded session bundle is 22,928 bytes and the metered one
-23,823, each beside `@nx-lang/value-stream`.
+than before the change (39%): 10.4 KB for the validation every prepare and link now runs (D2),
+which is part A's 10,234 bytes and the 199 the review fixes added for the checks' kept buffers,
+and 4.0 KB (3,952 bytes) for hooks it never calls. The guarded session bundle is 22,928 bytes and
+the metered one 23,823, each beside `@nx-lang/value-stream`.
 
 ### D5. Hole bodies behind an internal interface
 
@@ -339,8 +340,8 @@ Part A is useful on its own: the TypeScript runtime stops accepting damaged imag
 - **Size.** Part B ports the schema, derivation, tables, build and encoder, a few thousand lines of
   TypeScript. → Measured per entry. The root entry is not unaffected. Over the whole change it is
   14.4 KB larger gzipped for a host that never renders, 39% over the same modules before it:
-  10.2 KB for part A's templates reader, resolver and link checks, and 4.2 KB for part B's
-  evaluator hooks and the `$internals` export (D4, *Sizes*).
+  10.4 KB for part A's templates reader, resolver and link checks, with the buffers the checks
+  keep, and 4.0 KB for part B's evaluator hooks and the `$internals` export (D4, *Sizes*).
 - **Two engines to keep in step from now on.** → One spec, runtime-neutral records and scripts, and
   D9. Stage 2 adds a seeded differential stress run against the Rust session.
 - **Refusing malformed templates sections** could break a host holding a damaged image. → The
