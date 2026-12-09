@@ -64,17 +64,24 @@ export interface SchemaType {
 const TWO_53 = 9_007_199_254_740_992;
 
 /**
- * Whether a number is written as an int at a position whose declared item type is `hint`: an int
- * position always, a float position never, and at any other position, which is untyped, when the
- * number is integral, from `-2^53` to `2^53`, and not `-0`. The Rust runtime writes a float at an
- * untyped position by the same rule (`float_as_int`), so the tag depends on the number alone.
+ * Whether a number is written as an int at a position whose declared item type is `hint`: a
+ * float position never, an int position when the number is integral, and at any other position,
+ * which is untyped, when the number is integral, from `-2^53` to `2^53`, and not `-0`. The Rust
+ * runtime writes a float at an untyped position by the same rule (`float_as_int`), so the tag
+ * depends on the number alone.
+ *
+ * At an int position the number is an int unless a host passed something else where a parameter
+ * says `int`, which neither runtime refuses. A fraction, NaN or an infinity there is written as
+ * the float it is, as Rust writes it. An integral number is written as an int whatever its size
+ * and its sign of zero: an int the evaluator computed may be `-0` or beyond `2^53`, where Rust
+ * holds the int `0` or the wide int.
  */
 export function writesAsInt(value: number, hint: Declared): boolean {
   if (hint === DECLARED_FLOAT || hint === DECLARED_FLOAT32) {
     return false;
   }
   if (hint === DECLARED_INT) {
-    return true;
+    return Number.isInteger(value);
   }
   return Number.isInteger(value) && Math.abs(value) <= TWO_53 && !Object.is(value, -0);
 }

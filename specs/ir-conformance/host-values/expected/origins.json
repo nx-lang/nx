@@ -57,5 +57,11 @@
     {"path": "", "module": "main.nx", "start": 4741, "end": 4760}
   ],
   "main.nx::same#firstItem": [],
-  "main.nx::same#unlikeNames": []
+  "main.nx::same#unlikeNames": [],
+  "main.nx::typedFields#fraction": [
+    {"path": "", "module": "main.nx", "start": 5496, "end": 5531}
+  ],
+  "main.nx::typedFields#ints": [
+    {"path": "", "module": "main.nx", "start": 5496, "end": 5531}
+  ]
 }

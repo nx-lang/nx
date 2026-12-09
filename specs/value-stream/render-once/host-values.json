@@ -680,5 +680,65 @@
     "value": {
       "bool": false
     }
+  },
+  "main.nx::typedFields#fraction": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 55,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 42
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "real": {
+          "float": "4008000000000000"
+        },
+        "whole": {
+          "float": "3ff8000000000000"
+        }
+      },
+      "record": "Typed"
+    }
+  },
+  "main.nx::typedFields#ints": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 53,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 42
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "real": {
+          "float": "4008000000000000"
+        },
+        "whole": {
+          "int": "2"
+        }
+      },
+      "record": "Typed"
+    }
   }
 }

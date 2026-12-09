@@ -68,3 +68,10 @@ let numberLiterals() = { <meter min=1 low=1.0 high=-0.0 max=9007199254740994.0 o
 let fieldLiterals(): Reading+ = {
   <Reading value=1 /> <Reading value=1.0 /> <Reading value=-0.0 /> <Reading value=9007199254740994.0 />
 }
+
+// A number where the type says int or float. A host may pass a fraction where a parameter says
+// `int`, and neither runtime refuses it. A runtime that writes it to a value stream writes an
+// int only for an integral number, so `fraction` writes `whole` as a float, and `real`, whose
+// type says float, as a float though `3` is integral.
+type Typed = { whole:int real:float64 }
+let typedFields(whole:int, real:float64): Typed = { <Typed whole={whole} real={real} /> }

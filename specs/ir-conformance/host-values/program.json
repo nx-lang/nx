@@ -26,7 +26,9 @@
     { "module": "main.nx", "function": "numberField", "case": "negativeZero", "arguments": [-0.0] },
     { "module": "main.nx", "function": "numberField", "case": "beyondSafe", "arguments": [9007199254740994.0] },
     { "module": "main.nx", "function": "numberLiterals" },
-    { "module": "main.nx", "function": "fieldLiterals" }
+    { "module": "main.nx", "function": "fieldLiterals" },
+    { "module": "main.nx", "function": "typedFields", "case": "ints", "arguments": [2, 3] },
+    { "module": "main.nx", "function": "typedFields", "case": "fraction", "arguments": [1.5, 3] }
   ],
   "lifecycles": [
     {

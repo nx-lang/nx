@@ -18,8 +18,8 @@ import { decodeBatch, splitBatches } from "@nx-lang/value-stream";
 import { prepareNxIrModule } from "../dist/src/image.js";
 import { linkNxIrProgram } from "../dist/src/link.js";
 import { derive, readIrTemplate } from "../dist/src/session/derive.js";
-import { encode, typeStatic } from "../dist/src/session/encode.js";
-import { DECLARED_ANY, Namespace, Schema, TypeKind, elementShapes, linkOrder, writesAsInt } from "../dist/src/session/schema.js";
+import { encode, numberValue, typeStatic } from "../dist/src/session/encode.js";
+import { DECLARED_ANY, DECLARED_INT, Namespace, Schema, TypeKind, elementShapes, linkOrder, writesAsInt } from "../dist/src/session/schema.js";
 import { NodeRuns, Tables } from "../dist/src/session/tables.js";
 
 const testRoot = fileURLToPath(new URL(".", import.meta.url));
@@ -227,6 +227,12 @@ check("a number is written as an int by its value where no type says float", () 
   equal(untyped, [true, true, true, true, true], "integral numbers");
   const floats = [1.5, -0, NaN, Infinity, -Infinity, 2 ** 53 + 2].map((value) => writesAsInt(value, DECLARED_ANY));
   equal(floats, [false, false, false, false, false, false], "numbers that stay floats");
+  // Where the type says int, a number a host passed that is no integer is still written as a
+  // float, and an integral one as an int, `-0` and a wide one included.
+  const atInt = [1, -0, 2 ** 60, 1.5, NaN, Infinity, -Infinity].map((value) => writesAsInt(value, DECLARED_INT));
+  equal(atInt, [true, true, true, false, false, false, false], "numbers at an int position");
+  const written = [1.5, -0].map((value) => numberValue(value, DECLARED_INT)).map(({ tag, value }) => [tag, String(value)]);
+  equal(written, [["float", "1.5"], ["int", "0"]], "a fraction and a negative zero at an int position");
 });
 
 check("the root entry imports nothing, so it runs from the committed build with no node_modules", () => {

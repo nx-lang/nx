@@ -125,5 +125,15 @@
     "value": -0.0
   },
   "main.nx::same#firstItem": false,
-  "main.nx::same#unlikeNames": false
+  "main.nx::same#unlikeNames": false,
+  "main.nx::typedFields#fraction": {
+    "$type": "Typed",
+    "real": 3.0,
+    "whole": 1.5
+  },
+  "main.nx::typedFields#ints": {
+    "$type": "Typed",
+    "real": 3.0,
+    "whole": 2
+  }
 }

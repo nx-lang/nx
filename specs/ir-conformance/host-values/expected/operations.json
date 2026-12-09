@@ -27,7 +27,9 @@
     "main.nx::numberProperty#integralFloat": 5,
     "main.nx::numberProperty#negativeZero": 5,
     "main.nx::same#firstItem": 9,
-    "main.nx::same#unlikeNames": 11
+    "main.nx::same#unlikeNames": 11,
+    "main.nx::typedFields#fraction": 13,
+    "main.nx::typedFields#ints": 13
   },
   "failures": {
     "main.nx::bound#list": [
@@ -279,6 +281,26 @@
         "budget": 10,
         "declaration": "main.nx::same"
       }
+    ],
+    "main.nx::typedFields#fraction": [
+      {
+        "budget": 6,
+        "declaration": "main.nx::Typed"
+      },
+      {
+        "budget": 12,
+        "declaration": "main.nx::typedFields"
+      }
+    ],
+    "main.nx::typedFields#ints": [
+      {
+        "budget": 6,
+        "declaration": "main.nx::Typed"
+      },
+      {
+        "budget": 12,
+        "declaration": "main.nx::typedFields"
+      }
     ]
   },
   "inputSizes": {
@@ -307,6 +329,8 @@
     "main.nx::numberProperty#integralFloat": 1,
     "main.nx::numberProperty#negativeZero": 1,
     "main.nx::same#firstItem": 8,
-    "main.nx::same#unlikeNames": 6
+    "main.nx::same#unlikeNames": 6,
+    "main.nx::typedFields#fraction": 2,
+    "main.nx::typedFields#ints": 2
   }
 }

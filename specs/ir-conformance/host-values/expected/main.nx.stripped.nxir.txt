@@ -1,6 +1,6 @@
-module main.nx fingerprint 16417876166493347561
+module main.nx fingerprint 6211189521381533348
 requires update-records-v1 action-handlers-v1
-entrypoints functions [listed held greeting same count bound numberProperty numberField numberLiterals fieldLiterals] components [Button Counter]
+entrypoints functions [listed held greeting same count bound numberProperty numberField numberLiterals fieldLiterals typedFields] components [Button Counter]
 
 component Button external
   props
@@ -56,6 +56,13 @@ function numberLiterals() =
 function fieldLiterals(): Reading+ =
   [<Reading value=1 />, <Reading value=1.0 />, <Reading value=-0.0 />, <Reading value=9007199254740994.0 />]
 
+record Typed
+  whole: int required
+  real: float64 required
+
+function typedFields(whole: int, real: float64): Typed =
+  <Typed whole=whole real=real />
+
 record Counter.State
   count: int required
 
@@ -95,3 +102,7 @@ templates
   template @38 in fieldLiterals
     <Reading> @38
       value=9007199254740994.0
+  template @42 in typedFields
+    <Typed> @42
+      whole={hole 0: value @40}
+      real={hole 1: value @41}
