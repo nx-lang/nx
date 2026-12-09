@@ -228,7 +228,8 @@ whose build model already checks them against ordinary evaluation.
 For this and every later stage: a behavior change is specified once, the corpus records are written
 by the Rust runner, and both runtimes pass before a change is archived. When the TypeScript side
 finds Rust wrong, the fix and a corpus entry land in the same change. Stage 1 changes no runtime
-behavior unless open question 3 is taken.
+behavior except the one open question 3 decides: Rust's encoder writes an integral float within
+±2^53 at an untyped position as an int.
 
 ### D10. Two pull requests
 
@@ -247,7 +248,8 @@ Part A is useful on its own: the TypeScript runtime stops accepting damaged imag
 - **Numbers at untyped positions.** At an element property or an `object` field, Rust writes an int
   or a float by the value's variant (`session/place.rs:802-803`); a JavaScript number has no
   variant, so `1.0` there is a float in Rust and indistinguishable from `1` in TypeScript. No golden
-  covers it today. → Open question 3; part B adds goldens for it either way.
+  covers it today. → Open question 3, decided as (a): the written tag depends on the number alone;
+  part B adds goldens for it.
 - **Size.** Part B ports the schema, derivation, tables, build and encoder, a few thousand lines of
   TypeScript. → Measured per entry; the root entry is unaffected.
 - **Two engines to keep in step from now on.** → One spec, runtime-neutral records and scripts, and
@@ -268,5 +270,6 @@ Nothing moves. `renderOnce` is new; every existing API behaves as before except 
    integral and within ±2^53 as an int (an int stays an int, beyond 2^53 too, and `-0.0`, NaN and
    infinities stay floats), so the written tag depends on the number and TypeScript can match it;
    or (b) keep Rust's rule and have the TypeScript evaluator carry floatness to untyped positions.
-   Recommended: (a), since a host reading JSON cannot tell `1.0` from `1` either. Whichever is
-   chosen, its `value-stream` and `reactive-runtime` deltas are added before implementation starts.
+   **Decided: (a)**, since a host reading JSON cannot tell `1.0` from `1` either. Rust's encoder
+   changes to that rule in part B (task 4.2), and its `value-stream` and `reactive-runtime` deltas
+   are added before part B's implementation starts. Part A does not touch the encoder.

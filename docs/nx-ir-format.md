@@ -472,7 +472,7 @@ The templates section describes the constructions of the node table as *template
 of constructions, which fields are fixed and which are expressions, with every field addressed by a
 small integer. It points into the node table and copies nothing out of it, so a runtime that skips
 the section evaluates exactly as one that reads it. The Rust reader validates it when it opens an
-image; the TypeScript runtime skips it. Neither evaluates through it yet.
+image and the TypeScript runtime when it prepares one. Neither evaluates through it yet.
 
 #### Templates and where they split
 
@@ -660,7 +660,10 @@ node of a linked declaration, this time against the declarations linked, and a t
 makes linking fail with `nx-ir-templates-link`, naming the module, the template and the declaration.
 Modules linked at the versions they were compiled against always pass; under
 `LinkOptions::allow_version_mismatch` a module compiled against another revision of a library may
-not. One resolver in `nx_ir::construct` answers what a node constructs for the compiler's template
+not. The TypeScript runtime makes the same checks, at `prepareNxIrModule` and at `linkNxIrProgram`,
+with the same two diagnostics and the same messages. `specs/ir-templates/refused` holds an image for
+every way the reader refuses a section and a pair of images for every way linking refuses one, with
+the diagnostic each gets, and both runtimes' suites run them. One resolver in `nx_ir::construct` answers what a node constructs for the compiler's template
 extractor, the reader, `ir explain`, the stream-template derivation and the runtime, over the image
 or over the compiler's model, so the rules are written once.
 

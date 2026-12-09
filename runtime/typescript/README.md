@@ -42,14 +42,22 @@ front; a string is decoded the first time it is named. One exception: a `Uint8Ar
 offset is not a multiple of four is copied first, since a `Uint32Array` needs alignment. The SDKs
 answer with fresh buffers, so a host that passes their bytes through pays no copy.
 
+An image's templates section, which describes the constructions of its node table, is checked at
+preparation as the Rust reader checks it, and a malformed one is refused with `nx-ir-templates`.
+The compiler never writes one, so only a damaged or hand-made image is refused for it. Nothing is
+evaluated through the section yet.
+
 Linking checks, before anything is evaluated, that the resolver supplies every module the entry
 names, that each one's version equals the version the entry recorded, and that every declaration
 the entry references exists in the resolved module. A mismatch is an `NxIrRuntimeError` naming the
 module and, for a version, both versions. A host that wants a snippet compiled against catalog
 version 9 to run on catalog 10 passes `allowVersionMismatch: true`; the declaration check still
 applies, so a control the newer catalog dropped is reported by name rather than failing midway
-through drawing. Linking never copies a prepared module, so one prepared catalog serves any number
-of programs.
+through drawing. Linking also checks what a module's templates assume about the declarations of
+the modules it is linked with, and a module compiled against other
+declarations than the ones linked is refused with `nx-ir-templates-link`, naming the module, the
+template and the declaration. Linking never copies a prepared module, so one prepared catalog serves
+any number of programs.
 
 One module never needs a resolver: the NX prelude, `@nx/prelude.nx`, which holds the declarations
 every NX module sees without an import — `Range` today. This package ships the compiled prelude of
@@ -752,7 +760,17 @@ reports for the request.
 
 | Path | What it holds |
 | --- | --- |
-| `src/index.ts` | The whole runtime |
+| `src/index.ts` | The package's exports, and nothing else |
+| `src/image.ts` | The image reader, `NxIrImage`, and preparation: every table's checks |
+| `src/templates.ts` | The templates section's reader: its checks at preparation and at linking |
+| `src/construct.ts` | What a node constructs, asked by the templates checks, as `nx_ir::construct` answers it |
+| `src/link.ts` | Linking prepared modules into a program |
+| `src/evaluate.ts` | The evaluator |
+| `src/environment.ts` | Environment values |
+| `src/host.ts` | Host values: reading what a host passes and writing what it is given |
+| `src/lifecycle.ts` | Components, instances and dispatch |
+| `src/limits.ts` | Limits, fuel and what a call used |
+| `test/templates.test.mjs` | Refuses every image of `specs/ir-templates/refused` and every pair under its `link` with the diagnostic the Rust reader gives |
 | `test/runtime.test.ts` | Preparation, linking and boundary tests over images written by the test |
 | `test/corpus.test.mjs` | Evaluates every image of `specs/ir-conformance` against the Rust IR runtime's results, drives every lifecycle it names, and refuses every truncation and cell overwrite of them |
 | `test/emitted-ir.test.mjs` | Compiles NX through the CLI and runs the emitted IR, comparing with the native evaluator |

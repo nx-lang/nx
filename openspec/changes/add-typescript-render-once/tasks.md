@@ -1,26 +1,26 @@
 ## 1. Part A: split the runtime into modules
 
-- [ ] 1.1 Move `runtime/typescript/src/index.ts` into `image.ts`, `link.ts`, `evaluate.ts`,
+- [x] 1.1 Move `runtime/typescript/src/index.ts` into `image.ts`, `link.ts`, `evaluate.ts`,
       `environment.ts`, `host.ts`, `lifecycle.ts` and `limits.ts` (D1), with `index.ts` re-exporting
       the same names. No other change in the commit; the package's tests and the bench pass
       unchanged, and the published `.d.ts` exports the same names.
 
 ## 2. Part A: templates reader and link checks
 
-- [ ] 2.1 Rust: a test in `crates/nx-codegen` that writes each templates-section mutation the reader
+- [x] 2.1 Rust: a test in `crates/nx-codegen` that writes each templates-section mutation the reader
       tests refuse as an image under `specs/ir-templates/refused/`, with `refused.json` naming the
       expected diagnostic, and link pairs under `specs/ir-templates/refused/link/` for
       `nx-ir-templates-link`; regenerated with `NX_UPDATE_CORPUS=1`, checked unchanged otherwise;
       the Rust runtime refuses every file.
-- [ ] 2.2 Read the templates section in place in `NxIrImage` and validate it with every check of
+- [x] 2.2 Read the templates section in place in `NxIrImage` and validate it with every check of
       `ir-templates` (D2), failing with `nx-ir-templates`; linear time, or `n log n` where entries are
       matched.
-- [ ] 2.3 Port the shared construction resolver and the link checks, failing linking with
+- [x] 2.3 Port the shared construction resolver and the link checks, failing linking with
       `nx-ir-templates-link` naming the module, the template and the declaration.
-- [ ] 2.4 A test that runs every refused image and link pair through the TypeScript runtime; change
+- [x] 2.4 A test that runs every refused image and link pair through the TypeScript runtime; change
       `corpus.test.mjs`'s templates damage sweep to "refused with `nx-ir-templates` or read as
       valid, never another error".
-- [ ] 2.5 Measure the prepare phase with the harness before and after, and record it in the PR; over
+- [x] 2.5 Measure the prepare phase with the harness before and after, and record it in the PR; over
       10% slower needs a stated reason (D2).
 
 ## 3. Part B: the build

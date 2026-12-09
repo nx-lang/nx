@@ -57,7 +57,7 @@ Options:
 
 The TypeScript IR runtime is close to ready. Every IR expression already carries its
 inferred type (`crates/nx-codegen/src/ir.rs` sets `ty` on each emitted expression),
-and `evalDivision` and `evalModulo` in `runtime/typescript/src/index.ts` already
+and `evalDivision` and `evalModulo` in `runtime/typescript/src/evaluate.ts` already
 consume it through `isIntegerSemanticType`. What is missing is that `add`, `sub`, and
 `mul` in `evalBinary` ignore `expression.ty`, and `evalUnary` never receives it.
 
@@ -283,7 +283,7 @@ If this is revisited in the future:
 A record value carries its type as a bare name — `$type: "User"`, or `"Shape.circle"` for a union
 case — and the NX IR now carries each record's and union's base chain so a runtime can accept a
 derived value where its base is expected (`crates/nx-codegen/src/ir.rs`, and `resolveSubtype` at
-`runtime/typescript/src/index.ts:1073`). Fields reach the IR already flattened, so the chain answers
+`runtime/typescript/src/evaluate.ts`). Fields reach the IR already flattened, so the chain answers
 only what flattening cannot: whether a value stamped with one name is acceptable where another type
 was asked for.
 
@@ -2065,7 +2065,7 @@ check its design against the three conditions and the fourth above.
 ### Reading a host value costs up to 30 ns a record, and about 100 on the slow path
 
 **Observed.** The TypeScript IR runtime reads every value a host passes, once in a call, before
-anything is checked (`readHostValue`, `runtime/typescript/src/index.ts`). When the reading was
+anything is checked (`readHostValue`, `runtime/typescript/src/host.ts`). When the reading was
 written (`define-host-values`, task 2.2), its first form, one walk with its own stack, a set of
 the objects it is inside and a list of names for every object, added about 1.6 ms to a call that
 takes 10,000 records of three fields, and the form it has now 0.13 to 0.2 ms. The calls timed
