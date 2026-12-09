@@ -51,15 +51,18 @@ export class Tables<T = unknown> {
     return this.#strings.size;
   }
 
-  /** The id of a string, given on its first use, and whether this call gave it. */
-  stringId(text: string): [number, boolean] {
+  /**
+   * The id of a string, given on its first use. A call gave the id when it is the `nextString`
+   * of before the call.
+   */
+  stringId(text: string): number {
     const held = this.#strings.get(text);
     if (held !== undefined) {
-      return [held, false];
+      return held;
     }
     const id = this.#strings.size;
     this.#strings.set(text, id);
-    return [id, true];
+    return id;
   }
 
   typeId(key: number): number | undefined {

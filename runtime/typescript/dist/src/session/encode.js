@@ -82,8 +82,9 @@ class Encoder {
         this.sent = sent;
     }
     string(text) {
-        const [id, added] = this.sent.stringId(text);
-        if (added) {
+        const next = this.sent.nextString;
+        const id = this.sent.stringId(text);
+        if (id === next) {
             this.strings.push(text);
         }
         return id;

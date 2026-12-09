@@ -117,8 +117,9 @@ class Encoder {
   constructor(readonly schema: Schema, readonly sent: Tables) {}
 
   string(text: string): number {
-    const [id, added] = this.sent.stringId(text);
-    if (added) {
+    const next = this.sent.nextString;
+    const id = this.sent.stringId(text);
+    if (id === next) {
       this.strings.push(text);
     }
     return id;

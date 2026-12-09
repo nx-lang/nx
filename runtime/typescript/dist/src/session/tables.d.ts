@@ -29,8 +29,11 @@ export interface HeldHandler<T> {
 export declare class Tables<T = unknown> {
     #private;
     get nextString(): number;
-    /** The id of a string, given on its first use, and whether this call gave it. */
-    stringId(text: string): [number, boolean];
+    /**
+     * The id of a string, given on its first use. A call gave the id when it is the `nextString`
+     * of before the call.
+     */
+    stringId(text: string): number;
     typeId(key: number): number | undefined;
     /** Gives a type the next wire id. */
     addType(key: number): number;

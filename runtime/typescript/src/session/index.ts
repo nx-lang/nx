@@ -9,7 +9,7 @@
  */
 
 import {
-  FIELD_FLAG_CONTENT, HostMirror, Occurrence, TYPE_FLAG_UPDATE, TypeKind, type MField, type MType, type MValue,
+  FIELD_FLAG_CONTENT, HostMirror, Occurrence, TYPE_FLAG_UPDATE, TypeKind, type MType, type MValue,
 } from "@nx-lang/value-stream";
 
 import { beginEnvironment } from "../environment.js";
@@ -187,33 +187,17 @@ function render(
 // The value a mirror holds, in the runtime's canonical host form
 // ------------------------------------------------------------------------------------------------
 
-type Shape =
-  | { readonly s: "omit" }
-  | { readonly s: "null" }
-  | { readonly s: "list"; readonly items: readonly MValue[] }
-  | { readonly s: "value"; readonly value: MValue };
-
-/** How a field's value reads back, as the mirror's own reads shape it. */
-function readShape(type: MType, field: MField, value: MValue): Shape {
-  const content = (field.flags & FIELD_FLAG_CONTENT) !== 0;
-  if (value.k === "empty") {
-    if ((type.flags & TYPE_FLAG_UPDATE) !== 0) {
-      return { s: "null" };
-    }
-    if (content) {
-      return { s: "omit" };
-    }
-  }
-  if (value.k === "list") {
-    const single = (type.kind === TypeKind.element && content)
-      || field.occurrence === Occurrence.one || field.occurrence === Occurrence.optional;
-    return single && value.items.length === 1 ? { s: "value", value: value.items[0]! } : { s: "list", items: value.items };
-  }
-  return { s: "value", value };
-}
-
+/**
+ * Sets an own enumerable property, as `JSON.parse` does. A plain assignment to `__proto__` would
+ * set the prototype and drop the field, so that one name is defined; every other is assigned,
+ * which on an object literal is the same property and costs a tenth of defining it.
+ */
 function setOwn(target: Record<string, NxCanonicalValue>, name: string, value: NxCanonicalValue): void {
-  Object.defineProperty(target, name, { value, enumerable: true, writable: true, configurable: true });
+  if (name === "__proto__") {
+    Object.defineProperty(target, name, { value, enumerable: true, writable: true, configurable: true });
+  } else {
+    target[name] = value;
+  }
 }
 
 function read(mirror: HostMirror, value: MValue): NxCanonicalValue {
@@ -232,14 +216,35 @@ function read(mirror: HostMirror, value: MValue): NxCanonicalValue {
       return mirror.types[value.type]!.cases[value.index]!;
     case "node": {
       const node = mirror.node(value.key)!;
-      return node.type === null
-        ? readOpen(mirror, node.named.entries())
-        : readRecord(mirror, node.type, [...node.fields.entries()].sort((left, right) => left[0] - right[0]));
+      if (node.type === null) {
+        return readOpen(mirror, node.named.entries());
+      }
+      // A node's fields are read in field order, whatever order the batch set them in.
+      const type = mirror.types[node.type]!;
+      const out: Record<string, NxCanonicalValue> = { $type: type.name };
+      const fields = node.fields;
+      if (fields.size === 1) {
+        for (const [field, held] of fields) {
+          readField(mirror, out, type, field, held);
+        }
+        return out;
+      }
+      const indices = Array.from(fields.keys()).sort(ascending);
+      for (let at = 0; at < indices.length; at += 1) {
+        readField(mirror, out, type, indices[at]!, fields.get(indices[at]!)!);
+      }
+      return out;
     }
     case "list":
-      return value.items.map((item) => read(mirror, item));
-    case "record":
-      return readRecord(mirror, value.type, value.fields);
+      return readItems(mirror, value.items);
+    case "record": {
+      const type = mirror.types[value.type]!;
+      const out: Record<string, NxCanonicalValue> = { $type: type.name };
+      for (const [field, held] of value.fields) {
+        readField(mirror, out, type, field, held);
+      }
+      return out;
+    }
     case "open":
       return readOpen(mirror, value.entries);
     case "handler":
@@ -249,27 +254,36 @@ function read(mirror: HostMirror, value: MValue): NxCanonicalValue {
   }
 }
 
-function readRecord(mirror: HostMirror, typeId: number, fields: Iterable<readonly [number, MValue]>): NxCanonicalValue {
-  const type = mirror.types[typeId]!;
-  const out: Record<string, NxCanonicalValue> = { $type: type.name };
-  for (const [field, value] of fields) {
-    const declared = type.fields[field]!;
-    const shape = readShape(type, declared, value);
-    switch (shape.s) {
-      case "omit":
-        break;
-      case "null":
-        setOwn(out, declared.name, null);
-        break;
-      case "list":
-        setOwn(out, declared.name, shape.items.map((item) => read(mirror, item)));
-        break;
-      case "value":
-        setOwn(out, declared.name, read(mirror, shape.value));
-        break;
-    }
+const ascending = (left: number, right: number): number => left - right;
+
+function readItems(mirror: HostMirror, items: readonly MValue[]): NxCanonicalValue[] {
+  const out = new Array<NxCanonicalValue>(items.length);
+  for (let at = 0; at < items.length; at += 1) {
+    out[at] = read(mirror, items[at]!);
   }
   return out;
+}
+
+/** Reads one field of a record into `out`, shaped as the mirror's own reads shape it. */
+function readField(mirror: HostMirror, out: Record<string, NxCanonicalValue>, type: MType, field: number, value: MValue): void {
+  const declared = type.fields[field]!;
+  const content = (declared.flags & FIELD_FLAG_CONTENT) !== 0;
+  if (value.k === "empty") {
+    if ((type.flags & TYPE_FLAG_UPDATE) !== 0) {
+      setOwn(out, declared.name, null);
+      return;
+    }
+    if (content) {
+      return;
+    }
+  }
+  if (value.k === "list") {
+    const single = (type.kind === TypeKind.element && content)
+      || declared.occurrence === Occurrence.one || declared.occurrence === Occurrence.optional;
+    setOwn(out, declared.name, single && value.items.length === 1 ? read(mirror, value.items[0]!) : readItems(mirror, value.items));
+    return;
+  }
+  setOwn(out, declared.name, read(mirror, value));
 }
 
 function readOpen(mirror: HostMirror, entries: Iterable<readonly [string, MValue]>): NxCanonicalValue {
