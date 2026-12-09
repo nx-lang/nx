@@ -1292,7 +1292,7 @@ committed tests pin, and documents.
   comment in `session/mod.rs` is rewrapped; (c) `probe`'s doc comment was rewritten for RF32
   (3c0500d2) and wraps at 100. No doc-comment line over 120 characters remains in the touched files.
 
-### 🔴 Open - RF38 Task 2.5 is ticked, but the pull request does not state the breaking change
+### 🟡 Fixed - RF38 Task 2.5 is ticked, but the pull request does not state the breaking change
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** Task 2.5 ends "The PR states the breaking change (the limit a runaway loop
@@ -1317,3 +1317,6 @@ committed tests pin, and documents.
 | RF36 | Low | High | `range_allocation` tests the first build only; the requirement also covers a rerun (correct by hand) |
 | RF37 | Low | High | `integer_range`'s doc comment now sits on `LoopItems`; two doc-comment lines over 120 characters |
 | RF38 | Low | High | Task 2.5 is ticked but the PR body does not state the breaking changes |
+
+**RF38 fix (coordinator, 2026-12-09).** The PR #105 body now states part A's three breaking changes (the
+limit a runaway loop names, the peak failing a call, evaluate once not bound by `maxBatchCells`).
