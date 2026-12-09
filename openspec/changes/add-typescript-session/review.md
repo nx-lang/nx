@@ -955,7 +955,7 @@ change valid. All twenty findings are verified; the nine below are defects in wh
 Verified at `a5153e5c`. `openspec validate add-typescript-session --strict` (CLI 1.2.0) reports the
 change valid. RF21 to RF29 are verified; the two below are defects in what their fixes added.
 
-### 🟡 Fixed - RF30 The scenario "The commit's checks run for every sink" names a trigger neither encoder refuses
+### ✅ Verified - RF30 The scenario "The commit's checks run for every sink" names a trigger neither encoder refuses
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The scenario (`specs/typescript-ir-runtime/spec.md:57-60`): "WHEN a package test
@@ -987,7 +987,7 @@ change valid. RF21 to RF29 are verified; the two below are defects in what their
   scenario and task 11.3 now hand the commit an `instance` op whose template holds a static record
   naming a field its type lacks.
 
-### 🟡 Fixed - RF31 Three places keep the wording RF21 and RF25 replaced
+### ✅ Verified - RF31 Three places keep the wording RF21 and RF25 replaced
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:**
@@ -1109,3 +1109,7 @@ passes.
 | --- | --- | --- | --- |
 | RF30 | Medium | High | No encoder refuses an op's field index; the refusal is a template's static record with a field name its type lacks |
 | RF31 | Low | High | `proposal.md:70` still says "unchanged by every failed step"; task 2.2 and questions 1 and 7 keep the three-unit wording |
+
+**RF30 and RF31 verification (coordinator, 2026-12-09).** The cited refusals exist as stated
+(`encode.ts:98-101`, `encode.rs:450-452`); `proposal.md` no longer says the session is unchanged by
+every failed step; D9's `Placed::List` wording and open questions 1 and 7 agree.
