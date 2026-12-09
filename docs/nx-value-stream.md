@@ -352,7 +352,7 @@ to one of 10,000 items sends one record. The session still evaluates, compares a
 list on each change.
 
 An item whose content fails in a flush does not fail the flush, unless the failure is `maxFuel`,
-`maxLiveNodes` or `maxBatchCells`. The item is written as `empty`, stays realized, and is listed
+`maxLiveNodes`, `maxLiveItems` or `maxBatchCells`, the guards that bound the whole call. The item is written as `empty`, stays realized, and is listed
 by `Session::item_failures`. The failure discards the state of the components in the item, as an
 error boundary that remounts its content does. The item is built again, with fresh state, when its
 item or index changes, when its template field holds another function, when any override or root

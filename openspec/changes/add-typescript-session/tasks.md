@@ -1,42 +1,42 @@
 ## 1. Part A: the memory guard in Rust
 
-- [ ] 1.1 `session/options.rs`: `max_live_items` (`maxLiveItems`, default 4,000,000) with its
+- [x] 1.1 `session/options.rs`: `max_live_items` (`maxLiveItems`, default 4,000,000) with its
       constant; the options parse in `crates/nx-api/src/session.rs` (`OptionsRequest`), which
       `nx-ffi` passes through as JSON; `bindings/wasm` (`NxSessionLimits`); the session scripts'
       `options`.
-- [ ] 1.2 Check `max_live_nodes` in `alive()` each time the count rises (`place.rs:59`), by what is
+- [x] 1.2 Check `max_live_nodes` in `alive()` each time the count rises (`place.rs:59`), by what is
       created at once (an `INSTANCE` counts its template's nodes together), and remove the
       end-of-call checks it replaces (`flush.rs:183`, `1809`, `place.rs:2560`, `items.rs:839`,
       `1746`); keep the count's fall in `free()`. A unit test that a build stops at the node that
       passes the limit, holding at most the limit plus that instance's nodes.
-- [ ] 1.3 Count for-block rows and leaf items (D9's unit; a value hole's placed items counted once,
+- [x] 1.3 Count for-block rows and leaf items (D9's unit; a value hole's placed items counted once,
       as its leaf's; realized items' content included) in `live.rs`, rising where they are created
       and falling where they are dropped, checked against `max_live_items` the same way; list
       `maxLiveItems` among the guards that fail a whole flush in `items.rs` (not an item failure).
       Unit tests for each structure counted, for `<div>{names}</div>` with three names counting
       three, and for one not counted (a block's slot, an instance).
-- [ ] 1.4 Lazy ranges: `eval.rs` `loop_items` returns a range as its start and count; `Looped`
+- [x] 1.4 Lazy ranges: `eval.rs` `loop_items` returns a range as its start and count; `Looped`
       gains a range form; `run_for` (`place.rs:351`, its one caller), the first build's rows and a
       rerun's matching of rows by position read positions and allocate no `Vec` of the integers.
       A keyed range loop keeps evaluating its keys into a list before any row is matched.
-- [ ] 1.5 `tests/range_allocation.rs`, alone in its binary with a counting allocator as
+- [x] 1.5 `tests/range_allocation.rs`, alone in its binary with a counting allocator as
       `tests/allocation.rs` has: `for i in 0..n { <i /> }` with `n` = 100,000,000 under a raised
       `maxRangeLength` and `maxLiveNodes: 1000` fails naming `maxLiveNodes` and allocates less than
       16 MiB in all, on every platform.
-- [ ] 1.6 `render_once` does not check `max_batch_cells` (`mod.rs`); `start` and every flush still
+- [x] 1.6 `render_once` does not check `max_batch_cells` (`mod.rs`); `start` and every flush still
       do. A test for each.
-- [ ] 1.7 Peak pairs (D14): for a flush that replaces content, the Rust runner measures the call's
+- [x] 1.7 Peak pairs (D14): for a flush that replaces content, the Rust runner measures the call's
       peak live nodes and writes one script with `maxLiveNodes` at the peak (succeeds) and one at
       the peak minus one (fails); the same pair for `maxLiveItems`.
-- [ ] 1.8 The differential probe (D14): a Rust test that sweeps `maxFuel`, `maxLiveNodes` and
+- [x] 1.8 The differential probe (D14): a Rust test that sweeps `maxFuel`, `maxLiveNodes` and
       `maxLiveItems` over a few programs and writes each value's outcome to
       `specs/value-stream/runtime/probes/<program>.json`.
-- [ ] 1.9 Update the Rust tests that expect `maxFuel` for a runaway loop, the stress test's tight
+- [x] 1.9 Update the Rust tests that expect `maxFuel` for a runaway loop, the stress test's tight
       `maxLiveNodes` runs, and `session_bench.rs`.
-- [ ] 1.10 Regenerate `specs/value-stream/runtime/` and `render-once/` with `NX_UPDATE_CORPUS=1`
+- [x] 1.10 Regenerate `specs/value-stream/runtime/` and `render-once/` with `NX_UPDATE_CORPUS=1`
       and review every changed file in the PR (expected: the new scripts and probes; `Roster-cap`
       only if its failing step changes, which it probably does not).
-- [ ] 1.11 Measure the memory a live node and a live item cost in both runtimes (on `rows` at
+- [x] 1.11 Measure the memory a live node and a live item cost in both runtimes (on `rows` at
       1,000 and 10,000 rows) and record it in *As built*, for the worker profile of 2.5.
 - [ ] 1.12 Measure part A's speed cost before and after in both runtimes (`session_bench --quick`
       and `bench/compare.mjs` against the merge base) and record it in the PR; the expected cost is
@@ -45,16 +45,16 @@
 
 ## 2. Part A: the memory guard in TypeScript, and part A's documents
 
-- [ ] 2.1 `session/options.ts`: `maxLiveItems` with Rust's default and `nx-ir-options`.
-- [ ] 2.2 `Engine.count`: check `maxLiveNodes` as nodes are counted and fail at once; count rows
+- [x] 2.1 `session/options.ts`: `maxLiveItems` with Rust's default and `nx-ir-options`.
+- [x] 2.2 `Engine.count`: check `maxLiveNodes` as nodes are counted and fail at once; count rows
       and leaf items (a value hole's items among them) against `maxLiveItems`; remove the
       `pastLiveNodes` mode (RF36 fix).
-- [ ] 2.3 Update `test/session.test.mjs`'s runaway-loop tests to expect `maxLiveNodes` while
+- [x] 2.3 Update `test/session.test.mjs`'s runaway-loop tests to expect `maxLiveNodes` while
       creating the 1,000,001st node, and add the `maxLiveItems` case failing at iteration
       2,000,001; the small-heap test (`--max-old-space-size=256`) keeps passing.
-- [ ] 2.4 `test/render-once.test.mjs` and the script-start runner pass against the regenerated
+- [x] 2.4 `test/render-once.test.mjs` and the script-start runner pass against the regenerated
       goldens; a runner replays the probes of 1.8 through `renderOnce` and the script starts.
-- [ ] 2.5 Documents: `runtime/typescript/README.md` (the limits, `maxLiveItems`, the check's
+- [x] 2.5 Documents: `runtime/typescript/README.md` (the limits, `maxLiveItems`, the check's
       timing, the `pastLiveNodes` paragraph removed, the defaults as a ceiling and a worker
       profile), `crates/nx-ir-runtime/README.md`, `bindings/wasm/README.md:460`,
       `docs/nx-ir-format.md` (the limit list), `docs/nx-value-stream.md:355` (the guards that fail

@@ -302,7 +302,30 @@ function call and each loop iteration, and one for each piece of markup deferred
 | Fuel one call may spend | 10,000,000 | `SessionOptions::max_fuel` | `maxFuel` |
 | Template instances nested in one another | 500 | `SessionOptions::max_instance_depth` | `maxInstanceDepth` |
 | Nodes the output may hold | 1,000,000 | `SessionOptions::max_live_nodes` | `maxLiveNodes` |
-| Cells one batch may hold | 16,777,216 | `SessionOptions::max_batch_cells` | `maxBatchCells` |
+| Rows and leaf items the session may hold | 4,000,000 | `SessionOptions::max_live_items` | `maxLiveItems` |
+| Cells one batch a session hands to a host may hold | 16,777,216 | `SessionOptions::max_batch_cells` | `maxBatchCells` |
+
+The two output limits are checked each time their count rises, during a build, a flush, a reset
+and a realization, not once the batch is written, so a loop that does not end fails at a bounded
+size. `maxLiveNodes` counts what is created at once: one for a node of data, a template's nodes
+together for its instance. `maxLiveItems` counts one for each row of a for block and one for each
+item of a leaf (a leaf of one value is one, a leaf of a list its items, an empty leaf none; a value
+hole's placed items are its leaf's), realized items' content included, and nothing for a block's
+own slot, a template instance or a component instance, which nodes bound. A call fails while
+creating the node, instance or row that takes a count above its limit, so it holds at most the
+limit and what it was creating. The engine builds new content before it drops what it replaces,
+so a flush that replaces content needs both at once: the peak is what is checked, and what memory
+sees. `for i in 0..n { <i /> }` with `n` a hundred million fails with `maxLiveNodes` at the
+1,000,001st node; `for i in 0..n { i }`, a row and a leaf of one item an iteration, fails with
+`maxLiveItems` at the row of iteration 2,000,001. A range a loop iterates is read by position, so
+it allocates nothing for the integers it holds; a keyed range lists its keys first.
+`render_once` hands no batch to a host and is not bound by `maxBatchCells`.
+
+The defaults are a ceiling against runaway programs, not a memory budget. A session holds about
+880 bytes for a live node and 460 for a live item on a 64-bit target (`session_bench --memory`),
+so the defaults allow about 2.7 GB. A host with a small heap lowers both: `max_live_nodes` 25,000
+and `max_live_items` 50,000, the worker profile of the TypeScript runtime's README, hold at most
+about 45 MB.
 
 `max_call_depth`, `max_component_depth`, `max_range_length`, `max_stack_bytes` and
 `max_input_size` are the limits of the same names below. The stack budget is measured from the
@@ -353,6 +376,7 @@ pay for none of it.
 that changes one cell of a page of 1,000 to 100,000 rows, which measures what a call costs
 whatever it changes. `--quick` runs each workload briefly; CI runs that as a test, since the
 harness asserts what its workloads do, and reports the full run's timings without comparing them.
+`--memory` gives the bytes a session holds for a live node and a live item.
 
 ## Sessions
 
@@ -914,8 +938,9 @@ arguments, environment and state: a mirror reads the same value, the two hold th
 state, and two handlers drawn at random do the same in a clone of each. An environment change
 sets some of the environment values the program declares to values drawn by the kind of their
 defaults and clears the others; an argument change draws from the values the root's script gives
-it. One seed in three runs with `maxLiveNodes` just above the first build, so some flushes fail
-and the session restores. A flush right after a flush must write nothing. `NX_SESSION_STRESS_SEEDS` and `NX_SESSION_STRESS_ITERATIONS` set how much it runs
+it. One seed in three runs with `maxLiveNodes` just above the first build, and half of those with
+`maxLiveItems` just above it too, so some flushes fail and the session restores; after each flush
+the live items must be what a walk of the tree counts. A flush right after a flush must write nothing. `NX_SESSION_STRESS_SEEDS` and `NX_SESSION_STRESS_ITERATIONS` set how much it runs
 (4 seeds of 40 steps for each root by default), `NX_SESSION_STRESS_BASE_SEED` the first seed (1 by
 default, so a pull request's run always tries the same seeds), and `NX_SESSION_STRESS_SEED` runs
 one seed. A failure names the seed, the step and the root. The nightly `thorough.yml` workflow

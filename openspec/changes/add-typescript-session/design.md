@@ -492,6 +492,49 @@ reaches exactly the reads it supplies. Kept results classify their reads per pos
 The scenario "A loop that does not end stops at the fuel" becomes "... stops at the output limit",
 failing with `maxLiveNodes` 1,000,000 while creating the 1,000,001st node.
 
+*As built (part A).* Rust counts in `Engine::alive` and `Engine::items_alive` (`place.rs`), each
+checking its limit as the count rises, and `items_gone` lets items fall where they are dropped:
+a row in `drop_slot`, a leaf's items when the leaf is dropped, and a changed leaf's replaced
+items after `reconcile` has placed the new ones. The end-of-call checks (`check_live`) are gone.
+The unit of counting is fixed where D9 left a choice: a new leaf counts all its items before it
+places any (`fill_leaf`); a leaf that changes (`reconcile`) counts each item it places as it
+places it, and its replaced items fall after, so its peak is the kept items, the new ones and the
+old ones it replaces, not the old and the new lists whole; a row counts when it is inserted,
+before its iteration is charged. TypeScript's `Engine.count` and `countItems` count at the same
+events, and `pastLiveNodes` is gone. `Session::live_items` reports the count, and
+`counted_live_items`, a walk of the tree, is checked equal to it after every step of every script
+and every flush of the stress run, whose tight runs now also tighten `maxLiveItems` in half of
+them. `content()` of `evaluation-cost` shows what is counted: 10 items, one for the root's leaf
+and three for each of its three rows (the row, its leaf, and the `index` hole's leaf of the
+`<item>` instance), and no instance or block. Ranges are `LoopItems::Range { start, count }`
+(`eval.rs`); `rerun_for` matches an unkeyed loop by position without listing it, and the lists
+that grow with the rows take a capacity of at most 1,024 for a range.
+`tests/range_allocation.rs` lives in `nx-api`, which compiles the scenario's source, where
+`nx-ir-runtime`'s own tests have only corpus images; the failed start allocates well under
+16 MiB. Rendering once passes no cells limit to `batch`, and `$session.render` in TypeScript does
+not check one either.
+
+No golden changed: every existing script, batch and render-once record is the same after the
+regeneration. `Roster-cap`, the one script that reaches `maxLiveNodes`, fails at the same step: its
+second `realizeItem`, which takes the session from 15 nodes past 16, now while it builds and
+before at the end of the call. The new files
+are the four peak scripts and the three probes (D14).
+
+*Measured (task 1.11).* The memory a build holds, by `session_bench --memory` (Rust, 64-bit
+native, bytes the counting allocator holds for a started session) and `bench/memory.mjs`
+(TypeScript, Node 22, heap the engine and its live tree hold after the build), each from the
+difference between two sizes so fixed costs cancel:
+
+| Workload | Rust | TypeScript |
+| --- | --- | --- |
+| `for i in 0..n { i }`, 10,000 to 100,000 rows: a live item | 455 bytes | 249 bytes |
+| `rows` `Page`, 1,000 to 10,000 rows (45,000 nodes, 63,000 items): all of it over the nodes | 1,513 bytes a node | 999 bytes a node |
+| The same with the items taken out at the cost above: a live node | 876 bytes | 651 bytes |
+
+So the defaults allow about 2.7 GB in Rust and 1.6 GB in TypeScript. The worker profile the
+READMEs give for a 128 MB worker is `maxLiveNodes` 25,000 and `maxLiveItems` 50,000: about 45 MB
+in Rust and 30 MB in TypeScript with both limits reached, about 5,000 rows of the `rows` page.
+
 ### D10. Performance variants: what this stage does and what waits
 
 Every variant here must leave the batches, fuel, meter counts and failures unchanged; the
@@ -739,6 +782,21 @@ inbound sequence one higher; for any other failed step, the dump before it.
   outcome changes and writes each value's outcome (success, or the limit that fired) to
   `specs/value-stream/runtime/probes/<program>.json`; the TypeScript runner replays the sweep and
   compares every outcome.
+
+*As built (part A).* The peak pairs are `session-updates/main.nx--Toggle.peak-live-nodes.json`
+and `.below-peak-live-nodes.json`, and the same for `live-items`: the runner (`peak_scripts` in
+`tests/session_scripts.rs`) starts `Toggle` and flips its branch, finds the least limit under
+which every call succeeds (7 nodes, 12 items; the flush ends at 5 nodes), checks that the peak
+less one fails at the flush and not at the start, and writes both scripts. The probes sweep one
+script each: `rows/main.nx--Page.json`, `session-updates/main.nx--Listing.json` and
+`realized-items/main.nx--Things.json` (a script whose later steps name handlers and elements
+that a failed flush can take away, as `Roster`'s do, cannot be swept, so `Things` stands for the
+realized items). Each limit is swept from `0` up to the least value under which every call gives
+what it gives under the defaults, and the file lists each value where an outcome changes with
+every call's outcome. TypeScript's render-once runner replays the start of each at every listed
+value and at the value below it, 9 sweeps; the steps wait for part B1. The start is the call that
+needs the most fuel in all three scripts, so the fuel sweeps change only the start; fuel per
+flush is pinned by the scripts' recorded fuel.
 
 **Differential stress.** `crates/nx-ir-runtime/tests/session_stress.rs` gains
 `NX_SESSION_STRESS_EMIT=<dir>`, which writes each run's steps as a session script with its `.nxcs`

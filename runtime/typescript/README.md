@@ -181,7 +181,8 @@ A render runs under fuel and guards that are always on, each with the Rust runti
 | `maxInstanceDepth` | `500` | How deeply template instances nest. |
 | `maxComponentDepth` | `100` | How deeply component instances nest. |
 | `maxLiveNodes` | `1_000_000` | The nodes of the rendered tree. |
-| `maxBatchCells` | `16_777_216` | The size of the batch the render writes, in 4-byte cells. |
+| `maxLiveItems` | `4_000_000` | The rows of loops and the items of values the render holds: one for each row of a `for` block and one for each item of a leaf (a value hole's items among them). |
+| `maxBatchCells` | `16_777_216` | The size of a batch a session hands to a host, in 4-byte cells. A render hands none, so it is not bound by it. |
 | `maxCallDepth`, `maxRangeLength`, `maxInputSize` | As in *Limits* | As in *Limits*. |
 
 One that is reached fails the call with `nx-ir-resource-limit`, and the diagnostic's `limit` names
@@ -190,17 +191,30 @@ evaluation. With `usage`, a render that returns sets `usage.fuel`, the fuel it s
 that throws leaves the object empty. `environment` is the root environment, as for the other
 APIs.
 
-`maxLiveNodes` is also what bounds the memory of a render. The limit is checked when the build
-ends, as the Rust runtime checks it, so a loop that does not end fails with `maxFuel`; but once
-the output is past `maxLiveNodes` the call can only fail, and the build keeps nothing more of what
-it makes while it runs on to the failure. What a render holds therefore grows with the nodes up to
-the limit and not with the fuel: about a gigabyte for a million one-element instances, which is
-the default. A host with little memory, a browser tab or a worker, lowers `maxLiveNodes` to what
-it can hold: at `100_000` a runaway loop placed straight into the output spends its ten million
-units of fuel inside a 256 MB heap. This bounds only what is placed. A loop that makes no nodes, or
-whose result is a value built whole before it is placed (`<div>{rows(n)}</div>` where `rows` is a
-function holding the loop), holds its items until the fuel stops it, so such a host lowers
-`maxFuel` too.
+`maxLiveNodes` and `maxLiveItems` are what bound the memory of a render. Each is checked every
+time its count rises, as the Rust runtime checks it, so a render fails while creating the node,
+template instance or row that takes a count above its limit, at the same event as the Rust
+runtime, and holds at most the limit and what it was creating. A template instance's nodes are
+counted together, after its holes; a new leaf's items together, before they are placed; a row
+when it is created, before its iteration is charged. A loop that does not end therefore stops at
+an output limit: `for i in 0..n { <i /> }` fails with `maxLiveNodes` while creating the
+1,000,001st `<i />`, and `for i in 0..n { i }`, which holds a row and a leaf of one item an
+iteration, fails with `maxLiveItems` while creating the row of iteration 2,000,001. A list a
+program builds whole as a value before placing it is bounded by `maxRangeLength` for each loop
+and by the fuel.
+
+The defaults are a ceiling against runaway programs, not a memory budget: a render holds about
+650 bytes for a live node and 250 for a live item (`node --expose-gc bench/memory.mjs`), so the
+defaults allow about 1.6 GB, 650 MB of nodes and 1 GB of items. A host with a small heap, a
+browser tab or a worker, lowers both. For a 128 MB worker, such as a Durable Object, the profile
+
+```js
+{ maxLiveNodes: 25_000, maxLiveItems: 50_000 }
+```
+
+holds at most about 30 MB in this runtime with both limits reached, and about 45 MB in the Rust
+runtime, which leaves the rest of the heap to the host. The `rows` page holds about 5,000 rows
+under it.
 
 The package has two builds of the entry. `@nx-lang/ir-runtime/session` is the one a client ships:
 it counts fuel and nothing else. `@nx-lang/ir-runtime/session/metered` is the same engine with its
@@ -638,9 +652,9 @@ The `session` entry, `@nx-lang/ir-runtime/session`, and its metered build,
 | Export | What it does |
 | --- | --- |
 | `renderOnce` | Render a root once through the template engine, with arguments by name (*Rendering a root once*). The metered build's also fills `options.meter`. |
-| `NxSessionOptions` | The options of a render: the runtime options and `maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes` and `maxBatchCells`. |
+| `NxSessionOptions` | The options of a render: the runtime options and `maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`, `maxLiveItems` and `maxBatchCells`. |
 | `NxMeteredSessionOptions`, `NxMeterReport`, `NxMeterSite` | The metered build's options, with `meter`, and the types of the report and of each of its sites. |
-| `NX_DEFAULT_MAX_FUEL`, `NX_DEFAULT_MAX_INSTANCE_DEPTH`, `NX_DEFAULT_MAX_COMPONENT_DEPTH`, `NX_DEFAULT_MAX_LIVE_NODES`, `NX_DEFAULT_MAX_BATCH_CELLS` | The defaults of the render limits. |
+| `NX_DEFAULT_MAX_FUEL`, `NX_DEFAULT_MAX_INSTANCE_DEPTH`, `NX_DEFAULT_MAX_COMPONENT_DEPTH`, `NX_DEFAULT_MAX_LIVE_NODES`, `NX_DEFAULT_MAX_LIVE_ITEMS`, `NX_DEFAULT_MAX_BATCH_CELLS` | The defaults of the render limits. |
 
 The root entry's `$internals` and the session entries' `$session` are how the package's own
 entries and tests reach one another. They are not an API and change without notice.
@@ -860,7 +874,7 @@ reports for the request.
 | `test/templates.test.mjs` | Refuses every image of `specs/ir-templates/refused` and every pair under its `link` with the diagnostic the Rust reader gives |
 | `test/session-encode.test.mjs` | Lifts the first batch of every session script of `specs/value-stream/runtime` back to symbolic ops over this runtime's schema and derivations, encodes it again and compares the bytes with the Rust session's |
 | `test/session-meter.test.mjs` | The session limits' defaults and refusals, the fuel each event costs and the meter report's form |
-| `test/render-once.test.mjs` | Renders every record of `specs/value-stream/render-once` and the start of every session script of `specs/value-stream/runtime` with the metered entry, and compares the batch, the value, the fuel, the live nodes and the meter report with the Rust runtime's. Its `expected` list, empty now, is where a difference that is meant is named with its reason |
+| `test/render-once.test.mjs` | Renders every record of `specs/value-stream/render-once` and the start of every session script of `specs/value-stream/runtime` with the metered entry, and compares the batch, the value, the fuel, the live nodes and the meter report with the Rust runtime's; and replays the limit probes of `specs/value-stream/runtime/probes`, comparing the start's outcome at every value where it changes. Its `expected` list, empty now, is where a difference that is meant is named with its reason |
 | `test/session-bundles.test.mjs` | The guarded bundle holds no meter code, both bundles import only the root entry and `@nx-lang/value-stream`, and both write the same batch and fuel for the corpus |
 | `test/session.test.mjs` | `renderOnce` over programs it compiles through the CLI: the scenarios of the specification, the limits, the host form, and that every hole the meter reports was asked of the hole bodies |
 | `test/runtime.test.ts` | Preparation, linking and boundary tests over images written by the test |

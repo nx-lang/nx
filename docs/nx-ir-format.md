@@ -2063,9 +2063,13 @@ of the program must carry a templates section; a program with one that has none 
 
 A render counts fuel, as a session of the Rust runtime does (*Rust runtime* below), with the same
 events and the same defaults: `maxFuel` (ten million), `maxInstanceDepth` (500),
-`maxComponentDepth` (100), `maxLiveNodes` (one million) and `maxBatchCells` (16,777,216), beside
-`maxCallDepth`, `maxRangeLength` and `maxInputSize`. The guards are always on. A limit that is
-reached fails the call with `nx-ir-resource-limit` and `limit` naming it. `maxOperations` and
+`maxComponentDepth` (100), `maxLiveNodes` (one million), `maxLiveItems` (four million) and
+`maxBatchCells` (16,777,216), beside `maxCallDepth`, `maxRangeLength` and `maxInputSize`. The
+guards are always on. A limit that is reached fails the call with `nx-ir-resource-limit` and
+`limit` naming it. `maxLiveNodes` and `maxLiveItems` are checked each time their count rises, so a
+render fails while creating the node, instance or row that passes one, at the event where the Rust
+runtime fails. `maxBatchCells` binds a batch a session hands to a host, so a render, which hands
+none, is not bound by it. `maxOperations` and
 `origins` are ignored, and `usage.fuel` is the fuel of a call that returned. The
 `session/metered` entry is the same engine built with its meter: its `renderOnce` also fills
 `options.meter` with the report the render-once records hold. For the same images and arguments

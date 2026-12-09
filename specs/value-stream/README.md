@@ -96,7 +96,7 @@ A script is one JSON object:
 | `root` | A function or component entrypoint of that module. |
 | `arguments` | The root's arguments by name, as canonical NX values. |
 | `environment` | The root environment values by name, as canonical NX values. |
-| `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`, `maxInputSize`. |
+| `options` | The session options that differ from the defaults, by the names the limits have in diagnostics: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxLiveItems`, `maxBatchCells`, `maxCallDepth`, `maxComponentDepth`, `maxRangeLength`, `maxStackBytes`, `maxInputSize`. |
 | `steps` | What the host does after the start, in order. |
 
 A step is an object with one member:
@@ -162,6 +162,24 @@ scripts of `realized-items` realize and release items of templated lists. The sc
 `hot-reload` reload the session with `hot-reload.v2`, one root for each kind of edit, and undo a
 flush, a reset and a reload. The others tap each
 handler of their output once, then one twice before a flush.
+
+The output limits `maxLiveNodes` and `maxLiveItems` are checked as the engine counts, and a script
+records only which limit a failed step reached, not where. Two kinds of file pin where:
+
+- **Peak pairs.** `session-updates/main.nx--Toggle.peak-live-nodes.json` flips `Toggle`'s branch,
+  a flush that builds the new side's counter before it drops the old one's, under the
+  `maxLiveNodes` the runner measured as that flush's peak, and succeeds;
+  `main.nx--Toggle.below-peak-live-nodes.json` runs it at the peak less one and fails at the
+  flush. `peak-live-items` and `below-peak-live-items` are the same pair for `maxLiveItems`. The
+  runner writes these scripts, with their options, when it regenerates.
+- **Limit probes.** `probes/<program>.json`, for `rows`, `session-updates` and `realized-items`,
+  names one script of the program and, for each of `maxFuel`, `maxLiveNodes` and `maxLiveItems`,
+  sweeps every value from `0` up to the least under which every call gives what it gives under
+  the defaults. It lists each value at which an outcome changes, with the outcome of every call,
+  the start first: `ok`, or the failure's code with `:` and the limit's name. A value not listed
+  gives what the listed value below it gives. `the_limit_probes_are_recorded` in
+  `tests/session_scripts.rs` writes them with `NX_UPDATE_CORPUS=1` and compares them otherwise;
+  every runtime that implements a session replays them, the TypeScript one at each start so far.
 
 After every flush and reset the runner also checks the session against its rebuild model: a mirror
 of `Session::rebuild`, the first batch of a session started from the same arguments, environment
