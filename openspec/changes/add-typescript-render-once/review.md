@@ -1317,7 +1317,7 @@ int beyond `2^53` is a float and SHALL be written as one." The stale RF34 bullet
 
 ## New Findings Discovered By CI (2026-12-09, PR 104 "Build and test")
 
-### 🟢 Fixed - RF36 A loop that does not end exhausts the heap before the fuel stops it
+### ✅ Verified - RF36 A loop that does not end exhausts the heap before the fuel stops it
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** CI's "Build and test" job died in `runtime/typescript` `pnpm test` with "JavaScript
@@ -1386,3 +1386,59 @@ limit, after a bounded number of rows, in both runtimes and with the same name; 
 would expect `maxLiveNodes` in place of `maxFuel`. Rust should also iterate a range without
 building it, or charge `maxRangeLength` against what a host can hold: the default of one million
 is 24 MB, but a host that raises it pays 24 bytes an item before the first iteration.
+- **Verification:** Checked against `5d809a8b`. `Engine.count` sets `pastLiveNodes` and drops the
+  ops; past it `create`, `instance`, `fillLeaf`, the loop and the handler table keep nothing, and
+  only pure work is skipped (`refs`, `holeValue`, `compose`, `Tables.hold`, none of which charges
+  fuel or fails); every evaluation, charge, `ids` allocation, key match and depth check still
+  runs, and `buildRoot` always ends in `maxLiveNodes` or an earlier failure, so `encode` and the
+  meter report never see the emptied state. `Engine` is built only by `renderOnce`, so the "a
+  first build removes no node" premise holds. Differential probe, scratch files outside the repo
+  (removed): 16 programs, each rendered under its base options, with `maxLiveNodes` 1,000,000, and
+  at every `maxFuel` from 0 to past what it takes (15,117 calls), through the fixed `dist`, the
+  pre-fix `dist` of `27465812` and Rust `Program::render_once_reported` (a temporary
+  `nx-ir-runtime` test reading the same `.nxir`). The programs pass `maxLiveNodes` (5 to 10, or 0)
+  and then end in `maxFuel`, `maxLiveNodes`, `maxInstanceDepth` (recursive function),
+  `maxComponentDepth` (recursive component), `maxRangeLength`, `maxCallDepth`, `maxBatchCells`,
+  `nx-ir-division-by-zero`, `nx-ir-boundary-type` and `nx-ir-boundary-field` (an argument
+  descriptor placed after the limit), `nx-ir-duplicate-key` (a keyed loop after the limit), or
+  succeed; they include the fix's component/handler/nested-loop program, rows of external
+  components with handlers, a held argument handler, rows of authored components, a text-only
+  loop and a loop exactly at the limit. 0 mismatches: the code, limit name and value, and message
+  agree in all three, and successes have the same value and fuel as before and the same fuel as
+  Rust. Agreement at every `maxFuel` means the failing event is the same as well. Also:
+  `node --max-old-space-size=4096 test/session.test.mjs` passes (17 ok); the CI case under default
+  limits in a 2048 MB heap fails with `maxFuel` 10,000,000 at 1.1 GB resident; full
+  `cd runtime/typescript && pnpm test` passes (exit 0, no `not ok`; render-once conformance "472
+  render-once records and 70 session script starts: 542 pass, 0 fail"); after that build
+  `git status` is clean, so the committed `dist` matches a clean build. The README's memory bound
+  is broader than what the fix gives (RF37).
+
+## Verification, round 7 (Fable, 2026-12-09)
+
+| ID | Result |
+| --- | --- |
+| RF36 | Verified |
+| RF37 | New, Medium |
+
+## New Findings Discovered During 2026-12-09 15:03 Verification
+
+### 🔴 Open - RF37 `maxLiveNodes` does not bound a runaway loop whose result is a value, as the README says it does
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** The README paragraph added by `5d809a8b` says that what a render holds "grows with
+  the nodes up to the limit and not with the fuel", and that at `maxLiveNodes` `100_000` "a
+  runaway loop spends its ten million units of fuel inside a 256 MB heap", naming only a loop
+  that makes no nodes as the exception. The fix covers a loop that is a block of the output. The
+  same loop behind a call, `let mk(n:int) = { for i in 0..n { <i /> } }` and
+  `let root(n:int) = <div>{mk(n)}</div>`, makes nodes but is evaluated as a value: the whole list
+  of fragments is built before any of it is placed, so `pastLiveNodes` cannot help. With
+  `n` 100,000,000, `maxRangeLength` 200,000,000 and `maxLiveNodes` 100,000, it dies of the heap in
+  `node --max-old-space-size=256`, where the plain loop fails with `maxFuel` at 217 MB resident.
+  Under the default limits it peaks at 2.1 GB resident both before and after the fix, so the fix
+  did not make it worse, and the failure (`maxFuel` 10,000,000) is the one Rust reports. A loop
+  nested in a loop's row (`for i in 0..1000 { for j in 0..n { <i /> } }`) is bounded (209 MB).
+- **Recommendation:** Narrow the README sentence and the `maxLiveNodes` doc comment to a loop
+  that is part of the output, and name a loop whose list is computed as a value (a function's
+  result, a binding, an argument) alongside the loop that makes no nodes as bounded only by
+  `maxFuel`. The spec change proposed under RF36 does not cover this case either; counting the
+  items a list value holds is a separate question for the owner.
