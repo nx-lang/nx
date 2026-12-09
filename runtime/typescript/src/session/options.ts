@@ -31,7 +31,11 @@ export interface NxSessionOptions extends NxRuntimeOptions {
   readonly maxInstanceDepth?: number;
   /** How deeply component instances may nest, counting an instance and every one above it. */
   readonly maxComponentDepth?: number;
-  /** The most nodes that may be live in the stream after the batch. */
+  /**
+   * The most nodes that may be live in the stream after the batch. It is checked when the build
+   * ends, and it bounds what the build holds: past it the build keeps nothing more of its output
+   * while it runs on to the failure, at the fuel, at an error of the program or at this limit.
+   */
   readonly maxLiveNodes?: number;
   /** The most cells the batch may hold. */
   readonly maxBatchCells?: number;

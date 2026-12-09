@@ -214,6 +214,75 @@ check("a loop that does not end stops at the fuel", () => {
   equal(failure(() => renderOnce(program, "root", { n: 50 }, { maxFuel: 20 })).limit, { name: "maxFuel", value: 20 });
 });
 
+check("past maxLiveNodes a build keeps nothing, and fails as it would have", () => {
+  // Rows of data nodes, template instances, a component and a handler, and an error of the program in row 40.
+  const source = `
+    action Pressed = { at:int }
+    external component <Button label:string emits { Tapped { } } />
+    type Cell = { at:int content items:object+ }
+    component <Mark at:int emits { Pressed } /> = { <Button label="mark" onTapped=<Pressed at={at} /> /> }
+    let root(n:int, stop:int) = {
+      for i in 0..n {
+        <Cell at={i}>
+          <Mark at={100 / (stop - i)} />
+          {for j in 0..3 { <i>{j}</i> }}
+        </Cell>
+      }
+    }
+  `;
+  const program = programOf(source);
+  const usage = {};
+  renderOnce(program, "root", { n: 30, stop: 1000 }, { usage });
+  const whole = usage.fuel;
+  assert(whole > 100, `the build spends ${whole} fuel`);
+  const limitOf = (args, options) => {
+    const found = failure(() => renderOnce(program, "root", args, options));
+    return [found.code, found.limit ?? null];
+  };
+  // Out of fuel at every event, whether or not the output was past its limit by then.
+  for (let maxFuel = 0; maxFuel < whole; maxFuel += 1) {
+    equal(
+      limitOf({ n: 30, stop: 1000 }, { maxFuel, maxLiveNodes: 5 }),
+      ["nx-ir-resource-limit", { name: "maxFuel", value: maxFuel }], `the failure with ${maxFuel} fuel`,
+    );
+  }
+  // With the fuel the whole build takes, the output's limit at the end.
+  equal(
+    limitOf({ n: 30, stop: 1000 }, { maxFuel: whole, maxLiveNodes: 5 }),
+    ["nx-ir-resource-limit", { name: "maxLiveNodes", value: 5 }], "the failure with the whole fuel",
+  );
+  // An error of the program past the limit is the failure, as it is under it.
+  const under = failure(() => renderOnce(program, "root", { n: 60, stop: 40 }));
+  assert(under.code !== "nx-ir-resource-limit", `the program's error is ${under.code}`);
+  equal(failure(() => renderOnce(program, "root", { n: 60, stop: 40 }, { maxLiveNodes: 5 })), under, "the program's error past the limit");
+});
+
+check("a loop that does not end stops at the fuel in a small heap", () => {
+  // What the build holds is bounded by `maxLiveNodes`, not by the fuel: a host with little memory
+  // lowers it, and a runaway loop then stops at the fuel well inside the heap. The guarded build
+  // is the one a client ships.
+  const dir = mkdtempSync(join(tmpdir(), "nx-session-heap-"));
+  try {
+    writeFileSync(join(dir, "test.nxir"), compile("let root(n:int) = { for i in 0..n { <i /> } }"));
+    const script = `
+      import { readFileSync } from "node:fs";
+      import { prepareNxIrProgram } from ${JSON.stringify(new URL("../dist/src/index.js", import.meta.url).href)};
+      import { renderOnce } from ${JSON.stringify(new URL("../dist/src/session/index.js", import.meta.url).href)};
+      const program = prepareNxIrProgram(new Uint8Array(readFileSync(${JSON.stringify(join(dir, "test.nxir"))})));
+      try {
+        renderOnce(program, "root", { n: 100_000_000 }, { maxRangeLength: 200_000_000, maxLiveNodes: 100_000 });
+        console.log("returned");
+      } catch (error) {
+        console.log(JSON.stringify(error?.diagnostics?.[0]?.limit ?? String(error)));
+      }
+    `;
+    const result = spawnSync(process.execPath, ["--max-old-space-size=256", "--input-type=module", "-e", script], { encoding: "utf8" });
+    equal([result.status, result.stdout.trim()], [0, JSON.stringify({ name: "maxFuel", value: 10_000_000 })], `the render in a 256 MB heap${result.status === 0 ? "" : `:\n${result.stderr.slice(0, 2000)}`}`);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
 check("the meter equals the record, and a render reports its fuel", () => {
   const record = JSON.parse(readFileSync(join(recordsRoot, "components.json"), "utf8"))["main.nx::labels"];
   const meter = { sites: "stale", flushes: "stale" };

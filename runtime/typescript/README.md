@@ -190,6 +190,16 @@ evaluation. With `usage`, a render that returns sets `usage.fuel`, the fuel it s
 that throws leaves the object empty. `environment` is the root environment, as for the other
 APIs.
 
+`maxLiveNodes` is also what bounds the memory of a render. The limit is checked when the build
+ends, as the Rust runtime checks it, so a loop that does not end fails with `maxFuel`; but once
+the output is past `maxLiveNodes` the call can only fail, and the build keeps nothing more of what
+it makes while it runs on to the failure. What a render holds therefore grows with the nodes up to
+the limit and not with the fuel: about a gigabyte for a million one-element instances, which is
+the default. A host with little memory, a browser tab or a worker, lowers `maxLiveNodes` to what
+it can hold: at `100_000` a runaway loop spends its ten million units of fuel inside a 256 MB
+heap. A loop that makes no nodes holds its rows until the fuel stops it, so such a host lowers
+`maxFuel` too.
+
 The package has two builds of the entry. `@nx-lang/ir-runtime/session` is the one a client ships:
 it counts fuel and nothing else. `@nx-lang/ir-runtime/session/metered` is the same engine with its
 meter, for a server or a test that wants to know what a render ran: its `renderOnce` also takes

@@ -1314,3 +1314,75 @@ Checked against `16381207`. Run:
 position, beyond `2^53` too, except in a runtime whose numbers carry no int variant, where a computed
 int beyond `2^53` is a float and SHALL be written as one." The stale RF34 bullet is marked done, and
 `docs/nx-value-stream.md` line 126 is wrapped. Wording only; no code changed.
+
+## New Findings Discovered By CI (2026-12-09, PR 104 "Build and test")
+
+### 🟢 Fixed - RF36 A loop that does not end exhausts the heap before the fuel stops it
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** CI's "Build and test" job died in `runtime/typescript` `pnpm test` with "JavaScript
+  heap out of memory" at about 4 GB, in `test/session.test.mjs`, "a loop that does not end stops at
+  the fuel": `renderOnce` of `let root(n:int) = { for i in 0..n { <i /> } }` with `n` 100,000,000
+  under the default limits. `node --max-old-space-size=4096 test/session.test.mjs` reproduces it;
+  it passed locally only because the default heap there is 8.6 GB.
+  - Each iteration costs two units of fuel (the iteration and the instantiation), so `maxFuel`
+    (10,000,000) stops the loop after 5,000,000 iterations. Each iteration left about 1.1 KB in
+    the live tree and the op list: the row, its body block and leaf, the fragment, the instance
+    slot with what it was made of, and the `INSTANCE` op (a heap snapshot counts nine objects and
+    five arrays a row). That is about 540 MB a million units of fuel, and about 5.5 GB by the time
+    the fuel ran out.
+  - `maxLiveNodes` (1,000,000) was passed at iteration 1,000,001 but is checked when the build
+    ends, and `maxBatchCells` after the batch is encoded, so neither stopped the build.
+  - The Rust session does the same, and costs more. `check_live` runs at the end of `start`'s
+    build and of `update` (`session/flush.rs`), and `max_batch_cells` on the encoded bytes
+    (`session/mod.rs`); the fuel fires first, with `maxFuel`. A probe calling
+    `Program::render_once` on the same program measured a peak of 9.8 GB resident: about 1.5 KB an
+    iteration, 7.5 GB by the end, and 2.4 GB for the range, which Rust builds as a list of
+    100,000,000 values before the loop runs (TypeScript reads a range's items one at a time). No
+    Rust test runs this case. So TypeScript checked no limit later than Rust does; both hold
+    everything the fuel lets them build.
+- **Recommendation:** Keep the failure Rust reports (`maxFuel`, 10,000,000) and stop holding
+  output the call can no longer return.
+
+**RF36 fix (Fable, 2026-12-09).** Nothing a first build does takes a node away, so once the output
+is past `maxLiveNodes` the call can only fail: at the event the fuel runs out at, at an error of
+the program, or at the end with `maxLiveNodes`. From there the engine (`Engine.pastLiveNodes`,
+set by `Engine.count`) runs every evaluation and makes every charge as before, and keeps nothing
+more: the ops written so far are dropped and no op is added, a loop keeps no row and a leaf no
+placed item, and no handler is held. What a render holds is then bounded by `maxLiveNodes` and
+not by the fuel. No limit moved and no failure changed: the same limit, the same value, at the
+same event.
+
+- The CI case under the default limits: the heap peaks at about 1.1 GB (the million nodes the
+  limit allows) where it needed about 5.5 GB, and the test passes with `--max-old-space-size=4096`
+  and with `2048`. The test is unchanged.
+- New test, "a loop that does not end stops at the fuel in a small heap": the same render with
+  `maxLiveNodes` 100,000 in a child `node --max-old-space-size=256`, on the guarded build, fails
+  with `maxFuel` 10,000,000. Before the fix that process died of the heap. It also passes at 128.
+- New test, "past maxLiveNodes a build keeps nothing, and fails as it would have": a program with
+  data nodes, a component, a handler and a nested loop, with `maxLiveNodes` 5, fails with `maxFuel`
+  at every fuel below what the build takes, with `maxLiveNodes` at that fuel, and with the
+  program's own error (a division by zero in row 40) exactly as the render under the limit does.
+- `README.md` and the `maxLiveNodes` doc comment say that the limit bounds a render's memory and
+  that a host with little memory lowers it.
+
+**Not fixed, for the owner.** Two things remain that no change to the TypeScript engine alone can
+settle, because the failure must stay the one Rust reports:
+
+- With the default limits a render may still hold about a gigabyte in TypeScript, since a million
+  live nodes is allowed. A browser tab or a 128 MB worker is safe only if the host lowers
+  `maxLiveNodes` (and the cost of a node, about 1.1 KB for a one-element instance in a loop, could
+  be reduced but not by the order of magnitude the default would need).
+- A loop that makes no nodes, `for i in 0..n { i }`, is bounded by nothing but the fuel: one unit
+  and about 700 bytes a row in TypeScript, about 1 KB in Rust, so about 7 GB and 10 GB at the
+  default `maxFuel`. Neither `maxLiveNodes` nor `maxBatchCells` is known to be passed before the
+  batch is encoded.
+
+Proposed spec change (not made): in `reactive-runtime`, have both runtimes check `maxLiveNodes` as
+the nodes are counted, during the build, in place of after the batch, and count the rows and the
+items a build places against a limit checked the same way (either `maxLiveNodes` itself, renamed
+for what it then counts, or a new `maxLiveItems`). A runaway loop would then fail at the output
+limit, after a bounded number of rows, in both runtimes and with the same name; the test above
+would expect `maxLiveNodes` in place of `maxFuel`. Rust should also iterate a range without
+building it, or charge `maxRangeLength` against what a host can hold: the default of one million
+is 24 MB, but a host that raises it pays 24 bytes an item before the first iteration.

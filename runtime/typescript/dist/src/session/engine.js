@@ -644,6 +644,14 @@ export class Engine {
     tables = new Tables();
     ops = [];
     liveNodes = 0;
+    /**
+     * Whether the output already holds more nodes than `maxLiveNodes` allows. Nothing a first build
+     * does takes a node away, so the call can only fail from here on: at the event the fuel runs out
+     * at, at an error of the program, or at the end with `maxLiveNodes`. The build goes on as before,
+     * with every evaluation and every charge, so that it fails as the Rust runtime does, and keeps
+     * nothing more of what it builds: what it holds stops growing at the limit, whatever the fuel.
+     */
+    pastLiveNodes = false;
     /** The results kept from one computation to the next, by derived result. */
     #kept = new Map();
     /** Which variants hold at the place the build stands at. */
@@ -663,6 +671,20 @@ export class Engine {
     }
     get schema() {
         return this.#schema;
+    }
+    /** Counts `count` more live nodes. Past `maxLiveNodes` the build keeps no output: see {@link pastLiveNodes}. */
+    count(count) {
+        this.liveNodes += count;
+        if (!this.pastLiveNodes && this.liveNodes > this.limits.maxLiveNodes) {
+            this.pastLiveNodes = true;
+            this.ops.length = 0;
+        }
+    }
+    /** Adds an op to the batch, unless the build keeps no output. */
+    emit(op) {
+        if (!this.pastLiveNodes) {
+            this.ops.push(op);
+        }
     }
     /** The schema as the build may add to it: a copy of the program's, made at the first addition. */
     #writable() {

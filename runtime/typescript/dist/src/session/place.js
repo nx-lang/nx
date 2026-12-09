@@ -111,7 +111,14 @@ export function fill(engine, block) {
                 const body = newBlock(row, childSpec(engine, block, entry[6], true));
                 row.body = body;
                 fill(engine, body);
-                rows.push(row);
+                // A build that can only fail keeps no row, so a loop that does not end holds one row at a
+                // time until the fuel stops it.
+                if (engine.pastLiveNodes) {
+                    rows.length = 0;
+                }
+                else {
+                    rows.push(row);
+                }
                 block.len += body.len;
             }
             return;
@@ -328,7 +335,12 @@ function fillLeaf(engine, block, ctx, values, listed) {
     for (const value of values) {
         const placed = place(engine, block, value, ctx.hint, ctx.ns);
         len += placedLen(placed);
-        items.push(placed);
+        if (engine.pastLiveNodes) {
+            items.length = 0;
+        }
+        else {
+            items.push(placed);
+        }
     }
     block.content = { kind: "leaf", items };
     block.len = len;
@@ -397,7 +409,7 @@ function place(engine, owner, value, hint, ns) {
         if (action === undefined) {
             return internal(`A handler accepts '${name}', which the schema does not hold.`);
         }
-        return inline({ tag: "handler", action, handle: engine.tables.hold(value) });
+        return inline({ tag: "handler", action, handle: engine.pastLiveNodes ? 0 : engine.tables.hold(value) });
     }
     const record = value;
     const name = typeof record.$type === "string" ? record.$type : undefined;
@@ -479,13 +491,16 @@ function compose(block) {
     return items.length === 1 && !block.listed ? items[0] : { tag: "list", items };
 }
 function create(engine, type, fields, named) {
-    engine.liveNodes += 1;
+    engine.count(1);
     const node = ids(engine, 1);
+    if (engine.pastLiveNodes) {
+        return { kind: "data", node };
+    }
     if (type === undefined) {
-        engine.ops.push({ op: "createOpen", node, named: named.map(([name, placed]) => [name, refs(placed)]) });
+        engine.emit({ op: "createOpen", node, named: named.map(([name, placed]) => [name, refs(placed)]) });
     }
     else {
-        engine.ops.push({ op: "create", node, type, fields: fields.map(([index, placed]) => [index, refs(placed)]) });
+        engine.emit({ op: "create", node, type, fields: fields.map(([index, placed]) => [index, refs(placed)]) });
     }
     return { kind: "data", node };
 }
@@ -622,11 +637,13 @@ function instance(engine, owner, fragment, key, ns, info) {
         run(plain);
     }
     // The nodes of a template instance whose holes hold their content, and its `INSTANCE`.
-    engine.liveNodes += info.template.tnodes.length;
+    engine.count(info.template.tnodes.length);
     slot.base = ids(engine, info.addressable);
-    engine.ops.push({
-        op: "instance", base: slot.base, key, template: info.template, values: info.holes.map((_, index) => holeValue(slot, info, index)),
-    });
+    if (!engine.pastLiveNodes) {
+        engine.emit({
+            op: "instance", base: slot.base, key, template: info.template, values: info.holes.map((_, index) => holeValue(slot, info, index)),
+        });
+    }
     return { kind: "instance", slot };
 }
 /** The whole value of a stream hole, as an `INSTANCE` writes it. */
@@ -981,7 +998,7 @@ export function buildRoot(engine, root, args) {
     else {
         fail("nx-ir-missing-entrypoint", `Root entrypoint '${root}' was not found.`);
     }
-    engine.ops.push({ op: "root", value: body === undefined ? SV_EMPTY : compose(body) });
+    engine.emit({ op: "root", value: body === undefined ? SV_EMPTY : compose(body) });
     const limit = engine.limits.maxLiveNodes;
     if (engine.liveNodes > limit) {
         failLimit({ name: "maxLiveNodes", value: limit }, `The output holds more than the ${limit} live nodes maxLiveNodes allows.`);
