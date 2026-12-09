@@ -152,8 +152,23 @@ program the root entry prepared is a program to `renderOnce`. `$internals` is ma
 is not an API. The cost is in the root entry: the engine reaches the evaluator through hooks the
 evaluator now has (the environment of a position, kept results, calls and iterations reported to
 the meter), and those and the export table are in the root bundle whether or not a host loads the
-session. Minified and gzipped the root entry went from 46,994 to 50,913 bytes over part B; the
-guarded session bundle is 22,742 bytes and the metered one 23,618.
+session.
+
+*Sizes.* Each is the committed file minified with esbuild (`minify`, `es2022`) and gzipped at
+level 9, in bytes:
+
+| Revision | Root entry | What changed |
+| --- | --- | --- |
+| Merge base (`0e8d4fb`) | 29,960 | `index.js` alone. It imported `color.js`, `math.js` and `prelude-image.js`, three more files; the four as one bundle are 37,060. |
+| Part A (`3fd3e7d`) | 47,294 | One bundle, with the templates reader, the construction resolver and the link checks: 10,234 over the 37,060. |
+| Part B as reviewed (`e94a8b7`) | 51,246 | The evaluator's hooks for the engine and `$internals`: 3,952 more. |
+| After the review fixes | 51,445 | The checks keep their buffers from one image to the next. |
+
+File against file the root entry grew 72% over the change, because it also took in the three
+modules it used to import. Like for like a host that only evaluates values loads 14,385 bytes more
+than before the change (39%): 10.2 KB for the validation every prepare and link now runs (D2), and
+4.2 KB for hooks it never calls. The guarded session bundle is 22,928 bytes and the metered one
+23,823, each beside `@nx-lang/value-stream`.
 
 ### D5. Hole bodies behind an internal interface
 
@@ -285,8 +300,10 @@ Part A is useful on its own: the TypeScript runtime stops accepting damaged imag
   covers it today. → Open question 3, decided as (a): the written tag depends on the number alone;
   part B adds goldens for it.
 - **Size.** Part B ports the schema, derivation, tables, build and encoder, a few thousand lines of
-  TypeScript. → Measured per entry. The root entry is not unaffected: it carries the evaluator's
-  hooks for the engine and the `$internals` export, 3.9 KB more gzipped (D4, *As built*).
+  TypeScript. → Measured per entry. The root entry is not unaffected. Over the whole change it is
+  14.4 KB larger gzipped for a host that never renders, 39% over the same modules before it:
+  10.2 KB for part A's templates reader, resolver and link checks, and 4.2 KB for part B's
+  evaluator hooks and the `$internals` export (D4, *Sizes*).
 - **Two engines to keep in step from now on.** → One spec, runtime-neutral records and scripts, and
   D9. Stage 2 adds a seeded differential stress run against the Rust session.
 - **Refusing malformed templates sections** could break a host holding a damaged image. → The
