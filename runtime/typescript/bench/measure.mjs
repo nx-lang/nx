@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 
 import { buildSteps, stepName, storedStates } from "./core.mjs";
 import { loadCorpus } from "./corpus.mjs";
+import { loadRuntime } from "./runtime.mjs";
 import { inFreshIsolate, median } from "./sample.mjs";
 
 /**
@@ -17,7 +18,11 @@ import { inFreshIsolate, median } from "./sample.mjs";
  */
 export async function loadSide(runtimeDir, corpusDir) {
   const runtimeUrl = pathToFileURL(join(resolve(runtimeDir), "index.js")).href;
-  const runtime = await import(runtimeUrl);
+  const { runtime, problem } = await loadRuntime(runtimeUrl);
+  if (problem !== undefined) {
+    // Said once, here: every isolate of this side meets the same problem and says nothing.
+    console.error(`The session entry of ${resolve(runtimeDir)} could not be loaded, so renderOnce is not timed: ${problem}. Build @nx-lang/value-stream first.`);
+  }
   const corpus = loadCorpus(resolve(corpusDir));
   // The stored states are made once, here, and passed to every isolate: a host that resumes a
   // component read its state from storage and did not dispatch to make it.

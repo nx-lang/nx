@@ -10,9 +10,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import * as runtime from "../dist/src/index.js";
 import { buildSteps, stepName, storedStates } from "./core.mjs";
 import { corpusRoot, loadCorpus } from "./corpus.mjs";
+import { loadRuntime } from "./runtime.mjs";
 import { verdict } from "./verdict.mjs";
 
 let failures = 0;
@@ -26,10 +26,18 @@ function check(label, run) {
   }
 }
 
+// The runtime as the drivers load it: the root entry's exports, and the session entry's `renderOnce`.
+const { runtime, problem } = await loadRuntime(new URL("../dist/src/index.js", import.meta.url).href);
+check("the session entry loads beside the root entry", () => {
+  if (problem !== undefined || typeof runtime.renderOnce !== "function") {
+    throw new Error(problem ?? "the build has no renderOnce");
+  }
+});
+
 const corpus = loadCorpus();
 const steps = buildSteps(runtime, corpus);
 
-const phases = ["prepare", "link", "evaluate", "initialize", "resume", "evaluate with state", "dispatch", "input", "tool call"];
+const phases = ["prepare", "link", "evaluate", "render", "initialize", "resume", "evaluate with state", "dispatch", "input", "tool call"];
 check("the steps cover every phase but loading, which only a driver can time", () => {
   const missing = phases.filter((phase) => !steps.some((step) => step.phase === phase));
   if (missing.length > 0) {

@@ -7,13 +7,17 @@
 import { parentPort, workerData } from "node:worker_threads";
 
 import { buildSteps } from "./core.mjs";
+import { loadRuntime } from "./runtime.mjs";
 import { sampleWarm } from "./sample.mjs";
 
 const { task, runtimeUrl, corpus, stored } = workerData;
 
+// The load time is the root entry's, which is what every host loads; the session entry is loaded
+// after it and outside it.
 const loading = performance.now();
-const runtime = await import(runtimeUrl);
+await import(runtimeUrl);
 const load = performance.now() - loading;
+const { runtime } = await loadRuntime(runtimeUrl);
 const steps = buildSteps(runtime, corpus, stored);
 
 if (task.kind === "cold") {
