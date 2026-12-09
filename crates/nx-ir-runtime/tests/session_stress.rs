@@ -7,7 +7,9 @@
 //! <para>An environment change draws a value for some of the environment values the program
 //! declares, from a small pool by the kind of the value's default, or clears them. An argument
 //! change draws from the arguments the root's script gives it. One run in three has a tight
-//! `maxLiveNodes`, so flushes that grow the output fail and the session restores. A root that
+//! `maxLiveNodes`, and half of those a tight `maxLiveItems`, so flushes that grow the output
+//! fail and the session restores. After every flush the session's live items must be what a
+//! walk of its tree counts. A root that
 //! holds a templated list also has random items realized and released, between the taps that
 //! insert, remove and edit the list's items.</para>
 //!
@@ -141,6 +143,11 @@ fn rebuilt(at: &str, session: &Session, mirror: &HostMirror, random: &mut Random
         mirror.live_nodes() as u64,
         session.live_nodes(),
         "{at}: live nodes"
+    );
+    assert_eq!(
+        session.counted_live_items(),
+        session.live_items(),
+        "{at}: live items"
     );
 }
 
@@ -387,8 +394,13 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
         return;
     };
     if seed.is_multiple_of(3) {
-        // A tight run: the output may grow by a few nodes and no more.
+        // A tight run: the output may grow by a few nodes and no more, and in half of them by
+        // a few rows and leaf items and no more. Both are checked as the output grows, so a
+        // flush that builds before it drops may fail at its peak.
         options.max_live_nodes = session.live_nodes() + random.below(6) as u64;
+        if seed.is_multiple_of(2) {
+            options.max_live_items = session.live_items() + random.below(6) as u64;
+        }
         (session, batch) = Session::start(program, root, &arguments, environment, &options)
             .expect("the session starts again");
     }
@@ -589,6 +601,10 @@ fn every_script_root_survives_random_inputs() {
     let runtime = corpus_root().join("../value-stream/runtime");
     let mut scripts = Vec::new();
     for program in fs::read_dir(&runtime).expect("the scripts").flatten() {
+        // The limit probes are no scripts.
+        if program.file_name() == "probes" {
+            continue;
+        }
         for file in fs::read_dir(program.path()).into_iter().flatten().flatten() {
             let name = file.file_name().to_string_lossy().into_owned();
             if name.ends_with(".json") && !name.ends_with(".expected.json") {

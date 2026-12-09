@@ -12,11 +12,11 @@ use super::live::{
     Kind, Made, Placed, Plain, Row, ROOT,
 };
 use super::meter::{Meter as _, Site, SiteKind};
-use super::options::MAX_INSTANCE_DEPTH;
+use super::options::{MAX_INSTANCE_DEPTH, MAX_LIVE_ITEMS, MAX_LIVE_NODES};
 use super::probe;
 use crate::environment::ENV_FIELD;
-use crate::error::{fail, Limit, Result};
-use crate::eval::{bind, Caller, Cx, Frame, Machine};
+use crate::error::{fail, fail_limit, Limit, Result};
+use crate::eval::{bind, Caller, Cx, Frame, LoopItems, Machine};
 use crate::module::{ComponentDecl, DeclarationKind, Field, Node, Type};
 use crate::normalize::{Labeled, Path};
 use crate::value::{fields_from_host, get_field, Fields, Fragment, Record, Value};
@@ -54,12 +54,41 @@ pub(crate) struct Spec {
 impl<'p> Engine<'p> {
     // ---------------------------------------------------------------------------------- nodes
 
-    /// Counts `nodes` more live nodes. The count is checked against the options when the call
-    /// has written everything, since the limit is on what is live after a batch.
-    fn alive(&self, nodes: u64) -> Result<()> {
-        let mut live = self.live.borrow_mut();
-        live.live_nodes = live.live_nodes.saturating_add(nodes);
+    /// Counts `nodes` more live nodes, created at once: one for a node of data, a template
+    /// instance's nodes together. The count is checked each time it rises, so a call fails while
+    /// creating what takes it above `max_live_nodes`, holding at most the limit and those nodes.
+    pub(crate) fn alive(&self, nodes: u64) -> Result<()> {
+        let count = {
+            let mut live = self.live.borrow_mut();
+            live.live_nodes = live.live_nodes.saturating_add(nodes);
+            probe::live(live.live_nodes, live.live_items);
+            live.live_nodes
+        };
+        if count > self.options.max_live_nodes {
+            return past_limit(MAX_LIVE_NODES, self.options.max_live_nodes, "live nodes");
+        }
         Ok(())
+    }
+
+    /// Counts `items` more live items, created at once: a row of a for block, or items of a
+    /// leaf. Checked against `max_live_items` as [`alive`](Self::alive) checks nodes.
+    pub(crate) fn items_alive(&self, items: u64) -> Result<()> {
+        let count = {
+            let mut live = self.live.borrow_mut();
+            live.live_items = live.live_items.saturating_add(items);
+            probe::live(live.live_nodes, live.live_items);
+            live.live_items
+        };
+        if count > self.options.max_live_items {
+            return past_limit(MAX_LIVE_ITEMS, self.options.max_live_items, "live items");
+        }
+        Ok(())
+    }
+
+    /// Counts `items` live items fewer: rows and leaf items that were dropped.
+    pub(crate) fn items_gone(&self, items: u64) {
+        let mut live = self.live.borrow_mut();
+        live.live_items = live.live_items.saturating_sub(items);
     }
 
     /// Takes a run of `count` node ids.
@@ -353,9 +382,12 @@ impl<'p> Engine<'p> {
             // what a key reads is a read of this computation.
             let keys = match for_node.key {
                 Some(key) => {
-                    let mut keys = Vec::with_capacity(items.len());
-                    for (position, item) in items.iter().enumerate() {
-                        bind(frame, for_node.item_slot as usize, item.clone())?;
+                    let mut keys = Vec::with_capacity(items.capacity());
+                    for position in 0..items.len() {
+                        let Some(item) = items.get(position) else {
+                            break;
+                        };
+                        bind(frame, for_node.item_slot as usize, item)?;
                         if let Some(index_slot) = for_node.index_slot {
                             bind(frame, index_slot as usize, Value::Int(position as i64))?;
                         }
@@ -386,20 +418,21 @@ impl<'p> Engine<'p> {
         machine: &Machine<'p>,
         cx: Cx,
         spec: &Spec,
-        items: &[Value],
+        items: &LoopItems,
         keys: &[Value],
     ) -> Result<()> {
         let site = spec.site.unwrap_or_else(|| self.metering().site());
         let mut seen: HashSet<String> = HashSet::with_capacity(keys.len());
-        for (item, key) in items.iter().zip(keys.iter()) {
+        for (position, key) in keys.iter().enumerate() {
             let mut text = String::new();
             signature(key, &mut text);
             if !seen.insert(text) {
+                let item = items.get(position).unwrap_or_else(Value::empty);
                 return machine.fail(
                     cx,
                     spec.node,
                     "nx-ir-duplicate-key",
-                    self.duplicate_key(machine, cx, spec, item, key),
+                    self.duplicate_key(machine, cx, spec, &item, key),
                 );
             }
             let units = crate::value::key_cost(key);
@@ -480,6 +513,7 @@ impl<'p> Engine<'p> {
                 body: None,
             })),
         );
+        self.items_alive(1)?;
         let site = spec.site.unwrap_or_else(|| self.metering().site());
         machine.metered(cx, Some(spec.node), |meter| meter.iteration(site))?;
         let body = self.new_block(row, self.child_spec(spec, for_node.body, true));
@@ -752,6 +786,8 @@ impl<'p> Engine<'p> {
         values: Vec<Value>,
         listed: bool,
     ) -> Result<()> {
+        // A new leaf's items are counted together, before any is placed.
+        self.items_alive(values.len() as u64)?;
         let mut items = Vec::with_capacity(values.len());
         let mut len: u32 = 0;
         for value in values {
@@ -2557,7 +2593,7 @@ impl<'p> Engine<'p> {
         };
         let value = self.root_value(child);
         self.ops.borrow_mut().push(SOp::Root(value));
-        self.check_live()
+        Ok(())
     }
 
     /// The whole value of the root position.
@@ -2608,7 +2644,18 @@ impl<'p> Engine<'p> {
 /// item's key when the loop has one.
 #[derive(Debug)]
 pub(crate) struct Looped {
-    pub(crate) items: Vec<Value>,
+    pub(crate) items: LoopItems,
     pub(crate) listed: bool,
     pub(crate) keys: Option<Vec<Value>>,
+}
+
+/// Fails a call whose output holds more than a live limit allows.
+fn past_limit<T>(name: &'static str, value: u64, what: &str) -> Result<T> {
+    fail_limit(
+        Limit {
+            name,
+            value: Some(value),
+        },
+        format!("The output holds more than the {value} {what} {name} allows."),
+    )
 }

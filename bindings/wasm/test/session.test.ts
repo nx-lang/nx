@@ -206,6 +206,32 @@ describe("a reactive session", () => {
     expect(JSON.stringify(mirror.readTagged())).toContain("1 taps");
   });
 
+  it("throws on a flush that holds more rows than maxLiveItems, and goes on", () => {
+    using artifact = host.buildProgramArtifact(counter, { fileName: "main.nx" });
+    using session = artifact.startSession({ root: "Counter", limits: { maxLiveItems: 100 } });
+    const view = page(session);
+
+    // "Loop" adds a thousand rows, each holding a row, a leaf and the leaf of its text.
+    view.button("Loop").click();
+    let failure: unknown;
+    try {
+      session.flush();
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toBeInstanceOf(NxEvaluationError);
+    const diagnostics = (failure as NxEvaluationError).diagnostics;
+    expect(diagnostics[0]!.code).toBe("nx-ir-resource-limit");
+    expect(diagnostics[0]!.help).toBe("The limit reached is maxLiveItems (100).");
+
+    // A tap that stays within the limit flushes.
+    view.button("More").click();
+    expect(session.flush()).toBeInstanceOf(Uint8Array);
+    const mirror = new HostMirror();
+    mirror.apply(session.reset());
+    expect(JSON.stringify(mirror.readTagged())).toContain("1 taps");
+  });
+
   /** The text of the counter's paragraph in what a reset or reload batch builds. */
   function built(batch: Uint8Array): { mirror: HostMirror; text: string } {
     const mirror = new HostMirror();

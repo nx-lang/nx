@@ -193,7 +193,8 @@ fn an_undo_after_a_failed_flush_undoes_the_flush_before() {
     applied.apply(&batch).expect("the mirror applies the flush");
     dispatch(&mut session, &applied, 0);
     let options = session.options.clone();
-    session.options.max_live_nodes = 1;
+    // The flush writes one cell and makes no node: the fuel is what stops it.
+    session.options.max_fuel = 0;
     let failure = session.flush().expect_err("the flush fails");
     assert_eq!(failure.discarded, [DiscardedInput::Dispatch(2)]);
     session.options = options;

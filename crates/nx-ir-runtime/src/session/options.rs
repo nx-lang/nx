@@ -12,6 +12,8 @@ pub const NX_DEFAULT_MAX_FUEL: u64 = 10_000_000;
 pub const NX_DEFAULT_MAX_INSTANCE_DEPTH: u32 = 500;
 /// The default of [`SessionOptions::max_live_nodes`]: one million nodes.
 pub const NX_DEFAULT_MAX_LIVE_NODES: u64 = 1_000_000;
+/// The default of [`SessionOptions::max_live_items`]: four million rows and leaf items.
+pub const NX_DEFAULT_MAX_LIVE_ITEMS: u64 = 4_000_000;
 /// The default of [`SessionOptions::max_batch_cells`]: 16,777,216 cells.
 pub const NX_DEFAULT_MAX_BATCH_CELLS: u64 = 1 << 24;
 
@@ -19,6 +21,8 @@ pub const NX_DEFAULT_MAX_BATCH_CELLS: u64 = 1 << 24;
 pub(crate) const MAX_INSTANCE_DEPTH: &str = "maxInstanceDepth";
 /// The name of the live-node limit.
 pub(crate) const MAX_LIVE_NODES: &str = "maxLiveNodes";
+/// The name of the live-item limit.
+pub(crate) const MAX_LIVE_ITEMS: &str = "maxLiveItems";
 /// The name of the batch-size limit.
 pub(crate) const MAX_BATCH_CELLS: &str = "maxBatchCells";
 
@@ -40,11 +44,19 @@ pub struct SessionOptions {
     /// How deeply template instances may nest in the live tree. [`NX_DEFAULT_MAX_INSTANCE_DEPTH`]
     /// by default. Named `maxInstanceDepth`.
     pub max_instance_depth: u32,
-    /// The most nodes that may be live in the stream after a batch.
-    /// [`NX_DEFAULT_MAX_LIVE_NODES`] by default. Named `maxLiveNodes`.
+    /// The most nodes that may be live in the stream. The count is checked each time it rises,
+    /// by what is created at once (one node, or a template instance's nodes together), so a call
+    /// fails while creating what takes it above the limit. [`NX_DEFAULT_MAX_LIVE_NODES`] by
+    /// default. Named `maxLiveNodes`.
     pub max_live_nodes: u64,
-    /// The most cells one batch may hold. [`NX_DEFAULT_MAX_BATCH_CELLS`] by default. Named
-    /// `maxBatchCells`.
+    /// The most rows and leaf items the session may hold: one for each row of a for block and one
+    /// for each item a leaf holds (a value hole's placed items among them), realized items'
+    /// content included. It bounds what a loop that makes no node holds, and is checked as
+    /// `max_live_nodes` is. [`NX_DEFAULT_MAX_LIVE_ITEMS`] by default. Named `maxLiveItems`.
+    pub max_live_items: u64,
+    /// The most cells one batch a session hands to a host may hold.
+    /// [`Program::render_once`](crate::Program::render_once), which hands no batch to a host, is
+    /// not bound by it. [`NX_DEFAULT_MAX_BATCH_CELLS`] by default. Named `maxBatchCells`.
     pub max_batch_cells: u64,
     /// How deeply function calls may nest in one computation's run, as
     /// [`RuntimeOptions::max_call_depth`] is. 100 by default.
@@ -77,6 +89,7 @@ impl Default for SessionOptions {
             max_fuel: NX_DEFAULT_MAX_FUEL,
             max_instance_depth: NX_DEFAULT_MAX_INSTANCE_DEPTH,
             max_live_nodes: NX_DEFAULT_MAX_LIVE_NODES,
+            max_live_items: NX_DEFAULT_MAX_LIVE_ITEMS,
             max_batch_cells: NX_DEFAULT_MAX_BATCH_CELLS,
             max_call_depth: NX_DEFAULT_MAX_CALL_DEPTH,
             max_component_depth: NX_DEFAULT_MAX_COMPONENT_DEPTH,

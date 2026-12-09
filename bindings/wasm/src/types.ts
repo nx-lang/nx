@@ -652,8 +652,16 @@ export interface NxSessionLimits {
   maxFuel?: number;
   /** How deeply template instances may nest. */
   maxInstanceDepth?: number;
-  /** The most nodes the output may hold after a batch. */
+  /**
+   * The most nodes the output may hold, checked each time the count rises, so a call fails while
+   * creating the node or template instance that takes it above the limit.
+   */
   maxLiveNodes?: number;
+  /**
+   * The most rows of for blocks and items of leaves (a value hole's items among them) the session
+   * may hold, checked as `maxLiveNodes` is. It bounds a loop that makes no node.
+   */
+  maxLiveItems?: number;
   /** The most 32-bit cells one batch may hold. */
   maxBatchCells?: number;
   /** How deeply function calls may nest in one computation. */

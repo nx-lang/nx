@@ -180,7 +180,7 @@ impl<'p> Engine<'p> {
             self.journaled.borrow().marks().is_empty(),
             "a flush left a mark the root does not know of"
         );
-        self.check_live()
+        Ok(())
     }
 
     pub(crate) fn visit(&self, machine: &Machine<'p>, id: Id) -> Result<()> {
@@ -613,39 +613,40 @@ impl<'p> Engine<'p> {
             _ => return internal("A for block holds no rows."),
         };
         // Each new item's old row: the one of its key, or of its position in a loop with no key.
-        let matched: Vec<Option<usize>> = match &looped.keys {
-            Some(keys) => {
-                let mut by_key: HashMap<String, usize> = HashMap::with_capacity(old.len());
-                {
-                    let live = self.live.borrow();
-                    for (position, row) in old.iter().enumerate() {
-                        if let Some(key) = live.row(*row).and_then(|row| row.key.as_ref()) {
-                            let mut text = String::new();
-                            signature(key, &mut text);
-                            by_key.insert(text, position);
-                        }
-                    }
-                }
-                keys.iter()
-                    .map(|key| {
+        // A loop with no key matches by position, which is read and not listed.
+        let matched: Option<Vec<Option<usize>>> = looped.keys.as_ref().map(|keys| {
+            let mut by_key: HashMap<String, usize> = HashMap::with_capacity(old.len());
+            {
+                let live = self.live.borrow();
+                for (position, row) in old.iter().enumerate() {
+                    if let Some(key) = live.row(*row).and_then(|row| row.key.as_ref()) {
                         let mut text = String::new();
                         signature(key, &mut text);
-                        by_key.get(&text).copied()
-                    })
-                    .collect()
+                        by_key.insert(text, position);
+                    }
+                }
             }
-            None => (0..looped.items.len())
-                .map(|position| (position < old.len()).then_some(position))
-                .collect(),
+            keys.iter()
+                .map(|key| {
+                    let mut text = String::new();
+                    signature(key, &mut text);
+                    by_key.get(&text).copied()
+                })
+                .collect()
+        });
+        let from_of = |position: usize| match &matched {
+            Some(matched) => matched.get(position).copied().flatten(),
+            None => (position < old.len()).then_some(position),
         };
         // Kept rows take their item and index; new rows are built, in the new order.
         let mut keys = looped.keys.map(Vec::into_iter);
-        let mut rows: Vec<Id> = Vec::with_capacity(matched.len());
-        let mut is_new: Vec<bool> = Vec::with_capacity(matched.len());
+        let capacity = looped.items.capacity();
+        let mut rows: Vec<Id> = Vec::with_capacity(capacity);
+        let mut is_new: Vec<bool> = Vec::with_capacity(capacity);
         let mut stays = vec![false; old.len()];
-        for (position, (item, from)) in looped.items.into_iter().zip(matched.iter()).enumerate() {
+        for (position, item) in looped.items.into_iter().enumerate() {
             let key = keys.as_mut().and_then(Iterator::next);
-            let kept = from.and_then(|from| Some((from, *old.get(from)?)));
+            let kept = from_of(position).and_then(|from| Some((from, *old.get(from)?)));
             match kept {
                 Some((from, row)) => {
                     if let Some(stays) = stays.get_mut(from) {
@@ -1009,6 +1010,9 @@ impl<'p> Engine<'p> {
                 items.push(was);
                 continue;
             }
+            // A changed leaf counts each item it places as it places it, and the items it
+            // replaces as they are dropped, after.
+            self.items_alive(1)?;
             let placed = self.place_item(machine, id, items.len(), &value, ctx.hint, ctx.ns)?;
             let (removed, added) = (self.placed_len(&was.placed), self.placed_len(&placed));
             if removed == 1 && added == 1 {
@@ -1036,6 +1040,7 @@ impl<'p> Engine<'p> {
         }
         let mut insert = Vec::new();
         for value in values {
+            self.items_alive(1)?;
             let placed = self.place_item(machine, id, items.len(), &value, ctx.hint, ctx.ns)?;
             self.refs_into(&placed, &mut insert);
             items.push(Item { value, placed });
@@ -1061,6 +1066,7 @@ impl<'p> Engine<'p> {
         if changed || was_listed != listed {
             self.changed(id, changes)?;
         }
+        self.items_gone(dropped.len() as u64);
         for placed in &dropped {
             self.drop_placed(placed, true);
         }
@@ -1442,6 +1448,7 @@ impl<'p> Engine<'p> {
             Kind::Root(_) => {}
             Kind::Realized(realized) => self.drop_realized(id, *realized),
             Kind::Row(row) => {
+                self.items_gone(1);
                 if let Some(body) = row.body {
                     self.drop_slot(body, top);
                 }
@@ -1495,6 +1502,7 @@ impl<'p> Engine<'p> {
                 self.forget(CompRef { slot: id, index: 0 }, &block.comp);
                 match block.kind {
                     BlockKind::Leaf { items } => {
+                        self.items_gone(items.len() as u64);
                         for item in &items {
                             self.drop_placed(&item.placed, top);
                         }
@@ -1713,25 +1721,6 @@ impl<'p> Engine<'p> {
 }
 
 impl<'p> Engine<'p> {
-    /// Fails when the output holds more nodes than the options allow.
-    pub(crate) fn check_live(&self) -> Result<()> {
-        let live = self.live.borrow().live_nodes;
-        if live > self.options.max_live_nodes {
-            return crate::error::fail_limit(
-                crate::error::Limit {
-                    name: super::options::MAX_LIVE_NODES,
-                    value: Some(self.options.max_live_nodes),
-                },
-                format!(
-                    "The output holds more than the {} live nodes {} allows.",
-                    self.options.max_live_nodes,
-                    super::options::MAX_LIVE_NODES
-                ),
-            );
-        }
-        Ok(())
-    }
-
     /// Writes new root arguments to the root's cells: a function's parameters, bound as a
     /// host's call binds them, or a component's props. Returns whether a cell changed.
     pub(crate) fn set_arguments(
@@ -1806,7 +1795,7 @@ impl<'p> Engine<'p> {
         }
         let value = self.root_value(child);
         self.ops.borrow_mut().push(SOp::Root(value));
-        self.check_live()
+        Ok(())
     }
 }
 

@@ -278,3 +278,25 @@ pub(crate) fn panic_after_writes(n: u64) {
 pub(crate) fn panic_never() {
     PANIC_AT.with(|at| at.set(None));
 }
+
+#[cfg(test)]
+thread_local! {
+    /// The highest live-node and live-item counts reached on this thread.
+    static PEAKS: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+}
+
+/// The live counts rose to `nodes` and `items`: the highest of each is kept.
+#[inline(always)]
+pub(crate) fn live(_nodes: u64, _items: u64) {
+    #[cfg(test)]
+    PEAKS.with(|peaks| {
+        let (nodes, items) = peaks.get();
+        peaks.set((nodes.max(_nodes), items.max(_items)));
+    });
+}
+
+/// The highest live-node and live-item counts reached on this thread since the last take.
+#[cfg(test)]
+pub(crate) fn take_peaks() -> (u64, u64) {
+    PEAKS.with(Cell::take)
+}

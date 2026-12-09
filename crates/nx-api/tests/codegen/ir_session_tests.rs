@@ -807,6 +807,7 @@ fn a_function_that_renders_itself_ends_at_the_stack_budget_of_a_small_stack() {
                 max_instance_depth: 1_000_000,
                 max_fuel: u64::MAX,
                 max_live_nodes: u64::MAX,
+                max_live_items: u64::MAX,
                 ..SessionOptions::default()
             };
             Session::start(
@@ -826,20 +827,97 @@ fn a_function_that_renders_itself_ends_at_the_stack_budget_of_a_small_stack() {
     assert_eq!(limit(&error).value, Some(128 << 10));
 }
 
+/// A loop that does not end stops at an output limit under the default fuel: one that makes
+/// nodes at `maxLiveNodes`, failing while creating the 1,000,001st node, and one that makes none
+/// at `maxLiveItems`, since each iteration holds a row and a leaf of one item, failing while
+/// creating the row of iteration 2,000,001. The two run in one test, one after the other, as
+/// each holds about a gigabyte at its limit.
 #[test]
-fn a_loop_that_does_not_end_stops_at_the_fuel() {
-    let program = program("let page(n: int) = <ul>{for i in 0..n { <li /> }}</ul>");
-    // A budget well under the default, which the options' own test holds at ten million: the
-    // loop is as endless to it, and a debug build reaches it in a moment.
+fn runaway_loops_stop_at_the_output_limits() {
     let options = SessionOptions {
+        max_range_length: 1_000_000_000,
+        ..SessionOptions::default()
+    };
+    let nodes = program("let page(n: int) = <ul>{for i in 0..n { <li /> }}</ul>");
+    let error = render_under(&nodes, "page", r#"{ "n": 100000000 }"#, &options)
+        .expect_err("the loop is stopped");
+    assert_eq!(limit(&error).name, "maxLiveNodes");
+    assert_eq!(limit(&error).value, Some(1_000_000));
+    let items = program("let page(n: int) = <ul>{for i in 0..n { i }}</ul>");
+    let error = render_under(&items, "page", r#"{ "n": 100000000 }"#, &options)
+        .expect_err("the loop is stopped");
+    assert_eq!(limit(&error).name, "maxLiveItems");
+    assert_eq!(limit(&error).value, Some(4_000_000));
+}
+
+#[test]
+fn a_loop_stops_at_the_fuel_where_it_takes_less() {
+    let program = program("let page(n: int) = <ul>{for i in 0..n { <li /> }}</ul>");
+    let fuel = SessionOptions {
         max_range_length: 1_000_000_000,
         max_fuel: 200_000,
         ..SessionOptions::default()
     };
-    let error = render_under(&program, "page", r#"{ "n": 100000000 }"#, &options)
+    let error = render_under(&program, "page", r#"{ "n": 100000000 }"#, &fuel)
         .expect_err("the loop is stopped");
     assert_eq!(limit(&error).name, "maxFuel");
     assert_eq!(limit(&error).value, Some(200_000));
+}
+
+#[test]
+fn a_loop_that_makes_no_node_stops_at_the_item_limit() {
+    let program = program("let page(n: int) = <ul>{for i in 0..n { i }}</ul>");
+    // The root's leaf holds the list, and ten iterations hold twenty more.
+    let items = SessionOptions {
+        max_live_items: 21,
+        ..SessionOptions::default()
+    };
+    assert!(render_under(&program, "page", r#"{ "n": 10 }"#, &items).is_ok());
+    let error = render_under(&program, "page", r#"{ "n": 11 }"#, &items).expect_err("23 items");
+    assert_eq!(limit(&error).name, "maxLiveItems");
+    assert_eq!(limit(&error).value, Some(21));
+}
+
+/// A value hole that places several items holds them in its leaf, counted once as that leaf's
+/// items: `<div>{names}</div>` with three names counts three, beside the root's one item.
+#[test]
+fn a_value_hole_counts_its_items_once() {
+    let program = program("let page(names?: string+) = <div>{names}</div>");
+    let items = |names: &str| {
+        let (session, _) = Session::start(
+            &program,
+            "page",
+            &arguments(names),
+            Environment::default(),
+            &SessionOptions::default(),
+        )
+        .expect("the build");
+        assert_eq!(session.live_items(), session.counted_live_items());
+        session.live_items()
+    };
+    assert_eq!(items(r#"{ "names": ["ada", "kai", "lin"] }"#), 1 + 3);
+    // An empty leaf holds no item.
+    assert_eq!(items("{}"), 1);
+}
+
+/// A range is read by position and iterates in order; a keyed range still checks every key
+/// before any row is built.
+#[test]
+fn a_range_iterates_in_order_and_a_keyed_range_checks_its_keys_first() {
+    let ranged = program("let page() = <p>{for i in 2..=4 { <b>{i}</b> }}</p>");
+    let value = render(&ranged, "page", "{}");
+    assert_eq!(
+        value,
+        serde_json::json!({ "$type": "p", "content": [
+            { "$type": "b", "content": 2 },
+            { "$type": "b", "content": 3 },
+            { "$type": "b", "content": 4 },
+        ] })
+    );
+    let keyed = program("let page() = <p>{for i in 0..3 key 0 { <b>{i}</b> }}</p>");
+    let error =
+        render_under(&keyed, "page", "{}", &SessionOptions::default()).expect_err("a key repeats");
+    assert_eq!(error.diagnostics[0].code, "nx-ir-duplicate-key");
 }
 
 #[test]
@@ -852,13 +930,36 @@ fn an_output_cap_stops_a_build() {
     let error = render_under(&program, "page", r#"{ "n": 10 }"#, &nodes).expect_err("eleven nodes");
     assert_eq!(limit(&error).name, "maxLiveNodes");
     assert!(render_under(&program, "page", r#"{ "n": 9 }"#, &nodes).is_ok());
+}
+
+/// Rendering once hands no batch to a host, so the batch size does not bind it; a session's
+/// first batch still is bound.
+#[test]
+fn rendering_once_is_not_bound_by_the_batch_size() {
+    let program = program("let page(n: int) = <ul>{for i in 0..n { <li /> }}</ul>");
     let cells = SessionOptions {
         max_batch_cells: 40,
         ..SessionOptions::default()
     };
-    let error =
-        render_under(&program, "page", r#"{ "n": 10 }"#, &cells).expect_err("a large batch");
+    let args = arguments(r#"{ "n": 10 }"#);
+    let once = program
+        .render_once_reported("page", &args, Environment::default(), &cells)
+        .expect("render once is not bound by the batch size");
+    let unbound = program
+        .render_once_reported(
+            "page",
+            &args,
+            Environment::default(),
+            &SessionOptions::default(),
+        )
+        .expect("the render");
+    assert_eq!(once.value, unbound.value);
+    assert_eq!(once.fuel, unbound.fuel);
+    let error = Session::start(&program, "page", &args, Environment::default(), &cells)
+        .map(|_| ())
+        .expect_err("a large batch");
     assert_eq!(limit(&error).name, "maxBatchCells");
+    assert_eq!(limit(&error).value, Some(40));
 }
 
 #[test]
