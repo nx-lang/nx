@@ -23,8 +23,8 @@
 //! few samples of small pages, for a check that the harness still runs; `--rows <n>` sets the
 //! rows page's size, and `--realized <items> <realized>` runs the realized-items workload alone
 //! on a list of that length; `--tables <rows> [taps]`, `--marks <labels> <realized> [sets]` and
-//! `--undo <rows> [taps]` run the large-tables, many-marks and undo workloads alone, the count at the end being how many times the
-//! measured calls run, for a profiler. `--memory` gives the bytes a session holds for a live
+//! `--undo <rows> [taps]` run the large-tables, many-marks and undo workloads alone, the count at
+//! the end being how many times the measured calls run, for a profiler. `--memory` gives the bytes a session holds for a live
 //! node and for a live item, and what a whole start and `render_once` need at their peak on the
 //! `rows` page at the worker profile, alone. Times are the median of the samples, on the machine it runs on: compare
 //! runs of one machine only.</para>

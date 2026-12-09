@@ -120,8 +120,8 @@ in the epoch before the session's, as a host that has not applied a reload batch
 `<script>.expected.json` holds a `start` entry and one entry of `steps` for each step. An entry
 whose `batch` is `true` wrote the next batch of the `.nxcs` file, and its `value` is the tagged
 value a mirror reads once that batch is applied. It also records `liveNodes`, the nodes the output
-holds, `liveItems`, the rows and leaf items it holds, and `fuel`, the costed events of the call: the build for `start`, and for a flush the
-computations it ran, and `meter`, the call's [meter report](#meter-reports). An entry whose `batch`
+holds, `liveItems`, the rows and leaf items it holds, and `fuel`, the costed events of the call:
+the build for `start`, and for a flush the computations it ran, and `meter`, the call's [meter report](#meter-reports). An entry whose `batch`
 is `false` wrote nothing:
 
 | Step | What its entry records |
