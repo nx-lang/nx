@@ -670,7 +670,7 @@ deltas modify.
 Verified at `aec7dfef`. `openspec validate add-typescript-session --strict` (CLI 1.2.0) reports the
 change valid. All twenty findings are verified; the nine below are defects in what the fixes added.
 
-### 🟡 Fixed - RF21 The restore proof compares a failed step with the state before it, which is not what a failed flush, reset or dispatch leaves
+### ✅ Verified - RF21 The restore proof compares a failed step with the state before it, which is not what a failed flush, reset or dispatch leaves
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** D5 (`design.md:343-344`): "Every test of a failed call compares `dump` before and
@@ -710,8 +710,15 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   now "A failed flush restores the last flushed state" (inbound two higher, both dispatches
   discarded), and a new scenario, "A dispatch whose handler fails is still taken", pins the
   dispatch case.
+- **Verification:** D5, D14, the conformance requirement, both scenarios and tasks 5.6, 8.1 and 10.5 now state
+  what Rust leaves: `fail_flush` sets `now = flushed`, undoes the journal to the settled position
+  and takes the inputs, touching neither the undo slot, the epoch, `inbound` nor the item failures
+  (`mod.rs:901-908`); a taken dispatch advances `inbound` before its handler's error is returned
+  and pushes no input (`mod.rs:772-776`); `set_arguments`, `realize_item` and a slotless
+  `undo_flush` return before they change anything. One sentence of `proposal.md` still has the
+  old rule (RF31).
 
-### 🟡 Fixed - RF22 "The value sink refuses what the encoder refuses" names a failure that stage 1 removed
+### ✅ Verified - RF22 "The value sink refuses what the encoder refuses" names a failure that stage 1 removed
 - **Severity:** Medium
 - **Confidence:** High (Medium that no encoder refusal is reachable from a linked image)
 - **Evidence:** The scenario (`specs/typescript-ir-runtime/spec.md:51-54`): "WHEN a root places a
@@ -742,8 +749,13 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   type that names itself, a type used before it is sent), says they guard invariants a linked image
   does not break, and that the int-or-float choice is made when the value is built. D4 step 2, D13
   and task 11.3 drop the `int` example the same way; parity is unchanged.
+- **Verification:** The `int` refusal is gone from the scenario, the commit requirement, D4 step 2, D13 and
+  task 11.3, and the float scenario holds: stage 1's test passes `1e20` and the like where a
+  parameter says `int` and reads floats (`runtime/typescript/test/session.test.mjs:379-386`,
+  `writesAsInt`, `schema.ts:84-92`). The scenario that replaced the refusal names a trigger
+  neither encoder refuses (RF30).
 
-### 🟡 Fixed - RF23 The benchmark's `Command` factory does not put a label update on the sink's text path
+### ✅ Verified - RF23 The benchmark's `Command` factory does not put a label update on the sink's text path
 - **Severity:** Medium
 - **Confidence:** Medium
 - **Evidence:** D12 (`design.md:530-534`): the factory "creates the `<button>` or `<a>` ... and
@@ -770,8 +782,14 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   create, replace, append, swap, remove and clear call `Rows`' `update` once a batch, which the
   report states. Tasks 3.2 (with a test that update every 10th calls no `update`) and 13.1 and open
   question 6 follow; a `dom-applier` scenario covers the bubbling delegation the app uses.
+- **Verification:** D12's shape holds against `dom.ts`: only an element type has a content setter
+  (`defineType`, `:347-353`), a `SET` or list op on an external node marks that node alone dirty
+  (`:629-631`, `:667-668`), and dirty views are updated once at the end of the batch (`:322-325`).
+  A label or class change addresses the `a` or the `tr`, not `Rows`, so it calls no factory. NX
+  takes `data-` attributes (`examples/nx/complex.nx:88`) and content on an external component
+  (`specs/ir-conformance/components/main.nx:4`). Tasks 3.2 and 13.1 and open question 6 follow.
 
-### 🟡 Fixed - RF24 Delegating to the nearest listening ancestor changes what a non-bubbling event means
+### ✅ Verified - RF24 Delegating to the nearest listening ancestor changes what a non-bubbling event means
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** The MODIFIED requirement (`specs/dom-applier/spec.md:33-35`) and D11: one
@@ -792,8 +810,10 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   itself listens. New scenarios: a wrapper listening for `focus` gets nothing when an inner input
   gains focus; a `tbody` listening for `click` gets a click on a link in a row. Tasks 12.2 and 12.5
   follow.
+- **Verification:** The requirement, D11, the two new scenarios and tasks 12.2 and 12.5 dispatch to an
+  ancestor only for an event with `event.bubbles`, and to the target alone otherwise.
 
-### 🟡 Fixed - RF25 `maxLiveItems`' third unit is not a structure apart from leaf items
+### ✅ Verified - RF25 `maxLiveItems`' third unit is not a structure apart from leaf items
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** D9 and the "Guards are always on" delta count "one for each item a leaf holds" and
@@ -813,8 +833,11 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   as that leaf's; `<div>{names}</div>` with three names counts three. D9 also says `Placed::List`
   is not counted (its nodes are). The proposal's summary and task 1.3 (with a unit test for the
   three-name case) follow.
+- **Verification:** D9, the `reactive-runtime` delta, the proposal and task 1.3 count rows and leaf items
+  only, with the three-name case stated; `fill_leaf` makes one `Item` per value
+  (`place.rs:747-766`). Task 2.2 and open questions 1 and 7 keep the old wording (RF31).
 
-### 🟡 Fixed - RF26 The note of a failed flush is not written as `sdk-wasm` writes it
+### ✅ Verified - RF26 The note of a failed flush is not written as `sdk-wasm` writes it
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** D1, the live-session requirement, "TypeScript runtime diagnostics carry a note" and
@@ -829,8 +852,13 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   (`Discarded inputs: setArguments, dispatch 0.`) and task 5.5 now give `sdk-wasm`'s sentence form
   `Discarded inputs: dispatch 3, realizeItem 2.`, placed after the diagnostic's own note and a
   space (`crates/nx-api/src/session.rs:163-175`); the array form is kept for `undoFlush` only.
+- **Verification:** D1, the live-session requirement, the note requirement, its scenario and task 5.5 give
+  the sentence `flush_failure` writes (`crates/nx-api/src/session.rs:163-175`), and the array is
+  kept for `undoFlush`. One difference stays and is allowed by the scenario's "ends with":
+  `sdk-wasm`'s diagnostic has `In <declaration>.` as its own note before the sentence, where
+  `NxIrDiagnostic` has `declaration` as a member and no note of its own.
 
-### 🟡 Fixed - RF27 D5 describes `undoFlush` more narrowly than Rust does it
+### ✅ Verified - RF27 D5 describes `undoFlush` more narrowly than Rust does it
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** D5 (`design.md:330-332`) and task 10.2: `undoFlush` "undoes the journal's last
@@ -848,8 +876,12 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   gives back the epoch and inbound sequence only for an undone reset; and returns the undone
   flush's inputs followed by those taken after it. Task 10.2 says the same, and `dump` holds the
   item failures.
+- **Verification:** D5 and task 10.2 match `undo_flush` (`mod.rs:1207-1245`) point by point: the slot is
+  taken, `Held` is put back twice, `tables.undo_flush` undoes to record 0 (`tables.rs:397-402`),
+  the item failures are put back, the epoch and `inbound` only for a reset, and the slot's inputs
+  are returned with the pending ones appended. `dump` holds the item failures.
 
-### 🟡 Fixed - RF28 D3's table says suites are ported that need more test access than `$session` gives
+### ✅ Verified - RF28 D3's table says suites are ported that need more test access than `$session` gives
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** D3 ports `mod.rs` "except those about reload or the stack budget" and
@@ -874,8 +906,14 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   name-scan, field-build and conversion counts stay Rust-only; the per-item guard count is ported
   if the TypeScript engine guards per item, otherwise listed. D5's `$session` and tasks 5.7 and
   8.2 add the probe and the new reason for leaving a test out.
+- **Verification:** D3's table lists `reloading.rs` and the probe list names tests that exist
+  (`rollback.rs:243-327`, `397-449`; `undo.rs:239`; `mod.rs`'s `one_tap_copies`,
+  `a_one_hole_dispatch_and_flush_copy_no_table`, `a_flush_hashes_no_name_...`,
+  `a_dispatch_hashes_a_fixed_number_of_names`, `the_probe_counts_a_conversion_at_the_api`,
+  `a_flush_guards_the_items_it_works_in_and_not_each_kept_item`). `$session.probe` is in D5 and
+  task 5.7, and task 8.2 has the Rust-only reason.
 
-### 🟡 Fixed - RF29 Small leftovers of the fixes
+### ✅ Verified - RF29 Small leftovers of the fixes
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:**
@@ -906,6 +944,53 @@ change valid. All twenty findings are verified; the nine below are defects in wh
   Node test). (4) `MountOptions.factories` is renamed `components`, as `DomApplierOptions` names it,
   in D11, the requirement and task 12.3. (5) Task 9.1 and a new scenario, "A sink that takes no items
   refuses a realization", cover `realizeItem` refused with `nx-session-item`.
+- **Verification:** All five hold: the Migration Plan and task 2.5 agree on `src/vscode/CHANGELOG.md`; the
+  `rust-ir-runtime` delta names five limits for both and binds `maxBatchCells` to a session's
+  batches; `onError` has the `console.error` fallback in D11, the requirement and task 12.3;
+  `MountOptions.components` is used throughout (`DomApplierOptions.components`, `dom.ts:83`); and
+  task 9.1 and the new scenario cover the `nx-session-item` refusal.
+
+## New Findings Discovered During 2026-12-09 18:41 Verification
+
+Verified at `a5153e5c`. `openspec validate add-typescript-session --strict` (CLI 1.2.0) reports the
+change valid. RF21 to RF29 are verified; the two below are defects in what their fixes added.
+
+### 🔴 Open - RF30 The scenario "The commit's checks run for every sink" names a trigger neither encoder refuses
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** The scenario (`specs/typescript-ir-runtime/spec.md:57-60`): "WHEN a package test
+  hands the commit an op log that names a field index its type lacks ... THEN both SHALL fail with
+  `nx-ir-templates`". Task 11.3 has the same test, and D4 step 2 and the commit requirement
+  (`:263-264`) list "a field the type lacks" as a refusal of an op log. Neither encoder checks a
+  field index of an op or of a record value: `fields` passes each index through
+  (`runtime/typescript/src/session/encode.ts:205-207`, `crates/nx-ir-runtime/src/session/encode.rs:239-244`),
+  and `encodeBatch` writes what it is given. The "has no field" refusal is in `typeStatic`
+  (`encode.ts:98-101`, `encode.rs:450-452`): a static record of a stream template that names, by
+  name, a field its type does not have, met when the template is defined at its first `instance`
+  op (`encode.ts:227`). So a commit ported from the encoder accepts the scenario's op log, and one
+  that met the scenario would hold a check Rust's encoder does not have, against the requirement's
+  "as Rust's encoder's do". This review's RF22 recommendation gave the wrong trigger.
+- **Recommendation:** Name a trigger the encoders refuse. From an op log alone: an `instance` op
+  whose template holds a static record with a field name its type lacks (TypeScript's op carries
+  the template, `encode.ts:250-251`). With a broken schema: a type that names itself through its
+  union or an action type. Reword "a field the type lacks" in the requirement and D4 as "a static
+  record with a field its type lacks", and correct the scenario and task 11.3.
+
+### 🔴 Open - RF31 Three places keep the wording RF21 and RF25 replaced
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:**
+  - `proposal.md:70` (Conformance): "and a session unchanged by every failed step". D5 and D14
+    now say a failed flush leaves the last flushed state and a taken dispatch advances the inbound
+    sequence, so a session is changed by most failed steps.
+  - Task 2.2: "count rows, leaf items and a value hole's placed items against `maxLiveItems`", and
+    open question 1: "counting rows, leaf items and a value hole's placed items". Both list three
+    units, where D9 and task 1.3 count two and say the third is the second.
+  - Open question 7: "A value hole's placed list is counted by `maxLiveItems` (D9)", beside D9's
+    "A `Placed::List` ... is not counted".
+- **Recommendation:** In the proposal, "and the session's state after every failed step, as D5
+  gives it". In task 2.2 and question 1, "rows and leaf items (a value hole's items among them)".
+  In question 7, "the items a value hole places are leaf items and are counted".
 
 ## Questions
 
@@ -991,3 +1076,21 @@ its claims against `crates/nx-ir-runtime/src/session/`, `crates/nx-api`, `bindin
 | RF27 | Low | High | `undoFlush`: both journal segments, later inputs, item failures, epoch only for a reset |
 | RF28 | Low | High | Probe-dependent Rust tests are listed as ported with no probe in TypeScript |
 | RF29 | Low | High | Changelog sentence, `maxBatchCells` for evaluate once, `reportError` in Node, option name, a missing task |
+
+## Verification 2026-12-09 18:41
+
+At `a5153e5c`. Each fix of RF21 to RF29 was checked against the proposal, the design, the tasks and
+the deltas, and its claims against `crates/nx-ir-runtime/src/session/`,
+`crates/nx-api/src/session.rs`,
+`packages/web/src/dom.ts` and `runtime/typescript/src/session/`. `openspec validate --strict`
+passes.
+
+- **Verified (9):** RF21 to RF29.
+- **Reopened (0).**
+- **New (2):** RF30 and RF31. RF30 should be settled before task 11.3 is started: its scenario
+  fails on a commit ported from the encoder.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF30 | Medium | High | No encoder refuses an op's field index; the refusal is a template's static record with a field name its type lacks |
+| RF31 | Low | High | `proposal.md:70` still says "unchanged by every failed step"; task 2.2 and questions 1 and 7 keep the three-unit wording |
