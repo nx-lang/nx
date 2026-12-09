@@ -41,7 +41,10 @@ and the mirror value, fuel, live nodes and meter report in `expected.json`.
 - A public sink, session or hole-body API. They are designed with stage 2's ops and published then,
   shaped like `@nx-lang/sdk-wasm`'s `NxSession` so hosts can move between the two.
 - Changing the value-evaluation APIs, the whole-value lifecycle or their operation counts.
-- Speed beyond "no slower than the value evaluator on the same program". Tuning is later.
+- Speed beyond the measured cost below: `renderOnce` within about 3x of `evaluateFunction` on the
+  harness programs larger than a toy (1.3x `large-catalog`, 2.7x `question-flow`; 6x on the tiny
+  `components` root, where fixed per-render cost dominates). The gap is the encode and mirror read
+  that D3 requires; stage 2's direct sink removes it. Decided by Bret, 2026-12-09 (RF30).
 
 ## Decisions
 
@@ -83,6 +86,12 @@ compiled against one revision of a library and the other revision it is linked w
 Validation costs every host that prepares an image, including those that never call `renderOnce`.
 Part A measures the prepare phase with the harness before and after; a slowdown over 10% on the
 harness's prepare workloads needs a stated reason in the PR before it merges.
+
+*Accepted bound (Bret, 2026-12-09, RF29).* The templates checks are the stated reason, and the
+measured cost is the bound: prepare up to about 2x the pre-change runtime on the harness workloads
+(0.3 to 0.5 ms more warm, 5 to 7 ms more cold), and a first link of a module pair up to about
+0.7 ms warm and 5 ms cold; repeated links unchanged. These are paid once per loaded program. A later
+option may let a host whose images come from a trusted build skip the checks.
 
 *As measured.* Prepare is over the bound, and the first link of a pair of modules costs more than
 prepare's share. Against the merge base's build (`0e8d4fb`), on a shared container whose rounds

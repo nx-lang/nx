@@ -878,7 +878,7 @@ deltas.
   covers a refused limit after a reported render, a refused `meter`, and the guarded build; it
   passes in `pnpm test`. Verified.
 
-### 🔴 Open - RF29 Prepare is over D2's 10% bound, linking is slower too, and no reason is stated in the PR
+### 🟢 Accepted - RF29 Prepare is over D2's 10% bound, linking is slower too, and no reason is stated in the PR
 - **Severity:** Medium (owner decision, as D2 requires)
 - **Confidence:** High for the direction, Medium for the exact ratios (one local run of
   `node bench/compare.mjs --rounds 5 --samples 30` against `0e8d4fb`, Node 22, 4 of 5 rounds
@@ -971,7 +971,7 @@ deltas.
   up: (756 − 457) / 756 = 40% of the prepare, and 28 / 40 is seven tenths. The rest of the note
   is unchanged, and D2 never made the claim. Still Open for the owner.
 
-### 🔴 Open - RF30 `renderOnce` is 2-9 times slower than `evaluateFunction` on the same program, below the design's stated floor
+### 🟢 Accepted - RF30 `renderOnce` is 2-9 times slower than `evaluateFunction` on the same program, below the design's stated floor
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** Design Non-Goals: "Speed beyond 'no slower than the value evaluator on the same
@@ -1447,3 +1447,6 @@ is 24 MB, but a host that raises it pays 24 bytes an item before the first itera
 placed, and names a loop whose result is built whole before it is placed (`<div>{rows(n)}</div>`)
 beside a loop that makes no nodes as bounded only by the fuel. The `maxLiveNodes` doc comment in
 `session/options.ts` says the same. Documentation only.
+
+**RF29 and RF30 (Bret, 2026-12-09).** Accepted as measured: the bounds in design.md (Non-goals and D2
+*Accepted bound*) now state the measured costs.
