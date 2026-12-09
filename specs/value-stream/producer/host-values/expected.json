@@ -309,5 +309,37 @@
         "bool": false
       }
     ]
+  },
+  "main.nx::typedFields#fraction": {
+    "source": "host-values/main.nx::typedFields#fraction",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "float": "3ff8000000000000"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#ints": {
+    "source": "host-values/main.nx::typedFields#ints",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "int": "2"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
   }
 }
