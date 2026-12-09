@@ -66,9 +66,11 @@ module's local definition ids depend only on its own source; task 1.1 confirms i
 built, and if it does not hold, matching falls back to the declaration's module identity and name.
 
 This analysis runs only when a source-tree request asks for visualizers, at most once per snapshot. It
-is also cached across snapshots, in the language host that builds them (the wasm host, the Node
-binding, the Rust caller), keyed by the host modules' sources, the import closure's sources, the
-implicit imports and the build context. For a host like ReachMe, whose host modules import only the
+is also cached across snapshots in a `VisualizerModuleCache` that the snapshot's owner passes in: one
+per in-process language service and one per HTTP handler, so each cache serves one build context and
+one set of host modules and the build context needs no comparison. Entries are keyed by the import
+closure's sources and the implicit imports, and the cache keeps a small number of them (4 by default,
+least recently used dropped), so a host module that imports a document clients edit cannot grow it. For a host like ReachMe, whose host modules import only the
 context documents, every snapshot after the first hits the cache, so an edit is analyzed once.
 
 *Alternative considered:* one analysis over documents and host modules, with host modules marked as
