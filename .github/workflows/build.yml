@@ -434,3 +434,32 @@ jobs:
       run: |
         cargo run --release --locked -p nx-api --example session_bench | tee report.txt
         { echo '## Session performance'; echo; echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # The keyed js-framework-benchmark rows in headless Chromium: React 19 and Solid, vendored at a
+  # pinned upstream commit, against the NX app on sdk-wasm with DomApplier and on the TypeScript
+  # runtime's first build (packages/web/bench/jfb, design D12 of add-typescript-session). One full
+  # run, its table in the job summary and its JSON uploaded. A shared runner is too noisy to hold
+  # a threshold, so the job never fails the workflow; the gate run is made on a quiet machine.
+  dom-performance:
+    name: ⏱ DOM performance
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+    - name: Set up Rust and the pnpm workspace
+      uses: ./.github/actions/setup-rust-node
+    # The SDK's build brings the packages the NX pages bundle: the WebAssembly module, the
+    # TypeScript runtime, the value stream and the DOM applier.
+    - name: 🛠 Build the SDK and the packages it uses
+      run: pnpm --filter "@nx-lang/sdk-wasm..." build
+    - name: 🌐 Install Chromium
+      run: pnpm --filter @nx-lang/web exec playwright-core install --with-deps chromium
+    - name: ⏱ Run the benchmark
+      run: pnpm --filter @nx-lang/web bench:jfb --out "$RUNNER_TEMP/jfb.json" --markdown "$GITHUB_STEP_SUMMARY"
+    - name: 📢 Upload the result
+      if: cancelled() == false
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: dom-performance
+        path: ${{ runner.temp }}/jfb.json

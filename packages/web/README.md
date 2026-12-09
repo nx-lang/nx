@@ -109,10 +109,48 @@ TextInput: (context) => {
 ## Development
 
 ```sh
-pnpm --filter @nx-lang/web test    # DOM tests and every golden stream, under jsdom
-pnpm --filter @nx-lang/web bench   # the rows benchmark, in headless Chrome and jsdom
+pnpm --filter @nx-lang/web test       # DOM tests and every golden stream, under jsdom
+pnpm --filter @nx-lang/web bench      # the rows benchmark, in headless Chrome and jsdom
+pnpm --filter @nx-lang/web bench:jfb  # js-framework-benchmark's keyed rows, against React 19 and Solid
 ```
 
 The tests apply every golden stream in `specs/value-stream/` to a `DomApplier` and check that it
-refuses the template-node golden in `refused/`. Build `@nx-lang/value-stream` first;
-`pnpm -r build` builds both in order.
+refuses the template-node golden in `refused/`, and run the benchmark's NX app on
+`@nx-lang/sdk-wasm` under jsdom. Build the workspace first; `pnpm -r build` builds every package
+in order.
+
+### The js-framework-benchmark harness
+
+`bench/jfb/` holds the keyed rows of
+[js-framework-benchmark](https://github.com/krausest/js-framework-benchmark) (create 1,000
+rows, replace them, update every 10th, select, swap, remove, create 10,000, append 1,000 and clear)
+for three apps:
+
+- React 19 and Solid: the benchmark's `react-hooks` and `solid` apps, vendored in
+  `bench/jfb/vendor/` as the upstream toolchain built them at a pinned commit, with their
+  licenses and the versions in `vendor.json`. `node bench/jfb/vendor.mjs [commit]` rebuilds them
+  (it needs git, npm and the network).
+- NX: `bench/jfb/app.nx`. Every row's `tr`, `td`, `a` and `span` is an intrinsic element, so NX
+  builds, keys and updates every row; two external components carry the events, since intrinsic
+  elements take no handlers: `Rows` makes the `tbody`, keeps the rows in content order and takes
+  their clicks, and `Command` makes each top-bar button. As in the other apps, the host builds the
+  row data with the benchmark's label generator and passes it in the create and append actions.
+
+The NX app runs in three columns: on `@nx-lang/sdk-wasm`'s session with `DomApplier`; on the
+TypeScript runtime's first build through the byte path with `DomApplier`; and on that first build
+replayed to `DomSink`'s prototype (`bench/jfb/nx/dom-sink-spike.js`) with no batch. The last two
+have no session yet, so they render the page again on each create and are timed on the create rows
+only.
+
+`scripts/bench-jfb.mjs` builds the NX pages (`app.nx` compiled with the SDK, bundled with esbuild in
+production mode), runs the benchmark's keyed checks on every app and reports none that fails them,
+then times each row in headless Chromium as the benchmark does: a fresh page per iteration, its
+warm-ups and CPU slowdown, and the time from the click's event to the end of the following paint,
+read from a Chrome trace. One full run takes 15 iterations of each row (5 of create 10,000);
+`--runs <n>` makes several and reports the median of their medians, and `--gate` makes the five of
+the gate run. It also reports memory after creating 1,000 rows (a forced collection, then
+`JSHeapUsedSize`), the bundle sizes, which DOM the factories built, and the TypeScript engine's
+first build alone. It writes the table to the console and the JSON to
+`bench/jfb/results/<date>.json`; `CHROME` names the browser, and the options are listed at the top
+of the script. CI's `dom-performance` job makes one full run and writes the table to its summary;
+a shared runner is too noisy to hold a threshold, so it never fails the workflow.

@@ -662,7 +662,9 @@ The `session` entry, `@nx-lang/ir-runtime/session`, and its metered build,
 | `NX_DEFAULT_MAX_FUEL`, `NX_DEFAULT_MAX_INSTANCE_DEPTH`, `NX_DEFAULT_MAX_COMPONENT_DEPTH`, `NX_DEFAULT_MAX_LIVE_NODES`, `NX_DEFAULT_MAX_LIVE_ITEMS`, `NX_DEFAULT_MAX_BATCH_CELLS` | The defaults of the render limits. |
 
 The root entry's `$internals` and the session entries' `$session` are how the package's own
-entries and tests reach one another. They are not an API and change without notice.
+entries and tests reach one another, and `$session.start`, the first build alone with its batch,
+its op log or a sink, is how `@nx-lang/web`'s js-framework-benchmark harness times it. They are not
+an API and change without notice.
 
 The opened image (`NxIrImage`), the prepared types (`NxPreparedModule`, `NxPreparedProgram`,
 `PreparedDeclaration`) and the instance (`NxComponentInstance`) are exported so a host can read the
