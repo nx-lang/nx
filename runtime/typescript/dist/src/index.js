@@ -1,8 +1,75 @@
+var __defProp = Object.defineProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+
 // dist/src/limits.js
+var limits_exports = {};
+__export(limits_exports, {
+  MAX_EXPRESSION_NESTING: () => MAX_EXPRESSION_NESTING,
+  NX_DEFAULT_MAX_CALL_DEPTH: () => NX_DEFAULT_MAX_CALL_DEPTH,
+  NX_DEFAULT_MAX_RANGE_LENGTH: () => NX_DEFAULT_MAX_RANGE_LENGTH,
+  TEXT_UNITS: () => TEXT_UNITS
+});
 var NX_DEFAULT_MAX_CALL_DEPTH = 100;
 var NX_DEFAULT_MAX_RANGE_LENGTH = 1e6;
 var MAX_EXPRESSION_NESTING = 1e3;
 var TEXT_UNITS = 64;
+
+// dist/src/image.js
+var image_exports = {};
+__export(image_exports, {
+  Cursor: () => Cursor2,
+  NX_IR_FLAGGED: () => NX_IR_FLAGGED,
+  NX_IR_NONE: () => NX_IR_NONE,
+  NX_IR_REQUIRED_FEATURE_ACTION_HANDLERS_V1: () => NX_IR_REQUIRED_FEATURE_ACTION_HANDLERS_V1,
+  NX_IR_REQUIRED_FEATURE_CONDITIONAL_PROPERTIES_V1: () => NX_IR_REQUIRED_FEATURE_CONDITIONAL_PROPERTIES_V1,
+  NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1: () => NX_IR_REQUIRED_FEATURE_CONSTRAINTS_V1,
+  NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1: () => NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V1,
+  NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2: () => NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V2,
+  NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3: () => NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V3,
+  NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4: () => NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4,
+  NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1: () => NX_IR_REQUIRED_FEATURE_FUNCTION_REFERENCE_TYPE_V1,
+  NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1: () => NX_IR_REQUIRED_FEATURE_FUNCTION_VALUES_V1,
+  NX_IR_REQUIRED_FEATURE_KEYS_V1: () => NX_IR_REQUIRED_FEATURE_KEYS_V1,
+  NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1: () => NX_IR_REQUIRED_FEATURE_OCCURRENCE_V1,
+  NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1: () => NX_IR_REQUIRED_FEATURE_PROPERTY_UNIONS_V1,
+  NX_IR_REQUIRED_FEATURE_RANGES_V1: () => NX_IR_REQUIRED_FEATURE_RANGES_V1,
+  NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1: () => NX_IR_REQUIRED_FEATURE_RECORD_KEYS_V1,
+  NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1: () => NX_IR_REQUIRED_FEATURE_STANDARD_MATH_V1,
+  NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1: () => NX_IR_REQUIRED_FEATURE_UPDATE_INTRINSICS_V1,
+  NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1: () => NX_IR_REQUIRED_FEATURE_UPDATE_RECORDS_V1,
+  NX_IR_RUNTIME_ABI: () => NX_IR_RUNTIME_ABI,
+  NX_IR_SCHEMA_VERSION: () => NX_IR_SCHEMA_VERSION,
+  NxIrImage: () => NxIrImage,
+  NxIrRuntimeError: () => NxIrRuntimeError,
+  admitsEmpty: () => admitsEmpty,
+  admitsMany: () => admitsMany,
+  binaryOperators: () => binaryOperators,
+  constantKinds: () => constantKinds,
+  constrainedInterval: () => constrainedInterval,
+  declarationKinds: () => declarationKinds,
+  diagnostic: () => diagnostic,
+  fail: () => fail,
+  failLimit: () => failLimit,
+  float32Text: () => float32Text,
+  float64Cells: () => float64Cells,
+  float64View: () => float64View,
+  intervalAdmits: () => intervalAdmits,
+  intervalNumberText: () => intervalNumberText,
+  intervalText: () => intervalText,
+  intrinsicNames: () => intrinsicNames,
+  isObjectType: () => isObjectType,
+  layouts: () => layouts,
+  littleEndian: () => littleEndian,
+  nodeKinds: () => nodeKinds,
+  occurrenceFlags: () => occurrenceFlags,
+  prepareNxIrModule: () => prepareNxIrModule,
+  tryPrepareNxIrModule: () => tryPrepareNxIrModule,
+  typeKinds: () => typeKinds,
+  unaryOperators: () => unaryOperators
+});
 
 // dist/src/color.js
 var nxStandardColorNames = [
@@ -4281,6 +4348,19 @@ function diagnostic(code, message, context, nodeIndex) {
   return output;
 }
 
+// dist/src/link.js
+var link_exports = {};
+__export(link_exports, {
+  NX_PRELUDE_MODULE_IDENTITY: () => NX_PRELUDE_MODULE_IDENTITY,
+  declarationAtOrigin: () => declarationAtOrigin,
+  declarationKey: () => declarationKey,
+  linkNxIrProgram: () => linkNxIrProgram,
+  prepareNxIrProgram: () => prepareNxIrProgram,
+  programOf: () => programOf,
+  tryLinkNxIrProgram: () => tryLinkNxIrProgram,
+  tryPrepareNxIrProgram: () => tryPrepareNxIrProgram
+});
+
 // dist/src/prelude-image.js
 var NX_PRELUDE_IMAGE_BASE64 = "TlhJUgYAAAB4AgAABwAAAAAAAABkAAAAwAAAAAEAAAAkAQAALAAAAAIAAABQAQAAIAAAAAMAAABwAQAACAAAAAQAAAB4AQAACAAAAAUAAACAAQAA6AAAAAcAAABoAgAAEAAAAA0AAAAAAAAABQAAAAoAAAAQAAAAEwAAAB8AAAAmAAAAMgAAAEAAAABOAAAATwAAAF8AAABwAAAAggAAAFJhbmdlc3RhcnRvYmplY3RlbmRlbmRJbmNsdXNpdmVib29sZWFuUmFuZ2UuVXBkYXRlUmFuZ2UuUHJvcGVydHlAbngvcHJlbHVkZS5ueDFueC1pci1ydW50aW1lLXYydXBkYXRlLXJlY29yZHMtdjFwcm9wZXJ0eS11bmlvbnMtdjEAAAoAAAACAAAACwAAAAwAAAABAAAACAAAAAkAAACguM94XkHRNAAAAAAAAAAAAgAAAAAAAAACAAAABAAAAAAAAAACAAAAAAAAAAUAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAAAAAAATAAAAJgAAADUAAAACAAAAAAAAAAMAAAABAAAAAAAAAP////8CAAAAAwAAAAAAAAD/////AgAAAAQAAAABAAAA/////wIAAAAAAAAAAAAAAP//////////AgAAAAYAAAADAAAAAQAAAAAAAAD/////AAAAAAMAAAAAAAAA/////wAAAAAEAAAAAQAAAP////8AAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAHAAAAAwAAAAEAAAAAAAAAAQAAAAMAAAAAAAAAAQAAAAQAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 var NX_PRELUDE_VERSION = "1";
@@ -4509,7 +4589,123 @@ function programOf(program) {
   return linkNxIrProgram(program, { resolve: () => void 0 });
 }
 
+// dist/src/host.js
+var host_exports = {};
+__export(host_exports, {
+  colorToSrgb: () => colorToSrgb,
+  decodeHostRecord: () => decodeHostRecord,
+  isPlainInput: () => isPlainInput,
+  measureInputSize: () => measureInputSize,
+  measureRecord: () => measureRecord,
+  measureValue: () => measureValue,
+  measureValues: () => measureValues,
+  readHostRecord: () => readHostRecord,
+  readHostValue: () => readHostValue,
+  readHostValues: () => readHostValues,
+  requireHostList: () => requireHostList,
+  requirePlainRecord: () => requirePlainRecord
+});
+
+// dist/src/evaluate.js
+var evaluate_exports = {};
+__export(evaluate_exports, {
+  NxFragment: () => NxFragment,
+  actionHandlerTypeName: () => actionHandlerTypeName,
+  applyContentBinding: () => applyContentBinding,
+  applyRecordUpdate: () => applyRecordUpdate,
+  applyUpdate: () => applyUpdate,
+  bindParameters: () => bindParameters,
+  callFunction: () => callFunction,
+  captureContent: () => captureContent,
+  carryOrigin: () => carryOrigin,
+  changedFields: () => changedFields,
+  charge: () => charge,
+  contentTypeName: () => contentTypeName,
+  declarationContext: () => declarationContext,
+  describeValue: () => describeValue,
+  diffRecords: () => diffRecords,
+  evalNode: () => evalNode,
+  evalPlain: () => evalPlain,
+  evaluate: () => evaluate,
+  evaluateFunction: () => evaluateFunction,
+  force: () => force,
+  forceHeld: () => forceHeld,
+  forcing: () => forcing,
+  functionRecord: () => functionRecord,
+  handlerInvocationTypeName: () => handlerInvocationTypeName,
+  holdsFragment: () => holdsFragment,
+  instanceOrigins: () => instanceOrigins,
+  integerRange: () => integerRange,
+  internal: () => internal,
+  isEmptyValue: () => isEmptyValue,
+  isFunctionReference: () => isFunctionReference,
+  isObject: () => isObject,
+  mergeUpdates: () => mergeUpdates,
+  normalizeFields: () => normalizeFields,
+  normalizeValue: () => normalizeValue,
+  openContent: () => openContent,
+  originated: () => originated,
+  placeOutput: () => placeOutput,
+  readNamedHostArguments: () => readNamedHostArguments,
+  requireObject: () => requireObject,
+  resolveReference: () => resolveReference,
+  settleState: () => settleState,
+  settleValue: () => settleValue,
+  takenBranch: () => takenBranch
+});
+
+// dist/src/environment.js
+var environment_exports = {};
+__export(environment_exports, {
+  NxEnvironment: () => NxEnvironment,
+  addUse: () => addUse,
+  beginEnvironment: () => beginEnvironment,
+  bundleEntriesOf: () => bundleEntriesOf,
+  capturedOverrides: () => capturedOverrides,
+  derivedResult: () => derivedResult,
+  enterKept: () => enterKept,
+  environment: () => environment,
+  environmentField: () => environmentField,
+  environmentIndex: () => environmentIndex,
+  environmentValueOf: () => environmentValueOf,
+  evalEnvironmentBundle: () => evalEnvironmentBundle,
+  evalEnvironmentProvide: () => evalEnvironmentProvide,
+  evalEnvironmentRead: () => evalEnvironmentRead,
+  inEnvironment: () => inEnvironment,
+  newEnvironmentState: () => newEnvironmentState,
+  nodeChildren: () => nodeChildren,
+  overrideEntry: () => overrideEntry,
+  placeSets: () => placeSets,
+  provideCells: () => provideCells,
+  pushEnvironmentLayer: () => pushEnvironmentLayer,
+  pushedTouches: () => pushedTouches,
+  rootEnvironment: () => rootEnvironment,
+  slotsRead: () => slotsRead,
+  stampEnvironment: () => stampEnvironment,
+  withCapturedOverrides: () => withCapturedOverrides,
+  withRunEnvironment: () => withRunEnvironment,
+  withoutEnvironment: () => withoutEnvironment
+});
+
 // dist/src/lifecycle.js
+var lifecycle_exports = {};
+__export(lifecycle_exports, {
+  applyComponentStatePatch: () => applyComponentStatePatch,
+  budgeted: () => budgeted,
+  canonicalizeRendered: () => canonicalizeRendered,
+  constructComponentDescriptor: () => constructComponentDescriptor,
+  dispatchComponentActions: () => dispatchComponentActions,
+  evaluateComponent: () => evaluateComponent,
+  handlerObject: () => handlerObject,
+  initializeComponent: () => initializeComponent,
+  isActionHandler: () => isActionHandler,
+  lengthCost: () => lengthCost,
+  madeHandlers: () => madeHandlers,
+  normalizeComponentState: () => normalizeComponentState,
+  reportedOutput: () => reportedOutput,
+  resolveParentHandlersInProps: () => resolveParentHandlersInProps,
+  splitHandlerProperties: () => splitHandlerProperties
+});
 function constructComponentDescriptor(program, name, props = {}, content = [], options = {}) {
   const measured = (input) => {
     measureRecord(input, props);
@@ -5302,6 +5498,76 @@ function withCapturedOverrides(context, nodeIndex, captured, work) {
     state.provided.pop();
   }
 }
+function withRunEnvironment(context, nodeIndex, stamps, around, work) {
+  const state = context.evaluation.env;
+  const index = environmentIndex(context.program);
+  const layers = [];
+  for (const item of stamps) {
+    const bundle = isObject(item) && item.bundle !== void 0;
+    const entries = [];
+    bundleEntriesOf(context, nodeIndex, [item], index, entries);
+    for (const { target, path, source } of entries) {
+      layers.push({ set: true, key: target.key, path, source, bundle });
+    }
+  }
+  const depth = state.layers.length;
+  state.provided.push({ own: around, whole: true });
+  for (const layer of layers) {
+    pushEnvironmentLayer(state, layer);
+  }
+  try {
+    return work();
+  } finally {
+    state.layers.length = depth;
+    state.provided.pop();
+  }
+}
+function inEnvironment(context, nodeIndex, environment2, around, work) {
+  const state = context.evaluation.env;
+  const base = Math.min(state.base, state.layers.length);
+  const layers = state.layers.splice(base);
+  const provided = state.provided;
+  const providedBase = state.providedBase;
+  state.provided = [];
+  try {
+    return withRunEnvironment(context, nodeIndex, environment2, around, () => {
+      state.base = state.layers.length;
+      state.providedBase = state.provided.length;
+      return work();
+    });
+  } finally {
+    state.base = base;
+    state.providedBase = providedBase;
+    state.layers.length = base;
+    state.layers.push(...layers);
+    state.provided = provided;
+  }
+}
+function placeSets(state, key) {
+  for (let position = 0; position < state.base; position += 1) {
+    const layer = state.layers[position];
+    if (layer.set && layer.key === key) {
+      return true;
+    }
+  }
+  return false;
+}
+function pushedTouches(state, keys, start) {
+  const wanted = new Set(keys);
+  for (let position = state.base; position < Math.min(start, state.layers.length); position += 1) {
+    if (wanted.has(state.layers[position].key)) {
+      return true;
+    }
+  }
+  return false;
+}
+function environmentValueOf(context, key) {
+  const target = environmentIndex(context.program).qualified.get(key);
+  if (target === void 0) {
+    fail("nx-ir-environment-name", `The program declares no environment value '${key}'.`);
+  }
+  return environmentValue({ ...declarationContext(context.program, target.linked, target.declaration, context.evaluation), depth: 0 }, void 0, target);
+}
 function pushEnvironmentLayer(state, layer) {
   state.layers.push({ ...layer, id: state.nextId });
   state.nextId += 1;
@@ -5385,6 +5651,18 @@ function derivedForEngine(evaluation, engine, key, start, work) {
     state.derived.set(key, { value, reads: recording.reads, tracked });
   }
   return value;
+}
+function enterKept(evaluation, key, start, value, use, hold) {
+  const state = evaluation.env;
+  const reads = /* @__PURE__ */ new Map();
+  for (const leaf of use.leaves) {
+    reads.set(leaf, environmentToken(state, leaf, start));
+    noteEnvironmentRead(state, leaf);
+  }
+  addUse(state, use);
+  if (hold) {
+    state.derived.set(key, { value, reads, tracked: use });
+  }
 }
 function beginEnvironment(program, evaluation) {
   const given = evaluation.environment;
@@ -5884,6 +6162,17 @@ function readOverrideCells(entry, at) {
 function evalEnvironmentOverrides(context, nodeIndex, entry, at) {
   const { overrides, next } = readOverrideCells(entry, at);
   return { evaluated: evalOverrideCells(context, nodeIndex, overrides), next };
+}
+function provideCells(entry) {
+  const { overrides, next } = readOverrideCells(entry, 1);
+  return { overrides, body: entry[next] };
+}
+function overrideEntry(context, nodeIndex, override) {
+  const value = environmentEntryValues(evalOverrideCells(context, nodeIndex, [override]), true).pop();
+  if (value === void 0) {
+    fail("nx-ir-malformed", "An override gave no entry.", context, nodeIndex);
+  }
+  return value;
 }
 function evalOverrideCells(context, nodeIndex, overrides) {
   const image = context.linked.module.artifact;
@@ -6579,6 +6868,16 @@ function evalAttached(index, context, engine) {
     }
   }
   return evalNodeKind(index, context);
+}
+function evalPlain(index, context) {
+  const evaluation = context.evaluation;
+  if (evaluation.nesting >= MAX_EXPRESSION_NESTING) {
+    nestingExceeded(context, index);
+  }
+  evaluation.nesting += 1;
+  const value = evalNodeKind(index, context);
+  evaluation.nesting -= 1;
+  return value;
 }
 function nestingExceeded(context, index) {
   failLimit({ name: "maxExpressionNesting", value: MAX_EXPRESSION_NESTING }, `Maximum NX IR expression nesting was exceeded: expressions nest more than ${MAX_EXPRESSION_NESTING} deep.`, context, index);
@@ -8275,7 +8574,20 @@ function decodeHostValue(value) {
 function decodeHostRecord(value) {
   return decodeHostValue(value);
 }
+
+// dist/src/internals.js
+var internals_exports = {};
+__export(internals_exports, {
+  environment: () => environment_exports,
+  evaluate: () => evaluate_exports,
+  host: () => host_exports,
+  image: () => image_exports,
+  lifecycle: () => lifecycle_exports,
+  limits: () => limits_exports,
+  link: () => link_exports
+});
 export {
+  internals_exports as $internals,
   NX_DEFAULT_MAX_CALL_DEPTH,
   NX_DEFAULT_MAX_RANGE_LENGTH,
   NX_IR_NONE,

@@ -33,14 +33,8 @@ export type { NxMeterReport, NxMeterSite } from "./meter.js";
 declare const METERED: boolean | undefined;
 const metered: boolean = typeof METERED === "undefined" ? true : METERED;
 
-/** The options of a render in the metered build: those of any render, and where to report what it ran. */
-export interface NxMeteredSessionOptions extends NxSessionOptions {
-  /**
-   * An object of the host's that the render writes its meter report to. Its `sites` and `flushes`
-   * are removed when the call begins and set when it returns; a call that throws leaves it empty.
-   */
-  readonly meter?: NxMeterReport;
-}
+/** The options a render reads: those of the API, and in the metered build where to report what it ran. */
+type RenderOptions = NxSessionOptions & { readonly meter?: unknown };
 
 /** What one render gave, for the package's own tests: the first batch as well as the value. */
 export interface Rendered {
@@ -74,7 +68,7 @@ function render(
   program: NxPreparedProgram | NxPreparedModule,
   root: string,
   args: NxHostRecord,
-  options: NxMeteredSessionOptions,
+  options: RenderOptions,
   bodies: HoleBodies,
 ): Rendered {
   const limits = readSessionLimits(options);
@@ -139,7 +133,7 @@ function render(
       // Dropped.
     }
   }
-  if (meter !== undefined && rendered.report !== undefined) {
+  if (metered && meter !== undefined && rendered.report !== undefined) {
     try {
       if (rendered.report.sites !== undefined) {
         meter.sites = rendered.report.sites;
@@ -272,7 +266,7 @@ export function renderOnce(
   program: NxPreparedProgram | NxPreparedModule,
   root: string,
   args: NxHostRecord = {},
-  options: NxMeteredSessionOptions = {},
+  options: NxSessionOptions = {},
 ): NxCanonicalValue {
   return render(program, root, args, options, irBodies).value;
 }
@@ -286,7 +280,7 @@ export const $session = {
     program: NxPreparedProgram | NxPreparedModule,
     root: string,
     args: NxHostRecord = {},
-    options: NxMeteredSessionOptions = {},
+    options: RenderOptions = {},
     bodies: HoleBodies = irBodies,
   ): Rendered {
     return render(program, root, args, options, bodies);

@@ -45,3 +45,5 @@ export {
   type ComponentEvaluateResult, type ComponentInitOptions, type ComponentInitResult, type NxComponentInstance,
 } from "./lifecycle.js";
 export { NX_PRELUDE_VERSION } from "./prelude-image.js";
+/** @internal What the `session` entries of this package take from the root entry. Not part of the API. */
+export * as $internals from "./internals.js";

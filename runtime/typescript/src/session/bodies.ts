@@ -69,9 +69,13 @@ export type Body = Common & (
   | { readonly what: "arguments"; readonly function: PreparedDeclaration; readonly arguments: NxHostRecord }
 );
 
-/** What the `items` body gives. */
+/**
+ * What the `items` body gives. The items of a range are not held: each is made when its row is
+ * built, so a loop over a long range costs its rows and not its length.
+ */
 export interface Looped {
-  readonly items: NxCanonicalValue[];
+  readonly count: number;
+  item(position: number): NxCanonicalValue;
   readonly listed: boolean;
   readonly keys: NxCanonicalValue[] | undefined;
 }
@@ -161,7 +165,7 @@ export function finishProp(engine: Engine, at: FieldRef, content: boolean, value
   return normalized(engine, at, false, value);
 }
 
-function loopItems(context: EvalContext, node: number, entry: Uint32Array, iterable: NxCanonicalValue): [NxCanonicalValue[], boolean] {
+function loopItems(context: EvalContext, node: number, entry: Uint32Array, iterable: NxCanonicalValue): Omit<Looped, "keys"> {
   if (entry[0] === nodeKinds.forRange) {
     const range = integerRange(iterable);
     if (range === undefined) {
@@ -176,16 +180,15 @@ function loopItems(context: EvalContext, node: number, entry: Uint32Array, itera
         node,
       );
     }
-    const items: NxCanonicalValue[] = [];
-    for (let position = 0; position < range.count; position += 1) {
-      items.push(range.start + position);
-    }
-    return [items, true];
+    const start = range.start;
+    return { count: range.count, item: (position) => start + position, listed: true };
   }
   if (Array.isArray(iterable)) {
-    return [[...iterable], true];
+    return { count: iterable.length, item: (position) => iterable[position]!, listed: true };
   }
-  return isEmptyValue(iterable) ? [[], true] : [[iterable], false];
+  return isEmptyValue(iterable)
+    ? { count: 0, item: () => [], listed: true }
+    : { count: 1, item: () => iterable, listed: false };
 }
 
 /** The implementation over the IR evaluator. */
@@ -197,22 +200,22 @@ export const irBodies: HoleBodies = {
         return takenBranch(context, image.entry("nodes", body.node), body.node);
       case "items": {
         const entry = image.entry("nodes", body.node);
-        const [items, listed] = loopItems(context, body.node, entry, evalNode(entry[5]!, context));
+        const looped = loopItems(context, body.node, entry, evalNode(entry[5]!, context));
         // Each item's key, with the item and its index bound, before any row is matched.
         let keys: NxCanonicalValue[] | undefined;
         if (entry.length > 7) {
           keys = [];
           const itemSlot = entry[1]!;
           const indexSlot = entry[3]!;
-          for (let position = 0; position < items.length; position += 1) {
-            context.frame[itemSlot] = items[position]!;
+          for (let position = 0; position < looped.count; position += 1) {
+            context.frame[itemSlot] = looped.item(position);
             if (indexSlot !== NX_IR_NONE) {
               context.frame[indexSlot] = position;
             }
             keys.push(force(context, evalNode(entry[7]!, context)));
           }
         }
-        return { items, listed, keys } satisfies Looped;
+        return { ...looped, keys } satisfies Looped;
       }
       case "block":
         return undefined;

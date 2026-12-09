@@ -16,3 +16,5 @@ export { applyUpdate, callFunction, changedFields, diffRecords, evaluateFunction
 export { NxEnvironment, environment, type NxEnvironmentEntry } from "./environment.js";
 export { applyComponentStatePatch, constructComponentDescriptor, dispatchComponentActions, evaluateComponent, initializeComponent, normalizeComponentState, type ActionHandlerValue, type ComponentDispatchResult, type ComponentEvaluateResult, type ComponentInitOptions, type ComponentInitResult, type NxComponentInstance, } from "./lifecycle.js";
 export { NX_PRELUDE_VERSION } from "./prelude-image.js";
+/** @internal What the `session` entries of this package take from the root entry. Not part of the API. */
+export * as $internals from "./internals.js";

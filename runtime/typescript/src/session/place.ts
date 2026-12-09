@@ -139,22 +139,22 @@ export function fill(engine: Engine, block: BlockSlot): void {
     case nodeKinds.forRange: {
       const looped = runBlock(engine, block, block.site, "items") as Looped;
       if (looped.keys !== undefined) {
-        matchKeys(engine, block, looped.items, looped.keys);
+        matchKeys(engine, block, looped, looped.keys);
       }
       const rows: RowSlot[] = [];
       block.content = { kind: "for", rows };
       block.listed = looped.listed;
       const itemSlot = entry[1]!;
       const indexSlot = entry[3] === NX_IR_NONE ? undefined : entry[3]!;
-      looped.items.forEach((item, position) => {
-        const row: RowSlot = { kind: "row", parent: block, itemSlot, indexSlot, item, index: position, body: undefined };
+      for (let position = 0; position < looped.count; position += 1) {
+        const row: RowSlot = { kind: "row", parent: block, itemSlot, indexSlot, item: looped.item(position), index: position, body: undefined };
         engine.meter.iteration(block.site ?? (metered ? engine.meter.site : NO_SITE));
         const body = newBlock(row, childSpec(engine, block, entry[6]!, true));
         row.body = body;
         fill(engine, body);
         rows.push(row);
         block.len += body.len;
-      });
+      }
       return;
     }
     case nodeKinds.array: {
@@ -205,13 +205,13 @@ export function fill(engine: Engine, block: BlockSlot): void {
 }
 
 /** Charges one `key` event for each item's key and refuses a key an earlier item of the run has. */
-function matchKeys(engine: Engine, block: BlockSlot, items: readonly NxCanonicalValue[], keys: readonly NxCanonicalValue[]): void {
+function matchKeys(engine: Engine, block: BlockSlot, looped: Looped, keys: readonly NxCanonicalValue[]): void {
   const at = block.site ?? (metered ? engine.meter.site : NO_SITE);
   const seen = new Set<string>();
   keys.forEach((key, index) => {
     const text = signature(engine, key);
     if (seen.has(text)) {
-      fail("nx-ir-duplicate-key", duplicateKey(block, items[index]!, key), contextAt(engine, block.linked, block.declaration), block.node);
+      fail("nx-ir-duplicate-key", duplicateKey(block, looped.item(index), key), contextAt(engine, block.linked, block.declaration), block.node);
     }
     seen.add(text);
     engine.meter.key(at, keyCost(key));

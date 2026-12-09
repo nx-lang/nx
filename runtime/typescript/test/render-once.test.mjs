@@ -20,9 +20,7 @@ import { fileURLToPath } from "node:url";
 
 import { HostMirror, splitBatches } from "@nx-lang/value-stream";
 
-import { environment } from "../dist/src/environment.js";
-import { prepareNxIrModule } from "../dist/src/image.js";
-import { linkNxIrProgram } from "../dist/src/link.js";
+import { environment, linkNxIrProgram, prepareNxIrModule } from "../dist/src/index.js";
 import { $session } from "../dist/src/session/metered.js";
 
 const testRoot = fileURLToPath(new URL(".", import.meta.url));

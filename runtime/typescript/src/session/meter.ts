@@ -90,8 +90,8 @@ export interface SiteNames {
 export class Meter {
   readonly #limit: number;
   #left: number;
-  /** By `module, kind, index, hole, event` joined as a key; `undefined` in the guarded build. */
-  readonly #counts: Map<string, { site: Site; event: MeterEvent; count: number }> | undefined;
+  /** The counts by site; `undefined` in the guarded build, which has no such table. */
+  readonly #counts: Counts | undefined;
 
   /** The site of the computation running: where a loop iteration outside any function is counted. */
   #site: Site = NO_SITE;
@@ -129,55 +129,45 @@ export class Meter {
     this.#left -= units;
   }
 
-  #count(at: Site, event: MeterEvent): void {
-    const key = `${at.module},${at.kind},${at.index},${at.hole},${event}`;
-    const held = this.#counts!.get(key);
-    if (held === undefined) {
-      this.#counts!.set(key, { site: at, event, count: 1 });
-    } else {
-      held.count += 1;
-    }
-  }
-
   instantiation(at: Site): void {
     this.#spend(1);
     if (metered) {
-      this.#count(at, MeterEvent.instantiation);
+      count(this.#counts!, at, MeterEvent.instantiation);
     }
   }
 
   holeRun(at: Site): void {
     this.#spend(1);
     if (metered) {
-      this.#count(at, MeterEvent.holeRun);
+      count(this.#counts!, at, MeterEvent.holeRun);
     }
   }
 
   derivedRun(at: Site): void {
     this.#spend(1);
     if (metered) {
-      this.#count(at, MeterEvent.derivedRun);
+      count(this.#counts!, at, MeterEvent.derivedRun);
     }
   }
 
   component(at: Site): void {
     this.#spend(1);
     if (metered) {
-      this.#count(at, MeterEvent.component);
+      count(this.#counts!, at, MeterEvent.component);
     }
   }
 
   call(at: Site): void {
     this.#spend(1);
     if (metered) {
-      this.#count(at, MeterEvent.call);
+      count(this.#counts!, at, MeterEvent.call);
     }
   }
 
   iteration(at: Site): void {
     this.#spend(1);
     if (metered) {
-      this.#count(at, MeterEvent.iteration);
+      count(this.#counts!, at, MeterEvent.iteration);
     }
   }
 
@@ -185,14 +175,14 @@ export class Meter {
   key(at: Site, units: number): void {
     this.#spend(units);
     if (metered) {
-      this.#count(at, MeterEvent.key);
+      count(this.#counts!, at, MeterEvent.key);
     }
   }
 
   handlerRun(at: Site): void {
     this.#spend(1);
     if (metered) {
-      this.#count(at, MeterEvent.handlerRun);
+      count(this.#counts!, at, MeterEvent.handlerRun);
     }
   }
 
@@ -202,57 +192,72 @@ export class Meter {
    * is named and sorts by its name. The guarded build reports nothing.
    */
   report(names: SiteNames, ops: number, cells: number): NxMeterReport | undefined {
-    if (!metered) {
-      return undefined;
-    }
-    const lines = Array.from(this.#counts!.values(), ({ site: at, event, count }) => {
-      const declared = at.kind >= SiteKind.component;
-      return {
-        module: at.module,
-        kind: at.kind,
-        index: declared ? 0 : at.index,
-        hole: at.hole,
-        name: declared ? names.declaration(at.module, at.index) : undefined,
-        event,
-        count,
-      };
-    });
-    const text = (name: string | undefined): string => name ?? "";
-    lines.sort((left, right) =>
-      left.module - right.module
-      || left.kind - right.kind
-      || left.index - right.index
-      || left.hole - right.hole
-      // Rust orders `None` before `Some`, and names by their UTF-8 bytes, which is code point order.
-      || Number(left.name !== undefined) - Number(right.name !== undefined)
-      || compareCodePoints(text(left.name), text(right.name))
-      || left.event - right.event);
-    const sites: NxMeterSite[] = [];
-    let previous: (typeof lines)[number] | undefined;
-    let current: Record<string, unknown> | undefined;
-    for (const line of lines) {
-      const same = previous !== undefined
-        && previous.module === line.module && previous.kind === line.kind && previous.index === line.index
-        && previous.hole === line.hole && previous.name === line.name;
-      if (!same) {
-        current = { module: names.identity(line.module), kind: siteKindNames[line.kind]! };
-        if (line.name !== undefined) {
-          current.name = line.name;
-        } else if (line.kind === SiteKind.node) {
-          current.node = line.index;
-        } else if (line.kind === SiteKind.hole) {
-          current.template = line.index;
-          current.hole = line.hole;
-        } else {
-          current.template = line.index;
-        }
-        sites.push(current as unknown as NxMeterSite);
-      }
-      current![eventNames[line.event]!] = line.count;
-      previous = line;
-    }
-    return { sites, flushes: [{ ops, cells }] };
+    return metered ? reportOf(this.#counts!, names, ops, cells) : undefined;
   }
+}
+
+/** The counts of one call, by `module, kind, index, hole, event` joined as a key. */
+type Counts = Map<string, { site: Site; event: MeterEvent; count: number }>;
+
+/** Counts one event at a site. Only the metered build calls it, so only that build holds it. */
+function count(counts: Counts, at: Site, event: MeterEvent): void {
+  const key = `${at.module},${at.kind},${at.index},${at.hole},${event}`;
+  const held = counts.get(key);
+  if (held === undefined) {
+    counts.set(key, { site: at, event, count: 1 });
+  } else {
+    held.count += 1;
+  }
+}
+
+function reportOf(counts: Counts, names: SiteNames, ops: number, cells: number): NxMeterReport {
+  const lines = Array.from(counts.values(), ({ site: at, event, count }) => {
+    const declared = at.kind >= SiteKind.component;
+    return {
+      module: at.module,
+      kind: at.kind,
+      index: declared ? 0 : at.index,
+      hole: at.hole,
+      name: declared ? names.declaration(at.module, at.index) : undefined,
+      event,
+      count,
+    };
+  });
+  const text = (name: string | undefined): string => name ?? "";
+  lines.sort((left, right) =>
+    left.module - right.module
+    || left.kind - right.kind
+    || left.index - right.index
+    || left.hole - right.hole
+    // Rust orders `None` before `Some`, and names by their UTF-8 bytes, which is code point order.
+    || Number(left.name !== undefined) - Number(right.name !== undefined)
+    || compareCodePoints(text(left.name), text(right.name))
+    || left.event - right.event);
+  const sites: NxMeterSite[] = [];
+  let previous: (typeof lines)[number] | undefined;
+  let current: Record<string, unknown> | undefined;
+  for (const line of lines) {
+    const same = previous !== undefined
+      && previous.module === line.module && previous.kind === line.kind && previous.index === line.index
+      && previous.hole === line.hole && previous.name === line.name;
+    if (!same) {
+      current = { module: names.identity(line.module), kind: siteKindNames[line.kind]! };
+      if (line.name !== undefined) {
+        current.name = line.name;
+      } else if (line.kind === SiteKind.node) {
+        current.node = line.index;
+      } else if (line.kind === SiteKind.hole) {
+        current.template = line.index;
+        current.hole = line.hole;
+      } else {
+        current.template = line.index;
+      }
+      sites.push(current as unknown as NxMeterSite);
+    }
+    current![eventNames[line.event]!] = line.count;
+    previous = line;
+  }
+  return { sites, flushes: [{ ops, cells }] };
 }
 
 /** Orders two strings by their code points, which is the order of their UTF-8 bytes. */

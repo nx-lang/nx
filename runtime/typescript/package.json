@@ -19,6 +19,14 @@
     ".": {
       "types": "./dist/src/index.d.ts",
       "import": "./dist/src/index.js"
+    },
+    "./session": {
+      "types": "./dist/src/session/index.d.ts",
+      "import": "./dist/src/session/index.js"
+    },
+    "./session/metered": {
+      "types": "./dist/src/session/metered.d.ts",
+      "import": "./dist/src/session/metered.js"
     }
   },
   "types": "./dist/src/index.d.ts",
@@ -27,7 +35,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs && node dist/test/runtime.test.js && node test/corpus.test.mjs && node test/templates.test.mjs && node test/session-encode.test.mjs && node test/session-meter.test.mjs && node test/emitted-ir.test.mjs && node test/math.test.mjs && node test/color.test.mjs && node test/graphics.test.mjs && node test/geometry.test.mjs && node bench/core.test.mjs",
+    "test": "node build.mjs && node dist/test/runtime.test.js && node test/corpus.test.mjs && node test/templates.test.mjs && node test/session-encode.test.mjs && node test/session-meter.test.mjs && node test/render-once.test.mjs && node test/session-bundles.test.mjs && node test/session.test.mjs && node test/emitted-ir.test.mjs && node test/math.test.mjs && node test/color.test.mjs && node test/graphics.test.mjs && node test/geometry.test.mjs && node bench/core.test.mjs",
     "bench": "node build.mjs && node bench/run.mjs",
     "bench:compare": "node build.mjs && node bench/compare.mjs",
     "prepack": "pnpm run build",
