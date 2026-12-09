@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use nx_ir::{NxIrArtifact, NxIrImage};
 use nx_value::NxValue;
 use nx_value_stream::mirror::HostMirror;
+use nx_value_stream::schema::{float_as_int, Declared};
 use nx_value_stream::wire::{decode_batch, decode_dispatch, split_batches, type_kind};
 use nx_value_stream::{dispatch, ReferenceProducer, Schema};
 use serde_json::{json, Value as Json};
@@ -183,14 +184,26 @@ fn corpus_programs() -> Vec<Program> {
     dirs.iter().filter_map(|dir| load_program(dir)).collect()
 }
 
+/// A float as a read-back may hold it: the int the untyped-position rule writes it as, where
+/// it would write one. A read-back does not say which positions were typed, so the comparison
+/// takes an integral float and its int as one number everywhere.
+fn number(value: f64) -> NxValue {
+    match float_as_int(value, Declared::Any) {
+        Some(int) => NxValue::Int(int),
+        None if value.is_nan() => NxValue::Float(f64::NAN),
+        None => NxValue::Float(value),
+    }
+}
+
 /// Normalizes a value for comparison with a read-back: `null` as the empty value, `int32` and
-/// `float32` widened, and handler tokens renumbered by order of first appearance.
+/// `float32` widened, an integral float as its int, and handler tokens renumbered by order of
+/// first appearance.
 fn normalize(value: &NxValue, tokens: &mut Vec<String>) -> NxValue {
     match value {
         NxValue::Null => NxValue::empty(),
         NxValue::Int32(v) => NxValue::Int(i64::from(*v)),
-        NxValue::Float32(v) => NxValue::Float(f64::from(*v)),
-        NxValue::Float(v) if v.is_nan() => NxValue::Float(f64::NAN),
+        NxValue::Float32(v) => number(f64::from(*v)),
+        NxValue::Float(v) => number(*v),
         NxValue::Array(items) => {
             NxValue::Array(items.iter().map(|v| normalize(v, tokens)).collect())
         }

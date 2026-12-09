@@ -683,6 +683,75 @@ let page() = <main>{tab("One", <Editor />)}</main>
     );
 }
 
+/// The `whole` field of the record a root renders, as the first batch holds it.
+fn whole_of(program: &Program, root: &str, args: &[(&str, NxValue)]) -> NxValue {
+    let args: BTreeMap<String, NxValue> = args
+        .iter()
+        .map(|(name, value)| ((*name).to_string(), value.clone()))
+        .collect();
+    let options = SessionOptions::default();
+    let once = program
+        .render_once_reported(root, &args, Environment::default(), &options)
+        .expect("the root renders");
+    match once.value {
+        NxValue::Record { mut properties, .. } => properties.remove("whole").expect("whole"),
+        other => panic!("expected a record, got {other:?}"),
+    }
+}
+
+const NUMBERS_AT_AN_INT_FIELD: &str = r#"
+    type Typed = { whole:int }
+    let typed(whole:int): Typed = { <Typed whole={whole} /> }
+    let squared(x:int): Typed = { <Typed whole={x * x} /> }
+    let negated(x:int): Typed = { <Typed whole={x * -1} /> }
+"#;
+
+#[test]
+fn a_float_a_host_passes_at_an_int_field_is_an_int_only_within_the_safe_range() {
+    let program = program(NUMBERS_AT_AN_INT_FIELD);
+    let typed = |value: f64| whole_of(&program, "typed", &[("whole", NxValue::Float(value))]);
+    let limit = 9_007_199_254_740_992.0_f64;
+    assert_eq!(typed(4.0), NxValue::Int(4));
+    assert_eq!(typed(-0.0), NxValue::Int(0));
+    assert_eq!(typed(limit), NxValue::Int(1 << 53));
+    assert_eq!(typed(-limit), NxValue::Int(-(1 << 53)));
+    // Beyond 2^53, a fraction and a number that is no number: the float the host passed.
+    for value in [
+        limit + 2.0,
+        -limit - 2.0,
+        1_152_921_504_606_846_976.0,
+        9_223_372_036_854_775_808.0,
+        1e20,
+        -1e20,
+        1e300,
+        1.5,
+        f64::INFINITY,
+    ] {
+        match typed(value) {
+            NxValue::Float(found) => assert_eq!(found.to_bits(), value.to_bits(), "{value}"),
+            other => panic!("{value} is written as {other:?}"),
+        }
+    }
+}
+
+/// Integer arithmetic wraps at 64 bits (`docs/nx-ir-format.md`, *Rust runtime*), so a product
+/// that passes `2^63` is written as the wrapped int. The TypeScript runtime holds a number there
+/// and writes it as a float; the two agree within the safe range only.
+#[test]
+fn a_computed_int_beyond_the_safe_range_is_a_wrapping_64_bit_int() {
+    let program = program(NUMBERS_AT_AN_INT_FIELD);
+    let squared = |x: i64| whole_of(&program, "squared", &[("x", NxValue::Int(x))]);
+    assert_eq!(squared(1 << 26), NxValue::Int(1 << 52));
+    assert_eq!(squared(94_906_266), NxValue::Int(9_007_199_326_062_756));
+    assert_eq!(squared(1 << 31), NxValue::Int(1 << 62));
+    assert_eq!(squared(1 << 32), NxValue::Int(0));
+    assert_eq!(squared(1 << 40), NxValue::Int(0));
+    assert_eq!(
+        whole_of(&program, "negated", &[("x", NxValue::Int(0))]),
+        NxValue::Int(0)
+    );
+}
+
 #[test]
 fn a_function_that_renders_itself_ends_at_a_guard() {
     // Whichever guard the options reach first stops it. An unoptimized build uses more stack for
@@ -807,6 +876,45 @@ let page(n: int) = <Nest n={n} />
     assert!(render_under(&program, "page", r#"{ "n": 4 }"#, &options).is_ok());
     let error = render_under(&program, "page", r#"{ "n": 5 }"#, &options).expect_err("six levels");
     assert_eq!(limit(&error).name, "maxComponentDepth");
+}
+
+/// The default depth is 100 component instances, the root's among them. An unoptimized build
+/// uses more stack for each level than the default budget has for a hundred, and ends at
+/// `maxStackBytes` first, so the default depth is tested with a stack the nesting stays within.
+#[test]
+fn the_default_component_depth_is_a_hundred_where_the_stack_allows() {
+    const SOURCE: &str = r#"
+component <Nest depth:int /> = { if depth > 0 { <div><Nest depth={depth - 1} /></div> } else { <i /> } }
+let page(depth: int) = <Nest depth={depth} />
+"#;
+    let error = std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(|| {
+            let program = program(SOURCE);
+            let roomy = SessionOptions {
+                max_stack_bytes: 128 << 20,
+                ..SessionOptions::default()
+            };
+            assert!(render_under(&program, "page", r#"{ "depth": 99 }"#, &roomy).is_ok());
+            render_under(&program, "page", r#"{ "depth": 100 }"#, &roomy).expect_err("101 levels")
+        })
+        .expect("a thread")
+        .join()
+        .expect("the build fails");
+    assert_eq!(limit(&error).name, "maxComponentDepth");
+    assert_eq!(limit(&error).value, Some(100));
+    // Under the default stack budget whichever of the two guards is reached first stops it.
+    let error = render_under(
+        &program(SOURCE),
+        "page",
+        r#"{ "depth": 100 }"#,
+        &SessionOptions::default(),
+    )
+    .expect_err("101 levels");
+    assert!(
+        ["maxComponentDepth", "maxStackBytes"].contains(&limit(&error).name),
+        "{error}"
+    );
 }
 
 #[test]

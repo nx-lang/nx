@@ -223,7 +223,7 @@ jobs:
   rust:
     name: 🦀 Rust
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
       with:
@@ -284,12 +284,14 @@ jobs:
     # validation's cases through it as it is committed. So a `dist` that is not what its source
     # builds to is a failure here, where it is made: a built file that differs, or one that was
     # never committed. The directory is listed in the package's `.gitignore` and its files are
-    # added by force, so `--ignored` is what makes a new file show.
+    # added by force, so `--ignored` is what makes a new file show. The runtime's session modules
+    # compile against `@nx-lang/value-stream`, so that package is built before it, as
+    # `pnpm -r build` above does.
     - name: 🔎 Verify the committed TypeScript runtime build is current
       run: |
         changed=$(git status --porcelain --ignored runtime/typescript/dist)
         if [ -n "$changed" ]; then
-          echo "runtime/typescript/dist is not what runtime/typescript/src builds to. Run 'pnpm --filter @nx-lang/ir-runtime build' and commit the result:"
+          echo "runtime/typescript/dist is not what runtime/typescript/src builds to. Run 'pnpm --filter \"@nx-lang/ir-runtime...\" build', which builds @nx-lang/value-stream first, and commit the result:"
           echo "$changed"
           exit 1
         fi
@@ -355,9 +357,15 @@ jobs:
   # for this one, one straight after the other on this runner, and a call is named when this
   # revision is slower over the rounds. On a pull request the base is the revision the change is
   # based on. On a push it is the last release, which is what shows several small slowdowns that
-  # no one pull request was named for; the timings of this revision alone follow, as a record. It
-  # needs Node and nothing else: every revision's build and corpus images are committed. A shared
-  # runner is noisy, so the job reports and never fails the workflow.
+  # no one pull request was named for; the timings of this revision alone follow, as a record.
+  # Every revision's build of the runtime and its corpus images are committed, so nothing of the
+  # runtime is built here. Its `session` entry imports `@nx-lang/value-stream`, whose build is not
+  # committed: the job installs the runtime package with its dependencies, which links that
+  # package into the runtime's `node_modules`, and builds it, with pnpm; the harness gives the
+  # base revision's build the same copy, so the `renderOnce` rows compare the runtime and not the
+  # decoder. A base from before the `session` entry has no such rows to compare, and a build whose
+  # `session` entry is there and does not load ends the harness with an error. A shared runner
+  # is noisy, so the job reports and never fails the workflow.
   runtime-performance:
     name: ⏱ Runtime performance
     runs-on: ubuntu-latest
@@ -367,10 +375,17 @@ jobs:
     - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
       with:
         fetch-depth: 0 # The comparison reads the base revision's build and images from Git.
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v4
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: '24'
+        cache: 'pnpm'
+    - name: 🛠 Build the value stream package
+      run: |
+        pnpm install --frozen-lockfile --filter "@nx-lang/ir-runtime..."
+        pnpm --filter @nx-lang/value-stream build
     # On a pull request the checkout is the merge of the change into the base branch, so the tip
     # of that branch is the revision the checkout is based on.
     - name: ⏱ Compare with the base revision

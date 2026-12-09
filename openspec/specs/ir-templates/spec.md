@@ -242,9 +242,9 @@ by root node index.
 - **THEN** it SHALL be able to find the template whose root is `n` by binary search
 
 ### Requirement: A reader validates the templates section
-When an image has a templates section, the Rust IR reader SHALL validate it before answering any
-question about the image, and SHALL refuse a section that fails with the diagnostic
-`nx-ir-templates`. It SHALL check:
+When an image has a templates section, the Rust IR reader and the TypeScript runtime's reader SHALL
+each validate it before answering any question about the image, and SHALL refuse a section that
+fails with the diagnostic `nx-ir-templates`. It SHALL check:
 
 - layouts and fixed widths, every index inside its table, templates strictly increasing by root,
   and `root` equal to tnode `0`'s node;
@@ -287,30 +287,37 @@ and no string, and SHALL take time linear in the cells it reads, or `n log n` wh
 tnode's entries to the node's, so that an image a stranger supplies cannot make opening it
 quadratic.
 
-What a template assumes about a declaration in a linked module SHALL be checked when the Rust runtime
+What a template assumes about a declaration in a linked module SHALL be checked when either IR runtime
 links a program, and a template that fails SHALL make linking fail with `nx-ir-templates-link`,
 naming the module, the template and the declaration: the field references into it, the constness of its union
 cases, whether a literal is the field's value at the field's type, which field is its content field
-and whether that field admits many items, which fields have a default, and its emits. The TypeScript
-runtime SHALL keep skipping the section.
+and whether that field admits many items, which fields have a default, and its emits.
+
+The malformed sections the Rust tests refuse SHALL be kept as image files under
+`specs/ir-templates/refused/`, with a `refused.json` naming each file's expected diagnostic, written
+by a Rust test under `NX_UPDATE_CORPUS=1` and checked unchanged otherwise, and both readers SHALL
+refuse every one with that diagnostic. Link refusals SHALL be kept as pairs under
+`specs/ir-templates/refused/link/`, a module and the revision of a library it is linked against
+with the version check off, and both runtimes SHALL fail linking each pair with
+`nx-ir-templates-link`.
 
 #### Scenario: A construction left out of the section is refused
 - **WHEN** an image's templates section omits one construction node of the node table
-- **THEN** the Rust reader SHALL refuse the image with `nx-ir-templates`, naming the node
+- **THEN** both readers SHALL refuse the image with `nx-ir-templates`, naming the node
 
 #### Scenario: A `{}` static at a content position is refused
 - **WHEN** an image's template holds a static entry whose node is an empty `array` at a content
   position
-- **THEN** the Rust reader SHALL refuse the image with `nx-ir-templates`
+- **THEN** both readers SHALL refuse the image with `nx-ir-templates`
 
 #### Scenario: A static number a float32 field refuses is refused
 - **WHEN** an image's static entry at a local `float32` field holds the constant `16777217.0`
-- **THEN** the Rust reader SHALL refuse the image with `nx-ir-templates`
+- **THEN** both readers SHALL refuse the image with `nx-ir-templates`
 - **AND** SHALL accept the same entry holding `0.623`, which a consumer rounds
 
 #### Scenario: Entries out of order are refused
 - **WHEN** two static entries of a tnode are swapped, or a default hole is moved before a value hole
-- **THEN** the Rust reader SHALL refuse the image with `nx-ir-templates`
+- **THEN** both readers SHALL refuse the image with `nx-ir-templates`
 
 #### Scenario: A damaged section is refused, never misread
 - **WHEN** the corpus damage sweep overwrites any cell of a swept image's templates section
@@ -322,9 +329,17 @@ runtime SHALL keep skipping the section.
   with `allow_version_mismatch` against a `lib` whose `Button` has no default for `size`
 - **THEN** linking SHALL fail with `nx-ir-templates-link`, naming `app`, the template and `Button`
 
-#### Scenario: The TypeScript runtime skips the section
-- **WHEN** the TypeScript runtime prepares an image with a templates section
-- **THEN** it SHALL prepare and evaluate the module as it does without the section
+#### Scenario: The TypeScript runtime refuses a section the Rust reader refuses
+- **WHEN** the TypeScript runtime prepares any image under `specs/ir-templates/refused/` outside
+  `link/`
+- **THEN** `prepareNxIrModule` SHALL throw `NxIrRuntimeError` with the diagnostic `refused.json` names
+- **AND** `tryPrepareNxIrModule` SHALL return the same diagnostic as a result
+
+#### Scenario: Both runtimes refuse each link pair
+- **WHEN** either runtime links a pair under `specs/ir-templates/refused/link/` with the version
+  check off
+- **THEN** linking SHALL fail with `nx-ir-templates-link`, naming the module, the template and the
+  declaration
 
 ### Requirement: Explain prints the templates and their statistics
 `nxlang ir explain` SHALL print a templates block after the declarations, each template as a tree
@@ -396,7 +411,7 @@ does not round, or a wrong hole, SHALL make the expander report a disagreement.
 Emitting the templates section SHALL NOT change the value, diagnostics, origins or operation counts
 of any evaluation of a well-formed image in either IR runtime. The corpus SHALL record the same
 values and operation counts with the section as without it. A malformed templates section SHALL be
-refused by the Rust runtime and skipped by the TypeScript runtime until phase 4.
+refused by both IR runtimes.
 
 #### Scenario: Corpus counts are unchanged
 - **WHEN** the corpus images are regenerated with the templates section

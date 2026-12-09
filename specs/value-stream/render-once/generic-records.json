@@ -28,6 +28,9 @@
           "name": "startOf"
         }
       ]
+    },
+    "value": {
+      "int": "1"
     }
   },
   "main.nx::ints": {
@@ -47,6 +50,17 @@
           "node": 2
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "end": {
+          "int": "5"
+        },
+        "start": {
+          "int": "1"
+        }
+      },
+      "record": "Range"
     }
   },
   "main.nx::moved": {
@@ -78,6 +92,17 @@
           "name": "patch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "end": {
+          "int": "9"
+        },
+        "start": {
+          "int": "1"
+        }
+      },
+      "record": "Range"
     }
   },
   "main.nx::names": {
@@ -97,6 +122,17 @@
           "node": 5
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "key": {
+          "string": "a"
+        },
+        "value": {
+          "int": "1"
+        }
+      },
+      "record": "Pair"
     }
   },
   "main.nx::patch": {
@@ -116,6 +152,14 @@
           "node": 15
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "end": {
+          "int": "9"
+        }
+      },
+      "record": "Range.Update"
     }
   },
   "main.nx::plan": {
@@ -141,6 +185,29 @@
           "name": "ints"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "label": {
+          "string": "week"
+        },
+        "slots": {
+          "list": [
+            {
+              "fields": {
+                "end": {
+                  "int": "5"
+                },
+                "start": {
+                  "int": "1"
+                }
+              },
+              "record": "Range"
+            }
+          ]
+        }
+      },
+      "record": "Schedule"
     }
   },
   "main.nx::root": {
@@ -166,6 +233,17 @@
           "name": "ints"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "end": {
+          "int": "5"
+        },
+        "start": {
+          "int": "1"
+        }
+      },
+      "record": "Range"
     }
   },
   "main.nx::span": {
@@ -215,6 +293,9 @@
           "name": "startOf"
         }
       ]
+    },
+    "value": {
+      "int": "8"
     }
   }
 }

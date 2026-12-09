@@ -16,6 +16,14 @@
           "node": 1
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "name": {
+          "string": "Ada"
+        }
+      },
+      "record": "Person"
     }
   },
   "main.nx::anonymous": {
@@ -47,6 +55,9 @@
           "name": "withoutAuthor"
         }
       ]
+    },
+    "value": {
+      "string": "by anonymous"
     }
   },
   "main.nx::cleared": {
@@ -66,6 +77,14 @@
           "node": 79
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "nick": {
+          "null": true
+        }
+      },
+      "record": "Person.Update"
     }
   },
   "main.nx::clearedNick": {
@@ -91,6 +110,14 @@
           "name": "cleared"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "name": {
+          "string": "Ada"
+        }
+      },
+      "record": "Person"
     }
   },
   "main.nx::has": {
@@ -128,6 +155,9 @@
           "name": "withAuthor"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::hasNot": {
@@ -159,6 +189,9 @@
           "name": "withoutAuthor"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::isNotTagged": {
@@ -190,6 +223,9 @@
           "name": "withoutAuthor"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::isTagged": {
@@ -227,6 +263,9 @@
           "name": "withAuthor"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::lone": {
@@ -252,6 +291,23 @@
           "node": 72
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "items": {
+          "list": [
+            {
+              "fields": {
+                "n": {
+                  "int": "1"
+                }
+              },
+              "record": "Item"
+            }
+          ]
+        }
+      },
+      "record": "Box"
     }
   },
   "main.nx::name": {
@@ -289,6 +345,9 @@
           "name": "withAuthor"
         }
       ]
+    },
+    "value": {
+      "string": "Ada"
     }
   },
   "main.nx::named": {
@@ -326,6 +385,9 @@
           "name": "withAuthor"
         }
       ]
+    },
+    "value": {
+      "string": "by Ada"
     }
   },
   "main.nx::noName": {
@@ -357,6 +419,9 @@
           "name": "withoutAuthor"
         }
       ]
+    },
+    "value": {
+      "empty": true
     }
   },
   "main.nx::noNick": {
@@ -394,6 +459,9 @@
           "name": "withAuthor"
         }
       ]
+    },
+    "value": {
+      "empty": true
     }
   },
   "main.nx::renamed": {
@@ -413,6 +481,14 @@
           "node": 81
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "name": {
+          "string": "Bo"
+        }
+      },
+      "record": "Person.Update"
     }
   },
   "main.nx::root": {
@@ -444,6 +520,32 @@
           "name": "withAuthor"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "author": {
+          "fields": {
+            "name": {
+              "string": "Ada"
+            }
+          },
+          "record": "Person"
+        },
+        "tags": {
+          "list": [
+            {
+              "string": "x"
+            },
+            {
+              "string": "y"
+            }
+          ]
+        },
+        "title": {
+          "string": "A"
+        }
+      },
+      "record": "Book"
     }
   },
   "main.nx::several": {
@@ -469,6 +571,31 @@
           "node": 77
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "items": {
+          "list": [
+            {
+              "fields": {
+                "n": {
+                  "int": "1"
+                }
+              },
+              "record": "Item"
+            },
+            {
+              "fields": {
+                "n": {
+                  "int": "2"
+                }
+              },
+              "record": "Item"
+            }
+          ]
+        }
+      },
+      "record": "Box"
     }
   },
   "main.nx::withAuthor": {
@@ -494,6 +621,32 @@
           "name": "ada"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "author": {
+          "fields": {
+            "name": {
+              "string": "Ada"
+            }
+          },
+          "record": "Person"
+        },
+        "tags": {
+          "list": [
+            {
+              "string": "x"
+            },
+            {
+              "string": "y"
+            }
+          ]
+        },
+        "title": {
+          "string": "A"
+        }
+      },
+      "record": "Book"
     }
   },
   "main.nx::withoutAuthor": {
@@ -513,6 +666,14 @@
           "node": 10
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "title": {
+          "string": "B"
+        }
+      },
+      "record": "Book"
     }
   },
   "main.nx::writtenEmpty": {
@@ -532,6 +693,14 @@
           "node": 14
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "title": {
+          "string": "C"
+        }
+      },
+      "record": "Book"
     }
   }
 }

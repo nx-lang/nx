@@ -3,7 +3,7 @@
     "source": "math-library/main.nx::root",
     "values": [
       {
-        "float": "0000000000000000"
+        "int": "0"
       }
     ]
   }

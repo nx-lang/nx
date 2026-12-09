@@ -1,0 +1,1245 @@
+/**
+ * The template engine: what a program gives every build (the class of each node, the stream
+ * template each template node derives to and how its holes are filled), and what one build holds
+ * while it runs, as the Rust session's `engine.rs` has them.
+ *
+ * <para>The engine runs the evaluator with itself attached. A construction that is the root of a
+ * stream template, or of an authored component, then yields a fragment and evaluates nothing.
+ * Placing a fragment instantiates its template in the live tree (`live.ts`): one computation for
+ * each hole, run over the frame of the scope that made the fragment and in the environment of the
+ * place. An authored component is replaced by what its body places. What is placed is written as
+ * symbolic ops, children before parents, which `encode.ts` turns into a batch. The build is in
+ * `place.ts`.</para>
+ */
+import { capturedOverrides, enterKept, environmentIndex, environmentValueOf, inEnvironment, nodeChildren, placeSets, provideCells, pushedTouches, slotsRead, stampEnvironment, withRunEnvironment, } from "../environment.js";
+import { NxFragment, captureContent, evalNode, evalPlain, forcing, isFunctionReference, isObject, resolveReference, } from "../evaluate.js";
+import { NX_IR_NONE, NxIrRuntimeError, fail, nodeKinds, } from "../image.js";
+import { isActionHandler } from "../lifecycle.js";
+import { HANDLER_FIELD, IrHoleKind, StreamHoleKind, derive, readIrTemplate, } from "./derive.js";
+import { sameScope } from "./live.js";
+import { Meter, NO_SITE, SiteKind, site } from "./meter.js";
+import { Namespace, Schema, TypeKind, elementShapes, linkOrder } from "./schema.js";
+import { NodeRuns, Tables } from "./tables.js";
+const metered = typeof METERED === "undefined" ? true : METERED;
+const TEMPLATES = "nx-ir-templates";
+export function internal(message) {
+    return fail(TEMPLATES, message);
+}
+// ------------------------------------------------------------------------------------------------
+// What a program gives every build
+// ------------------------------------------------------------------------------------------------
+/** What the engine does with a node when the evaluator reaches it. */
+export const Class = {
+    /** Ordinary evaluation. */
+    plain: 0,
+    /** A construction that yields a fragment. */
+    lazy: 1,
+    /** The expression of a value or items hole on a stream node: one hole run at the hole's site. */
+    hole: 2,
+    /** A nested block position: one hole run at the node's own site. */
+    block: 3,
+};
+/** The one hole whose computation gives a prop its whole value. */
+export function onlyHole(parts) {
+    const only = parts.parts.length === 1 ? parts.parts[0] : undefined;
+    return only !== undefined && "hole" in only ? only.hole : undefined;
+}
+/** A construction node's properties: each name, `undefined` for a spread, and its node. */
+function propertiesOf(image, node) {
+    const entry = image.entry("nodes", node);
+    let at;
+    switch (entry[0]) {
+        case nodeKinds.element:
+        case nodeKinds.record:
+        case nodeKinds.component:
+            at = 3;
+            break;
+        case nodeKinds.unionCase:
+            at = 4;
+            break;
+        default:
+            return undefined;
+    }
+    const count = entry[at];
+    const properties = [];
+    for (let index = 0; index < count; index += 1) {
+        const name = image.string(entry[at + 1 + 2 * index]);
+        properties.push([name === "$spread" ? undefined : name, entry[at + 2 + 2 * index]]);
+    }
+    return { properties, content: entry[at + 1 + 2 * count] };
+}
+/** The declaration a construction node names, and the fields it constructs. */
+function constructed(linked, node) {
+    const image = linked.module.artifact;
+    const entry = image.entry("nodes", node);
+    const kind = entry[0];
+    if (kind !== nodeKinds.record && kind !== nodeKinds.unionCase && kind !== nodeKinds.component) {
+        return undefined;
+    }
+    let found;
+    try {
+        found = resolveReference(linked, entry[1], image.string(entry[2]));
+    }
+    catch {
+        return undefined;
+    }
+    const declared = found.declaration.kind;
+    if (kind === nodeKinds.record && declared.tag === "record") {
+        return { ...found, fields: declared.fields, props: false };
+    }
+    if (kind === nodeKinds.component && declared.tag === "component") {
+        return { ...found, fields: declared.props, props: true };
+    }
+    if (kind === nodeKinds.unionCase && declared.tag === "union") {
+        const name = image.string(entry[3]);
+        const unionCase = declared.cases.find((candidate) => candidate.name === name);
+        return unionCase === undefined ? undefined : { ...found, fields: unionCase.fields, props: false };
+    }
+    return undefined;
+}
+/** The lowest IR hole a stream hole's source names: where the hole stands in the build's order. */
+function firstHole(source, ir) {
+    switch (source.kind) {
+        case "hole":
+        case "spreadField":
+            return source.hole;
+        case "component":
+        case "inlineRecord":
+            return ir.nodes[source.tnode]?.holeStart ?? 0xffffffff;
+        case "merged":
+            return source.sources.reduce((least, each) => Math.min(least, firstHole(each, ir)), 0xffffffff);
+        case "static":
+            return 0xffffffff;
+    }
+}
+function streamInfo(linked, schema, ir, template) {
+    const image = linked.module.artifact;
+    const broken = () => internal(`Module '${linked.module.identity}': a derived template names a node out of range`);
+    const nodes = [];
+    const childNs = [];
+    let addressable = 0;
+    for (const tnode of template.tnodes) {
+        nodes.push((ir.nodes[tnode.irTnode] ?? broken()).node);
+        const type = schema.get(tnode.type);
+        const around = tnode.parent === undefined ? template.ns : (childNs[tnode.parent] ?? broken());
+        childNs.push(type.kind !== TypeKind.element ? around : type.ns === Namespace.svg && type.name === "foreignObject" ? Namespace.html : type.ns);
+        if (tnode.addressable) {
+            addressable += 1;
+        }
+    }
+    const plain = [];
+    // The group of each stream node that has a spread, by stream node.
+    const groups = new Map();
+    const holes = [];
+    for (const hole of template.holes) {
+        const tnode = template.tnodes[hole.tnode] ?? broken();
+        const construction = nodes[hole.tnode];
+        const type = schema.get(tnode.type);
+        const field = type.fields[hole.field] ?? broken();
+        const made = constructed(linked, construction);
+        const at = made?.fields.findIndex((declared) => declared.name === field.name) ?? -1;
+        const declared = made === undefined || at < 0 ? undefined : { ...made, field: at };
+        let src;
+        const source = hole.source;
+        if (source.kind === "hole") {
+            const found = ir.holes[source.hole] ?? broken();
+            if (found.kind === IrHoleKind.default) {
+                plain.push({
+                    kind: "default", hole: source.hole, node: found.node === NX_IR_NONE ? undefined : found.node, field: declared ?? broken(),
+                    construction,
+                });
+                src = { kind: "plain", plain: plain.length - 1, at: 0 };
+            }
+            else {
+                src = { kind: "block", hole: source.hole, node: found.node };
+            }
+        }
+        else if (source.kind === "component") {
+            src = { kind: "component", tnode: source.tnode, node: (ir.nodes[source.tnode] ?? broken()).node };
+        }
+        else if (source.kind === "inlineRecord") {
+            src = { kind: "inline", node: (ir.nodes[source.tnode] ?? broken()).node };
+        }
+        else {
+            const properties = (propertiesOf(image, construction) ?? broken()).properties;
+            let group = groups.get(hole.tnode);
+            if (group === undefined) {
+                plain.push({
+                    kind: "group", hole: firstHole(source, ir),
+                    entries: properties.filter(([name]) => name === undefined).map(([, node]) => [undefined, node]),
+                    fields: [],
+                });
+                group = plain.length - 1;
+                groups.set(hole.tnode, group);
+            }
+            const sources = source.kind === "merged" ? source.sources : [source];
+            let conditional;
+            for (const each of sources) {
+                if (each.kind === "hole" && ir.holes[each.hole]?.kind === IrHoleKind.default) {
+                    const node = ir.holes[each.hole].node;
+                    conditional = { hole: each.hole, node: node === NX_IR_NONE ? undefined : node };
+                    break;
+                }
+            }
+            const info = plain[group];
+            if (info.kind !== "group") {
+                return broken();
+            }
+            const index = info.fields.length;
+            info.fields.push({ name: field.name, field: declared, default: conditional });
+            // The plain property that sets the field, in its place among the spreads.
+            const merged = [];
+            for (const [name, node] of properties) {
+                if (name === undefined) {
+                    merged.push([undefined, node]);
+                }
+                else if (name === field.name) {
+                    merged.push([index, node]);
+                }
+                else {
+                    const known = info.entries.find(([target, held]) => target !== undefined && held === node);
+                    if (known !== undefined) {
+                        merged.push(known);
+                    }
+                }
+            }
+            info.entries = merged;
+            src = { kind: "plain", plain: group, at: index };
+        }
+        holes.push({
+            hint: field.declared,
+            wraps: type.kind === TypeKind.element && field.content,
+            layout: hole.position !== undefined && hole.kind === StreamHoleKind.items,
+            field: declared,
+            src,
+        });
+    }
+    return { template, childNs, holes, plain, first: template.holes.map((hole) => firstHole(hole.source, ir)), addressable };
+}
+function componentSources(source, out) {
+    if (source.kind === "component") {
+        out.push(source.tnode);
+    }
+    else if (source.kind === "merged") {
+        for (const each of source.sources) {
+            componentSources(each, out);
+        }
+    }
+}
+/** The key of a derivation: the module, the template, the template node at its root and the namespace context. */
+export function streamKey(module, template, tnode, ns) {
+    return `${module},${template},${tnode},${ns}`;
+}
+/** Records what each node of one derivation of template `template` of module `module` in `ns` derives to. */
+function register(streams, linked, schema, module, template, ns, ir, derived, tnode) {
+    const root = derived.root;
+    if (root.kind === "template") {
+        const components = [];
+        for (const hole of root.template.holes) {
+            componentSources(hole.source, components);
+        }
+        for (const component of components) {
+            streams.set(streamKey(module, template, component, ns), "component");
+        }
+        streams.set(streamKey(module, template, tnode, ns), streamInfo(linked, schema, ir, root.template));
+    }
+    else if (root.kind === "componentBody") {
+        streams.set(streamKey(module, template, tnode, ns), "component");
+    }
+    for (const [at, content] of derived.content) {
+        register(streams, linked, schema, module, template, ns, ir, content, at);
+    }
+}
+/** Whether a value of type `ty` can hold nothing that captures: text, a number, a boolean, an enumeration, or a list of those. */
+function holdsNoCapture(linked, ty) {
+    switch (ty.kind) {
+        case "primitive":
+            return ty.name !== "object";
+        case "constrained":
+            return true;
+        case "seq":
+            return holdsNoCapture(linked, ty.item);
+        case "nominal":
+            try {
+                const kind = resolveReference(linked, ty.slot, ty.name).declaration.kind;
+                return kind.tag === "union" && kind.bases.length === 0 && kind.cases.every((entry) => entry.isConstant);
+            }
+            catch {
+                return false;
+            }
+        default:
+            return false;
+    }
+}
+/**
+ * Whether evaluating node `node` of `linked`, or anything it holds, can capture the overrides
+ * written around it: it holds a handler that reads the environment or a markup formula, uses a
+ * declaration whose body or defaults do, reads an environment value that may hold one, or calls a
+ * function it does not name. Anything the search cannot follow captures.
+ */
+function capturesAround(linked, node) {
+    const seen = new Set();
+    const pending = [[linked, node]];
+    const follow = (from, slot, name) => {
+        const references = [[from, slot, name]];
+        while (references.length > 0) {
+            const [at, atSlot, atName] = references.pop();
+            let found;
+            try {
+                found = resolveReference(at, atSlot, atName);
+            }
+            catch {
+                return false;
+            }
+            if (seen.has(found.declaration)) {
+                continue;
+            }
+            seen.add(found.declaration);
+            const target = found.linked;
+            const defaults = (fields) => {
+                for (const field of fields) {
+                    if (field.default >= 0) {
+                        pending.push([target, field.default]);
+                    }
+                }
+            };
+            const bases = (list) => {
+                for (const base of list) {
+                    references.push([target, base.slot, base.name]);
+                }
+            };
+            const kind = found.declaration.kind;
+            switch (kind.tag) {
+                case "function":
+                    pending.push([target, kind.body]);
+                    for (const param of kind.params) {
+                        if (param.default >= 0) {
+                            pending.push([target, param.default]);
+                        }
+                    }
+                    break;
+                case "value":
+                    pending.push([target, kind.value]);
+                    break;
+                case "record":
+                    defaults(kind.fields);
+                    bases(kind.bases);
+                    break;
+                case "component":
+                    defaults(kind.props);
+                    break;
+                case "union":
+                    for (const entry of kind.cases) {
+                        defaults(entry.fields);
+                    }
+                    bases(kind.bases);
+                    break;
+                case "environment":
+                    if (!holdsNoCapture(target, kind.ty)) {
+                        return false;
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+        return true;
+    };
+    while (pending.length > 0) {
+        const [at, index] = pending.pop();
+        const image = at.module.artifact;
+        if (index >= image.entryCount("nodes")) {
+            return true;
+        }
+        const entry = image.entry("nodes", index);
+        let followed = true;
+        switch (entry[0]) {
+            case nodeKinds.actionHandler:
+                if (entry.length > 10) {
+                    return true;
+                }
+                break;
+            case nodeKinds.envContent:
+                return true;
+            case nodeKinds.call:
+            case nodeKinds.namedCall:
+                // A function that is a value: what it makes is not known here.
+                if (image.entry("nodes", entry[1])[0] !== nodeKinds.reference) {
+                    return true;
+                }
+                break;
+            case nodeKinds.reference:
+            case nodeKinds.envRead:
+            case nodeKinds.record:
+            case nodeKinds.component:
+            case nodeKinds.unionCase:
+                followed = follow(at, entry[1], image.string(entry[2]));
+                break;
+            default:
+                break;
+        }
+        if (!followed) {
+            return true;
+        }
+        for (const child of nodeChildren(image, index)) {
+            pending.push([at, child]);
+        }
+    }
+    return false;
+}
+/**
+ * What the engine reads of a program whatever it renders: its modules in link order, its schema,
+ * the class of every node and every template derived in the HTML namespace.
+ */
+export class Statics {
+    program;
+    order;
+    linked;
+    schema;
+    #indexes = new Map();
+    #classes = [];
+    streams = new Map();
+    #templates = [];
+    #shapes = [];
+    /** Whether what each construction node makes can capture the overrides written around it. */
+    #captures = new Map();
+    /** The slots each lazy node reads, in ascending order. */
+    #slots = new Map();
+    /** How each component template node gives its props. */
+    props = new Map();
+    /** The authored component each name stands for: the entry module's, or the first linked module's that declares one. */
+    components = new Map();
+    constructor(program) {
+        this.program = program;
+        this.order = linkOrder(program);
+        this.linked = this.order.map((module) => module === program.entry.module ? program.entry : program.modulesByIdentity.get(module.identity));
+        this.linked.forEach((linked, index) => this.#indexes.set(linked, index));
+        for (const module of this.order) {
+            if (module.artifact.templatesSection === undefined) {
+                fail(TEMPLATES, `Module '${module.identity}' has no templates section, so the program cannot be rendered by the template engine.`);
+            }
+        }
+        this.schema = Schema.fromModules(this.order);
+        this.order.forEach((module, index) => {
+            const linked = this.linked[index];
+            const image = module.artifact;
+            const count = image.entryCount("nodes");
+            const table = { kind: new Uint8Array(count), template: new Uint32Array(count), tnode: new Uint32Array(count) };
+            const shapes = elementShapes(module);
+            this.#shapes.push(shapes);
+            const templates = [];
+            this.#templates.push(templates);
+            // Every lazy node first: a hole whose expression is itself a template's root is that root.
+            const holes = [];
+            for (let template = 0; template < image.templateCount; template += 1) {
+                const ir = readIrTemplate(module, template);
+                templates.push(ir);
+                const derived = derive(this.schema, module, shapes, ir, Namespace.html);
+                classify(derived, 0, template, ir, table, holes);
+                register(this.streams, linked, this.schema, index, template, Namespace.html, ir, derived, 0);
+            }
+            for (const [node, kind, template, hole] of holes) {
+                setClass(table, node, kind, template, hole);
+                if (kind === Class.hole) {
+                    blocks(image, node, table);
+                }
+            }
+            this.#classes.push(table);
+        });
+    }
+    /** The index of a linked module in link order. */
+    index(linked) {
+        const index = this.#indexes.get(linked);
+        if (index !== undefined) {
+            return index;
+        }
+        // A linked module reached through another module's table is the program's by its identity.
+        const found = this.linked.findIndex((known) => known.module === linked.module);
+        if (found < 0) {
+            return internal(`Module '${linked.module.identity}' is not in the program.`);
+        }
+        this.#indexes.set(linked, found);
+        return found;
+    }
+    classes(linked) {
+        return this.#classes[this.index(linked)];
+    }
+    classOf(module, node) {
+        return this.#classes[module]?.kind[node] ?? Class.plain;
+    }
+    template(module, template) {
+        return this.#templates[module]?.[template];
+    }
+    shapes(module) {
+        return this.#shapes[module];
+    }
+    captures(linked, node) {
+        let known = this.#captures.get(linked);
+        if (known === undefined) {
+            known = new Map();
+            this.#captures.set(linked, known);
+        }
+        let found = known.get(node);
+        if (found === undefined) {
+            found = capturesAround(linked, node);
+            known.set(node, found);
+        }
+        return found;
+    }
+    slots(linked, node) {
+        let known = this.#slots.get(linked);
+        if (known === undefined) {
+            known = new Map();
+            this.#slots.set(linked, known);
+        }
+        let found = known.get(node);
+        if (found === undefined) {
+            found = [...new Set(slotsRead(linked, node).map(([slot]) => slot))].sort((left, right) => left - right);
+            known.set(node, found);
+        }
+        return found;
+    }
+}
+const staticsOf = new WeakMap();
+/** The statics of a program, built on its first render. A program with an image that has no templates section is refused. */
+export function statics(program) {
+    let found = staticsOf.get(program);
+    if (found === undefined) {
+        found = new Statics(program);
+        staticsOf.set(program, found);
+    }
+    return found;
+}
+function setClass(table, node, kind, template, tnode) {
+    if (node < table.kind.length && table.kind[node] === Class.plain) {
+        table.kind[node] = kind;
+        table.template[node] = template;
+        table.tnode[node] = tnode;
+    }
+}
+/** Marks the lazy nodes of one derivation, and collects the classes of its holes' expressions. */
+function classify(derived, root, index, ir, table, holes) {
+    const lazy = (tnode) => {
+        const node = ir.nodes[tnode]?.node;
+        if (node !== undefined) {
+            setClass(table, node, Class.lazy, index, tnode);
+        }
+    };
+    const source = (from) => {
+        switch (from.kind) {
+            case "hole": {
+                const found = ir.holes[from.hole];
+                if (found !== undefined && (found.kind === IrHoleKind.value || found.kind === IrHoleKind.items) && found.node !== NX_IR_NONE) {
+                    holes.push([found.node, Class.hole, index, from.hole]);
+                }
+                break;
+            }
+            case "merged":
+                from.sources.forEach(source);
+                break;
+            case "component":
+                lazy(from.tnode);
+                break;
+            case "inlineRecord": {
+                const node = ir.nodes[from.tnode]?.node;
+                if (node !== undefined) {
+                    holes.push([node, Class.block, 0, 0]);
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    };
+    if (derived.root.kind === "template") {
+        lazy(root);
+        for (const tnode of derived.root.template.tnodes) {
+            lazy(tnode.irTnode);
+        }
+        for (const hole of derived.root.template.holes) {
+            source(hole.source);
+        }
+    }
+    else if (derived.root.kind === "componentBody") {
+        lazy(root);
+    }
+    for (const [tnode, content] of derived.content) {
+        classify(content, tnode, index, ir, table, holes);
+    }
+}
+/**
+ * Marks the block positions nested in a hole's expression: the branches of an `if`, the body of a
+ * loop or a provide, and the elements of a sequence, as deep as they nest.
+ */
+function blocks(image, node, table) {
+    const stack = [node];
+    while (stack.length > 0) {
+        const index = stack.pop();
+        for (const child of nested(image, index)) {
+            // Deferred markup is no computation of its own: it is evaluated inside the one that reaches
+            // it, as the construction it wraps was, and costs its capture alone.
+            if (image.entry("nodes", child)[0] === nodeKinds.envContent) {
+                continue;
+            }
+            setClass(table, child, Class.block, 0, 0);
+            stack.push(child);
+        }
+    }
+}
+/** The block positions a node holds: its branches, its loop body, its elements or its provide body. */
+export function nested(image, index) {
+    const entry = image.entry("nodes", index);
+    switch (entry[0]) {
+        case nodeKinds.if:
+            return entry[3] === NX_IR_NONE ? [entry[2]] : [entry[2], entry[3]];
+        case nodeKinds.ifIs: {
+            const out = [];
+            let position = 3;
+            for (let arm = 0; arm < entry[2]; arm += 1) {
+                const patterns = entry[position];
+                out.push(entry[position + 1 + patterns]);
+                position += patterns + 2;
+            }
+            if (entry[position] !== NX_IR_NONE) {
+                out.push(entry[position]);
+            }
+            return out;
+        }
+        case nodeKinds.for:
+        case nodeKinds.forRange:
+            return [entry[6]];
+        case nodeKinds.array:
+            return Array.from(entry.subarray(2, 2 + entry[1]));
+        case nodeKinds.envProvide:
+            return [provideCells(entry).body];
+        default:
+            return [];
+    }
+}
+const EMPTY = [];
+/** One render: the evaluator's hooks, and what the build writes. */
+export class Engine {
+    program;
+    limits;
+    evaluation;
+    bodies;
+    forcing = 0;
+    statics;
+    meter;
+    /** The schema, which is the program's until the build meets an element type or field its templates did not name. */
+    #schema;
+    #ownSchema = false;
+    /** The derivations made outside the HTML namespace, and the templates and namespaces they were made for. */
+    #streams = new Map();
+    #derived = new Set();
+    /** The namespace context of the instantiation whose nodes are being evaluated. */
+    keyNs = Namespace.html;
+    /** The scope of the computation running. */
+    current;
+    /** The environment of the computation running, and how many entries of what a handler would capture now were captured before it started. */
+    #scope = [EMPTY, 0];
+    /** Whether the evaluation under way made a fragment or a handler that captures the overrides around it, data, or anything that belongs to its scope. */
+    flags = { captured: false, madeData: false, madeScoped: false };
+    runs = new NodeRuns();
+    tables = new Tables();
+    ops = [];
+    liveNodes = 0;
+    /**
+     * Whether the output already holds more nodes than `maxLiveNodes` allows. Nothing a first build
+     * does takes a node away, so the call can only fail from here on: at the event the fuel runs out
+     * at, at an error of the program, or at the end with `maxLiveNodes`. The build goes on as before,
+     * with every evaluation and every charge, so that it fails as the Rust runtime does, and keeps
+     * nothing more of what it builds: what it holds stops growing at the limit, whatever the fuel.
+     */
+    pastLiveNodes = false;
+    /** The results kept from one computation to the next, by derived result. */
+    #kept = new Map();
+    /** Which variants hold at the place the build stands at. */
+    #memo = new Map();
+    #place = EMPTY;
+    #around = EMPTY;
+    #lastLinked;
+    #lastTable;
+    constructor(program, limits, evaluation, bodies) {
+        this.program = program;
+        this.limits = limits;
+        this.evaluation = evaluation;
+        this.bodies = bodies;
+        this.statics = statics(program);
+        this.#schema = this.statics.schema;
+        this.meter = new Meter(limits.maxFuel);
+    }
+    get schema() {
+        return this.#schema;
+    }
+    /** Counts `count` more live nodes. Past `maxLiveNodes` the build keeps no output: see {@link pastLiveNodes}. */
+    count(count) {
+        this.liveNodes += count;
+        if (!this.pastLiveNodes && this.liveNodes > this.limits.maxLiveNodes) {
+            this.pastLiveNodes = true;
+            this.ops.length = 0;
+        }
+    }
+    /** Adds an op to the batch, unless the build keeps no output. */
+    emit(op) {
+        if (!this.pastLiveNodes) {
+            this.ops.push(op);
+        }
+    }
+    /** The schema as the build may add to it: a copy of the program's, made at the first addition. */
+    #writable() {
+        if (!this.#ownSchema) {
+            this.#schema = this.#schema.clone();
+            this.#ownSchema = true;
+        }
+        return this.#schema;
+    }
+    elementType(ns, tag) {
+        return this.#schema.findElementType(ns, tag) ?? this.#writable().elementType(ns, tag);
+    }
+    elementField(key, name) {
+        return this.#schema.fieldIndex(key, name) ?? this.#writable().elementField(key, name);
+    }
+    module(linked) {
+        return this.statics.index(linked);
+    }
+    // ------------------------------------------------------------------------ the evaluator's side
+    intercept(index, context) {
+        let table = this.#lastTable;
+        if (context.linked !== this.#lastLinked) {
+            table = this.statics.classes(context.linked);
+            this.#lastLinked = context.linked;
+            this.#lastTable = table;
+        }
+        return table.kind[index] === Class.lazy ? this.#fragment(context, index, table.template[index], table.tnode[index]) : undefined;
+    }
+    /**
+     * The fragment a lazy node yields: what it constructs, the scope it is made in, the slots its
+     * nodes read, as they stand, and the overrides written around it. A fragment that is data, a
+     * record or a union case, also takes the whole environment it is made in.
+     */
+    #fragment(context, index, template, tnode) {
+        const image = context.linked.module.artifact;
+        const entry = image.entry("nodes", index);
+        let typeName;
+        let isData = false;
+        switch (entry[0]) {
+            case nodeKinds.element:
+            case nodeKinds.component:
+                typeName = image.string(entry[2]);
+                break;
+            case nodeKinds.record:
+                typeName = image.string(entry[2]);
+                isData = true;
+                break;
+            case nodeKinds.unionCase:
+                typeName = `${image.string(entry[2])}.${image.string(entry[3])}`;
+                isData = true;
+                break;
+            default:
+                return internal("A template node is not a construction.");
+        }
+        // What the fragment holds of the overrides around it is read only by a handler or a markup
+        // formula made inside it: a construction that can make neither captures nothing.
+        const around = capturedOverrides(context.evaluation.env);
+        // The fragment belongs to the scope that made it, whatever it holds.
+        this.flags.madeScoped = true;
+        if (this.statics.captures(context.linked, index)) {
+            this.flags.captured = true;
+        }
+        let environment = EMPTY;
+        if (isData) {
+            // Data holds the whole environment it was made in, which no input stands for.
+            this.flags.madeData = true;
+            const [place, before] = this.#scope;
+            environment = around.length > before ? [...place, ...around.slice(before)] : place;
+        }
+        const frame = [];
+        const held = context.frame;
+        for (const slot of this.statics.slots(context.linked, index)) {
+            if (slot < held.length && held[slot] !== undefined) {
+                frame[slot] = held[slot];
+            }
+        }
+        return new NxFragment(context.linked, context.declaration, context.depth, index, template, tnode, typeName, isData, frame, around, environment, EMPTY, tnode !== 0 ? this.keyNs : undefined, undefined, this.current).value;
+    }
+    /**
+     * An `envContent` node: one hole run at the node's own site, and then its body, which is the
+     * root of a template of its own and so yields a fragment. Inside a forced fragment it is what
+     * ordinary evaluation makes of it, a markup formula, and no event.
+     */
+    content(context, nodeIndex, body) {
+        if (this.forcing > 0) {
+            return captureContent(context, nodeIndex, body);
+        }
+        const module = this.module(context.linked);
+        const value = this.body({ what: "content", module, node: body, sites: [metered ? site(module, SiteKind.node, nodeIndex) : NO_SITE] }, context);
+        // The fragment stands for the formula ordinary evaluation captures here.
+        return value instanceof NxFragment ? value.with({ deferred: nodeIndex }).value : value;
+    }
+    call(_context, _nodeIndex, linked, declaration) {
+        if (metered) {
+            const at = site(this.module(linked), SiteKind.function, declaration.index);
+            this.meter.call(at);
+            return this.meter.enter(at);
+        }
+        this.meter.call(NO_SITE);
+        return undefined;
+    }
+    leave(outer) {
+        if (metered) {
+            this.meter.enter(outer);
+        }
+    }
+    iteration(_context, _nodeIndex) {
+        this.meter.iteration(metered ? this.meter.site : NO_SITE);
+    }
+    derived(_context, linked, declaration, work) {
+        if (!metered) {
+            this.meter.derivedRun(NO_SITE);
+            return work();
+        }
+        const at = site(this.module(linked), SiteKind.value, declaration.index);
+        this.meter.derivedRun(at);
+        const outer = this.meter.enter(at);
+        try {
+            return work();
+        }
+        finally {
+            this.meter.enter(outer);
+        }
+    }
+    madeHandler(_capturesOverrides) {
+        this.flags.madeScoped = true;
+        if (_capturesOverrides) {
+            this.flags.captured = true;
+        }
+    }
+    /**
+     * A fragment evaluated as ordinary evaluation evaluates its construction. Markup is evaluated in
+     * the environment of the operation that forces it, with the overrides stamped on it since
+     * inside, as a markup formula is run; data is evaluated in the environment it was made in.
+     * Either way the stamps go on the result, and a handler made on the way captures the overrides
+     * the fragment was made under.
+     */
+    forced(context, fragment) {
+        const inner = {
+            program: this.program, linked: fragment.linked, declaration: fragment.declaration, frame: [...fragment.frame],
+            evaluation: context.evaluation, depth: fragment.depth,
+        };
+        const result = forcing(context.evaluation, () => fragment.isData
+            ? this.inEnvironment(inner, fragment.node, fragment.environment, fragment.around, () => evalPlain(fragment.node, inner))
+            : withRunEnvironment(inner, fragment.node, fragment.stamps, fragment.around, () => evalPlain(fragment.node, inner)));
+        return stampEnvironment(inner, fragment.node, result, fragment.stamps, environmentIndex(this.program));
+    }
+    // ------------------------------------------------------------------------------- kept results
+    /** Runs `work` in the environment `environment` names, with the kept results found valid for that place. */
+    inEnvironment(context, node, environment, around, work) {
+        const outer = this.#moveTo(environment, around);
+        try {
+            return inEnvironment(context, node, environment, around, work);
+        }
+        finally {
+            this.#moveTo(outer[0], outer[1]);
+        }
+    }
+    /**
+     * Moves the build to the place whose `$env` entries are `place` and whose computations capture
+     * `around`, and gives the one it stood at. What it found valid at another place is forgotten.
+     */
+    #moveTo(place, around) {
+        const same = (old, now) => old === now || (old.length === 0 && now.length === 0);
+        const outer = [this.#place, this.#around];
+        if (!same(this.#place, place) || !same(this.#around, around)) {
+            this.#memo = new Map();
+        }
+        this.#place = place;
+        this.#around = around;
+        return outer;
+    }
+    /** Whether the call has pushed a provide of its own around where it stands. */
+    #providesItsOwn(evaluation) {
+        return evaluation.env.provided.length > evaluation.env.providedBase;
+    }
+    takeKept(evaluation, key, start) {
+        const variants = this.#kept.get(key);
+        if (variants === undefined) {
+            return undefined;
+        }
+        const state = evaluation.env;
+        for (const variant of variants) {
+            if (pushedTouches(state, variant.leaves, start)) {
+                continue;
+            }
+            if (variant.scope !== undefined && !sameScope(variant.scope, this.current)) {
+                // Another scope's: a fragment or a handler in it belongs to that scope.
+                continue;
+            }
+            // A result that holds overrides or a place is valid where a computation of the place stands,
+            // and not under a provide the call pushed itself.
+            if ((variant.around || variant.place) && this.#providesItsOwn(evaluation)) {
+                continue;
+            }
+            if (!this.#validHere(evaluation, variant)) {
+                continue;
+            }
+            // One that is this place's or this scope's alone is not taken by the call's own reuse, which
+            // tells uses apart by what they read.
+            const hold = !(variant.around || variant.place || variant.scope !== undefined);
+            enterKept(evaluation, key, start, variant.value, { leaves: variant.leaves, passed: undefined, inputs: variant.inputs }, hold);
+            if (!hold) {
+                this.flags.captured ||= variant.around;
+                this.flags.madeData ||= variant.place;
+                this.flags.madeScoped ||= variant.scope !== undefined;
+            }
+            return { value: variant.value };
+        }
+        return undefined;
+    }
+    /** Whether a variant holds at the place the build stands at: its inputs in the order they were read. */
+    #validHere(evaluation, variant) {
+        const known = this.#memo.get(variant);
+        if (known !== undefined) {
+            return known;
+        }
+        const state = evaluation.env;
+        let valid = true;
+        for (const input of variant.inputs) {
+            switch (input.kind) {
+                case "root":
+                    valid = !placeSets(state, input.key);
+                    break;
+                case "override":
+                    valid = placeSets(state, input.key) && this.#lookupEquals(evaluation, input.key, input.value);
+                    break;
+                case "unchecked":
+                    valid = false;
+                    break;
+                case "around":
+                    valid = input.value === this.#around || sameWritten(input.value, this.#around);
+                    break;
+                case "place":
+                    valid = input.value === this.#place || sameWritten(input.value, this.#place);
+                    break;
+            }
+            if (!valid) {
+                break;
+            }
+        }
+        this.#memo.set(variant, valid);
+        return valid;
+    }
+    /**
+     * Whether what the lookup of `key` gives at the place is the same as `recorded` as a host would
+     * see it written. The lookup is made at the place itself, with nothing of the evaluation under
+     * way around it. A lookup that fails is not the same.
+     */
+    #lookupEquals(evaluation, key, recorded) {
+        const state = evaluation.env;
+        const layers = state.layers.splice(state.base);
+        const evaluating = state.evaluating.splice(0);
+        const tracks = state.tracks.splice(0);
+        const provided = state.provided;
+        state.provided = provided.slice(0, state.providedBase);
+        try {
+            const context = {
+                program: this.program, linked: this.program.entry, declaration: this.program.entry.module.declarations[0], frame: [],
+                evaluation, depth: 0,
+            };
+            return sameWritten(environmentValueOf(context, key), recorded);
+        }
+        catch (error) {
+            if (error instanceof NxIrRuntimeError && !error.diagnostics.some((each) => each.code === "nx-ir-resource-limit")) {
+                return false;
+            }
+            throw error;
+        }
+        finally {
+            state.layers.length = state.base;
+            state.layers.push(...layers);
+            state.evaluating.push(...evaluating);
+            state.tracks.push(...tracks);
+            state.provided = provided;
+        }
+    }
+    beginDerived() {
+        const outer = { ...this.flags };
+        this.flags.captured = false;
+        this.flags.madeData = false;
+        this.flags.madeScoped = false;
+        return outer;
+    }
+    endDerived(mark, evaluation, key, _start, value, track, passed) {
+        const outer = mark;
+        const { captured, madeData: data, madeScoped: scoped } = this.flags;
+        this.flags.captured ||= outer.captured;
+        this.flags.madeData ||= outer.madeData;
+        this.flags.madeScoped ||= outer.madeScoped;
+        // A fragment or a handler made on the way belongs to the scope of the computation running, so
+        // the result is kept for that scope alone, and outside any scope not at all.
+        const scope = scoped ? this.current : undefined;
+        // Under a provide the call pushed itself, what was captured is no place's.
+        const placed = !((captured || data) && this.#providesItsOwn(evaluation)) && !(scoped && scope === undefined);
+        if (placed && captured) {
+            track.inputs.push({ kind: "around", value: capturedOverrides(evaluation.env) });
+        }
+        if (placed && data) {
+            track.inputs.push({ kind: "place", value: this.#place });
+        }
+        // A formula is evaluated where its layer is read, and is never kept.
+        const formula = typeof key === "object" && key !== null && "set" in key;
+        if (!formula && placed && passed === undefined && !track.inputs.some((input) => input.kind === "unchecked")) {
+            const variant = {
+                value, inputs: [...track.inputs], leaves: new Set(track.leaves), scope, around: captured, place: data,
+            };
+            const variants = this.#kept.get(key);
+            if (variants === undefined) {
+                this.#kept.set(key, [variant]);
+            }
+            else {
+                variants.push(variant);
+            }
+            this.#memo.set(variant, true);
+        }
+        return !captured && !data && !scoped;
+    }
+    // ----------------------------------------------------------------------------- derivations
+    /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */
+    stream(module, template, tnode, ns) {
+        const key = streamKey(module, template, tnode, ns);
+        const known = this.statics.streams.get(key) ?? this.#streams.get(key);
+        if (known !== undefined) {
+            return known;
+        }
+        const derivedKey = `${module},${template},${ns}`;
+        if (ns !== Namespace.html && !this.#derived.has(derivedKey)) {
+            this.#derived.add(derivedKey);
+            const ir = this.statics.template(module, template);
+            if (ir === undefined) {
+                return internal(`Module '${this.statics.order[module]?.identity}': a fragment names no template`);
+            }
+            const schema = this.#writable();
+            const derived = derive(schema, this.statics.order[module], this.statics.shapes(module), ir, ns);
+            register(this.#streams, this.statics.linked[module], schema, module, template, ns, ir, derived, 0);
+        }
+        return this.#streams.get(key) ?? internal("A fragment was placed whose node derives to no stream template.");
+    }
+    /** How the component template node `tnode` of template `template`, whose construction is `node`, gives its props. */
+    propsOf(linked, template, tnode, node) {
+        const module = this.module(linked);
+        const key = `${module},${template},${tnode}`;
+        let found = this.statics.props.get(key);
+        if (found === undefined) {
+            found = deriveProps(linked, this.statics.template(module, template), tnode, node) ?? "whole";
+            this.statics.props.set(key, found);
+        }
+        return found;
+    }
+    // --------------------------------------------------------------------------------- running
+    /** Charges one hole run at each of a body's sites, and runs it. */
+    body(body, context) {
+        for (const at of body.sites) {
+            this.meter.holeRun(at);
+        }
+        return this.bodies.run(body, context, this);
+    }
+    /**
+     * Runs `work` as a computation of `scope` in `environment`, at `at`, over a copy of the scope's
+     * frame.
+     */
+    run(where, scope, environment, around, at, ns, work) {
+        const context = {
+            program: this.program, linked: where.linked, declaration: where.declaration, frame: frameOf(scope),
+            evaluation: this.evaluation, depth: 0,
+        };
+        const outerCurrent = this.current;
+        this.current = scope;
+        const outerSite = metered && at !== undefined ? this.meter.enter(at) : undefined;
+        const outerNs = this.keyNs;
+        this.keyNs = ns;
+        const outerScope = this.#scope;
+        this.#scope = [environment, around.length];
+        const outerFlags = { ...this.flags };
+        this.flags.captured = false;
+        this.flags.madeData = false;
+        this.flags.madeScoped = false;
+        try {
+            return this.inEnvironment(context, where.node, environment, around, () => work(context));
+        }
+        finally {
+            Object.assign(this.flags, outerFlags);
+            this.#scope = outerScope;
+            this.keyNs = outerNs;
+            if (outerSite !== undefined) {
+                this.meter.enter(outerSite);
+            }
+            this.current = outerCurrent;
+        }
+    }
+    /** Runs `work` as no computation: what it makes belongs to no scope. */
+    outside(work) {
+        const outer = this.current;
+        this.current = undefined;
+        try {
+            return work();
+        }
+        finally {
+            this.current = outer;
+        }
+    }
+}
+/** The frame of a scope: each slot the scope binds, as a frame a computation may write to. */
+export function frameOf(scope) {
+    const slot = scope.slot;
+    switch (slot.kind) {
+        case "root":
+            return [...slot.frame];
+        case "row": {
+            let under = slot.parent;
+            while (under.kind === "block") {
+                under = under.parent;
+            }
+            const frame = frameOf({ slot: under, body: under.kind !== "instance" });
+            frame[slot.itemSlot] = slot.item;
+            if (slot.indexSlot !== undefined) {
+                frame[slot.indexSlot] = slot.index;
+            }
+            return frame;
+        }
+        case "component":
+            return scope.body ? [...slot.props, ...slot.state] : [...(slot.made?.frame ?? [])];
+        case "instance":
+            return [...slot.made.frame];
+        case "block":
+            return internal("A block is no scope.");
+    }
+}
+/**
+ * Whether two values are the same as a host would see them written: `-0` distinct from `0`, and a
+ * NaN the same as nothing.
+ */
+export function sameWritten(left, right) {
+    if (left === right) {
+        return typeof left !== "number" || left !== 0 || Object.is(left, right);
+    }
+    if (Array.isArray(left) || Array.isArray(right)) {
+        if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
+            return false;
+        }
+        return left.every((item, index) => sameWritten(item, right[index]));
+    }
+    if (!isObject(left) || !isObject(right) || isFunctionReference(left) || isFunctionReference(right)) {
+        return isFunctionReference(left) && isFunctionReference(right) && left.declaration === right.declaration;
+    }
+    if (isActionHandler(left) || isActionHandler(right) || left instanceof NxFragment || right instanceof NxFragment) {
+        return false;
+    }
+    const keys = Object.keys(left);
+    if (keys.length !== Object.keys(right).length) {
+        return false;
+    }
+    return keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && sameWritten(left[key], right[key]));
+}
+/**
+ * The computations of a component's template node, or `undefined` when its props are one
+ * evaluation: a node with a spread, a prop with several sources that is not the content, or a
+ * default the template cannot run by itself.
+ */
+function deriveProps(linked, ir, tnode, node) {
+    const found = ir?.nodes[tnode];
+    if (ir === undefined || found === undefined) {
+        return undefined;
+    }
+    const image = linked.module.artifact;
+    const entry = image.entry("nodes", node);
+    if (entry[0] !== nodeKinds.component) {
+        return internal("A component's template node is no component construction.");
+    }
+    const target = resolveReference(linked, entry[1], image.string(entry[2]));
+    const component = target.declaration.kind;
+    if (component.tag !== "component") {
+        return internal("A component construction names no component.");
+    }
+    const written = propertiesOf(image, node);
+    const contentProp = written.content === 0 ? -1 : component.props.findIndex((field) => field.isContent);
+    const parts = component.props.map(() => []);
+    const emits = component.emits.map(() => undefined);
+    const holes = [];
+    for (let offset = 0; offset < found.holeCount; offset += 1) {
+        const hole = ir.holes[found.holeStart + offset];
+        if (hole === undefined) {
+            break;
+        }
+        let reads = false;
+        const handler = hole.field !== NX_IR_NONE && (hole.field & HANDLER_FIELD) !== 0;
+        const index = (hole.field & ~HANDLER_FIELD) >>> 0;
+        let targeted;
+        if (hole.kind === IrHoleKind.value && handler) {
+            if (index >= emits.length) {
+                return undefined;
+            }
+            emits[index] = offset;
+            targeted = { emit: index };
+        }
+        else if (!handler && (hole.kind === IrHoleKind.value || hole.kind === IrHoleKind.items || hole.kind === IrHoleKind.default)) {
+            const field = component.props[index];
+            const entries = parts[index];
+            if (field === undefined || entries === undefined) {
+                return undefined;
+            }
+            if (hole.kind === IrHoleKind.default) {
+                // A default reads only props declared before it, and one a spread may set is evaluated
+                // only when none did.
+                const fallback = hole.node !== NX_IR_NONE ? hole.node : field.default >= 0 ? field.default : undefined;
+                if (fallback === undefined) {
+                    return undefined;
+                }
+                const slots = slotsRead(target.linked, fallback);
+                if (hole.extra !== 0 || slots.some(([slot]) => slot >= index)) {
+                    return undefined;
+                }
+                reads = slots.length > 0;
+            }
+            entries.push([hole.position, { hole: offset }]);
+            targeted = { prop: index };
+        }
+        else {
+            return undefined;
+        }
+        holes.push({ node: hole.node, default: hole.kind === IrHoleKind.default, reads, target: targeted });
+    }
+    const fixed = [];
+    const add = (field, position, at) => {
+        const entries = parts[field];
+        if (entries === undefined) {
+            return false;
+        }
+        entries.push([position, { fixed: fixed.length }]);
+        fixed.push(at);
+        return true;
+    };
+    for (let index = 0; index < found.staticCount; index += 1) {
+        const held = ir.statics[found.staticStart + index];
+        if (held !== undefined && !add(held.field, held.position, held.node)) {
+            return undefined;
+        }
+    }
+    for (const child of ir.nodes) {
+        if (child.parent === tnode && !add(child.field, child.position, child.node)) {
+            return undefined;
+        }
+    }
+    const props = [];
+    for (let index = 0; index < parts.length; index += 1) {
+        const entries = parts[index];
+        const content = contentProp === index;
+        if (entries.length > 1 && !content) {
+            return undefined;
+        }
+        // A stable sort, as the Rust engine's: entries at one position keep the order they were found in.
+        entries.sort((left, right) => left[0] - right[0]);
+        props.push({ parts: entries.map(([, part]) => part), content });
+    }
+    return { first: found.holeStart, holes, fixed, props, emits };
+}
+export { evalNode };

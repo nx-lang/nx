@@ -5,13 +5,14 @@
  * host run it in its own engine. It also holds the generated catalog to its generator, and checks
  * the rule the comparison names a step by.
  */
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import * as runtime from "../dist/src/index.js";
 import { buildSteps, stepName, storedStates } from "./core.mjs";
 import { corpusRoot, loadCorpus } from "./corpus.mjs";
+import { loadRuntime } from "./runtime.mjs";
 import { verdict } from "./verdict.mjs";
 
 let failures = 0;
@@ -25,10 +26,18 @@ function check(label, run) {
   }
 }
 
+// The runtime as the drivers load it: the root entry's exports, and the session entry's `renderOnce`.
+const { runtime, problem } = await loadRuntime(new URL("../dist/src/index.js", import.meta.url).href);
+check("the session entry loads beside the root entry", () => {
+  if (problem !== undefined || typeof runtime.renderOnce !== "function") {
+    throw new Error(problem ?? "the build has no renderOnce");
+  }
+});
+
 const corpus = loadCorpus();
 const steps = buildSteps(runtime, corpus);
 
-const phases = ["prepare", "link", "evaluate", "initialize", "resume", "evaluate with state", "dispatch", "input", "tool call"];
+const phases = ["prepare", "link", "evaluate", "render", "initialize", "resume", "evaluate with state", "dispatch", "input", "tool call"];
 check("the steps cover every phase but loading, which only a driver can time", () => {
   const missing = phases.filter((phase) => !steps.some((step) => step.phase === phase));
   if (missing.length > 0) {
@@ -91,9 +100,13 @@ check("a dispatch step's first call runs alone", () => {
 });
 
 // Two builds of the runtime get the same steps, and running one build's does nothing to the
-// other's. The second build here is the same files loaded again, which is a module of its own
-// with state of its own.
-const second = await import("../dist/src/index.js?second");
+// other's. The second build here is a copy of the same files in a directory of its own, as
+// `compare.mjs` loads a base revision, so each of its modules is loaded again with its own state.
+const secondBuild = mkdtempSync(join(tmpdir(), "nx-ir-runtime-second-"));
+cpSync(fileURLToPath(new URL("../dist/src", import.meta.url)), secondBuild, { recursive: true });
+writeFileSync(join(secondBuild, "package.json"), JSON.stringify({ type: "module" }));
+process.on("exit", () => rmSync(secondBuild, { recursive: true, force: true }));
+const second = await import(pathToFileURL(join(secondBuild, "index.js")).href);
 check("two builds of the runtime run the same steps, and neither affects the other", () => {
   if (second.prepareNxIrModule === runtime.prepareNxIrModule) {
     throw new Error("the second import is the first module again");

@@ -12,8 +12,14 @@
  *
  * `--base` is the revision to compare with, the merge base of `HEAD` and `origin/main` by
  * default. Its build (`runtime/typescript/dist/src`) and its corpus programs are read from Git
- * into a temporary directory; nothing is built. `--rounds` is how many times each side runs (7)
- * and `--samples` how many warm samples a step gets in a round (40). `--base-runtime` and
+ * into a temporary directory; nothing is built. The `session` entry of a build imports
+ * `@nx-lang/value-stream`, whose build is not committed, so the base's build is given this working
+ * tree's, in a `node_modules` beside it, when it is built; a base from before the `session` entry
+ * has no `renderOnce`, and the steps that render are reported as not comparable. A side whose
+ * `session` entry is there and cannot be loaded, because its dependency is not built or not
+ * linked, is a comparison that could not be made, and the command exits with 2. `--rounds` is
+ * how many times each side runs (7) and `--samples` how many warm samples a step gets in a round
+ * (40). `--base-runtime` and
  * `--head-runtime` name a build directory in place of a revision's; with `--base-runtime` and no
  * `--base`, both sides run the working tree's corpus, which is how two builds that are not
  * revisions are compared.
@@ -36,7 +42,7 @@
  * is kept from failing every time.
  */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -131,6 +137,15 @@ try {
     // The build is ECMAScript modules, which Node reads as such only under a package that says so.
     writeFileSync(join(temporary, "package.json"), '{ "type": "module" }\n');
     mkdirSync(join(temporary, "specs/ir-conformance"), { recursive: true });
+    // What the base's `session` entry imports: this tree's build of `@nx-lang/value-stream`,
+    // which has no dependencies of its own.
+    const valueStream = join(repository, "packages/value-stream");
+    if (existsSync(join(valueStream, "dist/src/index.js"))) {
+      const dependency = join(temporary, "node_modules/@nx-lang/value-stream");
+      mkdirSync(dependency, { recursive: true });
+      cpSync(join(valueStream, "package.json"), join(dependency, "package.json"));
+      cpSync(join(valueStream, "dist/src"), join(dependency, "dist/src"), { recursive: true });
+    }
     base = {
       name: `${git("rev-parse", "--short", ref)}${options.base === undefined ? " (the merge base with origin/main)" : ` (${options.base})`}`,
       runtime: resolve(options["base-runtime"] ?? join(temporary, "runtime/typescript/dist/src")),
@@ -179,6 +194,13 @@ try {
     cannotCompare(`${head.name} has no build of the runtime at ${head.runtime}`);
   }
   const sides = { base: await loadSide(base.runtime, base.corpus), head: await loadSide(head.runtime, head.corpus) };
+  // A `session` entry that is there and does not load is a build the harness was not set up
+  // for, on either side: its `renderOnce` rows would be left out and nothing would say so.
+  for (const side of [sides.head, sides.base]) {
+    if (side.problem !== undefined) {
+      cannotCompare(side.problem);
+    }
+  }
   // What a row is compared with, or why it is not: the steps are the working tree's.
   const rows = sides.head.rows.map((row) => {
     const other = sides.base.rows.find((candidate) => candidate.name === row.name);

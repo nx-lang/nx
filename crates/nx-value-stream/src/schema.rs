@@ -39,6 +39,23 @@ pub enum Declared {
     Nominal(TypeKey),
 }
 
+/// The int a float is written as at a position whose declared item type is `hint`, or `None`
+/// when it is written as a float.
+///
+/// <para>At a position that does not say `float` or `float32`, an integral float from `-2^53` to
+/// `2^53` is written as that int, so the written tag depends on the number alone and a runtime
+/// whose numbers have no int or float variant writes the same cells. `-0.0`, NaN, the infinities
+/// and every other float stay floats.</para>
+pub fn float_as_int(value: f64, hint: Declared) -> Option<i64> {
+    const LIMIT: f64 = 9_007_199_254_740_992.0;
+    if matches!(hint, Declared::Float | Declared::Float32) {
+        return None;
+    }
+    let integral = value.is_finite() && value.trunc() == value && value.abs() <= LIMIT;
+    let negative_zero = value == 0.0 && value.is_sign_negative();
+    (integral && !negative_zero).then_some(value as i64)
+}
+
 /// A field of a schema type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SchemaField {
@@ -838,4 +855,36 @@ pub fn element_shapes(module: &NxIrArtifact) -> Result<Vec<Shape>, SchemaError> 
             Ok((tag, names))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{float_as_int, Declared};
+
+    #[test]
+    fn a_float_at_an_untyped_position_is_an_int_when_its_value_is_one() {
+        let untyped = |value: f64| float_as_int(value, Declared::Any);
+        assert_eq!(untyped(1.0), Some(1));
+        assert_eq!(untyped(-3.0), Some(-3));
+        assert_eq!(untyped(0.0), Some(0));
+        assert_eq!(untyped(9_007_199_254_740_992.0), Some(1 << 53));
+        assert_eq!(untyped(-9_007_199_254_740_992.0), Some(-(1 << 53)));
+        // What stays a float: a fraction, negative zero, NaN, the infinities and an integral
+        // float beyond 2^53.
+        assert_eq!(untyped(1.5), None);
+        assert_eq!(untyped(-0.0), None);
+        assert_eq!(untyped(f64::NAN), None);
+        assert_eq!(untyped(f64::INFINITY), None);
+        assert_eq!(untyped(f64::NEG_INFINITY), None);
+        assert_eq!(untyped(9_007_199_254_740_994.0), None);
+        // Every position that names no float is untyped.
+        assert_eq!(float_as_int(1.0, Declared::Str), Some(1));
+        assert_eq!(float_as_int(1.0, Declared::Nominal(0)), Some(1));
+    }
+
+    #[test]
+    fn a_float_at_a_float_position_stays_a_float() {
+        assert_eq!(float_as_int(1.0, Declared::Float), None);
+        assert_eq!(float_as_int(1.0, Declared::Float32), None);
+    }
 }

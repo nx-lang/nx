@@ -346,7 +346,9 @@ pub(crate) fn compare(
         }
     }
     let once = once.map_err(|error| format!("only render_once fails: {error}"))?;
-    if once.value != mirror.read_value() {
+    // NaN is unequal to itself, and is spelled alike.
+    let read = mirror.read_value();
+    if once.value != read && format!("{:?}", once.value) != format!("{read:?}") {
         return Err("render_once differs from the first batch's read-back".to_string());
     }
     if once.fuel != session.fuel_spent() {
@@ -379,8 +381,25 @@ pub(crate) fn compare(
     })
 }
 
-/// What the runtime goldens record of `render_once` for one corpus entrypoint: the fuel and the
-/// meter report, or the failure.
+/// The tagged value a mirror reads from the first batch of a session started for a root, which
+/// `render_once` returns as a value: the form a runtime with one kind of number compares.
+fn first_batch_value(
+    program: &Program,
+    root: &str,
+    arguments: &BTreeMap<String, NxValue>,
+    environment: &Environment,
+) -> std::result::Result<serde_json::Value, String> {
+    let options = SessionOptions::default();
+    let (_, batch) = Session::start(program, root, arguments, environment.clone(), &options)
+        .map_err(|error| error.to_string())?;
+    let mut mirror = HostMirror::new();
+    mirror.apply(&batch).map_err(|error| error.to_string())?;
+    Ok(mirror.read_tagged())
+}
+
+/// What the runtime goldens record of `render_once` for one corpus entrypoint: the rendered
+/// value as a mirror's tagged read of the first batch, the fuel and the meter report, or the
+/// failure.
 fn render_once_record(
     program: &Program,
     root: &str,
@@ -392,6 +411,10 @@ fn render_once_record(
         Ok(rendered) => {
             #[allow(unused_mut)]
             let mut record = serde_json::json!({ "fuel": rendered.fuel });
+            record["value"] = match first_batch_value(program, root, arguments, environment) {
+                Ok(value) => value,
+                Err(message) => serde_json::json!({ "unread": message }),
+            };
             #[cfg(feature = "metered")]
             {
                 record["meter"] =

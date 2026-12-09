@@ -65,3 +65,24 @@ test("packed cells refuse reserved bits and bad escapes", () => {
   refused([1, 14], /unknown value tag 14/);
   refused([15], /unknown op code 15/);
 });
+
+test("a writer that takes the cells of one before it writes the same bytes", () => {
+  const batch = (strings: string[]) => ({
+    header: { reset: false, direction: 0 as const, epoch: 0, sequence: 0 },
+    strings: { firstId: 0, strings },
+    types: [],
+    templates: [],
+    ops: [{ op: "root" as const, value: { tag: "string" as const, id: 0 } }],
+    frees: []
+  });
+  const long = batch(["héllo wörld, a string longer than the next batch's", "x".repeat(5000)]);
+  const short = batch(["a", "bc"]);
+  const first = encodeBatch(short);
+  const bytes = encodeBatch(long);
+  assert.deepStrictEqual(decodeBatch(bytes).strings.strings, long.strings.strings);
+  // The cells held the long batch: the short one's padding is written, and its bytes are its own.
+  const again = encodeBatch(short);
+  assert.deepStrictEqual(again, first);
+  assert.deepStrictEqual(decodeBatch(again).strings.strings, ["a", "bc"]);
+  assert.deepStrictEqual(encodeBatch(long), bytes);
+});

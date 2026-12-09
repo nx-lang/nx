@@ -22,6 +22,18 @@
           "node": 11
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "Theme": {
+          "case": "dark",
+          "union": "Theme"
+        },
+        "Title": {
+          "string": "hi"
+        }
+      },
+      "record": "Card"
     }
   },
   "app/main.nx::local": {
@@ -41,6 +53,17 @@
           "node": 13
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "id": {
+          "int": "7"
+        },
+        "label": {
+          "string": "x"
+        }
+      },
+      "record": "Local"
     }
   },
   "app/main.nx::root": {
@@ -98,6 +121,18 @@
           "name": "makeUser"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "Theme": {
+          "case": "light",
+          "union": "Theme"
+        },
+        "Title": {
+          "string": "Ada"
+        }
+      },
+      "record": "Card"
     }
   },
   "app/main.nx::total": {
@@ -123,6 +158,9 @@
           "name": "answer"
         }
       ]
+    },
+    "value": {
+      "int": "43"
     }
   },
   "app/main.nx::user": {
@@ -148,6 +186,17 @@
           "name": "makeUser"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "id": {
+          "int": "1"
+        },
+        "name": {
+          "string": "Ada"
+        }
+      },
+      "record": "User"
     }
   },
   "shared/model.nx::answer": {
@@ -167,6 +216,9 @@
           "node": 2
         }
       ]
+    },
+    "value": {
+      "int": "42"
     }
   }
 }

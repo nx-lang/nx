@@ -8,11 +8,14 @@
  * an engine whose clock stands still while code runs times them from outside. `run.mjs` is the
  * driver that times them in Node.
  *
- * `buildSteps(runtime, corpus)` returns the steps in report order. A step is:
+ * `buildSteps(runtime, corpus)` returns the steps in report order. `runtime` is every export of
+ * the runtime's root entry, with `renderOnce` of its `session` entry beside them where the build
+ * has one. A step is:
  *
  * - `workload`, `phase`, `subject`, `variant`: what it is. `variant` is `unlimited`, a call with
  *   no limits, or `limited`, the same call with `maxOperations`, `maxInputSize` and `usage` set
- *   to values it does not reach. A phase that evaluates nothing has only `unlimited`.
+ *   to values it does not reach. A phase that evaluates nothing has only `unlimited`, and so has
+ *   `render`: a render always runs under its fuel and its guards, and takes no operation budget.
  * - `ready()`: does, once and outside what is timed, whatever the call needs: preparing, linking,
  *   initializing, building its input. Calling it is optional; `run` does it if it was not done.
  * - `run()`: makes the call once and returns what the runtime's usage report gave,
@@ -147,6 +150,17 @@ function programSteps(runtime, name, program, stored) {
         },
         (options) => runtime.evaluateFunction(linked(), entrypoint.function, [], options),
       ),
+      // The same entrypoint through the template engine, beside its evaluation: what `renderOnce`
+      // costs over `evaluateFunction` on one program is the two rows' difference.
+      {
+        ...about,
+        phase: "render",
+        subject: entrypoint.function,
+        variant: "unlimited",
+        requires: [...evaluates, "renderOnce"],
+        ready: linked,
+        run: () => (linked(), runtime.renderOnce(linked(), entrypoint.function), {}),
+      },
     );
   }
   for (const lifecycle of manifest.lifecycles ?? []) {

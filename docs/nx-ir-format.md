@@ -472,7 +472,7 @@ The templates section describes the constructions of the node table as *template
 of constructions, which fields are fixed and which are expressions, with every field addressed by a
 small integer. It points into the node table and copies nothing out of it, so a runtime that skips
 the section evaluates exactly as one that reads it. The Rust reader validates it when it opens an
-image; the TypeScript runtime skips it. Neither evaluates through it yet.
+image and the TypeScript runtime when it prepares one. Neither evaluates through it yet.
 
 #### Templates and where they split
 
@@ -660,7 +660,10 @@ node of a linked declaration, this time against the declarations linked, and a t
 makes linking fail with `nx-ir-templates-link`, naming the module, the template and the declaration.
 Modules linked at the versions they were compiled against always pass; under
 `LinkOptions::allow_version_mismatch` a module compiled against another revision of a library may
-not. One resolver in `nx_ir::construct` answers what a node constructs for the compiler's template
+not. The TypeScript runtime makes the same checks, at `prepareNxIrModule` and at `linkNxIrProgram`,
+with the same two diagnostics and the same messages. `specs/ir-templates/refused` holds an image for
+every way the reader refuses a section and a pair of images for every way linking refuses one, with
+the diagnostic each gets, and both runtimes' suites run them. One resolver in `nx_ir::construct` answers what a node constructs for the compiler's template
 extractor, the reader, `ir explain`, the stream-template derivation and the runtime, over the image
 or over the compiler's model, so the rules are written once.
 
@@ -2047,6 +2050,41 @@ describes before any of it is checked: one that is not canonical is refused, in 
 in when it is in one, and a member that is `undefined` is left out. `measureInputSize` measures
 one value as the input limit does. The package's `README.md` has the details.
 
+The package's `session` entry (`@nx-lang/ir-runtime/session`) exposes `renderOnce`, the first
+build of the template engine: it renders a root, a function or a component, with arguments by
+name, and returns the value with every authored component replaced by what its body renders, each
+piece of markup reading the environment where it is placed. It builds what the Rust runtime's
+`Session::start` builds, writes the same first batch, reads it back through
+`@nx-lang/value-stream`'s mirror and returns the mirror's value in the host form: a handler is an
+`ActionHandler` record whose `token` is the stream's token as a string. Nothing is kept after the
+call, and nothing after the first build is ported: no flush, dispatch, cell or reset. Every image
+of the program must carry a templates section; a program with one that has none is refused with
+`nx-ir-templates`, naming the module, and still evaluates.
+
+A render counts fuel, as a session of the Rust runtime does (*Rust runtime* below), with the same
+events and the same defaults: `maxFuel` (ten million), `maxInstanceDepth` (500),
+`maxComponentDepth` (100), `maxLiveNodes` (one million) and `maxBatchCells` (16,777,216), beside
+`maxCallDepth`, `maxRangeLength` and `maxInputSize`. The guards are always on. A limit that is
+reached fails the call with `nx-ir-resource-limit` and `limit` naming it. `maxOperations` and
+`origins` are ignored, and `usage.fuel` is the fuel of a call that returned. The
+`session/metered` entry is the same engine built with its meter: its `renderOnce` also fills
+`options.meter` with the report the render-once records hold. For the same images and arguments
+the batch, the value, the fuel and the report are the Rust runtime's, which
+`test/render-once.test.mjs` checks over every record of `specs/value-stream/render-once/` and the
+start of every session script of `specs/value-stream/runtime/`.
+
+Where a render of this runtime may differ from the Rust runtime's, neither of which the corpus
+reaches:
+
+- **The stack.** The Rust runtime bounds its stack in bytes (`maxStackBytes`) and this one has
+  no such bound: a render that nests deeper than the JavaScript engine's stack allows, inside
+  every other limit, fails with `nx-ir-resource-limit` and the limit `engine`, where the Rust
+  runtime may succeed or name `maxStackBytes`.
+- **Keys that are numbers.** A JavaScript number does not say whether it was an `int` or a
+  float, so a for block whose keys, at a position that names no number type, hold both the int
+  `1` and the float `1.0` fails with `nx-ir-duplicate-key` here and has two rows in the Rust
+  runtime.
+
 ## Rust runtime
 
 The Rust runtime is the crate `crates/nx-ir-runtime`. It depends on the format crate `nx-ir` and
@@ -2066,7 +2104,11 @@ It differs from the TypeScript runtime in what Rust makes possible or necessary:
   an integer: it refuses one where it reads it from an image, with `nx-ir-number` naming the
   function and the literal, so a program that reaches one runs here and fails there. Integer
   `add`, `sub`, `mul` and `mod` wrap at 64 bits, where a JavaScript number loses precision past
-  2^53 instead. Inside the safe range the two runtimes agree.
+  2^53 instead. Inside the safe range the two runtimes agree. Written to a value stream at an
+  `int` field, a result past 2^53 is therefore that 64-bit int here (`2^40 * 2^40` is the int
+  `0`) and a float there (`2^80`): the TypeScript runtime writes an int only for a whole number
+  from -2^53 to 2^53, and never wraps a larger one. A float a host passes at an `int` parameter
+  is written alike by both: an int within that range, the float otherwise.
 - The `nx.int` wrapper, canonical JSON's spelling of such an integer, is that integer to the Rust
   runtime at a typed integer site, where the TypeScript runtime refuses it. At `object`, where no
   type says what it is, the wrapper is a record with one field in both runtimes, as a host that
@@ -2088,7 +2130,7 @@ budget is `RuntimeOptions::max_stack_bytes`: the native stack one call may use f
 began, a mebibyte by default, which a host whose stack is smaller sets to what it has free so that
 an evaluation that would overrun the stack ends in a diagnostic naming `maxStackBytes` and the
 budget in force. The crate also renders a root with every nested component in place and keeps that output current,
-as `Session`; the TypeScript runtime leaves that to its host. A session writes a value stream
+as `Session`; the TypeScript runtime has the first build of it, `renderOnce`, and leaves keeping the output current to its host. A session writes a value stream
 (`docs/nx-value-stream.md`), and takes dispatches, new root arguments and new root environment
 values between flushes. It places every piece of deferred markup itself, so its stream never holds a
 `$content` record, and a `$content` record a host passes back in a root argument is placed where

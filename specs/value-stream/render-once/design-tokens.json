@@ -40,6 +40,288 @@
           "name": "standardPalette"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "accent": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3fcf5c2900000000"
+            },
+            "h": {
+              "float": "40706e18a0000000"
+            },
+            "l": {
+              "float": "3fe178d500000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "background": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "b": {
+              "float": "3ff0000000000000"
+            },
+            "g": {
+              "float": "3ff0000000000000"
+            },
+            "r": {
+              "float": "3ff0000000000000"
+            }
+          },
+          "record": "Color.srgb"
+        },
+        "border": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f70624de0000000"
+            },
+            "h": {
+              "float": "4071e51ec0000000"
+            },
+            "l": {
+              "float": "3fed70a3e0000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "danger": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3fcf5c2900000000"
+            },
+            "h": {
+              "float": "403b533340000000"
+            },
+            "l": {
+              "float": "3fe276c8c0000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "focus": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3fcb645a20000000"
+            },
+            "h": {
+              "float": "40703d0a40000000"
+            },
+            "l": {
+              "float": "3fe3ef9dc0000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "onAccent": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "b": {
+              "float": "3ff0000000000000"
+            },
+            "g": {
+              "float": "3ff0000000000000"
+            },
+            "r": {
+              "float": "3ff0000000000000"
+            }
+          },
+          "record": "Color.srgb"
+        },
+        "onDanger": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "b": {
+              "float": "3ff0000000000000"
+            },
+            "g": {
+              "float": "3ff0000000000000"
+            },
+            "r": {
+              "float": "3ff0000000000000"
+            }
+          },
+          "record": "Color.srgb"
+        },
+        "onSuccess": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "b": {
+              "float": "3ff0000000000000"
+            },
+            "g": {
+              "float": "3ff0000000000000"
+            },
+            "r": {
+              "float": "3ff0000000000000"
+            }
+          },
+          "record": "Color.srgb"
+        },
+        "onWarning": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f747ae140000000"
+            },
+            "h": {
+              "float": "4071dd2b00000000"
+            },
+            "l": {
+              "float": "3fc20c49c0000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "success": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3fc3b645a0000000"
+            },
+            "h": {
+              "float": "4062c23540000000"
+            },
+            "l": {
+              "float": "3fe0dd2f20000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "surface": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "b": {
+              "float": "3ff0000000000000"
+            },
+            "g": {
+              "float": "3ff0000000000000"
+            },
+            "r": {
+              "float": "3ff0000000000000"
+            }
+          },
+          "record": "Color.srgb"
+        },
+        "surfaceMuted": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f50624de0000000"
+            },
+            "h": {
+              "float": "4071e60000000000"
+            },
+            "l": {
+              "float": "3feef1aa00000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "text": {
+          "fields": {
+            "disabled": {
+              "fields": {
+                "alpha": {
+                  "float": "3ff0000000000000"
+                },
+                "c": {
+                  "float": "3f8eb851e0000000"
+                },
+                "h": {
+                  "float": "4071e11260000000"
+                },
+                "l": {
+                  "float": "3fe68f5c20000000"
+                }
+              },
+              "record": "Color.oklch"
+            },
+            "muted": {
+              "fields": {
+                "alpha": {
+                  "float": "3ff0000000000000"
+                },
+                "c": {
+                  "float": "3f90624de0000000"
+                },
+                "h": {
+                  "float": "4071df0200000000"
+                },
+                "l": {
+                  "float": "3fe1a9fbe0000000"
+                }
+              },
+              "record": "Color.oklch"
+            },
+            "normal": {
+              "fields": {
+                "alpha": {
+                  "float": "3ff0000000000000"
+                },
+                "c": {
+                  "float": "3f789374c0000000"
+                },
+                "h": {
+                  "float": "4071de2900000000"
+                },
+                "l": {
+                  "float": "3fcae147a0000000"
+                }
+              },
+              "record": "Color.oklch"
+            }
+          },
+          "record": "TextColors"
+        },
+        "warning": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3fc8106240000000"
+            },
+            "h": {
+              "float": "4051851ec0000000"
+            },
+            "l": {
+              "float": "3fe89ba5e0000000"
+            }
+          },
+          "record": "Color.oklch"
+        }
+      },
+      "record": "SemanticColors"
     }
   },
   "main.nx::colors#dark": {
@@ -77,6 +359,288 @@
           "name": "standardPalette"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "accent": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3fc51eb860000000"
+            },
+            "h": {
+              "float": "406fd3f7c0000000"
+            },
+            "l": {
+              "float": "3fe69fbe80000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "background": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f747ae140000000"
+            },
+            "h": {
+              "float": "4071dd2b00000000"
+            },
+            "l": {
+              "float": "3fc20c49c0000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "border": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f789374c0000000"
+            },
+            "h": {
+              "float": "4071e08720000000"
+            },
+            "l": {
+              "float": "3fd1893740000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "danger": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3fce560420000000"
+            },
+            "h": {
+              "float": "403954bc60000000"
+            },
+            "l": {
+              "float": "3fe4624de0000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "focus": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3fc51eb860000000"
+            },
+            "h": {
+              "float": "406fd3f7c0000000"
+            },
+            "l": {
+              "float": "3fe69fbe80000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "onAccent": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f747ae140000000"
+            },
+            "h": {
+              "float": "4071dd2b00000000"
+            },
+            "l": {
+              "float": "3fc20c49c0000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "onDanger": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f747ae140000000"
+            },
+            "h": {
+              "float": "4071dd2b00000000"
+            },
+            "l": {
+              "float": "3fc20c49c0000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "onSuccess": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f747ae140000000"
+            },
+            "h": {
+              "float": "4071dd2b00000000"
+            },
+            "l": {
+              "float": "3fc20c49c0000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "onWarning": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f747ae140000000"
+            },
+            "h": {
+              "float": "4071dd2b00000000"
+            },
+            "l": {
+              "float": "3fc20c49c0000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "success": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3fcc083120000000"
+            },
+            "h": {
+              "float": "4062b28720000000"
+            },
+            "l": {
+              "float": "3fe722d0e0000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "surface": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f789374c0000000"
+            },
+            "h": {
+              "float": "4071de2900000000"
+            },
+            "l": {
+              "float": "3fcae147a0000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "surfaceMuted": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f789374c0000000"
+            },
+            "h": {
+              "float": "4071e08720000000"
+            },
+            "l": {
+              "float": "3fd1893740000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "text": {
+          "fields": {
+            "disabled": {
+              "fields": {
+                "alpha": {
+                  "float": "3ff0000000000000"
+                },
+                "c": {
+                  "float": "3f916872c0000000"
+                },
+                "h": {
+                  "float": "4071dc9380000000"
+                },
+                "l": {
+                  "float": "3fdc49ba60000000"
+                }
+              },
+              "record": "Color.oklch"
+            },
+            "muted": {
+              "fields": {
+                "alpha": {
+                  "float": "3ff0000000000000"
+                },
+                "c": {
+                  "float": "3f8eb851e0000000"
+                },
+                "h": {
+                  "float": "4071e11260000000"
+                },
+                "l": {
+                  "float": "3fe68f5c20000000"
+                }
+              },
+              "record": "Color.oklch"
+            },
+            "normal": {
+              "fields": {
+                "alpha": {
+                  "float": "3ff0000000000000"
+                },
+                "c": {
+                  "float": "0000000000000000"
+                },
+                "h": {
+                  "float": "0000000000000000"
+                },
+                "l": {
+                  "float": "3fef851ec0000000"
+                }
+              },
+              "record": "Color.oklch"
+            }
+          },
+          "record": "TextColors"
+        },
+        "warning": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3fc83126e0000000"
+            },
+            "h": {
+              "float": "40551b74c0000000"
+            },
+            "l": {
+              "float": "3fea7ef9e0000000"
+            }
+          },
+          "record": "Color.oklch"
+        }
+      },
+      "record": "SemanticColors"
     }
   },
   "main.nx::componentFollowsCore": {
@@ -156,6 +720,23 @@
           "name": "standardPalette"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3ff0000000000000"
+        },
+        "b": {
+          "float": "3fce9e9ea0000000"
+        },
+        "g": {
+          "float": "3fe0101020000000"
+        },
+        "r": {
+          "float": "3fb5151520000000"
+        }
+      },
+      "record": "Color.srgb"
     }
   },
   "main.nx::contrast": {
@@ -217,6 +798,180 @@
           "name": "standardPalette"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "onAccent on accent"
+            },
+            "ratio": {
+              "float": "40150a3d70a3d70a"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "onDanger on danger"
+            },
+            "ratio": {
+              "float": "40130a3d70a3d70a"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "onWarning on warning"
+            },
+            "ratio": {
+              "float": "40228a3d70a3d70a"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "onSuccess on success"
+            },
+            "ratio": {
+              "float": "4013c28f5c28f5c3"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "text.normal on background"
+            },
+            "ratio": {
+              "float": "4031bae147ae147b"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "text.normal on surface"
+            },
+            "ratio": {
+              "float": "4031bae147ae147b"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "text.muted on background"
+            },
+            "ratio": {
+              "float": "401351eb851eb852"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "text.muted on surface"
+            },
+            "ratio": {
+              "float": "401351eb851eb852"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "focus on background"
+            },
+            "ratio": {
+              "float": "400e147ae147ae14"
+            },
+            "target": {
+              "float": "4008000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "focus on surface"
+            },
+            "ratio": {
+              "float": "400e147ae147ae14"
+            },
+            "target": {
+              "float": "4008000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        }
+      ]
     }
   },
   "main.nx::contrast#dark": {
@@ -272,6 +1027,180 @@
           "name": "standardPalette"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "onAccent on accent"
+            },
+            "ratio": {
+              "float": "401e28f5c28f5c29"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "onDanger on danger"
+            },
+            "ratio": {
+              "float": "4014d70a3d70a3d7"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "onWarning on warning"
+            },
+            "ratio": {
+              "float": "40272e147ae147ae"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "onSuccess on success"
+            },
+            "ratio": {
+              "float": "4021e66666666666"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "text.normal on background"
+            },
+            "ratio": {
+              "float": "40330ccccccccccd"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "text.normal on surface"
+            },
+            "ratio": {
+              "float": "4030fae147ae147b"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "text.muted on background"
+            },
+            "ratio": {
+              "float": "401e3d70a3d70a3d"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "text.muted on surface"
+            },
+            "ratio": {
+              "float": "401af5c28f5c28f6"
+            },
+            "target": {
+              "float": "4012000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "focus on background"
+            },
+            "ratio": {
+              "float": "401e28f5c28f5c29"
+            },
+            "target": {
+              "float": "4008000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        },
+        {
+          "fields": {
+            "meets": {
+              "bool": true
+            },
+            "pair": {
+              "string": "focus on surface"
+            },
+            "ratio": {
+              "float": "401ae147ae147ae1"
+            },
+            "target": {
+              "float": "4008000000000000"
+            }
+          },
+          "record": "ContrastCheck"
+        }
+      ]
     }
   },
   "main.nx::graysInSrgb": {
@@ -316,6 +1245,43 @@
           "name": "standardPalette"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        }
+      ]
     }
   },
   "main.nx::paletteInDisplayP3": {
@@ -358,6 +1324,175 @@
           "kind": "value",
           "module": "@nx/design/palette.nx",
           "name": "standardPalette"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
         }
       ]
     }
@@ -408,6 +1543,175 @@
           "kind": "value",
           "module": "@nx/design/palette.nx",
           "name": "standardPalette"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
         }
       ]
     }
@@ -513,6 +1817,31 @@
           "name": "env.space"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        }
+      ]
     }
   },
   "main.nx::scalesOrdered#dark": {
@@ -610,6 +1939,31 @@
           "name": "env.space"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        },
+        {
+          "bool": true
+        }
+      ]
     }
   },
   "main.nx::textFollowsFont": {
@@ -617,7 +1971,7 @@
     "meter": {
       "flushes": [
         {
-          "cells": 17,
+          "cells": 15,
           "ops": 1
         }
       ],
@@ -647,6 +2001,9 @@
           "name": "env.text"
         }
       ]
+    },
+    "value": {
+      "int": "20"
     }
   }
 }

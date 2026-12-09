@@ -22,6 +22,9 @@
           "name": "add"
         }
       ]
+    },
+    "value": {
+      "int": "6"
     }
   },
   "app/main.nx::elementDefaults": {
@@ -47,6 +50,9 @@
           "name": "Badge"
         }
       ]
+    },
+    "value": {
+      "string": "x:6"
     }
   },
   "app/main.nx::elementSkip": {
@@ -72,6 +78,9 @@
           "name": "Badge"
         }
       ]
+    },
+    "value": {
+      "string": "x:6!"
     }
   },
   "app/main.nx::emptyOptional": {
@@ -97,6 +106,9 @@
           "name": "fallback"
         }
       ]
+    },
+    "value": {
+      "int": "4"
     }
   },
   "app/main.nx::importedAll": {
@@ -122,6 +134,9 @@
           "name": "title"
         }
       ]
+    },
+    "value": {
+      "string": "Ms. Ada!"
     }
   },
   "app/main.nx::importedDefault": {
@@ -153,6 +168,9 @@
           "name": "honorific"
         }
       ]
+    },
+    "value": {
+      "string": "Dr. Ada"
     }
   },
   "app/main.nx::liftedDefault": {
@@ -176,6 +194,13 @@
           "kind": "function",
           "module": "app/main.nx",
           "name": "count"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "7"
         }
       ]
     }
@@ -203,6 +228,9 @@
           "name": "add"
         }
       ]
+    },
+    "value": {
+      "int": "11"
     }
   },
   "app/main.nx::skipMiddle": {
@@ -228,6 +256,9 @@
           "name": "add"
         }
       ]
+    },
+    "value": {
+      "int": "16"
     }
   },
   "app/main.nx::twoArguments": {
@@ -253,6 +284,9 @@
           "name": "add"
         }
       ]
+    },
+    "value": {
+      "int": "3"
     }
   }
 }

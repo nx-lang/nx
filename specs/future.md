@@ -57,7 +57,7 @@ Options:
 
 The TypeScript IR runtime is close to ready. Every IR expression already carries its
 inferred type (`crates/nx-codegen/src/ir.rs` sets `ty` on each emitted expression),
-and `evalDivision` and `evalModulo` in `runtime/typescript/src/index.ts` already
+and `evalDivision` and `evalModulo` in `runtime/typescript/src/evaluate.ts` already
 consume it through `isIntegerSemanticType`. What is missing is that `add`, `sub`, and
 `mul` in `evalBinary` ignore `expression.ty`, and `evalUnary` never receives it.
 
@@ -283,7 +283,7 @@ If this is revisited in the future:
 A record value carries its type as a bare name — `$type: "User"`, or `"Shape.circle"` for a union
 case — and the NX IR now carries each record's and union's base chain so a runtime can accept a
 derived value where its base is expected (`crates/nx-codegen/src/ir.rs`, and `resolveSubtype` at
-`runtime/typescript/src/index.ts:1073`). Fields reach the IR already flattened, so the chain answers
+`runtime/typescript/src/evaluate.ts`). Fields reach the IR already flattened, so the chain answers
 only what flattening cannot: whether a value stamped with one name is acceptable where another type
 was asked for.
 
@@ -1055,8 +1055,26 @@ follows is still open.
 
 `@nx-lang/ir-runtime` evaluates and runs the bare lifecycle, and a host that wants a session in
 JavaScript runs the Rust one through `@nx-lang/sdk-wasm`. The port is phase 4 of the template
-runtime. The session scripts and meter reports of `specs/value-stream/runtime/` are what it must
-match byte for byte: they name no token, node id or string id.
+runtime, in stages (`add-typescript-render-once` is the first). The session scripts and meter
+reports of `specs/value-stream/runtime/` and the records of `specs/value-stream/render-once/` are
+what it must match byte for byte: they name no token, node id or string id.
+
+What the TypeScript runtime has: stage 1, `renderOnce` of the `session` and `session/metered`
+entries. It reads and validates the templates section, runs the link checks, and builds what
+`Session::start` builds: the live tree, fragments, placement, components rendered in place, the
+environment of each position, keys, handlers and the results kept for the call, behind an internal
+hole-body interface. Its first batch, value, fuel and meter report match every render-once record
+and the start of every session script. The value it returns is all a host gets: no instance is
+kept and no handler can be dispatched.
+
+Stage 2 (`add-typescript-session`) adds everything after the first build: a session object that
+lives across calls, cells and revisions, blocks that update, `set`, `dispatch` and `flush`, the
+emit table that routes a child's event to its parent's handler, string frees, rollback of a failed
+flush, `reset`, the steps of the session scripts and the stress run. The engine keeps what the
+first build needs and no more, so stage 2 also adds the dependency records of a kept result, which
+`renderOnce` does not track because nothing can change during one call. Two differences from the
+Rust runtime are open until then (`docs/nx-ir-format.md`, *TypeScript runtime*): no stack bound of
+its own, and number keys that do not tell an `int` from a float.
 
 ### Hosts still to move
 
@@ -2065,7 +2083,7 @@ check its design against the three conditions and the fourth above.
 ### Reading a host value costs up to 30 ns a record, and about 100 on the slow path
 
 **Observed.** The TypeScript IR runtime reads every value a host passes, once in a call, before
-anything is checked (`readHostValue`, `runtime/typescript/src/index.ts`). When the reading was
+anything is checked (`readHostValue`, `runtime/typescript/src/host.ts`). When the reading was
 written (`define-host-values`, task 2.2), its first form, one walk with its own stack, a set of
 the objects it is inside and a list of names for every object, added about 1.6 ms to a call that
 takes 10,000 records of three fields, and the form it has now 0.13 to 0.2 ms. The calls timed

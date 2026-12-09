@@ -36,6 +36,54 @@
           "node": 9
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "Children": {
+          "list": [
+            {
+              "fields": {
+                "FontSize": {
+                  "int": "14"
+                },
+                "Text": {
+                  "string": "A document that is one trailing element declares no root of its own."
+                }
+              },
+              "record": "SkiaLabel"
+            },
+            {
+              "fields": {
+                "FontSize": {
+                  "int": "12"
+                },
+                "Text": {
+                  "string": "The compiler wraps it in an implicit root function."
+                }
+              },
+              "record": "SkiaLabel"
+            },
+            {
+              "fields": {
+                "Enabled": {
+                  "bool": true
+                },
+                "Text": {
+                  "string": "Play"
+                }
+              },
+              "record": "SkiaButton"
+            }
+          ]
+        },
+        "Spacing": {
+          "int": "4"
+        },
+        "Type": {
+          "string": "Column"
+        }
+      },
+      "record": "SkiaLayout"
     }
   }
 }

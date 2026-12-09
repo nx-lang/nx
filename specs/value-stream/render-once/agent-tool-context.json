@@ -16,6 +16,57 @@
           "node": 15
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "instructions": {
+          "string": "Be brief."
+        },
+        "model": {
+          "string": "any-model-name-at-all"
+        },
+        "name": {
+          "string": "support"
+        },
+        "tools": {
+          "list": [
+            {
+              "fields": {
+                "function": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "whoAmI"
+                  }
+                }
+              },
+              "record": "FunctionTool"
+            },
+            {
+              "fields": {
+                "function": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "callIdOf"
+                  }
+                }
+              },
+              "record": "FunctionTool"
+            },
+            {
+              "fields": {
+                "function": {
+                  "function": {
+                    "module": "main.nx",
+                    "name": "seatCount"
+                  }
+                }
+              },
+              "record": "FunctionTool"
+            }
+          ]
+        }
+      },
+      "record": "Agent"
     }
   }
 }

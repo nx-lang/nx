@@ -16,6 +16,14 @@
           "node": 35
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "name": {
+          "string": "picked"
+        }
+      },
+      "record": "Item"
     }
   }
 }

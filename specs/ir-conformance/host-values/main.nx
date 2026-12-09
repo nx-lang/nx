@@ -55,3 +55,31 @@ component <Counter title:string step:int = 1 /> = {
   state { count:int = 0 }
   <Button label={title} onTapped=<State.Update count={count + step} /> />
 }
+
+// Numbers where no type says int or float: an element's property and a field of type `object`.
+// Ordinary evaluation keeps what each number is. A runtime that writes such a number to a value
+// stream chooses its tag from the number alone: an integral float from -2^53 to 2^53 is written
+// as an int, and `-0.0`, NaN and an integral float beyond 2^53 stay floats, so `1` and `1.0`
+// write the same cells in every runtime. No entrypoint gives NaN: `results.json` cannot spell it.
+type Reading = { value:object }
+let numberProperty(n:object) = { <meter value={n} /> }
+let numberField(n:object): Reading = { <Reading value={n} /> }
+let numberLiterals() = { <meter min=1 low=1.0 high=-0.0 max=9007199254740994.0 optimum=1.5 /> }
+let fieldLiterals(): Reading+ = {
+  <Reading value=1 /> <Reading value=1.0 /> <Reading value=-0.0 /> <Reading value=9007199254740994.0 />
+}
+
+// A number where the type says int or float. A host may pass a number that is no int where a
+// parameter says `int`, and neither runtime refuses it. A runtime that writes it to a value
+// stream writes an int only for an integral number from -2^53 to 2^53, so `fraction` and every
+// case beyond that range (`beyondSafe`, `twoToThe60`, `beyond64Bits`, `huge`) write `whole` as
+// the float the host passed. `real`, whose type says float, is a float though `3` is integral.
+type Typed = { whole:int real:float64 }
+let typedFields(whole:int, real:float64): Typed = { <Typed whole={whole} real={real} /> }
+
+// An int the program computed. `squared` of 2^26 is 2^52, an int in every runtime. `negated` of
+// 0 is the int 0, though a runtime whose numbers are floats computes `-0`. A product beyond 2^53
+// is outside the range the runtimes share, so no case here computes one: Rust wraps it at 64
+// bits and writes that int, and the TypeScript runtime writes the float it holds.
+let squared(x:int): Typed = { <Typed whole={x * x} real=1.0 /> }
+let negated(x:int): Typed = { <Typed whole={x * -1} real=1.0 /> }

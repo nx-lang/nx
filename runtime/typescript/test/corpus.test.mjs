@@ -295,11 +295,11 @@ for (const program of loadCorpus()) {
   }
 }
 
-// Templates: every corpus image carries a templates section, kind 7, which this runtime skips. The
-// same image without it, and with cells of it overwritten, must prepare and evaluate exactly as
-// with it: every entrypoint's value and every lifecycle's rendered output and effects are equal, at
-// equal operation counts. The Rust reader refuses a damaged section; this runtime skips it until it
-// reads templates.
+// Templates: every corpus image carries a templates section, kind 7, which this runtime reads and
+// validates when it prepares the image. The same image without the section must prepare and
+// evaluate exactly as with it: every entrypoint's value and every lifecycle's rendered output and
+// effects are equal, at equal operation counts. With cells of the section overwritten the image is
+// refused with `nx-ir-templates`, as the Rust reader refuses it, or read as valid, and nothing else.
 const TEMPLATES_SECTION = 7;
 
 /** The image's directory as `[kind, offset, length]` entries. */
@@ -364,17 +364,53 @@ function outcome(run) {
   }
 }
 
+/**
+ * Prepares an image whose templates section was damaged at `where`, and counts a failure unless it
+ * was refused with `nx-ir-templates` alone or prepared. Returns whether it was refused.
+ */
+function refusedForTemplates(damaged, where) {
+  let result;
+  try {
+    result = tryPrepareNxIrModule(damaged);
+  } catch (error) {
+    failures += 1;
+    console.log(`not ok - ${where} threw: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  }
+  if (result.ok) {
+    return false;
+  }
+  const others = result.diagnostics.filter((diagnostic) => diagnostic.code !== "nx-ir-templates");
+  if (others.length > 0 || result.diagnostics.length === 0) {
+    failures += 1;
+    console.log(`not ok - ${where} was refused with ${others.map((diagnostic) => `${diagnostic.code}: ${diagnostic.message}`).join("; ") || "no diagnostic"}`);
+  }
+  return true;
+}
+
 let templateComparisons = 0;
+let damagedSections = 0;
 for (const program of loadCorpus()) {
   const variants = [
     program.strippedArtifacts,
     new Map([...program.strippedArtifacts].map(([identity, image]) => [identity, withoutTemplates(image)])),
-    new Map([...program.strippedArtifacts].map(([identity, image]) => [identity, withDamagedTemplates(image)])),
   ];
   for (const [identity, image] of program.strippedArtifacts) {
     if (!directoryOf(image).some(([kind]) => kind === TEMPLATES_SECTION)) {
       failures += 1;
       console.log(`not ok - ${program.name}/${identity} has no templates section`);
+      continue;
+    }
+    if (!prepareNxIrModule(image).artifact.hasTemplates) {
+      failures += 1;
+      console.log(`not ok - ${program.name}/${identity} was prepared without its templates section`);
+    }
+    // The first cell of a damaged section is no count of shapes the section can hold.
+    if (refusedForTemplates(withDamagedTemplates(image), `${program.name}/${identity} with a damaged templates section`)) {
+      damagedSections += 1;
+    } else {
+      failures += 1;
+      console.log(`not ok - ${program.name}/${identity} prepared with a damaged templates section`);
     }
   }
   const linkedVariants = variants.map((sources) => {
@@ -382,13 +418,10 @@ for (const program of loadCorpus()) {
     return (identity) => linkNxIrProgram(modules.get(identity), { resolve: (other) => modules.get(other) });
   });
   const compare = (label, runOf) => {
-    const [withSection, withoutSection, damagedSection] = linkedVariants.map((link) => outcome((options) => runOf(link, options)));
+    const [withSection, withoutSection] = linkedVariants.map((link) => outcome((options) => runOf(link, options)));
     if (withSection !== withoutSection) {
       failures += 1;
       console.log(`not ok - ${label}: with the templates section ${withSection}, without it ${withoutSection}`);
-    } else if (withSection !== damagedSection) {
-      failures += 1;
-      console.log(`not ok - ${label}: with the templates section ${withSection}, with it damaged ${damagedSection}`);
     } else {
       templateComparisons += 1;
     }
@@ -413,7 +446,57 @@ for (const program of loadCorpus()) {
     });
   }
 }
-console.log(`ok - ${templateComparisons} corpus runs evaluate the same with the templates section, without it and with it damaged`);
+console.log(`ok - ${templateComparisons} corpus runs evaluate the same with the templates section and without it`);
+console.log(`ok - ${damagedSections} images with a damaged templates section refused with nx-ir-templates`);
+
+// The damage sweep over the templates section: every cell of the section, in every corpus image
+// whose section is small enough to sweep, overwritten with each of four values. The reader refuses
+// the image with `nx-ir-templates` or reads it as valid; it never throws and never reports another
+// diagnostic, and an image it reads still links and evaluates or fails with the runtime's own error.
+const SWEPT_TEMPLATE_CELLS = 400;
+let sweptImages = 0;
+let sweptRefused = 0;
+let sweptOpened = 0;
+for (const program of loadCorpus()) {
+  let intact;
+  for (const [identity, image] of program.strippedArtifacts) {
+    const section = directoryOf(image).find(([kind]) => kind === TEMPLATES_SECTION);
+    if (section === undefined || section[2] / 4 > SWEPT_TEMPLATE_CELLS) {
+      continue;
+    }
+    sweptImages += 1;
+    const entrypoints = program.manifest.entrypoints.filter((entrypoint) => entrypoint.module === identity);
+    for (let offset = section[1]; offset < section[1] + section[2]; offset += 4) {
+      for (const value of [0, 1, 0xffffffff, 0x7ffffff0]) {
+        const damaged = image.slice();
+        const view = new DataView(damaged.buffer);
+        if (view.getUint32(offset, true) === value) {
+          continue;
+        }
+        view.setUint32(offset, value, true);
+        const where = `${program.name}/${identity} with templates cell ${(offset - section[1]) / 4} = ${value}`;
+        if (refusedForTemplates(damaged, where)) {
+          sweptRefused += 1;
+          continue;
+        }
+        sweptOpened += 1;
+        intact ??= new Map([...program.strippedArtifacts].map(([other, bytes]) => [other, prepareNxIrModule(bytes)]));
+        for (const entrypoint of entrypoints) {
+          try {
+            const linked = linkNxIrProgram(prepareNxIrModule(damaged), { resolve: (other) => intact.get(other) });
+            evaluateFunction(linked, entrypoint.function, entrypoint.arguments ?? [], withEnvironment(entrypoint, {}));
+          } catch (error) {
+            if (!(error instanceof NxIrRuntimeError)) {
+              failures += 1;
+              console.log(`not ok - ${where}, ${entrypoint.function}() threw a ${error?.constructor?.name}: ${error instanceof Error ? error.message : String(error)}`);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+console.log(`ok - templates damage sweep over ${sweptImages} images: ${sweptRefused} refused with nx-ir-templates, ${sweptOpened} read as valid, none failed another way`);
 
 // A budget below an evaluation's count stops it at the node the corpus records: the same
 // declaration and, from the image with its debug section, the same span. Equal counts alone do not

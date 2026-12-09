@@ -13,7 +13,7 @@ golden's batches end to end, each a header whose cell count says where it ends. 
 | `hand/` | Hand-built streams for what a positional diff never writes: `INSTANCE` with the `RowView` template, `LIST_MOVE`, open records (one with an entry named `__proto__`), string frees, type extension, reset, U+FEFF and astral strings, i64 and small-int edges, node ids and a handler token that escape the packed cells' 28 bits, NaN, `-0.0`, a widened `float32`, every schema kind, namespaces, and realized items (realized, replaced, re-indexed, released, an id reused, and a reset with items realized). |
 | `dispatch/` | Dispatch batches, with the epoch, sequence and dispatches each encodes, one of them for a token that escapes. |
 | `runtime/<program>/` | Session scripts over conformance corpus programs, with the batches the Rust runtime's session writes for each and what a mirror reads after each step. See [Session scripts](#session-scripts). |
-| `render-once/` | One `<program>.json` for each conformance corpus program: the fuel and the meter report of `render_once` for every entrypoint and lifecycle start. See [Meter reports](#meter-reports). |
+| `render-once/` | One `<program>.json` for each conformance corpus program: the rendered value, the fuel and the meter report of `render_once` for every function entrypoint. A lifecycle's start is in its session script, not here. See [Meter reports](#meter-reports). |
 | `refused/` | Batches every host must refuse, one per refusal the mirrors implement: string section, header, op, value and static errors (packed op words and tag cells with an unknown code, reserved bits set, an escape that was not needed or an int that should be small, at the small-int edges too), and sequence, epoch, liveness, ownership, schema and template errors, the realized-item refusals (an element that is not live or not an element, a field out of range, an id realized elsewhere, an index or release of an id not realized, a `FREE` of an element with realized items or of an ancestor of one, leaked content, an item op in a reset batch), and dispatch batches the producer refuses. |
 
 In `producer/`, `diffs/` and `hand/`, an entry's `values` is the tagged value the mirror reads back
@@ -183,6 +183,16 @@ NX_UPDATE_CORPUS=1 cargo test -p nx-ir-runtime --features metered --lib every_co
 
 The second command writes `render-once/`.
 
+The TypeScript runtime runs both. `runtime/typescript/test/render-once.test.mjs` renders every
+entry of `render-once/` with `renderOnce` of `@nx-lang/ir-runtime/session/metered` and compares the
+value, the fuel and the meter report, or the failure, with the record; and for every script here it
+applies the script's options, arguments and environment and compares the first batch's bytes, the
+mirror's value, the fuel, the live nodes and the meter report with the script's `start`. It runs
+nothing after the start: the steps wait for the TypeScript session. A difference fails the test,
+naming the program, the entry or script, and the first differing byte, site or path, so a record
+or script regenerated for a change to the Rust engine fails there until the TypeScript engine
+makes the same change. The runner writes no golden.
+
 ## Meter reports
 
 A meter report says what one call of the engine ran, by source site, and what it wrote. It is the
@@ -218,6 +228,19 @@ each `start`, `flush` and `reset` that succeeded, with the op count and the cell
 `0` and `0` for a flush that had nothing to write. A `dispatch` or a `set` call that succeeds adds
 its site counts and no entry. A call that fails reports nothing: no site count and no entry.
 
-`render-once/<program>.json` maps `module::entrypoint`, with `#case` for a lifecycle case, to
-`{ "fuel", "meter" }`, or to `{ "failure" }` for a root `render_once` refuses. The runtime's tests
-also check that `render_once` reports the sites `Session::start` does for the same root.
+`render-once/<program>.json` maps `module::entrypoint`, with `#case` for an entrypoint's case, to
+`{ "value", "fuel", "meter" }`, or to `{ "failure" }` for a root `render_once` refuses: the
+diagnostic's code, followed by `:` and the limit's name when it names a limit. `value` is the
+tagged value, in the form above, that a mirror reads from the first batch of a session started
+for the entry, which is the value `render_once` returns. It is recorded in the tagged form so that
+a runtime with one kind of number can compare it: an int and a float stay apart there. The records
+hold function entrypoints only. The runtime's tests also check that `render_once` reports the
+sites `Session::start` does for the same root.
+
+A number at a position that names no number type is written by its value (`docs/nx-value-stream.md`,
+*Values*): `host-values` has the entrypoints `numberProperty`, `numberField`, `numberLiterals` and
+`fieldLiterals`, which place `1`, `1.0`, `1.5`, `-0.0` and an integral float beyond `2^53` at an
+element's property and at a field of type `object`, as arguments and as literals. `typedFields`
+places a host's number at an `int` field: a fraction and a whole number beyond `2^53` (`2^53 + 2`,
+`2^60`, `1e20`, `1e300`) stay the floats they are, and `-0.0`, `4.0` and `±2^53` are ints.
+`squared` and `negated` place an int the program computed, within the range the runtimes share.

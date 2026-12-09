@@ -22,6 +22,15 @@
           "node": 2
         }
       ]
+    },
+    "value": {
+      "element": "h1",
+      "fields": {
+        "content": {
+          "string": "NX rows"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::nothing#label": {
@@ -61,6 +70,15 @@
           "node": 14
         }
       ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "title": {
+          "string": "t"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::one": {
@@ -86,6 +104,18 @@
           "name": "two"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "kids": {
+          "list": [
+            {
+              "int": "2"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::panelSpliced": {
@@ -105,6 +135,18 @@
           "node": 17
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "kids": {
+          "list": [
+            {
+              "int": "1"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::ramp": {
@@ -124,6 +166,21 @@
           "node": 30
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "stops": {
+          "list": [
+            {
+              "float": "3fd0000000000000"
+            },
+            {
+              "float": "3fe3ef9dc0000000"
+            }
+          ]
+        }
+      },
+      "record": "Ramp"
     }
   },
   "main.nx::single#label": {
@@ -163,6 +220,18 @@
           "node": 11
         }
       ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "string": "x"
+        },
+        "title": {
+          "string": "t"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::spliced#label": {
@@ -202,6 +271,25 @@
           "node": 7
         }
       ]
+    },
+    "value": {
+      "element": "i",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "bool": true
+            },
+            {
+              "int": "3"
+            }
+          ]
+        },
+        "title": {
+          "string": "t"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::swatch": {
@@ -221,6 +309,20 @@
           "node": 27
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3fe6666660000000"
+        },
+        "c": {
+          "float": "3fb99999a0000000"
+        },
+        "l": {
+          "float": "3fe3ef9dc0000000"
+        }
+      },
+      "record": "Swatch"
     }
   },
   "main.nx::tags": {
@@ -240,6 +342,18 @@
           "node": 23
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "many": {
+          "list": [
+            {
+              "int": "3"
+            }
+          ]
+        }
+      },
+      "record": "Tags"
     }
   }
 }

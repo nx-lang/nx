@@ -117,6 +117,21 @@ arithmetic shift right by four reads it back (`(cell | 0) >> 4` in JavaScript). 
 tag `3` and its i64. So `5` is the cell `0x5D`, `-1` is `0xFFFFFFFD`, and `2^27` is the three cells
 `3 0x08000000 0`.
 
+Whether a number is written as an int or a float depends on where it is written. At a field whose
+declared item type is `int`, `float` or `float32` the type says: an int is an int and a float a
+float. A host may still pass a float where a parameter says `int`, which no runtime refuses, and
+at an `int` field such a float is written as at an untyped position, except that the TypeScript
+runtime writes `-0` there as the int `0`, as the Rust runtime does once its binding has made a
+host's `-0.0` an int. So `1e20` at an `int` field is a float in every runtime, and never an int
+wrapped to 64 bits. Every other position is untyped: an element's property or content, an open
+record's entry, the root, and a field of type `object`, of a type alias or of any other type that names no number.
+There a float whose value is integral and from `-2^53` to `2^53` is written as that int, and every
+other float stays a float: `-0.0`, NaN, the infinities, a float with a fraction and an integral
+float beyond `2^53`. An int is always an int. So `1` and `1.0` at an element's property are the
+same cell, `0x1D`, and a runtime whose numbers have no int or float variant, as JavaScript's have
+none, writes what the Rust runtime writes. Ops, template statics and the reference producer all
+follow the rule (`nx_value_stream::schema::float_as_int`).
+
 ### Ops
 
 An op is an op word, a packed cell whose code is the op code, then its other operands:
@@ -385,8 +400,9 @@ refuses it). Both mirrors run them and must stay unchanged.
 
 The `runtime/` goldens are session scripts: inputs for a session of the Rust runtime, the batches
 it writes for them, byte for byte, and for each call its fuel and its meter report, the count of
-each engine event by source site. `render-once/` holds the same report for `render_once` of every
-corpus entrypoint. `specs/value-stream/README.md` gives the script and report forms.
+each engine event by source site. `render-once/` holds, for `render_once` of every corpus
+entrypoint, the rendered value as a mirror reads it from the first batch, the fuel and the same
+report. `specs/value-stream/README.md` gives the script and report forms.
 
 `NX_UPDATE_CORPUS=1 cargo test -p nx-value-stream --test goldens` regenerates the `producer/`,
 `diffs/`, `hand/`, `dispatch/` and `refused/` goldens; the `runtime/` and `render-once/` goldens

@@ -53,19 +53,44 @@ export function compareCodePoints(a: string, b: string): number {
 }
 
 const floatView = new DataView(new ArrayBuffer(8));
+const littleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+const encoder = new TextEncoder();
 
-/** A growable run of cells. */
+/**
+ * Cells that finished writers gave back, for the next writers to take. Allocating a typed array
+ * outside the engine's heap costs more than writing a small batch into one, so a writer starts
+ * with the cells of one before it where it can.
+ */
+const spares: Uint32Array[] = [];
+/** The most spare runs kept, and the longest run that is kept: 4 MiB of cells. */
+const SPARES_MAX = 4;
+const SPARE_CELLS_MAX = 1 << 20;
+const NO_CELLS = new Uint32Array(0);
+
+/**
+ * A growable run of cells. A writer that has finished, or was released, holds no cells and writes
+ * nothing more.
+ */
 export class CellWriter {
-  cells = new Uint32Array(64);
+  cells: Uint32Array = spares.pop() ?? new Uint32Array(1024);
   length = 0;
+
+  /** Makes room for `least` cells in all, keeping the cells written. */
+  private grow(least: number): void {
+    let size = Math.max(64, this.cells.length * 2);
+    while (size < least) {
+      size *= 2;
+    }
+    const grown = new Uint32Array(size);
+    grown.set(this.cells.subarray(0, this.length));
+    this.cells = grown;
+  }
 
   push(cell: number): void {
     if (this.length === this.cells.length) {
-      const grown = new Uint32Array(this.cells.length * 2);
-      grown.set(this.cells);
-      this.cells = grown;
+      this.grow(this.length + 1);
     }
-    this.cells[this.length++] = cell >>> 0;
+    this.cells[this.length++] = cell;
   }
 
   /** A packed cell: `code` and `operand`, or `code`, the escape and `operand` when it does not fit. */
@@ -124,32 +149,71 @@ export class CellWriter {
       this.push(0);
       return;
     }
-    const blob = new TextEncoder().encode(strings.join(""));
+    // One encoding of the strings joined, as a reader decodes them: a surrogate pair split
+    // between two strings is one code point of the blob.
+    const text = strings.join("");
     this.push(firstId);
     this.push(strings.length);
-    this.push(blob.length);
+    const lengthAt = this.length;
+    this.push(0);
     let end = 0;
     for (const s of strings) {
       end += s.length;
       this.push(end);
     }
-    const padded = new Uint8Array(Math.ceil(blob.length / 4) * 4);
-    padded.set(blob);
-    const view = new DataView(padded.buffer);
-    for (let i = 0; i < padded.length; i += 4) {
-      this.push(view.getUint32(i, true));
+    if (!littleEndian) {
+      const blob = encoder.encode(text);
+      this.cells[lengthAt] = blob.length;
+      const padded = new Uint8Array(Math.ceil(blob.length / 4) * 4);
+      padded.set(blob);
+      const view = new DataView(padded.buffer);
+      for (let i = 0; i < padded.length; i += 4) {
+        this.push(view.getUint32(i, true));
+      }
+      return;
     }
+    // The cells in memory are the batch's bytes, so the blob is encoded where it goes. A UTF-16
+    // unit is at most three bytes of UTF-8.
+    const most = Math.ceil((text.length * 3) / 4);
+    if (this.length + most > this.cells.length) {
+      this.grow(this.length + most);
+    }
+    const start = this.length * 4;
+    const bytes = new Uint8Array(this.cells.buffer, this.cells.byteOffset, this.cells.byteLength);
+    const { written } = encoder.encodeInto(text, bytes.subarray(start));
+    const blobCells = Math.ceil(written / 4);
+    // The cells may have held another batch: the padding is written, not assumed.
+    for (let i = start + written; i < start + blobCells * 4; i++) {
+      bytes[i] = 0;
+    }
+    this.cells[lengthAt] = written;
+    this.length += blobCells;
   }
 
-  /** The batch's bytes, with the header's cell count filled in. */
+  /** The batch's bytes, with the header's cell count filled in. The writer is done with. */
   finish(): Uint8Array {
     this.cells[6] = this.length;
-    const out = new Uint8Array(this.length * 4);
-    const view = new DataView(out.buffer);
-    for (let i = 0; i < this.length; i++) {
-      view.setUint32(i * 4, this.cells[i]!, true);
+    let out: Uint8Array;
+    if (littleEndian) {
+      out = new Uint8Array(this.cells.buffer, this.cells.byteOffset, this.length * 4).slice();
+    } else {
+      out = new Uint8Array(this.length * 4);
+      const view = new DataView(out.buffer);
+      for (let i = 0; i < this.length; i++) {
+        view.setUint32(i * 4, this.cells[i]!, true);
+      }
     }
+    this.release();
     return out;
+  }
+
+  /** Gives the cells back for another writer to take. The writer is done with. */
+  release(): void {
+    const cells = this.cells;
+    this.cells = NO_CELLS;
+    if (cells.length > 0 && cells.length <= SPARE_CELLS_MAX && spares.length < SPARES_MAX) {
+      spares.push(cells);
+    }
   }
 }
 
@@ -243,5 +307,6 @@ export function encodeDispatch(input: DispatchInput): Uint8Array {
   for (let i = 0; i < ops.length; i++) {
     out.push(ops.cells[i]!);
   }
+  ops.release();
   return out.finish();
 }

@@ -1,6 +1,6 @@
-module main.nx fingerprint 10322034692741992173
+module main.nx fingerprint 1775148203265688695
 requires update-records-v1 action-handlers-v1
-entrypoints functions [listed held greeting same count bound] components [Button Counter]
+entrypoints functions [listed held greeting same count bound numberProperty numberField numberLiterals fieldLiterals typedFields squared negated] components [Button Counter]
 
 component Button external @12:1-12:65
   props
@@ -41,6 +41,34 @@ component Counter state Counter.State @54:1-57:2
     >
     </Button>
 
+record Reading @64:1-64:32
+  value: object required
+
+function numberProperty(n: object) @65:1-65:55 =
+  <meter value=n />
+
+function numberField(n: object): Reading @66:1-66:63 =
+  <Reading value=n />
+
+function numberLiterals() @67:1-67:96 =
+  <meter min=1 low=1.0 high=-0.0 max=9007199254740994.0 optimum=1.5 />
+
+function fieldLiterals(): Reading+ @68:1-70:2 =
+  [<Reading value=1 />, <Reading value=1.0 />, <Reading value=-0.0 />, <Reading value=9007199254740994.0 />]
+
+record Typed @77:1-77:40
+  whole: int required
+  real: float64 required
+
+function typedFields(whole: int, real: float64): Typed @78:1-78:90 =
+  <Typed whole=whole real=real />
+
+function squared(x: int): Typed @84:1-84:65 =
+  <Typed whole=(x mul x) real=1.0 />
+
+function negated(x: int): Typed @85:1-85:66 =
+  <Typed whole=(x mul -1) real=1.0 />
+
 record Counter.State @54:1-57:2
   count: int required
 
@@ -55,3 +83,40 @@ templates
     <Button> @20
       label={hole 0: value @14}
       onTapped={hole 1: value @19}
+  template @22 in numberProperty
+    <meter> @22
+      value={hole 0: value @21}
+  template @24 in numberField
+    <Reading> @24
+      value={hole 0: value @23}
+  template @30 in numberLiterals
+    <meter> @30
+      min=1
+      low=1.0
+      high=-0.0
+      max=9007199254740994.0
+      optimum=1.5
+  template @32 in fieldLiterals
+    <Reading> @32
+      value=1
+  template @34 in fieldLiterals
+    <Reading> @34
+      value=1.0
+  template @36 in fieldLiterals
+    <Reading> @36
+      value=-0.0
+  template @38 in fieldLiterals
+    <Reading> @38
+      value=9007199254740994.0
+  template @42 in typedFields
+    <Typed> @42
+      whole={hole 0: value @40}
+      real={hole 1: value @41}
+  template @47 in squared
+    <Typed> @47
+      whole={hole 0: value @45}
+      real=1.0
+  template @52 in negated
+    <Typed> @52
+      whole={hole 0: value @50}
+      real=1.0

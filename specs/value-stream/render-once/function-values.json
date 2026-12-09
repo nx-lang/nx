@@ -28,6 +28,9 @@
           "name": "invoke"
         }
       ]
+    },
+    "value": {
+      "int": "42"
     }
   },
   "main.nx::distinct": {
@@ -53,6 +56,9 @@
           "name": "alias"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::exact": {
@@ -84,6 +90,9 @@
           "name": "render"
         }
       ]
+    },
+    "value": {
+      "string": "Ada#1"
     }
   },
   "main.nx::identical": {
@@ -109,6 +118,9 @@
           "name": "alias"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::root": {
@@ -154,6 +166,37 @@
           "name": "contacts"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "ItemTemplate": {
+          "function": {
+            "module": "main.nx",
+            "name": "ContactRow"
+          }
+        },
+        "ItemsSource": {
+          "list": [
+            {
+              "fields": {
+                "name": {
+                  "string": "Ada"
+                }
+              },
+              "record": "Contact"
+            },
+            {
+              "fields": {
+                "name": {
+                  "string": "Kai"
+                }
+              },
+              "record": "Contact"
+            }
+          ]
+        }
+      },
+      "record": "List"
     }
   },
   "main.nx::subset": {
@@ -185,6 +228,9 @@
           "name": "render"
         }
       ]
+    },
+    "value": {
+      "string": "Kai"
     }
   },
   "main.nx::template": {
@@ -204,6 +250,12 @@
           "node": 49
         }
       ]
+    },
+    "value": {
+      "function": {
+        "module": "main.nx",
+        "name": "ContactRow"
+      }
     }
   }
 }

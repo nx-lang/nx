@@ -7,6 +7,47 @@
       }
     ]
   },
+  "main.nx::fieldLiterals": {
+    "source": "host-values/main.nx::fieldLiterals",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "value": {
+                "int": "1"
+              }
+            },
+            "record": "Reading"
+          },
+          {
+            "fields": {
+              "value": {
+                "int": "1"
+              }
+            },
+            "record": "Reading"
+          },
+          {
+            "fields": {
+              "value": {
+                "float": "8000000000000000"
+              }
+            },
+            "record": "Reading"
+          },
+          {
+            "fields": {
+              "value": {
+                "float": "4340000000000001"
+              }
+            },
+            "record": "Reading"
+          }
+        ]
+      }
+    ]
+  },
   "main.nx::greeting#long": {
     "source": "host-values/main.nx::greeting#long",
     "values": [
@@ -105,6 +146,170 @@
       }
     ]
   },
+  "main.nx::negated#zero": {
+    "source": "host-values/main.nx::negated#zero",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "3ff0000000000000"
+          },
+          "whole": {
+            "int": "0"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::numberField#beyondSafe": {
+    "source": "host-values/main.nx::numberField#beyondSafe",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "float": "4340000000000001"
+          }
+        },
+        "record": "Reading"
+      }
+    ]
+  },
+  "main.nx::numberField#int": {
+    "source": "host-values/main.nx::numberField#int",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "int": "1"
+          }
+        },
+        "record": "Reading"
+      }
+    ]
+  },
+  "main.nx::numberField#integralFloat": {
+    "source": "host-values/main.nx::numberField#integralFloat",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "int": "1"
+          }
+        },
+        "record": "Reading"
+      }
+    ]
+  },
+  "main.nx::numberField#negativeZero": {
+    "source": "host-values/main.nx::numberField#negativeZero",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "float": "8000000000000000"
+          }
+        },
+        "record": "Reading"
+      }
+    ]
+  },
+  "main.nx::numberLiterals": {
+    "source": "host-values/main.nx::numberLiterals",
+    "values": [
+      {
+        "element": "meter",
+        "fields": {
+          "high": {
+            "float": "8000000000000000"
+          },
+          "low": {
+            "int": "1"
+          },
+          "max": {
+            "float": "4340000000000001"
+          },
+          "min": {
+            "int": "1"
+          },
+          "optimum": {
+            "float": "3ff8000000000000"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::numberProperty#beyondSafe": {
+    "source": "host-values/main.nx::numberProperty#beyondSafe",
+    "values": [
+      {
+        "element": "meter",
+        "fields": {
+          "value": {
+            "float": "4340000000000001"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::numberProperty#fraction": {
+    "source": "host-values/main.nx::numberProperty#fraction",
+    "values": [
+      {
+        "element": "meter",
+        "fields": {
+          "value": {
+            "float": "3ff8000000000000"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::numberProperty#int": {
+    "source": "host-values/main.nx::numberProperty#int",
+    "values": [
+      {
+        "element": "meter",
+        "fields": {
+          "value": {
+            "int": "1"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::numberProperty#integralFloat": {
+    "source": "host-values/main.nx::numberProperty#integralFloat",
+    "values": [
+      {
+        "element": "meter",
+        "fields": {
+          "value": {
+            "int": "1"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::numberProperty#negativeZero": {
+    "source": "host-values/main.nx::numberProperty#negativeZero",
+    "values": [
+      {
+        "element": "meter",
+        "fields": {
+          "value": {
+            "float": "8000000000000000"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
   "main.nx::same#firstItem": {
     "source": "host-values/main.nx::same#firstItem",
     "values": [
@@ -118,6 +323,182 @@
     "values": [
       {
         "bool": false
+      }
+    ]
+  },
+  "main.nx::squared#safe": {
+    "source": "host-values/main.nx::squared#safe",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "3ff0000000000000"
+          },
+          "whole": {
+            "int": "4503599627370496"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#beyond64Bits": {
+    "source": "host-values/main.nx::typedFields#beyond64Bits",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "float": "4415af1d78b58c40"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#beyondSafe": {
+    "source": "host-values/main.nx::typedFields#beyondSafe",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "float": "4340000000000001"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#fraction": {
+    "source": "host-values/main.nx::typedFields#fraction",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "float": "3ff8000000000000"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#huge": {
+    "source": "host-values/main.nx::typedFields#huge",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "float": "7e37e43c8800759c"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#ints": {
+    "source": "host-values/main.nx::typedFields#ints",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "int": "2"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#negativeSafeLimit": {
+    "source": "host-values/main.nx::typedFields#negativeSafeLimit",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "int": "-9007199254740992"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#negativeZero": {
+    "source": "host-values/main.nx::typedFields#negativeZero",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "int": "0"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#safeLimit": {
+    "source": "host-values/main.nx::typedFields#safeLimit",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "int": "9007199254740992"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#twoToThe60": {
+    "source": "host-values/main.nx::typedFields#twoToThe60",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "float": "43b0000000000000"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#wholeFloat": {
+    "source": "host-values/main.nx::typedFields#wholeFloat",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "int": "4"
+          }
+        },
+        "record": "Typed"
       }
     ]
   }

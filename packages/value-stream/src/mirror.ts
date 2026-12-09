@@ -75,12 +75,19 @@ interface MTemplate {
   readonly addressable: number;
 }
 
+/**
+ * A live node. A typed node holds `fields` and an open record holds `named`; the map a node does
+ * not use is one empty map every such node shares, which nothing writes to.
+ */
 export interface MNode {
   readonly type: number | null;
   readonly fields: Map<number, MValue>;
   readonly named: Map<string, MValue>;
   placed: boolean;
 }
+
+const NO_FIELDS = new Map<number, MValue>();
+const NO_NAMED = new Map<string, MValue>();
 
 /** A realized item: a content slot a producer realized for an element node, beside its fields. */
 export interface MItem {
@@ -126,8 +133,8 @@ class State {
     for (const [key, node] of this.nodes) {
       copy.nodes.set(key, {
         type: node.type,
-        fields: new Map(node.fields),
-        named: new Map(node.named),
+        fields: node.type === null ? NO_FIELDS : new Map(node.fields),
+        named: node.type === null ? new Map(node.named) : NO_NAMED,
         placed: node.placed
       });
     }
@@ -463,7 +470,12 @@ class State {
       }
       case "create": {
         const key = this.newId(op.node);
-        const created: MNode = { type: op.type, fields: new Map(), named: new Map(), placed: false };
+        const created: MNode = {
+          type: op.type,
+          fields: op.type === null ? NO_FIELDS : new Map(),
+          named: op.type === null ? new Map() : NO_NAMED,
+          placed: false
+        };
         if (op.type !== null) {
           const type = this.type(op.type);
           if (type.kind === TypeKind.union) {
@@ -685,9 +697,11 @@ class State {
     for (const tnode of tpl.tnodes) {
       keys.push(tnode.addressable ? nextId++ : this.nextAnonymous++);
     }
-    const entries = new Map<string, { tnode: number; field: number; list: [number | null, MValue[]][] }>();
+    // An entry is keyed by its tnode and field: as one number where the two fit in one exactly,
+    // which they do for every template a batch of ordinary size holds, and as text otherwise.
+    const entries = new Map<number | string, { tnode: number; field: number; list: [number | null, MValue[]][] }>();
     const entry = (tnode: number, field: number) => {
-      const id = `${tnode}:${field}`;
+      const id = tnode < 0x200000 ? tnode * 0x100000000 + field : `${tnode}:${field}`;
       let e = entries.get(id);
       if (e === undefined) {
         e = { tnode, field, list: [] };
@@ -726,11 +740,15 @@ class State {
       this.place(value);
     }
     tpl.tnodes.forEach((tnode, index) => {
-      this.nodes.set(keys[index]!, { type: tnode.type, fields: new Map(), named: new Map(), placed: index !== 0 });
+      this.nodes.set(keys[index]!, { type: tnode.type, fields: new Map(), named: NO_NAMED, placed: index !== 0 });
     });
     for (const { tnode, field, list } of entries.values()) {
       let value: MValue;
-      if (list.some(([p]) => p === null)) {
+      if (list.length === 1 && list[0]![0] !== null) {
+        // One source at a position: its items are the field's.
+        const items = list[0]![1];
+        value = items.length === 0 ? { k: "empty" } : { k: "list", items };
+      } else if (list.some(([p]) => p === null)) {
         if (list.length !== 1) {
           throw new StreamError(`template ${template}: field ${field} of tnode ${tnode} has several sources`);
         }
@@ -750,10 +768,14 @@ class State {
   }
 
   checkEnd(): void {
-    const unplaced = [...this.nodes].filter(([, n]) => !n.placed).map(([k]) => k);
-    if (unplaced.length > 0) {
-      unplaced.sort((a, b) => a - b);
-      throw new StreamError(`the batch ends with node ${unplaced[0]} live but not placed`);
+    let unplaced: number | undefined;
+    for (const [key, node] of this.nodes) {
+      if (!node.placed && (unplaced === undefined || key < unplaced)) {
+        unplaced = key;
+      }
+    }
+    if (unplaced !== undefined) {
+      throw new StreamError(`the batch ends with node ${unplaced} live but not placed`);
     }
     const seen = new Set<number>();
     const stack: number[] = [];

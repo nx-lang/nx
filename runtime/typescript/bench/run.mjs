@@ -16,7 +16,8 @@
  *
  * A step whose program the corpus lacks is not in the report, and one that calls a function the
  * runtime does not export is reported as unavailable, which is how a build from an earlier
- * revision is measured.
+ * revision is measured. A build whose `session` entry is there and cannot be loaded is not
+ * measured at all: the command exits with 2 and says why.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
@@ -52,6 +53,12 @@ const isolates = count("isolates", 1);
 const coldSamples = count("cold", 0);
 
 const side = await loadSide(options.runtime, options.corpus);
+if (side.problem !== undefined) {
+  // A build with a `session` entry is timed with it: a report without its `renderOnce` rows
+  // would read as a full one.
+  console.error(side.problem);
+  process.exit(2);
+}
 const loads = [];
 const rows = [];
 for (const { variants, name, ...row } of side.rows) {

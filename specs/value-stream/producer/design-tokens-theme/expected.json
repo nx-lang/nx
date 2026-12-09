@@ -135,7 +135,7 @@
     "source": "design-tokens-theme/main.nx::buttonRadius",
     "values": [
       {
-        "float": "40c3878000000000"
+        "int": "9999"
       }
     ]
   },
@@ -187,7 +187,7 @@
     "source": "design-tokens-theme/main.nx::coreRadius",
     "values": [
       {
-        "float": "4000000000000000"
+        "int": "2"
       }
     ]
   },
@@ -491,7 +491,7 @@
     "source": "design-tokens-theme/main.nx::themedRadius",
     "values": [
       {
-        "float": "4020000000000000"
+        "int": "8"
       }
     ]
   }

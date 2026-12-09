@@ -22,6 +22,9 @@
           "name": "answer"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::andTakesRight": {
@@ -47,6 +50,9 @@
           "name": "answer"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::arithmetic": {
@@ -72,6 +78,9 @@
           "name": "add"
         }
       ]
+    },
+    "value": {
+      "int": "5"
     }
   },
   "main.nx::bareFailed": {
@@ -97,6 +106,9 @@
           "name": "bareLabel"
         }
       ]
+    },
+    "value": {
+      "string": "Offline"
     }
   },
   "main.nx::classified": {
@@ -122,6 +134,9 @@
           "name": "classify"
         }
       ]
+    },
+    "value": {
+      "string": "small"
     }
   },
   "main.nx::doubled": {
@@ -146,6 +161,19 @@
           "kind": "value",
           "module": "main.nx",
           "name": "items"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "2"
+        },
+        {
+          "int": "5"
+        },
+        {
+          "int": "8"
         }
       ]
     }
@@ -186,6 +214,23 @@
           "name": "answer"
         }
       ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "class": {
+          "string": "box"
+        },
+        "content": {
+          "element": "span",
+          "fields": {},
+          "ns": 0
+        },
+        "count": {
+          "int": "42"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::failedLoad": {
@@ -211,6 +256,9 @@
           "name": "loadLabel"
         }
       ]
+    },
+    "value": {
+      "string": "Offline"
     }
   },
   "main.nx::greeting": {
@@ -236,6 +284,9 @@
           "name": "name"
         }
       ]
+    },
+    "value": {
+      "string": "Hello, Ada"
     }
   },
   "main.nx::idleLoad": {
@@ -261,6 +312,9 @@
           "name": "loadLabel"
         }
       ]
+    },
+    "value": {
+      "string": "idle"
     }
   },
   "main.nx::integerDivision": {
@@ -280,6 +334,9 @@
           "node": 21
         }
       ]
+    },
+    "value": {
+      "int": "3"
     }
   },
   "main.nx::integerRemainder": {
@@ -299,6 +356,9 @@
           "node": 27
         }
       ]
+    },
+    "value": {
+      "int": "1"
     }
   },
   "main.nx::logicalNot": {
@@ -324,6 +384,9 @@
           "name": "flag"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::maybe": {
@@ -355,6 +418,9 @@
           "name": "name"
         }
       ]
+    },
+    "value": {
+      "string": "Ada"
     }
   },
   "main.nx::negation": {
@@ -380,6 +446,9 @@
           "name": "answer"
         }
       ]
+    },
+    "value": {
+      "int": "-42"
     }
   },
   "main.nx::orSkipsRight": {
@@ -405,6 +474,9 @@
           "name": "answer"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::orTakesRight": {
@@ -430,6 +502,9 @@
           "name": "answer"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::ordered": {
@@ -461,6 +536,9 @@
           "name": "moreComparisons"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::realDivision": {
@@ -480,6 +558,9 @@
           "node": 24
         }
       ]
+    },
+    "value": {
+      "float": "400c000000000000"
     }
   },
   "main.nx::realRemainder": {
@@ -499,6 +580,9 @@
           "node": 30
         }
       ]
+    },
+    "value": {
+      "float": "3ff8000000000000"
     }
   },
   "main.nx::reviewStage": {
@@ -524,6 +608,9 @@
           "name": "stageLabel"
         }
       ]
+    },
+    "value": {
+      "string": "review"
     }
   },
   "main.nx::root": {
@@ -555,6 +642,9 @@
           "name": "arithmetic"
         }
       ]
+    },
+    "value": {
+      "int": "5"
     }
   },
   "main.nx::small": {
@@ -580,6 +670,9 @@
           "name": "chooseBig"
         }
       ]
+    },
+    "value": {
+      "string": "small"
     }
   },
   "main.nx::squares": {
@@ -604,6 +697,19 @@
           "kind": "value",
           "module": "main.nx",
           "name": "items"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "1"
+        },
+        {
+          "int": "4"
+        },
+        {
+          "int": "9"
         }
       ]
     }

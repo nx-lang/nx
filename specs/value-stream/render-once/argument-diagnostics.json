@@ -16,6 +16,9 @@
           "node": 25
         }
       ]
+    },
+    "value": {
+      "int": "1"
     }
   },
   "main.nx::findPlans#missing": {
