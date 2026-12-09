@@ -7,6 +7,47 @@
       }
     ]
   },
+  "main.nx::fieldLiterals": {
+    "source": "host-values/main.nx::fieldLiterals",
+    "values": [
+      {
+        "list": [
+          {
+            "fields": {
+              "value": {
+                "int": "1"
+              }
+            },
+            "record": "Reading"
+          },
+          {
+            "fields": {
+              "value": {
+                "int": "1"
+              }
+            },
+            "record": "Reading"
+          },
+          {
+            "fields": {
+              "value": {
+                "float": "8000000000000000"
+              }
+            },
+            "record": "Reading"
+          },
+          {
+            "fields": {
+              "value": {
+                "float": "4340000000000001"
+              }
+            },
+            "record": "Reading"
+          }
+        ]
+      }
+    ]
+  },
   "main.nx::greeting#long": {
     "source": "host-values/main.nx::greeting#long",
     "values": [
@@ -102,6 +143,154 @@
             "int": "3"
           }
         ]
+      }
+    ]
+  },
+  "main.nx::numberField#beyondSafe": {
+    "source": "host-values/main.nx::numberField#beyondSafe",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "float": "4340000000000001"
+          }
+        },
+        "record": "Reading"
+      }
+    ]
+  },
+  "main.nx::numberField#int": {
+    "source": "host-values/main.nx::numberField#int",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "int": "1"
+          }
+        },
+        "record": "Reading"
+      }
+    ]
+  },
+  "main.nx::numberField#integralFloat": {
+    "source": "host-values/main.nx::numberField#integralFloat",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "int": "1"
+          }
+        },
+        "record": "Reading"
+      }
+    ]
+  },
+  "main.nx::numberField#negativeZero": {
+    "source": "host-values/main.nx::numberField#negativeZero",
+    "values": [
+      {
+        "fields": {
+          "value": {
+            "float": "8000000000000000"
+          }
+        },
+        "record": "Reading"
+      }
+    ]
+  },
+  "main.nx::numberLiterals": {
+    "source": "host-values/main.nx::numberLiterals",
+    "values": [
+      {
+        "element": "meter",
+        "fields": {
+          "high": {
+            "float": "8000000000000000"
+          },
+          "low": {
+            "int": "1"
+          },
+          "max": {
+            "float": "4340000000000001"
+          },
+          "min": {
+            "int": "1"
+          },
+          "optimum": {
+            "float": "3ff8000000000000"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::numberProperty#beyondSafe": {
+    "source": "host-values/main.nx::numberProperty#beyondSafe",
+    "values": [
+      {
+        "element": "meter",
+        "fields": {
+          "value": {
+            "float": "4340000000000001"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::numberProperty#fraction": {
+    "source": "host-values/main.nx::numberProperty#fraction",
+    "values": [
+      {
+        "element": "meter",
+        "fields": {
+          "value": {
+            "float": "3ff8000000000000"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::numberProperty#int": {
+    "source": "host-values/main.nx::numberProperty#int",
+    "values": [
+      {
+        "element": "meter",
+        "fields": {
+          "value": {
+            "int": "1"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::numberProperty#integralFloat": {
+    "source": "host-values/main.nx::numberProperty#integralFloat",
+    "values": [
+      {
+        "element": "meter",
+        "fields": {
+          "value": {
+            "int": "1"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::numberProperty#negativeZero": {
+    "source": "host-values/main.nx::numberProperty#negativeZero",
+    "values": [
+      {
+        "element": "meter",
+        "fields": {
+          "value": {
+            "float": "8000000000000000"
+          }
+        },
+        "ns": 0
       }
     ]
   },

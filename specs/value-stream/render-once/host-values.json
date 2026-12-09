@@ -22,6 +22,64 @@
           "name": "count"
         }
       ]
+    },
+    "value": {
+      "int": "1"
+    }
+  },
+  "main.nx::fieldLiterals": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 59,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 39
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "value": {
+              "int": "1"
+            }
+          },
+          "record": "Reading"
+        },
+        {
+          "fields": {
+            "value": {
+              "int": "1"
+            }
+          },
+          "record": "Reading"
+        },
+        {
+          "fields": {
+            "value": {
+              "float": "8000000000000000"
+            }
+          },
+          "record": "Reading"
+        },
+        {
+          "fields": {
+            "value": {
+              "float": "4340000000000001"
+            }
+          },
+          "record": "Reading"
+        }
+      ]
     }
   },
   "main.nx::greeting#long": {
@@ -41,6 +99,9 @@
           "node": 4
         }
       ]
+    },
+    "value": {
+      "string": "Hello, xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
     }
   },
   "main.nx::held#longName": {
@@ -60,6 +121,13 @@
           "node": 1
         }
       ]
+    },
+    "value": {
+      "open": {
+        "aFieldNameOfSeventyUtf16CodeUnitsWhichIsLongEnoughToCostOneOperation00": {
+          "int": "1"
+        }
+      }
     }
   },
   "main.nx::held#record": {
@@ -79,6 +147,26 @@
           "node": 1
         }
       ]
+    },
+    "value": {
+      "open": {
+        "$type": {
+          "string": "Point"
+        },
+        "tags": {
+          "list": [
+            {
+              "string": "a"
+            },
+            {
+              "string": "b"
+            }
+          ]
+        },
+        "x": {
+          "int": "1"
+        }
+      }
     }
   },
   "main.nx::held#text": {
@@ -98,6 +186,9 @@
           "node": 1
         }
       ]
+    },
+    "value": {
+      "string": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
     }
   },
   "main.nx::held#wideInteger": {
@@ -117,6 +208,16 @@
           "node": 1
         }
       ]
+    },
+    "value": {
+      "open": {
+        "$type": {
+          "string": "nx.int"
+        },
+        "value": {
+          "string": "9007199254740993"
+        }
+      }
     }
   },
   "main.nx::listed#one": {
@@ -134,6 +235,13 @@
           "kind": "node",
           "module": "main.nx",
           "node": 0
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "7"
         }
       ]
     }
@@ -155,6 +263,378 @@
           "node": 0
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "1"
+        },
+        {
+          "int": "2"
+        },
+        {
+          "int": "3"
+        }
+      ]
+    }
+  },
+  "main.nx::numberField#beyondSafe": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 44,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 24
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "float": "4340000000000001"
+        }
+      },
+      "record": "Reading"
+    }
+  },
+  "main.nx::numberField#int": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 42,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 24
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "int": "1"
+        }
+      },
+      "record": "Reading"
+    }
+  },
+  "main.nx::numberField#integralFloat": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 42,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 24
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "int": "1"
+        }
+      },
+      "record": "Reading"
+    }
+  },
+  "main.nx::numberField#negativeZero": {
+    "fuel": 1,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 44,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 24
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "float": "8000000000000000"
+        }
+      },
+      "record": "Reading"
+    }
+  },
+  "main.nx::numberLiterals": {
+    "fuel": 2,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 104,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 4
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 30
+        }
+      ]
+    },
+    "value": {
+      "element": "meter",
+      "fields": {
+        "high": {
+          "float": "8000000000000000"
+        },
+        "low": {
+          "int": "1"
+        },
+        "max": {
+          "float": "4340000000000001"
+        },
+        "min": {
+          "int": "1"
+        },
+        "optimum": {
+          "float": "3ff8000000000000"
+        }
+      },
+      "ns": 0
+    }
+  },
+  "main.nx::numberProperty#beyondSafe": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 90,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 22
+        }
+      ]
+    },
+    "value": {
+      "element": "meter",
+      "fields": {
+        "value": {
+          "float": "4340000000000001"
+        }
+      },
+      "ns": 0
+    }
+  },
+  "main.nx::numberProperty#fraction": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 90,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 22
+        }
+      ]
+    },
+    "value": {
+      "element": "meter",
+      "fields": {
+        "value": {
+          "float": "3ff8000000000000"
+        }
+      },
+      "ns": 0
+    }
+  },
+  "main.nx::numberProperty#int": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 88,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 22
+        }
+      ]
+    },
+    "value": {
+      "element": "meter",
+      "fields": {
+        "value": {
+          "int": "1"
+        }
+      },
+      "ns": 0
+    }
+  },
+  "main.nx::numberProperty#integralFloat": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 88,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 22
+        }
+      ]
+    },
+    "value": {
+      "element": "meter",
+      "fields": {
+        "value": {
+          "int": "1"
+        }
+      },
+      "ns": 0
+    }
+  },
+  "main.nx::numberProperty#negativeZero": {
+    "fuel": 3,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 90,
+          "ops": 2
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 2
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 22
+        }
+      ]
+    },
+    "value": {
+      "element": "meter",
+      "fields": {
+        "value": {
+          "float": "8000000000000000"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::same#firstItem": {
@@ -174,6 +654,9 @@
           "node": 7
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::same#unlikeNames": {
@@ -193,6 +676,9 @@
           "node": 7
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   }
 }

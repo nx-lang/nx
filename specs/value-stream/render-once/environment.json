@@ -22,6 +22,48 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "open": {
+        "$entries": {
+          "list": [
+            {
+              "open": {
+                "path": {
+                  "empty": true
+                },
+                "to": {
+                  "int": "12"
+                },
+                "value": {
+                  "string": "design.nx::radius"
+                }
+              }
+            },
+            {
+              "open": {
+                "path": {
+                  "empty": true
+                },
+                "to": {
+                  "fields": {
+                    "surface": {
+                      "string": "gray"
+                    }
+                  },
+                  "record": "Colors.Update"
+                },
+                "value": {
+                  "string": "design.nx::color"
+                }
+              }
+            }
+          ]
+        },
+        "$type": {
+          "string": "env.Update"
+        }
+      }
     }
   },
   "main.nx::cascade": {
@@ -65,6 +107,9 @@
           "name": "env.color"
         }
       ]
+    },
+    "value": {
+      "string": "navy"
     }
   },
   "main.nx::colors": {
@@ -108,6 +153,17 @@
           "name": "env.colorMode"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "accent": {
+          "string": "blue"
+        },
+        "surface": {
+          "string": "gray"
+        }
+      },
+      "record": "Colors"
     }
   },
   "main.nx::colors#rootDark": {
@@ -145,6 +201,17 @@
           "name": "env.color"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "accent": {
+          "string": "navy"
+        },
+        "surface": {
+          "string": "gray"
+        }
+      },
+      "record": "Colors"
     }
   },
   "main.nx::hosted": {
@@ -219,6 +286,24 @@
           "name": "env.locale"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "Children": {
+          "list": [
+            {
+              "element": "span",
+              "fields": {
+                "text": {
+                  "string": "en-US"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Stack"
     }
   },
   "main.nx::inContent": {
@@ -319,6 +404,33 @@
           "name": "env.locale"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "Children": {
+          "list": [
+            {
+              "element": "span",
+              "fields": {
+                "text": {
+                  "string": "en-US"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "span",
+              "fields": {
+                "mode": {
+                  "string": "dark"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Stack"
     }
   },
   "main.nx::markup": {
@@ -419,6 +531,34 @@
           "name": "env.locale"
         }
       ]
+    },
+    "value": {
+      "element": "div",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "element": "span",
+              "fields": {
+                "text": {
+                  "string": "en-US"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "span",
+              "fields": {
+                "mode": {
+                  "string": "dark"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::mode": {
@@ -456,6 +596,9 @@
           "name": "env.colorMode"
         }
       ]
+    },
+    "value": {
+      "string": "light"
     }
   },
   "main.nx::mode#rootDark": {
@@ -475,6 +618,9 @@
           "node": 17
         }
       ]
+    },
+    "value": {
+      "string": "dark"
     }
   },
   "main.nx::nestedPath": {
@@ -518,6 +664,17 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "height": {
+          "int": "5"
+        },
+        "width": {
+          "int": "12"
+        }
+      },
+      "record": "Size"
     }
   },
   "main.nx::prose": {
@@ -543,6 +700,15 @@
           "node": 58
         }
       ]
+    },
+    "value": {
+      "element": "p",
+      "fields": {
+        "content": {
+          "string": "provide feedback, provided it is kind"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::provideExpr": {
@@ -568,6 +734,9 @@
           "node": 20
         }
       ]
+    },
+    "value": {
+      "string": "fr-FR"
     }
   },
   "main.nx::provideExpr#rootLocale": {
@@ -593,6 +762,9 @@
           "node": 20
         }
       ]
+    },
+    "value": {
+      "string": "fr-FR"
     }
   },
   "main.nx::readBundle": {
@@ -624,6 +796,9 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "int": "12"
     }
   },
   "main.nx::readDefault": {
@@ -661,6 +836,9 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "int": "3"
     }
   },
   "main.nx::readPath": {
@@ -698,6 +876,17 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "height": {
+          "int": "20"
+        },
+        "width": {
+          "int": "12"
+        }
+      },
+      "record": "Size"
     }
   },
   "main.nx::readProvided": {
@@ -729,6 +918,9 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "int": "8"
     }
   },
   "main.nx::readProvided#rootSpace": {
@@ -748,6 +940,9 @@
           "node": 13
         }
       ]
+    },
+    "value": {
+      "int": "2"
     }
   },
   "main.nx::readsOutside": {
@@ -785,6 +980,9 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "int": "16"
     }
   },
   "main.nx::stacked": {
@@ -859,6 +1057,15 @@
           "name": "env.locale"
         }
       ]
+    },
+    "value": {
+      "element": "span",
+      "fields": {
+        "text": {
+          "string": "en-US"
+        }
+      },
+      "ns": 0
     }
   }
 }

@@ -37,6 +37,24 @@
     }
   },
   "main.nx::bound#list": 1,
+  "main.nx::fieldLiterals": [
+    {
+      "$type": "Reading",
+      "value": 1
+    },
+    {
+      "$type": "Reading",
+      "value": 1.0
+    },
+    {
+      "$type": "Reading",
+      "value": -0.0
+    },
+    {
+      "$type": "Reading",
+      "value": 9007199254740994.0
+    }
+  ],
   "main.nx::greeting#long": "Hello, xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
   "main.nx::held#longName": {
     "aFieldNameOfSeventyUtf16CodeUnitsWhichIsLongEnoughToCostOneOperation00": 1
@@ -62,6 +80,50 @@
     2,
     3
   ],
+  "main.nx::numberField#beyondSafe": {
+    "$type": "Reading",
+    "value": 9007199254740994.0
+  },
+  "main.nx::numberField#int": {
+    "$type": "Reading",
+    "value": 1
+  },
+  "main.nx::numberField#integralFloat": {
+    "$type": "Reading",
+    "value": 1.0
+  },
+  "main.nx::numberField#negativeZero": {
+    "$type": "Reading",
+    "value": -0.0
+  },
+  "main.nx::numberLiterals": {
+    "$type": "meter",
+    "high": -0.0,
+    "low": 1.0,
+    "max": 9007199254740994.0,
+    "min": 1,
+    "optimum": 1.5
+  },
+  "main.nx::numberProperty#beyondSafe": {
+    "$type": "meter",
+    "value": 9007199254740994.0
+  },
+  "main.nx::numberProperty#fraction": {
+    "$type": "meter",
+    "value": 1.5
+  },
+  "main.nx::numberProperty#int": {
+    "$type": "meter",
+    "value": 1
+  },
+  "main.nx::numberProperty#integralFloat": {
+    "$type": "meter",
+    "value": 1.0
+  },
+  "main.nx::numberProperty#negativeZero": {
+    "$type": "meter",
+    "value": -0.0
+  },
   "main.nx::same#firstItem": false,
   "main.nx::same#unlikeNames": false
 }

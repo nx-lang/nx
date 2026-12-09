@@ -16,6 +16,20 @@
           "node": 3
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "age": {
+          "int": "30"
+        },
+        "email": {
+          "string": "ada@example.com"
+        },
+        "name": {
+          "string": "Ada"
+        }
+      },
+      "record": "User"
     }
   },
   "main.nx::applied": {
@@ -47,6 +61,17 @@
           "name": "patch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "age": {
+          "int": "30"
+        },
+        "name": {
+          "string": "Ada"
+        }
+      },
+      "record": "User"
     }
   },
   "main.nx::changedKeys": {
@@ -84,6 +109,13 @@
           "name": "patch"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "email"
+        }
+      ]
     }
   },
   "main.nx::city": {
@@ -115,6 +147,9 @@
           "name": "home"
         }
       ]
+    },
+    "value": {
+      "string": "Paris"
     }
   },
   "main.nx::cover": {
@@ -134,6 +169,9 @@
           "node": 13
         }
       ]
+    },
+    "value": {
+      "string": "cover"
     }
   },
   "main.nx::failure": {
@@ -153,6 +191,14 @@
           "node": 11
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "message": {
+          "string": "Offline"
+        }
+      },
+      "record": "LoadState.failed"
     }
   },
   "main.nx::home": {
@@ -172,6 +218,34 @@
           "node": 9
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "city": {
+          "string": "Paris"
+        },
+        "lines": {
+          "list": [
+            {
+              "fields": {
+                "text": {
+                  "string": "12 Rue"
+                }
+              },
+              "record": "Line"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "75001"
+                }
+              },
+              "record": "Line"
+            }
+          ]
+        }
+      },
+      "record": "Address"
     }
   },
   "main.nx::idle": {
@@ -191,6 +265,9 @@
           "node": 12
         }
       ]
+    },
+    "value": {
+      "string": "idle"
     }
   },
   "main.nx::key": {
@@ -210,6 +287,9 @@
           "node": 50
         }
       ]
+    },
+    "value": {
+      "string": "email"
     }
   },
   "main.nx::merged": {
@@ -235,6 +315,17 @@
           "name": "patch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "email": {
+          "null": true
+        },
+        "name": {
+          "string": "Bo"
+        }
+      },
+      "record": "User.Update"
     }
   },
   "main.nx::patch": {
@@ -254,6 +345,14 @@
           "node": 33
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "email": {
+          "null": true
+        }
+      },
+      "record": "User.Update"
     }
   },
   "main.nx::root": {
@@ -279,6 +378,20 @@
           "name": "ada"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "age": {
+          "int": "30"
+        },
+        "email": {
+          "string": "ada@example.com"
+        },
+        "name": {
+          "string": "Ada"
+        }
+      },
+      "record": "User"
     }
   },
   "main.nx::userAge": {
@@ -310,6 +423,9 @@
           "name": "ageOf"
         }
       ]
+    },
+    "value": {
+      "int": "30"
     }
   },
   "main.nx::userName": {
@@ -341,6 +457,9 @@
           "name": "nameOf"
         }
       ]
+    },
+    "value": {
+      "string": "Ada"
     }
   }
 }

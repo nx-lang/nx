@@ -28,6 +28,9 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "int": "12"
     }
   },
   "main.nx::card": {
@@ -96,6 +99,15 @@
           "name": "env.space"
         }
       ]
+    },
+    "value": {
+      "element": "span",
+      "fields": {
+        "gap": {
+          "int": "8"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::darkAccent": {
@@ -133,6 +145,9 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "string": "navy"
     }
   },
   "main.nx::darkAccent#rootDark": {
@@ -170,6 +185,9 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "string": "navy"
     }
   },
   "main.nx::denseGap": {
@@ -201,6 +219,9 @@
           "name": "dense"
         }
       ]
+    },
+    "value": {
+      "int": "6"
     }
   },
   "main.nx::inline": {
@@ -226,6 +247,9 @@
           "node": 31
         }
       ]
+    },
+    "value": {
+      "int": "3"
     }
   },
   "main.nx::nearer": {
@@ -257,6 +281,9 @@
           "node": 43
         }
       ]
+    },
+    "value": {
+      "int": "2"
     }
   },
   "main.nx::nearer#rootSpace": {
@@ -288,6 +315,9 @@
           "node": 43
         }
       ]
+    },
+    "value": {
+      "int": "2"
     }
   },
   "main.nx::passed": {
@@ -319,6 +349,9 @@
           "name": "dense"
         }
       ]
+    },
+    "value": {
+      "int": "15"
     }
   },
   "main.nx::patched": {
@@ -356,6 +389,9 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "int": "13"
     }
   },
   "main.nx::renamed": {
@@ -399,6 +435,9 @@
           "name": "env.space"
         }
       ]
+    },
+    "value": {
+      "int": "4"
     }
   },
   "main.nx::scaled": {
@@ -437,6 +476,16 @@
           "name": "scales"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "2"
+        },
+        {
+          "int": "6"
+        }
+      ]
     }
   },
   "main.nx::stepped": {
@@ -468,6 +517,9 @@
           "name": "dense"
         }
       ]
+    },
+    "value": {
+      "int": "15"
     }
   }
 }

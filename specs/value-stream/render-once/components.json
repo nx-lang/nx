@@ -36,6 +36,32 @@
           "name": "texts"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "FontSize": {
+              "int": "14"
+            },
+            "Text": {
+              "string": "a"
+            }
+          },
+          "record": "Label"
+        },
+        {
+          "fields": {
+            "FontSize": {
+              "int": "14"
+            },
+            "Text": {
+              "string": "b"
+            }
+          },
+          "record": "Label"
+        }
+      ]
     }
   },
   "main.nx::root": {
@@ -93,6 +119,63 @@
           "name": "Greeting"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "Children": {
+          "list": [
+            {
+              "fields": {
+                "FontSize": {
+                  "int": "14"
+                },
+                "Text": {
+                  "string": "a"
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "Children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "FontSize": {
+                          "int": "14"
+                        },
+                        "Text": {
+                          "string": "Hello Ada"
+                        }
+                      },
+                      "record": "Label"
+                    },
+                    {
+                      "fields": {
+                        "FontSize": {
+                          "int": "20"
+                        },
+                        "Text": {
+                          "string": "!"
+                        }
+                      },
+                      "record": "Label"
+                    }
+                  ]
+                },
+                "Spacing": {
+                  "int": "4"
+                }
+              },
+              "record": "Stack"
+            }
+          ]
+        },
+        "Spacing": {
+          "int": "8"
+        }
+      },
+      "record": "Stack"
     }
   }
 }

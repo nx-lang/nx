@@ -34,6 +34,9 @@
           "name": "tv"
         }
       ]
+    },
+    "value": {
+      "int": "7"
     }
   },
   "main.nx::direct": {
@@ -77,6 +80,9 @@
           "name": "tv"
         }
       ]
+    },
+    "value": {
+      "int": "25"
     }
   },
   "main.nx::element": {
@@ -146,6 +152,15 @@
           "name": "box"
         }
       ]
+    },
+    "value": {
+      "element": "span",
+      "fields": {
+        "pad": {
+          "int": "1"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::imported": {
@@ -177,6 +192,9 @@
           "name": "triple"
         }
       ]
+    },
+    "value": {
+      "int": "30"
     }
   },
   "main.nx::named": {
@@ -214,6 +232,9 @@
           "name": "tv"
         }
       ]
+    },
+    "value": {
+      "int": "3"
     }
   },
   "main.nx::qualified": {
@@ -251,6 +272,9 @@
           "name": "quadruple"
         }
       ]
+    },
+    "value": {
+      "int": "4"
     }
   },
   "main.nx::qualifiedOverride": {
@@ -288,6 +312,9 @@
           "name": "quadruple"
         }
       ]
+    },
+    "value": {
+      "int": "8"
     }
   },
   "main.nx::record": {
@@ -319,6 +346,17 @@
           "name": "insets"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "bottom": {
+          "int": "10"
+        },
+        "top": {
+          "int": "5"
+        }
+      },
+      "record": "Insets"
     }
   },
   "main.nx::throughFunction": {
@@ -356,6 +394,9 @@
           "name": "tv"
         }
       ]
+    },
+    "value": {
+      "int": "9"
     }
   }
 }

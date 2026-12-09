@@ -800,7 +800,10 @@ impl<'p> Engine<'p> {
         Ok(Placed::Inline(match value {
             Value::Bool(value) => Sv::Bool(*value),
             Value::Int(value) => Sv::Int(*value),
-            Value::Float(value) => Sv::Float(float_bits(*value)),
+            Value::Float(value) => match nx_value_stream::schema::float_as_int(*value, hint) {
+                Some(int) => Sv::Int(int),
+                None => Sv::Float(float_bits(*value)),
+            },
             Value::Str(text) => match self.schema.borrow().resolve_case(text, hint) {
                 Some((union, index)) => Sv::Case(union, index),
                 None => Sv::Str(Arc::clone(text)),

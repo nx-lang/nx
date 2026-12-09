@@ -41,6 +41,14 @@
           "name": "contact"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "text": {
+          "string": "ada"
+        }
+      },
+      "record": "Label"
     }
   },
   "main.nx::page": {
@@ -243,6 +251,255 @@
           "name": "template"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Insert"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 0,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Remove"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 1,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Row"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 2,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Hide"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 3,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Break"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 4,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Fix"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 5,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Extra"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 6,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Twin"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 7,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "ItemTemplate": {
+                          "function": {
+                            "module": "main.nx",
+                            "name": "ContactRow"
+                          }
+                        },
+                        "ItemsSource": {
+                          "list": [
+                            {
+                              "fields": {
+                                "email": {
+                                  "string": "ada@x.dev"
+                                },
+                                "name": {
+                                  "string": "ada"
+                                },
+                                "weight": {
+                                  "int": "1"
+                                }
+                              },
+                              "record": "Contact"
+                            },
+                            {
+                              "fields": {
+                                "email": {
+                                  "string": "kai@x.dev"
+                                },
+                                "name": {
+                                  "string": "kai"
+                                },
+                                "weight": {
+                                  "int": "1"
+                                }
+                              },
+                              "record": "Contact"
+                            },
+                            {
+                              "fields": {
+                                "email": {
+                                  "string": "lin@x.dev"
+                                },
+                                "name": {
+                                  "string": "lin"
+                                },
+                                "weight": {
+                                  "int": "1"
+                                }
+                              },
+                              "record": "Contact"
+                            }
+                          ]
+                        }
+                      },
+                      "record": "List"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "roster"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "Insert"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 8,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "ItemTemplate": {
+                          "function": {
+                            "module": "main.nx",
+                            "name": "NoteRow"
+                          }
+                        },
+                        "ItemsSource": {
+                          "list": [
+                            {
+                              "fields": {
+                                "text": {
+                                  "string": "one"
+                                }
+                              },
+                              "record": "Note"
+                            },
+                            {
+                              "fields": {
+                                "text": {
+                                  "string": "two"
+                                }
+                              },
+                              "record": "Note"
+                            },
+                            {
+                              "fields": {
+                                "text": {
+                                  "string": "three"
+                                }
+                              },
+                              "record": "Note"
+                            }
+                          ]
+                        }
+                      },
+                      "record": "List"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "notes"
+                }
+              },
+              "record": "Panel"
+            }
+          ]
+        },
+        "title": {
+          "string": "page"
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::row": {
@@ -281,6 +538,14 @@
           "name": "NoteRow"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "text": {
+          "string": "0: one"
+        }
+      },
+      "record": "Label"
     }
   }
 }

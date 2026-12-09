@@ -13,6 +13,12 @@
     ]
   },
   "main.nx::bound#list": [],
+  "main.nx::fieldLiterals": [
+    {"path": "/0", "module": "main.nx", "start": 4958, "end": 4977},
+    {"path": "/1", "module": "main.nx", "start": 4978, "end": 4999},
+    {"path": "/2", "module": "main.nx", "start": 5000, "end": 5022},
+    {"path": "/3", "module": "main.nx", "start": 5023, "end": 5059}
+  ],
   "main.nx::greeting#long": [],
   "main.nx::held#longName": [],
   "main.nx::held#record": [],
@@ -20,6 +26,36 @@
   "main.nx::held#wideInteger": [],
   "main.nx::listed#one": [],
   "main.nx::listed#three": [],
+  "main.nx::numberField#beyondSafe": [
+    {"path": "", "module": "main.nx", "start": 4802, "end": 4823}
+  ],
+  "main.nx::numberField#int": [
+    {"path": "", "module": "main.nx", "start": 4802, "end": 4823}
+  ],
+  "main.nx::numberField#integralFloat": [
+    {"path": "", "module": "main.nx", "start": 4802, "end": 4823}
+  ],
+  "main.nx::numberField#negativeZero": [
+    {"path": "", "module": "main.nx", "start": 4802, "end": 4823}
+  ],
+  "main.nx::numberLiterals": [
+    {"path": "", "module": "main.nx", "start": 4851, "end": 4919}
+  ],
+  "main.nx::numberProperty#beyondSafe": [
+    {"path": "", "module": "main.nx", "start": 4741, "end": 4760}
+  ],
+  "main.nx::numberProperty#fraction": [
+    {"path": "", "module": "main.nx", "start": 4741, "end": 4760}
+  ],
+  "main.nx::numberProperty#int": [
+    {"path": "", "module": "main.nx", "start": 4741, "end": 4760}
+  ],
+  "main.nx::numberProperty#integralFloat": [
+    {"path": "", "module": "main.nx", "start": 4741, "end": 4760}
+  ],
+  "main.nx::numberProperty#negativeZero": [
+    {"path": "", "module": "main.nx", "start": 4741, "end": 4760}
+  ],
   "main.nx::same#firstItem": [],
   "main.nx::same#unlikeNames": []
 }

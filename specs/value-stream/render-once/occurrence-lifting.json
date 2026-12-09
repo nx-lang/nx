@@ -22,6 +22,9 @@
           "name": "nameOr"
         }
       ]
+    },
+    "value": {
+      "string": "same"
     }
   },
   "main.nx::absentRead": {
@@ -47,6 +50,9 @@
           "name": "nameOf"
         }
       ]
+    },
+    "value": {
+      "empty": true
     }
   },
   "main.nx::aliasContent": {
@@ -66,6 +72,23 @@
           "node": 6
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "items": {
+          "list": [
+            {
+              "fields": {
+                "n": {
+                  "int": "1"
+                }
+              },
+              "record": "Item"
+            }
+          ]
+        }
+      },
+      "record": "Shelf"
     }
   },
   "main.nx::aliasItem": {
@@ -85,6 +108,18 @@
           "node": 1
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "values": {
+          "list": [
+            {
+              "int": "3"
+            }
+          ]
+        }
+      },
+      "record": "Scores"
     }
   },
   "main.nx::argument": {
@@ -108,6 +143,13 @@
           "kind": "function",
           "module": "main.nx",
           "name": "echo"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "5"
         }
       ]
     }
@@ -135,6 +177,9 @@
           "name": "nickOr"
         }
       ]
+    },
+    "value": {
+      "string": "same"
     }
   },
   "main.nx::clearedRead": {
@@ -160,6 +205,9 @@
           "name": "nickOf"
         }
       ]
+    },
+    "value": {
+      "empty": true
     }
   },
   "main.nx::declaredFallback": {
@@ -185,6 +233,13 @@
           "name": "orFiveDeclared"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "5"
+        }
+      ]
     }
   },
   "main.nx::declaredMany": {
@@ -202,6 +257,13 @@
           "kind": "node",
           "module": "main.nx",
           "node": 98
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "5"
         }
       ]
     }
@@ -230,6 +292,9 @@
           "name": "viaFor"
         }
       ]
+    },
+    "value": {
+      "int": "1"
     }
   },
   "main.nx::declaredValue": {
@@ -253,6 +318,13 @@
           "kind": "value",
           "module": "main.nx",
           "name": "fives"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "5"
         }
       ]
     }
@@ -280,6 +352,9 @@
           "name": "sameNick"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::emptyNicks": {
@@ -305,6 +380,9 @@
           "name": "sameNick"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::fallbackArgument": {
@@ -328,6 +406,13 @@
           "kind": "function",
           "module": "main.nx",
           "name": "orFive"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "3"
         }
       ]
     }
@@ -355,6 +440,13 @@
           "name": "orFive"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "5"
+        }
+      ]
     }
   },
   "main.nx::fallbackLifted": {
@@ -380,6 +472,18 @@
           "name": "fallbackAtSite"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "values": {
+          "list": [
+            {
+              "int": "5"
+            }
+          ]
+        }
+      },
+      "record": "Scores"
     }
   },
   "main.nx::fallbackLoop": {
@@ -406,6 +510,13 @@
           "name": "bumped"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "6"
+        }
+      ]
     }
   },
   "main.nx::noInts": {
@@ -425,6 +536,9 @@
           "node": 122
         }
       ]
+    },
+    "value": {
+      "empty": true
     }
   },
   "main.nx::noString": {
@@ -444,6 +558,9 @@
           "node": 116
         }
       ]
+    },
+    "value": {
+      "empty": true
     }
   },
   "main.nx::noneInferred": {
@@ -463,6 +580,9 @@
           "node": 119
         }
       ]
+    },
+    "value": {
+      "empty": true
     }
   },
   "main.nx::optionalAliasItem": {
@@ -482,6 +602,18 @@
           "node": 3
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "values": {
+          "list": [
+            {
+              "int": "3"
+            }
+          ]
+        }
+      },
+      "record": "Maybe"
     }
   },
   "main.nx::otherPeople": {
@@ -501,6 +633,9 @@
           "node": 85
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::presentLifted": {
@@ -524,6 +659,13 @@
           "kind": "function",
           "module": "main.nx",
           "name": "itemOr"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "1"
         }
       ]
     }
@@ -551,6 +693,9 @@
           "name": "halfOr"
         }
       ]
+    },
+    "value": {
+      "int": "1"
     }
   },
   "main.nx::root": {
@@ -576,6 +721,18 @@
           "name": "aliasItem"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "values": {
+          "list": [
+            {
+              "int": "3"
+            }
+          ]
+        }
+      },
+      "record": "Scores"
     }
   },
   "main.nx::rowWith": {
@@ -601,6 +758,9 @@
           "name": "Row"
         }
       ]
+    },
+    "value": {
+      "string": "x-y"
     }
   },
   "main.nx::rowWithout": {
@@ -626,6 +786,9 @@
           "name": "Row"
         }
       ]
+    },
+    "value": {
+      "string": "x-none"
     }
   },
   "main.nx::samePeople": {
@@ -645,6 +808,9 @@
           "node": 80
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::updatedName": {
@@ -670,6 +836,9 @@
           "name": "nameOr"
         }
       ]
+    },
+    "value": {
+      "string": "Bo"
     }
   },
   "main.nx::updatedNick": {
@@ -695,6 +864,9 @@
           "name": "nickOr"
         }
       ]
+    },
+    "value": {
+      "string": "b"
     }
   }
 }

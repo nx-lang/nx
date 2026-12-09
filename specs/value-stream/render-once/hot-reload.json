@@ -22,6 +22,14 @@
           "node": 456
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "text": {
+          "string": "hot reload"
+        }
+      },
+      "record": "Label"
     }
   }
 }

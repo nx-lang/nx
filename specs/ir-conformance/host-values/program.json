@@ -15,7 +15,18 @@
     { "module": "main.nx", "function": "greeting", "case": "long", "arguments": ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"] },
     { "module": "main.nx", "function": "same", "case": "unlikeNames", "arguments": [{"$type": "T", "a": 1, "b": 2}, {"$type": "T", "a": 1, "c": 2}] },
     { "module": "main.nx", "function": "same", "case": "firstItem", "arguments": [[0, 1, 2], [9, 1, 2]] },
-    { "module": "main.nx", "function": "bound", "case": "list", "arguments": [[1, 2, 3, 4]] }
+    { "module": "main.nx", "function": "bound", "case": "list", "arguments": [[1, 2, 3, 4]] },
+    { "module": "main.nx", "function": "numberProperty", "case": "int", "arguments": [1] },
+    { "module": "main.nx", "function": "numberProperty", "case": "integralFloat", "arguments": [1.0] },
+    { "module": "main.nx", "function": "numberProperty", "case": "fraction", "arguments": [1.5] },
+    { "module": "main.nx", "function": "numberProperty", "case": "negativeZero", "arguments": [-0.0] },
+    { "module": "main.nx", "function": "numberProperty", "case": "beyondSafe", "arguments": [9007199254740994.0] },
+    { "module": "main.nx", "function": "numberField", "case": "int", "arguments": [1] },
+    { "module": "main.nx", "function": "numberField", "case": "integralFloat", "arguments": [1.0] },
+    { "module": "main.nx", "function": "numberField", "case": "negativeZero", "arguments": [-0.0] },
+    { "module": "main.nx", "function": "numberField", "case": "beyondSafe", "arguments": [9007199254740994.0] },
+    { "module": "main.nx", "function": "numberLiterals" },
+    { "module": "main.nx", "function": "fieldLiterals" }
   ],
   "lifecycles": [
     {

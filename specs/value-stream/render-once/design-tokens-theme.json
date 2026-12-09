@@ -52,6 +52,23 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3ff0000000000000"
+        },
+        "c": {
+          "float": "3fc3b645a0000000"
+        },
+        "h": {
+          "float": "4062c23540000000"
+        },
+        "l": {
+          "float": "3fe0dd2f20000000"
+        }
+      },
+      "record": "Color.oklch"
     }
   },
   "main.nx::accent#rootDark": {
@@ -101,6 +118,23 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3ff0000000000000"
+        },
+        "c": {
+          "float": "3fcc083120000000"
+        },
+        "h": {
+          "float": "4062b28720000000"
+        },
+        "l": {
+          "float": "3fe722d0e0000000"
+        }
+      },
+      "record": "Color.oklch"
     }
   },
   "main.nx::background": {
@@ -156,6 +190,23 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3ff0000000000000"
+        },
+        "b": {
+          "float": "3ff0000000000000"
+        },
+        "g": {
+          "float": "3ff0000000000000"
+        },
+        "r": {
+          "float": "3ff0000000000000"
+        }
+      },
+      "record": "Color.srgb"
     }
   },
   "main.nx::background#rootDark": {
@@ -205,6 +256,23 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3ff0000000000000"
+        },
+        "c": {
+          "float": "3f747ae140000000"
+        },
+        "h": {
+          "float": "4071dd2b00000000"
+        },
+        "l": {
+          "float": "3fc20c49c0000000"
+        }
+      },
+      "record": "Color.oklch"
     }
   },
   "main.nx::buttonFill": {
@@ -290,6 +358,23 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3ff0000000000000"
+        },
+        "c": {
+          "float": "3fc3b645a0000000"
+        },
+        "h": {
+          "float": "4062c23540000000"
+        },
+        "l": {
+          "float": "3fe0dd2f20000000"
+        }
+      },
+      "record": "Color.oklch"
     }
   },
   "main.nx::buttonFill#rootDark": {
@@ -369,6 +454,23 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3ff0000000000000"
+        },
+        "c": {
+          "float": "3fcc083120000000"
+        },
+        "h": {
+          "float": "4062b28720000000"
+        },
+        "l": {
+          "float": "3fe722d0e0000000"
+        }
+      },
+      "record": "Color.oklch"
     }
   },
   "main.nx::buttonRadius": {
@@ -376,7 +478,7 @@
     "meter": {
       "flushes": [
         {
-          "cells": 17,
+          "cells": 15,
           "ops": 1
         }
       ],
@@ -454,6 +556,9 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "int": "9999"
     }
   },
   "main.nx::buttonText": {
@@ -539,6 +644,23 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3ff0000000000000"
+        },
+        "b": {
+          "float": "3ff0000000000000"
+        },
+        "g": {
+          "float": "3ff0000000000000"
+        },
+        "r": {
+          "float": "3ff0000000000000"
+        }
+      },
+      "record": "Color.srgb"
     }
   },
   "main.nx::buttonText#rootDark": {
@@ -618,6 +740,23 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3ff0000000000000"
+        },
+        "c": {
+          "float": "3f747ae140000000"
+        },
+        "h": {
+          "float": "4071dd2b00000000"
+        },
+        "l": {
+          "float": "3fc20c49c0000000"
+        }
+      },
+      "record": "Color.oklch"
     }
   },
   "main.nx::coreRadius": {
@@ -625,7 +764,7 @@
     "meter": {
       "flushes": [
         {
-          "cells": 17,
+          "cells": 15,
           "ops": 1
         }
       ],
@@ -655,6 +794,9 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "int": "2"
     }
   },
   "main.nx::darkAccent": {
@@ -710,6 +852,23 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3ff0000000000000"
+        },
+        "c": {
+          "float": "3fcc083120000000"
+        },
+        "h": {
+          "float": "4062b28720000000"
+        },
+        "l": {
+          "float": "3fe722d0e0000000"
+        }
+      },
+      "record": "Color.oklch"
     }
   },
   "main.nx::focus": {
@@ -765,6 +924,23 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3ff0000000000000"
+        },
+        "c": {
+          "float": "3fc8d4fe00000000"
+        },
+        "h": {
+          "float": "4062a6d920000000"
+        },
+        "l": {
+          "float": "3fe4106240000000"
+        }
+      },
+      "record": "Color.oklch"
     }
   },
   "main.nx::focus#rootDark": {
@@ -814,6 +990,23 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "alpha": {
+          "float": "3ff0000000000000"
+        },
+        "c": {
+          "float": "3fcac08320000000"
+        },
+        "h": {
+          "float": "4062f6c080000000"
+        },
+        "l": {
+          "float": "3fe9581060000000"
+        }
+      },
+      "record": "Color.oklch"
     }
   },
   "main.nx::root": {
@@ -1011,6 +1204,230 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "Children": {
+          "list": [
+            {
+              "fields": {
+                "Children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "color": {
+                          "fields": {
+                            "alpha": {
+                              "float": "3ff0000000000000"
+                            },
+                            "b": {
+                              "float": "3ff0000000000000"
+                            },
+                            "g": {
+                              "float": "3ff0000000000000"
+                            },
+                            "r": {
+                              "float": "3ff0000000000000"
+                            }
+                          },
+                          "record": "Color.srgb"
+                        },
+                        "style": {
+                          "fields": {
+                            "family": {
+                              "string": "sans-serif"
+                            },
+                            "lineHeight": {
+                              "float": "3ff6666666666666"
+                            },
+                            "size": {
+                              "float": "402c000000000000"
+                            },
+                            "weight": {
+                              "int": "500"
+                            }
+                          },
+                          "record": "TextStyle"
+                        },
+                        "value": {
+                          "string": "Save"
+                        }
+                      },
+                      "record": "Text"
+                    }
+                  ]
+                },
+                "fill": {
+                  "fields": {
+                    "alpha": {
+                      "float": "3ff0000000000000"
+                    },
+                    "c": {
+                      "float": "3fc3b645a0000000"
+                    },
+                    "h": {
+                      "float": "4062c23540000000"
+                    },
+                    "l": {
+                      "float": "3fe0dd2f20000000"
+                    }
+                  },
+                  "record": "Color.oklch"
+                },
+                "paddingX": {
+                  "float": "4030000000000000"
+                },
+                "paddingY": {
+                  "float": "4020000000000000"
+                },
+                "radius": {
+                  "float": "40c3878000000000"
+                }
+              },
+              "record": "Box"
+            },
+            {
+              "fields": {
+                "Children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "Children": {
+                          "list": [
+                            {
+                              "fields": {
+                                "color": {
+                                  "fields": {
+                                    "alpha": {
+                                      "float": "3ff0000000000000"
+                                    },
+                                    "c": {
+                                      "float": "3f747ae140000000"
+                                    },
+                                    "h": {
+                                      "float": "4071dd2b00000000"
+                                    },
+                                    "l": {
+                                      "float": "3fc20c49c0000000"
+                                    }
+                                  },
+                                  "record": "Color.oklch"
+                                },
+                                "style": {
+                                  "fields": {
+                                    "family": {
+                                      "string": "sans-serif"
+                                    },
+                                    "lineHeight": {
+                                      "float": "3ff6666666666666"
+                                    },
+                                    "size": {
+                                      "float": "402c000000000000"
+                                    },
+                                    "weight": {
+                                      "int": "500"
+                                    }
+                                  },
+                                  "record": "TextStyle"
+                                },
+                                "value": {
+                                  "string": "Save"
+                                }
+                              },
+                              "record": "Text"
+                            }
+                          ]
+                        },
+                        "fill": {
+                          "fields": {
+                            "alpha": {
+                              "float": "3ff0000000000000"
+                            },
+                            "c": {
+                              "float": "3fcc083120000000"
+                            },
+                            "h": {
+                              "float": "4062b28720000000"
+                            },
+                            "l": {
+                              "float": "3fe722d0e0000000"
+                            }
+                          },
+                          "record": "Color.oklch"
+                        },
+                        "paddingX": {
+                          "float": "4030000000000000"
+                        },
+                        "paddingY": {
+                          "float": "4020000000000000"
+                        },
+                        "radius": {
+                          "float": "40c3878000000000"
+                        }
+                      },
+                      "record": "Box"
+                    }
+                  ]
+                },
+                "fill": {
+                  "fields": {
+                    "alpha": {
+                      "float": "3ff0000000000000"
+                    },
+                    "c": {
+                      "float": "3f747ae140000000"
+                    },
+                    "h": {
+                      "float": "4071dd2b00000000"
+                    },
+                    "l": {
+                      "float": "3fc20c49c0000000"
+                    }
+                  },
+                  "record": "Color.oklch"
+                },
+                "paddingX": {
+                  "float": "0000000000000000"
+                },
+                "paddingY": {
+                  "float": "0000000000000000"
+                },
+                "radius": {
+                  "float": "0000000000000000"
+                }
+              },
+              "record": "Box"
+            }
+          ]
+        },
+        "fill": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "b": {
+              "float": "3ff0000000000000"
+            },
+            "g": {
+              "float": "3ff0000000000000"
+            },
+            "r": {
+              "float": "3ff0000000000000"
+            }
+          },
+          "record": "Color.srgb"
+        },
+        "paddingX": {
+          "float": "0000000000000000"
+        },
+        "paddingY": {
+          "float": "0000000000000000"
+        },
+        "radius": {
+          "float": "0000000000000000"
+        }
+      },
+      "record": "Box"
     }
   },
   "main.nx::text": {
@@ -1066,6 +1483,62 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "disabled": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f8eb851e0000000"
+            },
+            "h": {
+              "float": "4071e11260000000"
+            },
+            "l": {
+              "float": "3fe68f5c20000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "muted": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f916872c0000000"
+            },
+            "h": {
+              "float": "4071dc9380000000"
+            },
+            "l": {
+              "float": "3fdc49ba60000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "normal": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f789374c0000000"
+            },
+            "h": {
+              "float": "4071de2900000000"
+            },
+            "l": {
+              "float": "3fcae147a0000000"
+            }
+          },
+          "record": "Color.oklch"
+        }
+      },
+      "record": "TextColors"
     }
   },
   "main.nx::text#rootDark": {
@@ -1115,6 +1588,62 @@
           "name": "oklch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "disabled": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f916872c0000000"
+            },
+            "h": {
+              "float": "4071dc9380000000"
+            },
+            "l": {
+              "float": "3fdc49ba60000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "muted": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "3f789374c0000000"
+            },
+            "h": {
+              "float": "4071e49380000000"
+            },
+            "l": {
+              "float": "3febdf3b60000000"
+            }
+          },
+          "record": "Color.oklch"
+        },
+        "normal": {
+          "fields": {
+            "alpha": {
+              "float": "3ff0000000000000"
+            },
+            "c": {
+              "float": "0000000000000000"
+            },
+            "h": {
+              "float": "0000000000000000"
+            },
+            "l": {
+              "float": "3fef851ec0000000"
+            }
+          },
+          "record": "Color.oklch"
+        }
+      },
+      "record": "TextColors"
     }
   },
   "main.nx::themedRadius": {
@@ -1122,7 +1651,7 @@
     "meter": {
       "flushes": [
         {
-          "cells": 17,
+          "cells": 15,
           "ops": 1
         }
       ],
@@ -1152,6 +1681,9 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "int": "8"
     }
   }
 }

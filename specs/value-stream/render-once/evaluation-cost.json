@@ -28,6 +28,9 @@
           "name": "numbers"
         }
       ]
+    },
+    "value": {
+      "int": "3"
     }
   },
   "main.nx::checked": {
@@ -53,6 +56,9 @@
           "name": "sum"
         }
       ]
+    },
+    "value": {
+      "int": "3"
     }
   },
   "main.nx::compared": {
@@ -72,6 +78,9 @@
           "node": 112
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::comparedHandlers": {
@@ -97,6 +106,9 @@
           "name": "button"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::comparedLists": {
@@ -128,6 +140,9 @@
           "name": "others"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::comparedText": {
@@ -153,6 +168,9 @@
           "name": "accents"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::concat": {
@@ -178,6 +196,9 @@
           "name": "accents"
         }
       ]
+    },
+    "value": {
+      "string": "éééééééééééééééééééééééééééééééééééééééé𝄞éééééééééééééééééééééééééééééééééééééééé𝄞"
     }
   },
   "main.nx::content": {
@@ -224,6 +245,53 @@
           "node": 92
         }
       ]
+    },
+    "value": {
+      "element": "list",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "element": "item",
+              "fields": {},
+              "ns": 0
+            },
+            {
+              "element": "item",
+              "fields": {},
+              "ns": 0
+            },
+            {
+              "element": "item",
+              "fields": {
+                "index": {
+                  "int": "0"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "item",
+              "fields": {
+                "index": {
+                  "int": "1"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "item",
+              "fields": {
+                "index": {
+                  "int": "2"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::defaults": {
@@ -249,6 +317,9 @@
           "name": "greet"
         }
       ]
+    },
+    "value": {
+      "string": "Hello, world"
     }
   },
   "main.nx::directCall": {
@@ -274,6 +345,9 @@
           "name": "one"
         }
       ]
+    },
+    "value": {
+      "int": "1"
     }
   },
   "main.nx::forItems": {
@@ -300,6 +374,19 @@
           "name": "numbers"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "2"
+        },
+        {
+          "int": "3"
+        },
+        {
+          "int": "4"
+        }
+      ]
     }
   },
   "main.nx::forRange": {
@@ -318,6 +405,25 @@
           "kind": "node",
           "module": "main.nx",
           "node": 82
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "0"
+        },
+        {
+          "int": "1"
+        },
+        {
+          "int": "4"
+        },
+        {
+          "int": "9"
+        },
+        {
+          "int": "16"
         }
       ]
     }
@@ -339,6 +445,9 @@
           "node": 184
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::notedHandlers": {
@@ -364,6 +473,9 @@
           "name": "noted"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::orderedHandlers": {
@@ -395,6 +507,9 @@
           "name": "numbers"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::patched": {
@@ -414,6 +529,14 @@
           "node": 186
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "b": {
+          "int": "5"
+        }
+      },
+      "record": "Opt.Update"
     }
   },
   "main.nx::patterns": {
@@ -439,6 +562,9 @@
           "name": "corners"
         }
       ]
+    },
+    "value": {
+      "int": "4"
     }
   },
   "main.nx::spliced": {
@@ -464,6 +590,28 @@
           "name": "twice"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "1"
+        },
+        {
+          "int": "2"
+        },
+        {
+          "int": "3"
+        },
+        {
+          "int": "1"
+        },
+        {
+          "int": "2"
+        },
+        {
+          "int": "3"
+        }
+      ]
     }
   },
   "main.nx::updated": {
@@ -483,6 +631,9 @@
           "node": 177
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::valueCall": {
@@ -514,6 +665,9 @@
           "name": "triple"
         }
       ]
+    },
+    "value": {
+      "int": "6"
     }
   },
   "main.nx::valueReference": {
@@ -539,6 +693,9 @@
           "name": "answer"
         }
       ]
+    },
+    "value": {
+      "int": "84"
     }
   },
   "main.nx::written": {
@@ -562,6 +719,32 @@
           "kind": "function",
           "module": "main.nx",
           "name": "both"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "x": {
+              "int": "1"
+            },
+            "y": {
+              "int": "2"
+            }
+          },
+          "record": "Point"
+        },
+        {
+          "fields": {
+            "x": {
+              "int": "1"
+            },
+            "y": {
+              "int": "2"
+            }
+          },
+          "record": "Point"
         }
       ]
     }

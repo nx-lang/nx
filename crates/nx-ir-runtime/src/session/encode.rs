@@ -409,14 +409,22 @@ impl Encoder<'_> {
 
 /// A static entry as a symbolic value. A static is a literal, a constant case or an inline
 /// record with no hole, so it holds no node.
+/// A float of a static entry, by the untyped-position rule of `value-stream`.
+fn static_float(value: f64, hint: Declared) -> Sv {
+    match nx_value_stream::schema::float_as_int(value, hint) {
+        Some(int) => Sv::Int(int),
+        None => Sv::Float(float_bits(value)),
+    }
+}
+
 fn type_static(schema: &Schema, value: &NxValue, hint: Declared) -> Result<Sv, Unencodable> {
     Ok(match value {
         NxValue::Null => Sv::Empty,
         NxValue::Bool(value) => Sv::Bool(*value),
         NxValue::Int32(value) => Sv::Int(i64::from(*value)),
         NxValue::Int(value) => Sv::Int(*value),
-        NxValue::Float32(value) => Sv::Float(float_bits(f64::from(*value))),
-        NxValue::Float(value) => Sv::Float(float_bits(*value)),
+        NxValue::Float32(value) => static_float(f64::from(*value), hint),
+        NxValue::Float(value) => static_float(*value, hint),
         NxValue::String(text) => match schema.resolve_case(text, hint) {
             Some((key, index)) => Sv::Case(key, index),
             None => Sv::Str(Arc::from(text.as_str())),

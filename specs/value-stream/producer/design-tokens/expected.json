@@ -1407,7 +1407,7 @@
     "source": "design-tokens/main.nx::textFollowsFont",
     "values": [
       {
-        "float": "4034000000000000"
+        "int": "20"
       }
     ]
   }

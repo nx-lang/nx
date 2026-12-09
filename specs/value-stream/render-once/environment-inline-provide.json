@@ -22,6 +22,9 @@
           "name": "$provides"
         }
       ]
+    },
+    "value": {
+      "int": "10"
     }
   },
   "main.nx::radius": {
@@ -47,6 +50,9 @@
           "name": "$provides"
         }
       ]
+    },
+    "value": {
+      "int": "5"
     }
   },
   "main.nx::sectioned": {
@@ -84,6 +90,9 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "string": "navy"
     }
   },
   "main.nx::shown": {
@@ -159,6 +168,15 @@
           "name": "theme"
         }
       ]
+    },
+    "value": {
+      "element": "span",
+      "fields": {
+        "accent": {
+          "string": "blue"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::space": {
@@ -190,6 +208,9 @@
           "name": "$provides"
         }
       ]
+    },
+    "value": {
+      "int": "5"
     }
   }
 }

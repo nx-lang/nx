@@ -16,6 +16,23 @@
           "node": 24
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "build": {
+          "function": {
+            "module": "main.nx",
+            "name": "makeArgs"
+          }
+        },
+        "fn": {
+          "function": {
+            "module": "main.nx",
+            "name": "double"
+          }
+        }
+      },
+      "record": "Tool"
     }
   },
   "main.nx::distinct": {
@@ -41,6 +58,9 @@
           "name": "same"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::full": {
@@ -60,6 +80,29 @@
           "node": 28
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "build": {
+          "function": {
+            "module": "main.nx",
+            "name": "otherArgs"
+          }
+        },
+        "fallback": {
+          "function": {
+            "module": "main.nx",
+            "name": "names"
+          }
+        },
+        "fn": {
+          "function": {
+            "module": "main.nx",
+            "name": "Row"
+          }
+        }
+      },
+      "record": "Tool"
     }
   },
   "main.nx::identical": {
@@ -85,6 +128,9 @@
           "name": "same"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::kit": {
@@ -104,6 +150,33 @@
           "node": 39
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "all": {
+          "list": [
+            {
+              "function": {
+                "module": "main.nx",
+                "name": "double"
+              }
+            },
+            {
+              "function": {
+                "module": "main.nx",
+                "name": "greet"
+              }
+            },
+            {
+              "function": {
+                "module": "main.nx",
+                "name": "Row"
+              }
+            }
+          ]
+        }
+      },
+      "record": "Kit"
     }
   },
   "main.nx::kitExtra": {
@@ -123,6 +196,37 @@
           "node": 44
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "all": {
+          "list": [
+            {
+              "function": {
+                "module": "main.nx",
+                "name": "double"
+              }
+            }
+          ]
+        },
+        "extra": {
+          "list": [
+            {
+              "function": {
+                "module": "main.nx",
+                "name": "names"
+              }
+            },
+            {
+              "function": {
+                "module": "main.nx",
+                "name": "makeArgs"
+              }
+            }
+          ]
+        }
+      },
+      "record": "Kit"
     }
   },
   "main.nx::passed": {
@@ -148,6 +252,12 @@
           "name": "pass"
         }
       ]
+    },
+    "value": {
+      "function": {
+        "module": "main.nx",
+        "name": "double"
+      }
     }
   },
   "main.nx::root": {
@@ -173,6 +283,23 @@
           "name": "pass"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "build": {
+          "function": {
+            "module": "main.nx",
+            "name": "makeArgs"
+          }
+        },
+        "fn": {
+          "function": {
+            "module": "main.nx",
+            "name": "greet"
+          }
+        }
+      },
+      "record": "Tool"
     }
   },
   "main.nx::typed": {
@@ -198,6 +325,9 @@
           "name": "sameTyped"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::wrapped": {
@@ -223,6 +353,23 @@
           "name": "wrap"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "build": {
+          "function": {
+            "module": "main.nx",
+            "name": "makeArgs"
+          }
+        },
+        "fn": {
+          "function": {
+            "module": "main.nx",
+            "name": "greet"
+          }
+        }
+      },
+      "record": "Tool"
     }
   }
 }

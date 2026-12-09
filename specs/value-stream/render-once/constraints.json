@@ -29,6 +29,19 @@
           "name": "points"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "low"
+        },
+        {
+          "string": "high"
+        },
+        {
+          "string": "high"
+        }
+      ]
     }
   },
   "main.nx::classifyFinite#finite": {
@@ -54,6 +67,9 @@
           "name": "finite64"
         }
       ]
+    },
+    "value": {
+      "string": "finite"
     }
   },
   "main.nx::classifyNan#nan": {
@@ -79,6 +95,9 @@
           "name": "classifyFinite"
         }
       ]
+    },
+    "value": {
+      "string": "non-finite"
     }
   },
   "main.nx::classifyOverflow#infinite": {
@@ -104,6 +123,9 @@
           "name": "classifyFinite"
         }
       ]
+    },
+    "value": {
+      "string": "non-finite"
     }
   },
   "main.nx::faded": {
@@ -129,6 +151,9 @@
           "name": "fade"
         }
       ]
+    },
+    "value": {
+      "float": "3fe0000000000000"
     }
   },
   "main.nx::finite32#max": {
@@ -148,6 +173,9 @@
           "node": 83
         }
       ]
+    },
+    "value": {
+      "float": "47efffffe0000000"
     }
   },
   "main.nx::finite32#subnormal": {
@@ -167,6 +195,9 @@
           "node": 83
         }
       ]
+    },
+    "value": {
+      "float": "36a0000000000000"
     }
   },
   "main.nx::finite64#max": {
@@ -186,6 +217,9 @@
           "node": 82
         }
       ]
+    },
+    "value": {
+      "float": "7fefffffffffffff"
     }
   },
   "main.nx::finite64#negativeZero": {
@@ -205,6 +239,9 @@
           "node": 82
         }
       ]
+    },
+    "value": {
+      "float": "8000000000000000"
     }
   },
   "main.nx::finite64#subnormal": {
@@ -224,6 +261,9 @@
           "node": 82
         }
       ]
+    },
+    "value": {
+      "float": "0000000000000001"
     }
   },
   "main.nx::finiteCase": {
@@ -249,6 +289,9 @@
           "name": "classifyExtent"
         }
       ]
+    },
+    "value": {
+      "string": "finite case"
     }
   },
   "main.nx::finiteNan#nan": {
@@ -287,6 +330,22 @@
           "name": "samples"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "out"
+        },
+        {
+          "string": "in"
+        },
+        {
+          "string": "in"
+        },
+        {
+          "string": "out"
+        }
+      ]
     }
   },
   "main.nx::infiniteCase": {
@@ -312,6 +371,9 @@
           "name": "classifyExtent"
         }
       ]
+    },
+    "value": {
+      "string": "infinite case"
     }
   },
   "main.nx::inset#hostRecordDefaultFails": {
@@ -322,7 +384,7 @@
     "meter": {
       "flushes": [
         {
-          "cells": 17,
+          "cells": 15,
           "ops": 1
         }
       ],
@@ -334,6 +396,9 @@
           "node": 29
         }
       ]
+    },
+    "value": {
+      "int": "1"
     }
   },
   "main.nx::paint#nestedField": {
@@ -359,6 +424,9 @@
           "node": 5
         }
       ]
+    },
+    "value": {
+      "int": "10"
     }
   },
   "main.nx::scores#items": {
@@ -382,6 +450,19 @@
           "kind": "function",
           "module": "main.nx",
           "name": "scores"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "0"
+        },
+        {
+          "int": "1"
+        },
+        {
+          "int": "2"
         }
       ]
     }
@@ -412,6 +493,9 @@
           "name": "inset"
         }
       ]
+    },
+    "value": {
+      "int": "1"
     }
   },
   "main.nx::stroke#computedDefaultFails": {
@@ -434,6 +518,9 @@
           "node": 18
         }
       ]
+    },
+    "value": {
+      "float": "3fb99999a0000000"
     }
   },
   "main.nx::toUnit#exclusiveEnd": {
@@ -462,6 +549,9 @@
           "name": "unit"
         }
       ]
+    },
+    "value": {
+      "float": "3fe0000000000000"
     }
   },
   "main.nx::twice#fails": {
@@ -472,7 +562,7 @@
     "meter": {
       "flushes": [
         {
-          "cells": 17,
+          "cells": 15,
           "ops": 1
         }
       ],
@@ -490,6 +580,9 @@
           "name": "fade"
         }
       ]
+    },
+    "value": {
+      "int": "1"
     }
   },
   "main.nx::unit#exclusiveEnd": {

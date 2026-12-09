@@ -22,6 +22,9 @@
           "name": "pinger"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::quietHandlers": {
@@ -47,6 +50,9 @@
           "name": "quietPinger"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::root": {
@@ -358,6 +364,147 @@
           "name": "dense"
         }
       ]
+    },
+    "value": {
+      "element": "column",
+      "fields": {
+        "content": {
+          "list": [
+            {
+              "fields": {
+                "text": {
+                  "string": ""
+                }
+              },
+              "record": "Label"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Block"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Attr"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Call"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 2,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Formula"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 3,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Gap"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 4,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "element": "column",
+              "fields": {
+                "content": {
+                  "fields": {
+                    "label": {
+                      "string": "Inner"
+                    },
+                    "onTapped": {
+                      "action": "Button.Tapped",
+                      "handler": 5,
+                      "side": 0
+                    }
+                  },
+                  "record": "Button"
+                }
+              },
+              "ns": 0
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Log"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 6,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Count"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 7,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Bundle"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 8,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            }
+          ]
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::unequalHandlers": {
@@ -383,6 +530,9 @@
           "name": "pinger"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   }
 }

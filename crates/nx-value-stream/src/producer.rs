@@ -108,6 +108,14 @@ enum SOp {
     Free(u32),
 }
 
+/// A float as it is typed at a position of declared type `hint`, by the untyped-position rule.
+fn typed_float(value: f64, hint: Declared) -> Tv {
+    match crate::schema::float_as_int(value, hint) {
+        Some(int) => Tv::Int(int),
+        None => Tv::Float(crate::wire::float_bits(value)),
+    }
+}
+
 fn contains_node(value: &Tv) -> bool {
     match value {
         Tv::Node(_) => true,
@@ -369,8 +377,8 @@ impl ReferenceProducer {
             NxValue::Bool(v) => Tv::Bool(*v),
             NxValue::Int32(v) => Tv::Int(i64::from(*v)),
             NxValue::Int(v) => Tv::Int(*v),
-            NxValue::Float32(v) => Tv::Float(crate::wire::float_bits(f64::from(*v))),
-            NxValue::Float(v) => Tv::Float(crate::wire::float_bits(*v)),
+            NxValue::Float32(v) => typed_float(f64::from(*v), hint),
+            NxValue::Float(v) => typed_float(*v, hint),
             NxValue::String(s) => match self.schema.resolve_case(s, hint) {
                 Some((key, index)) => Tv::Case(key, index),
                 None => Tv::Str(s.clone()),

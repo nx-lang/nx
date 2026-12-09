@@ -34,6 +34,9 @@
           "name": "sameBounds"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "app/main.nx::imported": {
@@ -60,6 +63,22 @@
           "name": "half"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "10"
+        },
+        {
+          "int": "20"
+        },
+        {
+          "int": "30"
+        },
+        {
+          "int": "40"
+        }
+      ]
     }
   },
   "app/main.nx::none": {
@@ -79,6 +98,9 @@
           "node": 21
         }
       ]
+    },
+    "value": {
+      "empty": true
     }
   },
   "app/main.nx::pages": {
@@ -99,6 +121,19 @@
           "node": 15
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "1"
+        },
+        {
+          "int": "2"
+        },
+        {
+          "int": "3"
+        }
+      ]
     }
   },
   "app/main.nx::passedAlong": {
@@ -106,7 +141,7 @@
     "meter": {
       "flushes": [
         {
-          "cells": 67,
+          "cells": 65,
           "ops": 1
         }
       ],
@@ -124,6 +159,20 @@
           "name": "fractional"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "end": {
+          "float": "3ff8000000000000"
+        },
+        "endInclusive": {
+          "bool": false
+        },
+        "start": {
+          "int": "0"
+        }
+      },
+      "record": "Range"
     }
   },
   "app/main.nx::root": {
@@ -150,6 +199,22 @@
           "name": "squares"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "0"
+        },
+        {
+          "int": "2"
+        },
+        {
+          "int": "6"
+        },
+        {
+          "int": "12"
+        }
+      ]
     }
   },
   "app/main.nx::squares": {
@@ -168,6 +233,22 @@
           "kind": "node",
           "module": "app/main.nx",
           "node": 9
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "0"
+        },
+        {
+          "int": "2"
+        },
+        {
+          "int": "6"
+        },
+        {
+          "int": "12"
         }
       ]
     }
@@ -189,6 +270,20 @@
           "node": 7
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "end": {
+          "int": "5"
+        },
+        "endInclusive": {
+          "bool": true
+        },
+        "start": {
+          "int": "1"
+        }
+      },
+      "record": "Range"
     }
   },
   "shared/bounds.nx::half": {
@@ -208,6 +303,20 @@
           "node": 3
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "end": {
+          "int": "5"
+        },
+        "endInclusive": {
+          "bool": false
+        },
+        "start": {
+          "int": "1"
+        }
+      },
+      "record": "Range"
     }
   }
 }

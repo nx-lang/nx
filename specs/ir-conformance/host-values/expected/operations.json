@@ -8,6 +8,7 @@
       "initial": 13
     },
     "main.nx::bound#list": 13,
+    "main.nx::fieldLiterals": 34,
     "main.nx::greeting#long": 8,
     "main.nx::held#longName": 6,
     "main.nx::held#record": 8,
@@ -15,6 +16,16 @@
     "main.nx::held#wideInteger": 5,
     "main.nx::listed#one": 4,
     "main.nx::listed#three": 8,
+    "main.nx::numberField#beyondSafe": 8,
+    "main.nx::numberField#int": 8,
+    "main.nx::numberField#integralFloat": 8,
+    "main.nx::numberField#negativeZero": 8,
+    "main.nx::numberLiterals": 12,
+    "main.nx::numberProperty#beyondSafe": 5,
+    "main.nx::numberProperty#fraction": 5,
+    "main.nx::numberProperty#int": 5,
+    "main.nx::numberProperty#integralFloat": 5,
+    "main.nx::numberProperty#negativeZero": 5,
     "main.nx::same#firstItem": 9,
     "main.nx::same#unlikeNames": 11
   },
@@ -27,6 +38,16 @@
       {
         "budget": 12,
         "declaration": "main.nx::bound"
+      }
+    ],
+    "main.nx::fieldLiterals": [
+      {
+        "budget": 17,
+        "declaration": "main.nx::fieldLiterals"
+      },
+      {
+        "budget": 33,
+        "declaration": "main.nx::fieldLiterals"
       }
     ],
     "main.nx::greeting#long": [
@@ -104,6 +125,131 @@
         "declaration": "main.nx::listed"
       }
     ],
+    "main.nx::numberField#beyondSafe": [
+      {
+        "budget": 4,
+        "declaration": "main.nx::numberField"
+      },
+      {
+        "budget": 7,
+        "declaration": "main.nx::numberField"
+      }
+    ],
+    "main.nx::numberField#int": [
+      {
+        "budget": 4,
+        "declaration": "main.nx::numberField"
+      },
+      {
+        "budget": 7,
+        "declaration": "main.nx::numberField"
+      }
+    ],
+    "main.nx::numberField#integralFloat": [
+      {
+        "budget": 4,
+        "declaration": "main.nx::numberField"
+      },
+      {
+        "budget": 7,
+        "declaration": "main.nx::numberField"
+      }
+    ],
+    "main.nx::numberField#negativeZero": [
+      {
+        "budget": 4,
+        "declaration": "main.nx::numberField"
+      },
+      {
+        "budget": 7,
+        "declaration": "main.nx::numberField"
+      }
+    ],
+    "main.nx::numberLiterals": [
+      {
+        "budget": 6,
+        "declaration": "main.nx::numberLiterals"
+      },
+      {
+        "budget": 11,
+        "declaration": "main.nx::numberLiterals"
+      }
+    ],
+    "main.nx::numberProperty#beyondSafe": [
+      {
+        "budget": 2,
+        "declaration": "main.nx::numberProperty",
+        "source": {
+          "end": 4756,
+          "identity": "main.nx",
+          "start": 4755
+        }
+      },
+      {
+        "budget": 4,
+        "declaration": "main.nx::numberProperty"
+      }
+    ],
+    "main.nx::numberProperty#fraction": [
+      {
+        "budget": 2,
+        "declaration": "main.nx::numberProperty",
+        "source": {
+          "end": 4756,
+          "identity": "main.nx",
+          "start": 4755
+        }
+      },
+      {
+        "budget": 4,
+        "declaration": "main.nx::numberProperty"
+      }
+    ],
+    "main.nx::numberProperty#int": [
+      {
+        "budget": 2,
+        "declaration": "main.nx::numberProperty",
+        "source": {
+          "end": 4756,
+          "identity": "main.nx",
+          "start": 4755
+        }
+      },
+      {
+        "budget": 4,
+        "declaration": "main.nx::numberProperty"
+      }
+    ],
+    "main.nx::numberProperty#integralFloat": [
+      {
+        "budget": 2,
+        "declaration": "main.nx::numberProperty",
+        "source": {
+          "end": 4756,
+          "identity": "main.nx",
+          "start": 4755
+        }
+      },
+      {
+        "budget": 4,
+        "declaration": "main.nx::numberProperty"
+      }
+    ],
+    "main.nx::numberProperty#negativeZero": [
+      {
+        "budget": 2,
+        "declaration": "main.nx::numberProperty",
+        "source": {
+          "end": 4756,
+          "identity": "main.nx",
+          "start": 4755
+        }
+      },
+      {
+        "budget": 4,
+        "declaration": "main.nx::numberProperty"
+      }
+    ],
     "main.nx::same#firstItem": [
       {
         "budget": 4,
@@ -151,6 +297,15 @@
     "main.nx::held#wideInteger": 2,
     "main.nx::listed#one": 2,
     "main.nx::listed#three": 4,
+    "main.nx::numberField#beyondSafe": 1,
+    "main.nx::numberField#int": 1,
+    "main.nx::numberField#integralFloat": 1,
+    "main.nx::numberField#negativeZero": 1,
+    "main.nx::numberProperty#beyondSafe": 1,
+    "main.nx::numberProperty#fraction": 1,
+    "main.nx::numberProperty#int": 1,
+    "main.nx::numberProperty#integralFloat": 1,
+    "main.nx::numberProperty#negativeZero": 1,
     "main.nx::same#firstItem": 8,
     "main.nx::same#unlikeNames": 6
   }

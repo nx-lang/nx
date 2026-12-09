@@ -29,6 +29,17 @@
           "node": 87
         }
       ]
+    },
+    "value": {
+      "element": "box",
+      "fields": {
+        "content": {
+          "element": "child",
+          "fields": {},
+          "ns": 0
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::content#true": {
@@ -61,6 +72,20 @@
           "node": 87
         }
       ]
+    },
+    "value": {
+      "element": "box",
+      "fields": {
+        "content": {
+          "element": "child",
+          "fields": {},
+          "ns": 0
+        },
+        "tone": {
+          "string": "warm"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::numeric#0": {
@@ -93,6 +118,15 @@
           "node": 95
         }
       ]
+    },
+    "value": {
+      "element": "box",
+      "fields": {
+        "value": {
+          "string": "small"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::numeric#2": {
@@ -125,6 +159,15 @@
           "node": 95
         }
       ]
+    },
+    "value": {
+      "element": "box",
+      "fields": {
+        "value": {
+          "string": "large"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::omitted#false": {
@@ -144,6 +187,14 @@
           "node": 80
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "name": {
+          "string": "Default"
+        }
+      },
+      "record": "User"
     }
   },
   "main.nx::omitted#true": {
@@ -163,6 +214,14 @@
           "node": 80
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "name": {
+          "string": "Selected"
+        }
+      },
+      "record": "User"
     }
   },
   "main.nx::orderComponent#first-error": {
@@ -197,6 +256,10 @@
           "node": 101
         }
       ]
+    },
+    "value": {
+      "fields": {},
+      "record": "User.Update"
     }
   },
   "main.nx::patch#true": {
@@ -216,6 +279,14 @@
           "node": 101
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "note": {
+          "null": true
+        }
+      },
+      "record": "User.Update"
     }
   },
   "main.nx::root": {
@@ -293,6 +364,66 @@
           "name": "state"
         }
       ]
+    },
+    "value": {
+      "element": "results",
+      "fields": {
+        "card": {
+          "fields": {
+            "title": {
+              "string": "Hello"
+            }
+          },
+          "record": "Card"
+        },
+        "greeting": {
+          "string": "Default"
+        },
+        "intrinsic": {
+          "element": "button",
+          "fields": {
+            "after": {
+              "int": "2"
+            },
+            "before": {
+              "int": "1"
+            },
+            "label": {
+              "string": "Save"
+            },
+            "tone": {
+              "string": "first"
+            }
+          },
+          "ns": 0
+        },
+        "nested": {
+          "element": "notice",
+          "fields": {
+            "label": {
+              "string": "offline"
+            }
+          },
+          "ns": 0
+        },
+        "record": {
+          "fields": {
+            "name": {
+              "string": "Default"
+            }
+          },
+          "record": "User"
+        },
+        "union": {
+          "fields": {
+            "value": {
+              "int": "7"
+            }
+          },
+          "record": "Result.ok"
+        }
+      },
+      "ns": 0
     }
   },
   "main.nx::sequenceComponent": {
@@ -325,6 +456,18 @@
           "node": 183
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "values": {
+          "list": [
+            {
+              "int": "1"
+            }
+          ]
+        }
+      },
+      "record": "SequenceCard"
     }
   }
 }

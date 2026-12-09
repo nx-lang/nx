@@ -16,6 +16,14 @@
           "node": 99
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "note": {
+          "null": true
+        }
+      },
+      "record": "Diffed.State.Update"
     }
   },
   "main.nx::root": {
@@ -67,6 +75,14 @@
           "name": "SearchBox"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "value": {
+          "string": "Find"
+        }
+      },
+      "record": "TextInput"
     }
   }
 }

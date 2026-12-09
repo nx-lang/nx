@@ -47,6 +47,19 @@
           "name": "env.surface"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {},
+              "record": "LogoLight"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::data": {
@@ -91,6 +104,18 @@
           "name": "env.surface"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "string": "on light"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::equal": {
@@ -122,6 +147,9 @@
           "name": "sameIn"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::forwarded": {
@@ -211,6 +239,33 @@
           "name": "inDark"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "element": "div",
+              "fields": {
+                "content": {
+                  "element": "b",
+                  "fields": {
+                    "tone": {
+                      "string": "dark"
+                    }
+                  },
+                  "ns": 0
+                },
+                "tone": {
+                  "string": "dark"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::iconGiven": {
@@ -286,6 +341,24 @@
           "name": "env.surface"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "element": "b",
+              "fields": {
+                "tone": {
+                  "string": "light"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::inLogo": {
@@ -342,6 +415,19 @@
           "name": "inDark"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {},
+              "record": "LogoDark"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::mapped": {
@@ -446,6 +532,39 @@
           "name": "wrapEach"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "element": "li",
+              "fields": {
+                "content": {
+                  "element": "li",
+                  "fields": {
+                    "content": {
+                      "element": "b",
+                      "fields": {
+                        "tone": {
+                          "string": "dark"
+                        }
+                      },
+                      "ns": 0
+                    },
+                    "tone": {
+                      "string": "dark"
+                    }
+                  },
+                  "ns": 0
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::never": {
@@ -477,6 +596,9 @@
           "name": "ignore"
         }
       ]
+    },
+    "value": {
+      "string": "unused"
     }
   },
   "main.nx::otherLocals": {
@@ -502,6 +624,9 @@
           "name": "boxed"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::otherMarkup": {
@@ -527,6 +652,9 @@
           "name": "boxed"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "main.nx::sameBoxes": {
@@ -552,6 +680,9 @@
           "name": "boxed"
         }
       ]
+    },
+    "value": {
+      "bool": true
     }
   },
   "main.nx::stamped": {
@@ -634,6 +765,33 @@
           "name": "inDark"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "element": "p",
+              "fields": {
+                "content": {
+                  "element": "i",
+                  "fields": {
+                    "tone": {
+                      "string": "dark"
+                    }
+                  },
+                  "ns": 0
+                },
+                "tone": {
+                  "string": "dark"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::twice": {
@@ -704,6 +862,46 @@
           "name": "both"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "fields": {
+            "children": {
+              "list": [
+                {
+                  "element": "b",
+                  "fields": {
+                    "tone": {
+                      "string": "dark"
+                    }
+                  },
+                  "ns": 0
+                }
+              ]
+            }
+          },
+          "record": "Panel"
+        },
+        {
+          "fields": {
+            "children": {
+              "list": [
+                {
+                  "element": "b",
+                  "fields": {
+                    "tone": {
+                      "string": "dim"
+                    }
+                  },
+                  "ns": 0
+                }
+              ]
+            }
+          },
+          "record": "Panel"
+        }
+      ]
     }
   },
   "main.nx::typeOnly": {
@@ -741,6 +939,9 @@
           "name": "present"
         }
       ]
+    },
+    "value": {
+      "string": "some"
     }
   },
   "main.nx::unrendered": {
@@ -817,6 +1018,24 @@
           "name": "env.surface"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "element": "b",
+              "fields": {
+                "tone": {
+                  "string": "light"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::viaArgument": {
@@ -874,6 +1093,24 @@
           "name": "inDark"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "element": "b",
+              "fields": {
+                "tone": {
+                  "string": "dark"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::viaFunction": {
@@ -937,6 +1174,24 @@
           "name": "mark"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "element": "b",
+              "fields": {
+                "tone": {
+                  "string": "dark"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::viaList": {
@@ -1027,6 +1282,45 @@
           "name": "inDarkList"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "element": "li",
+              "fields": {
+                "content": {
+                  "element": "b",
+                  "fields": {
+                    "tone": {
+                      "string": "dark"
+                    }
+                  },
+                  "ns": 0
+                }
+              },
+              "ns": 0
+            },
+            {
+              "element": "li",
+              "fields": {
+                "content": {
+                  "element": "em",
+                  "fields": {
+                    "tone": {
+                      "string": "dark"
+                    }
+                  },
+                  "ns": 0
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::viaRecord": {
@@ -1084,6 +1378,24 @@
           "name": "inDarkSlot"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "element": "b",
+              "fields": {
+                "tone": {
+                  "string": "dark"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::viaValue": {
@@ -1147,6 +1459,24 @@
           "name": "badge"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "element": "em",
+              "fields": {
+                "tone": {
+                  "string": "dark"
+                }
+              },
+              "ns": 0
+            }
+          ]
+        }
+      },
+      "record": "Panel"
     }
   }
 }

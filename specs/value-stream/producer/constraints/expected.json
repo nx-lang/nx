@@ -130,7 +130,7 @@
     "source": "constraints/main.nx::paint#inside",
     "values": [
       {
-        "float": "3ff0000000000000"
+        "int": "1"
       }
     ]
   },
@@ -188,7 +188,7 @@
     "source": "constraints/main.nx::twice#passes",
     "values": [
       {
-        "float": "3ff0000000000000"
+        "int": "1"
       }
     ]
   }

@@ -35,6 +35,14 @@
           "name": "env.locale"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "text": {
+          "string": "en"
+        }
+      },
+      "record": "Label"
     }
   },
   "main.nx::page": {
@@ -152,6 +160,76 @@
           "name": "env.locale"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "More"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 0,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "count 0"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "More"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 1,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "count 1"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "en"
+                }
+              },
+              "record": "Label"
+            }
+          ]
+        },
+        "title": {
+          "string": "page"
+        }
+      },
+      "record": "Panel"
     }
   },
   "main.nx::sized#two": {
@@ -263,6 +341,76 @@
           "name": "env.locale"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "More"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 0,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "count 0"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "More"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 1,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                },
+                "title": {
+                  "string": "count 1"
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "en"
+                }
+              },
+              "record": "Label"
+            }
+          ]
+        },
+        "title": {
+          "string": "sized"
+        }
+      },
+      "record": "Panel"
     }
   }
 }

@@ -52,6 +52,16 @@
           "name": "env.tone"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "soft"
+        },
+        {
+          "string": "soft"
+        }
+      ]
     }
   },
   "main.nx::branchNotTaken#highContrast": {
@@ -107,6 +117,16 @@
           "name": "env.tone"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "ink"
+        },
+        {
+          "string": "chalk"
+        }
+      ]
     }
   },
   "main.nx::bundleReads": {
@@ -142,6 +162,22 @@
           "kind": "value",
           "module": "main.nx",
           "name": "env.scale"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "20"
+        },
+        {
+          "int": "2"
+        },
+        {
+          "int": "20"
+        },
+        {
+          "int": "2"
         }
       ]
     }
@@ -202,6 +238,16 @@
           "name": "env.scale"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "11"
+        },
+        {
+          "int": "11"
+        }
+      ]
     }
   },
   "main.nx::defaultTwice": {
@@ -251,6 +297,16 @@
           "name": "env.scale"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "blue"
+        },
+        {
+          "string": "white"
+        }
+      ]
     }
   },
   "main.nx::defaultTwice#rootDark": {
@@ -292,6 +348,16 @@
           "kind": "value",
           "module": "main.nx",
           "name": "env.scale"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "navy"
+        },
+        {
+          "string": "black"
         }
       ]
     }
@@ -349,6 +415,16 @@
           "name": "env.scale"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "blue"
+        },
+        {
+          "string": "blue"
+        }
+      ]
     }
   },
   "main.nx::fieldOverride": {
@@ -402,6 +478,16 @@
           "kind": "value",
           "module": "main.nx",
           "name": "env.scale"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "blue"
+        },
+        {
+          "string": "red"
         }
       ]
     }
@@ -459,6 +545,16 @@
           "name": "env.space"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "8"
+        },
+        {
+          "int": "2"
+        }
+      ]
     }
   },
   "main.nx::formulaTwice": {
@@ -506,6 +602,16 @@
           "kind": "value",
           "module": "main.nx",
           "name": "env.space"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "8"
+        },
+        {
+          "int": "8"
         }
       ]
     }
@@ -563,6 +669,16 @@
           "name": "env.scale"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "blue"
+        },
+        {
+          "string": "navy"
+        }
+      ]
     }
   },
   "main.nx::unrelatedOverride": {
@@ -616,6 +732,16 @@
           "kind": "value",
           "module": "main.nx",
           "name": "env.scale"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "blue"
+        },
+        {
+          "string": "blue"
         }
       ]
     }
@@ -673,6 +799,19 @@
           "name": "tripled"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "12"
+        },
+        {
+          "int": "12"
+        },
+        {
+          "int": "3"
+        }
+      ]
     }
   },
   "main.nx::valueTwice": {
@@ -696,6 +835,28 @@
           "kind": "value",
           "module": "main.nx",
           "name": "palette"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "red"
+        },
+        {
+          "string": "green"
+        },
+        {
+          "string": "blue"
+        },
+        {
+          "string": "red"
+        },
+        {
+          "string": "green"
+        },
+        {
+          "string": "blue"
         }
       ]
     }

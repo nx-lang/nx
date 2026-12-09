@@ -22,6 +22,17 @@
           "name": "origin"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "x": {
+          "int": "3"
+        },
+        "y": {
+          "int": "0"
+        }
+      },
+      "record": "Point"
     }
   },
   "app/main.nx::chained": {
@@ -47,6 +58,17 @@
           "name": "origin"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "x": {
+          "int": "5"
+        },
+        "y": {
+          "int": "2"
+        }
+      },
+      "record": "Point"
     }
   },
   "app/main.nx::fallback": {
@@ -78,6 +100,17 @@
           "name": "origin"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "x": {
+          "int": "0"
+        },
+        "y": {
+          "int": "9"
+        }
+      },
+      "record": "Point"
     }
   },
   "app/main.nx::merged": {
@@ -103,6 +136,17 @@
           "name": "patch"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "age": {
+          "int": "40"
+        },
+        "name": {
+          "string": "Grace"
+        }
+      },
+      "record": "User.Update"
     }
   },
   "app/main.nx::mergedApplied": {
@@ -140,6 +184,36 @@
           "name": "ada"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "address": {
+          "fields": {
+            "city": {
+              "string": "London"
+            },
+            "zip": {
+              "string": "N1"
+            }
+          },
+          "record": "Address"
+        },
+        "age": {
+          "int": "40"
+        },
+        "name": {
+          "string": "Grace"
+        },
+        "tag": {
+          "fields": {
+            "label": {
+              "string": "admin"
+            }
+          },
+          "record": "Tag"
+        }
+      },
+      "record": "User"
     }
   },
   "app/main.nx::moved": {
@@ -165,6 +239,17 @@
           "name": "origin"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "x": {
+          "int": "3"
+        },
+        "y": {
+          "int": "0"
+        }
+      },
+      "record": "Point"
     }
   },
   "app/main.nx::optionalCleared": {
@@ -190,6 +275,36 @@
           "name": "ada"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "address": {
+          "fields": {
+            "city": {
+              "string": "London"
+            },
+            "zip": {
+              "string": "N1"
+            }
+          },
+          "record": "Address"
+        },
+        "age": {
+          "int": "36"
+        },
+        "name": {
+          "string": "Ada"
+        },
+        "tag": {
+          "fields": {
+            "label": {
+              "string": "admin"
+            }
+          },
+          "record": "Tag"
+        }
+      },
+      "record": "User"
     }
   },
   "app/main.nx::relocated": {
@@ -221,6 +336,36 @@
           "name": "ada"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "address": {
+          "fields": {
+            "city": {
+              "string": "Paris"
+            },
+            "zip": {
+              "string": "N1"
+            }
+          },
+          "record": "Address"
+        },
+        "age": {
+          "int": "37"
+        },
+        "name": {
+          "string": "Ada"
+        },
+        "tag": {
+          "fields": {
+            "label": {
+              "string": "admin"
+            }
+          },
+          "record": "Tag"
+        }
+      },
+      "record": "User"
     }
   },
   "app/main.nx::renamed": {
@@ -252,6 +397,36 @@
           "name": "ada"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "address": {
+          "fields": {
+            "city": {
+              "string": "London"
+            },
+            "zip": {
+              "string": "N1"
+            }
+          },
+          "record": "Address"
+        },
+        "age": {
+          "int": "36"
+        },
+        "name": {
+          "string": "Grace"
+        },
+        "tag": {
+          "fields": {
+            "label": {
+              "string": "admin"
+            }
+          },
+          "record": "Tag"
+        }
+      },
+      "record": "User"
     }
   },
   "app/main.nx::retagged": {
@@ -278,6 +453,36 @@
           "name": "ada"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "address": {
+          "fields": {
+            "city": {
+              "string": "London"
+            },
+            "zip": {
+              "string": "N1"
+            }
+          },
+          "record": "Address"
+        },
+        "age": {
+          "int": "36"
+        },
+        "name": {
+          "string": "Ada"
+        },
+        "tag": {
+          "fields": {
+            "label": {
+              "string": "owner"
+            }
+          },
+          "record": "Tag"
+        }
+      },
+      "record": "User"
     }
   }
 }

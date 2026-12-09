@@ -24,6 +24,13 @@
           "name": "adminList"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "1"
+        }
+      ]
     }
   },
   "app/main.nx::byIndex": {
@@ -51,6 +58,16 @@
           "name": "members"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "0"
+        },
+        {
+          "int": "1"
+        }
+      ]
     }
   },
   "app/main.nx::capturedByKey": {
@@ -76,6 +93,9 @@
           "name": "pinger"
         }
       ]
+    },
+    "value": {
+      "bool": false
     }
   },
   "app/main.nx::composite": {
@@ -101,6 +121,16 @@
           "kind": "function",
           "module": "app/main.nx",
           "name": "seats"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "1"
+        },
+        {
+          "int": "2"
         }
       ]
     }
@@ -130,6 +160,13 @@
           "name": "grantList"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "admin"
+        }
+      ]
     }
   },
   "app/main.nx::imported": {
@@ -155,6 +192,13 @@
           "kind": "value",
           "module": "app/main.nx",
           "name": "articles"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "Keys"
         }
       ]
     }
@@ -184,6 +228,16 @@
           "name": "people"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "Grace"
+        },
+        {
+          "string": "Edsger"
+        }
+      ]
     }
   },
   "app/main.nx::notes": {
@@ -208,6 +262,16 @@
           "kind": "value",
           "module": "app/main.nx",
           "name": "noteList"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "one"
+        },
+        {
+          "string": "two"
         }
       ]
     }
@@ -236,6 +300,9 @@
           "name": "optional"
         }
       ]
+    },
+    "value": {
+      "string": "Ada"
     }
   },
   "app/main.nx::root": {
@@ -308,6 +375,31 @@
           "name": "members"
         }
       ]
+    },
+    "value": {
+      "fields": {
+        "items": {
+          "list": [
+            {
+              "fields": {
+                "text": {
+                  "string": "Ada"
+                }
+              },
+              "record": "Item"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "Alan"
+                }
+              },
+              "record": "Item"
+            }
+          ]
+        }
+      },
+      "record": "List"
     }
   },
   "app/main.nx::shapes": {
@@ -333,6 +425,16 @@
           "kind": "value",
           "module": "app/main.nx",
           "name": "shapeList"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "c"
+        },
+        {
+          "string": "s"
         }
       ]
     }
@@ -362,6 +464,16 @@
           "name": "members"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "Ada"
+        },
+        {
+          "string": "Alan"
+        }
+      ]
     }
   },
   "app/main.nx::stars": {
@@ -381,6 +493,19 @@
           "kind": "node",
           "module": "app/main.nx",
           "node": 96
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "int": "0"
+        },
+        {
+          "int": "1"
+        },
+        {
+          "int": "4"
         }
       ]
     }
@@ -410,6 +535,16 @@
           "name": "members"
         }
       ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "Ada"
+        },
+        {
+          "string": "Alan"
+        }
+      ]
     }
   },
   "app/main.nx::writtenSingle": {
@@ -435,6 +570,16 @@
           "kind": "function",
           "module": "app/main.nx",
           "name": "members"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "ada@example.com"
+        },
+        {
+          "string": "alan@example.com"
         }
       ]
     }
