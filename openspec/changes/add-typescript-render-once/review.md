@@ -737,3 +737,206 @@ question 3 is the owner's.
 | ID | Fix |
 | --- | --- |
 | RF25 | D4 and task 5.1 name the Rust job's verify step, and D4 says its build hint is changed to name the dependency's build first. |
+
+## New Findings Discovered During 2026-12-09 12:10 Review (implementation, Opus)
+
+### Scope
+
+**Reviewed artifacts:** proposal.md, design.md (with its *As built* notes), tasks.md, the five spec
+deltas.  
+**Reviewed code:** the branch against its merge base with `origin/main` (`0e8d4fb`):
+`runtime/typescript/src/**` (the split, `templates.ts`, `construct.ts`, `src/session/*`),
+`build.mjs`, the committed `dist`, `test/*.mjs`, `bench/*`, `.github/workflows/build.yml`,
+`crates/nx-value-stream` (`float_as_int`, the reference producer), `crates/nx-ir-runtime/src/session`
+(`render_once`, `place.rs`, `encode.rs`), the docs and the corpus changes.
+
+**What was run:**
+
+- `cd runtime/typescript && pnpm test`: passes (2,615 `ok` lines, none `not ok`); the render-once
+  runner reports every record and script start equal, with an empty expected-differences list.
+- `cargo test -p nx-value-stream -p nx-ir-runtime --features nx-ir-runtime/metered`,
+  `cargo test -p nx-codegen ir_templates`,
+  `cargo test -p nx-api --features metered --test codegen_parity ir_session`: all pass.
+- `openspec validate add-typescript-render-once --strict`: valid.
+- **Committed `dist`:** moved `runtime/typescript/dist` aside, ran `node build.mjs`, and
+  `diff -rq` against the committed copy and `git status --ignored` are both empty. The root entry
+  imports nothing; the guarded and metered bundles import only `../index.js` (`$internals`) and
+  `@nx-lang/value-stream`, so one `NxIrImage` and one evaluator are shared. The guarded bundle has
+  no `flushes`, no event-name table and an empty `report` method.
+- **Differential sweep of the templates reader, the link checks and the first batch.** Every cell
+  of the templates section of every corpus image (no size cap) was overwritten with
+  0, 1, 2, 0xffffffff, 0x7ffffff0, 0x40000000, 0x80000000, and with the cell ±1: 363,861 images.
+  Each was prepared, linked with the program's intact modules and, where it linked, `Session::start`
+  / `$session.render` run for every argument-less entrypoint of the module. Rust (a scratch binary
+  over the workspace crates) and TypeScript gave identical outcomes on every image: 354,706 refused
+  with `nx-ir-templates`, the same link refusals, and the same batch hash or failure code and limit
+  for every render. No non-`NxIrRuntimeError` was thrown.
+- **Hand-written parity probes** (compiled with `nxlang codegen --target nx-ir`, rendered by both
+  runtimes, comparing batch bytes, fuel and failure code and limit): Q3 cases (`1`, `1.0`, `3.5`,
+  `n / 2.0`, `-0.0`, `+inf`, `1.0e300`, an integral float at `object` fields, a generic `T=float64`
+  field, lists in `object`), components in a `for`, duplicate keys, and each of `maxFuel`,
+  `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`, `maxBatchCells`: all byte-identical,
+  with equal fuel and equal failures, except RF27.
+
+### 🔴 Open - RF26 The `runtime-performance` job never times `renderOnce`: the working tree's session entry cannot resolve `@nx-lang/value-stream`
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** The job installs with `pnpm install --frozen-lockfile --filter @nx-lang/value-stream`
+  (`.github/workflows/build.yml:385`). That links no `node_modules` into `runtime/typescript`, so
+  `runtime/typescript/dist/src/session/index.js` cannot import `@nx-lang/value-stream`.
+  `compare.mjs:138-146` gives a `node_modules` only to the base revision's temporary copy, and
+  `bench/runtime.mjs` swallows the import error. Reproduced in a fresh worktree of `HEAD` with the
+  job's two commands, then `node runtime/typescript/bench/compare.mjs --base origin/main`. It
+  prints "The session entry of …/runtime/typescript/dist/src could not be loaded … Cannot find
+  package '@nx-lang/value-stream'", and every `render` row is "not comparable: the working tree's
+  runtime has no renderOnce". `run.mjs` ("Time every call") loads the same `dist` and is affected
+  the same way. D4 and task 5.1 say both revisions get the dependency. The `renderOnce` workload
+  added for this change is never measured in CI, and nothing fails.
+- **Recommendation:** Install with `--filter "@nx-lang/ir-runtime..."`, which links the
+  dependency into the runtime package and builds it. Alternatively, have `compare.mjs`/`run.mjs`
+  give the head side the same temporary `node_modules`. Make a head side whose `session` entry
+  exists but fails to load a failure of the job, not a warning.
+
+### 🔴 Open - RF27 `renderOnce` fails with `nx-ir-resource-limit`/`engine` for a non-integral number at an `int` field, where Rust writes a float
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `writesAsInt` returns `true` for any number when the hint is `DECLARED_INT`
+  (`runtime/typescript/src/session/schema.ts:72-78`), and `numberValue` then calls `BigInt(value)`
+  (`src/session/encode.ts:68-69`). That throws a `RangeError` for `1.5`, `Infinity` or `NaN`, which
+  the evaluator reports as the engine limit. Rust passes a `Value::Float` at any hint through
+  `float_as_int` and writes a non-integral float as a float (`crates/nx-ir-runtime/src/session/
+  place.rs:803`). Neither runtime's host reading refuses a fraction at an `int` parameter
+  (`evaluateFunction` returns it). Failing case, run in both runtimes:
+  `type R = { a:float64 b:int c:object }`,
+  `let rec(x:float64, y:int) = { <R a={x} b={y} c={x} /> }`, arguments `{ "x": 3, "y": 1.5 }`.
+  Rust `render_once` returns fuel 1, and the batch holds `b` as
+  `{"float":"3ff8000000000000"}`. TypeScript `renderOnce` throws `nx-ir-resource-limit`, limit
+  `engine`, "The number 1.5 cannot be converted to a BigInt because it is not an integer". TS
+  `evaluateFunction(rec, [3, 1.5])` returns `b: 1.5`. The outcome differs, and the diagnostic
+  wrongly blames an engine limit. The batch-parity requirement and D3 do not allow this, and it is
+  not among the divergences `docs/nx-ir-format.md` lists.
+- **Recommendation:** At an `int` hint write an int only for a safe integer (or a `bigint`), and a
+  float otherwise. This is what Rust writes for every value a JavaScript number can hold, short of
+  the documented wide-integer case. Add the case to `test/session.test.mjs`, and to the corpus if
+  Rust's behavior is meant to be pinned.
+
+### 🔴 Open - RF28 A render refused for its options leaves the previous `usage.fuel` and `meter` report in place
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `render` reads the limits (`src/session/index.ts:74`) and clears `meter` (`:75`)
+  before `evaluate` (`:90`), which is where `usage` is cleared. With `usage = { fuel: 99 }` and
+  `maxFuel: -1`, the call throws `nx-ir-options` and `usage` still holds `{ fuel: 99 }`. With a
+  `meter` filled by an earlier successful render and `maxFuel: -1`, `meter.sites` is still
+  there after the refusal. The value APIs clear `usage` even when they refuse options
+  (`evaluateFunction(…, { maxOperations: -1, usage: { operations: 5, fuel: 3 } })` leaves `{}`).
+  The README says "a render that throws leaves the object empty", and the delta says a call that
+  throws leaves `meter` empty.
+- **Recommendation:** Remove `usage.fuel` and the meter's members first, before any option is
+  validated, or validate the session limits inside `evaluate`. Add the two cases to
+  `session-meter.test.mjs`.
+
+### 🔴 Open - RF29 Prepare is over D2's 10% bound, linking is slower too, and no reason is stated in the PR
+- **Severity:** Medium (owner decision, as D2 requires)
+- **Confidence:** High for the direction, Medium for the exact ratios (one local run of
+  `node bench/compare.mjs --rounds 5 --samples 30` against `0e8d4fb`, Node 22, 4 of 5 rounds
+  agreeing on every row named)
+- **Evidence:**
+
+  | Step | Base | Now | Ratio |
+  | --- | --- | --- | --- |
+  | large-catalog / prepare / 2 images, warm | 837 µs | 1.00 ms | 1.22x |
+  | large-catalog / prepare / 2 images, cold | 11.2 ms | 15.4 ms | 1.50x |
+  | question-flow / prepare / 4 images, warm | 499 µs | 798 µs | 1.65x |
+  | question-flow / prepare / 4 images, cold | 7.22 ms | 12.7 ms | 1.76x |
+  | large-catalog / link, warm | 514 ns | 780 ns | 1.22x |
+  | large-catalog / link, cold | 423 µs | 4.26 ms | 10.06x |
+  | question-flow / link, cold | 364 µs | 1.97 ms | 5.40x |
+  | question-flow / initialize / Flow, warm (unlimited, limited) | 17.0, 17.9 µs | 22.3, 24.1 µs | 1.26x, 1.20x |
+
+  D2 says a prepare slowdown over 10% needs a stated reason in the PR before it merges, and
+  task 2.5 is checked. The PR body (nx-lang/nx#104) still describes the proposal "with no code
+  yet" and records no measurement. The cold link cost (the template link checks compiled and run
+  in a fresh isolate) and the 20-26% slower `initializeComponent` are on the value-evaluation path
+  that hosts which never render pay. The initialize row may be the evaluator's new engine hooks
+  (D4 *As built*).
+- **Recommendation:** Owner to accept or reject the cost with these numbers. If it is accepted, state
+  the reason in the PR as D2 requires. If not, candidates are validating the section lazily (on the
+  first link or `renderOnce`) or caching the link checks per module pair.
+
+### 🔴 Open - RF30 `renderOnce` is 2-9 times slower than `evaluateFunction` on the same program, below the design's stated floor
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** Design Non-Goals: "Speed beyond 'no slower than the value evaluator on the same
+  program'". So that floor is a goal. Measured warm, 500 iterations after 200 of warm-up, guarded
+  entry:
+
+  | Program / root | `evaluateFunction` | `renderOnce` | Ratio |
+  | --- | --- | --- | --- |
+  | question-flow / definition | 0.228 ms | 0.578 ms | 2.5x |
+  | large-catalog / root | 0.883 ms | 1.810 ms | 2.0x |
+  | components / root | 0.007 ms | 0.064 ms | 8.7x |
+
+  The harness agrees: large-catalog render 1.85 ms against evaluate 977 µs, and question-flow
+  883 µs against 157 µs. One contributor in the guarded bundle: each hole run still builds its
+  `sites` array and computes the site index. `holeRun` there is only the fuel charge, but the call
+  sites in `dist/src/session/index.js` still build `{what:…, sites:[F]}` and `sites:[c]`, because
+  the `body` descriptor of D5 carries them.
+- **Recommendation:** Either profile and close the gap before archiving, or have the owner restate
+  the non-goal, for example "within N times the evaluator" with the numbers above. Record it in the
+  design either way.
+
+### 🔴 Open - RF31 The root entry grew 71% gzipped over the change, but the design records only part B's 3.9 KB, and the PR records no sizes
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** The root entry was minified with esbuild and gzipped at level 9 for each commit's
+  committed `dist/src/index.js`. Merge base (`0e8d4fb`): 29,960 bytes. After part A's bundle
+  (`3fd3e7d`, templates reader and `construct.ts`): 47,294. `HEAD`: 51,246. D4 *As built* gives
+  only 46,994 to 50,913 "over part B", and the Risks list says the root entry is "3.9 KB more". The
+  ~17 KB (+57%) that part A adds for every host, including those that never call `renderOnce`, is
+  not stated anywhere. Task 5.1 ("Record the size … before and after in the PR") and task 2.5 are
+  checked, but the PR body records neither.
+- **Recommendation:** State the before and after for the whole change in D4 and the Risks list,
+  and update the PR body with the sizes and the prepare measurement (RF29).
+
+### 🔴 Open - RF32 The README says `maxBatchCells` counts 8-byte cells; a cell is 4 bytes
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `runtime/typescript/README.md:184` says "in 8-byte cells". Both runtimes count
+  `bytes / 4` (`src/session/index.ts:101`; `crates/nx-ir-runtime/src/session/mod.rs:141`). The
+  wire format is 32-bit cells.
+- **Recommendation:** Write "in 4-byte cells", or "cells of the value stream" with a link to its
+  format.
+
+### 🔴 Open - RF33 The "Component nesting is bounded" scenarios hold for Rust only in an optimized build
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** The `typescript-ir-runtime` delta says a component rendering itself 101 levels deep
+  under the defaults fails naming `maxComponentDepth` "as Rust's `render_once` does". The
+  `rust-ir-runtime` delta's "A tree nested too deeply names its own limit" says the same of a
+  session. `component <Deep n:int /> = { if n == 0 { <b /> } else { <i><Deep n={n - 1} /></i> } }`
+  with `n = 101` and default options gives `maxStackBytes` in a debug build of the Rust runtime
+  (the one `cargo test` runs in CI) and `maxComponentDepth` in a release build. TypeScript gives
+  `maxComponentDepth` (`test/session.test.mjs:146`). The Rust test of the limit sets
+  `max_component_depth: 5` (`crates/nx-api/tests/codegen/ir_session_tests.rs:795-810`), so nothing
+  checks the scenario as written. This is the D7 direction that the deltas allow, but the scenario
+  text asserts parity that the CI build of Rust does not have.
+- **Recommendation:** Word the Rust half of each scenario for an optimized build or a raised
+  `maxStackBytes`, or test it in Rust with `max_stack_bytes` raised.
+
+### Questions
+
+- RF29 and RF30 are the owner's call: accept the prepare, link and initialize cost and the
+  render-to-evaluate ratio with these numbers, or ask for tuning before the change is archived.
+
+### Summary
+
+The engine's parity with Rust is strong. Every render-once record and session-script start
+matches. A 363,861-image mutation sweep of the templates section gives identical refusals, link
+refusals and first batches in both runtimes. Hand-written probes of the Q3 rule, the guards and keys
+are byte-identical, and the committed `dist` is exactly what a clean build writes. The bundles
+share one evaluator and the guarded one has no meter. Eight findings are open:
+
+- One parity bug (RF27): a fractional number at an `int` field.
+- A CI gap that leaves the new bench workload unmeasured (RF26).
+- Two performance gaps against the design's own bounds (RF29, RF30).
+- Report and documentation fixes (RF28, RF31, RF32, RF33).
