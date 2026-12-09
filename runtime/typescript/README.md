@@ -147,6 +147,64 @@ const kept = initializeComponent(program, "SearchBox", { placeholder: "Find" }, 
 The state is validated as a complete state for the component, as `evaluateComponent` validates
 its state argument, and the new instance's tokens start at generation 1 again.
 
+## Rendering a root once
+
+`renderOnce`, of the `session` entry, renders a root through the template engine: the value a
+host would get from `evaluateFunction` or `initializeComponent`, with every authored component in
+it replaced by what its body renders.
+
+```ts
+import { prepareNxIrProgram } from "@nx-lang/ir-runtime";
+import { renderOnce } from "@nx-lang/ir-runtime/session";
+
+const program = prepareNxIrProgram(bytes);
+const page = renderOnce(program, "Page", { title: "Orders" }, { maxFuel: 100_000 });
+```
+
+The root is a function or a component of the entry module, and the arguments are by name: a
+function's parameters, or a component's props and content. A component in the value is rendered
+where it stands, with its state at its defaults, and so is every component its body places; each
+piece of markup reads the environment of the place it is put, so content passed into a `provide`
+sees what the `provide` gives. A handler is an `ActionHandler` record whose `token` is a decimal
+string. Nothing is kept after the call: there is no instance, and no dispatch against what was
+rendered. Rendering is the first build of the Rust runtime's session and nothing after it.
+
+Every image of the program must have been compiled with its templates section, which is what the
+compiler SDKs and the CLI emit by default. A program with an image that has none is refused with
+`nx-ir-templates`, naming the module; the other APIs still run it.
+
+A render runs under fuel and guards that are always on, each with the Rust runtime's default:
+
+| Option | Default | What it bounds |
+| --- | --- | --- |
+| `maxFuel` | `10_000_000` | The events of the call: a template instantiated, a hole or block run, a derived result evaluated, a component instance, a call, a loop iteration, a handler run, and what matching keys costs. |
+| `maxInstanceDepth` | `500` | How deeply template instances nest. |
+| `maxComponentDepth` | `100` | How deeply component instances nest. |
+| `maxLiveNodes` | `1_000_000` | The nodes of the rendered tree. |
+| `maxBatchCells` | `16_777_216` | The size of the batch the render writes, in 8-byte cells. |
+| `maxCallDepth`, `maxRangeLength`, `maxInputSize` | As in *Limits* | As in *Limits*. |
+
+One that is reached fails the call with `nx-ir-resource-limit`, and the diagnostic's `limit` names
+it. `maxOperations` and `origins` are ignored, so one options object serves a render and an
+evaluation. With `usage`, a render that returns sets `usage.fuel`, the fuel it spent, and a render
+that throws leaves the object empty. `environment` is the root environment, as for the other
+APIs.
+
+The package has two builds of the entry. `@nx-lang/ir-runtime/session` is the one a client ships:
+it counts fuel and nothing else. `@nx-lang/ir-runtime/session/metered` is the same engine with its
+meter, for a server or a test that wants to know what a render ran: its `renderOnce` also takes
+`meter`, an object it fills with `sites`, the events counted at each source site, and `flushes`,
+the ops and cells of the batch, in the form `specs/value-stream/README.md` describes. Both import
+`@nx-lang/value-stream`, a dependency of this package, and take the evaluator from the root entry,
+so a page that loads both entries holds one copy of the runtime.
+
+For the same images and arguments the value, the fuel and the meter report are those of the Rust
+runtime's `render_once`, and the batch behind the value is byte for byte the first batch of its
+`Session::start`. Two things may differ, and no corpus program reaches them: this runtime has
+no stack bound of its own, so a render nested deeper than the JavaScript engine allows fails with
+the limit `engine`; and a loop whose keys hold both an `int` and a float of the same value reports
+a duplicate key, because a JavaScript number does not say which it was.
+
 ## Environment values
 
 A program that declares `environment` values reads them with `env.name`. A host gives an evaluation
@@ -562,6 +620,19 @@ The Rust runtime names the same argument for the same call.
 | `NxIrRuntimeError` | Thrown for an artifact the runtime cannot run, with its diagnostics. |
 | `NxIrLimit` | The type of a resource-limit diagnostic's `limit`: a `name` and, for a numeric limit, its `value`. |
 
+The `session` entry, `@nx-lang/ir-runtime/session`, and its metered build,
+`@nx-lang/ir-runtime/session/metered`, export:
+
+| Export | What it does |
+| --- | --- |
+| `renderOnce` | Render a root once through the template engine, with arguments by name (*Rendering a root once*). The metered build's also fills `options.meter`. |
+| `NxSessionOptions` | The options of a render: the runtime options and `maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes` and `maxBatchCells`. |
+| `NxMeteredSessionOptions`, `NxMeterReport`, `NxMeterSite` | The metered build's options, with `meter`, and the types of the report and of each of its sites. |
+| `NX_DEFAULT_MAX_FUEL`, `NX_DEFAULT_MAX_INSTANCE_DEPTH`, `NX_DEFAULT_MAX_COMPONENT_DEPTH`, `NX_DEFAULT_MAX_LIVE_NODES`, `NX_DEFAULT_MAX_BATCH_CELLS` | The defaults of the render limits. |
+
+The root entry's `$internals` and the session entries' `$session` are how the package's own
+entries and tests reach one another. They are not an API and change without notice.
+
 The opened image (`NxIrImage`), the prepared types (`NxPreparedModule`, `NxPreparedProgram`,
 `PreparedDeclaration`) and the instance (`NxComponentInstance`) are exported so a host can read the
 program it runs and type what it holds; the instance's fields are the runtime's, not an API. The image's layout is
@@ -651,6 +722,7 @@ has.
 | `prepare` | `prepareNxIrModule` for every image of the program |
 | `link` | `linkNxIrProgram` of the entry against the prepared modules |
 | `evaluate` | `evaluateFunction` of a function that takes no arguments |
+| `render` | `renderOnce` of the same function, from the `session` entry: its row beside `evaluate` is what the template engine costs over evaluation. It takes no operation budget, so it is timed once. |
 | `initialize` | `initializeComponent` with props |
 | `resume` | `initializeComponent` with `options.state`, a state stored after 15 answers: what a host that keeps only the state does |
 | `evaluate with state` | `evaluateComponent` with props and that state |
@@ -770,11 +842,15 @@ reports for the request.
 | `src/host.ts` | Host values: reading what a host passes and writing what it is given |
 | `src/lifecycle.ts` | Components, instances and dispatch |
 | `src/limits.ts` | Limits, fuel and what a call used |
-| `src/session/` | The template engine's parts that are ported so far, which no entry exports yet: `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `tables.ts` (node ids, strings, types, templates and handler tokens in order of first use), `encode.ts` (symbolic ops written as a batch through `@nx-lang/value-stream`), `options.ts` (the session limits) and `meter.ts` (fuel and the meter report) |
-| `build.mjs` | The build: `tsc`, then the root entry `dist/src/index.js` written as one file that imports nothing |
+| `src/internals.ts` | What the session entries take from the root entry, exported from it as `$internals` |
+| `src/session/` | The template engine's first build, ported from `crates/nx-ir-runtime/src/session`: `index.ts` (`renderOnce`, the `session` entry) and `metered.ts` (the `session/metered` entry), `engine.ts` (the run of one computation: scopes, the environment of a position, kept results, fuel), `place.ts` (instantiation, placement, components, keys), `live.ts` (the live tree), `bodies.ts` (the hole bodies: every computation the engine asks of the IR evaluator), `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `tables.ts` (node ids, strings, types, templates and handler tokens in order of first use), `encode.ts` (symbolic ops written as a batch through `@nx-lang/value-stream`), `options.ts` (the render limits) and `meter.ts` (fuel and the meter report) |
+| `build.mjs` | The build: `tsc`, then the root entry `dist/src/index.js` written as one file that imports nothing, then the two session bundles, `dist/src/session/index.js` and `dist/src/session/metered.js`, minified, which import the root entry and `@nx-lang/value-stream` |
 | `test/templates.test.mjs` | Refuses every image of `specs/ir-templates/refused` and every pair under its `link` with the diagnostic the Rust reader gives |
 | `test/session-encode.test.mjs` | Lifts the first batch of every session script of `specs/value-stream/runtime` back to symbolic ops over this runtime's schema and derivations, encodes it again and compares the bytes with the Rust session's |
 | `test/session-meter.test.mjs` | The session limits' defaults and refusals, the fuel each event costs and the meter report's form |
+| `test/render-once.test.mjs` | Renders every record of `specs/value-stream/render-once` and the start of every session script of `specs/value-stream/runtime` with the metered entry, and compares the batch, the value, the fuel, the live nodes and the meter report with the Rust runtime's. Its `expected` list, empty now, is where a difference that is meant is named with its reason |
+| `test/session-bundles.test.mjs` | The guarded bundle holds no meter code, both bundles import only the root entry and `@nx-lang/value-stream`, and both write the same batch and fuel for the corpus |
+| `test/session.test.mjs` | `renderOnce` over programs it compiles through the CLI: the scenarios of the specification, the limits, the host form, and that every hole the meter reports was asked of the hole bodies |
 | `test/runtime.test.ts` | Preparation, linking and boundary tests over images written by the test |
 | `test/corpus.test.mjs` | Evaluates every image of `specs/ir-conformance` against the Rust IR runtime's results, drives every lifecycle it names, and refuses every truncation and cell overwrite of them |
 | `test/emitted-ir.test.mjs` | Compiles NX through the CLI and runs the emitted IR, comparing with the native evaluator |

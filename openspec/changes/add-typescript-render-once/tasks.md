@@ -28,32 +28,25 @@
 - [x] 3.1 `session/options.ts`: `maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`,
       `maxBatchCells`, `maxCallDepth`, `maxRangeLength`, `maxInputSize`, `meter`, with Rust's
       defaults and `nx-ir-options` for bad values; `maxOperations` and `origins` ignored (D6).
-- [ ] 3.2 `session/meter.ts`: fuel and the meter report in the records' form, set only for a call
+- [x] 3.2 `session/meter.ts`: fuel and the meter report in the records' form, set only for a call
       that returns; `usage.fuel`. Every attribution hook behind the `METERED` constant (D6).
-      *Partly done:* `meter.ts` charges fuel, counts by site behind `METERED` and writes the report
-      in the records' form (`test/session-meter.test.mjs`). Setting `meter` and `usage.fuel` for a
-      call that returns belongs to `renderOnce` (3.8), which is not written.
-- [ ] 3.2a Package build: bundle the `session` entry twice with esbuild `define` (`METERED` false
+- [x] 3.2a Package build: bundle the `session` entry twice with esbuild `define` (`METERED` false
       and true), minified, as `session` and `session/metered` in `exports`; a test that the guarded
       bundle holds no meter code, and that both write identical batches and fuel for the corpus.
-      *Partly done:* `build.mjs` runs `tsc` and writes the root entry as one esbuild bundle. The
-      two `session` bundles wait for the entry they bundle (3.8).
+      The constant is stripped and defined by the build, not by `define` alone (D6, *As built*).
 - [x] 3.3 `session/schema.ts` and `session/derive.ts`: the stream schema and stream-template
       derivation, ported from `nx-value-stream`'s `schema.rs` and `templates.rs`.
 - [x] 3.4 `session/tables.ts`: the string table in first-use order and handler tokens, as Rust's
       `session/tables.rs` numbers them; the node-id allocator in runs, as `nx_value_stream::NodeRuns`
       held by Rust's `live.rs`.
-- [ ] 3.5 `session/bodies.ts`: the internal hole-body interface over the TypeScript IR evaluator,
+- [x] 3.5 `session/bodies.ts`: the internal hole-body interface over the TypeScript IR evaluator,
       covering every computation D5 lists.
-- [ ] 3.6 `session/live.ts`, `session/place.ts`, `session/engine.ts`: the live tree, instantiation,
+- [x] 3.6 `session/live.ts`, `session/place.ts`, `session/engine.ts`: the live tree, instantiation,
       fragments, scopes, components rendered in place, provide scopes and the environment of each
       position, keys for `for` blocks, handlers in the output, kept results for the call (D3).
-- [ ] 3.7 `session/encode.ts`: `Root`, `Create` and `Instance` ops through `@nx-lang/value-stream`'s
+- [x] 3.7 `session/encode.ts`: `Root`, `Create` and `Instance` ops through `@nx-lang/value-stream`'s
       writer; `maxBatchCells` and `maxLiveNodes` checked on the batch.
-      *Partly done:* `encode.ts` writes `Root`, `Create` and `Instance` ops through the writer, and
-      `test/session-encode.test.mjs` encodes the first batch of all 70 session scripts again to the
-      Rust bytes. The two limits are checked where the batch is made (3.8).
-- [ ] 3.8 `renderOnce` in the `session` entry (`package.json` `exports["./session"]`): build,
+- [x] 3.8 `renderOnce` in the `session` entry (`package.json` `exports["./session"]`): build,
       encode, `HostMirror` read, conversion to host values. Check that `dist/src/index.js` imports
       nothing outside the package (D4).
 
@@ -67,27 +60,30 @@
       settles, with its deltas, in Rust if (a) is chosen.
       NaN has no entrypoint: `results.json` cannot spell it, so `float_as_int`'s unit test and
       `writesAsInt`'s cover it, and `hand/` already holds a NaN float.
-- [ ] 4.3 `test/render-once.test.mjs`, using the metered entry, over the records and the session
+- [x] 4.3 `test/render-once.test.mjs`, using the metered entry, over the records and the session
       scripts' starts (D8), in the
       package's `test` script, with the expected-differences list.
-- [ ] 4.4 A test that wraps the default hole-body implementation and checks that every `hole` site,
+- [x] 4.4 A test that wraps the default hole-body implementation and checks that every `hole` site,
       and every `node` site of a computation D5 lists, in the meter report was asked for.
-- [ ] 4.4a Hand-written tests of the host form `renderOnce` returns (an int, a float, a handler's
+- [x] 4.4a Hand-written tests of the host form `renderOnce` returns (an int, a float, a handler's
       `ActionHandler` record) and of an unbounded recursion of fragments failing with
       `nx-ir-resource-limit` and no value (D3, D7).
-- [ ] 4.5 Tests for every scenario of the spec deltas.
-- [ ] 4.6 Any Rust bug parity finds: fix, corpus entry and a line in the design (D9).
+- [x] 4.5 Tests for every scenario of the spec deltas.
+      The `renderOnce` scenarios are in `test/session.test.mjs`, `test/session-bundles.test.mjs` and
+      `test/render-once.test.mjs`.
+- [x] 4.6 Any Rust bug parity finds: fix, corpus entry and a line in the design (D9).
+      Parity found none: all 460 records and all 70 script starts match with no expected difference.
 
 ## 5. Measure and document
 
-- [ ] 5.1 Record the size of the root entry and the `session` entry (minified, gzipped) before and
+- [x] 5.1 Record the size of the root entry and the `session` entry (minified, gzipped) before and
       after in the PR, and add a `renderOnce` workload to `runtime/typescript/bench`, compared with
       `evaluateFunction` on the same program. Build `@nx-lang/value-stream` first in the
       `runtime-performance` job, give `compare.mjs` a temporary `node_modules` with its `dist` for
       both revisions, skip the workload on a base without the `session` entry, and update the Rust
       job's printed build hint and the `runtime-performance` job's comment (D4).
-- [ ] 5.2 `docs/nx-ir-format.md` (*TypeScript runtime*, the limit names), `runtime/typescript/README.md`,
+- [x] 5.2 `docs/nx-ir-format.md` (*TypeScript runtime*, the limit names), `runtime/typescript/README.md`,
       `specs/value-stream/README.md` (records hold values, for function entrypoints only, not
       lifecycle starts; the TypeScript runner),
       `specs/future.md` (*The TypeScript runtime has no session* names what stage 2 adds).
-- [ ] 5.3 `openspec validate add-typescript-render-once --strict`.
+- [x] 5.3 `openspec validate add-typescript-render-once --strict`.

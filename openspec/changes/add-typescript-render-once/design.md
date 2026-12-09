@@ -144,6 +144,17 @@ comment that it needs Node only (`build.yml:359`) is updated.
 
 *Alternative:* copy the writer into `ir-runtime`. Rejected: two TypeScript writers of one format.
 
+*As built.* The two session bundles do not hold the evaluator. The root entry exports
+`$internals` (`src/internals.ts`: the modules a session module imports, as namespaces), and the
+build resolves a session module's import of `../evaluate.js` and its like to those names in
+`../index.js`, so a page that loads both entries has one `NxIrImage` class and one evaluator, and a
+program the root entry prepared is a program to `renderOnce`. `$internals` is marked internal and
+is not an API. The cost is in the root entry: the engine reaches the evaluator through hooks the
+evaluator now has (the environment of a position, kept results, calls and iterations reported to
+the meter), and those and the export table are in the root bundle whether or not a host loads the
+session. Minified and gzipped the root entry went from 46,994 to 50,913 bytes over part B; the
+guarded session bundle is 22,742 bytes and the metered one 23,618.
+
 ### D5. Hole bodies behind an internal interface
 
 Every computation the engine runs that evaluates an IR node goes through one internal
@@ -161,6 +172,12 @@ records reads through it, and stage 5, which implements it with generated functi
 every IR evaluation behind it so that nothing has to be moved later, and a test that wraps the
 default implementation checks that every `hole` site, and every `node` site of a computation this
 list names, in the meter report was asked for.
+
+*As built.* `run` takes a `body`, a discriminated union with one kind for each computation above
+(`condition`, `items`, `block`, `override`, `leaf`, `content`, `default`, `group`, `prop`,
+`fixed`, `props`, `state`, `arguments`), each naming its module, its node and the sites the engine
+charges before it asks. The items of a range are asked for by position (`count` and `item(i)`), so
+a loop over a range the fuel will stop is not built as a list first.
 
 ### D6. Fuel, guards and the meter
 
@@ -189,6 +206,14 @@ non-negative safe integer is `nx-ir-options`. `renderOnce` ignores `maxOperation
 so options can be shared with the value-evaluation APIs: a render takes fuel and reports no origins,
 as in Rust.
 `maxValueNesting` stays Rust-only, as it is for the value-evaluation APIs.
+
+*As built.* esbuild does not fold a top-level constant of a module that has imports, so `define`
+on `METERED` alone left the branches in. Each session module declares
+`const metered = typeof METERED === "undefined" ? true : METERED`, which is what the unbundled
+modules the tests import run with; the build strips that one line from each module and defines
+`metered` itself, and fails if a module still reads `METERED` after it. The attribution code is
+top-level functions of `meter.ts`, not class members, so the guarded bundle drops them; a test
+looks for the event names and the report's members in the guarded bundle and finds none.
 
 The meter report and `usage.fuel` are set only for a call that returns, matching Rust, which
 returns no report for a failed call; a failed call removes them. The failure itself is reported as
@@ -260,7 +285,8 @@ Part A is useful on its own: the TypeScript runtime stops accepting damaged imag
   covers it today. → Open question 3, decided as (a): the written tag depends on the number alone;
   part B adds goldens for it.
 - **Size.** Part B ports the schema, derivation, tables, build and encoder, a few thousand lines of
-  TypeScript. → Measured per entry; the root entry is unaffected.
+  TypeScript. → Measured per entry. The root entry is not unaffected: it carries the evaluator's
+  hooks for the engine and the `$internals` export, 3.9 KB more gzipped (D4, *As built*).
 - **Two engines to keep in step from now on.** → One spec, runtime-neutral records and scripts, and
   D9. Stage 2 adds a seeded differential stress run against the Rust session.
 - **Refusing malformed templates sections** could break a host holding a damaged image. → The

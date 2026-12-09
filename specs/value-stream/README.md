@@ -183,6 +183,16 @@ NX_UPDATE_CORPUS=1 cargo test -p nx-ir-runtime --features metered --lib every_co
 
 The second command writes `render-once/`.
 
+The TypeScript runtime runs both. `runtime/typescript/test/render-once.test.mjs` renders every
+entry of `render-once/` with `renderOnce` of `@nx-lang/ir-runtime/session/metered` and compares the
+value, the fuel and the meter report, or the failure, with the record; and for every script here it
+applies the script's options, arguments and environment and compares the first batch's bytes, the
+mirror's value, the fuel, the live nodes and the meter report with the script's `start`. It runs
+nothing after the start: the steps wait for the TypeScript session. A difference fails the test,
+naming the program, the entry or script, and the first differing byte, site or path, so a record
+or script regenerated for a change to the Rust engine fails there until the TypeScript engine
+makes the same change. The runner writes no golden.
+
 ## Meter reports
 
 A meter report says what one call of the engine ran, by source site, and what it wrote. It is the

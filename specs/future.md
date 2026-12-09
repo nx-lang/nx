@@ -1059,15 +1059,22 @@ runtime, in stages (`add-typescript-render-once` is the first). The session scri
 reports of `specs/value-stream/runtime/` and the records of `specs/value-stream/render-once/` are
 what it must match byte for byte: they name no token, node id or string id.
 
-What the TypeScript runtime has so far: it reads and validates the templates section and runs the
-link checks, and `runtime/typescript/src/session` holds the stream schema, the stream-template
-derivation, the id tables, the encoder, the session limits and the meter, checked by encoding the
-first batch of every session script again from its ops. What stage 1 still needs is the engine
-itself, `renderOnce`: the live tree, fragments, placement, components rendered in place, the
-environment of each position, keys, handlers and kept results, behind the internal hole-body
-interface, with the `session` and `session/metered` entries and the render-once conformance
-runner. Stage 2 (`add-typescript-session`) then adds everything after the first build: cells,
-revisions, blocks that update, dispatch, flush, string frees, rollback and the stress run.
+What the TypeScript runtime has: stage 1, `renderOnce` of the `session` and `session/metered`
+entries. It reads and validates the templates section, runs the link checks, and builds what
+`Session::start` builds: the live tree, fragments, placement, components rendered in place, the
+environment of each position, keys, handlers and the results kept for the call, behind an internal
+hole-body interface. Its first batch, value, fuel and meter report match every render-once record
+and the start of every session script. The value it returns is all a host gets: no instance is
+kept and no handler can be dispatched.
+
+Stage 2 (`add-typescript-session`) adds everything after the first build: a session object that
+lives across calls, cells and revisions, blocks that update, `set`, `dispatch` and `flush`, the
+emit table that routes a child's event to its parent's handler, string frees, rollback of a failed
+flush, `reset`, the steps of the session scripts and the stress run. The engine keeps what the
+first build needs and no more, so stage 2 also adds the dependency records of a kept result, which
+`renderOnce` does not track because nothing can change during one call. Two differences from the
+Rust runtime are open until then (`docs/nx-ir-format.md`, *TypeScript runtime*): no stack bound of
+its own, and number keys that do not tell an `int` from a float.
 
 ### Hosts still to move
 
