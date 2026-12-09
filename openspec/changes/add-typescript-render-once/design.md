@@ -155,9 +155,24 @@ list names, in the meter report was asked for.
 
 ### D6. Fuel, guards and the meter
 
-JavaScript has no build-time specialization, so the engine always counts fuel (one subtraction and
-one comparison per event, as Rust's guard meter does) and fills a meter report only when the options
-carry `meter`. The events, sites and charges are `reactive-runtime`'s. The options and defaults are
+The engine is specialized at build time over the meter, as Rust's is over its `Meter` trait and as
+the cost-model decision of 2026-12-02 asked for JavaScript ("a stripped constant"). The engine's
+source calls each meter hook behind one constant, `METERED`. The package build bundles the
+`session` entry twice with that constant defined (esbuild `define`, minified so dead branches go):
+
+- `@nx-lang/ir-runtime/session`, the *guarded* build, for hosts: each hook is the fuel subtraction
+  and its check and nothing else. It holds no per-site table and no attribution code, and it takes no
+  `meter` option. This is what a client ships.
+- `@nx-lang/ir-runtime/session/metered`, the *metered* build, for tests, tooling and CI: the same
+  engine, which also counts events by site and fills `meter` when the options carry one.
+
+Both builds run the same engine code, and a test checks that they write identical batches for the
+corpus, as `reactive-runtime` requires of Rust's two builds. Fuel stays on in the guarded build:
+guards are always on (`reactive-runtime`, "Guards are always on"), and fuel is charged per coarse
+event (an instantiation, a hole run, an iteration), not per operation, so it costs one subtraction
+and one comparison where the engine already does far more work. It is also what stops an operator's
+runaway loop from freezing the page. The value-evaluation APIs are unchanged: with `maxOperations`
+unset they count nothing, as today. The events, sites and charges are `reactive-runtime`'s. The options and defaults are
 Rust's `SessionOptions` and names: `maxFuel` (10,000,000), `maxInstanceDepth` (500),
 `maxComponentDepth`, `maxLiveNodes` (1,000,000), `maxBatchCells` (16,777,216), `maxCallDepth`,
 `maxRangeLength` and `maxInputSize`, with the fixed expression-nesting bound. A value that is not a

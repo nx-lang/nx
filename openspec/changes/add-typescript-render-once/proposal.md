@@ -48,8 +48,9 @@ The change lands as two pull requests, each green on its own (design D10).
   `@nx-lang/value-stream`'s writer).
 - **Fuel, guards and the meter** with Rust's names and defaults: `maxFuel`, `maxInstanceDepth`,
   `maxComponentDepth`, `maxLiveNodes`, `maxBatchCells`, `maxCallDepth`, `maxRangeLength`,
-  `maxInputSize`; an optional `meter` object receives the meter report of a call that returns, and
-  `usage.fuel` its fuel.
+  `maxInputSize`, and `usage.fuel`. Metering is specialized at build time: the `session` entry,
+  which clients ship, charges fuel and has no meter code at all; `session/metered`, for tests and
+  tooling, also fills an optional `meter` object with the meter report.
 - **Conformance.** The render-once records gain the rendered value (written by the Rust runner).
   A Node runner checks `renderOnce` against every render-once record (value, fuel, meter) and the
   start of every session script (batch bytes, mirror value, fuel, live nodes, meter).

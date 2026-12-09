@@ -60,11 +60,15 @@ meter SHALL cost one unit of fuel, and a `key` event the units its match costs, 
 work it stands for, so that the call stops at the event where the Rust runtime stops. The batch's
 cells SHALL be checked against `maxBatchCells` and its live nodes against `maxLiveNodes`. Exceeding
 a guard SHALL fail with `nx-ir-resource-limit` naming the limit. `renderOnce` SHALL ignore
-`maxOperations` and `origins`. When the options carry `meter`, the runtime SHALL remove its members
-when the call begins and, when the call returns, set the meter report in the form the render-once
-records hold; a call that throws SHALL leave it empty. The report SHALL hold no wall-clock time.
-The runtime SHALL have no stack budget: where Rust fails with `maxStackBytes`, a render MAY fail
-with another `nx-ir-resource-limit`, `engine` among them, and SHALL return no value.
+`maxOperations` and `origins`. The package SHALL ship the engine in two builds of one source: the
+`session` entry, which charges fuel and holds no meter attribution code and no per-site table, and
+the `session/metered` entry, which also counts events by site; both SHALL write identical batches
+and spend identical fuel. Only the metered entry SHALL take `meter`. When the options carry `meter`,
+the runtime SHALL remove its members when the call begins and, when the call returns, set the meter
+report in the form the render-once records hold; a call that throws SHALL leave it empty. The report
+SHALL hold no wall-clock time. The runtime SHALL have no stack budget: where Rust fails with
+`maxStackBytes`, a render MAY fail with another `nx-ir-resource-limit`, `engine` among them, and
+SHALL return no value.
 
 #### Scenario: A loop that does not end stops at the fuel
 - **WHEN** the root renders `for i in 0..n { <i /> }` with `n` = 100,000,000 under
@@ -72,8 +76,15 @@ with another `nx-ir-resource-limit`, `engine` among them, and SHALL return no va
 - **THEN** `renderOnce` SHALL fail with `nx-ir-resource-limit` whose limit is `maxFuel` with the
   value `10000000`
 
+#### Scenario: The client build carries no meter
+- **WHEN** a host bundles the `session` entry
+- **THEN** the bundle SHALL contain no per-site table or meter report code
+- **AND** the corpus SHALL produce the same batches and fuel through the `session` and
+  `session/metered` entries
+
 #### Scenario: The meter equals the record
-- **WHEN** `renderOnce` runs `main.nx::labels` of the `components` corpus program with a `meter`
+- **WHEN** the metered entry's `renderOnce` runs `main.nx::labels` of the `components` corpus program
+  with a `meter`
 - **THEN** the report SHALL equal that entry of `specs/value-stream/render-once/components.json`
 
 #### Scenario: A failed render leaves no report
