@@ -967,6 +967,9 @@ deltas.
   alternating-block numbers (457 µs to 756 µs) put the difference at 40% of the prepare. D2 does
   not repeat that claim. The numbers were not re-measured here. The PR body still records no
   measurement, as the note says. Still Open for the owner.
+- **Verification, round 6 (status note only, left Open as asked):** The corrected sentence adds
+  up: (756 − 457) / 756 = 40% of the prepare, and 28 / 40 is seven tenths. The rest of the note
+  is unchanged, and D2 never made the claim. Still Open for the owner.
 
 ### 🔴 Open - RF30 `renderOnce` is 2-9 times slower than `evaluateFunction` on the same program, below the design's stated floor
 - **Severity:** Medium
@@ -1067,6 +1070,9 @@ deltas.
   checks' kept buffers) and 4.0 KB (3,952 bytes) for part B's hooks, where they said 10.2 KB
   and 4.2 KB. The "10.2 KB … 4.2 KB" in the fix note above is the split as it then stood. The
   148-character line of D3 is wrapped too.
+- **Verification, round 6:** D4 and the Risks list say 10.4 KB and 4.0 KB; 10,234 + 199 = 10,433
+  and 10,433 + 3,952 = 14,385, the like-for-like total. The D3 change is a reflow only (no word
+  changed, RF30's text intact). Still Verified.
 
 ### ✅ Verified - RF32 The README says `maxBatchCells` counts 8-byte cells; a cell is 4 bytes
 - **Severity:** Low
@@ -1154,7 +1160,7 @@ Checked against `bea655b`. Run:
 
 ## New Findings Discovered During 2026-12-09 14:05 Verification
 
-### 🟡 Fixed - RF34 An integral number outside the 64-bit range at an `int` field is written wrapped, or fails as `nx-ir-templates`
+### ✅ Verified - RF34 An integral number outside the 64-bit range at an `int` field is written wrapped, or fails as `nx-ir-templates`
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `writesAsInt` answers `Number.isInteger(value)` at an `int` position
@@ -1238,3 +1244,68 @@ Checked against `bea655b`. Run:
     three write a float there by the untyped rule, as `reactive-runtime`'s delta says ("a
     position whose declared item type is not `float` or `float32`"). The sentence should name
     only `float` and `float32` as the positions where a float always stays one.
+- **Verification:** `writesAsInt` (`src/session/schema.ts`) now refuses an int tag for any
+  number that is not integral or is past `±2^53`, at every position but `float`/`float32`, and
+  keeps `-0` an int only at an `int` position. Re-ran the round-5 probes against the built
+  `dist` with a scratch script outside the repo (`$session.render`, the batch read through a
+  `HostMirror`) on the `host-values` program: host `1e20`, `-1e20`, `1e300`, `2^60`, `2^63` and
+  `2^53 + 2` are the floats `4415af1d78b58c40`, `c415af1d78b58c40`, `7e37e43c8800759c`,
+  `43b0000000000000`, `43e0000000000000` and `4340000000000001`; `±2^53` are the ints
+  `±9007199254740992`; `-0.0` is the int `0` and `4.0` the int `4`. No value wraps and none fails
+  as `nx-ir-templates`, and each value equals `evaluateFunction`'s. Computed: `squared(2^26)` is
+  the int `4503599627370496`; `squared(2^40)` is the float `2^80` (`44f0000000000000`) and
+  `squared(94906266)` the float `9007199326062756`. On the Rust side, re-recording the corpus with
+  `NX_UPDATE_CORPUS=1 cargo test -p nx-api --features metered --test codegen_parity` left the
+  tree unchanged, so the new `typedFields`, `squared` and `negated` records (the same tags as the
+  table above) are Rust's output; `a_computed_int_beyond_the_safe_range_is_a_wrapping_64_bit_int`
+  passes with `squared(2^40)` as the int `0`. The 2^40 divergence is documented accurately: the
+  `rust-ir-runtime` spec's one exception (integers outside the safe range wrap at 64 bits in Rust,
+  lose precision in TypeScript) and `docs/nx-ir-format.md` (*Rust runtime*), which now names
+  `2^40 * 2^40` as the int `0` in Rust and the float `2^80` in TypeScript, both match what each
+  runtime does. `16381207` rewrote the `value-stream` delta's sentence: `float`/`float32` always
+  float; at `int` an int is an int and a float is the int of its value when integral and within
+  `±2^53` (`-0.0` as `0`), otherwise a float. That matches both runtimes and the records, so the
+  *Not changed, for the owner* bullet above is now stale (the change was made). One sentence of
+  the same paragraph still has no exception for a computed int beyond `2^53` (RF35). Nit:
+  `docs/nx-value-stream.md` line 126, added by the fix, is 110 characters.
+
+## Verification, round 6 (Fable, 2026-12-09)
+
+Checked against `16381207`. Run:
+
+- `cd runtime/typescript && pnpm test`: passes, no `not ok`.
+- `cargo test -p nx-value-stream -p nx-ir-runtime --features nx-ir-runtime/metered`: passes.
+- `cargo test -p nx-api --features metered --test codegen_parity`: 381 passed; with
+  `NX_UPDATE_CORPUS=1` it leaves the tree unchanged.
+- `OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@1.2.0 validate add-typescript-render-once
+  --strict`: valid.
+- `pnpm -r build`, then `git status --porcelain --ignored runtime/typescript/dist`: empty.
+- The RF34 probes in both runtimes, as in RF34's verification.
+
+| ID | Result |
+| --- | --- |
+| RF29 | Open for the owner; the corrected note is accurate |
+| RF30 | Open for the owner; unchanged, D3 reflowed only |
+| RF31 | Still Verified; the corrected split adds up |
+| RF34 | Verified |
+| RF35 | New, Low |
+
+## New Findings Discovered During 2026-12-09 14:38 Verification
+
+### 🔴 Open - RF35 The `value-stream` delta still says an int is written as an int beyond `2^53`, which the TypeScript runtime no longer does
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `specs/value-stream/spec.md` (the change's delta), *A number at an untyped position
+  is written by its value*: "An int SHALL be written as an int at every position, beyond `2^53`
+  too." Since `d6621a1`, the TypeScript runtime writes an int the program computed beyond `2^53`
+  as a float: `squared(2^40)` at an `int` field is the float `2^80`, and `squared(94906266)` the
+  float `9007199326062756`, where Rust writes ints. That is the divergence the `rust-ir-runtime`
+  spec and `docs/nx-ir-format.md` allow, but the `value-stream` requirement states no exception,
+  and the RF34 fix's own test ("a whole number beyond 2^53 at an int field is the float it is")
+  pins behavior the sentence forbids. Before the fix TypeScript wrote `BigInt` of the number and
+  so met the sentence, by wrapping.
+- **Recommendation:** Qualify the sentence the way `rust-ir-runtime` does, for example "An int
+  SHALL be written as an int at every position, beyond `2^53` too, except that a runtime whose
+  numbers carry no int variant writes a computed int beyond `2^53` as the float it holds", or
+  point to the `rust-ir-runtime` exception. Also drop or mark done RF34's *Not changed, for the
+  owner* bullet, which `16381207` addressed.
