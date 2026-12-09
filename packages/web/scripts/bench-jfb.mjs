@@ -732,9 +732,17 @@ function markdown(result) {
     if (m === undefined) {
       return "";
     }
-    return `${f(m.heap.median, 2)} MB${m.wasm !== null ? ` (+${f(m.wasm.median, 1)} MB wasm memory)` : ""}`;
+    return (
+      `${f(m.heap.median, 2)} MB (${f(m.heap.min, 2)} to ${f(m.heap.max, 2)})` +
+      (m.wasm !== null ? ` + ${f(m.wasm.median, 1)} MB wasm memory` : "")
+    );
   });
   lines.push(`| memory after 1k rows (JS heap) | ${memoryCells.join(" | ")} |`);
+  const startupCells = columns.map((c) => {
+    const ready = result.apps[c].memory?.ready;
+    return ready === undefined || ready === null ? "" : `${f(ready.median)} (${f(ready.min)} to ${f(ready.max)})`;
+  });
+  lines.push(`| startup, ms to the first button | ${startupCells.join(" | ")} |`);
   lines.push("");
   lines.push("Script time within each row's time (the trace's JavaScript events), median:");
   lines.push("");
