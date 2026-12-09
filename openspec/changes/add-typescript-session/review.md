@@ -1166,7 +1166,7 @@ rerun, the keyed path still lists its keys first, no golden changed, and a succe
 fuel and value are what they were. No High finding. The findings below are a gap in what the
 committed tests pin, and documents.
 
-### 🟡 Fixed - RF32 No committed test pins the order of a live count against the fuel, or of the two live counts against each other, in Rust or across the runtimes
+### ✅ Verified - RF32 No committed test pins the order of a live count against the fuel, or of the two live counts against each other, in Rust or across the runtimes
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** D9's "same event" depends on where each count rises among the charges:
@@ -1196,8 +1196,17 @@ committed tests pin, and documents.
   `place.ts` fails four crossed replays. Documented in `specs/value-stream/README.md` and D14's
   *As built*. Regenerated with `NX_UPDATE_CORPUS=1 cargo test -p nx-ir-runtime --features
   metered --test session_scripts`; the probe diffs are additions only.
+- **Verification:** Satisfactory. The three probes hold 208 crossed sweeps (15, 93 and 100), of the four
+  kinds the fix names, and the diff of the probes is additions only. Mutations of my own at
+  `873ee793`: in Rust, moving `items_alive(1)` after the iteration charge in `build_row`, counting a
+  new leaf's items after they are placed in `fill_leaf`, and counting an instance's nodes before
+  its holes are filled each fail `the_limit_probes_are_recorded` (the first two with and without
+  `metered`); the unit tests and `session_stress` still pass under them, so the probes are what
+  pins the order. In TypeScript, the row mutation in `place.ts` fails eight crossed replays of
+  `rows` and `session-updates` and one test of `session.test.mjs`, and the leaf mutation fails
+  crossed replays of `realized-items`. The runner refuses a corpus of under 100 crossed sweeps.
 
-### 🟡 Fixed - RF33 The scripts record no live-item count, so the two runtimes' counts are never compared on a success
+### ✅ Verified - RF33 The scripts record no live-item count, so the two runtimes' counts are never compared on a success
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `expected.json` records `liveNodes` for the start and each step and the TypeScript
@@ -1216,8 +1225,14 @@ committed tests pin, and documents.
   `session-bundles.test.mjs` between the two builds; the README, design.md's two lists of what is
   compared, and `typescript-ir-runtime`'s two requirements name it. Steps are compared from B1,
   when the session runner lands.
+- **Verification:** Satisfactory. The diff of the expected files is 291 added `liveItems` lines and
+  nothing else, no `.nxcs` changed, `wrote` records it for the start and each batch step (Rust
+  compares the whole expected file, and its walk check still stands), `render-once.test.mjs`
+  compares it at each of the 74 starts and `session-bundles.test.mjs` between the builds; the
+  README, design.md and both requirements of `typescript-ir-runtime` name it. Steps compared from
+  B1, as stated.
 
-### 🟡 Fixed - RF34 The worker profile's "holds at most about 30 MB" is the live tree only, and a render at the profile needs more than 40 MB
+### ✅ Verified - RF34 The worker profile's "holds at most about 30 MB" is the live tree only, and a render at the profile needs more than 40 MB
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `runtime/typescript/README.md` ("holds at most about 30 MB in this runtime with
@@ -1242,8 +1257,14 @@ committed tests pin, and documents.
   rows); Rust's started session 38 MB, its start peaks at 43 MB, `render_once` at 87 MB.
   `bench/memory.mjs` now finds the least `--max-old-space-size` for the render, and `session_bench
   --memory` tracks the allocator's peak, so both numbers are reproducible.
+- **Verification:** Satisfactory. Both READMEs and design.md drop "at most" and say what the figures
+  are. Both benches re-run here: `bench/memory.mjs` gives 24,960 nodes, 34,936 items, a live tree
+  of 24.9 MB and a least heap of 40 MB (8 MB for ten rows) against the 41 and 7 written;
+  `session_bench --memory` gives 37.8 MB held, 42.8 MB at the start's peak and 86.7 MB for
+  `render_once`. The Rust peak counts a `realloc` as old and new together, so it is an upper
+  figure, which suits the advice.
 
-### 🟡 Fixed - RF35 The TypeScript speed numbers recorded for task 1.12 do not reproduce; the step is noise in both directions
+### ✅ Verified - RF35 The TypeScript speed numbers recorded for task 1.12 do not reproduce; the step is noise in both directions
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** design.md records "`question-flow` render 700 µs and 571 µs at 0.79" and
@@ -1260,8 +1281,10 @@ committed tests pin, and documents.
   noise of the machine, in both directions, listing the first run's 0.95 and 0.79 beside the
   review's 0.99/0.87/1.01 and 1.16/1.03/1.05 and single rounds of about 0.7 to 1.9, and claims no
   ratio. Not re-measured.
+- **Verification:** Satisfactory. *Measured (task 1.12)* claims no ratio, gives both sets of runs
+  and the range of single rounds, and says what a real number would need. Not re-measured.
 
-### 🟡 Fixed - RF36 The allocation test covers the first build only; the requirement also covers a rerun
+### ✅ Verified - RF36 The allocation test covers the first build only; the requirement also covers a rerun
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `rust-ir-runtime`'s requirement says a range loop with no key allocates no list
@@ -1276,8 +1299,12 @@ committed tests pin, and documents.
   flushes, and asserts the flush fails at `maxLiveNodes` 1,000 allocating under 16 MiB. Checked by
   mutation: listing the rerun's positions in `rerun_for` fails it ("the rerun allocated 802115685
   bytes").
+- **Verification:** Satisfactory. The test starts `page(3)`, sets `n` to 100,000,000, flushes, and
+  asserts `maxLiveNodes` 1,000 and under 16 MiB for the flush alone (the count is taken around
+  `flush`); it passes. The mutation was not repeated; by reading, a rerun that listed positions
+  would allocate hundreds of MiB inside the measured call.
 
-### 🟡 Fixed - RF37 Three doc comments were damaged by the edits
+### ✅ Verified - RF37 Three doc comments were damaged by the edits
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (a) `eval.rs:2599-2603`: `LoopItems` was inserted between `integer_range`'s doc
@@ -1291,8 +1318,12 @@ committed tests pin, and documents.
 - **Fix:** (3439bbd9) (a) The `Range` doc comment is back above `integer_range`; (b) `batch`'s doc
   comment in `session/mod.rs` is rewrapped; (c) `probe`'s doc comment was rewritten for RF32
   (3c0500d2) and wraps at 100. No doc-comment line over 120 characters remains in the touched files.
+- **Verification:** Satisfactory for the three places: the `Range` comment is on `integer_range`,
+  `LoopItems` keeps its own, `batch`'s comment wraps under 100, and `probe`'s is rewritten. The
+  fix's last sentence is not quite true: `crates/nx-api/examples/session_bench.rs:26`, in the
+  paragraph 3439bbd9 edited, is 131 characters. It predates part A; see RF39.
 
-### 🟡 Fixed - RF38 Task 2.5 is ticked, but the pull request does not state the breaking change
+### ✅ Verified - RF38 Task 2.5 is ticked, but the pull request does not state the breaking change
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** Task 2.5 ends "The PR states the breaking change (the limit a runaway loop
@@ -1305,6 +1336,11 @@ committed tests pin, and documents.
 - **Recommendation:** Add a "Breaking changes" paragraph to the PR body naming the three, for the
   release's changelog entry to be written from.
 - **Status:** Left open here: the PR body is updated by the coordinator, not by this fix pass.
+- **Verification:** Satisfactory. The body of nx-lang/nx#105 (read with `gh api`) has a "Breaking
+  changes in part A" list naming the three: the limit a runaway loop names (with `maxLiveItems`'
+  default), the peak within a call failing where it succeeded, and evaluate once not bound by
+  `maxBatchCells`. The second names a flush only, where a start or a render can meet it too; good
+  enough for a changelog entry. The Summary's "It has no code yet" is stale; see RF39.
 
 ### Summary of this review
 
@@ -1320,3 +1356,39 @@ committed tests pin, and documents.
 
 **RF38 fix (coordinator, 2026-12-09).** The PR #105 body now states part A's three breaking changes (the
 limit a runaway loop names, the peak failing a call, evaluate once not bound by `maxBatchCells`).
+
+## New Findings Discovered During 2026-12-09 22:50 Verification
+
+### 🔴 Open - RF39 Small leftovers of the fixes of RF32 to RF38
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** (a) `crates/nx-api/examples/session_bench.rs:26` is a doc-comment line of 131
+  characters, against AGENTS.md's wrap at 120, in the paragraph the fix of RF34 edited (its lines
+  28 and 29); RF37's fix says no such line remains in the touched files. The line is older than
+  part A. (b) `specs/value-stream/README.md:123`, written by the fix of RF33 ("holds, `liveItems`,
+  the rows and leaf items it holds, and `fuel`, ..."), is 139 characters in a file wrapped at 100.
+  (c) The body of nx-lang/nx#105 still opens "It has no code yet", above a Progress section that
+  says part A is implemented and lists its breaking changes.
+- **Recommendation:** Rewrap the two lines; drop or reword the sentence in the PR body (the
+  coordinator's edit, as RF38's was). None blocks part A.
+
+## Verification 2026-12-09 22:50
+
+At `873ee793`. Each fix of RF32 to RF38 was checked in the code and the documents, and RF38 in the
+pull request's body. No code was changed; every mutation was reverted and the tree left clean.
+
+**Run:** `cargo test -p nx-ir-runtime`, the same with `--features metered`, `cargo test -p nx-api
+--test codegen_parity` (381 pass) and `--test range_allocation`: all pass. `runtime/typescript`:
+`pnpm test` passes (472 render-once records, 74 script starts, 9 limit probes and 208 crossed
+sweeps, 0 expected differences), and `dist` removed and rebuilt with `node build.mjs` leaves
+`git status` clean. `openspec validate add-typescript-session --strict`: valid. Both memory
+benches re-run (RF34). Five mutations of the count order, three in Rust and two in TypeScript, each
+fail the committed probes (RF32).
+
+- **Verified (7):** RF32 to RF38.
+- **Reopened (0).**
+- **New (1):** RF39, three small leftovers; none blocks part A.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF39 | Low | High | A 131-character doc line in `session_bench.rs`, a 139-character line in `specs/value-stream/README.md`, and "It has no code yet" in the PR body |
