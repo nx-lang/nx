@@ -85,6 +85,11 @@
       "file": "element-without-a-shape.nxir",
       "message": "NX IR image's templates section is malformed: template 1: template node 0 (node 15): an element has no shape."
     },
+    "empty-array-static-at-a-content-position": {
+      "code": "nx-ir-templates",
+      "file": "empty-array-static-at-a-content-position.nxir",
+      "message": "NX IR image's templates section is malformed: template 0: template node 0 (node 3): static entry 0: node 2 is an empty array, which yields no item, at a content position."
+    },
     "field-outside-the-declaration": {
       "code": "nx-ir-templates",
       "file": "field-outside-the-declaration.nxir",

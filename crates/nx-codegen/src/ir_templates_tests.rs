@@ -763,6 +763,7 @@ refusal_tests!(
     the_reader_checks_a_static_number_at_a_float32_field,
     the_reader_refuses_each_remaining_entry_rule,
     several_items_on_a_single_valued_content_field_are_positioned,
+    an_empty_array_static_at_a_content_position_is_refused,
     a_section_with_cells_after_its_tables_is_refused,
     a_linked_declaration_that_lost_a_default_is_refused_at_link,
     a_linked_declaration_that_gained_a_default_is_refused_at_link,
@@ -1503,6 +1504,37 @@ fn several_items_on_a_single_valued_content_field_are_positioned(sink: &mut Refu
             let template = &mut t.templates[0];
             template.holes[0].kind = VALUE;
             template.holes[0].position = NONE;
+        },
+    );
+}
+
+/// A `{}` static at a content position (the scenario of `ir-templates`): the compiler makes `{}`
+/// there an items hole, since it yields no item. The literal item of the `p` is repointed at the
+/// empty array.
+fn an_empty_array_static_at_a_content_position_is_refused(sink: &mut Refusals) {
+    let artifact = entry("let root(x: int) = <p>{\"a\"}{x}{{}}</p>\n");
+    let empty = artifact
+        .nodes
+        .iter()
+        .position(|node| {
+            node.as_list().is_some_and(|node| {
+                node[0].as_int() == Some(nx_ir::kinds::node::ARRAY)
+                    && node[1].as_list().is_some_and(<[IrItem]>::is_empty)
+            })
+        })
+        .expect("the empty array") as u32;
+    sink.refused(
+        "empty-array-static-at-a-content-position",
+        &artifact,
+        "is an empty array, which yields no item, at a content position",
+        |t| {
+            let template = &mut t.templates[0];
+            let literal = template
+                .statics
+                .iter()
+                .position(|entry| entry.position == 0)
+                .expect("the literal item");
+            template.statics[literal].node = empty;
         },
     );
 }
