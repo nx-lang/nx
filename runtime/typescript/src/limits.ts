@@ -139,6 +139,11 @@ export interface NxRuntimeUsage {
    * otherwise, since input that is refused is not measured to its end.
    */
   inputSize?: number;
+  /**
+   * The fuel a render spent, set when `renderOnce` returns; absent after any other call, and
+   * after a render that threw.
+   */
+  fuel?: number;
 }
 
 /** The default of {@link NxRuntimeOptions.maxCallDepth}. */

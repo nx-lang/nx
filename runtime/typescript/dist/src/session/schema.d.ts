@@ -74,6 +74,11 @@ export declare class Schema {
     readonly types: SchemaType[];
     /** Builds the schema of `modules`, which are a program's in link order ({@link linkOrder}). */
     static fromModules(modules: readonly NxPreparedModule[]): Schema;
+    /**
+     * A copy that can gain element types and fields without changing this schema: what a call that
+     * meets an element the program's templates did not name works on.
+     */
+    clone(): Schema;
     declare(type: SchemaType): number;
     get(key: number): SchemaType;
     byName(name: string): readonly number[];

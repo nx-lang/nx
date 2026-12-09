@@ -165,8 +165,60 @@ export interface EnvironmentState {
      * the entries of the levels up to the top as one list, built when one first does and shared by
      * every handler that captures at that level after it.
      */
-    readonly provided: ProvidedLevel[];
+    provided: ProvidedLevel[];
+    /** How many levels of `provided` the place gives, below any the computation running pushed itself. */
+    providedBase: number;
+    /**
+     * In a call the template engine makes, what each derived evaluation and each environment read
+     * under way has read, outermost first, for the results the engine keeps from one computation to
+     * the next. `undefined` in every other call, which tracks nothing.
+     */
+    tracks: EnvironmentTrack[] | undefined;
 }
+/** One direct input of a kept result: how a value it read was supplied, or what it holds of its place. */
+export type KeptInput = 
+/** A read of a value no layer of the place sets. */
+{
+    readonly kind: "root";
+    readonly key: string;
+}
+/** A read a layer of the place sets, with the value found beneath the call's own layers. */
+ | {
+    readonly kind: "override";
+    readonly key: string;
+    readonly value: NxCanonicalValue;
+}
+/** A read a layer of the place sets, a source of which was evaluated under a layer the call pushed itself. */
+ | {
+    readonly kind: "unchecked";
+    readonly key: string;
+}
+/** The overrides written around the use, which a fragment or a handler in the result captured. */
+ | {
+    readonly kind: "around";
+    readonly value: readonly NxCanonicalValue[];
+}
+/** The environment the result's data was made in. */
+ | {
+    readonly kind: "place";
+    readonly value: readonly NxCanonicalValue[];
+};
+/** What one derived evaluation or one environment read has read so far. */
+export interface EnvironmentTrack {
+    /** The values read at any depth. */
+    readonly leaves: Set<string>;
+    /** The lowest layer the call pushed itself that a read under it met. */
+    low: number | undefined;
+    readonly inputs: KeptInput[];
+}
+/** What a use of a derived result adds to what encloses it. */
+export interface TrackedUse {
+    readonly leaves: ReadonlySet<string>;
+    readonly passed: number | undefined;
+    readonly inputs: readonly KeptInput[];
+}
+/** Adds a use of a derived result to the track that encloses it. */
+export declare function addUse(state: EnvironmentState, use: TrackedUse | undefined): void;
 /**
  * One level of `EnvironmentState.provided`: the entries it adds, whether they are the whole list,
  * as a running handler's captured overrides are, and the list up to it once a handler has captured
@@ -181,6 +233,8 @@ interface ProvidedLevel {
 interface KeptResult {
     readonly value: NxCanonicalValue;
     readonly reads: Map<string, number | undefined>;
+    /** What a use of the result adds to what encloses it, in a call that tracks. */
+    readonly tracked: TrackedUse | undefined;
 }
 /** A derived result being evaluated: the stack's height where it began, and what it has read. */
 interface DerivedRecording {
@@ -198,6 +252,26 @@ export declare function capturedOverrides(state: EnvironmentState): readonly NxC
  * checked against its type again.
  */
 export declare function withCapturedOverrides<T>(context: EvalContext, nodeIndex: number, captured: readonly NxCanonicalValue[] | undefined, work: () => T): T;
+/**
+ * Runs `work` as a markup formula's run: its stamps, `$env` entries outermost first, are layers for
+ * the run's reads, as the overrides of `envProvide` nodes around it would be, and `around` is the
+ * whole list a handler made during the run captures. Applying them costs nothing.
+ */
+export declare function withRunEnvironment<T>(context: EvalContext, nodeIndex: number, stamps: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], work: () => T): T;
+/**
+ * Runs `work` in the environment `environment` names and no other: the host's layers, then the
+ * entries of `environment`, a list of `$env` entries, outermost first. The layers of the provides
+ * being evaluated around the call are set aside for the length of it, and a handler made by `work`
+ * captures `around`, then the provides `work` evaluates around it, and nothing of `environment`.
+ * The template engine runs each computation this way, in the environment of its place.
+ */
+export declare function inEnvironment<T>(context: EvalContext, nodeIndex: number, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], work: () => T): T;
+/** Whether a layer of the place, below the call's own, sets `key` wholly or at a path. */
+export declare function placeSets(state: EnvironmentState, key: string): boolean;
+/** Whether a layer the call pushed itself, below `start`, sets or caps one of `keys`. */
+export declare function pushedTouches(state: EnvironmentState, keys: Iterable<string>, start: number): boolean;
+/** The value of the environment value with key `key` where the evaluation stands. */
+export declare function environmentValueOf(context: EvalContext, key: string): NxCanonicalValue;
 /** Pushes `layer`, giving it the next identity of the call. */
 export declare function pushEnvironmentLayer(state: EnvironmentState, layer: EnvironmentLayerContent): void;
 /**
@@ -207,6 +281,12 @@ export declare function pushEnvironmentLayer(state: EnvironmentState, layer: Env
  * it is never kept. This is the rule the Rust runtime follows, so both make the same decisions.
  */
 export declare function derivedResult(evaluation: Evaluation, key: unknown, work: () => NxCanonicalValue): NxCanonicalValue;
+/**
+ * Enters a result the engine kept into the call's own reuse, as if it had been evaluated at
+ * `start`, with the values it read at any depth, and notes its reads in every derived evaluation
+ * under way.
+ */
+export declare function enterKept(evaluation: Evaluation, key: unknown, start: number, value: NxCanonicalValue, use: TrackedUse, hold: boolean): void;
 /** An evaluated override: the declaration it sets, the field path inside the value, and what it sets. */
 export interface EvaluatedOverride {
     readonly target: EnvironmentDeclaration;
@@ -225,6 +305,21 @@ export declare function nodeChildren(image: NxIrImage, index: number): number[];
 /** The slots node `root` of `linked` and the nodes beneath it read, with their names. */
 export declare function slotsRead(linked: LinkedModule, root: number): (readonly [number, string])[];
 export declare function bundleEntriesOf(context: EvalContext, nodeIndex: number, items: readonly NxCanonicalValue[], index: EnvironmentIndex, out: EvaluatedOverride[]): void;
+/** The overrides of an `envProvide` or `envUpdate` node, as the image holds them, from cell `at`. */
+export interface OverrideCells {
+    /** The target's slot and name string, or `undefined` for a bundle. */
+    readonly target: readonly [number, number] | undefined;
+    readonly path: readonly number[];
+    readonly value: number;
+    readonly formula: boolean;
+}
+/** The overrides and the body of an `envProvide` node. */
+export declare function provideCells(entry: Uint32Array): {
+    overrides: readonly OverrideCells[];
+    body: number;
+};
+/** The `$env` entry one override of an `envProvide` node gives, evaluated outside the node. */
+export declare function overrideEntry(context: EvalContext, nodeIndex: number, override: OverrideCells): NxCanonicalValue;
 /**
  * An `envProvide` node: the overrides evaluated outside, the body inside them, and the overrides
  * added to every component descriptor the result reaches.

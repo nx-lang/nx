@@ -40,6 +40,8 @@ export interface Site {
     readonly index: number;
     readonly hole: number;
 }
+/** The site of a call's start, and the one every hook takes in the build that counts nothing. */
+export declare const NO_SITE: Site;
 export declare function site(module: number, kind: SiteKind, index: number): Site;
 export declare function holeSite(module: number, template: number, hole: number): Site;
 /** One site of a report, with a member for each event it counted. */
@@ -81,6 +83,9 @@ export interface SiteNames {
 export declare class Meter {
     #private;
     constructor(maxFuel: number);
+    /** Makes `at` the site of the computation running, and returns the one it replaces. */
+    enter(at: Site): Site;
+    get site(): Site;
     /** The fuel the call has spent. A charge that was refused is not counted. */
     get spent(): number;
     instantiation(at: Site): void;

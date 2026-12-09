@@ -3,7 +3,7 @@
  */
 import { Cursor, NX_IR_FLAGGED, NX_IR_NONE, NX_IR_REQUIRED_FEATURE_ENVIRONMENT_V4, fail, layouts, nodeKinds, } from "./image.js";
 import { isPlainInput, readHostValue, requirePlainRecord, } from "./host.js";
-import { applyRecordUpdate, carryOrigin, charge, contentTypeName, declarationContext, describeValue, evalNode, isObject, normalizeValue, originated, resolveReference, } from "./evaluate.js";
+import { NxFragment, applyRecordUpdate, carryOrigin, charge, contentTypeName, declarationContext, describeValue, evalNode, holdsFragment, isObject, normalizeValue, originated, resolveReference, } from "./evaluate.js";
 import { isActionHandler } from "./lifecycle.js";
 // ------------------------------------------------------------------------------------------------
 // Environment values
@@ -213,9 +213,75 @@ function environmentByHostName(index, name) {
     }
     fail("nx-ir-environment-name", `The program declares no environment value named '${name}'.`);
 }
+function addInput(track, input) {
+    const keyed = (kind) => kind === "root" || kind === "override" || kind === "unchecked";
+    const known = track.inputs.some((held) => keyed(held.kind) && keyed(input.kind)
+        ? held.key === input.key
+        : held.kind === input.kind);
+    if (!known) {
+        track.inputs.push(input);
+    }
+}
+function lowest(left, right) {
+    return left === undefined ? right : right === undefined ? left : Math.min(left, right);
+}
+/** Adds a use of a derived result to the track that encloses it. */
+export function addUse(state, use) {
+    const top = state.tracks?.[state.tracks.length - 1];
+    if (top === undefined || use === undefined) {
+        return;
+    }
+    for (const leaf of use.leaves) {
+        top.leaves.add(leaf);
+    }
+    top.low = lowest(top.low, use.passed);
+    for (const input of use.inputs) {
+        addInput(top, input);
+    }
+}
+/** Ends the track of a read of `key`: what the read gives the track that encloses it. */
+function endRead(state, key, info) {
+    const tracks = state.tracks;
+    const track = tracks.pop();
+    const parent = tracks[tracks.length - 1];
+    if (parent === undefined) {
+        return;
+    }
+    if (!info.ownWhole) {
+        track.leaves.add(key);
+    }
+    for (const leaf of track.leaves) {
+        parent.leaves.add(leaf);
+    }
+    const nested = track.low;
+    parent.low = lowest(parent.low, lowest(nested, info.low));
+    if (!info.ownWhole && !info.capped) {
+        if (info.host) {
+            if (nested === undefined) {
+                // The value found beneath the call's own layers stands for the place's sources.
+                if (info.beneath !== undefined) {
+                    addInput(parent, { kind: "override", key, value: info.beneath });
+                }
+                return;
+            }
+            // A source was evaluated under a layer the call pushed itself: what it found there cannot
+            // be compared with a lookup at the place.
+            addInput(parent, { kind: "unchecked", key });
+        }
+        else {
+            addInput(parent, { kind: "root", key });
+        }
+    }
+    for (const input of track.inputs) {
+        addInput(parent, input);
+    }
+}
 /** A new environment state, with no layers, roots or kept results. */
 export function newEnvironmentState() {
-    return { layers: [], base: 0, roots: new Map(), nextId: 0, derived: new Map(), evaluating: [], provided: [] };
+    return {
+        layers: [], base: 0, roots: new Map(), nextId: 0, derived: new Map(), evaluating: [], provided: [], providedBase: 0,
+        tracks: undefined,
+    };
 }
 /** The overrides a handler made now captures: the list on top of `provided`. Capturing costs nothing. */
 export function capturedOverrides(state) {
@@ -271,6 +337,95 @@ export function withCapturedOverrides(context, nodeIndex, captured, work) {
         state.provided.pop();
     }
 }
+/**
+ * Runs `work` as a markup formula's run: its stamps, `$env` entries outermost first, are layers for
+ * the run's reads, as the overrides of `envProvide` nodes around it would be, and `around` is the
+ * whole list a handler made during the run captures. Applying them costs nothing.
+ */
+export function withRunEnvironment(context, nodeIndex, stamps, around, work) {
+    const state = context.evaluation.env;
+    const index = environmentIndex(context.program);
+    const layers = [];
+    for (const item of stamps) {
+        const bundle = isObject(item) && item.bundle !== undefined;
+        const entries = [];
+        bundleEntriesOf(context, nodeIndex, [item], index, entries);
+        for (const { target, path, source } of entries) {
+            layers.push({ set: true, key: target.key, path, source, bundle });
+        }
+    }
+    const depth = state.layers.length;
+    state.provided.push({ own: around, whole: true });
+    for (const layer of layers) {
+        pushEnvironmentLayer(state, layer);
+    }
+    try {
+        return work();
+    }
+    finally {
+        state.layers.length = depth;
+        state.provided.pop();
+    }
+}
+/**
+ * Runs `work` in the environment `environment` names and no other: the host's layers, then the
+ * entries of `environment`, a list of `$env` entries, outermost first. The layers of the provides
+ * being evaluated around the call are set aside for the length of it, and a handler made by `work`
+ * captures `around`, then the provides `work` evaluates around it, and nothing of `environment`.
+ * The template engine runs each computation this way, in the environment of its place.
+ */
+export function inEnvironment(context, nodeIndex, environment, around, work) {
+    const state = context.evaluation.env;
+    const base = Math.min(state.base, state.layers.length);
+    const layers = state.layers.splice(base);
+    const provided = state.provided;
+    const providedBase = state.providedBase;
+    state.provided = [];
+    try {
+        // The environment's entries are layers of the place for the length of the work: a read of a
+        // value one of them sets is a read of the place's value.
+        return withRunEnvironment(context, nodeIndex, environment, around, () => {
+            state.base = state.layers.length;
+            state.providedBase = state.provided.length;
+            return work();
+        });
+    }
+    finally {
+        state.base = base;
+        state.providedBase = providedBase;
+        state.layers.length = base;
+        state.layers.push(...layers);
+        state.provided = provided;
+    }
+}
+/** Whether a layer of the place, below the call's own, sets `key` wholly or at a path. */
+export function placeSets(state, key) {
+    for (let position = 0; position < state.base; position += 1) {
+        const layer = state.layers[position];
+        if (layer.set && layer.key === key) {
+            return true;
+        }
+    }
+    return false;
+}
+/** Whether a layer the call pushed itself, below `start`, sets or caps one of `keys`. */
+export function pushedTouches(state, keys, start) {
+    const wanted = new Set(keys);
+    for (let position = state.base; position < Math.min(start, state.layers.length); position += 1) {
+        if (wanted.has(state.layers[position].key)) {
+            return true;
+        }
+    }
+    return false;
+}
+/** The value of the environment value with key `key` where the evaluation stands. */
+export function environmentValueOf(context, key) {
+    const target = environmentIndex(context.program).qualified.get(key);
+    if (target === undefined) {
+        fail("nx-ir-environment-name", `The program declares no environment value '${key}'.`);
+    }
+    return environmentValue({ ...declarationContext(context.program, target.linked, target.declaration, context.evaluation), depth: 0 }, undefined, target);
+}
 /** Pushes `layer`, giving it the next identity of the call. */
 export function pushEnvironmentLayer(state, layer) {
     state.layers.push({ ...layer, id: state.nextId });
@@ -319,20 +474,76 @@ export function derivedResult(evaluation, key, work) {
             for (const read of kept.reads.keys()) {
                 noteEnvironmentRead(state, read);
             }
+            addUse(state, kept.tracked);
             return kept.value;
         }
     }
+    const engine = evaluation.engine;
+    if (engine === undefined) {
+        const recording = { start, reads: new Map() };
+        state.evaluating.push(recording);
+        let value;
+        try {
+            value = work();
+        }
+        finally {
+            state.evaluating.pop();
+        }
+        state.derived.set(key, { value, reads: recording.reads, tracked: undefined });
+        return value;
+    }
+    return derivedForEngine(evaluation, engine, key, start, work);
+}
+/** `derivedResult` in a call the template engine makes, which keeps results from one computation to the next. */
+function derivedForEngine(evaluation, engine, key, start, work) {
+    const state = evaluation.env;
+    const taken = engine.takeKept(evaluation, key, start);
+    if (taken !== undefined) {
+        return taken.value;
+    }
     const recording = { start, reads: new Map() };
     state.evaluating.push(recording);
+    const tracks = state.tracks;
+    const depth = tracks.length;
+    const track = { leaves: new Set(), low: undefined, inputs: [] };
+    tracks.push(track);
+    const mark = engine.beginDerived();
     let value;
     try {
         value = work();
     }
     finally {
         state.evaluating.pop();
+        tracks.length = depth;
     }
-    state.derived.set(key, { value, reads: recording.reads });
+    // A layer at or above where the evaluation began is its own.
+    const passed = track.low !== undefined && track.low < start ? track.low : undefined;
+    const reusable = engine.endDerived(mark, evaluation, key, start, value, track, passed);
+    const tracked = { leaves: track.leaves, passed, inputs: track.inputs };
+    addUse(state, tracked);
+    // A result that holds a fragment, or what a fragment or a handler in it captured, is the
+    // result of this use only.
+    if (reusable && !holdsFragment(value)) {
+        state.derived.set(key, { value, reads: recording.reads, tracked });
+    }
     return value;
+}
+/**
+ * Enters a result the engine kept into the call's own reuse, as if it had been evaluated at
+ * `start`, with the values it read at any depth, and notes its reads in every derived evaluation
+ * under way.
+ */
+export function enterKept(evaluation, key, start, value, use, hold) {
+    const state = evaluation.env;
+    const reads = new Map();
+    for (const leaf of use.leaves) {
+        reads.set(leaf, environmentToken(state, leaf, start));
+        noteEnvironmentRead(state, leaf);
+    }
+    addUse(state, use);
+    if (hold) {
+        state.derived.set(key, { value, reads, tracked: use });
+    }
 }
 /**
  * Resolves and checks the environment a call was given, before anything is evaluated. A root
@@ -440,6 +651,28 @@ export function evalEnvironmentRead(context, nodeIndex, entry) {
  * value while its default is evaluated is a cycle.</para>
  */
 function environmentValue(context, nodeIndex, target) {
+    const tracks = context.evaluation.env.tracks;
+    if (tracks === undefined) {
+        return readEnvironment(context, nodeIndex, target, undefined);
+    }
+    // In a call that tracks what it reads, the read is tracked: what it found, how, and what it
+    // evaluated on its way.
+    const depth = tracks.length;
+    tracks.push({ leaves: new Set(), low: undefined, inputs: [] });
+    const info = { ownWhole: false, low: undefined, host: false, capped: false, beneath: undefined };
+    let value;
+    try {
+        value = readEnvironment(context, nodeIndex, target, info);
+    }
+    catch (error) {
+        tracks.length = depth;
+        throw error;
+    }
+    tracks.length = depth + 1;
+    endRead(context.evaluation.env, target.key, info);
+    return value;
+}
+function readEnvironment(context, nodeIndex, target, info) {
     const state = context.evaluation.env;
     noteEnvironmentRead(state, target.key);
     const own = [];
@@ -455,6 +688,15 @@ function environmentValue(context, nodeIndex, target) {
         }
         if (!layer.set) {
             const below = layer.below;
+            if (info !== undefined) {
+                info.low = lowest(info.low, position);
+                // A read inside the source of a layer the call pushed itself goes on to what is beneath
+                // that layer, which a lookup at the place would find too. A read inside any other source
+                // is one that source's read stands for.
+                if (!("layer" in below && below.layer >= state.base)) {
+                    info.capped = true;
+                }
+            }
             if ("layer" in below) {
                 position = below.layer;
                 continue;
@@ -466,11 +708,22 @@ function environmentValue(context, nodeIndex, target) {
             environmentCycle(context, nodeIndex, target);
         }
         const isOwn = position >= state.base;
+        if (info !== undefined) {
+            if (isOwn) {
+                info.low = lowest(info.low, position);
+            }
+            else {
+                info.host = true;
+            }
+        }
         const value = environmentSourceValue(context, nodeIndex, target, { layer: position }, layer.source, layer);
         const patch = layer.bundle && isUpdateRecordValue(value);
         if (layer.path.length === 0 && !patch) {
             if (isOwn) {
                 // Set by the call itself: nothing beneath it is read.
+                if (info !== undefined) {
+                    info.ownWhole = true;
+                }
                 return applyPendingOverrides(context, nodeIndex, value, own);
             }
             found = value;
@@ -482,7 +735,11 @@ function environmentValue(context, nodeIndex, target) {
         found = state.roots.get(target.key);
     }
     const base = found !== undefined ? found : providedOrDefault(context, nodeIndex, target, providesBelow ?? Infinity);
-    return applyPendingOverrides(context, nodeIndex, applyPendingOverrides(context, nodeIndex, base, beneath), own);
+    const value = applyPendingOverrides(context, nodeIndex, base, beneath);
+    if (info !== undefined && !info.capped) {
+        info.beneath = value;
+    }
+    return applyPendingOverrides(context, nodeIndex, value, own);
 }
 /** Whether a value is an update record, which a bundle entry applies as a patch. */
 function isUpdateRecordValue(value) {
@@ -736,14 +993,14 @@ function providedOrDefault(context, nodeIndex, target, below) {
                 if (declaration.kind.tag !== "environment" || environmentKey(linked, declaration) !== target.key) {
                     continue;
                 }
-                const value = derivedResult(evaluation, `p${position}`, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext)));
+                const value = derivedResult(evaluation, `p${position}`, () => derivedRun(providesContext, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext))));
                 if (provide.path.length === 0) {
                     return applyPendingOverrides(context, nodeIndex, value, pending);
                 }
                 pending.push({ path: provide.path, value, patch: false });
             }
             else {
-                const bundle = derivedResult(evaluation, `b${position}:${target.key}`, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext)));
+                const bundle = derivedResult(evaluation, `b${position}:${target.key}`, () => derivedRun(providesContext, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext))));
                 const entries = bundleEntries(providesContext, provide.value, bundle, index);
                 for (let entry = entries.length - 1; entry >= 0; entry -= 1) {
                     const { target: set, path, source } = entries[entry];
@@ -764,11 +1021,16 @@ function providedOrDefault(context, nodeIndex, target, below) {
         ...declarationContext(context.program, target.linked, target.declaration, evaluation),
         depth: context.depth,
     };
-    const value = derivedResult(evaluation, target, () => {
+    const value = derivedResult(evaluation, target, () => derivedRun(declared, () => {
         const evaluated = cappedEnvironment(evaluation, target.key, { exhausted: true }, () => evalNode(target.default, declared));
         return normalizeValue(declared, target.ty, evaluated, `environment value '${target.key}'`);
-    });
+    }));
     return applyPendingOverrides(context, nodeIndex, value, pending);
+}
+/** Runs the evaluation of a derived result of `declared`'s declaration: one `derivedRun` event in a call the engine makes. */
+function derivedRun(declared, work) {
+    const engine = declared.evaluation.engine;
+    return engine === undefined ? work() : engine.derived(declared, declared.linked, declared.declaration, work);
 }
 /** Runs `work` with a read of `key` seeing only the sources `below` gives. */
 function cappedEnvironment(evaluation, key, below, work) {
@@ -847,8 +1109,24 @@ function readOverrideCells(entry, at) {
  * outside it: a formula captured, a bundle evaluated to its entries.
  */
 function evalEnvironmentOverrides(context, nodeIndex, entry, at) {
-    const image = context.linked.module.artifact;
     const { overrides, next } = readOverrideCells(entry, at);
+    return { evaluated: evalOverrideCells(context, nodeIndex, overrides), next };
+}
+/** The overrides and the body of an `envProvide` node. */
+export function provideCells(entry) {
+    const { overrides, next } = readOverrideCells(entry, 1);
+    return { overrides, body: entry[next] };
+}
+/** The `$env` entry one override of an `envProvide` node gives, evaluated outside the node. */
+export function overrideEntry(context, nodeIndex, override) {
+    const value = environmentEntryValues(evalOverrideCells(context, nodeIndex, [override]), true).pop();
+    if (value === undefined) {
+        fail("nx-ir-malformed", "An override gave no entry.", context, nodeIndex);
+    }
+    return value;
+}
+function evalOverrideCells(context, nodeIndex, overrides) {
+    const image = context.linked.module.artifact;
     const evaluated = [];
     for (const override of overrides) {
         if (override.target === undefined) {
@@ -865,7 +1143,7 @@ function evalEnvironmentOverrides(context, nodeIndex, entry, at) {
             : { value: evalNode(override.value, context) };
         evaluated.push({ set: { target, path, source } });
     }
-    return { evaluated, next };
+    return evaluated;
 }
 /**
  * An `envProvide` node: the overrides evaluated outside, the body inside them, and the overrides
@@ -941,6 +1219,11 @@ export function stampEnvironment(context, nodeIndex, value, entries, index) {
     }
     if (Array.isArray(value)) {
         return value.map((item) => stampEnvironment(context, nodeIndex, item, entries, index));
+    }
+    if (value instanceof NxFragment) {
+        // The walk stops at a fragment: the overrides go in front of any already on it, and become
+        // layers of the instance when it is placed.
+        return value.with({ stamps: [...entries, ...value.stamps] }).value;
     }
     if (!isObject(value) || Object.getPrototypeOf(value) !== Object.prototype || isActionHandler(value)) {
         return value;

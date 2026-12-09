@@ -44,7 +44,7 @@ const functionTypeName = "Function";
  * to `int32` rather than to ranges — it is the same for any `int32` in this backend — and
  * `docs/nx-ir-format.md` records it.</para>
  */
-function integerRange(value) {
+export function integerRange(value) {
     if (!isObject(value)) {
         return undefined;
     }
@@ -81,6 +81,135 @@ export function evaluateFunction(program, name, args = [], options = {}) {
         const result = invokeFunction(linkedProgram, linkedProgram.entry, declaration, read, evaluation, 0, true);
         return entryResult(declarationContext(linkedProgram, linkedProgram.entry, declaration, evaluation), result);
     });
+}
+/**
+ * A construction the template engine left unevaluated: what it constructs, where, and what its
+ * nodes read. Only a call the engine makes holds one. Placing it instantiates its template; an
+ * operation that needs what it holds evaluates it, as ordinary evaluation would have where it was
+ * written ({@link EngineHooks.forced}).
+ */
+export class NxFragment {
+    linked;
+    declaration;
+    depth;
+    node;
+    template;
+    tnode;
+    typeName;
+    isData;
+    frame;
+    around;
+    environment;
+    stamps;
+    ns;
+    deferred;
+    scope;
+    constructor(linked, declaration, depth, 
+    /** The construction node, and the template node it is the root of. */
+    node, template, tnode, 
+    /** The `$type` its construction gives. */
+    typeName, 
+    /** Whether it constructs a record or a union case, which holds the environment it was made in. */
+    isData, 
+    /** The slots its nodes read, as the frame held them where it was made. */
+    frame, 
+    /** The overrides written around it, as a handler made there would capture them. */
+    around, 
+    /** For data, the whole environment it was made in, as `$env` entries. */
+    environment, 
+    /** The overrides stamped on it since, outermost first. */
+    stamps, 
+    /** The namespace context it was made in, for a node that is not its template's root. */
+    ns, 
+    /** The `envContent` node that yielded it, when one did. */
+    deferred, 
+    /** The scope of the computation that made it. */
+    scope) {
+        this.linked = linked;
+        this.declaration = declaration;
+        this.depth = depth;
+        this.node = node;
+        this.template = template;
+        this.tnode = tnode;
+        this.typeName = typeName;
+        this.isData = isData;
+        this.frame = frame;
+        this.around = around;
+        this.environment = environment;
+        this.stamps = stamps;
+        this.ns = ns;
+        this.deferred = deferred;
+        this.scope = scope;
+    }
+    /** The fragment as a value the evaluator carries. */
+    get value() {
+        return this;
+    }
+    /** The fragment with other stamps or another `deferred`. */
+    with(change) {
+        return new NxFragment(this.linked, this.declaration, this.depth, this.node, this.template, this.tnode, this.typeName, this.isData, change.frame ?? this.frame, this.around, this.environment, change.stamps ?? this.stamps, this.ns, change.deferred ?? this.deferred, this.scope);
+    }
+}
+/** `value`, evaluated if it is a fragment: for an operation that needs what a fragment holds. */
+export function force(context, value) {
+    return value instanceof NxFragment ? context.evaluation.engine.forced(context, value) : value;
+}
+/** Whether `value` holds a fragment at any depth. */
+export function holdsFragment(value) {
+    if (value instanceof NxFragment) {
+        return true;
+    }
+    if (Array.isArray(value)) {
+        return value.some(holdsFragment);
+    }
+    if (isObject(value) && Object.getPrototypeOf(value) === Object.prototype && !isActionHandler(value)) {
+        for (const key in value) {
+            if (holdsFragment(value[key])) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+/**
+ * `value` with every fragment it holds evaluated, at any depth. With `deferred`, a fragment an
+ * `envContent` node yielded is evaluated too, as `==` and a write to state need; without, it stays
+ * as it is, as the formula it stands for would, with its captures forced the same way.
+ */
+export function forceHeld(context, value, deferred) {
+    if (context.evaluation.engine === undefined || !holdsFragment(value)) {
+        return value;
+    }
+    if (value instanceof NxFragment) {
+        if (value.deferred !== undefined && !deferred) {
+            return value.frame.some(holdsFragment)
+                ? value.with({ frame: value.frame.map((captured) => (captured === undefined ? captured : forceHeld(context, captured, false))) }).value
+                : value;
+        }
+        return forceHeld(context, force(context, value), deferred);
+    }
+    if (Array.isArray(value)) {
+        return value.map((item) => forceHeld(context, item, deferred));
+    }
+    const forced = {};
+    for (const [key, field] of Object.entries(value)) {
+        forced[key] = forceHeld(context, field, deferred);
+    }
+    return carryOrigin(forced, value, context.evaluation);
+}
+/** Runs `work` with every construction it evaluates evaluated as ordinary evaluation evaluates it. */
+export function forcing(evaluation, work) {
+    const engine = evaluation.engine;
+    if (engine === undefined) {
+        return work();
+    }
+    engine.forcing += 1;
+    try {
+        return work();
+    }
+    finally {
+        engine.forcing -= 1;
+    }
 }
 /**
  * The origins kept for each instance's lineage, so a dispatch finds the origins of the records its
@@ -162,6 +291,7 @@ export function evaluate(options, input, run) {
         callSites: origins?.includeCallSites === true ? [] : undefined,
         environment: options.environment ?? rootEnvironment,
         env: newEnvironmentState(),
+        engine: undefined,
     };
     if (!(evaluation.environment instanceof NxEnvironment)) {
         fail("nx-ir-options", "The environment option must be an environment made with environment(values).");
@@ -239,6 +369,7 @@ function clearedUsage(usage) {
         sink.inputSize = 0;
         delete sink.operations;
         delete sink.inputSize;
+        delete sink.fuel;
     }
     catch {
         fail("nx-ir-options", "The usage option must be an object the runtime can write to: its members could not be set and removed.");
@@ -373,6 +504,21 @@ function invokeFunction(program, linked, declaration, args, evaluation, depth, f
     if (kind.tag !== "function") {
         fail("nx-ir-call", `'${declaration.name}' is not a function.`);
     }
+    const context = bindParameters(program, linked, declaration, args, evaluation, depth, fromHost);
+    const result = evalNode(kind.body, context);
+    return kind.result === undefined
+        ? result
+        : normalizeValue(context, kind.result, result, `return value for '${declaration.name}'`);
+}
+/**
+ * Binds the parameters of the function `declaration` to `args`, each normalized at its type, a
+ * default evaluated for one left out, and returns the context whose frame holds them.
+ */
+export function bindParameters(program, linked, declaration, args, evaluation, depth, fromHost) {
+    const kind = declaration.kind;
+    if (kind.tag !== "function") {
+        fail("nx-ir-call", `'${declaration.name}' is not a function.`);
+    }
     requireArgumentCount(declaration.name, kind.params, args.length);
     const frame = [];
     const context = { program, linked, declaration, frame, evaluation, depth };
@@ -410,10 +556,7 @@ function invokeFunction(program, linked, declaration, args, evaluation, depth, f
             throw error instanceof NxIrRuntimeError ? namingArgument(error, param.name, evaluation) : error;
         }
     });
-    const result = evalNode(kind.body, context);
-    return kind.result === undefined
-        ? result
-        : normalizeValue(context, kind.result, result, `return value for '${declaration.name}'`);
+    return context;
 }
 /**
  * The failure of the host's call in the binding of `argument`, with the argument named on each
@@ -463,7 +606,7 @@ function readHostArguments(args, params, evaluation) {
  * holds under a name the function does not declare, which is dropped, as the subset rule allows,
  * but is read, and is in no argument.
  */
-function readNamedHostArguments(args, params, evaluation) {
+export function readNamedHostArguments(args, params, evaluation) {
     requirePlainRecord(args, "the arguments callFunction is given");
     const declared = new Set(params.map((param) => param.name));
     for (const key of Object.keys(args)) {
@@ -543,7 +686,7 @@ function evalItemInto(index, context, builder, items) {
     }
 }
 /** The branch an `if` or `if … is` takes, `undefined` when it takes none. */
-function takenBranch(context, entry, index) {
+export function takenBranch(context, entry, index) {
     if (entry[0] === nodeKinds.if) {
         if (requireBoolean(context, index, evalNode(entry[1], context), "if condition")) {
             return entry[2];
@@ -568,12 +711,22 @@ function takenBranch(context, entry, index) {
             const kind = entryAt(context, node)[0];
             if (!ran && (kind === nodeKinds.record || kind === nodeKinds.unionCase || kind === nodeKinds.element || kind === nodeKinds.component)) {
                 ran = true;
-                scrutinee = runIfContent(context, index, scrutinee);
+                scrutinee = runIfContent(context, index, force(context, scrutinee));
             }
-            matched =
-                kind === nodeKinds.interval
-                    ? intervalPatternMatches(context, scrutinee, node)
-                    : patternMatches(scrutinee, evalPattern(context, node), context, node);
+            if (kind === nodeKinds.interval) {
+                matched = intervalPatternMatches(context, scrutinee, node);
+                continue;
+            }
+            let tested = evalPattern(context, node);
+            if (context.evaluation.engine !== undefined && !isEmptyValue(tested) && !(isObject(tested) && typeof tested.$type === "string")) {
+                // Where the pattern is compared by equality, the comparison reads every level. A fragment
+                // is one element, which no such pattern equals: it stays as it is.
+                if (!(scrutinee instanceof NxFragment)) {
+                    scrutinee = forceHeld(context, scrutinee, false);
+                }
+                tested = forceHeld(context, tested, false);
+            }
+            matched = patternMatches(scrutinee, tested, context, node);
         }
         const body = entry[position + 1 + patterns];
         if (matched) {
@@ -695,6 +848,27 @@ export function evalNode(index, context) {
         nestingExceeded(context, index);
     }
     evaluation.nesting += 1;
+    const value = evaluation.engine === undefined ? evalNodeKind(index, context) : evalAttached(index, context, evaluation.engine);
+    evaluation.nesting -= 1;
+    return value;
+}
+/** Evaluates a node in a call the template engine makes: as the engine says, or as ordinary evaluation does. */
+function evalAttached(index, context, engine) {
+    if (engine.forcing === 0) {
+        const made = engine.intercept(index, context);
+        if (made !== undefined) {
+            return made;
+        }
+    }
+    return evalNodeKind(index, context);
+}
+/** Evaluates a node as ordinary evaluation does, whatever the engine says of the node itself. */
+export function evalPlain(index, context) {
+    const evaluation = context.evaluation;
+    if (evaluation.nesting >= MAX_EXPRESSION_NESTING) {
+        nestingExceeded(context, index);
+    }
+    evaluation.nesting += 1;
     const value = evalNodeKind(index, context);
     evaluation.nesting -= 1;
     return value;
@@ -795,11 +969,13 @@ function evalNodeKind(index, context) {
             // An optional that holds an item runs the body once, and the product of `?` with the body's
             // occurrence is the body's own, so the body's value is the loop's value unchanged: an item
             // stays an item rather than becoming a one-element array, as in the interpreter.
+            const engine = context.evaluation.engine;
             if (!Array.isArray(iterable) && !isEmptyValue(iterable)) {
                 context.frame[itemSlot] = iterable;
                 if (indexSlot !== NX_IR_NONE) {
                     context.frame[indexSlot] = 0;
                 }
+                engine?.iteration(context, index);
                 return evalNode(entry[6], context);
             }
             const items = Array.isArray(iterable) ? iterable : [];
@@ -811,6 +987,7 @@ function evalNodeKind(index, context) {
                 if (indexSlot !== NX_IR_NONE) {
                     context.frame[indexSlot] = position;
                 }
+                engine?.iteration(context, index);
                 evalItemInto(entry[6], context, index, results);
             });
             return results;
@@ -828,21 +1005,23 @@ function evalNodeKind(index, context) {
             const itemSlot = entry[1];
             const indexSlot = entry[3];
             const results = [];
+            const engine = context.evaluation.engine;
             for (let position = 0; position < range.count; position += 1) {
                 context.frame[itemSlot] = range.start + position;
                 if (indexSlot !== NX_IR_NONE) {
                     context.frame[indexSlot] = position;
                 }
+                engine?.iteration(context, index);
                 evalItemInto(entry[6], context, index, results);
             }
             return results;
         }
         case nodeKinds.member:
             // A member read of a markup formula reads the element its run gives.
-            return readMember(context, index, runIfContent(context, index, evalNode(entry[1], context)), image.string(entry[2]));
+            return readMember(context, index, runIfContent(context, index, force(context, evalNode(entry[1], context))), image.string(entry[2]));
         case nodeKinds.optionalMember: {
             // `x?.m`: the receiver is evaluated once; when it is empty so is the result.
-            const receiver = optionalItem(evalNode(entry[1], context));
+            const receiver = optionalItem(force(context, evalNode(entry[1], context)));
             return receiver === undefined ? [] : readMember(context, index, runIfContent(context, index, receiver), image.string(entry[2]));
         }
         case nodeKinds.exists:
@@ -885,8 +1064,10 @@ function evalNodeKind(index, context) {
             return evalEnvironmentProvide(context, index, entry);
         case nodeKinds.envUpdate:
             return evalEnvironmentBundle(context, index, entry);
-        case nodeKinds.envContent:
-            return captureContent(context, index, entry[1]);
+        case nodeKinds.envContent: {
+            const engine = context.evaluation.engine;
+            return engine === undefined ? captureContent(context, index, entry[1]) : engine.content(context, index, entry[1]);
+        }
         default:
             fail("nx-ir-expression", `Unknown NX IR node kind '${String(entry[0])}'.`, context, index);
     }
@@ -975,6 +1156,7 @@ function evalActionHandler(context, nodeIndex, entry) {
         environment: entry.length > 10 ? capturedOverrides(context.evaluation.env) : undefined,
     };
     madeHandlers.add(handler);
+    context.evaluation.engine?.madeHandler(entry.length > 10);
     return internal(handler);
 }
 function evalConstant(context, constantIndex, nodeIndex) {
@@ -1007,8 +1189,12 @@ function evalReference(context, slot, name, nodeIndex) {
         // The value reads no local, so it is reused while what it read is unchanged.
         return derivedResult(context.evaluation, declaration, () => {
             const valueContext = { ...context, linked, declaration, frame: [] };
-            const value = evalNode(kind.value, valueContext);
-            return kind.ty === undefined ? value : normalizeValue(valueContext, kind.ty, value, `value '${declaration.name}'`);
+            const run = () => {
+                const value = evalNode(kind.value, valueContext);
+                return kind.ty === undefined ? value : normalizeValue(valueContext, kind.ty, value, `value '${declaration.name}'`);
+            };
+            const engine = context.evaluation.engine;
+            return engine === undefined ? run() : engine.derived(valueContext, linked, declaration, run);
         });
     }
     fail("nx-ir-reference", `Declaration '${name}' cannot be used as a value.`, context, nodeIndex);
@@ -1038,6 +1224,19 @@ function evalCall(context, nodeIndex, entry) {
         const node = entry[position];
         args.push(node === NX_IR_NONE ? undefined : evalNode(node, context));
     }
+    const engine = context.evaluation.engine;
+    if (engine !== undefined) {
+        const outer = engine.call(context, nodeIndex, callee.linked, callee.declaration);
+        try {
+            return invokeFunction(context.program, callee.linked, callee.declaration, args, context.evaluation, context.depth + 1, false);
+        }
+        catch (error) {
+            throw mathCallOrigin(error, context, nodeIndex);
+        }
+        finally {
+            engine.leave(outer);
+        }
+    }
     try {
         return withOriginCall(context, nodeIndex, () => invokeFunction(context.program, callee.linked, callee.declaration, args, context.evaluation, context.depth + 1, false));
     }
@@ -1055,6 +1254,19 @@ function evalNamedCall(context, nodeIndex, entry) {
         fail("nx-ir-call", "NX IR named call callee did not evaluate to a function value.", context, nodeIndex);
     }
     const { properties } = propertiesAt(context, entry, 2);
+    const engine = context.evaluation.engine;
+    if (engine !== undefined) {
+        const outer = engine.call(context, nodeIndex, callee.linked, callee.declaration);
+        try {
+            return invokeFunctionByName(context.program, callee, properties, context.evaluation, context.depth + 1);
+        }
+        catch (error) {
+            throw mathCallOrigin(error, context, nodeIndex);
+        }
+        finally {
+            engine.leave(outer);
+        }
+    }
     try {
         return withOriginCall(context, nodeIndex, () => invokeFunctionByName(context.program, callee, properties, context.evaluation, context.depth + 1));
     }
@@ -1310,7 +1522,7 @@ function formulasEqual(left, right, context, nodeIndex) {
  * An `envContent` node: the markup formula of `body`, capturing the locals it reads in ascending
  * slot order and the overrides of the provides around it. Capturing costs one operation.
  */
-function captureContent(context, nodeIndex, body) {
+export function captureContent(context, nodeIndex, body) {
     charge(context, nodeIndex, 1);
     const locals = {};
     for (const [slot, name] of contentSlots(context.linked, body)) {
@@ -1374,6 +1586,46 @@ function contentBuilds(program, formula) {
  * program's is refused with `nx-ir-boundary-type`.
  */
 function runContent(context, nodeIndex, formula) {
+    const { run: runContext, node, body, stamps, around } = openContent(context, nodeIndex, formula);
+    const state = context.evaluation.env;
+    const index = environmentIndex(context.program);
+    const layers = [];
+    for (const item of stamps) {
+        const bundle = isObject(item) && item.bundle !== undefined;
+        const entries = [];
+        bundleEntriesOf(runContext, node, [item], index, entries);
+        for (const { target, path, source } of entries) {
+            layers.push({ set: true, key: target.key, path, source, bundle });
+        }
+    }
+    const depth = state.layers.length;
+    state.provided.push({ own: around, whole: true });
+    for (const layer of layers) {
+        pushEnvironmentLayer(state, layer);
+    }
+    // The records a run builds are attributed to the calls the formula was captured under, not to
+    // the place: markup a library function returns maps back to the caller's source.
+    const sites = context.evaluation.callSites;
+    const placeSites = sites?.splice(0, sites.length);
+    const captured = context.evaluation.origins?.get(formula)?.callSites;
+    if (sites !== undefined && captured !== undefined) {
+        sites.push(...captured.slice().reverse());
+    }
+    let result;
+    try {
+        result = evalNode(body, runContext);
+    }
+    finally {
+        state.layers.length = depth;
+        state.provided.pop();
+        if (sites !== undefined) {
+            sites.splice(0, sites.length, ...placeSites);
+        }
+    }
+    return stampEnvironment(runContext, node, result, stamps, index);
+}
+/** Opens a markup formula. One that is not one of this program's is refused with `nx-ir-boundary-type`. */
+export function openContent(context, nodeIndex, formula) {
     const refuse = (reason) => fail("nx-ir-boundary-type", `A markup formula is not one of this program's: ${reason}.`, context, nodeIndex);
     const refusal = refusalOf(formula);
     if (refusal !== undefined) {
@@ -1418,42 +1670,7 @@ function runContent(context, nodeIndex, formula) {
     };
     const stamps = Array.isArray(formula[environmentField]) ? formula[environmentField] : [];
     const around = Array.isArray(formula.around) ? formula.around : [];
-    const state = context.evaluation.env;
-    const index = environmentIndex(context.program);
-    const layers = [];
-    for (const item of stamps) {
-        const bundle = isObject(item) && item.bundle !== undefined;
-        const entries = [];
-        bundleEntriesOf(runContext, node, [item], index, entries);
-        for (const { target, path, source } of entries) {
-            layers.push({ set: true, key: target.key, path, source, bundle });
-        }
-    }
-    const depth = state.layers.length;
-    state.provided.push({ own: around, whole: true });
-    for (const layer of layers) {
-        pushEnvironmentLayer(state, layer);
-    }
-    // The records a run builds are attributed to the calls the formula was captured under, not to
-    // the place: markup a library function returns maps back to the caller's source.
-    const sites = context.evaluation.callSites;
-    const placeSites = sites?.splice(0, sites.length);
-    const captured = context.evaluation.origins?.get(formula)?.callSites;
-    if (sites !== undefined && captured !== undefined) {
-        sites.push(...captured.slice().reverse());
-    }
-    let result;
-    try {
-        result = evalNode(body, runContext);
-    }
-    finally {
-        state.layers.length = depth;
-        state.provided.pop();
-        if (sites !== undefined) {
-            sites.splice(0, sites.length, ...placeSites);
-        }
-    }
-    return stampEnvironment(runContext, node, result, stamps, index);
+    return { run: runContext, node, body, stamps, around };
 }
 /** `value`, run when it is a markup formula: what a member read, a field pattern and text see. */
 function runIfContent(context, nodeIndex, value) {
@@ -1542,7 +1759,9 @@ function placeWalk(context, value, settle, componentNames) {
 }
 function evalIntrinsic(context, nodeIndex, entry) {
     const intrinsic = intrinsicNames[entry[1]] ?? String(entry[1]);
-    const { values: args, next } = nodesAt(context, entry, 2);
+    const { values: evaluated, next } = nodesAt(context, entry, 2);
+    // A record intrinsic reads its arguments' fields, and `diff` compares them.
+    const args = context.evaluation.engine === undefined ? evaluated : evaluated.map((value) => forceHeld(context, value, false));
     const expectArity = (arity) => {
         if (args.length !== arity) {
             fail("nx-ir-intrinsic", `Intrinsic '${intrinsic}' expects ${arity} arguments, got ${args.length}.`, context, nodeIndex);
@@ -1983,6 +2202,14 @@ export function normalizeValue(context, ty, value, path) {
     if (value === null) {
         fail("nx-ir-boundary-type", `Expected ${path} to hold a value, got null.`);
     }
+    if (value instanceof NxFragment) {
+        // A fragment is checked by the type its root constructs, without forcing it. Where that does
+        // not settle it, the value is what ordinary evaluation would check.
+        if (fragmentFits(context, ty, value, path)) {
+            return value;
+        }
+        value = force(context, value);
+    }
     switch (ty.kind) {
         case "primitive":
             return normalizePrimitiveValue(ty.name, value, path);
@@ -2015,6 +2242,49 @@ export function normalizeValue(context, ty, value, path) {
         default:
             fail("nx-ir-schema", `Unknown type kind '${String(ty.kind)}'.`);
     }
+}
+/**
+ * Whether a fragment is a value of `ty` by what its root constructs alone: its own type, a record
+ * that extends the declared one, a case of the declared union, or anything where the type takes
+ * any record.
+ */
+function fragmentFits(context, ty, fragment, path) {
+    if (ty.kind === "primitive") {
+        return ty.name === "object";
+    }
+    if (ty.kind !== "nominal") {
+        return false;
+    }
+    let resolved;
+    try {
+        resolved = resolveReference(context.linked, ty.slot, ty.name);
+    }
+    catch {
+        return false;
+    }
+    const { linked, declaration } = resolved;
+    const kind = declaration.kind;
+    const constructed = fragment.typeName;
+    if (kind.tag === "record") {
+        if (kind.updateTarget !== undefined) {
+            return false;
+        }
+        if (constructed === declaration.name) {
+            return !kind.isAbstract;
+        }
+        try {
+            resolveSubtype(context.program, constructed, `${linked.module.identity}::${declaration.name}`, declaration.name, path);
+            return true;
+        }
+        catch {
+            return false;
+        }
+    }
+    if (kind.tag === "union") {
+        return constructed.startsWith(`${declaration.name}.`)
+            && kind.cases.some((candidate) => !candidate.isConstant && candidate.name === constructed.slice(declaration.name.length + 1));
+    }
+    return true;
 }
 function normalizePrimitiveValue(name, value, path) {
     switch (name) {
@@ -2246,9 +2516,13 @@ function evalBinary(context, nodeIndex, operator, lhs, rhs) {
             return lhs + rhs;
         // Equality compares what placing would give: the formulas placing would run are run.
         case "eq":
-            return valuesEqual(placeOutput(context, lhs), placeOutput(context, rhs), budgeted(context), nodeIndex);
-        case "ne":
-            return !valuesEqual(placeOutput(context, lhs), placeOutput(context, rhs), budgeted(context), nodeIndex);
+        case "ne": {
+            // Equality compares what placing would give, and needs what a fragment holds.
+            const [left, right] = forcing(context.evaluation, () => [
+                placeOutput(context, forceHeld(context, lhs, true)), placeOutput(context, forceHeld(context, rhs, true)),
+            ]);
+            return valuesEqual(left, right, budgeted(context), nodeIndex) === (operator === "eq");
+        }
         case "lt":
             return number(lhs) < number(rhs);
         case "le":

@@ -40,6 +40,9 @@ export interface Site {
   readonly hole: number;
 }
 
+/** The site of a call's start, and the one every hook takes in the build that counts nothing. */
+export const NO_SITE: Site = { module: 0, kind: SiteKind.value, index: 0, hole: 0 };
+
 export function site(module: number, kind: SiteKind, index: number): Site {
   return { module, kind, index, hole: 0 };
 }
@@ -90,10 +93,24 @@ export class Meter {
   /** By `module, kind, index, hole, event` joined as a key; `undefined` in the guarded build. */
   readonly #counts: Map<string, { site: Site; event: MeterEvent; count: number }> | undefined;
 
+  /** The site of the computation running: where a loop iteration outside any function is counted. */
+  #site: Site = NO_SITE;
+
   constructor(maxFuel: number) {
     this.#limit = maxFuel;
     this.#left = maxFuel;
     this.#counts = metered ? new Map() : undefined;
+  }
+
+  /** Makes `at` the site of the computation running, and returns the one it replaces. */
+  enter(at: Site): Site {
+    const outer = this.#site;
+    this.#site = at;
+    return outer;
+  }
+
+  get site(): Site {
+    return this.#site;
   }
 
   /** The fuel the call has spent. A charge that was refused is not counted. */
@@ -104,7 +121,10 @@ export class Meter {
   #spend(units: number): void {
     if (units > this.#left) {
       this.#left = 0;
-      failLimit({ name: "maxFuel", value: this.#limit }, `The call ran out of fuel: its maxFuel is ${this.#limit}.`);
+      failLimit(
+        { name: "maxFuel", value: this.#limit },
+        `The call ran out of fuel: it made more than the ${this.#limit} costed events maxFuel allows.`,
+      );
     }
     this.#left -= units;
   }

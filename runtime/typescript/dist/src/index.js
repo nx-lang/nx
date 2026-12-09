@@ -5190,8 +5190,73 @@ function environmentByHostName(index, name) {
   }
   fail("nx-ir-environment-name", `The program declares no environment value named '${name}'.`);
 }
+function addInput(track, input) {
+  const keyed = (kind) => kind === "root" || kind === "override" || kind === "unchecked";
+  const known2 = track.inputs.some((held) => keyed(held.kind) && keyed(input.kind) ? held.key === input.key : held.kind === input.kind);
+  if (!known2) {
+    track.inputs.push(input);
+  }
+}
+function lowest(left, right) {
+  return left === void 0 ? right : right === void 0 ? left : Math.min(left, right);
+}
+function addUse(state, use) {
+  const top = state.tracks?.[state.tracks.length - 1];
+  if (top === void 0 || use === void 0) {
+    return;
+  }
+  for (const leaf of use.leaves) {
+    top.leaves.add(leaf);
+  }
+  top.low = lowest(top.low, use.passed);
+  for (const input of use.inputs) {
+    addInput(top, input);
+  }
+}
+function endRead(state, key, info) {
+  const tracks = state.tracks;
+  const track = tracks.pop();
+  const parent = tracks[tracks.length - 1];
+  if (parent === void 0) {
+    return;
+  }
+  if (!info.ownWhole) {
+    track.leaves.add(key);
+  }
+  for (const leaf of track.leaves) {
+    parent.leaves.add(leaf);
+  }
+  const nested = track.low;
+  parent.low = lowest(parent.low, lowest(nested, info.low));
+  if (!info.ownWhole && !info.capped) {
+    if (info.host) {
+      if (nested === void 0) {
+        if (info.beneath !== void 0) {
+          addInput(parent, { kind: "override", key, value: info.beneath });
+        }
+        return;
+      }
+      addInput(parent, { kind: "unchecked", key });
+    } else {
+      addInput(parent, { kind: "root", key });
+    }
+  }
+  for (const input of track.inputs) {
+    addInput(parent, input);
+  }
+}
 function newEnvironmentState() {
-  return { layers: [], base: 0, roots: /* @__PURE__ */ new Map(), nextId: 0, derived: /* @__PURE__ */ new Map(), evaluating: [], provided: [] };
+  return {
+    layers: [],
+    base: 0,
+    roots: /* @__PURE__ */ new Map(),
+    nextId: 0,
+    derived: /* @__PURE__ */ new Map(),
+    evaluating: [],
+    provided: [],
+    providedBase: 0,
+    tracks: void 0
+  };
 }
 function capturedOverrides(state) {
   const levels = state.provided;
@@ -5273,18 +5338,52 @@ function derivedResult(evaluation, key, work) {
       for (const read of kept.reads.keys()) {
         noteEnvironmentRead(state, read);
       }
+      addUse(state, kept.tracked);
       return kept.value;
     }
   }
+  const engine = evaluation.engine;
+  if (engine === void 0) {
+    const recording = { start, reads: /* @__PURE__ */ new Map() };
+    state.evaluating.push(recording);
+    let value;
+    try {
+      value = work();
+    } finally {
+      state.evaluating.pop();
+    }
+    state.derived.set(key, { value, reads: recording.reads, tracked: void 0 });
+    return value;
+  }
+  return derivedForEngine(evaluation, engine, key, start, work);
+}
+function derivedForEngine(evaluation, engine, key, start, work) {
+  const state = evaluation.env;
+  const taken = engine.takeKept(evaluation, key, start);
+  if (taken !== void 0) {
+    return taken.value;
+  }
   const recording = { start, reads: /* @__PURE__ */ new Map() };
   state.evaluating.push(recording);
+  const tracks = state.tracks;
+  const depth = tracks.length;
+  const track = { leaves: /* @__PURE__ */ new Set(), low: void 0, inputs: [] };
+  tracks.push(track);
+  const mark = engine.beginDerived();
   let value;
   try {
     value = work();
   } finally {
     state.evaluating.pop();
+    tracks.length = depth;
   }
-  state.derived.set(key, { value, reads: recording.reads });
+  const passed = track.low !== void 0 && track.low < start ? track.low : void 0;
+  const reusable = engine.endDerived(mark, evaluation, key, start, value, track, passed);
+  const tracked = { leaves: track.leaves, passed, inputs: track.inputs };
+  addUse(state, tracked);
+  if (reusable && !holdsFragment(value)) {
+    state.derived.set(key, { value, reads: recording.reads, tracked });
+  }
   return value;
 }
 function beginEnvironment(program, evaluation) {
@@ -5370,6 +5469,25 @@ function evalEnvironmentRead(context, nodeIndex, entry) {
   return environmentValue(context, nodeIndex, environmentTarget(context, nodeIndex, entry[1], image.string(entry[2])));
 }
 function environmentValue(context, nodeIndex, target) {
+  const tracks = context.evaluation.env.tracks;
+  if (tracks === void 0) {
+    return readEnvironment(context, nodeIndex, target, void 0);
+  }
+  const depth = tracks.length;
+  tracks.push({ leaves: /* @__PURE__ */ new Set(), low: void 0, inputs: [] });
+  const info = { ownWhole: false, low: void 0, host: false, capped: false, beneath: void 0 };
+  let value;
+  try {
+    value = readEnvironment(context, nodeIndex, target, info);
+  } catch (error) {
+    tracks.length = depth;
+    throw error;
+  }
+  tracks.length = depth + 1;
+  endRead(context.evaluation.env, target.key, info);
+  return value;
+}
+function readEnvironment(context, nodeIndex, target, info) {
   const state = context.evaluation.env;
   noteEnvironmentRead(state, target.key);
   const own = [];
@@ -5385,6 +5503,12 @@ function environmentValue(context, nodeIndex, target) {
     }
     if (!layer.set) {
       const below = layer.below;
+      if (info !== void 0) {
+        info.low = lowest(info.low, position);
+        if (!("layer" in below && below.layer >= state.base)) {
+          info.capped = true;
+        }
+      }
       if ("layer" in below) {
         position = below.layer;
         continue;
@@ -5396,22 +5520,36 @@ function environmentValue(context, nodeIndex, target) {
       environmentCycle(context, nodeIndex, target);
     }
     const isOwn = position >= state.base;
-    const value = environmentSourceValue(context, nodeIndex, target, { layer: position }, layer.source, layer);
-    const patch = layer.bundle && isUpdateRecordValue(value);
+    if (info !== void 0) {
+      if (isOwn) {
+        info.low = lowest(info.low, position);
+      } else {
+        info.host = true;
+      }
+    }
+    const value2 = environmentSourceValue(context, nodeIndex, target, { layer: position }, layer.source, layer);
+    const patch = layer.bundle && isUpdateRecordValue(value2);
     if (layer.path.length === 0 && !patch) {
       if (isOwn) {
-        return applyPendingOverrides(context, nodeIndex, value, own);
+        if (info !== void 0) {
+          info.ownWhole = true;
+        }
+        return applyPendingOverrides(context, nodeIndex, value2, own);
       }
-      found = value;
+      found = value2;
       break;
     }
-    (isOwn ? own : beneath).push({ path: layer.path, value, patch });
+    (isOwn ? own : beneath).push({ path: layer.path, value: value2, patch });
   }
   if (found === void 0 && providesBelow === void 0) {
     found = state.roots.get(target.key);
   }
   const base = found !== void 0 ? found : providedOrDefault(context, nodeIndex, target, providesBelow ?? Infinity);
-  return applyPendingOverrides(context, nodeIndex, applyPendingOverrides(context, nodeIndex, base, beneath), own);
+  const value = applyPendingOverrides(context, nodeIndex, base, beneath);
+  if (info !== void 0 && !info.capped) {
+    info.beneath = value;
+  }
+  return applyPendingOverrides(context, nodeIndex, value, own);
 }
 function isUpdateRecordValue(value) {
   return isObject(value) && typeof value.$type === "string" && value.$type.endsWith(".Update");
@@ -5638,13 +5776,13 @@ function providedOrDefault(context, nodeIndex, target, below) {
         if (declaration.kind.tag !== "environment" || environmentKey(linked, declaration) !== target.key) {
           continue;
         }
-        const value2 = derivedResult(evaluation, `p${position}`, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext)));
+        const value2 = derivedResult(evaluation, `p${position}`, () => derivedRun(providesContext, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext))));
         if (provide.path.length === 0) {
           return applyPendingOverrides(context, nodeIndex, value2, pending);
         }
         pending.push({ path: provide.path, value: value2, patch: false });
       } else {
-        const bundle = derivedResult(evaluation, `b${position}:${target.key}`, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext)));
+        const bundle = derivedResult(evaluation, `b${position}:${target.key}`, () => derivedRun(providesContext, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext))));
         const entries = bundleEntries(providesContext, provide.value, bundle, index);
         for (let entry = entries.length - 1; entry >= 0; entry -= 1) {
           const { target: set, path, source } = entries[entry];
@@ -5665,11 +5803,15 @@ function providedOrDefault(context, nodeIndex, target, below) {
     ...declarationContext(context.program, target.linked, target.declaration, evaluation),
     depth: context.depth
   };
-  const value = derivedResult(evaluation, target, () => {
+  const value = derivedResult(evaluation, target, () => derivedRun(declared, () => {
     const evaluated = cappedEnvironment(evaluation, target.key, { exhausted: true }, () => evalNode(target.default, declared));
     return normalizeValue(declared, target.ty, evaluated, `environment value '${target.key}'`);
-  });
+  }));
   return applyPendingOverrides(context, nodeIndex, value, pending);
+}
+function derivedRun(declared, work) {
+  const engine = declared.evaluation.engine;
+  return engine === void 0 ? work() : engine.derived(declared, declared.linked, declared.declaration, work);
 }
 function cappedEnvironment(evaluation, key, below, work) {
   const layers = evaluation.env.layers;
@@ -5740,8 +5882,11 @@ function readOverrideCells(entry, at) {
   return { overrides, next: position };
 }
 function evalEnvironmentOverrides(context, nodeIndex, entry, at) {
-  const image = context.linked.module.artifact;
   const { overrides, next } = readOverrideCells(entry, at);
+  return { evaluated: evalOverrideCells(context, nodeIndex, overrides), next };
+}
+function evalOverrideCells(context, nodeIndex, overrides) {
+  const image = context.linked.module.artifact;
   const evaluated = [];
   for (const override of overrides) {
     if (override.target === void 0) {
@@ -5756,7 +5901,7 @@ function evalEnvironmentOverrides(context, nodeIndex, entry, at) {
     const source = override.formula ? { formula: captureEnvironmentFormula(context, nodeIndex, override.value) } : { value: evalNode(override.value, context) };
     evaluated.push({ set: { target, path, source } });
   }
-  return { evaluated, next };
+  return evaluated;
 }
 function evalEnvironmentProvide(context, nodeIndex, entry) {
   const { evaluated, next } = evalEnvironmentOverrides(context, nodeIndex, entry, 1);
@@ -5814,6 +5959,9 @@ function stampEnvironment(context, nodeIndex, value, entries, index) {
   if (Array.isArray(value)) {
     return value.map((item) => stampEnvironment(context, nodeIndex, item, entries, index));
   }
+  if (value instanceof NxFragment) {
+    return value.with({ stamps: [...entries, ...value.stamps] }).value;
+  }
   if (!isObject(value) || Object.getPrototypeOf(value) !== Object.prototype || isActionHandler(value)) {
     return value;
   }
@@ -5867,6 +6015,98 @@ function evaluateFunction(program, name, args = [], options = {}) {
     const result = invokeFunction(linkedProgram, linkedProgram.entry, declaration, read, evaluation, 0, true);
     return entryResult(declarationContext(linkedProgram, linkedProgram.entry, declaration, evaluation), result);
   });
+}
+var NxFragment = class _NxFragment {
+  linked;
+  declaration;
+  depth;
+  node;
+  template;
+  tnode;
+  typeName;
+  isData;
+  frame;
+  around;
+  environment;
+  stamps;
+  ns;
+  deferred;
+  scope;
+  constructor(linked, declaration, depth, node, template, tnode, typeName, isData, frame, around, environment2, stamps, ns, deferred, scope) {
+    this.linked = linked;
+    this.declaration = declaration;
+    this.depth = depth;
+    this.node = node;
+    this.template = template;
+    this.tnode = tnode;
+    this.typeName = typeName;
+    this.isData = isData;
+    this.frame = frame;
+    this.around = around;
+    this.environment = environment2;
+    this.stamps = stamps;
+    this.ns = ns;
+    this.deferred = deferred;
+    this.scope = scope;
+  }
+  /** The fragment as a value the evaluator carries. */
+  get value() {
+    return this;
+  }
+  /** The fragment with other stamps or another `deferred`. */
+  with(change) {
+    return new _NxFragment(this.linked, this.declaration, this.depth, this.node, this.template, this.tnode, this.typeName, this.isData, change.frame ?? this.frame, this.around, this.environment, change.stamps ?? this.stamps, this.ns, change.deferred ?? this.deferred, this.scope);
+  }
+};
+function force(context, value) {
+  return value instanceof NxFragment ? context.evaluation.engine.forced(context, value) : value;
+}
+function holdsFragment(value) {
+  if (value instanceof NxFragment) {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.some(holdsFragment);
+  }
+  if (isObject(value) && Object.getPrototypeOf(value) === Object.prototype && !isActionHandler(value)) {
+    for (const key in value) {
+      if (holdsFragment(value[key])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+function forceHeld(context, value, deferred) {
+  if (context.evaluation.engine === void 0 || !holdsFragment(value)) {
+    return value;
+  }
+  if (value instanceof NxFragment) {
+    if (value.deferred !== void 0 && !deferred) {
+      return value.frame.some(holdsFragment) ? value.with({ frame: value.frame.map((captured) => captured === void 0 ? captured : forceHeld(context, captured, false)) }).value : value;
+    }
+    return forceHeld(context, force(context, value), deferred);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => forceHeld(context, item, deferred));
+  }
+  const forced = {};
+  for (const [key, field] of Object.entries(value)) {
+    forced[key] = forceHeld(context, field, deferred);
+  }
+  return carryOrigin(forced, value, context.evaluation);
+}
+function forcing(evaluation, work) {
+  const engine = evaluation.engine;
+  if (engine === void 0) {
+    return work();
+  }
+  engine.forcing += 1;
+  try {
+    return work();
+  } finally {
+    engine.forcing -= 1;
+  }
 }
 var instanceOrigins = /* @__PURE__ */ new WeakMap();
 function originated(record, context, nodeIndex) {
@@ -5925,7 +6165,8 @@ function evaluate(options, input, run) {
     entries: [],
     callSites: origins?.includeCallSites === true ? [] : void 0,
     environment: options.environment ?? rootEnvironment,
-    env: newEnvironmentState()
+    env: newEnvironmentState(),
+    engine: void 0
   };
   if (!(evaluation.environment instanceof NxEnvironment)) {
     fail("nx-ir-options", "The environment option must be an environment made with environment(values).");
@@ -5987,6 +6228,7 @@ function clearedUsage(usage) {
     sink.inputSize = 0;
     delete sink.operations;
     delete sink.inputSize;
+    delete sink.fuel;
   } catch {
     fail("nx-ir-options", "The usage option must be an object the runtime can write to: its members could not be set and removed.");
   }
@@ -6082,6 +6324,15 @@ function invokeFunction(program, linked, declaration, args, evaluation, depth, f
   if (kind.tag !== "function") {
     fail("nx-ir-call", `'${declaration.name}' is not a function.`);
   }
+  const context = bindParameters(program, linked, declaration, args, evaluation, depth, fromHost);
+  const result = evalNode(kind.body, context);
+  return kind.result === void 0 ? result : normalizeValue(context, kind.result, result, `return value for '${declaration.name}'`);
+}
+function bindParameters(program, linked, declaration, args, evaluation, depth, fromHost) {
+  const kind = declaration.kind;
+  if (kind.tag !== "function") {
+    fail("nx-ir-call", `'${declaration.name}' is not a function.`);
+  }
   requireArgumentCount(declaration.name, kind.params, args.length);
   const frame = [];
   const context = { program, linked, declaration, frame, evaluation, depth };
@@ -6110,8 +6361,7 @@ function invokeFunction(program, linked, declaration, args, evaluation, depth, f
       throw error instanceof NxIrRuntimeError ? namingArgument(error, param.name, evaluation) : error;
     }
   });
-  const result = evalNode(kind.body, context);
-  return kind.result === void 0 ? result : normalizeValue(context, kind.result, result, `return value for '${declaration.name}'`);
+  return context;
 }
 function namingArgument(error, argument, evaluation) {
   if (evaluation.defaultFailed || !error.diagnostics.some((diagnostic2) => isAboutArgument(diagnostic2.code))) {
@@ -6213,9 +6463,20 @@ function takenBranch(context, entry, index) {
       const kind = entryAt(context, node)[0];
       if (!ran && (kind === nodeKinds.record || kind === nodeKinds.unionCase || kind === nodeKinds.element || kind === nodeKinds.component)) {
         ran = true;
-        scrutinee = runIfContent(context, index, scrutinee);
+        scrutinee = runIfContent(context, index, force(context, scrutinee));
       }
-      matched = kind === nodeKinds.interval ? intervalPatternMatches(context, scrutinee, node) : patternMatches(scrutinee, evalPattern(context, node), context, node);
+      if (kind === nodeKinds.interval) {
+        matched = intervalPatternMatches(context, scrutinee, node);
+        continue;
+      }
+      let tested = evalPattern(context, node);
+      if (context.evaluation.engine !== void 0 && !isEmptyValue(tested) && !(isObject(tested) && typeof tested.$type === "string")) {
+        if (!(scrutinee instanceof NxFragment)) {
+          scrutinee = forceHeld(context, scrutinee, false);
+        }
+        tested = forceHeld(context, tested, false);
+      }
+      matched = patternMatches(scrutinee, tested, context, node);
     }
     const body = entry[position + 1 + patterns];
     if (matched) {
@@ -6306,9 +6567,18 @@ function evalNode(index, context) {
     nestingExceeded(context, index);
   }
   evaluation.nesting += 1;
-  const value = evalNodeKind(index, context);
+  const value = evaluation.engine === void 0 ? evalNodeKind(index, context) : evalAttached(index, context, evaluation.engine);
   evaluation.nesting -= 1;
   return value;
+}
+function evalAttached(index, context, engine) {
+  if (engine.forcing === 0) {
+    const made = engine.intercept(index, context);
+    if (made !== void 0) {
+      return made;
+    }
+  }
+  return evalNodeKind(index, context);
 }
 function nestingExceeded(context, index) {
   failLimit({ name: "maxExpressionNesting", value: MAX_EXPRESSION_NESTING }, `Maximum NX IR expression nesting was exceeded: expressions nest more than ${MAX_EXPRESSION_NESTING} deep.`, context, index);
@@ -6393,11 +6663,13 @@ function evalNodeKind(index, context) {
       const iterable = evalNode(entry[5], context);
       const itemSlot = entry[1];
       const indexSlot = entry[3];
+      const engine = context.evaluation.engine;
       if (!Array.isArray(iterable) && !isEmptyValue(iterable)) {
         context.frame[itemSlot] = iterable;
         if (indexSlot !== NX_IR_NONE) {
           context.frame[indexSlot] = 0;
         }
+        engine?.iteration(context, index);
         return evalNode(entry[6], context);
       }
       const items = Array.isArray(iterable) ? iterable : [];
@@ -6407,6 +6679,7 @@ function evalNodeKind(index, context) {
         if (indexSlot !== NX_IR_NONE) {
           context.frame[indexSlot] = position;
         }
+        engine?.iteration(context, index);
         evalItemInto(entry[6], context, index, results);
       });
       return results;
@@ -6424,19 +6697,21 @@ function evalNodeKind(index, context) {
       const itemSlot = entry[1];
       const indexSlot = entry[3];
       const results = [];
+      const engine = context.evaluation.engine;
       for (let position = 0; position < range.count; position += 1) {
         context.frame[itemSlot] = range.start + position;
         if (indexSlot !== NX_IR_NONE) {
           context.frame[indexSlot] = position;
         }
+        engine?.iteration(context, index);
         evalItemInto(entry[6], context, index, results);
       }
       return results;
     }
     case nodeKinds.member:
-      return readMember(context, index, runIfContent(context, index, evalNode(entry[1], context)), image.string(entry[2]));
+      return readMember(context, index, runIfContent(context, index, force(context, evalNode(entry[1], context))), image.string(entry[2]));
     case nodeKinds.optionalMember: {
-      const receiver = optionalItem(evalNode(entry[1], context));
+      const receiver = optionalItem(force(context, evalNode(entry[1], context)));
       return receiver === void 0 ? [] : readMember(context, index, runIfContent(context, index, receiver), image.string(entry[2]));
     }
     case nodeKinds.exists:
@@ -6475,8 +6750,10 @@ function evalNodeKind(index, context) {
       return evalEnvironmentProvide(context, index, entry);
     case nodeKinds.envUpdate:
       return evalEnvironmentBundle(context, index, entry);
-    case nodeKinds.envContent:
-      return captureContent(context, index, entry[1]);
+    case nodeKinds.envContent: {
+      const engine = context.evaluation.engine;
+      return engine === void 0 ? captureContent(context, index, entry[1]) : engine.content(context, index, entry[1]);
+    }
     default:
       fail("nx-ir-expression", `Unknown NX IR node kind '${String(entry[0])}'.`, context, index);
   }
@@ -6543,6 +6820,7 @@ function evalActionHandler(context, nodeIndex, entry) {
     environment: entry.length > 10 ? capturedOverrides(context.evaluation.env) : void 0
   };
   madeHandlers.add(handler);
+  context.evaluation.engine?.madeHandler(entry.length > 10);
   return internal(handler);
 }
 function evalConstant(context, constantIndex, nodeIndex) {
@@ -6570,8 +6848,12 @@ function evalReference(context, slot, name, nodeIndex) {
     const kind = declaration.kind;
     return derivedResult(context.evaluation, declaration, () => {
       const valueContext = { ...context, linked, declaration, frame: [] };
-      const value = evalNode(kind.value, valueContext);
-      return kind.ty === void 0 ? value : normalizeValue(valueContext, kind.ty, value, `value '${declaration.name}'`);
+      const run = () => {
+        const value = evalNode(kind.value, valueContext);
+        return kind.ty === void 0 ? value : normalizeValue(valueContext, kind.ty, value, `value '${declaration.name}'`);
+      };
+      const engine = context.evaluation.engine;
+      return engine === void 0 ? run() : engine.derived(valueContext, linked, declaration, run);
     });
   }
   fail("nx-ir-reference", `Declaration '${name}' cannot be used as a value.`, context, nodeIndex);
@@ -6598,6 +6880,17 @@ function evalCall(context, nodeIndex, entry) {
     const node = entry[position];
     args.push(node === NX_IR_NONE ? void 0 : evalNode(node, context));
   }
+  const engine = context.evaluation.engine;
+  if (engine !== void 0) {
+    const outer = engine.call(context, nodeIndex, callee.linked, callee.declaration);
+    try {
+      return invokeFunction(context.program, callee.linked, callee.declaration, args, context.evaluation, context.depth + 1, false);
+    } catch (error) {
+      throw mathCallOrigin(error, context, nodeIndex);
+    } finally {
+      engine.leave(outer);
+    }
+  }
   try {
     return withOriginCall(context, nodeIndex, () => invokeFunction(context.program, callee.linked, callee.declaration, args, context.evaluation, context.depth + 1, false));
   } catch (error) {
@@ -6610,6 +6903,17 @@ function evalNamedCall(context, nodeIndex, entry) {
     fail("nx-ir-call", "NX IR named call callee did not evaluate to a function value.", context, nodeIndex);
   }
   const { properties } = propertiesAt(context, entry, 2);
+  const engine = context.evaluation.engine;
+  if (engine !== void 0) {
+    const outer = engine.call(context, nodeIndex, callee.linked, callee.declaration);
+    try {
+      return invokeFunctionByName(context.program, callee, properties, context.evaluation, context.depth + 1);
+    } catch (error) {
+      throw mathCallOrigin(error, context, nodeIndex);
+    } finally {
+      engine.leave(outer);
+    }
+  }
   try {
     return withOriginCall(context, nodeIndex, () => invokeFunctionByName(context.program, callee, properties, context.evaluation, context.depth + 1));
   } catch (error) {
@@ -6870,6 +7174,42 @@ function contentBuilds(program, formula) {
   return void 0;
 }
 function runContent(context, nodeIndex, formula) {
+  const { run: runContext, node, body, stamps, around } = openContent(context, nodeIndex, formula);
+  const state = context.evaluation.env;
+  const index = environmentIndex(context.program);
+  const layers = [];
+  for (const item of stamps) {
+    const bundle = isObject(item) && item.bundle !== void 0;
+    const entries = [];
+    bundleEntriesOf(runContext, node, [item], index, entries);
+    for (const { target, path, source } of entries) {
+      layers.push({ set: true, key: target.key, path, source, bundle });
+    }
+  }
+  const depth = state.layers.length;
+  state.provided.push({ own: around, whole: true });
+  for (const layer of layers) {
+    pushEnvironmentLayer(state, layer);
+  }
+  const sites = context.evaluation.callSites;
+  const placeSites = sites?.splice(0, sites.length);
+  const captured = context.evaluation.origins?.get(formula)?.callSites;
+  if (sites !== void 0 && captured !== void 0) {
+    sites.push(...captured.slice().reverse());
+  }
+  let result;
+  try {
+    result = evalNode(body, runContext);
+  } finally {
+    state.layers.length = depth;
+    state.provided.pop();
+    if (sites !== void 0) {
+      sites.splice(0, sites.length, ...placeSites);
+    }
+  }
+  return stampEnvironment(runContext, node, result, stamps, index);
+}
+function openContent(context, nodeIndex, formula) {
   const refuse2 = (reason) => fail("nx-ir-boundary-type", `A markup formula is not one of this program's: ${reason}.`, context, nodeIndex);
   const refusal = refusalOf(formula);
   if (refusal !== void 0) {
@@ -6914,39 +7254,7 @@ function runContent(context, nodeIndex, formula) {
   };
   const stamps = Array.isArray(formula[environmentField]) ? formula[environmentField] : [];
   const around = Array.isArray(formula.around) ? formula.around : [];
-  const state = context.evaluation.env;
-  const index = environmentIndex(context.program);
-  const layers = [];
-  for (const item of stamps) {
-    const bundle = isObject(item) && item.bundle !== void 0;
-    const entries = [];
-    bundleEntriesOf(runContext, node, [item], index, entries);
-    for (const { target, path, source } of entries) {
-      layers.push({ set: true, key: target.key, path, source, bundle });
-    }
-  }
-  const depth = state.layers.length;
-  state.provided.push({ own: around, whole: true });
-  for (const layer of layers) {
-    pushEnvironmentLayer(state, layer);
-  }
-  const sites = context.evaluation.callSites;
-  const placeSites = sites?.splice(0, sites.length);
-  const captured = context.evaluation.origins?.get(formula)?.callSites;
-  if (sites !== void 0 && captured !== void 0) {
-    sites.push(...captured.slice().reverse());
-  }
-  let result;
-  try {
-    result = evalNode(body, runContext);
-  } finally {
-    state.layers.length = depth;
-    state.provided.pop();
-    if (sites !== void 0) {
-      sites.splice(0, sites.length, ...placeSites);
-    }
-  }
-  return stampEnvironment(runContext, node, result, stamps, index);
+  return { run: runContext, node, body, stamps, around };
 }
 function runIfContent(context, nodeIndex, value) {
   return isContent(value) ? runContent(context, nodeIndex, value) : value;
@@ -7020,7 +7328,8 @@ function placeWalk(context, value, settle, componentNames) {
 }
 function evalIntrinsic(context, nodeIndex, entry) {
   const intrinsic = intrinsicNames[entry[1]] ?? String(entry[1]);
-  const { values: args, next } = nodesAt(context, entry, 2);
+  const { values: evaluated, next } = nodesAt(context, entry, 2);
+  const args = context.evaluation.engine === void 0 ? evaluated : evaluated.map((value) => forceHeld(context, value, false));
   const expectArity = (arity) => {
     if (args.length !== arity) {
       fail("nx-ir-intrinsic", `Intrinsic '${intrinsic}' expects ${arity} arguments, got ${args.length}.`, context, nodeIndex);
@@ -7315,6 +7624,12 @@ function normalizeValue(context, ty, value, path) {
   if (value === null) {
     fail("nx-ir-boundary-type", `Expected ${path} to hold a value, got null.`);
   }
+  if (value instanceof NxFragment) {
+    if (fragmentFits(context, ty, value, path)) {
+      return value;
+    }
+    value = force(context, value);
+  }
   switch (ty.kind) {
     case "primitive":
       return normalizePrimitiveValue(ty.name, value, path);
@@ -7342,6 +7657,41 @@ function normalizeValue(context, ty, value, path) {
     default:
       fail("nx-ir-schema", `Unknown type kind '${String(ty.kind)}'.`);
   }
+}
+function fragmentFits(context, ty, fragment, path) {
+  if (ty.kind === "primitive") {
+    return ty.name === "object";
+  }
+  if (ty.kind !== "nominal") {
+    return false;
+  }
+  let resolved;
+  try {
+    resolved = resolveReference(context.linked, ty.slot, ty.name);
+  } catch {
+    return false;
+  }
+  const { linked, declaration } = resolved;
+  const kind = declaration.kind;
+  const constructed = fragment.typeName;
+  if (kind.tag === "record") {
+    if (kind.updateTarget !== void 0) {
+      return false;
+    }
+    if (constructed === declaration.name) {
+      return !kind.isAbstract;
+    }
+    try {
+      resolveSubtype(context.program, constructed, `${linked.module.identity}::${declaration.name}`, declaration.name, path);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (kind.tag === "union") {
+    return constructed.startsWith(`${declaration.name}.`) && kind.cases.some((candidate) => !candidate.isConstant && candidate.name === constructed.slice(declaration.name.length + 1));
+  }
+  return true;
 }
 function normalizePrimitiveValue(name, value, path) {
   switch (name) {
@@ -7545,9 +7895,13 @@ function evalBinary(context, nodeIndex, operator, lhs, rhs) {
       return lhs + rhs;
     // Equality compares what placing would give: the formulas placing would run are run.
     case "eq":
-      return valuesEqual(placeOutput(context, lhs), placeOutput(context, rhs), budgeted(context), nodeIndex);
-    case "ne":
-      return !valuesEqual(placeOutput(context, lhs), placeOutput(context, rhs), budgeted(context), nodeIndex);
+    case "ne": {
+      const [left, right] = forcing(context.evaluation, () => [
+        placeOutput(context, forceHeld(context, lhs, true)),
+        placeOutput(context, forceHeld(context, rhs, true))
+      ]);
+      return valuesEqual(left, right, budgeted(context), nodeIndex) === (operator === "eq");
+    }
     case "lt":
       return number(lhs) < number(rhs);
     case "le":

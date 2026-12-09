@@ -21,7 +21,7 @@ import {
   measureValue, measureValues, readHostValue, requireHostList, requirePlainRecord,
 } from "./host.js";
 import {
-  EnvironmentLayerContent, EnvironmentState, EvaluatedOverride, NxEnvironment, beginEnvironment, bundleEntriesOf,
+  EnvironmentLayerContent, EnvironmentState, EnvironmentTrack, EvaluatedOverride, NxEnvironment, beginEnvironment, bundleEntriesOf,
   capturedOverrides, derivedResult, environmentField, environmentIndex, evalEnvironmentBundle, evalEnvironmentProvide,
   evalEnvironmentRead, newEnvironmentState, nodeChildren, pushEnvironmentLayer, rootEnvironment, slotsRead,
   stampEnvironment,
@@ -67,7 +67,7 @@ const functionTypeName = "Function";
  * to `int32` rather than to ranges — it is the same for any `int32` in this backend — and
  * `docs/nx-ir-format.md` records it.</para>
  */
-function integerRange(value: NxCanonicalValue): { start: number; count: number } | undefined {
+export function integerRange(value: NxCanonicalValue): { start: number; count: number } | undefined {
   if (!isObject(value)) {
     return undefined;
   }
@@ -172,6 +172,160 @@ export interface Evaluation {
   readonly environment: NxEnvironment;
   /** The environment state of the call: its layers of overrides and its root values. */
   readonly env: EnvironmentState;
+  /** The template engine, in a call it makes; `undefined` in every call of the value-evaluation APIs. */
+  engine: EngineHooks | undefined;
+}
+
+/**
+ * A construction the template engine left unevaluated: what it constructs, where, and what its
+ * nodes read. Only a call the engine makes holds one. Placing it instantiates its template; an
+ * operation that needs what it holds evaluates it, as ordinary evaluation would have where it was
+ * written ({@link EngineHooks.forced}).
+ */
+export class NxFragment {
+  constructor(
+    readonly linked: LinkedModule,
+    readonly declaration: PreparedDeclaration,
+    readonly depth: number,
+    /** The construction node, and the template node it is the root of. */
+    readonly node: number,
+    readonly template: number,
+    readonly tnode: number,
+    /** The `$type` its construction gives. */
+    readonly typeName: string,
+    /** Whether it constructs a record or a union case, which holds the environment it was made in. */
+    readonly isData: boolean,
+    /** The slots its nodes read, as the frame held them where it was made. */
+    readonly frame: readonly NxCanonicalValue[],
+    /** The overrides written around it, as a handler made there would capture them. */
+    readonly around: readonly NxCanonicalValue[],
+    /** For data, the whole environment it was made in, as `$env` entries. */
+    readonly environment: readonly NxCanonicalValue[],
+    /** The overrides stamped on it since, outermost first. */
+    readonly stamps: readonly NxCanonicalValue[],
+    /** The namespace context it was made in, for a node that is not its template's root. */
+    readonly ns: number | undefined,
+    /** The `envContent` node that yielded it, when one did. */
+    readonly deferred: number | undefined,
+    /** The scope of the computation that made it. */
+    readonly scope: unknown,
+  ) {}
+
+  /** The fragment as a value the evaluator carries. */
+  get value(): NxCanonicalValue {
+    return this as unknown as NxCanonicalValue;
+  }
+
+  /** The fragment with other stamps or another `deferred`. */
+  with(change: { stamps?: readonly NxCanonicalValue[]; deferred?: number; frame?: readonly NxCanonicalValue[] }): NxFragment {
+    return new NxFragment(
+      this.linked, this.declaration, this.depth, this.node, this.template, this.tnode, this.typeName, this.isData,
+      change.frame ?? this.frame, this.around, this.environment, change.stamps ?? this.stamps, this.ns,
+      change.deferred ?? this.deferred, this.scope,
+    );
+  }
+}
+
+/**
+ * What the template engine attaches to an evaluation it makes. The evaluator asks it what a node
+ * is before it evaluates one, reports each call, iteration and derived evaluation to it for the
+ * engine's fuel, and has it evaluate a fragment an operation needs whole.
+ */
+export interface EngineHooks {
+  /** How many forcings are under way: while one is, every construction is evaluated as ordinary evaluation evaluates it. */
+  forcing: number;
+  /** The fragment a lazy node yields, or `undefined` for ordinary evaluation. */
+  intercept(index: number, context: EvalContext): NxCanonicalValue | undefined;
+  /** An `envContent` node. */
+  content(context: EvalContext, nodeIndex: number, body: number): NxCanonicalValue;
+  /** Before a call of `declaration`: one `call` event. Returns what {@link leave} takes. */
+  call(context: EvalContext, nodeIndex: number, linked: LinkedModule, declaration: PreparedDeclaration): unknown;
+  leave(outer: unknown): void;
+  /** One `iteration` event of a loop the evaluator runs. */
+  iteration(context: EvalContext, nodeIndex: number): void;
+  /** Runs the evaluation of a derived result declared by `declaration`: one `derivedRun` event. */
+  derived<T>(context: EvalContext, linked: LinkedModule, declaration: PreparedDeclaration, work: () => T): T;
+  /** A fragment evaluated as ordinary evaluation evaluates its construction. */
+  forced(context: EvalContext, fragment: NxFragment): NxCanonicalValue;
+  /** A kept result of `key` valid here, entered into the call's reuse; see `derivedResult`. */
+  takeKept(evaluation: Evaluation, key: unknown, start: number): { value: NxCanonicalValue } | undefined;
+  /** Before a derived result is evaluated. Returns what {@link endDerived} takes. */
+  beginDerived(): unknown;
+  /**
+   * After a derived result was evaluated at a use that began at `start`: keeps it when it is a
+   * place's, adding to `track` what it holds of the place, and returns whether the call's own
+   * reuse may hold it.
+   */
+  endDerived(
+    mark: unknown, evaluation: Evaluation, key: unknown, start: number, value: NxCanonicalValue, track: EnvironmentTrack,
+    passed: number | undefined,
+  ): boolean;
+  /** Notes that the evaluation under way made a handler, which belongs to the scope running. */
+  madeHandler(capturesOverrides: boolean): void;
+}
+
+/** `value`, evaluated if it is a fragment: for an operation that needs what a fragment holds. */
+export function force(context: EvalContext, value: NxCanonicalValue): NxCanonicalValue {
+  return value instanceof NxFragment ? context.evaluation.engine!.forced(context, value) : value;
+}
+
+/** Whether `value` holds a fragment at any depth. */
+export function holdsFragment(value: NxCanonicalValue): boolean {
+  if (value instanceof NxFragment) {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.some(holdsFragment);
+  }
+  if (isObject(value) && Object.getPrototypeOf(value) === Object.prototype && !isActionHandler(value)) {
+    for (const key in value) {
+      if (holdsFragment(value[key]!)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * `value` with every fragment it holds evaluated, at any depth. With `deferred`, a fragment an
+ * `envContent` node yielded is evaluated too, as `==` and a write to state need; without, it stays
+ * as it is, as the formula it stands for would, with its captures forced the same way.
+ */
+export function forceHeld(context: EvalContext, value: NxCanonicalValue, deferred: boolean): NxCanonicalValue {
+  if (context.evaluation.engine === undefined || !holdsFragment(value)) {
+    return value;
+  }
+  if (value instanceof NxFragment) {
+    if (value.deferred !== undefined && !deferred) {
+      return value.frame.some(holdsFragment)
+        ? value.with({ frame: value.frame.map((captured) => (captured === undefined ? captured : forceHeld(context, captured, false))) }).value
+        : value;
+    }
+    return forceHeld(context, force(context, value), deferred);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => forceHeld(context, item, deferred));
+  }
+  const forced: Record<string, NxCanonicalValue> = {};
+  for (const [key, field] of Object.entries(value as Record<string, NxCanonicalValue>)) {
+    forced[key] = forceHeld(context, field, deferred);
+  }
+  return carryOrigin(forced, value as object, context.evaluation);
+}
+
+/** Runs `work` with every construction it evaluates evaluated as ordinary evaluation evaluates it. */
+export function forcing<T>(evaluation: Evaluation, work: () => T): T {
+  const engine = evaluation.engine;
+  if (engine === undefined) {
+    return work();
+  }
+  engine.forcing += 1;
+  try {
+    return work();
+  } finally {
+    engine.forcing -= 1;
+  }
 }
 
 /** The node that constructed a record: the module it belongs to and its index in that module's node table. */
@@ -271,6 +425,7 @@ export function evaluate<T>(options: NxRuntimeOptions, input: (measure: InputMea
     callSites: origins?.includeCallSites === true ? [] : undefined,
     environment: options.environment ?? rootEnvironment,
     env: newEnvironmentState(),
+    engine: undefined,
   };
   if (!(evaluation.environment instanceof NxEnvironment)) {
     fail("nx-ir-options", "The environment option must be an environment made with environment(values).");
@@ -345,6 +500,7 @@ function clearedUsage(usage: unknown): NxRuntimeUsage | undefined {
     sink.inputSize = 0;
     delete sink.operations;
     delete sink.inputSize;
+    delete sink.fuel;
   } catch {
     fail("nx-ir-options", "The usage option must be an object the runtime can write to: its members could not be set and removed.");
   }
@@ -513,6 +669,30 @@ function invokeFunction(
   if (kind.tag !== "function") {
     fail("nx-ir-call", `'${declaration.name}' is not a function.`);
   }
+  const context = bindParameters(program, linked, declaration, args, evaluation, depth, fromHost);
+  const result = evalNode(kind.body, context);
+  return kind.result === undefined
+    ? result
+    : normalizeValue(context, kind.result, result, `return value for '${declaration.name}'`);
+}
+
+/**
+ * Binds the parameters of the function `declaration` to `args`, each normalized at its type, a
+ * default evaluated for one left out, and returns the context whose frame holds them.
+ */
+export function bindParameters(
+  program: NxPreparedProgram,
+  linked: LinkedModule,
+  declaration: PreparedDeclaration,
+  args: readonly (NxCanonicalValue | undefined)[],
+  evaluation: Evaluation,
+  depth: number,
+  fromHost: boolean,
+): EvalContext {
+  const kind = declaration.kind;
+  if (kind.tag !== "function") {
+    fail("nx-ir-call", `'${declaration.name}' is not a function.`);
+  }
   requireArgumentCount(declaration.name, kind.params, args.length);
   const frame: NxCanonicalValue[] = [];
   const context: EvalContext = { program, linked, declaration, frame, evaluation, depth };
@@ -546,10 +726,7 @@ function invokeFunction(
       throw error instanceof NxIrRuntimeError ? namingArgument(error, param.name, evaluation) : error;
     }
   });
-  const result = evalNode(kind.body, context);
-  return kind.result === undefined
-    ? result
-    : normalizeValue(context, kind.result, result, `return value for '${declaration.name}'`);
+  return context;
 }
 
 /**
@@ -610,7 +787,7 @@ function readHostArguments(
  * holds under a name the function does not declare, which is dropped, as the subset rule allows,
  * but is read, and is in no argument.
  */
-function readNamedHostArguments(
+export function readNamedHostArguments(
   args: NxHostRecord,
   params: readonly PreparedDeclaredParam[],
   evaluation: Evaluation,
@@ -700,7 +877,7 @@ function evalItemInto(index: number, context: EvalContext, builder: number, item
 }
 
 /** The branch an `if` or `if … is` takes, `undefined` when it takes none. */
-function takenBranch(context: EvalContext, entry: Uint32Array, index: number): number | undefined {
+export function takenBranch(context: EvalContext, entry: Uint32Array, index: number): number | undefined {
   if (entry[0] === nodeKinds.if) {
     if (requireBoolean(context, index, evalNode(entry[1]!, context), "if condition")) {
       return entry[2]!;
@@ -725,12 +902,22 @@ function takenBranch(context: EvalContext, entry: Uint32Array, index: number): n
       const kind = entryAt(context, node)[0];
       if (!ran && (kind === nodeKinds.record || kind === nodeKinds.unionCase || kind === nodeKinds.element || kind === nodeKinds.component)) {
         ran = true;
-        scrutinee = runIfContent(context, index, scrutinee);
+        scrutinee = runIfContent(context, index, force(context, scrutinee));
       }
-      matched =
-        kind === nodeKinds.interval
-          ? intervalPatternMatches(context, scrutinee, node)
-          : patternMatches(scrutinee, evalPattern(context, node), context, node);
+      if (kind === nodeKinds.interval) {
+        matched = intervalPatternMatches(context, scrutinee, node);
+        continue;
+      }
+      let tested = evalPattern(context, node);
+      if (context.evaluation.engine !== undefined && !isEmptyValue(tested) && !(isObject(tested) && typeof tested.$type === "string")) {
+        // Where the pattern is compared by equality, the comparison reads every level. A fragment
+        // is one element, which no such pattern equals: it stays as it is.
+        if (!(scrutinee instanceof NxFragment)) {
+          scrutinee = forceHeld(context, scrutinee, false);
+        }
+        tested = forceHeld(context, tested, false);
+      }
+      matched = patternMatches(scrutinee, tested, context, node);
     }
     const body = entry[position + 1 + patterns]!;
     if (matched) {
@@ -866,6 +1053,29 @@ export function evalNode(index: number, context: EvalContext): NxCanonicalValue 
     nestingExceeded(context, index);
   }
   evaluation.nesting += 1;
+  const value = evaluation.engine === undefined ? evalNodeKind(index, context) : evalAttached(index, context, evaluation.engine);
+  evaluation.nesting -= 1;
+  return value;
+}
+
+/** Evaluates a node in a call the template engine makes: as the engine says, or as ordinary evaluation does. */
+function evalAttached(index: number, context: EvalContext, engine: EngineHooks): NxCanonicalValue {
+  if (engine.forcing === 0) {
+    const made = engine.intercept(index, context);
+    if (made !== undefined) {
+      return made;
+    }
+  }
+  return evalNodeKind(index, context);
+}
+
+/** Evaluates a node as ordinary evaluation does, whatever the engine says of the node itself. */
+export function evalPlain(index: number, context: EvalContext): NxCanonicalValue {
+  const evaluation = context.evaluation;
+  if (evaluation.nesting >= MAX_EXPRESSION_NESTING) {
+    nestingExceeded(context, index);
+  }
+  evaluation.nesting += 1;
   const value = evalNodeKind(index, context);
   evaluation.nesting -= 1;
   return value;
@@ -965,11 +1175,13 @@ function evalNodeKind(index: number, context: EvalContext): NxCanonicalValue {
       // An optional that holds an item runs the body once, and the product of `?` with the body's
       // occurrence is the body's own, so the body's value is the loop's value unchanged: an item
       // stays an item rather than becoming a one-element array, as in the interpreter.
+      const engine = context.evaluation.engine;
       if (!Array.isArray(iterable) && !isEmptyValue(iterable)) {
         context.frame[itemSlot] = iterable;
         if (indexSlot !== NX_IR_NONE) {
           context.frame[indexSlot] = 0;
         }
+        engine?.iteration(context, index);
         return evalNode(entry[6]!, context);
       }
       const items = Array.isArray(iterable) ? iterable : [];
@@ -981,6 +1193,7 @@ function evalNodeKind(index: number, context: EvalContext): NxCanonicalValue {
         if (indexSlot !== NX_IR_NONE) {
           context.frame[indexSlot] = position;
         }
+        engine?.iteration(context, index);
         evalItemInto(entry[6]!, context, index, results);
       });
       return results;
@@ -1008,21 +1221,23 @@ function evalNodeKind(index: number, context: EvalContext): NxCanonicalValue {
       const itemSlot = entry[1]!;
       const indexSlot = entry[3]!;
       const results: NxCanonicalValue[] = [];
+      const engine = context.evaluation.engine;
       for (let position = 0; position < range.count; position += 1) {
         context.frame[itemSlot] = range.start + position;
         if (indexSlot !== NX_IR_NONE) {
           context.frame[indexSlot] = position;
         }
+        engine?.iteration(context, index);
         evalItemInto(entry[6]!, context, index, results);
       }
       return results;
     }
     case nodeKinds.member:
       // A member read of a markup formula reads the element its run gives.
-      return readMember(context, index, runIfContent(context, index, evalNode(entry[1]!, context)), image.string(entry[2]!));
+      return readMember(context, index, runIfContent(context, index, force(context, evalNode(entry[1]!, context))), image.string(entry[2]!));
     case nodeKinds.optionalMember: {
       // `x?.m`: the receiver is evaluated once; when it is empty so is the result.
-      const receiver = optionalItem(evalNode(entry[1]!, context));
+      const receiver = optionalItem(force(context, evalNode(entry[1]!, context)));
       return receiver === undefined ? [] : readMember(context, index, runIfContent(context, index, receiver), image.string(entry[2]!));
     }
     case nodeKinds.exists:
@@ -1064,8 +1279,10 @@ function evalNodeKind(index: number, context: EvalContext): NxCanonicalValue {
       return evalEnvironmentProvide(context, index, entry);
     case nodeKinds.envUpdate:
       return evalEnvironmentBundle(context, index, entry);
-    case nodeKinds.envContent:
-      return captureContent(context, index, entry[1]!);
+    case nodeKinds.envContent: {
+      const engine = context.evaluation.engine;
+      return engine === undefined ? captureContent(context, index, entry[1]!) : engine.content(context, index, entry[1]!);
+    }
     default:
       fail("nx-ir-expression", `Unknown NX IR node kind '${String(entry[0])}'.`, context, index);
   }
@@ -1160,6 +1377,7 @@ function evalActionHandler(context: EvalContext, nodeIndex: number, entry: Uint3
     environment: entry.length > 10 ? capturedOverrides(context.evaluation.env) : undefined,
   };
   madeHandlers.add(handler);
+  context.evaluation.engine?.madeHandler(entry.length > 10);
   return internal(handler);
 }
 
@@ -1199,8 +1417,12 @@ function evalReference(context: EvalContext, slot: number, name: string, nodeInd
     // The value reads no local, so it is reused while what it read is unchanged.
     return derivedResult(context.evaluation, declaration, () => {
       const valueContext = { ...context, linked, declaration, frame: [] };
-      const value = evalNode(kind.value, valueContext);
-      return kind.ty === undefined ? value : normalizeValue(valueContext, kind.ty, value, `value '${declaration.name}'`);
+      const run = (): NxCanonicalValue => {
+        const value = evalNode(kind.value, valueContext);
+        return kind.ty === undefined ? value : normalizeValue(valueContext, kind.ty, value, `value '${declaration.name}'`);
+      };
+      const engine = context.evaluation.engine;
+      return engine === undefined ? run() : engine.derived(valueContext, linked, declaration, run);
     });
   }
   fail("nx-ir-reference", `Declaration '${name}' cannot be used as a value.`, context, nodeIndex);
@@ -1226,6 +1448,17 @@ function evalCall(context: EvalContext, nodeIndex: number, entry: Uint32Array): 
     const node = entry[position]!;
     args.push(node === NX_IR_NONE ? undefined : evalNode(node, context));
   }
+  const engine = context.evaluation.engine;
+  if (engine !== undefined) {
+    const outer = engine.call(context, nodeIndex, callee.linked, callee.declaration);
+    try {
+      return invokeFunction(context.program, callee.linked, callee.declaration, args, context.evaluation, context.depth + 1, false);
+    } catch (error) {
+      throw mathCallOrigin(error, context, nodeIndex);
+    } finally {
+      engine.leave(outer);
+    }
+  }
   try { return withOriginCall(context, nodeIndex, () => invokeFunction(context.program, callee.linked, callee.declaration, args, context.evaluation, context.depth + 1, false)); }
   catch (error) { throw mathCallOrigin(error, context, nodeIndex); }
 }
@@ -1240,6 +1473,17 @@ function evalNamedCall(context: EvalContext, nodeIndex: number, entry: Uint32Arr
     fail("nx-ir-call", "NX IR named call callee did not evaluate to a function value.", context, nodeIndex);
   }
   const { properties } = propertiesAt(context, entry, 2);
+  const engine = context.evaluation.engine;
+  if (engine !== undefined) {
+    const outer = engine.call(context, nodeIndex, callee.linked, callee.declaration);
+    try {
+      return invokeFunctionByName(context.program, callee, properties, context.evaluation, context.depth + 1);
+    } catch (error) {
+      throw mathCallOrigin(error, context, nodeIndex);
+    } finally {
+      engine.leave(outer);
+    }
+  }
   try { return withOriginCall(context, nodeIndex, () => invokeFunctionByName(context.program, callee, properties, context.evaluation, context.depth + 1)); }
   catch (error) { throw mathCallOrigin(error, context, nodeIndex); }
 }
@@ -1527,7 +1771,7 @@ function formulasEqual(
  * An `envContent` node: the markup formula of `body`, capturing the locals it reads in ascending
  * slot order and the overrides of the provides around it. Capturing costs one operation.
  */
-function captureContent(context: EvalContext, nodeIndex: number, body: number): NxCanonicalValue {
+export function captureContent(context: EvalContext, nodeIndex: number, body: number): NxCanonicalValue {
   charge(context, nodeIndex, 1);
   const locals: Record<string, NxCanonicalValue> = {};
   for (const [slot, name] of contentSlots(context.linked, body)) {
@@ -1595,6 +1839,56 @@ function contentBuilds(program: NxPreparedProgram, formula: Record<string, NxCan
  * program's is refused with `nx-ir-boundary-type`.
  */
 function runContent(context: EvalContext, nodeIndex: number | undefined, formula: Record<string, NxCanonicalValue>): NxCanonicalValue {
+  const { run: runContext, node, body, stamps, around } = openContent(context, nodeIndex, formula);
+  const state = context.evaluation.env;
+  const index = environmentIndex(context.program);
+  const layers: EnvironmentLayerContent[] = [];
+  for (const item of stamps) {
+    const bundle = isObject(item) && item.bundle !== undefined;
+    const entries: EvaluatedOverride[] = [];
+    bundleEntriesOf(runContext, node, [item], index, entries);
+    for (const { target, path, source } of entries) {
+      layers.push({ set: true, key: target.key, path, source, bundle });
+    }
+  }
+  const depth = state.layers.length;
+  state.provided.push({ own: around, whole: true });
+  for (const layer of layers) {
+    pushEnvironmentLayer(state, layer);
+  }
+  // The records a run builds are attributed to the calls the formula was captured under, not to
+  // the place: markup a library function returns maps back to the caller's source.
+  const sites = context.evaluation.callSites;
+  const placeSites = sites?.splice(0, sites.length);
+  const captured = context.evaluation.origins?.get(formula)?.callSites;
+  if (sites !== undefined && captured !== undefined) {
+    sites.push(...captured.slice().reverse());
+  }
+  let result: NxCanonicalValue;
+  try {
+    result = evalNode(body, runContext);
+  } finally {
+    state.layers.length = depth;
+    state.provided.pop();
+    if (sites !== undefined) {
+      sites.splice(0, sites.length, ...placeSites!);
+    }
+  }
+  return stampEnvironment(runContext, node, result, stamps, index);
+}
+
+/** A markup formula opened to be run: the context its body is evaluated in, with its captured locals bound, its stamps and its `around`. */
+export interface OpenContent {
+  readonly run: EvalContext;
+  /** The formula's `envContent` node, and the node of its markup. */
+  readonly node: number;
+  readonly body: number;
+  readonly stamps: readonly NxCanonicalValue[];
+  readonly around: readonly NxCanonicalValue[];
+}
+
+/** Opens a markup formula. One that is not one of this program's is refused with `nx-ir-boundary-type`. */
+export function openContent(context: EvalContext, nodeIndex: number | undefined, formula: Record<string, NxCanonicalValue>): OpenContent {
   const refuse = (reason: string): never =>
     fail("nx-ir-boundary-type", `A markup formula is not one of this program's: ${reason}.`, context, nodeIndex);
   const refusal = refusalOf(formula);
@@ -1640,41 +1934,7 @@ function runContent(context: EvalContext, nodeIndex: number | undefined, formula
   };
   const stamps = Array.isArray(formula[environmentField]) ? (formula[environmentField] as NxCanonicalValue[]) : [];
   const around = Array.isArray(formula.around) ? (formula.around as NxCanonicalValue[]) : [];
-  const state = context.evaluation.env;
-  const index = environmentIndex(context.program);
-  const layers: EnvironmentLayerContent[] = [];
-  for (const item of stamps) {
-    const bundle = isObject(item) && item.bundle !== undefined;
-    const entries: EvaluatedOverride[] = [];
-    bundleEntriesOf(runContext, node, [item], index, entries);
-    for (const { target, path, source } of entries) {
-      layers.push({ set: true, key: target.key, path, source, bundle });
-    }
-  }
-  const depth = state.layers.length;
-  state.provided.push({ own: around, whole: true });
-  for (const layer of layers) {
-    pushEnvironmentLayer(state, layer);
-  }
-  // The records a run builds are attributed to the calls the formula was captured under, not to
-  // the place: markup a library function returns maps back to the caller's source.
-  const sites = context.evaluation.callSites;
-  const placeSites = sites?.splice(0, sites.length);
-  const captured = context.evaluation.origins?.get(formula)?.callSites;
-  if (sites !== undefined && captured !== undefined) {
-    sites.push(...captured.slice().reverse());
-  }
-  let result: NxCanonicalValue;
-  try {
-    result = evalNode(body, runContext);
-  } finally {
-    state.layers.length = depth;
-    state.provided.pop();
-    if (sites !== undefined) {
-      sites.splice(0, sites.length, ...placeSites!);
-    }
-  }
-  return stampEnvironment(runContext, node, result, stamps, index);
+  return { run: runContext, node, body, stamps, around };
 }
 
 /** `value`, run when it is a markup formula: what a member read, a field pattern and text see. */
@@ -1786,7 +2046,9 @@ export type NxUpdateOf<T extends NxRecordObject> = { readonly $type: string } & 
 
 function evalIntrinsic(context: EvalContext, nodeIndex: number, entry: Uint32Array): NxCanonicalValue {
   const intrinsic = intrinsicNames[entry[1]!] ?? String(entry[1]);
-  const { values: args, next } = nodesAt(context, entry, 2);
+  const { values: evaluated, next } = nodesAt(context, entry, 2);
+  // A record intrinsic reads its arguments' fields, and `diff` compares them.
+  const args = context.evaluation.engine === undefined ? evaluated : evaluated.map((value) => forceHeld(context, value, false));
   const expectArity = (arity: number): void => {
     if (args.length !== arity) {
       fail("nx-ir-intrinsic", `Intrinsic '${intrinsic}' expects ${arity} arguments, got ${args.length}.`, context, nodeIndex);
@@ -2278,6 +2540,14 @@ export function normalizeValue(context: EvalContext, ty: PreparedType, value: Nx
   if (value === null) {
     fail("nx-ir-boundary-type", `Expected ${path} to hold a value, got null.`);
   }
+  if (value instanceof NxFragment) {
+    // A fragment is checked by the type its root constructs, without forcing it. Where that does
+    // not settle it, the value is what ordinary evaluation would check.
+    if (fragmentFits(context, ty, value, path)) {
+      return value;
+    }
+    value = force(context, value);
+  }
   switch (ty.kind) {
     case "primitive":
       return normalizePrimitiveValue(ty.name, value, path);
@@ -2310,6 +2580,48 @@ export function normalizeValue(context: EvalContext, ty: PreparedType, value: Nx
     default:
       fail("nx-ir-schema", `Unknown type kind '${String((ty as { kind: unknown }).kind)}'.`);
   }
+}
+
+/**
+ * Whether a fragment is a value of `ty` by what its root constructs alone: its own type, a record
+ * that extends the declared one, a case of the declared union, or anything where the type takes
+ * any record.
+ */
+function fragmentFits(context: EvalContext, ty: PreparedType, fragment: NxFragment, path: string): boolean {
+  if (ty.kind === "primitive") {
+    return ty.name === "object";
+  }
+  if (ty.kind !== "nominal") {
+    return false;
+  }
+  let resolved: { linked: LinkedModule; declaration: PreparedDeclaration };
+  try {
+    resolved = resolveReference(context.linked, ty.slot, ty.name);
+  } catch {
+    return false;
+  }
+  const { linked, declaration } = resolved;
+  const kind = declaration.kind;
+  const constructed = fragment.typeName;
+  if (kind.tag === "record") {
+    if (kind.updateTarget !== undefined) {
+      return false;
+    }
+    if (constructed === declaration.name) {
+      return !kind.isAbstract;
+    }
+    try {
+      resolveSubtype(context.program, constructed, `${linked.module.identity}::${declaration.name}`, declaration.name, path);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  if (kind.tag === "union") {
+    return constructed.startsWith(`${declaration.name}.`)
+      && kind.cases.some((candidate) => !candidate.isConstant && candidate.name === constructed.slice(declaration.name.length + 1));
+  }
+  return true;
 }
 
 function normalizePrimitiveValue(name: string, value: NxCanonicalValue, path: string): NxCanonicalValue {
@@ -2585,9 +2897,13 @@ function evalBinary(
       return lhs + rhs;
     // Equality compares what placing would give: the formulas placing would run are run.
     case "eq":
-      return valuesEqual(placeOutput(context, lhs), placeOutput(context, rhs), budgeted(context), nodeIndex);
-    case "ne":
-      return !valuesEqual(placeOutput(context, lhs), placeOutput(context, rhs), budgeted(context), nodeIndex);
+    case "ne": {
+      // Equality compares what placing would give, and needs what a fragment holds.
+      const [left, right] = forcing(context.evaluation, () => [
+        placeOutput(context, forceHeld(context, lhs, true)), placeOutput(context, forceHeld(context, rhs, true)),
+      ]);
+      return valuesEqual(left!, right!, budgeted(context), nodeIndex) === (operator === "eq");
+    }
     case "lt":
       return number(lhs) < number(rhs);
     case "le":

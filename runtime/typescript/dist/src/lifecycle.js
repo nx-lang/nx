@@ -379,7 +379,7 @@ function resolveParentHandlers(value, parent, path) {
     }
     return output;
 }
-function resolveParentHandlersInProps(props, parent, path) {
+export function resolveParentHandlersInProps(props, parent, path) {
     return resolveParentHandlers(props, parent, path);
 }
 /**

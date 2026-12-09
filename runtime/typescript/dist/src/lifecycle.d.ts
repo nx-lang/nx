@@ -124,6 +124,7 @@ export declare function splitHandlerProperties(linked: LinkedModule, declaration
     fields: Record<string, NxCanonicalValue>;
     handlers: Map<string, ActionHandlerValue>;
 };
+export declare function resolveParentHandlersInProps(props: Readonly<Record<string, NxCanonicalValue>>, parent: NxComponentInstance | undefined, path: string): Record<string, NxCanonicalValue>;
 /**
  * Turns a rendered tree into canonical output, replacing every handler by its `ActionHandler`
  * record: the public name of the action it accepts and, when a generation is given, a token

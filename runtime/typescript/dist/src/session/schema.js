@@ -260,6 +260,31 @@ export class Schema {
                 return [primitive(type.base), Occurrence.one];
         }
     }
+    /**
+     * A copy that can gain element types and fields without changing this schema: what a call that
+     * meets an element the program's templates did not name works on.
+     */
+    clone() {
+        const copy = new Schema();
+        for (const type of this.types) {
+            copy.types.push({ ...type, fields: [...type.fields] });
+        }
+        for (const [name, keys] of this.#byName) {
+            copy.#byName.set(name, [...keys]);
+        }
+        for (const [name, key] of this.#byModuleName) {
+            copy.#byModuleName.set(name, key);
+        }
+        copy.#moduleShapes.push(...this.#moduleShapes);
+        for (const [tag, names] of this.#mergedShapes) {
+            copy.#mergedShapes.set(tag, names);
+        }
+        for (const [name, key] of this.#elements) {
+            copy.#elements.set(name, key);
+        }
+        copy.#content = this.#content;
+        return copy;
+    }
     declare(type) {
         const key = this.types.length;
         const named = this.#byName.get(type.name);

@@ -3,14 +3,45 @@
  * operators.
  */
 import { NxOriginEntry, NxRuntimeOptions } from "./limits.js";
-import { NxPreparedModule, PreparedDeclaration, PreparedDeclarationKind, PreparedField, PreparedType } from "./image.js";
+import { NxPreparedModule, PreparedDeclaration, PreparedDeclarationKind, PreparedDeclaredParam, PreparedField, PreparedType } from "./image.js";
 import { LinkedModule, NxPreparedProgram } from "./link.js";
 import { InputMeasure, NxCanonicalValue, NxHostRecord, NxHostValue } from "./host.js";
-import { EnvironmentState, NxEnvironment } from "./environment.js";
+import { EnvironmentState, EnvironmentTrack, NxEnvironment } from "./environment.js";
 import { ActionHandlerValue, NxComponentInstance } from "./lifecycle.js";
 /** The `$type` of a rendered handler, and of the batch entry that invokes one by token. */
 export declare const actionHandlerTypeName = "ActionHandler";
 export declare const handlerInvocationTypeName = "ActionHandlerInvocation";
+/**
+ * The start and the number of integers of a `Range` record, or `undefined` when the value is not one.
+ *
+ * <para>The count is computed once, so a closed range ending at the largest exact integer terminates,
+ * and it is checked against the host's limit before the loop body runs at all. Bounds must be safe
+ * integers: a `Range` of another type is constructible in NX but does not iterate, and the checker
+ * has already refused one, so a non-integer range here came from a host.</para>
+ *
+ * <para>A range is recognized by shape, and that is the whole of what the value offers. A canonical
+ * value carries `$type` as a bare declaration name with no module — which is why
+ * `nominalShapesFor` can answer with more than one shape — and the prelude's `T` is erased to
+ * `object` in the image, so neither the declaring module nor the element type is recoverable here.
+ * Provenance is decided where it can be: the checker emits a `forRange` node only for a range whose
+ * declaration is the prelude's, and `normalizeNominalValue` resolves a host value's site through
+ * that module-qualified slot. What is left is a host handing a look-alike to a range-typed site,
+ * which is the same exposure every record of a shared name has. `the range the runtime iterates is
+ * the prelude's declaration` holds the names below to `prelude.nx`.</para>
+ *
+ * <para>One consequence is visible only in JavaScript: `4.0` and `4` are one value, so a
+ * `<Range T=float64/>` with integral bounds iterates here where the interpreter, which has a
+ * separate float, refuses it. Checked NX cannot reach that one — `range-not-iterable` refuses a
+ * non-integer range iterable outright — so it takes a host value or a hand-built image. The item's
+ * carrier is a separate matter and checked NX does reach it: items bind as plain numbers, so
+ * `int32` arithmetic over them widens here and wraps under the interpreter. That divergence belongs
+ * to `int32` rather than to ranges — it is the same for any `int32` in this backend — and
+ * `docs/nx-ir-format.md` records it.</para>
+ */
+export declare function integerRange(value: NxCanonicalValue): {
+    start: number;
+    count: number;
+} | undefined;
 export declare function evaluateFunction(program: NxPreparedProgram | NxPreparedModule, name: string, args?: readonly (NxHostValue | undefined)[], options?: NxRuntimeOptions): NxCanonicalValue;
 export interface EvalContext {
     readonly program: NxPreparedProgram;
@@ -65,7 +96,119 @@ export interface Evaluation {
     readonly environment: NxEnvironment;
     /** The environment state of the call: its layers of overrides and its root values. */
     readonly env: EnvironmentState;
+    /** The template engine, in a call it makes; `undefined` in every call of the value-evaluation APIs. */
+    engine: EngineHooks | undefined;
 }
+/**
+ * A construction the template engine left unevaluated: what it constructs, where, and what its
+ * nodes read. Only a call the engine makes holds one. Placing it instantiates its template; an
+ * operation that needs what it holds evaluates it, as ordinary evaluation would have where it was
+ * written ({@link EngineHooks.forced}).
+ */
+export declare class NxFragment {
+    readonly linked: LinkedModule;
+    readonly declaration: PreparedDeclaration;
+    readonly depth: number;
+    /** The construction node, and the template node it is the root of. */
+    readonly node: number;
+    readonly template: number;
+    readonly tnode: number;
+    /** The `$type` its construction gives. */
+    readonly typeName: string;
+    /** Whether it constructs a record or a union case, which holds the environment it was made in. */
+    readonly isData: boolean;
+    /** The slots its nodes read, as the frame held them where it was made. */
+    readonly frame: readonly NxCanonicalValue[];
+    /** The overrides written around it, as a handler made there would capture them. */
+    readonly around: readonly NxCanonicalValue[];
+    /** For data, the whole environment it was made in, as `$env` entries. */
+    readonly environment: readonly NxCanonicalValue[];
+    /** The overrides stamped on it since, outermost first. */
+    readonly stamps: readonly NxCanonicalValue[];
+    /** The namespace context it was made in, for a node that is not its template's root. */
+    readonly ns: number | undefined;
+    /** The `envContent` node that yielded it, when one did. */
+    readonly deferred: number | undefined;
+    /** The scope of the computation that made it. */
+    readonly scope: unknown;
+    constructor(linked: LinkedModule, declaration: PreparedDeclaration, depth: number, 
+    /** The construction node, and the template node it is the root of. */
+    node: number, template: number, tnode: number, 
+    /** The `$type` its construction gives. */
+    typeName: string, 
+    /** Whether it constructs a record or a union case, which holds the environment it was made in. */
+    isData: boolean, 
+    /** The slots its nodes read, as the frame held them where it was made. */
+    frame: readonly NxCanonicalValue[], 
+    /** The overrides written around it, as a handler made there would capture them. */
+    around: readonly NxCanonicalValue[], 
+    /** For data, the whole environment it was made in, as `$env` entries. */
+    environment: readonly NxCanonicalValue[], 
+    /** The overrides stamped on it since, outermost first. */
+    stamps: readonly NxCanonicalValue[], 
+    /** The namespace context it was made in, for a node that is not its template's root. */
+    ns: number | undefined, 
+    /** The `envContent` node that yielded it, when one did. */
+    deferred: number | undefined, 
+    /** The scope of the computation that made it. */
+    scope: unknown);
+    /** The fragment as a value the evaluator carries. */
+    get value(): NxCanonicalValue;
+    /** The fragment with other stamps or another `deferred`. */
+    with(change: {
+        stamps?: readonly NxCanonicalValue[];
+        deferred?: number;
+        frame?: readonly NxCanonicalValue[];
+    }): NxFragment;
+}
+/**
+ * What the template engine attaches to an evaluation it makes. The evaluator asks it what a node
+ * is before it evaluates one, reports each call, iteration and derived evaluation to it for the
+ * engine's fuel, and has it evaluate a fragment an operation needs whole.
+ */
+export interface EngineHooks {
+    /** How many forcings are under way: while one is, every construction is evaluated as ordinary evaluation evaluates it. */
+    forcing: number;
+    /** The fragment a lazy node yields, or `undefined` for ordinary evaluation. */
+    intercept(index: number, context: EvalContext): NxCanonicalValue | undefined;
+    /** An `envContent` node. */
+    content(context: EvalContext, nodeIndex: number, body: number): NxCanonicalValue;
+    /** Before a call of `declaration`: one `call` event. Returns what {@link leave} takes. */
+    call(context: EvalContext, nodeIndex: number, linked: LinkedModule, declaration: PreparedDeclaration): unknown;
+    leave(outer: unknown): void;
+    /** One `iteration` event of a loop the evaluator runs. */
+    iteration(context: EvalContext, nodeIndex: number): void;
+    /** Runs the evaluation of a derived result declared by `declaration`: one `derivedRun` event. */
+    derived<T>(context: EvalContext, linked: LinkedModule, declaration: PreparedDeclaration, work: () => T): T;
+    /** A fragment evaluated as ordinary evaluation evaluates its construction. */
+    forced(context: EvalContext, fragment: NxFragment): NxCanonicalValue;
+    /** A kept result of `key` valid here, entered into the call's reuse; see `derivedResult`. */
+    takeKept(evaluation: Evaluation, key: unknown, start: number): {
+        value: NxCanonicalValue;
+    } | undefined;
+    /** Before a derived result is evaluated. Returns what {@link endDerived} takes. */
+    beginDerived(): unknown;
+    /**
+     * After a derived result was evaluated at a use that began at `start`: keeps it when it is a
+     * place's, adding to `track` what it holds of the place, and returns whether the call's own
+     * reuse may hold it.
+     */
+    endDerived(mark: unknown, evaluation: Evaluation, key: unknown, start: number, value: NxCanonicalValue, track: EnvironmentTrack, passed: number | undefined): boolean;
+    /** Notes that the evaluation under way made a handler, which belongs to the scope running. */
+    madeHandler(capturesOverrides: boolean): void;
+}
+/** `value`, evaluated if it is a fragment: for an operation that needs what a fragment holds. */
+export declare function force(context: EvalContext, value: NxCanonicalValue): NxCanonicalValue;
+/** Whether `value` holds a fragment at any depth. */
+export declare function holdsFragment(value: NxCanonicalValue): boolean;
+/**
+ * `value` with every fragment it holds evaluated, at any depth. With `deferred`, a fragment an
+ * `envContent` node yielded is evaluated too, as `==` and a write to state need; without, it stays
+ * as it is, as the formula it stands for would, with its captures forced the same way.
+ */
+export declare function forceHeld(context: EvalContext, value: NxCanonicalValue, deferred: boolean): NxCanonicalValue;
+/** Runs `work` with every construction it evaluates evaluated as ordinary evaluation evaluates it. */
+export declare function forcing<T>(evaluation: Evaluation, work: () => T): T;
 /** The node that constructed a record: the module it belongs to and its index in that module's node table. */
 interface RecordOrigin {
     readonly callSites?: readonly RecordOrigin[];
@@ -140,10 +283,26 @@ export declare function resolveReference(linked: LinkedModule, slot: number, nam
     declaration: PreparedDeclaration;
 };
 /**
+ * Binds the parameters of the function `declaration` to `args`, each normalized at its type, a
+ * default evaluated for one left out, and returns the context whose frame holds them.
+ */
+export declare function bindParameters(program: NxPreparedProgram, linked: LinkedModule, declaration: PreparedDeclaration, args: readonly (NxCanonicalValue | undefined)[], evaluation: Evaluation, depth: number, fromHost: boolean): EvalContext;
+/**
+ * The arguments a host passed by name, as the positional arguments of `params`, each read as a
+ * host value by its parameter's name. The record of them is the host's too, and so is what it
+ * holds under a name the function does not declare, which is dropped, as the subset rule allows,
+ * but is read, and is in no argument.
+ */
+export declare function readNamedHostArguments(args: NxHostRecord, params: readonly PreparedDeclaredParam[], evaluation: Evaluation): (NxCanonicalValue | undefined)[];
+/** The branch an `if` or `if … is` takes, `undefined` when it takes none. */
+export declare function takenBranch(context: EvalContext, entry: Uint32Array, index: number): number | undefined;
+/**
  * Evaluates node `index`, after charging it one operation and checking that it nests no deeper
  * than evaluation may.
  */
 export declare function evalNode(index: number, context: EvalContext): NxCanonicalValue;
+/** Evaluates a node as ordinary evaluation does, whatever the engine says of the node itself. */
+export declare function evalPlain(index: number, context: EvalContext): NxCanonicalValue;
 /**
  * Calls the function a canonical `Function` record names with arguments keyed by parameter name,
  * and returns the canonical result. An argument the function does not declare is dropped, as the
@@ -152,6 +311,22 @@ export declare function evalNode(index: number, context: EvalContext): NxCanonic
 export declare function callFunction(program: NxPreparedProgram | NxPreparedModule, value: NxHostValue, args?: NxHostRecord, options?: NxRuntimeOptions): NxCanonicalValue;
 /** The reserved `$type` of a markup formula, in the runtime and in host form. */
 export declare const contentTypeName = "$content";
+/**
+ * An `envContent` node: the markup formula of `body`, capturing the locals it reads in ascending
+ * slot order and the overrides of the provides around it. Capturing costs one operation.
+ */
+export declare function captureContent(context: EvalContext, nodeIndex: number, body: number): NxCanonicalValue;
+/** A markup formula opened to be run: the context its body is evaluated in, with its captured locals bound, its stamps and its `around`. */
+export interface OpenContent {
+    readonly run: EvalContext;
+    /** The formula's `envContent` node, and the node of its markup. */
+    readonly node: number;
+    readonly body: number;
+    readonly stamps: readonly NxCanonicalValue[];
+    readonly around: readonly NxCanonicalValue[];
+}
+/** Opens a markup formula. One that is not one of this program's is refused with `nx-ir-boundary-type`. */
+export declare function openContent(context: EvalContext, nodeIndex: number | undefined, formula: Record<string, NxCanonicalValue>): OpenContent;
 /**
  * Places an output: every markup formula it holds outside authored component descriptors, whose
  * props are the child's to place, is run in the environment of the evaluation and replaced by its

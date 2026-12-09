@@ -602,7 +602,7 @@ function resolveParentHandlers(
   return output;
 }
 
-function resolveParentHandlersInProps(
+export function resolveParentHandlersInProps(
   props: Readonly<Record<string, NxCanonicalValue>>,
   parent: NxComponentInstance | undefined,
   path: string,
