@@ -46,7 +46,7 @@ Claims that hold: one `comment` node per line and comments keyed by the sibling 
 - **Fix:** The qualifier's node stays in the chip as a `hidden`, `aria-hidden` part carrying its key; selecting it selects the chip. New requirement "A case chip keeps its qualifier's node" with a coverage scenario; design decision and risk updated; task 5.2 runs the coverage test.
 - **Verification:** Requirement "A case chip keeps its qualifier's node", the design decision, the risk and task 5.2 agree. `coverage.test.ts` counts `[data-key]` elements whatever their visibility, so a `hidden` part with the qualifier's key satisfies it.
 
-### 🔴 Open - RF5 Existing viewer requirements that the delta leaves untouched now contradict it
+### 🟡 Fixed - RF5 Existing viewer requirements that the delta leaves untouched now contradict it
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** In `openspec/specs/viewer/spec.md`:
@@ -57,6 +57,7 @@ Claims that hold: one `comment` node per line and comments keyed by the sibling 
 - **Recommendation:** Add these four as MODIFIED requirements (or reword the delta to match them: hover as `Union.case`), so that archiving leaves one statement of each rule.
 - **Fix:** Added MODIFIED blocks for "Values edit in place when the host allows it" (any case form, popover and scenario in words; its long body split into ADDED requirements with all original scenarios kept in the MODIFIED block) and "A row names its element by one value" (folded element values point to the summary; rows read no summary). The hover delta now says `(case) Union.case`, matching "The reading shows hover cards", so that requirement needs no change. "Editor hints choose and shape a value's editor" is not contradicted (it never named the case form); the ADDED popover requirement covers the segmented editor's words.
 - **Verification:** The delta is right: the MODIFIED blocks for "Values edit in place when the host allows it" and "A row names its element by one value" keep every scenario of the current spec (compared by script), the moved clauses are all in ADDED requirements, and the hover wording matches. But proposal.md's "Spec catch-up" bullet, added by this fix, still lists "Editor hints choose and shape a value's editor" among the requirements modified, and the delta does not modify it. Drop it from the bullet (or add the MODIFIED block if the segmented buttons should say "in words" there).
+- **Fix (second pass):** dropped "Editor hints choose and shape a value's editor" from the Spec catch-up bullet in proposal.md; the delta does not modify it.
 
 ### ✅ Verified - RF6 The delta moves every unquoted string to the prose font; the design, proposal and tasks do not
 - **Severity:** Medium
@@ -129,11 +130,12 @@ Claims that hold: one `comment` node per line and comments keyed by the sibling 
 
 ## New Findings Discovered During 2026-12-09 21:04 Verification
 
-### 🔴 Open - RF14 The Node binding also calls `completions` and is in no task
+### 🟡 Fixed - RF14 The Node binding also calls `completions` and is in no task
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** Task 1.2 changes the signature of `WorkspaceSnapshot::completions`. Besides the callers the tasks name, `bindings/node/native/src/lib.rs:332` calls it and `bindings/node/src/index.ts:626` exposes it as `LanguageSnapshot.completions(uri, position)` in `@nx-lang/sdk-node`. `packages/language-http` answers over `@nx-lang/sdk-node` (its `package.json`), so task 2.1's "the HTTP service passes it through" has nothing to pass it to, and the language-protocol delta's "the language service bindings SHALL pass it through" is unmet there. `bindings/wasm/test/standard-libraries.test.ts:246` compares wasm completions with the Node snapshot's, which is where task 2.1's "parity case" would go. Neither `bindings/node` nor `@nx-lang/sdk-node` is in the tasks, in Impact, or in 7.2's checks; the wasm snapshot's TypeScript method (`bindings/wasm/src/host.ts:1274`) is not named either.
 - **Recommendation:** Add `bindings/node` (native and TypeScript) and `bindings/wasm/src/host.ts` to task 2.1 and to Impact, with the trigger as an optional argument of each snapshot's `completions`, and add `pnpm --filter @nx-lang/sdk-node test` to 2.1 and 7.2. Say in design.md whether the `sdk-node` and `sdk-wasm` specs need a delta for the new argument.
+- **Fix:** task 2.1 now passes the trigger through the Node binding (`bindings/node/native/src/lib.rs`, `bindings/node/src/index.ts`) and `bindings/wasm/src/host.ts`, with an `@nx-lang/sdk-node` test and an HTTP forwarding test; Impact lists `bindings/node`; task 7.2 runs `pnpm --filter @nx-lang/sdk-node test`.
 
 ## Questions
 Each is answered in design.md's Open Questions with the default this change takes (Bret delegated the choices): summaries on folded element values in inspectors only; no ReachMe fixture, a made-up one; `.` in a tag name or type annotation answers nothing; `nps`, `GET`, `sm` read as written.

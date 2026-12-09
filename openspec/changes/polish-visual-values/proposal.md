@@ -45,7 +45,7 @@ a second code editor rather than a reading of the document, which is the viewer'
   tag name or a type annotation answers nothing. Monaco and the language server ask for completions
   when `.` is typed.
 - **Spec catch-up.** Existing viewer requirements that this change contradicts are modified with it
-  ("Values edit in place when the host allows it", "Editor hints choose and shape a value's editor",
+  ("Values edit in place when the host allows it",
   "A row names its element by one value"). The long fold and reference requirements are split into
   shorter ones with their clauses kept; two intended wording changes ride along: the short element
   value rule says "a case" rather than "a bare case", as the code already does, and editing a case
@@ -86,7 +86,7 @@ None.
 - `crates/nx-language-service`: `src/lib.rs` (`completions`), `src/positions.rs` (the qualifier of a
   member access, recovery of `X.` in a condition or argument), tests. No grammar change.
 - `packages/language-protocol`, `packages/language-core`, `packages/language-http`,
-  `bindings/wasm`: the optional `triggerCharacter` on a completions request.
+  `bindings/node` (`@nx-lang/sdk-node`, which the HTTP service answers over), `bindings/wasm`: the optional `triggerCharacter` on a completions request.
 - `crates/nx-lsp` and so the VS Code extension: `.` as a trigger character, the LSP trigger passed on.
 - `packages/monaco`: `NX_COMPLETION_TRIGGER_CHARACTERS`, the trigger passed on, `README.md`.
 - `sites/playground`: the browser checks for named values and the inspector, which assert on tokens
