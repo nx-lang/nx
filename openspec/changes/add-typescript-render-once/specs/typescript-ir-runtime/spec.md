@@ -30,8 +30,10 @@ their values and operation counts.
 
 #### Scenario: Component nesting is bounded
 - **WHEN** a component renders itself 101 levels deep under the default `maxComponentDepth`
-- **THEN** `renderOnce` SHALL fail with `nx-ir-resource-limit` naming `maxComponentDepth`, as Rust's
-  `render_once` does
+- **THEN** `renderOnce` SHALL fail with `nx-ir-resource-limit` naming `maxComponentDepth` with the
+  value `100`
+- **AND** Rust's `render_once` SHALL fail the same way under a `maxStackBytes` the nesting stays
+  within, which its default is not in every build
 
 #### Scenario: An image without templates is refused
 - **WHEN** a host calls `renderOnce` on a program one of whose images has no templates section

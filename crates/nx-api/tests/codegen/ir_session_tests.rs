@@ -809,6 +809,46 @@ let page(n: int) = <Nest n={n} />
     assert_eq!(limit(&error).name, "maxComponentDepth");
 }
 
+/// The default depth is 100 component instances, the root's among them. An unoptimized build
+/// uses more stack for each level than the default budget has for a hundred, and ends at
+/// `maxStackBytes` first, so the default depth is tested with a stack the nesting stays within.
+#[test]
+fn the_default_component_depth_is_a_hundred_where_the_stack_allows() {
+    const SOURCE: &str = r#"
+component <Nest depth:int /> = { if depth > 0 { <div><Nest depth={depth - 1} /></div> } else { <i /> } }
+let page(depth: int) = <Nest depth={depth} />
+"#;
+    let error = std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(|| {
+            let program = program(SOURCE);
+            let roomy = SessionOptions {
+                max_stack_bytes: 128 << 20,
+                ..SessionOptions::default()
+            };
+            assert!(render_under(&program, "page", r#"{ "depth": 99 }"#, &roomy).is_ok());
+            render_under(&program, "page", r#"{ "depth": 100 }"#, &roomy)
+                .expect_err("101 levels")
+        })
+        .expect("a thread")
+        .join()
+        .expect("the build fails");
+    assert_eq!(limit(&error).name, "maxComponentDepth");
+    assert_eq!(limit(&error).value, Some(100));
+    // Under the default stack budget whichever of the two guards is reached first stops it.
+    let error = render_under(
+        &program(SOURCE),
+        "page",
+        r#"{ "depth": 100 }"#,
+        &SessionOptions::default(),
+    )
+    .expect_err("101 levels");
+    assert!(
+        ["maxComponentDepth", "maxStackBytes"].contains(&limit(&error).name),
+        "{error}"
+    );
+}
+
 #[test]
 fn an_svg_subtree_is_typed_in_its_namespace() {
     let program = program(r#"let page() = <div><svg><a /></svg><a /></div>"#);

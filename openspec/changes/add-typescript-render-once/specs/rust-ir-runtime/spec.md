@@ -27,8 +27,10 @@ any other code SHALL carry no limit.
 
 #### Scenario: A tree nested too deeply names its own limit
 - **WHEN** a session's flush would create a component instance 101 component instances deep under
-  the default options
+  the default `maxComponentDepth` and a `maxStackBytes` the nesting stays within
 - **THEN** the diagnostic's limit SHALL have the name `maxComponentDepth` and the value `100`
+- **AND** under the default `maxStackBytes`, in a build whose levels use more stack than that
+  budget has for a hundred, the diagnostic's limit SHALL be `maxComponentDepth` or `maxStackBytes`
 
 #### Scenario: The fuel is named
 - **WHEN** a session's flush fails for exhausted fuel under the default options
