@@ -683,6 +683,75 @@ let page() = <main>{tab("One", <Editor />)}</main>
     );
 }
 
+/// The `whole` field of the record a root renders, as the first batch holds it.
+fn whole_of(program: &Program, root: &str, args: &[(&str, NxValue)]) -> NxValue {
+    let args: BTreeMap<String, NxValue> = args
+        .iter()
+        .map(|(name, value)| ((*name).to_string(), value.clone()))
+        .collect();
+    let options = SessionOptions::default();
+    let once = program
+        .render_once_reported(root, &args, Environment::default(), &options)
+        .expect("the root renders");
+    match once.value {
+        NxValue::Record { mut properties, .. } => properties.remove("whole").expect("whole"),
+        other => panic!("expected a record, got {other:?}"),
+    }
+}
+
+const NUMBERS_AT_AN_INT_FIELD: &str = r#"
+    type Typed = { whole:int }
+    let typed(whole:int): Typed = { <Typed whole={whole} /> }
+    let squared(x:int): Typed = { <Typed whole={x * x} /> }
+    let negated(x:int): Typed = { <Typed whole={x * -1} /> }
+"#;
+
+#[test]
+fn a_float_a_host_passes_at_an_int_field_is_an_int_only_within_the_safe_range() {
+    let program = program(NUMBERS_AT_AN_INT_FIELD);
+    let typed = |value: f64| whole_of(&program, "typed", &[("whole", NxValue::Float(value))]);
+    let limit = 9_007_199_254_740_992.0_f64;
+    assert_eq!(typed(4.0), NxValue::Int(4));
+    assert_eq!(typed(-0.0), NxValue::Int(0));
+    assert_eq!(typed(limit), NxValue::Int(1 << 53));
+    assert_eq!(typed(-limit), NxValue::Int(-(1 << 53)));
+    // Beyond 2^53, a fraction and a number that is no number: the float the host passed.
+    for value in [
+        limit + 2.0,
+        -limit - 2.0,
+        1_152_921_504_606_846_976.0,
+        9_223_372_036_854_775_808.0,
+        1e20,
+        -1e20,
+        1e300,
+        1.5,
+        f64::INFINITY,
+    ] {
+        match typed(value) {
+            NxValue::Float(found) => assert_eq!(found.to_bits(), value.to_bits(), "{value}"),
+            other => panic!("{value} is written as {other:?}"),
+        }
+    }
+}
+
+/// Integer arithmetic wraps at 64 bits (`docs/nx-ir-format.md`, *Rust runtime*), so a product
+/// that passes `2^63` is written as the wrapped int. The TypeScript runtime holds a number there
+/// and writes it as a float; the two agree within the safe range only.
+#[test]
+fn a_computed_int_beyond_the_safe_range_is_a_wrapping_64_bit_int() {
+    let program = program(NUMBERS_AT_AN_INT_FIELD);
+    let squared = |x: i64| whole_of(&program, "squared", &[("x", NxValue::Int(x))]);
+    assert_eq!(squared(1 << 26), NxValue::Int(1 << 52));
+    assert_eq!(squared(94_906_266), NxValue::Int(9_007_199_326_062_756));
+    assert_eq!(squared(1 << 31), NxValue::Int(1 << 62));
+    assert_eq!(squared(1 << 32), NxValue::Int(0));
+    assert_eq!(squared(1 << 40), NxValue::Int(0));
+    assert_eq!(
+        whole_of(&program, "negated", &[("x", NxValue::Int(0))]),
+        NxValue::Int(0)
+    );
+}
+
 #[test]
 fn a_function_that_renders_itself_ends_at_a_guard() {
     // Whichever guard the options reach first stops it. An unoptimized build uses more stack for

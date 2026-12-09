@@ -227,12 +227,19 @@ check("a number is written as an int by its value where no type says float", () 
   equal(untyped, [true, true, true, true, true], "integral numbers");
   const floats = [1.5, -0, NaN, Infinity, -Infinity, 2 ** 53 + 2].map((value) => writesAsInt(value, DECLARED_ANY));
   equal(floats, [false, false, false, false, false, false], "numbers that stay floats");
-  // Where the type says int, a number a host passed that is no integer is still written as a
-  // float, and an integral one as an int, `-0` and a wide one included.
-  const atInt = [1, -0, 2 ** 60, 1.5, NaN, Infinity, -Infinity].map((value) => writesAsInt(value, DECLARED_INT));
-  equal(atInt, [true, true, true, false, false, false, false], "numbers at an int position");
-  const written = [1.5, -0].map((value) => numberValue(value, DECLARED_INT)).map(({ tag, value }) => [tag, String(value)]);
-  equal(written, [["float", "1.5"], ["int", "0"]], "a fraction and a negative zero at an int position");
+  // Where the type says int, an integral number from -2^53 to 2^53 is an int, `-0` included,
+  // which is the int `0` there. Anything else is the float it is: a fraction, NaN, an infinity,
+  // and a whole number beyond 2^53, whether a host passed it or the program computed it. A
+  // number of 2^63 or more is never wrapped to 64 bits.
+  const ints = [1, -0, 2 ** 53, -(2 ** 53)];
+  equal(ints.map((value) => writesAsInt(value, DECLARED_INT)), [true, true, true, true], "ints at an int position");
+  const wide = [2 ** 53 + 2, -(2 ** 53) - 2, 2 ** 60, 2 ** 63, 2 ** 64, 2 ** 40 * 2 ** 40, 1e20, -1e20, 1e300, Number.MAX_VALUE];
+  const others = [1.5, NaN, Infinity, -Infinity, ...wide];
+  equal(others.map((value) => writesAsInt(value, DECLARED_INT)), others.map(() => false), "floats at an int position");
+  const written = [1.5, -0, 2 ** 53].map((value) => numberValue(value, DECLARED_INT)).map(({ tag, value }) => [tag, String(value)]);
+  equal(written, [["float", "1.5"], ["int", "0"], ["int", "9007199254740992"]], "a fraction, a negative zero and 2^53 at an int position");
+  const sent = wide.map((value) => numberValue(value, DECLARED_INT)).map(({ tag, value }) => [tag, value]);
+  equal(sent, wide.map((value) => ["float", value]), "whole numbers beyond 2^53 at an int position");
 });
 
 check("the root entry imports nothing, so it runs from the committed build with no node_modules", () => {

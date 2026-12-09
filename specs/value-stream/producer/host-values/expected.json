@@ -146,6 +146,22 @@
       }
     ]
   },
+  "main.nx::negated#zero": {
+    "source": "host-values/main.nx::negated#zero",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "3ff0000000000000"
+          },
+          "whole": {
+            "int": "0"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
   "main.nx::numberField#beyondSafe": {
     "source": "host-values/main.nx::numberField#beyondSafe",
     "values": [
@@ -310,6 +326,54 @@
       }
     ]
   },
+  "main.nx::squared#safe": {
+    "source": "host-values/main.nx::squared#safe",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "3ff0000000000000"
+          },
+          "whole": {
+            "int": "4503599627370496"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#beyond64Bits": {
+    "source": "host-values/main.nx::typedFields#beyond64Bits",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "float": "4415af1d78b58c40"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#beyondSafe": {
+    "source": "host-values/main.nx::typedFields#beyondSafe",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "float": "4340000000000001"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
   "main.nx::typedFields#fraction": {
     "source": "host-values/main.nx::typedFields#fraction",
     "values": [
@@ -326,6 +390,22 @@
       }
     ]
   },
+  "main.nx::typedFields#huge": {
+    "source": "host-values/main.nx::typedFields#huge",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "float": "7e37e43c8800759c"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
   "main.nx::typedFields#ints": {
     "source": "host-values/main.nx::typedFields#ints",
     "values": [
@@ -336,6 +416,86 @@
           },
           "whole": {
             "int": "2"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#negativeSafeLimit": {
+    "source": "host-values/main.nx::typedFields#negativeSafeLimit",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "int": "-9007199254740992"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#negativeZero": {
+    "source": "host-values/main.nx::typedFields#negativeZero",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "int": "0"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#safeLimit": {
+    "source": "host-values/main.nx::typedFields#safeLimit",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "int": "9007199254740992"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#twoToThe60": {
+    "source": "host-values/main.nx::typedFields#twoToThe60",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "float": "43b0000000000000"
+          }
+        },
+        "record": "Typed"
+      }
+    ]
+  },
+  "main.nx::typedFields#wholeFloat": {
+    "source": "host-values/main.nx::typedFields#wholeFloat",
+    "values": [
+      {
+        "fields": {
+          "real": {
+            "float": "4008000000000000"
+          },
+          "whole": {
+            "int": "4"
           }
         },
         "record": "Typed"

@@ -28,7 +28,17 @@
     { "module": "main.nx", "function": "numberLiterals" },
     { "module": "main.nx", "function": "fieldLiterals" },
     { "module": "main.nx", "function": "typedFields", "case": "ints", "arguments": [2, 3] },
-    { "module": "main.nx", "function": "typedFields", "case": "fraction", "arguments": [1.5, 3] }
+    { "module": "main.nx", "function": "typedFields", "case": "fraction", "arguments": [1.5, 3] },
+    { "module": "main.nx", "function": "typedFields", "case": "safeLimit", "arguments": [9007199254740992.0, 3] },
+    { "module": "main.nx", "function": "typedFields", "case": "negativeSafeLimit", "arguments": [-9007199254740992.0, 3] },
+    { "module": "main.nx", "function": "typedFields", "case": "beyondSafe", "arguments": [9007199254740994.0, 3] },
+    { "module": "main.nx", "function": "typedFields", "case": "twoToThe60", "arguments": [1.152921504606847e18, 3] },
+    { "module": "main.nx", "function": "typedFields", "case": "beyond64Bits", "arguments": [1e20, 3] },
+    { "module": "main.nx", "function": "typedFields", "case": "huge", "arguments": [1e300, 3] },
+    { "module": "main.nx", "function": "typedFields", "case": "negativeZero", "arguments": [-0.0, 3] },
+    { "module": "main.nx", "function": "typedFields", "case": "wholeFloat", "arguments": [4.0, 3] },
+    { "module": "main.nx", "function": "squared", "case": "safe", "arguments": [67108864] },
+    { "module": "main.nx", "function": "negated", "case": "zero", "arguments": [0] }
   ],
   "lifecycles": [
     {

@@ -16,6 +16,7 @@
     "main.nx::held#wideInteger": 5,
     "main.nx::listed#one": 4,
     "main.nx::listed#three": 8,
+    "main.nx::negated#zero": 14,
     "main.nx::numberField#beyondSafe": 8,
     "main.nx::numberField#int": 8,
     "main.nx::numberField#integralFloat": 8,
@@ -28,8 +29,17 @@
     "main.nx::numberProperty#negativeZero": 5,
     "main.nx::same#firstItem": 9,
     "main.nx::same#unlikeNames": 11,
+    "main.nx::squared#safe": 14,
+    "main.nx::typedFields#beyond64Bits": 13,
+    "main.nx::typedFields#beyondSafe": 13,
     "main.nx::typedFields#fraction": 13,
-    "main.nx::typedFields#ints": 13
+    "main.nx::typedFields#huge": 13,
+    "main.nx::typedFields#ints": 13,
+    "main.nx::typedFields#negativeSafeLimit": 13,
+    "main.nx::typedFields#negativeZero": 13,
+    "main.nx::typedFields#safeLimit": 13,
+    "main.nx::typedFields#twoToThe60": 13,
+    "main.nx::typedFields#wholeFloat": 13
   },
   "failures": {
     "main.nx::bound#list": [
@@ -125,6 +135,16 @@
       {
         "budget": 7,
         "declaration": "main.nx::listed"
+      }
+    ],
+    "main.nx::negated#zero": [
+      {
+        "budget": 7,
+        "declaration": "main.nx::Typed"
+      },
+      {
+        "budget": 13,
+        "declaration": "main.nx::negated"
       }
     ],
     "main.nx::numberField#beyondSafe": [
@@ -282,6 +302,36 @@
         "declaration": "main.nx::same"
       }
     ],
+    "main.nx::squared#safe": [
+      {
+        "budget": 7,
+        "declaration": "main.nx::Typed"
+      },
+      {
+        "budget": 13,
+        "declaration": "main.nx::squared"
+      }
+    ],
+    "main.nx::typedFields#beyond64Bits": [
+      {
+        "budget": 6,
+        "declaration": "main.nx::Typed"
+      },
+      {
+        "budget": 12,
+        "declaration": "main.nx::typedFields"
+      }
+    ],
+    "main.nx::typedFields#beyondSafe": [
+      {
+        "budget": 6,
+        "declaration": "main.nx::Typed"
+      },
+      {
+        "budget": 12,
+        "declaration": "main.nx::typedFields"
+      }
+    ],
     "main.nx::typedFields#fraction": [
       {
         "budget": 6,
@@ -292,7 +342,67 @@
         "declaration": "main.nx::typedFields"
       }
     ],
+    "main.nx::typedFields#huge": [
+      {
+        "budget": 6,
+        "declaration": "main.nx::Typed"
+      },
+      {
+        "budget": 12,
+        "declaration": "main.nx::typedFields"
+      }
+    ],
     "main.nx::typedFields#ints": [
+      {
+        "budget": 6,
+        "declaration": "main.nx::Typed"
+      },
+      {
+        "budget": 12,
+        "declaration": "main.nx::typedFields"
+      }
+    ],
+    "main.nx::typedFields#negativeSafeLimit": [
+      {
+        "budget": 6,
+        "declaration": "main.nx::Typed"
+      },
+      {
+        "budget": 12,
+        "declaration": "main.nx::typedFields"
+      }
+    ],
+    "main.nx::typedFields#negativeZero": [
+      {
+        "budget": 6,
+        "declaration": "main.nx::Typed"
+      },
+      {
+        "budget": 12,
+        "declaration": "main.nx::typedFields"
+      }
+    ],
+    "main.nx::typedFields#safeLimit": [
+      {
+        "budget": 6,
+        "declaration": "main.nx::Typed"
+      },
+      {
+        "budget": 12,
+        "declaration": "main.nx::typedFields"
+      }
+    ],
+    "main.nx::typedFields#twoToThe60": [
+      {
+        "budget": 6,
+        "declaration": "main.nx::Typed"
+      },
+      {
+        "budget": 12,
+        "declaration": "main.nx::typedFields"
+      }
+    ],
+    "main.nx::typedFields#wholeFloat": [
       {
         "budget": 6,
         "declaration": "main.nx::Typed"
@@ -319,6 +429,7 @@
     "main.nx::held#wideInteger": 2,
     "main.nx::listed#one": 2,
     "main.nx::listed#three": 4,
+    "main.nx::negated#zero": 1,
     "main.nx::numberField#beyondSafe": 1,
     "main.nx::numberField#int": 1,
     "main.nx::numberField#integralFloat": 1,
@@ -330,7 +441,16 @@
     "main.nx::numberProperty#negativeZero": 1,
     "main.nx::same#firstItem": 8,
     "main.nx::same#unlikeNames": 6,
+    "main.nx::squared#safe": 1,
+    "main.nx::typedFields#beyond64Bits": 2,
+    "main.nx::typedFields#beyondSafe": 2,
     "main.nx::typedFields#fraction": 2,
-    "main.nx::typedFields#ints": 2
+    "main.nx::typedFields#huge": 2,
+    "main.nx::typedFields#ints": 2,
+    "main.nx::typedFields#negativeSafeLimit": 2,
+    "main.nx::typedFields#negativeZero": 2,
+    "main.nx::typedFields#safeLimit": 2,
+    "main.nx::typedFields#twoToThe60": 2,
+    "main.nx::typedFields#wholeFloat": 2
   }
 }

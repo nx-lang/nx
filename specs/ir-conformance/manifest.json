@@ -158,6 +158,7 @@
         "function-values",
         "geometry-library",
         "held-records",
+        "host-values",
         "hot-reload",
         "hot-reload.v2",
         "keys",

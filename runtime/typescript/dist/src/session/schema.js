@@ -25,25 +25,30 @@ export const DECLARED_FUNCTION = -7;
 const TWO_53 = 9_007_199_254_740_992;
 /**
  * Whether a number is written as an int at a position whose declared item type is `hint`: a
- * float position never, an int position when the number is integral, and at any other position,
- * which is untyped, when the number is integral, from `-2^53` to `2^53`, and not `-0`. The Rust
- * runtime writes a float at an untyped position by the same rule (`float_as_int`), so the tag
- * depends on the number alone.
+ * float position never, and any other position when the number is integral and from `-2^53` to
+ * `2^53`. The Rust runtime writes a float by the same rule (`float_as_int`), so for a number a
+ * host passed the tag depends on the number alone.
  *
- * At an int position the number is an int unless a host passed something else where a parameter
- * says `int`, which neither runtime refuses. A fraction, NaN or an infinity there is written as
- * the float it is, as Rust writes it. An integral number is written as an int whatever its size
- * and its sign of zero: an int the evaluator computed may be `-0` or beyond `2^53`, where Rust
- * holds the int `0` or the wide int.
+ * `-0` is a float at an untyped position, as it is in Rust, and the int `0` at an int position:
+ * there Rust holds an int, whether the host passed `-0.0` (which its binding makes the int `0`)
+ * or the program computed it (`0 * -1`), and an int has no negative zero.
+ *
+ * At an int position a number outside that range is written as the float it is, and so is a
+ * fraction, NaN or an infinity. A host may pass any of them where a parameter says `int`, which
+ * neither runtime refuses, and Rust writes the same float. An int the evaluator computed beyond
+ * `2^53` is a float too: this runtime holds it as a number that has already lost precision,
+ * where Rust holds the 64-bit int, wrapped if it overflowed. That is the divergence beyond the
+ * safe range that `docs/nx-ir-format.md` (*Rust runtime*) describes. It is never written as an
+ * int, which would wrap a number of `2^63` or more to 64 bits.
  */
 export function writesAsInt(value, hint) {
     if (hint === DECLARED_FLOAT || hint === DECLARED_FLOAT32) {
         return false;
     }
-    if (hint === DECLARED_INT) {
-        return Number.isInteger(value);
+    if (!Number.isInteger(value) || Math.abs(value) > TWO_53) {
+        return false;
     }
-    return Number.isInteger(value) && Math.abs(value) <= TWO_53 && !Object.is(value, -0);
+    return hint === DECLARED_INT || !Object.is(value, -0);
 }
 function templatesError(message) {
     return fail("nx-ir-templates", message);

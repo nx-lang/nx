@@ -80,6 +80,11 @@
     2,
     3
   ],
+  "main.nx::negated#zero": {
+    "$type": "Typed",
+    "real": 1.0,
+    "whole": 0
+  },
   "main.nx::numberField#beyondSafe": {
     "$type": "Reading",
     "value": 9007199254740994.0
@@ -126,14 +131,59 @@
   },
   "main.nx::same#firstItem": false,
   "main.nx::same#unlikeNames": false,
+  "main.nx::squared#safe": {
+    "$type": "Typed",
+    "real": 1.0,
+    "whole": 4503599627370496
+  },
+  "main.nx::typedFields#beyond64Bits": {
+    "$type": "Typed",
+    "real": 3.0,
+    "whole": 1e+20
+  },
+  "main.nx::typedFields#beyondSafe": {
+    "$type": "Typed",
+    "real": 3.0,
+    "whole": 9007199254740994.0
+  },
   "main.nx::typedFields#fraction": {
     "$type": "Typed",
     "real": 3.0,
     "whole": 1.5
   },
+  "main.nx::typedFields#huge": {
+    "$type": "Typed",
+    "real": 3.0,
+    "whole": 1e+300
+  },
   "main.nx::typedFields#ints": {
     "$type": "Typed",
     "real": 3.0,
     "whole": 2
+  },
+  "main.nx::typedFields#negativeSafeLimit": {
+    "$type": "Typed",
+    "real": 3.0,
+    "whole": -9007199254740992.0
+  },
+  "main.nx::typedFields#negativeZero": {
+    "$type": "Typed",
+    "real": 3.0,
+    "whole": 0
+  },
+  "main.nx::typedFields#safeLimit": {
+    "$type": "Typed",
+    "real": 3.0,
+    "whole": 9007199254740992.0
+  },
+  "main.nx::typedFields#twoToThe60": {
+    "$type": "Typed",
+    "real": 3.0,
+    "whole": 1.152921504606847e+18
+  },
+  "main.nx::typedFields#wholeFloat": {
+    "$type": "Typed",
+    "real": 3.0,
+    "whole": 4
   }
 }

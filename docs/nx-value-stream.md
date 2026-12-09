@@ -119,7 +119,11 @@ tag `3` and its i64. So `5` is the cell `0x5D`, `-1` is `0xFFFFFFFD`, and `2^27`
 
 Whether a number is written as an int or a float depends on where it is written. At a field whose
 declared item type is `int`, `float` or `float32` the type says: an int is an int and a float a
-float. Every other position is untyped: an element's property or content, an open record's entry,
+float. A host may still pass a float where a parameter says `int`, which no runtime refuses, and
+at an `int` field such a float is written as at an untyped position, except that the TypeScript
+runtime writes `-0` there as the int `0`, as the Rust runtime does once its binding has made a
+host's `-0.0` an int. So `1e20` at an `int` field is a float in every runtime, and never an int
+wrapped to 64 bits. Every other position is untyped: an element's property or content, an open record's entry,
 the root, and a field of type `object`, of a type alias or of any other type that names no number.
 There a float whose value is integral and from `-2^53` to `2^53` is written as that int, and every
 other float stays a float: `-0.0`, NaN, the infinities, a float with a fraction and an integral

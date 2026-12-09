@@ -2104,7 +2104,11 @@ It differs from the TypeScript runtime in what Rust makes possible or necessary:
   an integer: it refuses one where it reads it from an image, with `nx-ir-number` naming the
   function and the literal, so a program that reaches one runs here and fails there. Integer
   `add`, `sub`, `mul` and `mod` wrap at 64 bits, where a JavaScript number loses precision past
-  2^53 instead. Inside the safe range the two runtimes agree.
+  2^53 instead. Inside the safe range the two runtimes agree. Written to a value stream at an
+  `int` field, a result past 2^53 is therefore that 64-bit int here (`2^40 * 2^40` is the int
+  `0`) and a float there (`2^80`): the TypeScript runtime writes an int only for a whole number
+  from -2^53 to 2^53, and never wraps a larger one. A float a host passes at an `int` parameter
+  is written alike by both: an int within that range, the float otherwise.
 - The `nx.int` wrapper, canonical JSON's spelling of such an integer, is that integer to the Rust
   runtime at a typed integer site, where the TypeScript runtime refuses it. At `object`, where no
   type says what it is, the wrapper is a record with one field in both runtimes, as a host that

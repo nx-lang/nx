@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { splitBatches } from "@nx-lang/value-stream";
+import { HostMirror, splitBatches } from "@nx-lang/value-stream";
 
 import { environment, evaluateFunction, linkNxIrProgram, prepareNxIrModule, prepareNxIrProgram } from "../dist/src/index.js";
 import { renderOnce as renderGuarded } from "../dist/src/session/index.js";
@@ -288,6 +288,42 @@ check("a render returns the runtime's host form", () => {
   equal(button, { $type: "Button", label: "Save", onTapped: { $type: "ActionHandler", action: "Button.Tapped", token: "0" } });
   assert(typeof button.onTapped.token === "string", "the token is no string");
   equal(renderOnce(program, "two").map((each) => each.onTapped.token), ["0", "1"], "the tokens, in op order");
+});
+
+// --------------------------------------------------------------- numbers beyond the safe range
+
+/** The `whole` field of the `Typed` record a `host-values` root renders, as the mirror reads its tag. */
+function wholeOf(program, root, args) {
+  const rendered = $session.render(program, root, args);
+  const mirror = new HostMirror();
+  mirror.apply(rendered.batch);
+  equal(rendered.value.whole, evaluateFunction(program, root, Object.values(args)).whole, `the value of ${root}`);
+  return [mirror.readTagged().fields.whole, rendered.value.whole];
+}
+
+const float = (value) => {
+  const bytes = Buffer.alloc(8);
+  bytes.writeDoubleBE(value);
+  return { float: bytes.toString("hex") };
+};
+
+check("a whole number beyond 2^53 at an int field is the float it is, and never wraps", () => {
+  const program = link(loadProgram("host-values"), "main.nx");
+  // What a host passes where the parameter says `int`: Rust writes the same float.
+  for (const value of [2 ** 53 + 2, -(2 ** 53) - 2, 2 ** 60, 2 ** 63, 1e20, -1e20, 1e300]) {
+    equal(wholeOf(program, "typedFields", { whole: value, real: 3 }), [float(value), value], `the host's ${value}`);
+  }
+  equal(wholeOf(program, "typedFields", { whole: 2 ** 53, real: 3 }), [{ int: "9007199254740992" }, 2 ** 53], "2^53");
+  equal(wholeOf(program, "typedFields", { whole: -(2 ** 53), real: 3 }), [{ int: "-9007199254740992" }, -(2 ** 53)], "-2^53");
+  // What the program computes. Within the safe range it is Rust's int.
+  equal(wholeOf(program, "squared", { x: 2 ** 26 }), [{ int: "4503599627370496" }, 2 ** 52], "2^26 squared");
+  equal(wholeOf(program, "negated", { x: 0 })[0], { int: "0" }, "0 negated");
+  // Beyond it this runtime holds a number, which it writes as the float it is. Rust holds a
+  // 64-bit int there: `94906266 * 94906266` is the int `9007199326062756`, and `2^40 * 2^40`
+  // wraps to the int `0` (`a_computed_int_beyond_the_safe_range_is_a_wrapping_64_bit_int`).
+  equal(wholeOf(program, "squared", { x: 94906266 }), [float(9007199326062756), 9007199326062756], "94906266 squared");
+  equal(wholeOf(program, "squared", { x: 2 ** 40 }), [float(2 ** 80), 2 ** 80], "2^40 squared");
+  equal(wholeOf(program, "squared", { x: 2 ** 32 }), [float(2 ** 64), 2 ** 64], "2^32 squared");
 });
 
 check("an unbounded recursion of fragments fails with a resource limit and no value", () => {

@@ -1,6 +1,6 @@
-module main.nx fingerprint 6211189521381533348
+module main.nx fingerprint 1775148203265688695
 requires update-records-v1 action-handlers-v1
-entrypoints functions [listed held greeting same count bound numberProperty numberField numberLiterals fieldLiterals typedFields] components [Button Counter]
+entrypoints functions [listed held greeting same count bound numberProperty numberField numberLiterals fieldLiterals typedFields squared negated] components [Button Counter]
 
 component Button external @12:1-12:65
   props
@@ -56,12 +56,18 @@ function numberLiterals() @67:1-67:96 =
 function fieldLiterals(): Reading+ @68:1-70:2 =
   [<Reading value=1 />, <Reading value=1.0 />, <Reading value=-0.0 />, <Reading value=9007199254740994.0 />]
 
-record Typed @76:1-76:40
+record Typed @77:1-77:40
   whole: int required
   real: float64 required
 
-function typedFields(whole: int, real: float64): Typed @77:1-77:90 =
+function typedFields(whole: int, real: float64): Typed @78:1-78:90 =
   <Typed whole=whole real=real />
+
+function squared(x: int): Typed @84:1-84:65 =
+  <Typed whole=(x mul x) real=1.0 />
+
+function negated(x: int): Typed @85:1-85:66 =
+  <Typed whole=(x mul -1) real=1.0 />
 
 record Counter.State @54:1-57:2
   count: int required
@@ -106,3 +112,11 @@ templates
     <Typed> @42
       whole={hole 0: value @40}
       real={hole 1: value @41}
+  template @47 in squared
+    <Typed> @47
+      whole={hole 0: value @45}
+      real=1.0
+  template @52 in negated
+    <Typed> @52
+      whole={hole 0: value @50}
+      real=1.0

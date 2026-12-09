@@ -240,4 +240,7 @@ sites `Session::start` does for the same root.
 A number at a position that names no number type is written by its value (`docs/nx-value-stream.md`,
 *Values*): `host-values` has the entrypoints `numberProperty`, `numberField`, `numberLiterals` and
 `fieldLiterals`, which place `1`, `1.0`, `1.5`, `-0.0` and an integral float beyond `2^53` at an
-element's property and at a field of type `object`, as arguments and as literals.
+element's property and at a field of type `object`, as arguments and as literals. `typedFields`
+places a host's number at an `int` field: a fraction and a whole number beyond `2^53` (`2^53 + 2`,
+`2^60`, `1e20`, `1e300`) stay the floats they are, and `-0.0`, `4.0` and `±2^53` are ints.
+`squared` and `negated` place an int the program computed, within the range the runtimes share.

@@ -26,6 +26,9 @@
   "main.nx::held#wideInteger": [],
   "main.nx::listed#one": [],
   "main.nx::listed#three": [],
+  "main.nx::negated#zero": [
+    {"path": "", "module": "main.nx", "start": 6136, "end": 6169}
+  ],
   "main.nx::numberField#beyondSafe": [
     {"path": "", "module": "main.nx", "start": 4802, "end": 4823}
   ],
@@ -58,10 +61,37 @@
   ],
   "main.nx::same#firstItem": [],
   "main.nx::same#unlikeNames": [],
+  "main.nx::squared#safe": [
+    {"path": "", "module": "main.nx", "start": 6071, "end": 6103}
+  ],
+  "main.nx::typedFields#beyond64Bits": [
+    {"path": "", "module": "main.nx", "start": 5630, "end": 5665}
+  ],
+  "main.nx::typedFields#beyondSafe": [
+    {"path": "", "module": "main.nx", "start": 5630, "end": 5665}
+  ],
   "main.nx::typedFields#fraction": [
-    {"path": "", "module": "main.nx", "start": 5496, "end": 5531}
+    {"path": "", "module": "main.nx", "start": 5630, "end": 5665}
+  ],
+  "main.nx::typedFields#huge": [
+    {"path": "", "module": "main.nx", "start": 5630, "end": 5665}
   ],
   "main.nx::typedFields#ints": [
-    {"path": "", "module": "main.nx", "start": 5496, "end": 5531}
+    {"path": "", "module": "main.nx", "start": 5630, "end": 5665}
+  ],
+  "main.nx::typedFields#negativeSafeLimit": [
+    {"path": "", "module": "main.nx", "start": 5630, "end": 5665}
+  ],
+  "main.nx::typedFields#negativeZero": [
+    {"path": "", "module": "main.nx", "start": 5630, "end": 5665}
+  ],
+  "main.nx::typedFields#safeLimit": [
+    {"path": "", "module": "main.nx", "start": 5630, "end": 5665}
+  ],
+  "main.nx::typedFields#twoToThe60": [
+    {"path": "", "module": "main.nx", "start": 5630, "end": 5665}
+  ],
+  "main.nx::typedFields#wholeFloat": [
+    {"path": "", "module": "main.nx", "start": 5630, "end": 5665}
   ]
 }
