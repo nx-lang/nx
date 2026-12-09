@@ -778,7 +778,7 @@ deltas.
   `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`, `maxBatchCells`: all byte-identical,
   with equal fuel and equal failures, except RF27.
 
-### 🟡 Fixed - RF26 The `runtime-performance` job never times `renderOnce`: the working tree's session entry cannot resolve `@nx-lang/value-stream`
+### ✅ Verified - RF26 The `runtime-performance` job never times `renderOnce`: the working tree's session entry cannot resolve `@nx-lang/value-stream`
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The job installs with `pnpm install --frozen-lockfile --filter @nx-lang/value-stream`
@@ -802,8 +802,15 @@ deltas.
   `run.mjs` and `compare.mjs` print it and exit with 2, for either side (`bench/measure.mjs`,
   `bench/runtime.mjs`). Checked with a copy of `dist` that has no `node_modules`: `run.mjs` exits
   with 2 and names the package it could not find. (`ce8dcff`)
+- **Verification:** In a fresh worktree of `bea655b`, the job's two commands
+  (`pnpm install --frozen-lockfile --filter "@nx-lang/ir-runtime..."`, then the value-stream
+  build) link `runtime/typescript/node_modules/@nx-lang/value-stream`, and the working tree's
+  `dist/src/session/index.js` loads and exports `renderOnce`. `compare.mjs --base origin/main`
+  then times every `render` row on the head side (the rows are "not comparable" only because the
+  base has no `renderOnce`). With the link removed, `run.mjs` and `compare.mjs` both exit with 2
+  and print the missing package. The job comment matches. Verified.
 
-### 🟡 Fixed - RF27 `renderOnce` fails with `nx-ir-resource-limit`/`engine` for a non-integral number at an `int` field, where Rust writes a float
+### ✅ Verified - RF27 `renderOnce` fails with `nx-ir-resource-limit`/`engine` for a non-integral number at an `int` field, where Rust writes a float
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `writesAsInt` returns `true` for any number when the hint is `DECLARED_INT`
@@ -835,8 +842,17 @@ deltas.
   an int position for `1`, `-0`, `2^60`, `1.5`, NaN and the infinities. (`3c18ec7`) That commit
   left the reference producer's goldens stale, which failed
   `cargo test -p nx-value-stream --test goldens`; they are regenerated in `7ded167`.
+- **Verification:** Re-ran the probe in both runtimes. The review's `rec(x:float64, y:int)` with
+  `{ "x": 3, "y": 1.5 }`: TypeScript `renderOnce` now returns `b` as `1.5` (it threw
+  `nx-ir-resource-limit`/`engine` at `e94a8b7`). For Rust, temporary
+  `typedFields` cases were added to the corpus, recorded by Rust (`NX_UPDATE_CORPUS=1`), compared
+  by the TypeScript runner and then reverted: `1.5` and `-2.25` give `{"float":…}` with fuel 1 in
+  both, `4.0` gives the int `4` in both, and `-0.0` gives the int `0` in both. The committed
+  `fraction` case passes in `pnpm test`, and the producer goldens pass. The fractional case this
+  finding names is fixed. The fix keeps an integral number beyond `2^53` as an int, where the
+  recommendation said a safe integer only; that case is RF34.
 
-### 🟡 Fixed - RF28 A render refused for its options leaves the previous `usage.fuel` and `meter` report in place
+### ✅ Verified - RF28 A render refused for its options leaves the previous `usage.fuel` and `meter` report in place
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `render` reads the limits (`src/session/index.ts:74`) and clears `meter` (`:75`)
@@ -855,6 +871,12 @@ deltas.
   `meter` before it throws (`src/session/index.ts`, `dropReports`). `session.test.mjs` has the
   cases: a refused limit after a render that reported leaves both objects empty, a refused `meter`
   leaves `usage` empty, and the guarded build clears `usage` the same way. (`c27ba7e`)
+- **Verification:** `render` now reads the meter and the limits inside a `try` whose `catch`
+  calls `dropReports` (operations, inputSize and fuel from `usage`; sites and flushes from `meter`
+  in the metered build) before rethrowing; every later refusal is inside `evaluate`, which clears
+  `usage` itself. `session.test.mjs` "a render refused for its options leaves no earlier report"
+  covers a refused limit after a reported render, a refused `meter`, and the guarded build; it
+  passes in `pnpm test`. Verified.
 
 ### 🔴 Open - RF29 Prepare is over D2's 10% bound, linking is slower too, and no reason is stated in the PR
 - **Severity:** Medium (owner decision, as D2 requires)
@@ -931,6 +953,16 @@ deltas.
     link checks out when the linked module's version is the one recorded. Both change the specs'
     requirements, and the second changes Rust too, so neither is made here. The PR body still
     records no measurement.
+- **Verification (status note only, left Open as asked):** The note and D2's *As measured*
+  agree: the warm and cold prepare ranges, the first-link times (191 µs and 572 µs warm, 2.1 to
+  2.7 ms and 4.6 to 5.3 ms cold, and their ratios), the alternating-block prepare ratios
+  (788/457 = 1.72, 756/457 = 1.65, 1.50/0.93 = 1.61, 1.42/0.93 = 1.53) and `initializeComponent`
+  at 4 to 6% (18.4 to 18.6 against 17.6 µs). `ee7d17c` and `checkedTemplates` in `src/link.ts`
+  are as described. One sentence does not add up: the note says the section's checks are 28% of
+  a `question-flow` prepare, "which is the whole difference from the base", but its own
+  alternating-block numbers (457 µs to 756 µs) put the difference at 40% of the prepare. D2 does
+  not repeat that claim. The numbers were not re-measured here. The PR body still records no
+  measurement, as the note says. Still Open for the owner.
 
 ### 🔴 Open - RF30 `renderOnce` is 2-9 times slower than `evaluateFunction` on the same program, below the design's stated floor
 - **Severity:** Medium
@@ -988,8 +1020,15 @@ deltas.
     within 10 µs of it on a program that small", or take the direct sink for in-process hosts,
     which D3 leaves to stage 2. The numbers are in D3, *As measured*; the non-goal's wording is not
     changed.
+- **Verification (status note only, left Open as asked):** D3's *As measured* table is the
+  note's table, and its profile split (the build a third, the encoder a quarter, decoding and
+  applying a quarter, the read under a tenth, no function over 5.2%) matches the note. The ratios
+  follow from the ranges given. The guarded bundle still builds one-element `sites` arrays
+  (`sites:[F]`, `sites:[r]` in `dist/src/session/index.js`), as the note says. The non-goal is
+  unchanged, as stated. A style nit: `design.md:151` is a 148-character prose line. The numbers
+  were not re-measured here. Still Open for the owner.
 
-### 🟡 Fixed - RF31 The root entry grew 71% gzipped over the change, but the design records only part B's 3.9 KB, and the PR records no sizes
+### ✅ Verified - RF31 The root entry grew 71% gzipped over the change, but the design records only part B's 3.9 KB, and the PR records no sizes
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** The root entry was minified with esbuild and gzipped at level 9 for each commit's
@@ -1010,8 +1049,17 @@ deltas.
   and RF30. (`cdac892`, and the commit that records these fixes) The PR body is not changed by
   this fix: it still describes the proposal, and the owner's update of it should take the sizes
   from D4 and the prepare and link numbers from D2.
+- **Verification:** D4 has the *Sizes* table and the Risks list states the whole-change growth.
+  Re-measured with the package's esbuild (`--minify --target=es2022`) and `gzip -9` on each
+  committed `dist/src/index.js`: 29,777 at `0e8d4fb`, 47,009 at `3fd3e7d`, 50,928 at `e94a8b7`
+  and 51,158 now. Each is about 285 bytes under the table (a different gzip build), and the
+  differences agree within 30 bytes. The arithmetic holds: 51,445 − 37,060 = 14,385 (39%), and
+  51,445 / 29,960 = 1.72. A small misattribution: "10.2 KB for part A … and 4.2 KB for part B's
+  hooks" gives the hooks the 199 bytes the fixes added (the checks' kept buffers, part A's code);
+  the table itself gives the hooks 3,952 bytes. Not worth reopening. The PR body is unchanged, as
+  the fix says, and is left to the owner. Verified.
 
-### 🟡 Fixed - RF32 The README says `maxBatchCells` counts 8-byte cells; a cell is 4 bytes
+### ✅ Verified - RF32 The README says `maxBatchCells` counts 8-byte cells; a cell is 4 bytes
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `runtime/typescript/README.md:184` says "in 8-byte cells". Both runtimes count
@@ -1020,8 +1068,10 @@ deltas.
 - **Recommendation:** Write "in 4-byte cells", or "cells of the value stream" with a link to its
   format.
 - **Fix:** The README says `maxBatchCells` counts 4-byte cells. (`6a22265`)
+- **Verification:** `runtime/typescript/README.md:184` says "in 4-byte cells"; no "8-byte cell"
+  remains outside this report. Verified.
 
-### 🟡 Fixed - RF33 The "Component nesting is bounded" scenarios hold for Rust only in an optimized build
+### ✅ Verified - RF33 The "Component nesting is bounded" scenarios hold for Rust only in an optimized build
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** The `typescript-ir-runtime` delta says a component rendering itself 101 levels deep
@@ -1044,6 +1094,12 @@ deltas.
   101 levels with the default `max_component_depth` and a raised `max_stack_bytes`, expects
   `maxComponentDepth` with the value 100, and under the default budget expects one of the two
   limits (`crates/nx-api/tests/codegen/ir_session_tests.rs`). (`7d47935`)
+- **Verification:** Both scenarios now state the stack budget and agree with each other.
+  `the_default_component_depth_is_a_hundred_where_the_stack_allows` renders 100 levels and fails
+  at 101 with `maxComponentDepth`/100 under a raised `max_stack_bytes` (on a thread with a 256 MiB
+  stack), and accepts either limit under the defaults; it passes in the debug build of
+  `cargo test -p nx-api --features metered --test codegen_parity`. TypeScript's case in
+  `session.test.mjs` passes. Verified.
 
 ### Questions
 
@@ -1062,3 +1118,64 @@ share one evaluator and the guarded one has no meter. Eight findings are open:
 - A CI gap that leaves the new bench workload unmeasured (RF26).
 - Two performance gaps against the design's own bounds (RF29, RF30).
 - Report and documentation fixes (RF28, RF31, RF32, RF33).
+
+## Verification, round 5 (Fable, 2026-12-09)
+
+Checked against `bea655b`. Run:
+
+- `cd runtime/typescript && pnpm test`: passes, no `not ok`.
+- `cargo test -p nx-value-stream -p nx-ir-runtime --features nx-ir-runtime/metered`: passes.
+- `cargo test -p nx-api --features metered --test codegen_parity`: 379 passed.
+- `OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@1.2.0 validate add-typescript-render-once
+  --strict`: valid.
+- `pnpm -r build`, then `git status --porcelain --ignored runtime/typescript/dist`: empty.
+- RF26 in a fresh worktree with the job's commands; the RF27 probe in both runtimes, with
+  temporary corpus cases recorded by Rust and compared by the TypeScript runner, then reverted.
+
+| ID | Result |
+| --- | --- |
+| RF26 | Verified |
+| RF27 | Verified for the fractional case; the integral case beyond `2^53` is RF34 |
+| RF28 | Verified |
+| RF29 | Open for the owner; the status note is accurate except one sentence |
+| RF30 | Open for the owner; the status note and D3 are accurate |
+| RF31 | Verified, with a 199-byte misattribution noted |
+| RF32 | Verified |
+| RF33 | Verified |
+
+## New Findings Discovered During 2026-12-09 14:05 Verification
+
+### 🔴 Open - RF34 An integral number outside the 64-bit range at an `int` field is written wrapped, or fails as `nx-ir-templates`
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `writesAsInt` answers `Number.isInteger(value)` at an `int` position
+  (`runtime/typescript/src/session/schema.ts`), and `numberValue` then writes `BigInt(value)`
+  (`src/session/encode.ts:69`) whatever its size. A number at or beyond `2^63` is integral, so it
+  reaches the encoder as an int that does not fit 64 bits. Probed with
+  `type T = { whole:int }`, `let rec(y:int): T = { <T whole={y} /> }` and
+  `let big(x:int): T = { <T whole={x * x} /> }`:
+
+  | Call | TypeScript `renderOnce` | Rust `render_once` |
+  | --- | --- | --- |
+  | `rec`, `y = 1e20` | returns `whole: 7766279631452242000` (1e20 wrapped to 64 bits), no error | float `4415af1d78b58c40` (1e20) |
+  | `rec`, `y = 1e300` | `nx-ir-templates`: "The rendered output is not a value stream: an int at cell 41 is 0, which is sent as a small int." | float `7e37e43c8800759c` |
+  | `rec`, `y = 1.152921504606847e18` (`2^60` as a JSON float) | int | float `43b0000000000000` |
+  | `big`, `x = 2^40` | `nx-ir-templates`, the same message | int `0` (wrapping multiply) |
+
+  The Rust column for the host values is from temporary `typedFields` corpus cases recorded with
+  `NX_UPDATE_CORPUS=1`, which the TypeScript runner then reported as 3 failures; the cases were
+  reverted. `evaluateFunction(rec, [1e300])` returns `1e300`. So the TypeScript runtime returns a
+  wrong value silently for `1e20`, and for larger numbers its encoder writes a batch its own
+  reader rejects, reported as a malformed templates section, which blames the image.
+  `docs/nx-ir-format.md` (*Rust runtime*) lists that TypeScript integer arithmetic loses
+  precision past `2^53`, not a wrapped value or an `nx-ir-templates` failure. This is not a
+  regression of the round-4 fixes: `e94a8b7` gives the same results for these four calls. RF27's
+  fix kept "an integral number … as an int whatever its size", where RF27's recommendation said a
+  safe integer only.
+- **Recommendation:** At an `int` position write an int only for an integral number in the safe
+  range, as `float_as_int` does for a Rust float, and a float otherwise. That matches Rust for
+  every host-passed number and keeps the batch valid for a computed int past `2^53`, which the docs
+  already list as a divergence. If an int is wanted there instead, refuse a number outside the
+  64-bit range with a diagnostic that names the value (for example `nx-ir-number`), and never wrap
+  it. Add `1e20` and `1e300` to the `typedFields` cases and a computed `int` past `2^63` to
+  `session-encode.test.mjs`.
