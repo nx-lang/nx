@@ -1,0 +1,159 @@
+{
+  "limits": {
+    "maxFuel": [
+      {
+        "outcomes": [
+          "nx-ir-resource-limit:maxFuel"
+        ],
+        "value": 0
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxFuel",
+          "ok",
+          "nx-ir-resource-limit:maxFuel"
+        ],
+        "value": 10
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 11
+      }
+    ],
+    "maxLiveItems": [
+      {
+        "outcomes": [
+          "nx-ir-resource-limit:maxLiveItems"
+        ],
+        "value": 0
+      },
+      {
+        "outcomes": [
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems"
+        ],
+        "value": 6
+      },
+      {
+        "outcomes": [
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 7
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems"
+        ],
+        "value": 8
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems"
+        ],
+        "value": 10
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 11
+      }
+    ],
+    "maxLiveNodes": [
+      {
+        "outcomes": [
+          "nx-ir-resource-limit:maxLiveNodes"
+        ],
+        "value": 0
+      },
+      {
+        "outcomes": [
+          "ok",
+          "nx-ir-resource-limit:maxLiveNodes",
+          "nx-ir-resource-limit:maxLiveNodes",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 3
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveNodes",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 4
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 5
+      }
+    ]
+  },
+  "script": "realized-items/main.nx--Things.json"
+}

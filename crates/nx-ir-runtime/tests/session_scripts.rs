@@ -74,6 +74,7 @@ fn options(script: &Json) -> SessionOptions {
             "maxFuel" => options.max_fuel = value,
             "maxInstanceDepth" => options.max_instance_depth = value as u32,
             "maxLiveNodes" => options.max_live_nodes = value,
+            "maxLiveItems" => options.max_live_items = value,
             "maxBatchCells" => options.max_batch_cells = value,
             "maxCallDepth" => options.max_call_depth = value as u32,
             "maxComponentDepth" => options.max_component_depth = value as u32,
@@ -161,6 +162,11 @@ fn wrote(
         session.live_nodes(),
         "{at}: live nodes"
     );
+    assert_eq!(
+        session.counted_live_items(),
+        session.live_items(),
+        "{at}: live items"
+    );
     stream.extend_from_slice(batch);
     let mut recorded = json!({
         "batch": true,
@@ -192,6 +198,10 @@ fn with_items(session: &Session, mirror: &HostMirror, recorded: &mut Json) {
 /// Checks the session against the rebuild model: the output built again from the session's
 /// arguments, root values and component state, and what its handlers do.
 fn rebuilt(at: &str, session: &Session, mirror: &HostMirror) {
+    // A probe runs a script under limits its rebuild would pass too.
+    if PROBING.with(std::cell::Cell::get) {
+        return;
+    }
     common::model::check(
         at,
         session,
@@ -650,6 +660,154 @@ fn corpus_scripts(corpus: &BTreeMap<String, CorpusProgram>) -> Vec<(PathBuf, Jso
     scripts
 }
 
+/// The script whose flush replaces content, for the peak pairs: `Toggle` flips its branch,
+/// which builds the new side's counter before it drops the old one's.
+const PEAK_BASE: (&str, &str, &str) = ("session-updates", "main.nx", "Toggle");
+
+/// The limits the peak pairs pin, each with the name its scripts carry.
+const PEAK_LIMITS: &[(&str, &str)] = &[
+    ("maxLiveNodes", "live-nodes"),
+    ("maxLiveItems", "live-items"),
+];
+
+/// The paths of a peak pair: the script at the peak, which succeeds, and the one at the peak
+/// less one, which fails.
+fn peak_paths(suffix: &str) -> (PathBuf, PathBuf) {
+    let (program, module, root) = PEAK_BASE;
+    let dir = runtime_root().join(program);
+    let name = script_name(module, root);
+    (
+        dir.join(format!("{name}.peak-{suffix}.json")),
+        dir.join(format!("{name}.below-peak-{suffix}.json")),
+    )
+}
+
+/// What each call of a run gave, the start first: `ok`, or the failure's code with `:` and the
+/// limit's name when it names one. A start that fails has no steps.
+fn outcomes(expected: &Json) -> Vec<String> {
+    let outcome = |entry: &Json| match entry.get("failure") {
+        Some(failure) => match failure["limit"].as_str() {
+            Some(limit) => format!("{}:{limit}", failure["code"].as_str().unwrap_or("")),
+            None => failure["code"].as_str().unwrap_or("").to_string(),
+        },
+        None => "ok".to_string(),
+    };
+    std::iter::once(&expected["start"])
+        .chain(expected["steps"].as_array().into_iter().flatten())
+        .map(outcome)
+        .collect()
+}
+
+/// `script` with the option `limit` set to `value`.
+fn limited(script: &Json, limit: &str, value: u64) -> Json {
+    let mut script = script.clone();
+    script["options"][limit] = json!(value);
+    script
+}
+
+/// The smallest value of `limit` under which every call of `script` gives what it gives under
+/// the defaults, counting up from `0`: for a live limit, the highest the count rose to in any
+/// call.
+fn least(corpus: &BTreeMap<String, CorpusProgram>, script: &Json, limit: &str) -> u64 {
+    let unlimited = outcomes(&run(corpus, script).1);
+    (0..100_000)
+        .find(|value| outcomes(&run(corpus, &limited(script, limit, *value)).1) == unlimited)
+        .unwrap_or_else(|| panic!("{limit}: no value under 100,000 runs the script"))
+}
+
+/// The peak pairs of D14: for the flush that flips `Toggle`'s branch, the script with each live
+/// limit at the call's peak, which succeeds, and at the peak less one, which fails at that
+/// flush and not at the start.
+fn peak_scripts(corpus: &BTreeMap<String, CorpusProgram>) -> Vec<(PathBuf, Json)> {
+    let (program, module, root) = PEAK_BASE;
+    let tapped = json!({ "record": "Button.Tapped", "fields": {} });
+    let base = json!({
+        "program": program,
+        "module": module,
+        "root": root,
+        "arguments": {},
+        "environment": {},
+        "options": {},
+        "steps": [
+            { "dispatch": [{ "handler": 0, "action": tapped }] },
+            { "flush": true },
+        ],
+    });
+    let mut scripts = Vec::new();
+    for (limit, suffix) in PEAK_LIMITS {
+        let peak = least(corpus, &base, limit);
+        let below = outcomes(&run(corpus, &limited(&base, limit, peak - 1)).1);
+        assert_eq!(
+            below,
+            ["ok", "ok", &format!("nx-ir-resource-limit:{limit}")],
+            "{limit}: under the peak less one, the flip's flush fails and the start does not"
+        );
+        if *limit == "maxLiveNodes" {
+            // The flush ends holding fewer nodes than its peak: it built before it dropped.
+            let (_, at_peak) = run(corpus, &limited(&base, limit, peak));
+            let after = at_peak["steps"][1]["liveNodes"]
+                .as_u64()
+                .expect("the flush's nodes");
+            assert!(
+                after < peak,
+                "{limit}: the flush ends at {after}, its peak is {peak}"
+            );
+        }
+        let (at, under) = peak_paths(suffix);
+        scripts.push((at, limited(&base, limit, peak)));
+        scripts.push((under, limited(&base, limit, peak - 1)));
+    }
+    scripts
+}
+
+/// The scripts the limit probes sweep, by program: a page of rows, keyed rows that are
+/// replaced, and realized items.
+const PROBES: &[(&str, &str)] = &[
+    ("rows", "main.nx--Page.json"),
+    ("session-updates", "main.nx--Listing.json"),
+    ("realized-items", "main.nx--Things.json"),
+];
+
+/// The limits a probe sweeps.
+const PROBED: &[&str] = &["maxFuel", "maxLiveNodes", "maxLiveItems"];
+
+fn probes_root() -> PathBuf {
+    runtime_root().join("probes")
+}
+
+thread_local! {
+    /// Whether this thread runs a probe, whose limits the rebuild model is not run under.
+    static PROBING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The differential probe of D14 for one program: for each limit, every value from `0` up to
+/// the least under which every call gives what it gives under the defaults is run, and each value at which a call's outcome
+/// changes is listed with the outcomes of every call, the start first. A value not listed
+/// gives what the listed value below it gives.
+fn probe(corpus: &BTreeMap<String, CorpusProgram>, program: &str, script: &str) -> Json {
+    let path = runtime_root().join(program).join(script);
+    let base: Json =
+        serde_json::from_str(&fs::read_to_string(&path).expect("a script")).expect("a script");
+    let mut limits = serde_json::Map::new();
+    let unlimited = outcomes(&run(corpus, &base).1);
+    for limit in PROBED {
+        let mut changes: Vec<Json> = Vec::new();
+        let mut last: Option<Vec<String>> = None;
+        for value in 0..100_000 {
+            let found = outcomes(&run(corpus, &limited(&base, limit, value)).1);
+            if last.as_ref() != Some(&found) {
+                changes.push(json!({ "value": value, "outcomes": found }));
+                last = Some(found.clone());
+            }
+            if found == unlimited {
+                break;
+            }
+        }
+        limits.insert(limit.to_string(), Json::Array(changes));
+    }
+    json!({ "script": format!("{program}/{script}"), "limits": limits })
+}
+
 /// Every script on disk, in path order.
 fn scripts_on_disk() -> Vec<PathBuf> {
     let mut scripts = Vec::new();
@@ -657,7 +815,8 @@ fn scripts_on_disk() -> Vec<PathBuf> {
         return scripts;
     };
     for program in programs.filter_map(|entry| entry.ok()) {
-        if !program.path().is_dir() {
+        // The probes are no scripts: `the_limit_probes_are_recorded` reads them.
+        if !program.path().is_dir() || program.file_name() == "probes" {
             continue;
         }
         for file in fs::read_dir(program.path())
@@ -699,8 +858,18 @@ fn every_session_script_writes_its_recorded_batches() {
             }
             fs::write(path, pretty(&script)).expect("the script");
         }
+        for (path, script) in peak_scripts(&corpus) {
+            fs::write(path, pretty(&script)).expect("a peak script");
+        }
     }
     let on_disk = scripts_on_disk();
+    for (limit, suffix) in PEAK_LIMITS {
+        let (at, below) = peak_paths(suffix);
+        assert!(
+            on_disk.contains(&at) && on_disk.contains(&below),
+            "the peak pair of {limit} is missing: run with NX_UPDATE_CORPUS=1"
+        );
+    }
     for (path, _) in &given {
         assert!(
             on_disk.contains(path),
@@ -761,5 +930,30 @@ fn a_script_run_twice_writes_the_same_bytes() {
         .collect();
     for (_, script) in corpus_scripts(&corpus).iter().take(8) {
         assert_eq!(run(&corpus, script), run(&corpus, script));
+    }
+}
+
+/// The limit probes: what each value of `maxFuel`, `maxLiveNodes` and `maxLiveItems` gives each
+/// call of a few scripts, which every runtime that implements a session replays. With
+/// `NX_UPDATE_CORPUS=1` the test writes them.
+#[test]
+fn the_limit_probes_are_recorded() {
+    let corpus: BTreeMap<String, CorpusProgram> = load_corpus()
+        .into_iter()
+        .map(|program| (program.name.clone(), program))
+        .collect();
+    PROBING.with(|probing| probing.set(true));
+    for (program, script) in PROBES {
+        let found = probe(&corpus, program, script);
+        let path = probes_root().join(format!("{program}.json"));
+        if updating() {
+            fs::create_dir_all(probes_root()).expect("the probes' directory");
+            fs::write(&path, pretty(&found)).expect("the probe");
+            continue;
+        }
+        let recorded = fs::read_to_string(&path).unwrap_or_else(|error| {
+            panic!("{}: {error}; run with NX_UPDATE_CORPUS=1", path.display())
+        });
+        assert_eq!(recorded, pretty(&found), "{}", path.display());
     }
 }

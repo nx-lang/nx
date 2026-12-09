@@ -1,0 +1,197 @@
+{
+  "limits": {
+    "maxFuel": [
+      {
+        "outcomes": [
+          "nx-ir-resource-limit:maxFuel"
+        ],
+        "value": 0
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 52
+      }
+    ],
+    "maxLiveItems": [
+      {
+        "outcomes": [
+          "nx-ir-resource-limit:maxLiveItems"
+        ],
+        "value": 0
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems"
+        ],
+        "value": 27
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 28
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 48
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 49
+      }
+    ],
+    "maxLiveNodes": [
+      {
+        "outcomes": [
+          "nx-ir-resource-limit:maxLiveNodes"
+        ],
+        "value": 0
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveNodes",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 25
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 40
+      }
+    ]
+  },
+  "script": "rows/main.nx--Page.json"
+}

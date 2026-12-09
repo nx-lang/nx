@@ -145,6 +145,10 @@ check("the guarded and the metered build write the same batches and spend the sa
     }
   }
   for (const name of readdirSync(scriptsRoot).sort()) {
+    // The limit probes are no scripts.
+    if (name === "probes") {
+      continue;
+    }
     for (const file of readdirSync(join(scriptsRoot, name)).sort()) {
       if (!file.endsWith(".json") || file.endsWith(".expected.json")) {
         continue;

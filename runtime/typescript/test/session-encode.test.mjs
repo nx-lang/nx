@@ -197,6 +197,10 @@ function reencode(script, bytes) {
 
 let scripts = 0;
 for (const program of readdirSync(scriptsRoot).sort()) {
+  // The limit probes are no scripts.
+  if (program === "probes") {
+    continue;
+  }
   for (const file of readdirSync(join(scriptsRoot, program)).sort()) {
     if (!file.endsWith(".json") || file.endsWith(".expected.json")) {
       continue;

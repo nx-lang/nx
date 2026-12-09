@@ -1,0 +1,125 @@
+{
+  "limits": {
+    "maxFuel": [
+      {
+        "outcomes": [
+          "nx-ir-resource-limit:maxFuel"
+        ],
+        "value": 0
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 79
+      }
+    ],
+    "maxLiveItems": [
+      {
+        "outcomes": [
+          "nx-ir-resource-limit:maxLiveItems"
+        ],
+        "value": 0
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "ok"
+        ],
+        "value": 47
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveItems",
+          "ok",
+          "ok"
+        ],
+        "value": 48
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 61
+      }
+    ],
+    "maxLiveNodes": [
+      {
+        "outcomes": [
+          "nx-ir-resource-limit:maxLiveNodes"
+        ],
+        "value": 0
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "nx-ir-resource-limit:maxLiveNodes",
+          "ok",
+          "ok"
+        ],
+        "value": 23
+      },
+      {
+        "outcomes": [
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok",
+          "ok"
+        ],
+        "value": 29
+      }
+    ]
+  },
+  "script": "session-updates/main.nx--Listing.json"
+}
