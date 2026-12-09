@@ -283,6 +283,10 @@ importers:
         version: 5.9.3
 
   runtime/typescript:
+    dependencies:
+      '@nx-lang/value-stream':
+        specifier: workspace:*
+        version: link:../../packages/value-stream
     devDependencies:
       '@types/node':
         specifier: ^22.20.0
