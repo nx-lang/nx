@@ -26,15 +26,16 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "test": "tsc -p tsconfig.json && node dist/test/runtime.test.js && node test/corpus.test.mjs && node test/templates.test.mjs && node test/emitted-ir.test.mjs && node test/math.test.mjs && node test/color.test.mjs && node test/graphics.test.mjs && node test/geometry.test.mjs && node bench/core.test.mjs",
-    "bench": "tsc -p tsconfig.json && node bench/run.mjs",
-    "bench:compare": "tsc -p tsconfig.json && node bench/compare.mjs",
+    "build": "node build.mjs",
+    "test": "node build.mjs && node dist/test/runtime.test.js && node test/corpus.test.mjs && node test/templates.test.mjs && node test/emitted-ir.test.mjs && node test/math.test.mjs && node test/color.test.mjs && node test/graphics.test.mjs && node test/geometry.test.mjs && node bench/core.test.mjs",
+    "bench": "node build.mjs && node bench/run.mjs",
+    "bench:compare": "node build.mjs && node bench/compare.mjs",
     "prepack": "pnpm run build",
     "verify:package": "node ../../scripts/verify-package.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.0",
+    "esbuild": "0.28.2",
     "typescript": "^5.6.3"
   },
   "engines": {
