@@ -1786,7 +1786,7 @@ var Context = class {
     this.offsets = nodes.offsets;
     this.names = module.names;
     this.resolver = new Resolver(source);
-    this.classes = new Uint8Array(this.nodes);
+    this.classes = takeBytes(this.nodes);
     this.declarations = image.cells("declarations");
   }
   /** The name string `index` spells: the checks compare names, so they need not decode them. */
@@ -2099,10 +2099,14 @@ function checkLinkedTemplates(module, linked) {
 function check(image, section, module, source, linking) {
   let template;
   const failed = { node: void 0 };
+  let context;
+  let scratch;
+  let covered;
   try {
     const strings = image.stringCount;
-    const context = new Context(image, module, source);
-    const nodes = context.nodes;
+    const made = new Context(image, module, source);
+    context = made;
+    const nodes = made.nodes;
     const shapes = [];
     const tags = /* @__PURE__ */ new Set();
     for (let index = 0; index < section.shapes.count; index += 1) {
@@ -2117,14 +2121,14 @@ function check(image, section, module, source, linking) {
       if (!inside) {
         refuse(`shape ${index} names a string outside the string table`);
       }
-      const tagName = context.string(tag);
+      const tagName = made.string(tag);
       if (tags.has(tagName)) {
         refuse(`shape ${index} repeats the tag of an earlier shape`);
       }
       tags.add(tagName);
       const byName = /* @__PURE__ */ new Map();
       for (let position = 0; position < names.length; position += 1) {
-        const name = context.string(names[position]);
+        const name = made.string(names[position]);
         if (!byName.has(name)) {
           byName.set(name, position);
         }
@@ -2132,19 +2136,22 @@ function check(image, section, module, source, linking) {
       shapes.push({ tag: tagName, names: names.length, byName });
     }
     const view = new TemplateView();
-    const scratch = new Scratch();
+    const buffers = spareScratch ?? new Scratch();
+    spareScratch = void 0;
+    scratch = buffers;
     if (linking) {
       for (const index of section.linked) {
         template = void 0;
         view.load(entryOf(section.templates, index), index);
         template = index;
         failed.node = void 0;
-        framed(() => validateTemplate(context, shapes, view, void 0, scratch, failed), (message) => `template ${index}: ${message}`);
+        framed(() => validateTemplate(made, shapes, view, void 0, buffers, failed), (message) => `template ${index}: ${message}`);
       }
       return void 0;
     }
-    context.classifyAll();
-    const covered = new Uint8Array(nodes);
+    made.classifyAll();
+    const described = takeBytes(nodes);
+    covered = described;
     const linked = [];
     let previousRoot = -1;
     for (let index = 0; index < section.templates.count; index += 1) {
@@ -2152,21 +2159,21 @@ function check(image, section, module, source, linking) {
       failed.node = void 0;
       view.load(entryOf(section.templates, index), index);
       template = index;
-      framed(() => validateTemplate(context, shapes, view, covered, scratch, failed), (message) => `template ${index}: ${message}`);
+      framed(() => validateTemplate(made, shapes, view, described, buffers, failed), (message) => `template ${index}: ${message}`);
       template = void 0;
       failed.node = void 0;
       if (previousRoot >= view.root) {
         refuse(`template ${index} is not after the template before it by root`);
       }
       previousRoot = view.root;
-      if (context.namesLinked(view)) {
+      if (made.namesLinked(view)) {
         linked.push(index);
       }
     }
-    const classes = context.classes;
+    const classes = made.classes;
     for (let node = 0; node < nodes; node += 1) {
       const kind = classes[node] & CLASS;
-      const count = covered[node];
+      const count = described[node];
       if (kind === CONSTRUCTION && count === 0) {
         refuse(`node ${node} is a construction that no template node describes`);
       }
@@ -2184,6 +2191,34 @@ function check(image, section, module, source, linking) {
       return new Failure(error.message, template, template === void 0 ? void 0 : failed.node);
     }
     throw error;
+  } finally {
+    if (context !== void 0) {
+      giveBytes(context.classes);
+    }
+    if (covered !== void 0) {
+      giveBytes(covered);
+    }
+    if (scratch !== void 0 && scratch.kept()) {
+      spareScratch = scratch;
+    }
+  }
+}
+var spareScratch;
+var spareBytes = [];
+var SPARE_MAX = 1 << 20;
+function takeBytes(length) {
+  for (let at = 0; at < spareBytes.length; at += 1) {
+    const spare = spareBytes[at];
+    if (spare.buffer.byteLength >= length) {
+      spareBytes.splice(at, 1);
+      return new Uint8Array(spare.buffer, 0, length).fill(0);
+    }
+  }
+  return new Uint8Array(Math.max(length, 1024)).subarray(0, length);
+}
+function giveBytes(bytes) {
+  if (spareBytes.length < 2 && bytes.buffer.byteLength <= SPARE_MAX) {
+    spareBytes.push(bytes);
   }
 }
 var STATIC_ENTRY = 0;
@@ -2218,6 +2253,10 @@ var Scratch = class {
   defaultNode = NO_CELLS;
   defaultFlags = new Float64Array(0);
   defaultCount = 0;
+  /** Whether the buffers are small enough to keep for another check. */
+  kept() {
+    return this.entryNode.length <= SPARE_MAX && this.seenField.length <= SPARE_MAX && this.childStart.length <= SPARE_MAX && this.spread.length <= SPARE_MAX && this.stack.length <= SPARE_MAX;
+  }
   /**
    * Makes room for a template node of `entries` entries whose node has `items` properties and
    * content items, and empties the entry list.
