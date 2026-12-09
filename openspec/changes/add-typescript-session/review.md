@@ -1,0 +1,502 @@
+# Review: add-typescript-session
+
+Reviewed 2026-12-09 at `7a18c056`, as a proposal: no implementation exists, so the findings are
+about feasibility, correctness against the code as checked out, missing deltas and testability.
+`openspec validate add-typescript-session --strict` (CLI 1.2.0) reports the change valid.
+
+## Scope
+
+**Reviewed artifacts:** `proposal.md`, `design.md`, `tasks.md`, and the deltas for `dom-applier`,
+`reactive-runtime`, `rust-ir-runtime`, `sdk-wasm` and `typescript-ir-runtime`.
+
+**Reviewed code:** `crates/nx-ir-runtime/src/session/` (`mod.rs`, `flush.rs`, `place.rs`,
+`items.rs`, `live.rs`, `tables.rs`, `encode.rs`, `meter.rs`, `rollback.rs`, `undo.rs`),
+`crates/nx-ir-runtime/src/eval.rs`, `crates/nx-ir-runtime/tests/`, `crates/nx-api/src/session.rs`,
+`crates/nx-api/tests/codegen/ir_session*.rs`, `bindings/wasm/src/host.ts` and `types.ts`,
+`packages/web/src/dom.ts` and `scripts/`, `runtime/typescript/src/session/` and `test/`,
+`specs/value-stream/runtime/` and `render-once/`, `.github/workflows/`, and the main specs the
+deltas modify.
+
+**Checked and found right:**
+
+- Every `MODIFIED` requirement copies its main-spec text whole; the only differences are the
+  intended ones (compared sentence by sentence against `openspec/specs/`). No `ADDED` requirement
+  repeats a name the main specs hold.
+- 70 session scripts; 19 hold a `reload`, 3 an `undoFlush`, 14 a `realizeItem`. Cutting at the
+  first `reload` drops 48 of 563 steps and keeps 4 of the 5 `undoFlush` steps, 49 of 50
+  `realizeItem` steps and all 5 resets, so undo and realized items keep script coverage.
+- The guarded `session` bundle is 22,941 bytes gzipped (`dist/src/session/index.js`), the Rust
+  session 18,125 lines, the TypeScript one 5,533, and `NxSession` is at `host.ts:348`.
+- Rust counts a node in `alive()` and uncounts it in `free()` during the call
+  (`place.rs:59`, `flush.rs:1363`), and checks only at the end (`flush.rs:183`, `1809`,
+  `place.rs:2560`, `items.rs:839`, `1746`), as D9 and task 1.2 say. A reset counts from zero
+  (`flush.rs:1789`), so the in-flight check works there.
+- Rust builds before it drops: an `if` block builds the new branch and then drops the old
+  (`flush.rs:541-558`), and a `for` block drops its removed rows last (`flush.rs:801-803`). Open
+  question 2 describes it correctly.
+- No render-once record fails with `maxBatchCells` (open question 8): the 29 failing records are
+  constraint, division, argument, boundary, `maxCallDepth`, function-value and environment-cycle
+  failures.
+- 45 to 55 KB for the guarded bundle is plausible: the part still to port is roughly the size of
+  what stage 1 ported.
+
+## Findings
+
+### 🔴 Open - RF1 D5 says Rust restores a failed call from a journal; Rust restores the live tree from a copy-on-write snapshot, and the TypeScript mechanism is not designed
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** `design.md:197-206` (D5): "Writes to source cells, tables and marks are made in
+  place and journaled, as `tables.rs` does. A failed `dispatch` ... replays its own journal
+  entries backwards". In Rust only the id tables and the marks are journaled. The live tree
+  (slots, cells, computations, records, blocks, rows, kept results, node-id runs) is restored by
+  putting back a kept copy: `Session` holds `now` and `flushed` (`mod.rs:344-351`), `Held` is
+  documented as "what a failed flush restores by putting back the copy it kept"
+  (`mod.rs:262-270`), `fail_flush` is `self.now = self.flushed.clone(); self.tables.undo_all()`
+  (`mod.rs:901-903`), and `undoFlush` keeps a third `Held` (`mod.rs:920-925`). That copy is cheap
+  because the arena is in shared pages of 256 entries with each slot shared until first written
+  (`live.rs:1-14`). Nothing in the proposal says how TypeScript does this. A journal that covers
+  only "source cells, tables and marks" does not restore a flush that failed half-way, which has
+  already rewritten computations, records, rows and kept results; and with part A a guard now
+  fires in the middle of a build, so a half-built tree is the normal failed state. Persistent
+  pages in JavaScript cost a copy on every first write, on the create rows the gate measures. The
+  Rust tests that prove rollback compare against `session.clone()` (`rollback.rs:81-85`), which
+  TypeScript will not have.
+- **Recommendation:** Rewrite D5 to say what Rust does, then choose and specify the TypeScript
+  mechanism: an undo log of every live-tree write (what is logged, what a successful flush pays,
+  how `undoFlush` keeps the previous log) or copy-on-write slots. State how a restored session is
+  proven equal to the one before the call without `Clone` (for example a test-only structural
+  dump compared before and after a failed call, run by the stress replay's tight `maxLiveNodes`
+  runs). Size it in the tasks: task 6.2 is one line for the riskiest part of the port.
+
+### 🔴 Open - RF2 "A sink receives ops only after the call has succeeded" cannot hold for the byte sink, and the state D4 gives the sink is journaled engine state
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** `design.md:171-174` and the delta "The TypeScript engine writes its ops through a
+  sink" say a failed call writes nothing to the sink, "so a sink never needs to undo", and that
+  the byte sink owns the string table, string counts and frees and the `maxBatchCells` check
+  (also task 3.2). Three things in the code contradict that:
+  - `maxBatchCells` is known only after encoding (`mod.rs:141-153`), and encoding can itself fail
+    with `nx-ir-templates` (`mod.rs:127-130`; `runtime/typescript/src/session/encode.ts:52`). So
+    for the default sink the call's success depends on the sink, after it received the ops.
+  - Strings are counted out by the engine while it drops content, not by the encoder
+    (`flush.rs:1376-1396`, `release` and `count_strings`), and the string, type, template and
+    token tables are journaled so a failed flush and `undoFlush` restore them
+    (`tables.rs:237-262`, `mod.rs:356`). A sink that owns them takes part in rollback and undo.
+  - The sink interface gives the byte sink no way to count a string out: `set` carries no old
+    value and `free` names top nodes only (`flush.rs:1363-1366`).
+  Also unspecified: what the session is when a sink throws during replay (a `DomSink` factory
+  that throws leaves the DOM half applied and the engine committed).
+- **Recommendation:** Keep the byte encoder inside the engine's commit, sharing the journaled
+  tables as Rust's does, and make `NxSink` the contract for sinks that cannot fail the call. Say
+  that the tables and string counts stay in the engine and are skipped when `writesBatches` is
+  false. Specify a throwing sink: the call fails, the session is marked broken until `reset`, as
+  `DomApplier` does for a batch it cannot apply (`dom-applier`, "mark the session broken until a
+  reset"). Drop "never needs to undo" or scope it to those sinks.
+
+### 🔴 Open - RF3 The gate is a hard archive rule in one place and the owner's call in another, and it is written into a normative requirement
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** `specs/dom-applier/spec.md:82-86`: "The change that adds `DomSink` SHALL be archived
+  only when a run on a machine the owner names meets ..."; `design.md:387`: "The change is archived
+  when the gate's required result is met". Against that, `design.md:400`: "If a row misses, the PR
+  reports it and the owner decides", and task 10.4: "a missed row goes to the owner before the
+  change is archived". The requirement is also about the change, not the system: once archived
+  it stays in `openspec/specs/dom-applier` as a rule no test can check and no later change can
+  meet or break. The same holds for "the change that adds a session SHALL report them against
+  stated targets" (`typescript-ir-runtime` delta, optimizations requirement), and D13's
+  "Required" column (`design.md:351-355`) appears in no requirement and names no consequence.
+- **Recommendation:** Keep in the spec what stays true: the harness exists, what it measures and
+  reports, and that CI reports without failing. Move the thresholds and the archive rule to
+  `design.md` and the tasks, and state one rule for a miss (for example: the owner accepts in
+  writing in `design.md` *As built*, or the change stays open).
+
+### 🔴 Open - RF4 The gate is measured last, and the one number available today says the create rows are at risk
+- **Severity:** High
+- **Confidence:** Medium
+- **Evidence:** Stage 1's `renderOnce` of the `rows` corpus program's `Page` takes a median of
+  35 ms for 1,000 rows and 399 ms for 10,000 in Node 22 on this review machine (Xeon 2.1 GHz,
+  31 and 25 runs; `evaluateFunction` of `make(1, 1000)` is 2.9 ms of it). Stage 1 attributed
+  about a third of a render to the build and half to encoding, decoding and applying (stage 1
+  review RF30), so the build alone is around 12 µs a row before any read record, subscriber list,
+  journal entry or DOM node exists. React's whole create-1k row, script and paint, is of that
+  order on comparable hardware. Create 1k, replace, create 10k and append are four of the nine
+  rows, and rule 3 allows no row above 1.10 times React. D15 measures the gate in PR C, after
+  parts A and B have ported and stabilized the whole engine, and D10 defers the variants that
+  would change the build's cost (typed-array live tree, codegen). D13's table has no target for
+  the first build of rows. Separately, nothing measures what `DomSink` saves over the byte path:
+  `DomApplier` already clones templates (`dom-applier`, "The DOM applier clones templates"), so
+  D10's "template cloning" is not a new variant, and the existing rows benchmark puts the stream
+  path within about 10% of vanilla on creates (`packages/web/scripts/bench-rows.mjs:20-31`).
+- **Recommendation:** Land the harness first, before part B, with four columns: React 19, Solid,
+  NX through `sdk-wasm` and `DomApplier` (runnable today), and later NX on `DomSink`. Add an
+  engine-only target to D13 for building `rows` `Page` with 1,000 rows. Before part B's port,
+  spike `DomSink` on stage 1's first build for the create rows, which needs only the sink seam,
+  and record the result in the design. If the spike misses, the owner can change the gate or the
+  plan before the port, not after.
+
+### 🔴 Open - RF5 `NxSession<Uint8Array>` is not assignable to `sdk-wasm`'s `NxSession` as specified, and a host swap changes more than the import
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** D1 and the delta's scenario "A host swaps the wasm SDK for the TypeScript session"
+  require assignability and "no other change".
+  - `itemFailures()` returns `NxSessionItemFailure` whose `diagnostics` are `sdk-wasm`'s
+    `NxDiagnostic`, with a required `labels` (`bindings/wasm/src/types.ts:180-210`, `765-770`).
+    The TypeScript runtime's `NxIrDiagnostic` has no `labels`
+    (`runtime/typescript/src/image.ts:788-810`), so the type test of task 3.4 fails unless the session returns another diagnostic type.
+  - D1 puts the discarded inputs "in the note". `NxIrDiagnostic` has no `note` member, and no
+    delta adds one.
+  - `sdk-wasm` throws `NxEvaluationError` (`host.ts:344-346`); the TypeScript session throws
+    `NxIrRuntimeError`. A host's `catch` and `instanceof` change.
+  - `sdk-wasm` allows `dispose` more than once (`host.ts:439`) and throws
+    `NxDisposedResourceError` after it; the delta says only "a call after it SHALL throw".
+  - `NxSessionLimits` in `sdk-wasm` has `maxStackBytes` (`types.ts:650-674`); D1 omits it and
+    does not say whether a host that passes it is refused with `nx-ir-options` or ignored.
+  - "Each member SHALL have the name, the arguments, the result and the failure rule of the
+    member of `NxSession` with that name" is empty for `dispatchActions`, `liveNodes` and
+    `fuelSpent`, which `sdk-wasm` does not have.
+- **Recommendation:** Add `note` to `NxIrDiagnostic` in the `typescript-ir-runtime` delta. Decide
+  the item-failure diagnostic shape (give `NxIrDiagnostic` an optional `labels`, or state that the
+  two interfaces differ there and test assignability of the rest). State the error class, the
+  double `dispose` and the `maxStackBytes` rule, and reword the goal to "the same members and
+  call sequence; error classes and diagnostics are each runtime's own".
+
+### 🔴 Open - RF6 `NxSink` and `SinkValue` do not cover the ops and values the engine writes
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `design.md:146-195` against `crates/nx-ir-runtime/src/session/encode.rs:26-106`:
+  - `SOp::Create` holds `ty: Option<TypeKey>`, sparse `fields: Vec<(u32, Sv)>` and
+    `named: Vec<(Arc<str>, Sv)>` for an open record. `create(node, type: number, fields)` has no
+    untyped form and no names.
+  - `Sv` has `Function { module, name }` and `Open` (entries by name). `SinkValue`'s list (case,
+    handler, node reference, list, inline record, `absent`, `empty`) has neither.
+  - Type, template and token numbers are given by the encoder in order of first use while it
+    walks the ops, nested values included (`encode.rs:1-8`, `307`), not by the engine. D4 moves
+    that numbering to the engine without saying when it happens or that a failed encode takes it
+    back.
+  - "The engine SHALL write the ops of each start, flush, reset and realization"
+    (`specs/typescript-ir-runtime/spec.md:190`) and D4's "(or start, reset, realization)":
+    a realization writes no op; the next flush writes its `ITEM_REALIZE` (`reactive-runtime`
+    main spec, `realize_item`, "which the next flush writes").
+  - "replay allocates nothing per op" does not fit `fields: readonly SinkValue[]` and "small
+    frozen objects" for every list, record and handler.
+- **Recommendation:** Derive the interface from `SOp` and `Sv` one to one and list both in the
+  design. Say that numbering happens during replay, in op order, before each sink call, and is
+  journaled. Remove "realization" from the list of calls that write.
+
+### 🔴 Open - RF7 The benchmark harness is underspecified where it decides the result, and one part cannot be built as written
+- **Severity:** Medium
+- **Confidence:** Medium (High for the items marked so)
+- **Evidence:** `design.md:309-338`, the delta "The DOM sink is gated against React 19 and Solid".
+  - "all bundled with esbuild" (`design.md:315`): Solid's JSX is compiled by its Babel preset
+    (`babel-preset-solid`); esbuild's JSX transform does not produce it. High confidence.
+  - Memory: "`performance.measureUserAgentSpecificMemory` or the heap from the trace"
+    (`design.md:328`) are two metrics. The first needs a cross-origin isolated page and is
+    coarse; js-framework-benchmark forces a collection and reads the used JS heap over the
+    DevTools protocol.
+  - Runs: D12 says 15 runs per row and one gate run; open question 5 says five full runs with the
+    median taken; the requirement says "a run". A 1.10 per-row bound needs the statistic fixed.
+  - The NX app's shape is open. NX intrinsic elements take no handlers (`dom-applier`, "External
+    components render through host factories"), so the row's label link and remove link are
+    host factories, each replacing a comment placeholder per instance. Then "update every 10th"
+    times a factory's `update`, not the sink's text path, and create rows pay two factory calls
+    a row. The design does not say what the factories may do.
+  - Row data: the upstream apps draw random labels in JavaScript. NX has no random source; the
+    corpus `rows` program computes labels in NX (`specs/ir-conformance/rows/main.nx:8-11`).
+    Whether NX builds data in NX or takes it from the host changes the create rows.
+  - Select: `selected={row.id == selected}` runs one computation per row
+    (`specs/ir-conformance/rows/main.nx:44`), where Solid's keyed app uses a selector. Worth
+    stating as accepted or designing around.
+  - js-framework-benchmark's keyed check (replace makes new row nodes, swap moves two, remove
+    removes one) is not required of the NX app.
+- **Recommendation:** Pin in D12: the build of each vendored app (vendor upstream's built output,
+  or add Babel and the Solid preset as dev dependencies), one memory method, the run protocol and
+  statistic, the NX app's source with what each factory renders, where row data comes from, and
+  a keyed check. Report in the result which DOM the factories built and which the sink built.
+
+### 🔴 Open - RF8 The Rust tests to port are not where D3 and task 6.5 say
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `design.md:143-144` and `tasks.md:90-92` name "the Rust session unit tests in
+  `flush.rs`, `items.rs`, `dispatch.rs`, `rollback.rs` and `undo.rs`". `flush.rs`, `items.rs` and
+  `dispatch.rs` hold no `#[test]`. The session's tests are 15 in `mod.rs`, 10 in `rollback.rs`,
+  11 in `undo.rs`, 1 in `tables.rs`, 2 in `model.rs`, 2 in `tests/session_items.rs`, and 73 in
+  `crates/nx-api/tests/codegen/` (`ir_session_tests.rs` 33, `ir_session_update_tests.rs` 35,
+  `ir_session_meter_tests.rs` 5), which compile NX source. The `rollback.rs` and `undo.rs` tests
+  clone the session and change `session.options` after start (`rollback.rs:81-85`, `120-123`),
+  which the public TypeScript API does not allow.
+- **Recommendation:** Name the real suites, about 110 tests, and say for each suite whether it is
+  ported, covered by a named script, or left out and why. Say what test-only access the
+  TypeScript session gives (stage 1 has `$session` in the metered entry) for options changed
+  after start and for comparing a session's state.
+
+### 🔴 Open - RF9 What `maxLiveItems` counts is not defined closely enough for two runtimes to stop at the same event, and "plus that one" is wrong
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:**
+  - "the rows of every for block and the items of every leaf" (`reactive-runtime` delta, D9): in
+    `for i in 0..n { i }` each iteration makes a row and a leaf with one item, so the count rises
+    by two and the scenario fails after 2,000,000 iterations, not 4,000,000. The rationale "a
+    million rows of three leaves" (open question 1) counts a row as one plus three. Neither says
+    whether an empty leaf, a block's own slot, or the item list a value hole places
+    (`<div>{names}</div>`, task 4.6) counts. The hole list is the same memory and is unbounded
+    by either limit.
+  - "never holds more than the limit allows plus that one"
+    (`specs/reactive-runtime/spec.md:25-27`): an instance counts all its template's nodes at
+    once, `self.alive(info.template.tnodes.len() as u64)` (`place.rs:1343`), so the excess is up
+    to a template's size. The TypeScript scenario's "a million and one nodes" holds only because
+    `<i />` is one node.
+  - The defaults do not bound memory for the hosts the proposal names. Stage 1 measured about
+    1.1 KB a node in TypeScript and 1.5 KB in Rust (stage 1 review RF36), so the default
+    `maxLiveNodes` allows about 1.1 GB and `maxLiveItems` 1.4 to 2.8 GB, against a 128 MB
+    Durable Object.
+- **Recommendation:** Define the count by the live-tree structures (one per `Row`, one per `Item`
+  of a `Leaf`, and decide hole lists), give the arithmetic in the scenario, and replace "plus
+  that one" with "plus the nodes of the instance or the item being created". Say in the
+  requirement or the README that the defaults are a ceiling against runaway programs and that a
+  host with a small heap lowers both; consider a documented profile for workers.
+
+### 🔴 Open - RF10 Task 1.4's memory test sits on the number it bounds and is not portable
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Evidence:** `tasks.md:13-16`: a `100_000_000` range that fails with `maxLiveNodes` "and whose
+  peak resident memory stays under 1.5 GB". Stage 1 measured about 1.5 KB an iteration in Rust
+  (review RF36: 7.5 GB for 5,000,000 iterations), so a million nodes is about 1.5 GB: the bound
+  is the expected value. Peak resident memory needs a per-platform reading (AGENTS.md asks for
+  cross-platform care), and the existing runaway test avoids the default limits because of debug
+  build time (`crates/nx-api/tests/codegen/ir_session_tests.rs:829-842` uses `max_fuel: 200_000`).
+  The `rust-ir-runtime` scenario's "its peak memory SHALL hold no list of 100,000,000 values" has
+  the same problem.
+- **Recommendation:** Test the property directly: with `maxLiveNodes` lowered (say 1,000) and the
+  range at 100,000,000, assert with a counting allocator in its own test binary, as
+  `crates/nx-ir-runtime/tests/allocation.rs` does, that the call allocates less than a small
+  fixed bound, on every platform. Rewrite the scenario the same way.
+
+### 🔴 Open - RF11 "Iterate a range without building it" is narrower in the code and wider in the requirement than the tasks say
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `loop_items` has one caller, `run_for` (`place.rs:351`), not "`place.rs` and the
+  other callers" (task 1.4); the evaluator's `eval_for` already iterates a range by position
+  (`eval.rs:1992-2014`). The work is in `Looped { items, keys }` and what consumes it. A keyed
+  range loop evaluates every key into a `Vec` before any row is matched (`place.rs:355-367`),
+  which `reactive-runtime` requires (keys are evaluated before rows, a repeated key fails). That
+  contradicts the new requirement's "SHALL NOT allocate a list of the range's integers or of
+  values standing for them before the first iteration" and "What a range loop holds while it
+  runs SHALL grow with the iterations it has run". A rerun also needs the new items to match
+  rows.
+- **Recommendation:** Scope the requirement to a range loop with no key on its first build, or
+  say that the keys of a keyed loop are the one list allowed. Name `Looped` and the rerun path
+  in task 1.4.
+
+### 🔴 Open - RF12 `listen` cannot carry an action's values, is not on `DomApplier`, and contradicts a requirement that has no delta
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `listen(element, type, field)` (`specs/dom-applier/spec.md:56-63`) is to "dispatch
+  its handler field's token with the action the factory gives", but the signature takes no
+  action. `ExternalContext.dispatch(field, args)` builds the action from `args` by the action
+  type's field names (`packages/web/src/dom.ts:59-69`, `1040-1066`); an input's value or a
+  picked id needs the same at event time. The main requirement "External components render
+  through host factories and own their events" says "The factory's DOM events reach NX only
+  through that function", which `listen` breaks, with no `MODIFIED` delta. Task 9.1 has the two
+  share the "factory contract", but a factory that calls `listen` fails under `DomApplier`, so
+  the equivalence test cannot use one set of factories. Events that do not bubble (`focus`,
+  `blur`, `mouseenter`) cannot be delegated by a bubbling listener at the container.
+- **Recommendation:** Make it `listen(element, type, field, args?: (event) => Record<string,
+  DispatchArg>)`, say whether the container listens in the capture phase, add `listen` to
+  `ExternalContext` for both `DomApplier` and `DomSink`, and modify the existing requirement.
+
+### 🔴 Open - RF13 `mountSession` has nowhere to put effects, stale tokens or a failed flush
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `design.md:302-305` and the delta: `mountSession(program, start, container,
+  options?)` flushes "in a microtask after the dispatches of one task". A dispatch the sink makes
+  through `dispatchActions` returns `NxSessionDispatched`, whose effects are how a page learns of
+  an action no handler took (`bindings/wasm/src/types.ts:741-779`); nothing says where they go.
+  A flush in a microtask that fails throws with no caller to catch it, and a dispatch whose
+  handler fails throws inside a DOM event listener. A microtask runs when the listener returns,
+  so it is after each listener, not "after the dispatches of one task". D11 says the `session`
+  entry "imports `@nx-lang/ir-runtime/session` types and the sink contract"
+  (`design.md:306-307`), but `mountSession` must call `startSession`, a value import, and the
+  design does not say which bundle (guarded or metered) it takes.
+- **Recommendation:** Give `options` `onEffects`, `onStale` and `onError` (or have the caller pass
+  `startSession` and a scheduler), define the flush point exactly, and say that the entry
+  imports the guarded `startSession` at run time, which makes the peer required for that entry.
+
+### 🔴 Open - RF14 Requirements the change contradicts have no delta
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:**
+  - `reactive-runtime`, realized items: `realize_item` "SHALL check ... `max_live_nodes` counting
+    what it adds" (`openspec/specs/reactive-runtime/spec.md:1565-1568`) and the scenario "A
+    realized item past the node cap is refused alone" (`:1648-1651`, "would leave more live
+    nodes"). D9 counts a realization's content against `maxLiveItems` too and checks as it
+    grows; the requirement is not modified.
+  - `typescript-ir-runtime`, "TypeScript runtime passes the render-once conformance"
+    (`:1885-1897`): the runner compares "the mirror's tagged read of the batch". With D13 the
+    guarded `renderOnce` makes no batch, and the requirement does not say the runner reads the
+    metered build's batch or how the value sink's host-form value is compared with a tagged
+    record.
+  - `dom-applier`, "External components render through host factories and own their events"
+    (RF12).
+  - `typescript-ir-runtime`: `NxIrDiagnostic` gains `note` (RF5).
+- **Recommendation:** Add the four `MODIFIED` requirements.
+
+### 🔴 Open - RF15 The guarded and metered `renderOnce` take different paths, and can fail differently
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Evidence:** D13: the guarded build builds the value from the ops; "the metered build still
+  encodes". The encoder refuses some values with `nx-ir-templates`
+  (`runtime/typescript/src/session/encode.ts:52`), and stage 1's RF27 and RF34 were failures at
+  encoding for numbers an `int` field cannot hold. A value sink that does not encode returns a
+  value where the metered build, the mirror path and Rust fail. The requirement "both SHALL
+  write identical batches and spend identical fuel" does not cover failures, and conformance
+  runs on the metered entry only (D14), so the path clients ship is checked only by task 8.3's
+  comparison "for every record and script start", none of which fails at encoding.
+- **Recommendation:** Require the value sink to refuse what the encoder refuses, with the same
+  code, and add those cases to the comparison of task 8.3. Run the render-once records through
+  the guarded entry as well (value and fuel; it has no report).
+
+### 🔴 Open - RF16 Four pull requests is the wrong cut: B is the whole port, C mixes four things, and D splits documents from the behavior they describe
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Evidence:** `design.md:378-387`. Part B is every update path of an 18,000-line engine, the
+  public API, the conformance runner and the stress emitter in one review, green only when all
+  70 scripts pass. The new requirement "A session binds every runtime that implements it" already
+  lets a runner cut a script at the first step kind it lacks, so B can land in steps. Part C
+  holds engine optimizations, the value sink, `DomSink` and a harness with two vendored apps.
+  Part A changes which limit a runaway loop names (BREAKING) and task 2.2 edits the README, while
+  the changelog waits for part D; AGENTS.md asks for documentation with the change.
+- **Recommendation:** Six or seven: A (guards, both runtimes, goldens, their documents); H (the
+  harness with React, Solid and NX on `sdk-wasm` plus `DomApplier`, RF4); B1 (sink seam, session
+  shell, dispatch, flush, blocks, rollback of a failed call, scripts cut at `realizeItem`,
+  `undoFlush` and `reload`); B2 (realized items); B3 (reset, undo, the stress emitter and
+  replay); C1 (engine variants and the value sink); C2 (`DomSink`, `mountSession`, the gate run).
+  Each carries its own documentation.
+
+### 🔴 Open - RF17 "Both runtimes fail at the same event" is not something a script records
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** A failed step's expected entry is `{ "batch": false, "failure": { "code",
+  "limit" } }` with no fuel and no count
+  (`specs/value-stream/runtime/realized-items/main.nx--Roster-cap.expected.json`), and a failed
+  call restores the session. So a script shows only which limit fired. D9's "a corpus script near
+  the limit pins it" pins the peak only if the limit is set between the count after the flush
+  and the peak during it. Task 1.7 expects `Roster-cap` to change; its failing step already
+  records `maxLiveNodes` and nothing else, so it probably will not. Stage 1 proved "same event"
+  by a differential probe at every `maxFuel` (review RF36, verification). The stress replay runs
+  4 seeds in CI; the nightly run (`.github/workflows/thorough.yml`, 500 seeds) is Rust only.
+- **Recommendation:** Add two scripts for the same flush that replaces content, with
+  `maxLiveNodes` at the peak (succeeds) and one below (fails), and the same pair for
+  `maxLiveItems`. Keep a differential probe over `maxFuel`, `maxLiveNodes` and `maxLiveItems`
+  for a few programs as a test. Add the TypeScript replay to the nightly run.
+
+### 🔴 Open - RF18 `dispatchActions` and the host's own dispatch batches share one sequence with no rule for mixing them
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** A dispatch batch must carry exactly the session's next inbound number
+  (`mod.rs:697-705`). `dispatchActions` takes that number itself (D7). A host that also sends
+  bytes, as `DomApplier` does with its own counter (`packages/web/src/dom.ts:1061-1065`), is then
+  refused, as the delta's scenario shows, and the session exposes no member to read the next
+  number (Rust has `next_dispatch_sequence`, `mod.rs:1309`). `dispatchActions`' action is "a host
+  value" while a factory passes `DispatchArg`s by field name; the conversion and its failure
+  (`nx-ir-dispatch` or a boundary code) are not stated.
+- **Recommendation:** Expose the next inbound sequence on the session, or state that a session
+  takes one of the two forms. Specify the action's form and what a value that does not fit the
+  action type fails with.
+
+### 🔴 Open - RF19 Small wrong or unchecked statements
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:**
+  - `design.md:8`: "all 460 render-once records". The records hold 472 entries in 49 files, 443
+    that render and 29 that fail; stage 1's runner reports 472.
+  - `tasks.md:3-5` and `proposal.md:110`: the options parse "in `nx-ffi`". The limits are parsed
+    in `crates/nx-api/src/session.rs:51-80` (`OptionsRequest`); `nx-ffi` passes JSON through.
+  - Task 11.2's list omits documents that name the limits or the check's timing:
+    `sites/website/src/content/docs/reference/concepts/sessions.md:77`,
+    `docs/nx-value-stream.md:355` (the guards that fail a whole flush), `bindings/wasm/README.md:460`,
+    `crates/nx-ir-runtime/README.md`, and the doc comments at
+    `crates/nx-ir-runtime/src/error.rs:48-49`, `place.rs:57-58` and `bindings/wasm/src/types.ts:655`
+    ("after a batch").
+  - `design.md:192-195`, D4: "which is the gap stage 1 measured (RF30)". RF30 measured
+    `renderOnce` against `evaluateFunction` in Node; it did not measure `DomApplier`.
+  - D10's "holes whose reads are unconditional" and "scope slots" are not defined against the
+    templates section (which holes qualify, and whether a call into a pure function disqualifies
+    one), so task 8.1 cannot be checked.
+  - "A token the session no longer holds SHALL dispatch nothing" (`DomSink` delegation): the
+    session reports such a token in `stale`; say whether the sink surfaces it.
+- **Recommendation:** Correct each.
+
+### 🔴 Open - RF20 Open questions: where the recommendations hold and where they need more
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence and recommendation:**
+  1. *A new limit.* Agree: counting rows into `maxLiveNodes` would change every recorded
+     `liveNodes`. Define the unit first (RF9).
+  2. *Peak within a call.* Agree, with the consequence written down: because Rust builds before
+     it drops, a flush that replaces all rows needs twice the rows' nodes, so the usable size of
+     a page that is replaced whole is half the limit. Pin both sides (RF17).
+  3. *Where `DomSink` lives.* Agree with `@nx-lang/web/session`. The peer is required for that
+     entry (RF13).
+  4. *`undoFlush` now.* Agree only once RF1 is settled: it "falls out" of a mechanism the design
+     has not chosen. Coverage is real (4 undo steps before any reload).
+  5. *Which machine.* Agree; put the protocol in D12 and record machine, browser version and
+     commit with the result (RF7).
+  6. *Intrinsic handlers.* Agree to defer, but then the benchmark's interactive DOM is built by
+     host factories; say so in the report (RF7).
+  7. *Lists computed as values.* Agree; note that a hole's placed list is also uncounted (RF9).
+  8. *Rust drops the check in `render_once`.* Agree; verified that no record fails with it.
+  9. *Size budget.* Agree to report only.
+  10. *Thresholds.* The geometric means are a reasonable pair. The per-row 1.10 and the memory
+      rule are the ones likely to miss (RF4): a live tree with a cell and a record per hole
+      against React's fibers is untested. Decide the rule for a miss before the work (RF3).
+
+## Questions
+
+- Is a TypeScript session expected to be cloneable for tests, as Rust's is? RF1 and RF8 depend on
+  the answer.
+- For the gate, may the NX app take row data from the host, or must it build it in NX?
+- Should `DomSink` exist if the harness shows NX through the byte path and `DomApplier` already
+  within the gate, or is it required regardless?
+
+## Summary
+
+The deltas are well formed and the facts about the corpus, sizes and Rust's guard code are mostly
+right. The proposal is not ready to implement as written, for three reasons.
+
+1. Two mechanisms at the centre of the port are described as Rust has them and are not: failed
+   calls are restored from a copy-on-write snapshot of the live tree, not a journal (RF1), and
+   the encoder can fail a call and owns journaled state, so the sink seam as drawn does not hold
+   for the default sink (RF2, RF6).
+2. The benchmark gate is contradictory about what a miss means, is specified inside a permanent
+   requirement, is measured after all the engine work, and has details open that decide its
+   result (RF3, RF4, RF7). The one measurement available now, 35 ms to build 1,000 rows in
+   stage 1, says to measure first.
+3. Several requirements cannot be met or tested as written: the type-assignability claim (RF5),
+   the memory test (RF10), the lazy-range rule for keyed loops (RF11), "same event" (RF17), and
+   four main-spec requirements that need deltas (RF14).
+
+Part A is close: RF9, RF10, RF11 and RF17 are wording and test changes. Parts B and C need RF1,
+RF2 and RF4 answered in the design before the tasks are sized.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF1 | High | High | D5 misdescribes Rust's rollback; TypeScript's is not designed |
+| RF2 | High | High | The byte sink can fail a call and owns journaled state |
+| RF3 | High | High | Gate is both a hard archive rule and the owner's call, inside a requirement |
+| RF4 | High | Medium | Gate measured last; stage 1 builds 1,000 rows in 35 ms; `DomSink`'s gain unmeasured |
+| RF5 | Medium | High | `NxSession` not assignable to `sdk-wasm`'s; errors, `note`, `dispose` differ |
+| RF6 | Medium | High | `NxSink` and `SinkValue` miss open records, function values, numbering |
+| RF7 | Medium | Medium | Harness: Solid build, memory metric, run protocol, app shape, data |
+| RF8 | Medium | High | The Rust tests to port are in other files; they need clone and option access |
+| RF9 | Medium | High | `maxLiveItems` unit undefined; "plus that one" wrong; defaults exceed small hosts |
+| RF10 | Medium | Medium | The 1.5 GB memory test bounds the expected value and is not portable |
+| RF11 | Medium | High | Lazy-range rule conflicts with keyed loops; one caller, not several |
+| RF12 | Medium | High | `listen` has no action values, is not on `DomApplier`, lacks a delta |
+| RF13 | Medium | High | `mountSession`: no path for effects, stale tokens or a failed flush |
+| RF14 | Medium | High | Four contradicted requirements have no delta |
+| RF15 | Medium | Medium | Guarded and metered `renderOnce` can fail differently |
+| RF16 | Medium | Medium | Four PRs: split B and C, land the harness first, keep docs with code |
+| RF17 | Medium | High | "Same event" is not recorded by scripts; nightly stress is Rust only |
+| RF18 | Low | High | `dispatchActions` and byte dispatches share a sequence with no rule |
+| RF19 | Low | High | 460 records is 472; options parse is in `nx-api`; documents missed |
+| RF20 | Low | Medium | Open questions: agree with most; 4 and 10 depend on RF1, RF3 and RF4 |
