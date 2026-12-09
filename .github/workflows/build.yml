@@ -284,12 +284,14 @@ jobs:
     # validation's cases through it as it is committed. So a `dist` that is not what its source
     # builds to is a failure here, where it is made: a built file that differs, or one that was
     # never committed. The directory is listed in the package's `.gitignore` and its files are
-    # added by force, so `--ignored` is what makes a new file show.
+    # added by force, so `--ignored` is what makes a new file show. The runtime's session modules
+    # compile against `@nx-lang/value-stream`, so that package is built before it, as
+    # `pnpm -r build` above does.
     - name: 🔎 Verify the committed TypeScript runtime build is current
       run: |
         changed=$(git status --porcelain --ignored runtime/typescript/dist)
         if [ -n "$changed" ]; then
-          echo "runtime/typescript/dist is not what runtime/typescript/src builds to. Run 'pnpm --filter @nx-lang/ir-runtime build' and commit the result:"
+          echo "runtime/typescript/dist is not what runtime/typescript/src builds to. Run 'pnpm --filter \"@nx-lang/ir-runtime...\" build', which builds @nx-lang/value-stream first, and commit the result:"
           echo "$changed"
           exit 1
         fi

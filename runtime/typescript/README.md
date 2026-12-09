@@ -770,7 +770,11 @@ reports for the request.
 | `src/host.ts` | Host values: reading what a host passes and writing what it is given |
 | `src/lifecycle.ts` | Components, instances and dispatch |
 | `src/limits.ts` | Limits, fuel and what a call used |
+| `src/session/` | The template engine's parts that are ported so far, which no entry exports yet: `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `tables.ts` (node ids, strings, types, templates and handler tokens in order of first use), `encode.ts` (symbolic ops written as a batch through `@nx-lang/value-stream`), `options.ts` (the session limits) and `meter.ts` (fuel and the meter report) |
+| `build.mjs` | The build: `tsc`, then the root entry `dist/src/index.js` written as one file that imports nothing |
 | `test/templates.test.mjs` | Refuses every image of `specs/ir-templates/refused` and every pair under its `link` with the diagnostic the Rust reader gives |
+| `test/session-encode.test.mjs` | Lifts the first batch of every session script of `specs/value-stream/runtime` back to symbolic ops over this runtime's schema and derivations, encodes it again and compares the bytes with the Rust session's |
+| `test/session-meter.test.mjs` | The session limits' defaults and refusals, the fuel each event costs and the meter report's form |
 | `test/runtime.test.ts` | Preparation, linking and boundary tests over images written by the test |
 | `test/corpus.test.mjs` | Evaluates every image of `specs/ir-conformance` against the Rust IR runtime's results, drives every lifecycle it names, and refuses every truncation and cell overwrite of them |
 | `test/emitted-ir.test.mjs` | Compiles NX through the CLI and runs the emitted IR, comparing with the native evaluator |

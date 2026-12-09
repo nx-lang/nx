@@ -1055,8 +1055,19 @@ follows is still open.
 
 `@nx-lang/ir-runtime` evaluates and runs the bare lifecycle, and a host that wants a session in
 JavaScript runs the Rust one through `@nx-lang/sdk-wasm`. The port is phase 4 of the template
-runtime. The session scripts and meter reports of `specs/value-stream/runtime/` are what it must
-match byte for byte: they name no token, node id or string id.
+runtime, in stages (`add-typescript-render-once` is the first). The session scripts and meter
+reports of `specs/value-stream/runtime/` and the records of `specs/value-stream/render-once/` are
+what it must match byte for byte: they name no token, node id or string id.
+
+What the TypeScript runtime has so far: it reads and validates the templates section and runs the
+link checks, and `runtime/typescript/src/session` holds the stream schema, the stream-template
+derivation, the id tables, the encoder, the session limits and the meter, checked by encoding the
+first batch of every session script again from its ops. What stage 1 still needs is the engine
+itself, `renderOnce`: the live tree, fragments, placement, components rendered in place, the
+environment of each position, keys, handlers and kept results, behind the internal hole-body
+interface, with the `session` and `session/metered` entries and the render-once conformance
+runner. Stage 2 (`add-typescript-session`) then adds everything after the first build: cells,
+revisions, blocks that update, dispatch, flush, string frees, rollback and the stress run.
 
 ### Hosts still to move
 

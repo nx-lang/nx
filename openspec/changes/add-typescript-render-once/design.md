@@ -110,6 +110,12 @@ The first batch needs:
 - **keys** for `for` blocks, evaluated and checked for duplicates (`nx-ir-duplicate-key`), with the
   key event's fuel.
 
+The engine numbers modules in the order the Rust runtime links them: the entry, then each module
+the first time a module table names it, module by module in the order they were added. The
+TypeScript linker visits them depth first, so the session computes Rust's order itself
+(`linkOrder` in `session/schema.ts`): the schema's type order, the merged element shapes and a
+meter site's module all follow it.
+
 The value returned is the mirror's read converted to the TypeScript runtime's canonical host form,
 with a handler as the `ActionHandler` record the value-evaluation APIs return, its `token` the
 mirror's numeric token as a string. The conversion is lossy by design (one JavaScript number for an
@@ -124,7 +130,10 @@ and its `CellWriter` writes dispatch batches byte for byte with Rust). The root 
 `dist/src/index.js`, keeps only relative imports, because the Rust job runs the cost differential
 over the committed TypeScript `dist` before the workspace is built (`build.yml:249`, `:282`) and
 `bench/compare.mjs` extracts only `runtime/typescript/dist/src` (`:130-136`). A host that only
-evaluates values pays nothing for the session.
+evaluates values pays nothing for the session. The package build writes the root entry as one
+esbuild bundle with no imports, unminified, in place of the module that re-exports the others, so
+a fresh isolate reads one file as it did before the split of D1; the other modules stay in
+`dist/src` as `tsc` wrote them.
 
 The `renderOnce` bench workload does need the dependency. Part B builds `@nx-lang/value-stream`
 before the TypeScript runtime in the `runtime-performance` job, gives `compare.mjs` a temporary
