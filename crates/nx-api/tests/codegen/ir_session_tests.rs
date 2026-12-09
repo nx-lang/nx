@@ -896,8 +896,7 @@ let page(depth: int) = <Nest depth={depth} />
                 ..SessionOptions::default()
             };
             assert!(render_under(&program, "page", r#"{ "depth": 99 }"#, &roomy).is_ok());
-            render_under(&program, "page", r#"{ "depth": 100 }"#, &roomy)
-                .expect_err("101 levels")
+            render_under(&program, "page", r#"{ "depth": 100 }"#, &roomy).expect_err("101 levels")
         })
         .expect("a thread")
         .join()
