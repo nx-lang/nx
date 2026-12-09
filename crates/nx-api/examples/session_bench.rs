@@ -824,7 +824,8 @@ fn memory() {
     };
     let items = compiled("let page(n: int) = <ul>{for i in 0..n { i }}</ul>");
     let measure = |label: &str, program: &Program, root: &str, name: &str, sizes: [i64; 2]| {
-        let [small, large] = sizes.map(|size| held(program, root, &arguments(&[(name, NxValue::Int(size))])));
+        let [small, large] =
+            sizes.map(|size| held(program, root, &arguments(&[(name, NxValue::Int(size))])));
         let (nodes, items) = (
             large.1 .0.saturating_sub(small.1 .0) as f64,
             large.1 .1.saturating_sub(small.1 .1) as f64,
@@ -842,10 +843,12 @@ fn memory() {
         );
         (bytes, nodes, items)
     };
-    let (item_bytes, _, item_count) = measure("rows of one item", &items, "page", "n", [10_000, 100_000]);
+    let (item_bytes, _, item_count) =
+        measure("rows of one item", &items, "page", "n", [10_000, 100_000]);
     let per_item = item_bytes / item_count;
     let rows = corpus_program("rows", "main.nx");
-    let (row_bytes, row_nodes, row_items) = measure("rows page", &rows, "Page", "count", [1_000, 10_000]);
+    let (row_bytes, row_nodes, row_items) =
+        measure("rows page", &rows, "Page", "count", [1_000, 10_000]);
     println!(
         "  a live item: {per_item:.0} bytes; a live node, with the items of the rows page taken out: {:.0} bytes",
         (row_bytes - row_items * per_item) / row_nodes
