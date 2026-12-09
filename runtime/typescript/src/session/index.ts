@@ -21,7 +21,7 @@ import { irBodies, type HoleBodies } from "./bodies.js";
 import { encode } from "./encode.js";
 import { Engine, statics } from "./engine.js";
 import type { NxMeterReport } from "./meter.js";
-import { readSessionLimits, type NxSessionOptions } from "./options.js";
+import { readSessionLimits, type NxSessionOptions, type SessionLimits } from "./options.js";
 import { buildRoot } from "./place.js";
 
 export {
@@ -64,6 +64,30 @@ function clearedMeter(meter: unknown): NxMeterReport | undefined {
   return sink;
 }
 
+/**
+ * Removes what an earlier call left in the `usage` and `meter` objects of a render's options, for
+ * a call that is refused before it runs. Neither object is checked here: one the runtime cannot
+ * write to is refused where it is cleared for a call that runs, and holds no report to remove.
+ */
+function dropReports(options: RenderOptions): void {
+  const drop = (sink: unknown, member: string): void => {
+    if (typeof sink === "object" && sink !== null) {
+      try {
+        delete (sink as Record<string, unknown>)[member];
+      } catch {
+        // An object that cannot be written to holds nothing the runtime wrote.
+      }
+    }
+  };
+  drop(options.usage, "operations");
+  drop(options.usage, "inputSize");
+  drop(options.usage, "fuel");
+  if (metered) {
+    drop(options.meter, "sites");
+    drop(options.meter, "flushes");
+  }
+}
+
 function render(
   program: NxPreparedProgram | NxPreparedModule,
   root: string,
@@ -71,8 +95,19 @@ function render(
   options: RenderOptions,
   bodies: HoleBodies,
 ): Rendered {
-  const limits = readSessionLimits(options);
-  const meter = clearedMeter(options.meter);
+  // The reports are cleared before an option can refuse the call, so that an object the host gave
+  // to an earlier render never shows that render's numbers for this one. `evaluate` clears
+  // `usage` when it is reached; a call refused here, for its `meter` or for a limit, clears it
+  // itself.
+  let meter: NxMeterReport | undefined;
+  let limits: SessionLimits;
+  try {
+    meter = clearedMeter(options.meter);
+    limits = readSessionLimits(options);
+  } catch (refusal) {
+    dropReports(options);
+    throw refusal;
+  }
   // A render takes fuel and no operation budget, and reports no origins.
   const runtime = {
     maxCallDepth: limits.maxCallDepth,

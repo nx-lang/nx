@@ -246,6 +246,23 @@ check("the guards are the options', and a bad one is refused", () => {
   equal(failure(() => renderOnce(components, "missing")).code, "nx-ir-missing-entrypoint");
 });
 
+check("a render refused for its options leaves no earlier report", () => {
+  const usage = {};
+  const meter = {};
+  renderOnce(components, "labels", {}, { usage, meter });
+  assert(usage.fuel === 8 && meter.sites !== undefined && meter.flushes !== undefined, "the first render reports");
+  equal(failure(() => renderOnce(components, "labels", {}, { usage, meter, maxFuel: -1 })).code, "nx-ir-options");
+  equal([usage, meter], [{}, {}], "the reports after a refused limit");
+  // A meter that cannot be written to refuses the call, and the usage is cleared all the same.
+  const stale = { operations: 5, inputSize: 5, fuel: 99 };
+  equal(failure(() => renderOnce(components, "labels", {}, { usage: stale, meter: 5 })).code, "nx-ir-options");
+  equal(stale, {}, "the usage after a refused meter");
+  // The guarded build takes no meter and clears the usage the same way.
+  const guarded = { fuel: 99 };
+  equal(failure(() => renderGuarded(components, "labels", {}, { usage: guarded, maxBatchCells: 1.5 })).code, "nx-ir-options");
+  equal(guarded, {}, "the guarded build's usage after a refused limit");
+});
+
 // ------------------------------------------------------------------------------ the host form
 
 check("a render returns the runtime's host form", () => {
