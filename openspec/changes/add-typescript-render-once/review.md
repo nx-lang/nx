@@ -1422,7 +1422,7 @@ is 24 MB, but a host that raises it pays 24 bytes an item before the first itera
 
 ## New Findings Discovered During 2026-12-09 15:03 Verification
 
-### 🔴 Open - RF37 `maxLiveNodes` does not bound a runaway loop whose result is a value, as the README says it does
+### 🟢 Fixed - RF37 `maxLiveNodes` does not bound a runaway loop whose result is a value, as the README says it does
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The README paragraph added by `5d809a8b` says that what a render holds "grows with
@@ -1442,3 +1442,8 @@ is 24 MB, but a host that raises it pays 24 bytes an item before the first itera
   result, a binding, an argument) alongside the loop that makes no nodes as bounded only by
   `maxFuel`. The spec change proposed under RF36 does not cover this case either; counting the
   items a list value holds is a separate question for the owner.
+
+**RF37 fix (Opus, 2026-12-09).** The README paragraph now says `maxLiveNodes` bounds only what is
+placed, and names a loop whose result is built whole before it is placed (`<div>{rows(n)}</div>`)
+beside a loop that makes no nodes as bounded only by the fuel. The `maxLiveNodes` doc comment in
+`session/options.ts` says the same. Documentation only.
