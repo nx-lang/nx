@@ -32,7 +32,13 @@ and honor Monaco's cancellation token by cancelling the service call.
 - **THEN** the provider SHALL return no result
 - **AND** the failure SHALL be reported through the host's error hook rather than thrown into Monaco
 
-#### Scenario: A dot asks for members
-- **WHEN** the user types `kind={ChatIdentityKind.` in an `nx` model
-- **THEN** the completion provider SHALL be invoked and Monaco SHALL list the items the service
-  answers, filtering them by what the user types after the `.`
+## ADDED Requirements
+
+### Requirement: The completion provider passes the trigger character on
+The completion provider SHALL send, as the request's `triggerCharacter`, the trigger character
+Monaco reports in its completion context, and none when Monaco reports none.
+
+#### Scenario: The trigger character reaches the service
+- **WHEN** Monaco asks the provider for completions with a context whose trigger character is `.`
+- **THEN** the completions request SHALL carry `triggerCharacter` `.`
+- **AND** WHEN Monaco asks with no trigger character, as on Ctrl+Space, the request SHALL carry none

@@ -1,9 +1,8 @@
 ## Why
 
 ReachMe's chat link editor hosts `<nx-viewer>` for its Visual view and Monaco, with the wasm
-language service, for Source. In a real test with the Brightfield showcase link, Visual still read
-like code: the comment block at the top of the file (12 lines in the checked-in example, 14 in the tested
-copy) pushed the content about 300 px down, values
+language service, for Source. In a real test with a showcase link, Visual still read like code: the
+comment block at the top of the file (12 to 14 lines) pushed the content about 300 px down, values
 read as `{ChatLinkType.standalone}`, `{AssistantResponseMode.auto}` and `{brightfieldAgent}` (braces
 and qualified names), property labels were monospace, and most folded element values showed only
 their type name. In Source, Ctrl+Space after `kind={ChatIdentityKind.` offered about 440 keywords and
@@ -13,30 +12,44 @@ a second code editor rather than a reading of the document, which is the viewer'
 ## What Changes
 
 - **Long comments start folded.** A comment block over three lines (a run of line comments with no
-  blank line between them, or one block comment) reads folded to its first sentence, with a quiet
-  `+N lines` expander. It folds and unfolds as any other unit, through `folded`, `collapseAll`,
-  `expandAll` and `nx-fold`.
-- **Cases read as words.** In rows, inspectors and their summaries, a union case reads as a chip with
-  its name in words (`standalone` reads `Standalone`, `transcriptAndAiNotes` reads `Transcript and AI
-  notes`), whether source writes it bare, qualified or braced. A click opens the case popover that
-  bare cases already have, whose rows also read the cases in words. Choosing a case keeps the form the
-  author wrote: `{ChatLinkType.standalone}` becomes `{ChatLinkType.embedded}`, `size=large` becomes
+  blank line between them, or one block or markup comment) among the top-level declarations or
+  between a group's rows reads folded to its first sentence, with a quiet `+N lines` expander. It
+  folds and unfolds as any other unit, through `folded`, `collapseAll`, `expandAll` and `nx-fold`.
+  Doc comments, comments in code read as written, among attributes and inside runs are unchanged.
+- **Cases read as words.** In rows, inspectors, values on a field's line, list items and summaries, a
+  union case reads as a chip with its name in words (`standalone` reads `Standalone`,
+  `transcriptAndAiNotes` reads `Transcript and AI notes`), whether source writes it bare, qualified or
+  braced; names the rule would mangle (`GET`, `sRGB`, `nps`, `sm`) read as written. The qualifier
+  stays in the chip as a hidden part, so every node is still drawn. A click opens the case popover,
+  whose rows and segmented buttons also read the cases in words. Choosing a case keeps the form the
+  author wrote: `{LayoutMode.standalone}` becomes `{LayoutMode.embedded}`, `size=large` becomes
   `size=small`.
-- **Names read as chips, not braces.** A reference to a named value (`{brightfieldAgent}`,
+- **Names read as chips, not braces.** A reference to a named value (`{supportAgent}`,
   `{env.space.md}`, `{standardPalette.blue600}`) reads as a chip with the name, in the code font,
-  without braces, with a Go to arrow when the name starts from a declaration of this document. Any
-  other braced expression keeps its quiet braces.
+  without braces, in the same places as cases and in the token shown while an edit is pending, with
+  a Go to arrow, editable or not, when the name starts from a declaration of this document. Any other
+  braced expression keeps its quiet braces.
 - **Folded element values sum up what they set.** A folded element value in an inspector that has
   no title, text, id or sole setting reads a quiet one-line summary: the values its first few
   set properties name, in inspector order. A visualizer's `title` still wins.
 - **Labels in the UI font.** `--nx-viewer-prose-font-family` defaults to the element's UI font
-  (`--nx-viewer-font-family`) instead of the code font, and labels, kinds, case chips and summaries
-  read in it. Numbers, colors, ids, names and expressions keep the code font. A host that already
-  sets the property sees no change.
-- **Member completion in Source.** After `TypeName.` in an expression (inside braces, a `let`'s
-  value, a condition, a list item), the language service offers the union's payloadless cases with
-  their docs, and after an import alias `alias.`, the declarations visible through it. Monaco and the
-  language server ask for completions when `.` is typed.
+  (`--nx-viewer-font-family`, then the system UI stack) instead of the code font, and labels, kinds,
+  case chips, summaries and comments read in it, as `uitext` strings already do. Plain strings,
+  numbers, colors, ids, names and expressions keep the code font. A host that sets the prose property
+  keeps its face, and sees nested kinds, case chips and summaries move into it; a host that wants its
+  app's font sets `--nx-viewer-font-family`.
+- **Member completion in Source.** After `TypeName.` inside braces, in a condition or in a call
+  argument, the language service offers the union's payloadless cases with their docs; after an
+  import alias `alias.`, the values, functions and unions visible through it. The completion request
+  carries the character that triggered it, so a typed `.` in a number, a range, text, a string, a
+  tag name or a type annotation answers nothing. Monaco and the language server ask for completions
+  when `.` is typed.
+- **Spec catch-up.** Existing viewer requirements that this change contradicts are modified with it
+  ("Values edit in place when the host allows it", "Editor hints choose and shape a value's editor",
+  "A row names its element by one value"). The long fold and reference requirements are split into
+  shorter ones with their clauses kept; two intended wording changes ride along: the short element
+  value rule says "a case" rather than "a bare case", as the code already does, and editing a case
+  no longer says "bare".
 
 ## Non-goals
 
@@ -44,7 +57,8 @@ a second code editor rather than a reading of the document, which is the viewer'
   selects in Visual and Source).
 - Go to definition in Source.
 - Member completion on values (`user.` offering a record's fields from the inferred type), beyond
-  the `env.` paths that complete today.
+  the `env.` paths that complete today; member completion in a tag name, a type annotation, an
+  unclosed brace or a bracket list.
 - A visualizer field that declares a summary or labels for cases.
 
 ## Capabilities
@@ -56,23 +70,30 @@ None.
 ### Modified Capabilities
 
 - `viewer`: long comment folding, case chips, reference chips without braces, folded element
-  value summaries, and the UI font as the default prose and label face. The long requirements this
-  touches (folds, references and tokens) are split into shorter ones along the way, with their
-  scenarios kept and their meaning unchanged apart from this change.
+  value summaries, and the UI font as the default prose and label face.
 - `editor-language-service`: member completions after a type or import alias qualifier in an
-  expression.
-- `monaco-language-integration`: `.` becomes a completion trigger character.
+  expression, and completions that honour the trigger character.
+- `language-protocol`: the completions request carries an optional trigger character.
+- `monaco-language-integration`: `.` becomes a completion trigger character, and the trigger
+  character reaches the service.
+- `language-server-protocol`: the server advertises `.` and passes LSP's trigger character on.
 
 ## Impact
 
 - `packages/viewer`: `src/source.ts` (reading, folds, summaries, chips), `src/index.ts` (fold state,
-  case popover, Go to), `src/editors.ts` (case options), `src/labels.ts` (derived words reused for
-  cases), `src/styles.ts`, `README.md`, tests under `packages/viewer/test`.
-- `crates/nx-language-service`: `src/lib.rs` (`completions`), `src/positions.rs` (a member-access
-  context with no member yet), tests.
-- `crates/nx-lsp`: completion trigger characters.
-- `packages/monaco`: `NX_COMPLETION_TRIGGER_CHARACTERS`.
-- No protocol, source tree or source edit change: cases and names already carry what the reading
-  needs, and `sourceEdit` already keeps a case's qualifier.
-- Hosts: ReachMe's Visual view sets no `--nx-viewer-*` property today, so it gets the UI-font labels
-  without a change; the playground sets `--nx-viewer-prose-font-family` and keeps its face.
+  case popover, Go to, pending token), `src/editors.ts` (case options), `src/labels.ts` (case words,
+  `ai`), `src/styles.ts`, `README.md`, tests under `packages/viewer/test`, and a made-up fixture.
+- `crates/nx-language-service`: `src/lib.rs` (`completions`), `src/positions.rs` (the qualifier of a
+  member access, recovery of `X.` in a condition or argument), tests. No grammar change.
+- `packages/language-protocol`, `packages/language-core`, `packages/language-http`,
+  `bindings/wasm`: the optional `triggerCharacter` on a completions request.
+- `crates/nx-lsp` and so the VS Code extension: `.` as a trigger character, the LSP trigger passed on.
+- `packages/monaco`: `NX_COMPLETION_TRIGGER_CHARACTERS`, the trigger passed on, `README.md`.
+- `sites/playground`: the browser checks for named values and the inspector, which assert on tokens
+  and case text.
+- No source tree or source edit change: cases and names already carry what the reading needs, and
+  `sourceEdit` already keeps a case's qualifier.
+- Hosts: ReachMe's Visual view sets no `--nx-viewer-*` property today, so its labels move to the
+  system UI font; setting `--nx-viewer-font-family` gives it its app font. The playground sets
+  `--nx-viewer-prose-font-family` and keeps its face, with nested kinds, case chips and summaries now
+  in it.
