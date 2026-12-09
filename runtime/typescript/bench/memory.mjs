@@ -9,8 +9,14 @@
  * The engine and the live tree are reached through the hole bodies `$session.render` takes, which
  * are handed the engine, and its scope, on every run; they are held past the call, the heap is
  * collected, and what they hold is what collecting once more frees when they are let go.
+ *
+ * <para>What the live tree holds is not what a render needs: while it runs it also holds its ops,
+ * its batch, the mirror and the value it returns. So last, a whole `renderOnce` of the `rows` page
+ * near the worker profile's limits is run in child processes under smaller and smaller heaps
+ * (`--max-old-space-size`), and the least heap it succeeds under is printed beside the same
+ * render of ten rows.</para>
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -103,4 +109,49 @@ const rows = measure("rows page", corpus("rows", "main.nx"), "Page", "count", [1
 console.log(
   `  a live item: ${Math.round(perItem)} bytes; a live node, with the items of the rows page taken out: ` +
     `${Math.round((rows.bytes - rows.items * perItem) / rows.nodes)} bytes`,
+);
+
+/** The least `--max-old-space-size`, in MB, under which a `renderOnce` of `rows` `Page` succeeds. */
+function leastHeap(count) {
+  const entry = new URL("../dist/src/index.js", import.meta.url).href;
+  const session = new URL("../dist/src/session/index.js", import.meta.url).href;
+  const rowsDir = join(repository, "specs/ir-conformance/rows/expected");
+  const script = `
+    import { readdirSync, readFileSync } from "node:fs";
+    import { join } from "node:path";
+    import { linkNxIrProgram, prepareNxIrModule } from ${JSON.stringify(entry)};
+    import { renderOnce } from ${JSON.stringify(session)};
+    const dir = ${JSON.stringify(rowsDir)};
+    const modules = new Map();
+    for (const file of readdirSync(dir)) {
+      if (file.endsWith(".nxir") && !file.endsWith(".stripped.nxir")) {
+        const module = prepareNxIrModule(new Uint8Array(readFileSync(join(dir, file))));
+        modules.set(module.identity, module);
+      }
+    }
+    const program = linkNxIrProgram(modules.get("main.nx"), { resolve: (identity) => modules.get(identity) });
+    renderOnce(program, "Page", { count: ${count} }, { maxLiveNodes: 25000, maxLiveItems: 50000 });
+  `;
+  const passes = (megabytes) =>
+    spawnSync(process.execPath, [`--max-old-space-size=${megabytes}`, "--input-type=module", "-e", script], { stdio: "ignore" }).status === 0;
+  let [low, high] = [1, 512];
+  if (!passes(high)) {
+    throw new Error(`renderOnce of ${count} rows fails under ${high} MB`);
+  }
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (passes(middle)) {
+      high = middle;
+    } else {
+      low = middle;
+    }
+  }
+  return high;
+}
+
+const atProfile = held(corpus("rows", "main.nx"), "Page", { count: 4_990 });
+console.log(
+  `  rows page of 4,990 rows (${atProfile.nodes} nodes, ${atProfile.items} items, inside the worker profile): ` +
+    `the live tree holds ${(atProfile.bytes / 1e6).toFixed(1)} MB; renderOnce needs a heap of ${leastHeap(4_990)} MB, ` +
+    `and of ${leastHeap(10)} MB for 10 rows`,
 );

@@ -324,8 +324,11 @@ it allocates nothing for the integers it holds; a keyed range lists its keys fir
 The defaults are a ceiling against runaway programs, not a memory budget. A session holds about
 880 bytes for a live node and 460 for a live item on a 64-bit target (`session_bench --memory`),
 so the defaults allow about 2.7 GB. A host with a small heap lowers both: `max_live_nodes` 25,000
-and `max_live_items` 50,000, the worker profile of the TypeScript runtime's README, hold at most
-about 45 MB.
+and `max_live_items` 50,000 is the worker profile of the TypeScript runtime's README. What a call
+needs under it depends on the program; on the `rows` page at 4,990 rows (24,960 nodes and 34,936
+items) `session_bench --memory` measures a started session holding about 38 MB, its start needing
+about 43 MB at its peak (the live tree with the call's ops and batch), and `render_once`, which
+also builds a mirror and the value it returns, about 87 MB.
 
 `max_call_depth`, `max_component_depth`, `max_range_length`, `max_stack_bytes` and
 `max_input_size` are the limits of the same names below. The stack budget is measured from the
@@ -376,7 +379,8 @@ pay for none of it.
 that changes one cell of a page of 1,000 to 100,000 rows, which measures what a call costs
 whatever it changes. `--quick` runs each workload briefly; CI runs that as a test, since the
 harness asserts what its workloads do, and reports the full run's timings without comparing them.
-`--memory` gives the bytes a session holds for a live node and a live item.
+`--memory` gives the bytes a session holds for a live node and a live item, and the peak of a
+whole start and `render_once` of the `rows` page at the worker profile.
 
 ## Sessions
 

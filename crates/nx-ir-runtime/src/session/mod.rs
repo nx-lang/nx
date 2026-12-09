@@ -99,9 +99,10 @@ fn call<T>(
 }
 
 /// Encodes the ops of a call as one batch, within `max_cells` when it is given (the batch size
-/// the options allow, for a batch a host receives), and gives back the id runs and the handles the call let go of. Returns no batch when there is nothing
-/// to say. The encoder writes the tables through the call's guard, so a batch that is refused
-/// leaves them as the call found them.
+/// the options allow, for a batch a host receives), and gives back the id runs and the handles
+/// the call let go of. Returns no batch when there is nothing to say. The encoder writes the
+/// tables through the call's guard, so a batch that is refused leaves them as the call found
+/// them.
 fn batch(
     finished: &mut Finished,
     guard: &TablesGuard<'_>,

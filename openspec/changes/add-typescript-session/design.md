@@ -533,8 +533,13 @@ difference between two sizes so fixed costs cancel:
 | The same with the items taken out at the cost above: a live node | 876 bytes | 651 bytes |
 
 So the defaults allow about 2.7 GB in Rust and 1.6 GB in TypeScript. The worker profile the
-READMEs give for a 128 MB worker is `maxLiveNodes` 25,000 and `maxLiveItems` 50,000: about 45 MB
-in Rust and 30 MB in TypeScript with both limits reached, about 5,000 rows of the `rows` page.
+READMEs give for a 128 MB worker is `maxLiveNodes` 25,000 and `maxLiveItems` 50,000, about 5,000
+rows of the `rows` page. The figures above are the live tree after the build, and a call needs
+more while it runs (review RF34): on `rows` at 4,990 rows (24,960 nodes, 34,936 items), measured
+by the same two benches, TypeScript's live tree holds 25 MB and a whole `renderOnce` needs a heap
+of 41 MB (7 MB for ten rows); Rust's started session holds 38 MB, its start peaks at 43 MB, and
+`render_once`, which also builds a mirror and the value, at 87 MB. A node's and an item's cost
+depend on the program, so the profile is advice, not a bound.
 
 *Measured (task 1.12).* Before is the base of part A (`92e6f7a9`, whose runtimes are
 `051e8807`'s), after is part A, on one 4-core Linux cloud machine, with the two `session_bench`
@@ -565,11 +570,16 @@ creates no node, row or item and drops none, so part A adds no work to it, and t
 the undo workload's session (a tap on the same page) measures -3.4% and +5.9% in two runs; it is
 code layout, not the counters. Fuel, cells and batch sizes are unchanged everywhere.
 
-TypeScript, `node bench/compare.mjs --base-runtime <051e8807's dist/src> --report-only` (7 rounds
-of 40 samples): no render step is slower, `large-catalog` render 1.63 ms before and 1.70 ms after
-with a median ratio of 0.95, `question-flow` render 700 µs and 571 µs at 0.79. The one step named
-slower, `question-flow / prepare / 4 images` at 1.07x, runs only the root entry, whose built file
-part A does not change (`dist/src/index.js` is byte-identical to the base's): it is noise.
+TypeScript, `node bench/compare.mjs --base-runtime <051e8807's dist/src> --report-only`: within
+the noise of this machine, in both directions. A first run (7 rounds of 40 samples) gave median
+ratios of 0.95 for `large-catalog` render and 0.79 for `question-flow` render; three more by the
+review (`--base 92e6f7a9`, 5, 9 and 9 rounds, review RF35) gave 0.99, 0.87 and 1.01, and 1.16
+(named slower), 1.03 and 1.05, with single rounds of `question-flow` render from about 0.7 to 1.9.
+Nothing part A does to a render inside its limits explains a gain or a loss of that size: it
+removes a few `pastLiveNodes` tests and adds a count per row and leaf. So no ratio is claimed; a
+real number needs a quiet machine and more rounds. The one step named slower in the first run,
+`question-flow / prepare / 4 images` at 1.07x, runs only the root entry, whose built file part A
+does not change (`dist/src/index.js` is byte-identical to the base's).
 
 ### D10. Performance variants: what this stage does and what waits
 

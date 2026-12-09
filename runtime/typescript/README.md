@@ -203,18 +203,23 @@ iteration, fails with `maxLiveItems` while creating the row of iteration 2,000,0
 program builds whole as a value before placing it is bounded by `maxRangeLength` for each loop
 and by the fuel.
 
-The defaults are a ceiling against runaway programs, not a memory budget: a render holds about
-650 bytes for a live node and 250 for a live item (`node --expose-gc bench/memory.mjs`), so the
-defaults allow about 1.6 GB, 650 MB of nodes and 1 GB of items. A host with a small heap, a
-browser tab or a worker, lowers both. For a 128 MB worker, such as a Durable Object, the profile
+The defaults are a ceiling against runaway programs, not a memory budget: a render's live tree
+holds about 650 bytes for a live node and 250 for a live item (`node --expose-gc
+bench/memory.mjs`), so the defaults allow about 1.6 GB, 650 MB of nodes and 1 GB of items. A host
+with a small heap, a browser tab or a worker, lowers both. For a 128 MB worker, such as a Durable Object, the profile
 
 ```js
 { maxLiveNodes: 25_000, maxLiveItems: 50_000 }
 ```
 
-holds at most about 30 MB in this runtime with both limits reached, and about 45 MB in the Rust
-runtime, which leaves the rest of the heap to the host. The `rows` page holds about 5,000 rows
-under it.
+fits with room for the host. What a render needs under it depends on the program, since a node's
+or an item's cost does (a row's nested blocks are not counted, and an item's value can be large), so measure your
+own pages. On the `rows` page, which holds about 5,000 rows under the profile, `bench/memory.mjs`
+measures 4,990 rows (24,960 nodes and 34,936 items): the live tree holds about 25 MB once the
+render is built, but a whole `renderOnce`, which also holds its ops, its batch, the mirror and the
+value it returns while it runs, needs a heap of about 41 MB (`--max-old-space-size`), against 7 MB
+for ten rows. A flush needs more than the tree it leaves for the same reason. In the Rust runtime
+the same started session holds about 38 MB and its start needs about 43 MB at its peak.
 
 The package has two builds of the entry. `@nx-lang/ir-runtime/session` is the one a client ships:
 it counts fuel and nothing else. `@nx-lang/ir-runtime/session/metered` is the same engine with its

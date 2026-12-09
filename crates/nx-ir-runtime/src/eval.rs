@@ -2596,9 +2596,6 @@ pub(crate) fn bind_content(
     Ok(())
 }
 
-/// The start and the number of integers of a `Range` record, or `None` when the value is not
-/// one with integer bounds. The count is computed once, so a closed range ending at the largest
-/// integer terminates.
 /// The items a loop of the template engine runs over: a list of values, or a range of integers
 /// read by position, so that iterating a range allocates nothing for the integers it holds.
 #[derive(Debug)]
@@ -2684,6 +2681,9 @@ impl Iterator for LoopIter {
     }
 }
 
+/// The start and the number of integers of a `Range` record, or `None` when the value is not
+/// one with integer bounds. The count is computed once, so a closed range ending at the largest
+/// integer terminates.
 fn integer_range(value: &Value) -> Option<(i64, u128)> {
     let record = value.as_record()?;
     if record.type_name() != Some("Range") {

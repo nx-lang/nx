@@ -25,7 +25,8 @@
 //! on a list of that length; `--tables <rows> [taps]`, `--marks <labels> <realized> [sets]` and
 //! `--undo <rows> [taps]` run the large-tables, many-marks and undo workloads alone, the count at the end being how many times the
 //! measured calls run, for a profiler. `--memory` gives the bytes a session holds for a live
-//! node and for a live item, alone. Times are the median of the samples, on the machine it runs on: compare
+//! node and for a live item, and what a whole start and `render_once` need at their peak on the
+//! `rows` page at the worker profile, alone. Times are the median of the samples, on the machine it runs on: compare
 //! runs of one machine only.</para>
 
 use nx_api::codegen::{emit_nx_ir, NxIrEmitOptions};
@@ -41,17 +42,19 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-/// The system allocator, counting the bytes that are live: what the undo workload reads to
-/// say how much a session holds.
+/// The system allocator, counting the bytes that are live and the most that were: what the undo
+/// workload reads to say how much a session holds, and `--memory` to say what a whole call needs.
 struct Counting;
 
 static LIVE_BYTES: AtomicUsize = AtomicUsize::new(0);
+static PEAK_BYTES: AtomicUsize = AtomicUsize::new(0);
 
 // SAFETY: every call goes to the system allocator with the layout it was given; the count
 // beside it is not memory.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        LIVE_BYTES.fetch_add(layout.size(), Ordering::Relaxed);
+        let live = LIVE_BYTES.fetch_add(layout.size(), Ordering::Relaxed) + layout.size();
+        PEAK_BYTES.fetch_max(live, Ordering::Relaxed);
         // SAFETY: the caller's contract for `alloc` is the system allocator's.
         unsafe { System.alloc(layout) }
     }
@@ -63,7 +66,8 @@ unsafe impl GlobalAlloc for Counting {
     }
 
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        LIVE_BYTES.fetch_add(size, Ordering::Relaxed);
+        let live = LIVE_BYTES.fetch_add(size, Ordering::Relaxed) + size;
+        PEAK_BYTES.fetch_max(live, Ordering::Relaxed);
         LIVE_BYTES.fetch_sub(layout.size(), Ordering::Relaxed);
         // SAFETY: `pointer` came from `alloc` or `realloc` here, with this layout.
         unsafe { System.realloc(pointer, layout, size) }
@@ -75,6 +79,17 @@ static ALLOCATOR: Counting = Counting;
 
 fn live_bytes() -> usize {
     LIVE_BYTES.load(Ordering::Relaxed)
+}
+
+/// The most bytes that were live while `run` ran, above what was live before it, with its result.
+fn peak_above<T>(run: impl FnOnce() -> T) -> (T, usize) {
+    let before = live_bytes();
+    PEAK_BYTES.store(before, Ordering::Relaxed);
+    let result = run();
+    (
+        result,
+        PEAK_BYTES.load(Ordering::Relaxed).saturating_sub(before),
+    )
 }
 
 fn specs() -> PathBuf {
@@ -852,6 +867,41 @@ fn memory() {
     println!(
         "  a live item: {per_item:.0} bytes; a live node, with the items of the rows page taken out: {:.0} bytes",
         (row_bytes - row_items * per_item) / row_nodes
+    );
+    // A whole call at the worker profile of the README: what the session holds after the start
+    // is the live tree; while it runs, the call also holds its ops, the batch and the values it
+    // builds.
+    let profile = SessionOptions {
+        max_live_nodes: 25_000,
+        max_live_items: 50_000,
+        ..SessionOptions::default()
+    };
+    let near_limits = arguments(&[("count", NxValue::Int(4_990))]);
+    let ((started, held), peak) = peak_above(|| {
+        let before = live_bytes();
+        let (session, batch) = Session::start(
+            &rows,
+            "Page",
+            &near_limits,
+            Environment::default(),
+            &profile,
+        )
+        .expect("the session starts within the profile");
+        drop(batch);
+        let held = live_bytes().saturating_sub(before);
+        ((session.live_nodes(), session.live_items()), held)
+    });
+    let (_, once) = peak_above(|| {
+        rows.render_once("Page", &near_limits, Environment::default(), &profile)
+            .expect("render_once runs within the profile")
+    });
+    println!(
+        "  rows page of 4,990 rows at the worker profile ({} nodes, {} items): the started session holds {:.1} MB, the start needs {:.1} MB at its peak, render_once {:.1} MB",
+        started.0,
+        started.1,
+        held as f64 / 1e6,
+        peak as f64 / 1e6,
+        once as f64 / 1e6,
     );
     println!();
 }
