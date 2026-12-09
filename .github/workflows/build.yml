@@ -360,9 +360,11 @@ jobs:
   # no one pull request was named for; the timings of this revision alone follow, as a record.
   # Every revision's build of the runtime and its corpus images are committed, so nothing of the
   # runtime is built here. Its `session` entry imports `@nx-lang/value-stream`, whose build is not
-  # committed: the job builds that one package, with pnpm, and the harness gives the base
-  # revision's build the same copy, so the `renderOnce` rows compare the runtime and not the
-  # decoder. A base from before the `session` entry has no such rows to compare. A shared runner
+  # committed: the job installs the runtime package with its dependencies, which links that
+  # package into the runtime's `node_modules`, and builds it, with pnpm; the harness gives the
+  # base revision's build the same copy, so the `renderOnce` rows compare the runtime and not the
+  # decoder. A base from before the `session` entry has no such rows to compare, and a build whose
+  # `session` entry is there and does not load ends the harness with an error. A shared runner
   # is noisy, so the job reports and never fails the workflow.
   runtime-performance:
     name: ⏱ Runtime performance
@@ -382,7 +384,7 @@ jobs:
         cache: 'pnpm'
     - name: 🛠 Build the value stream package
       run: |
-        pnpm install --frozen-lockfile --filter @nx-lang/value-stream
+        pnpm install --frozen-lockfile --filter "@nx-lang/ir-runtime..."
         pnpm --filter @nx-lang/value-stream build
     # On a pull request the checkout is the merge of the change into the base branch, so the tip
     # of that branch is the revision the checkout is based on.

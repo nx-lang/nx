@@ -15,7 +15,9 @@
  * into a temporary directory; nothing is built. The `session` entry of a build imports
  * `@nx-lang/value-stream`, whose build is not committed, so the base's build is given this working
  * tree's, in a `node_modules` beside it, when it is built; a base from before the `session` entry
- * has no `renderOnce`, and the steps that render are reported as not comparable. `--rounds` is
+ * has no `renderOnce`, and the steps that render are reported as not comparable. A side whose
+ * `session` entry is there and cannot be loaded, because its dependency is not built or not
+ * linked, is a comparison that could not be made, and the command exits with 2. `--rounds` is
  * how many times each side runs (7) and `--samples` how many warm samples a step gets in a round
  * (40). `--base-runtime` and
  * `--head-runtime` name a build directory in place of a revision's; with `--base-runtime` and no
@@ -192,6 +194,13 @@ try {
     cannotCompare(`${head.name} has no build of the runtime at ${head.runtime}`);
   }
   const sides = { base: await loadSide(base.runtime, base.corpus), head: await loadSide(head.runtime, head.corpus) };
+  // A `session` entry that is there and does not load is a build the harness was not set up
+  // for, on either side: its `renderOnce` rows would be left out and nothing would say so.
+  for (const side of [sides.head, sides.base]) {
+    if (side.problem !== undefined) {
+      cannotCompare(side.problem);
+    }
+  }
   // What a row is compared with, or why it is not: the steps are the working tree's.
   const rows = sides.head.rows.map((row) => {
     const other = sides.base.rows.find((candidate) => candidate.name === row.name);

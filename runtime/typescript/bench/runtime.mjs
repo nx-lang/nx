@@ -5,8 +5,9 @@
  * The root entry imports nothing. The `session` entry imports `@nx-lang/value-stream`, which is
  * resolved from where the build is: through the workspace for this package's own `dist`, and
  * through the `node_modules` `compare.mjs` puts beside a revision's build. A build from before the
- * `session` entry, or one whose dependency is not built, has no `renderOnce`, and a step that
- * needs it is reported as unavailable.
+ * `session` entry has no `renderOnce`, and a step that needs it is reported as unavailable. One
+ * whose `session` entry is there and does not load, as when the dependency is not built or not
+ * linked, is returned with the `problem`, which `run.mjs` and `compare.mjs` end on.
  */
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
