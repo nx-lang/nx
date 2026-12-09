@@ -1,9 +1,9 @@
 ## MODIFIED Requirements
 
 ### Requirement: A reader validates the templates section
-When an image has a templates section, the Rust IR reader and the TypeScript runtime's reader SHALL each validate it before answering any
-question about the image, and SHALL refuse a section that fails with the diagnostic
-`nx-ir-templates`. It SHALL check:
+When an image has a templates section, the Rust IR reader and the TypeScript runtime's reader SHALL
+each validate it before answering any question about the image, and SHALL refuse a section that
+fails with the diagnostic `nx-ir-templates`. It SHALL check:
 
 - layouts and fixed widths, every index inside its table, templates strictly increasing by root,
   and `root` equal to tnode `0`'s node;
@@ -52,6 +52,14 @@ naming the module, the template and the declaration: the field references into i
 cases, whether a literal is the field's value at the field's type, which field is its content field
 and whether that field admits many items, which fields have a default, and its emits.
 
+The malformed sections the Rust tests refuse SHALL be kept as image files under
+`specs/ir-templates/refused/`, with a `refused.json` naming each file's expected diagnostic, written
+by a Rust test under `NX_UPDATE_CORPUS=1` and checked unchanged otherwise, and both readers SHALL
+refuse every one with that diagnostic. Link refusals SHALL be kept as pairs under
+`specs/ir-templates/refused/link/`, a module and the revision of a library it is linked against
+with the version check off, and both runtimes SHALL fail linking each pair with
+`nx-ir-templates-link`.
+
 #### Scenario: A construction left out of the section is refused
 - **WHEN** an image's templates section omits one construction node of the node table
 - **THEN** both readers SHALL refuse the image with `nx-ir-templates`, naming the node
@@ -81,9 +89,17 @@ and whether that field admits many items, which fields have a default, and its e
 - **THEN** linking SHALL fail with `nx-ir-templates-link`, naming `app`, the template and `Button`
 
 #### Scenario: The TypeScript runtime refuses a section the Rust reader refuses
-- **WHEN** the TypeScript runtime prepares any image of the Rust reader's refused-section fixtures
-- **THEN** `prepareNxIrModule` SHALL throw `NxIrRuntimeError` with `nx-ir-templates`
+- **WHEN** the TypeScript runtime prepares any image under `specs/ir-templates/refused/` outside
+  `link/`
+- **THEN** `prepareNxIrModule` SHALL throw `NxIrRuntimeError` with the diagnostic `refused.json` names
 - **AND** `tryPrepareNxIrModule` SHALL return the same diagnostic as a result
+
+
+#### Scenario: Both runtimes refuse each link pair
+- **WHEN** either runtime links a pair under `specs/ir-templates/refused/link/` with the version
+  check off
+- **THEN** linking SHALL fail with `nx-ir-templates-link`, naming the module, the template and the
+  declaration
 
 ### Requirement: Templates change no runtime behavior or operation count for a well-formed image
 Emitting the templates section SHALL NOT change the value, diagnostics, origins or operation counts

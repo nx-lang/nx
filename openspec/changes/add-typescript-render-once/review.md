@@ -1,0 +1,739 @@
+# Review: add-typescript-render-once
+
+Reviewed 2026-12-09 against the proposal, design, tasks and the three spec deltas. Spec only; no code
+exists yet. Evidence is from the repository as checked out. The `openspec` CLI is not installed in
+the review environment, so `openspec validate --strict` was not run; hygiene was checked by hand.
+
+## Summary
+
+The direction is sound and the deltas are mostly well formed: the two `MODIFIED` requirements of
+`ir-templates` copy the full original text, every requirement's first line holds `SHALL`, and the
+numbers quoted from the goldens (`components` `labels` fuel 8, the `components` script) are right.
+
+The proposal is not ready to accept as written, for four reasons:
+
+1. It misdescribes what Rust's `render_once` is. In Rust it is `Session::start`'s build, encoded,
+   applied to a `HostMirror` and read back. There is no value sink and no tracking-off path. Every
+   render-once record holds the batch's `ops` and `cells`, and `maxBatchCells` is checked on the
+   encoded bytes, so a `renderOnce` that goes through a sink that writes no bytes cannot meet the
+   meter or the guard it is specified to meet (RF1, RF2).
+2. Stage 1 is much larger than the tasks say. The Rust build path leans on `nx-value-stream`'s
+   schema, stream-template derivation and node-id allocator and on `nx-ir`'s construction resolver,
+   none of which exist in TypeScript, and the TypeScript mirror has no value read-back and no
+   reference producer for the build model (RF3, RF4).
+3. Several things the conformance runner is told to use do not exist in a runtime-neutral form: the
+   "refused-section fixtures" are in-memory mutations inside a Rust test, and no fixture records the
+   value `render_once` returns (RF5, RF6).
+4. Deltas are missing for requirements the change contradicts: the closed list of limit names, the
+   `usage` members, `maxComponentDepth`, and the existing TypeScript test that asserts a damaged
+   templates section is skipped (RF7, RF8, RF9).
+
+Recommendations on the two open questions are in RF19 and RF20: keep the encoder sink internal, and
+take `@nx-lang/value-stream` as a dependency only together with a fix for the committed `dist`.
+
+## Findings
+
+### RF1. `renderOnce` through a value sink cannot produce the recorded meter or enforce `maxBatchCells`
+
+- **Severity:** High
+- **Confidence:** High
+- **Location:** design.md D3, D4; specs/typescript-ir-runtime/spec.md "The TypeScript engine writes
+  its output to a sink" and "TypeScript renderOnce runs under fuel and guards and reports a meter";
+  proposal.md "A sink for output"
+- **Problem:** The delta says `renderOnce` "SHALL use a sink that builds the rendered value", and D4
+  says an in-process host "never pays for bytes". But the meter report that `renderOnce` must equal
+  holds the encoded batch's size. Every successful render-once record has
+  `"flushes": [{ "cells": N, "ops": M }]` (for example `specs/value-stream/render-once/components.json`,
+  `main.nx::labels`: `cells` 75, `ops` 3), and Rust computes it as `bytes.len() / 4`
+  (`crates/nx-ir-runtime/src/session/mod.rs:169-181`). `maxBatchCells` is likewise checked on the
+  encoded bytes (`mod.rs:141-153`), and Rust's `render_once` always encodes
+  (`mod.rs:1360-1395`). A sink that builds a value and writes no cells can report neither number and
+  cannot fail with `maxBatchCells` where Rust does. The scenario "The meter equals the record" is
+  therefore unmeetable with the sink the same delta mandates. Counting cells exactly without
+  encoding means reproducing the string section, type entries, template entries and escapes, which is
+  the encoder.
+- **Recommended fix:** In stage 1 make `renderOnce` do what Rust does: build, encode the first
+  batch, apply it to `HostMirror`, and return the mirror's value. Keep the sink as an internal seam
+  if wanted, but drop the value sink from the requirement, or state that a non-encoding sink is a
+  later optimization that reports no `flushes` and applies no `maxBatchCells`, and is not what
+  `renderOnce` uses. Remove "never pays for bytes" as a stage 1 property.
+
+### RF2. The description of Rust's `render_once` is wrong, and the sink does not match the build's ops
+
+- **Severity:** High
+- **Confidence:** High
+- **Location:** proposal.md "What Changes" (`renderOnce`, "A sink for output"); design.md D3 ("As
+  in Rust..."), D4 (`NxSink`)
+- **Problem:**
+  - D3 says "As in Rust, `renderOnce` builds the live tree ... writes it to the sink, and drops it"
+    and "Records of what each hole read are not kept (tracking off)". Rust has no sink and no
+    tracking-off path: `render_once_reported` makes the same `call(..., true, |engine, machine|
+    engine.root(...))` as `Session::start` (`session/mod.rs:425-447` and `1360-1380`), then encodes
+    and reads the value from a mirror (`mod.rs:1383-1391`). The spec text "with read tracking off"
+    (`openspec/specs/reactive-runtime/spec.md:19`) is not how the code is built, so there is no
+    Rust behavior to port for it.
+  - The returned value is a mirror read-back, so its exact form is the mirror's: content fields by
+    the element content rule, an empty content field absent, constant cases as strings, a handler as
+    `{ "$type": "ActionHandler", action, token }` with `token` the session's numeric token as a
+    decimal string (`crates/nx-value-stream/src/mirror.rs:383-392`). The delta requires the value to
+    "equal what the Rust runtime's `render_once` returns" without saying this, and the TypeScript
+    lifecycle's tokens have another form (`h<generation>-<n>`).
+  - The `NxSink` of D4 has `instance`, `set` and `end`. The Rust build path writes exactly three
+    ops: `Root`, `Create` and `Instance` (`session/place.rs:2556`, `998`, `1352`); it writes no
+    `Set`. A root that is a scalar, a list or a data record, open records, and data nodes have no
+    way through the interface as drawn.
+- **Recommended fix:** Rewrite D3 and D4 from the code: the build writes symbolic ops (`Root`,
+  `Create`, `Instance`) that the encoder numbers in order of first use (`session/encode.rs:1-8`).
+  State the value's form as "what `HostMirror` reads from the first batch", including the handler
+  token form. Decide explicitly whether stage 1 builds with tracking on (as `start` does, and as
+  stage 2 needs) or off, and if off, add a stage 2 obligation that `start` and `renderOnce` still
+  agree in fuel and meter.
+
+### RF3. Stage 1 omits the stream schema, stream-template derivation and id tables, which the first batch requires
+
+- **Severity:** High
+- **Confidence:** High
+- **Location:** proposal.md "Impact" ("a cell writer the engine encodes through"); design.md D4;
+  tasks.md 3.4, 3.5
+- **Problem:** A first batch is not written from IR templates directly. The Rust engine builds a
+  `Schema` from the linked modules (`session/engine.rs:211`, `Schema::from_modules`), derives stream
+  templates from IR templates (`engine.rs` imports `nx_value_stream::templates::{derive, Derivation,
+  Derived, HoleSource, StreamTemplate}`), sends types in the schema's order through `TypeIds`
+  (`session/encode.rs:155-198`), types static entries against declared field types
+  (`encode.rs:254-260`), and allocates node ids in runs (`nx_value_stream::NodeRuns`,
+  `session/live.rs`). Those live in `crates/nx-value-stream/src/schema.rs` (841 lines),
+  `templates.rs` (997 lines) and `alloc.rs` (175 lines). `packages/value-stream/src` has only
+  `wire.ts`, `mirror.ts`, `encode.ts` and `dispatch.ts` (2,516 lines): no schema, no derivation, no
+  allocator. The `value-stream` requirement "Stream templates are derived from IR templates by a
+  fixed rule" (`openspec/specs/value-stream/spec.md:406`) has no TypeScript implementation. The
+  handler-token, string-id (with the pinned/unpinned distinction, `encode.rs:141-147`), type-id and
+  template-id tables of `session/tables.rs` are needed too, since 57 of the 70 `expected.json` files
+  hold handlers in their output. None of this is in the tasks, in D4, or in the proposal's impact.
+  The stage table in design.md also lists "handlers" under stage 2 only.
+- **Recommended fix:** Add tasks and a design decision for: the stream schema from linked images,
+  the derivation of stream templates, the node-id allocator, and the session id tables (strings,
+  types, templates, handler handles and tokens), and say which package each lives in. State that
+  stage 1 makes handler values (token, action type) without running them. Re-estimate size and
+  effort (RF4).
+
+### RF4. The size and effort estimates do not match what must be ported
+
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Location:** proposal.md "Impact" (15-25 KB); design.md "Risks / Trade-offs"; tasks.md 2.1, 2.2,
+  3.x, 4.1
+- **Problem:** The Rust code stage 1 mirrors is roughly: the templates reader
+  (`crates/nx-ir/src/templates.rs`, 1,734 lines with tests) and the shared construction resolver
+  (`crates/nx-ir/src/construct.rs`, 955); the schema, derivation and allocator of RF3 (about 2,000);
+  the build path (`session/engine.rs` 2,217, `place.rs` 2,611, parts of `live.rs` 1,095 and
+  `tables.rs` 1,073, `encode.rs` 628, `meter.rs` 561, `options.rs` 107); and the test-only build
+  model (`session/model.rs`, 630) with a reference producer it compares through
+  (`crates/nx-value-stream/src/producer.rs`, 1,273; `model.rs:8` imports `ReferenceProducer`). The
+  existing 7,773-line `index.ts` is the stated 37 KB. An addition on the order of the above is
+  unlikely to be 15-25 KB, and every host pays for the reader's checks even if it never calls
+  `renderOnce`. Task 4.1 folds the build model, which needs a TypeScript reference producer or a
+  typed conversion to the tagged form, into one line.
+- **Recommended fix:** Split stage 1 into two changes or two reviewed milestones: (a) the module
+  split, the templates reader, the resolver and link checks; (b) the build, encoder and conformance.
+  Give the build model its own task with its comparison rule (RF6). Replace the size estimate with a
+  budget that is checked, and say whether the engine is reachable without loading it (RF20).
+
+### RF5. The "refused-section fixtures" do not exist as files
+
+- **Severity:** High
+- **Confidence:** High
+- **Location:** design.md D2 ("The refused-image fixtures the Rust reader tests run through both
+  readers"); tasks.md 2.3; specs/ir-templates/spec.md scenario "The TypeScript runtime refuses a
+  section the Rust reader refuses"
+- **Problem:** The Rust refusals are produced in memory: `crates/nx-codegen/src/ir_templates_tests.rs`
+  compiles a source, mutates the `NxIrTemplates` model in a closure and re-encodes it
+  (`open_damaged`, `assert_refused`, lines 643-660; the cases from line 706). No directory under
+  `specs/` holds refused images (the only `refused` directory is `specs/value-stream/refused`, which
+  is value-stream batches). The scenario names "any image of the Rust reader's refused-section
+  fixtures", so it has nothing to run on, and the proposal says "Rust: none".
+- **Recommended fix:** Add a Rust task that writes each refused image and its expected message
+  fragment to a runtime-neutral directory (for example `specs/ir-conformance/refused-templates/`),
+  checked by the Rust test and read by the TypeScript test, and add a requirement or scenario that
+  the directory exists. Correct "Rust: none" in the proposal. The same applies to link refusals
+  (`nx-ir-templates-link`), which need a pair of images compiled against different revisions.
+
+### RF6. No fixture records the value `render_once` returns, and the TypeScript mirror cannot read a value
+
+- **Severity:** High
+- **Confidence:** High
+- **Location:** design.md Goals ("returns what Rust's `render_once` returns, for every corpus
+  entrypoint"), D8; specs/reactive-runtime/spec.md (ADDED); specs/typescript-ir-runtime/spec.md
+  "TypeScript runtime passes the render-once conformance"
+- **Problem:**
+  - A render-once record is `{ "fuel", "meter" }` or `{ "failure" }`
+    (`session/model.rs:384-403`; `specs/value-stream/README.md` "Meter reports"). It holds no value
+    and no bytes. The `reactive-runtime` delta nevertheless calls the records the contract for "the
+    rendered value". For the 449 record entries (29 of them failures) only fuel, sites, op count and
+    cell count can be compared; values are pinned only for the 70 session scripts.
+  - The records cover function entrypoints only. `build_the_corpus` inserts a record for each
+    `entrypoints` entry and none for `lifecycles` (`model.rs:482-530`); `handlers.json` has keys
+    `main.nx::clearNote` and `main.nx::root` and none for its four lifecycle components. The
+    proposal and design repeat the README's "every entrypoint and lifecycle start", which is not
+    what is recorded.
+  - The scenario "a `HostMirror` that applies them SHALL read the value `renderOnce` returns" needs
+    a value read-back. The Rust mirror has `read_value` (`crates/nx-value-stream/src/mirror.rs:240`);
+    the TypeScript `HostMirror` has only `readTagged` (`packages/value-stream/src/mirror.ts:894`).
+  - The build-model comparison in Rust goes model value → reference producer → mirror → tagged
+    (`model.rs:336-344`), with rules for roots the model cannot express and for a model that ends at
+    `maxCallDepth` (`model.rs:262-272`, `318-330`), and an exact list of two inexpressible roots
+    (`model.rs:556-560`). D8 says only "where the build model applies".
+- **Recommended fix:** Record the tagged value (and, cheaply, the first batch's bytes or a hash) in
+  each render-once record from the Rust runner; this is a Rust test change and a regenerated
+  corpus, to be listed as such. Add `readValue` to the TypeScript mirror or define the comparison
+  on the tagged form. Either drop the TypeScript build model from stage 1 (the recorded values then
+  pin the result) or specify it fully: how the model's value is compared, and the same exemptions as
+  Rust. Fix "lifecycle start" in the proposal, the design and `specs/value-stream/README.md`.
+
+### RF7. Missing deltas: limit names, `usage`, and the Rust-only limits
+
+- **Severity:** High
+- **Confidence:** High
+- **Location:** specs/typescript-ir-runtime/spec.md (no MODIFIED section); proposal.md "Modified
+  Capabilities"
+- **Problem:** The change adds behavior that existing requirements exclude, with no delta:
+  - "TypeScript runtime resource-limit diagnostics name the limit"
+    (`openspec/specs/typescript-ir-runtime/spec.md:1067-1073`) lists the names as a closed set:
+    `maxOperations`, `maxCallDepth`, `maxRangeLength`, `maxExpressionNesting`, `engine`. The change
+    adds `maxFuel`, `maxInstanceDepth`, `maxLiveNodes` and `maxBatchCells`.
+  - "TypeScript runtime reports what a call used" (`spec.md:1221-1228`) says the runtime removes
+    and sets `operations` and `inputSize`. The change adds `usage.fuel` (delta, last sentence of the
+    fuel requirement; tasks 3.6) and does not say whether `fuel` is removed at the start, what it
+    holds after a throw, or how the "cannot write both members" refusal reads with three.
+  - "Rust runtime resource-limit diagnostics name the limit"
+    (`openspec/specs/rust-ir-runtime/spec.md:476-484`) calls `maxComponentDepth`, `maxInstanceDepth`,
+    `maxFuel`, `maxLiveNodes` and `maxBatchCells` "the limits only the Rust runtime has". That
+    becomes false.
+  - `docs/nx-ir-format.md:2104-2114` says the same in prose ("the three only this runtime has").
+- **Recommended fix:** Add `MODIFIED` deltas, with full text, for the two `typescript-ir-runtime`
+  requirements and a `rust-ir-runtime` delta for the third, and name the docs line in task 5.2.
+
+### RF8. `maxComponentDepth` and `maxRangeLength` are left out, so the two runtimes stop at different events
+
+- **Severity:** High
+- **Confidence:** High
+- **Location:** specs/typescript-ir-runtime/spec.md "TypeScript renderOnce runs under fuel and
+  guards and reports a meter"; design.md D6; tasks.md 3.1
+- **Problem:** `SessionOptions` has `max_component_depth` (100) and `max_range_length`
+  (`session/options.rs:52-58`), the build enforces the component depth
+  (`session/place.rs:1773-1779`), `reactive-runtime` lists "the component depth" among the guards
+  (`openspec/specs/reactive-runtime/spec.md:1176-1178`), and the script format lists both options
+  (`specs/value-stream/README.md`, the `options` row). The delta's option list is `maxFuel`,
+  `maxInstanceDepth`, `maxLiveNodes`, `maxBatchCells`, `maxCallDepth`, `maxInputSize`. The
+  TypeScript runtime has no component-depth limit today (no `maxComponentDepth` in
+  `runtime/typescript/src/index.ts`). A root 101 component instances deep fails in Rust with
+  `maxComponentDepth` and would build in TypeScript, which contradicts the goal that the two "stop
+  at the same place". The delta's own fuel scenario says "under a raised range length", which needs
+  the `maxRangeLength` option it does not list. Rust also bounds value nesting at the boundary
+  (`maxValueNesting`, `rust-ir-runtime/spec.md:480`), which the change does not mention.
+- **Recommended fix:** Add `maxComponentDepth` (100) and `maxRangeLength` to the options and to
+  task 3.1, with a scenario for the 101st nested instance. Say what happens with `maxValueNesting`
+  (port it or list it as an accepted difference). Say what `renderOnce` does when given
+  `maxOperations` or `origins` (ignore or refuse with `nx-ir-options`).
+
+### RF9. "The corpus tests run unchanged" contradicts the refusal the change introduces
+
+- **Severity:** Medium
+- **Confidence:** High
+- **Location:** proposal.md "Impact" ("the corpus and emitted-IR tests run unchanged"); design.md
+  "Risks" ("The corpus and emitted-IR tests run unchanged"); tasks.md 2.3
+- **Problem:** `runtime/typescript/test/corpus.test.mjs:298-391` builds each corpus image with its
+  templates section removed and with cells of it overwritten, and fails unless the damaged image
+  gives the same outcome as the intact one (`withSection !== damagedSection` is `not ok`, line 389).
+  Its comment says "this runtime skips it until it reads templates". Once the reader refuses a
+  damaged section that test must change to "refused with `nx-ir-templates`, or equal".
+- **Recommended fix:** Add a task to rewrite that sweep, and correct the two sentences. Keep the
+  "without the section" half, which the delta still requires.
+
+### RF10. An integer outside the safe range cannot match its record
+
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Location:** specs/typescript-ir-runtime/spec.md "TypeScript runtime passes the render-once
+  conformance" ("every entry"); design.md D3 ("the engine's internal value form is the TypeScript
+  runtime's canonical value")
+- **Problem:** `specs/ir-conformance/host-values/program.json:14` has the case `held#wideInteger`
+  with the argument `{ "$type": "nx.int", "value": "9007199254740993" }`. Rust holds it as an `i64`
+  and the session writes a wire int (`session/place.rs:802`, `Sv::Int`); its record is fuel 1 with
+  `cells` 32 (`specs/value-stream/render-once/host-values.json`). The TypeScript runtime is required
+  to treat that shape as a record at `object` and to hold no integer outside the safe range
+  (`openspec/specs/typescript-ir-runtime/spec.md:1118-1130`). Encoded as a record it cannot come to
+  the same cells; I did not decode the batch, so the exact difference is inferred. An integer
+  literal outside the safe range fails in TypeScript with `nx-ir-number` where Rust renders. The
+  wire writer already takes `bigint` (`packages/value-stream/src/dispatch.ts:82`), so the format is
+  not the obstacle; the value form is.
+- **Recommended fix:** Add a rule: either the encoder writes an `nx.int`-shaped record at an
+  untyped position as a wire int (and the mirror's read-back turns it back), or the runner has a
+  named list of entries it does not compare, with the reason. State the rule for literals too.
+
+### RF11. Int versus float at untyped positions is not decidable from a JavaScript number
+
+- **Severity:** Medium
+- **Confidence:** Medium
+- **Location:** design.md D3, "Risks" (byte parity)
+- **Problem:** At a field with no declared numeric type (an element's properties are kind `any`,
+  `SchemaField::any` in `crates/nx-value-stream/src/schema.rs`; fields typed `object`; open-record
+  entries) Rust writes the tag from the value's variant: `Value::Int` → `Sv::Int`, `Value::Float` →
+  `Sv::Float` (`session/place.rs:802-803`). The TypeScript runtime "carries every number as a
+  JavaScript number" (`typescript-ir-runtime/spec.md:1119`), so `2` and `2.0` are one value and an
+  integral float at such a position has no tag to write. No script golden shows the case today (the
+  integral floats in the `design-tokens-theme` start are all at declared float fields), so the
+  goldens would pass while the runtimes differ. `-0.0` and NaN at such positions have the same
+  question.
+- **Recommended fix:** Decide and write down how the TypeScript engine knows a number's kind at an
+  untyped position (from the IR node's static type, or by carrying a kind through the evaluator),
+  and add a corpus root with an integral float, `-0.0` and NaN in an element property and in an
+  `object` field so the goldens pin it.
+
+### RF12. The hole-body scenario asserts something false, and the interface's coverage is incomplete
+
+- **Severity:** Medium
+- **Confidence:** High
+- **Location:** specs/typescript-ir-runtime/spec.md "The TypeScript engine runs every computation
+  through one hole-body interface"; design.md D5; tasks.md 4.2
+- **Problem:**
+  - The scenario says "every site in the meter report SHALL be among the sites recorded" by a
+    substitute `HoleBodies`. A meter report has `template` sites (instantiation), `component` sites
+    (one per instance) and `function` sites (calls inside a body), none of which is a site a hole
+    body is asked to run. `specs/value-stream/render-once/components.json` `main.nx::root` has two
+    `template` sites and one `component` site.
+  - The requirement lists "every hole, block condition, block items, leaf, override value and
+    derived value" and says the engine "SHALL NOT evaluate IR nodes on any other path". It leaves
+    out a `for` block's key, a component's state defaults (the meter counts loops in them at the
+    `component` site, `specs/value-stream/README.md` "Meter reports"), root parameter defaults,
+    handler construction and its captures, and a component that takes its props "as one computation
+    of the whole descriptor" (`reactive-runtime/spec.md:1269-1272`).
+  - A body's result may be a fragment or a handler, which are engine values, and kept derived
+    results need the reads of a derived run recorded even with tracking off (the TypeScript rule is
+    at `runtime/typescript/src/index.ts:5165-5174`). D5 says "the context only reads".
+  - The test delegates to the evaluator, so it shows the seam exists, not that generated code can
+    sit behind it. Fixing the interface as a normative requirement before stage 2 (tracking) and
+    stage 5 (codegen) have used it risks rework.
+- **Recommended fix:** Restrict the scenario to `hole`, `node` and `value` sites, or drop the
+  clause. Complete the list of computations. Keep the interface internal and not normative in
+  stage 1: require only that the engine has one call site per kind of computation, and let stage 5
+  fix the contract.
+
+### RF13. The meter on a failed call is specified against the recorded form
+
+- **Severity:** Medium
+- **Confidence:** High
+- **Location:** design.md D6; specs/typescript-ir-runtime/spec.md fuel requirement ("set, when the
+  call ends, whether it returns or throws, the meter report")
+- **Problem:** `specs/value-stream/README.md` says "A call that fails reports nothing: no site count
+  and no entry", and a failed render-once record is `{ "failure" }` alone. Rust returns no report on
+  an error. The delta has the TypeScript runtime set the report on a throw too, without saying what
+  it holds, and gives `usage.fuel` no meaning for a failed call. The failure form is also one string,
+  `"nx-ir-resource-limit:maxCallDepth"` (`session/model.rs:255-260`), not "code and limit" as two
+  members.
+- **Recommended fix:** Say that a call that throws leaves `meter` with no members (or with an empty
+  report), define `usage.fuel` after a throw as the fuel charged before the failure and mark it as
+  not compared with any record, and describe the failure string the runner compares.
+
+### RF14. The stack-limit allowance is one-sided and names a limit TypeScript does not have
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Location:** specs/reactive-runtime/spec.md scenario "A stack limit may be reported
+  differently"; design.md D7
+- **Problem:** The scenario lets the TypeScript render fail "naming `maxStackBytes`,
+  `maxInstanceDepth`, `maxFuel` or `engine`", but D7 says the TypeScript engine has no
+  `maxStackBytes`. The allowance covers only a call Rust ends with `maxStackBytes`. The reverse is
+  not covered: a root Rust builds (instance depth under 500) that exhausts the JavaScript stack in a
+  browser or worker with a small stack, giving `engine`. No corpus entry reaches either case, so the
+  scenario has no test input.
+- **Recommended fix:** Remove `maxStackBytes` from the TypeScript list. Add a hand-written test (the
+  `Tree(n + 1)` root of `reactive-runtime/spec.md:1203`) and state the reverse case: an `engine`
+  failure where Rust succeeds is allowed, returns no value, and is not a conformance failure.
+
+### RF15. The conformance runner's inputs are underspecified
+
+- **Severity:** Low
+- **Confidence:** High
+- **Location:** design.md D8; tasks.md 4.1
+- **Problem:** A record key is `module::function` or `module::function#case`, and the arguments,
+  root environment and entry module come from `specs/ir-conformance/<program>/program.json`:
+  positional `arguments` zipped with the function's parameter names, `environment` by name, and the
+  program linked from `module` (`session/model.rs:482-505`). D8 says only that the runner "prepares
+  the program from `expected/*.nxir`". For scripts, the options (`maxLiveNodes: 16` in
+  `realized-items/main.nx--Roster-cap.json`), the root environment and canonical-value arguments
+  must be applied, and "the head of the `.nxcs` file up to the first batch's end" needs the
+  header's cell count (`splitBatches` in `packages/value-stream/src/wire.ts`).
+- **Recommended fix:** State these in D8. Also add `specs/value-stream/README.md` to task 5.2: it
+  says which suites read the goldens and does not name the TypeScript runner.
+
+### RF16. File names do not line up with Rust as D1 claims
+
+- **Severity:** Low
+- **Confidence:** High
+- **Location:** design.md D1; tasks.md 3.4
+- **Problem:** D1 says `session/` is "file for file with Rust's (`model.ts`, `place.ts`,
+  `engine.ts`, ...)" and task 3.4 puts the live tree in `session/model.ts`, with `live.ts` arriving
+  in stage 2. In Rust the live tree is `session/live.rs`, and `session/model.rs` is the test-only
+  build model (`#[cfg(test)] mod model;`, `session/mod.rs:1398`; its header: "The build model").
+  Task 3.3 adds `session/bodies.ts`, which D1's list omits, and D1 has no file for the id tables
+  (`tables.rs`).
+- **Recommended fix:** Use `live.ts` for the live tree from stage 1 and keep `model` for the build
+  model in the tests. List `bodies.ts` and `tables.ts` in D1.
+
+### RF17. Validation at prepare adds cost for hosts that never render through templates
+
+- **Severity:** Low
+- **Confidence:** Low
+- **Location:** design.md D2, Non-Goals (speed); tasks.md 5.1
+- **Problem:** The reader's checks run in `prepareNxIrModule` for every host, including the three
+  ReachMe hosts the proposal says keep using the value APIs. The speed non-goal and task 5.1
+  measure `renderOnce` against `evaluateFunction` only. `typescript-ir-runtime` requires a change's
+  effect on speed to be measured against its base revision (`spec.md:1576`), and the harness times
+  phases, prepare among them. Speculative as to size: no measurement exists yet.
+- **Recommended fix:** Add the prepare phase to task 5.1, with a stated bound, and record the
+  result.
+
+### RF18. OpenSpec and documentation style
+
+- **Severity:** Low
+- **Confidence:** High
+- **Location:** all three spec deltas; design.md
+- **Problem:** Hygiene is mostly right: first lines hold `SHALL`; both `MODIFIED` requirements carry
+  the full original text with the changed sentences and the replaced scenario; the `reactive-runtime`
+  addition is `ADDED`. Remaining points:
+  - Nine lines exceed the repository's 120-character target, seven of them requirement first lines
+    (for example `specs/typescript-ir-runtime/spec.md:47`, 205 characters; `specs/ir-templates/spec.md:4`,
+    137). The first-line rule forces some length, but each can be a shorter sentence.
+  - design.md "Context" cites a plan at an external artifact URL. A reader of the repository cannot
+    rely on it; the stage table already carries what matters.
+  - The proposal's "Modified Capabilities" omits `rust-ir-runtime` (RF7) and, if the writer is
+    extended, `value-stream`.
+  - Existing main-spec requirement "The Rust runtime runs a program in two modes of one engine"
+    still says evaluate once is Rust's; the `ADDED` requirement is acceptable, but a cross-reference
+    in it would help a reader find both.
+- **Recommended fix:** Shorten the first lines, drop or inline the external link, and complete the
+  capability list.
+
+### RF19. Open question 1: keep the encoder sink internal
+
+- **Severity:** Low
+- **Confidence:** High
+- **Location:** design.md Open Questions 1
+- **Problem:** Not a defect; a recommendation. The build writes only `Root`, `Create` and
+  `Instance` (RF2), so a public sink designed now would not have the update ops, and the first
+  batch alone is of no use to a host without `dispatch` and `flush`. The package exports only `.`
+  (`runtime/typescript/package.json`), and the tests run from `dist` and can import the module by
+  path.
+- **Recommended fix:** Internal, as the design recommends. Go one step further: make no sink
+  interface normative in stage 1 (see RF1), and let stage 2 publish the session API shaped like
+  `NxSession`.
+
+### RF20. Open question 2: take the dependency, but not from the committed entry module as it stands
+
+- **Severity:** Medium
+- **Confidence:** High
+- **Location:** design.md D4, Open Questions 2; tasks.md 3.5, 3.6
+- **Problem:** A dependency is the right layering: `nx-ir-runtime` depends on `nx-value-stream` in
+  Rust, the package is already publishable and is published in dependency order by manifest
+  (`scripts/workspace-packages.mjs`), and `encodeBatch` already writes producer batches
+  "byte-identical to the Rust encoder" (`packages/value-stream/src/encode.ts:1-4`, `76`), so D4's
+  "is extended to producer batches" is out of date. But two things break if `dist/src/index.js`
+  gains a bare import of `@nx-lang/value-stream`:
+  - `runtime/typescript/dist` is committed and the Rust tests run it as committed
+    (`crates/nx-codegen/tests/cost_differential.rs:7`, `87`; `.github/workflows/build.yml:283-295`).
+    In CI `cargo test --workspace` runs at line 249, before `pnpm -r build` at line 282, and
+    `packages/value-stream/dist` is not committed (`.gitignore:200`, `/packages/*/dist/`). The import
+    would not resolve to built files.
+  - `runtime/typescript/bench/compare.mjs:130-136` extracts only `runtime/typescript/dist/src` from
+    the base revision into a temporary directory and imports it there, where no `node_modules`
+    exists. A later change measured against a base that has the import cannot load the base.
+  The `preview-session` spec also says its package "depends on `@nx-lang/ir-runtime` alone"
+  (`openspec/specs/preview-session/spec.md:13`), which then has a transitive dependency.
+- **Recommended fix:** Take the dependency, and keep the evaluator's entry free of it: put the
+  engine behind a second entry (`@nx-lang/ir-runtime/session`, exporting `renderOnce`) so
+  `index.js` keeps only relative imports, the cost runner and the bench keep working, and hosts
+  that only evaluate do not load the engine. Otherwise add tasks to commit or pre-build
+  `packages/value-stream/dist` before the Rust tests, and to make `compare.mjs` extract the
+  dependency. Add the missing writer pieces (schema, derivation, allocator; RF3) to
+  `@nx-lang/value-stream` only if the DOM applier's hosts should not pay for them; otherwise they
+  belong in `ir-runtime`. Note the D1 split itself is safe for `compare.mjs`, which extracts the
+  whole `dist/src` directory.
+
+## Verdict
+
+**Not ready to accept. Revise and re-review.** The plan is the right one, but RF1-RF3 and RF5-RF8
+change what stage 1 builds and what it is tested against, and RF20 decides the package layout. The
+smallest sound stage 1 is: split the file; port the reader, resolver and link checks against
+runtime-neutral refused images; then build, encode and read back through the mirror exactly as
+Rust's `render_once` does, with the schema and derivation ported, checked against records that also
+hold the value.
+
+## Fixes (Opus, 2026-12-09)
+
+| ID | Fix |
+| --- | --- |
+| RF1 | `renderOnce` always encodes; the meter's flush entry and `maxBatchCells` come from the batch (design D3, TS delta). |
+| RF2 | `renderOnce` = build, encode, `HostMirror` read, as Rust; ops named `Root`/`Create`/`Instance`; value form stated (handler `token` = mirror token as a string). No public sink. |
+| RF3 | Schema, derivation, allocator, tables and handler tokens are in D3 and tasks 3.3–3.4, 3.6; handlers built in the first batch. |
+| RF4 | Size estimate dropped; measured per entry (task 5.1). Split into two PRs, part A reader and part B build (D10). |
+| RF5 | Rust task 2.1 writes refused images to `specs/ir-templates/refused/` with `refused.json`; ir-templates delta requires both readers to run them; proposal Impact names the Rust work. |
+| RF6 | Records gain the rendered value (Rust task 4.1, reactive-runtime delta); records cover function entrypoints only; comparison via `readTagged`; build model not ported (D8). |
+| RF7 | MODIFIED deltas for the TS limit-name list, `usage` (`fuel`), and `rust-ir-runtime`'s limit names; docs task names the limit list. |
+| RF8 | `maxComponentDepth` and `maxRangeLength` added; `maxValueNesting` stays Rust-only; `maxOperations` and `origins` ignored (D6). |
+| RF9 | Task 2.4 changes `corpus.test.mjs`'s damage sweep; proposal Impact says so. |
+| RF10 | Expected-differences list tied to the documented 2^53 divergence (D8). |
+| RF11 | Open question 3 with a recommendation; task 4.2 adds goldens either way. |
+| RF12 | Hole-body interface internal and non-normative; computation list completed; test checks only `hole` and `node` sites (D5, task 4.4). |
+| RF13 | Meter and `usage.fuel` set only when the call returns; failures compared as `code:limit` (D6, TS delta). |
+| RF14 | Stack scenario rewritten; both directions covered in D7. |
+| RF15 | Runner inputs from `program.json` and script options/environment (D8, TS delta); `specs/value-stream/README.md` in task 5.2. |
+| RF16 | File names follow Rust (`live.ts`, `tables.ts`, `bodies.ts`; no `model.ts`) (D1). |
+| RF17 | Task 2.5 measures the prepare phase. |
+| RF18 | Lines wrapped; requirement first lines shortened; external link removed from design; `rust-ir-runtime` in capabilities. |
+| RF19 | No sink is normative in stage 1 (open question 1, non-goals). |
+| RF20 | `session` entry imports `@nx-lang/value-stream`; root entry keeps relative imports (D4, task 3.8). |
+
+## Verification (Fable, 2026-12-09)
+
+Checked the revised proposal, design, tasks and four spec deltas against each finding and the code
+it cited. `openspec validate add-typescript-render-once --strict` (CLI 1.2.0) passes. The five
+`MODIFIED` requirements were compared word by word with `openspec/specs/`: each holds the full
+original text and scenarios, and every difference is an intended edit (one of them, `maxInputSize`
+added to the TypeScript limit names, corrects the original and matches
+`runtime/typescript/src/index.ts:3172`). Every requirement's first line holds `SHALL`. The only
+line over 120 characters in the change's files is `specs/typescript-ir-runtime/spec.md:151`, which
+is copied from the main spec (`spec.md:1249`).
+
+Counts: 11 verified, 9 partially fixed, 0 not fixed. Three new findings (RF21-RF23).
+
+| ID | Status | Note |
+| --- | --- | --- |
+| RF1 | Verified | `renderOnce` always encodes; the flush entry and `maxBatchCells` come from the batch (D3, TS delta). |
+| RF2 | Partially fixed | Build, encode, mirror read and the three ops are right. D3 still says "read tracking off" under "as Rust does it"; Rust has no such switch (`call`'s flag is `keeping`, `mod.rs:64-86`), and no stage 2 duty to keep `start` and `renderOnce` equal is stated. |
+| RF3 | Verified | Schema, derivation, allocator, tables, tokens in D3 and tasks 3.3-3.4. Nits: task 3.4 puts the node-id allocator in `tables.rs` (it is `nx_value_stream::NodeRuns`, held in `live.rs`) and does not name the type-id and template-id tables. |
+| RF4 | Verified | Estimate dropped, two PRs (D10), build model not ported. Size is measured, with no budget. |
+| RF5 | Partially fixed | Refused images are files both readers run. Link refusals (`nx-ir-templates-link`) still have no runtime-neutral fixture, so task 2.3 has nothing to test against in TypeScript. |
+| RF6 | Partially fixed | Records gain the value and are said to cover function entrypoints. How the runner compares a tagged record with `renderOnce`'s host value is not defined (RF22); task 5.2 does not fix the README's "and lifecycle start". |
+| RF7 | Verified | Three `MODIFIED` deltas with full text; `usage.fuel` removed at the start and set on return; docs limit list in task 5.2. |
+| RF8 | Partially fixed | Options and D6 cover `maxComponentDepth`, `maxRangeLength`, `maxValueNesting`, `maxOperations`, `origins`. The TS delta has no scenario for the 101st nested instance, so task 4.5 writes no test for it. |
+| RF9 | Verified | Task 2.4, D2 and proposal Impact change the damage sweep; the "unchanged" sentences are gone. |
+| RF10 | Verified | Expected-differences list tied to the documented divergence (`docs/nx-ir-format.md:858-860`, `2064-2069`). Nit: D8 calls `held#wideInteger` a case of the `host-values` script; it is a record entry. |
+| RF11 | Partially fixed | Left to open question 3, which is fair, but task 4.2's goldens omit `-0.0` and NaN, and option (a) would send a Rust `i64` beyond 2^53 as a float and needs `value-stream` and corpus deltas the change does not list. |
+| RF12 | Partially fixed | Interface is internal and no longer normative. D5's list still omits handler construction and captures and props taken as one descriptor; the test's `node` sites include block bodies (README "Meter reports"), which D5 does not list as hole bodies. |
+| RF13 | Verified | Meter and `usage.fuel` only on return; a throw leaves `meter` empty. Failure form is misdescribed (RF23). |
+| RF14 | Partially fixed | `maxStackBytes` removed from the TS list. The reverse case is in D7 only, no hand-written test was added, and D7's "failures to report" disagrees with the deltas' MAY. |
+| RF15 | Partially fixed | Module, entrypoint, arguments and script inputs stated. The root `environment` of a `program.json` entrypoint (17 of 449 have one) is not named for records in D8 or the TS delta. |
+| RF16 | Verified | `live.ts`, `tables.ts`, `bodies.ts`; no `model.ts` (D1). |
+| RF17 | Partially fixed | Task 2.5 measures and records the prepare phase; no bound is stated. |
+| RF18 | Verified | Lines wrapped, link removed, `rust-ir-runtime` listed. The optional cross-reference was not added. |
+| RF19 | Verified | No sink is normative (non-goals, open question 1). |
+| RF20 | Verified | `session` entry holds the dependency; root entry keeps relative imports (D4, task 3.8). The bench is not covered (RF21). |
+
+### RF21. The `renderOnce` bench workload cannot load the `session` entry where the bench runs
+
+- **Severity:** Medium
+- **Confidence:** High
+- **Location:** tasks.md 5.1; design.md D4; proposal.md "Impact" (CI)
+- **Problem:** D4 and the proposal say the bench keeps working because the root entry imports
+  nothing new. Task 5.1 then adds a `renderOnce` workload to `runtime/typescript/bench`, which must
+  import `dist/src/session/…`, and that imports `@nx-lang/value-stream`. The `runtime-performance`
+  job installs nothing ("It needs Node and nothing else: every revision's build and corpus images
+  are committed", `.github/workflows/build.yml:354-395`): there is no `node_modules`, and
+  `packages/value-stream/dist` is not committed (`.gitignore:200`), so the import fails for the
+  working tree in `run.mjs` and `compare.mjs`. For the base side `compare.mjs:130` extracts only
+  `runtime/typescript/dist/src` into a temporary directory, so from stage 2 on the base's `session`
+  entry cannot load either. This is RF20's second bullet moved from the root entry to the new
+  workload. Also, `tsc` for `runtime/typescript` now needs `packages/value-stream/dist/src/index.d.ts`,
+  so the command the CI message gives (`pnpm --filter @nx-lang/ir-runtime build`,
+  `build.yml:292`) fails on a fresh checkout until the dependency is built.
+- **Recommended fix:** Decide in D4 how the bench reaches the engine and add the tasks: either the
+  job runs `pnpm install` and builds `@nx-lang/value-stream`, and `compare.mjs` also extracts or
+  builds the base's dependency; or the `renderOnce` workload runs only in `run.mjs` under the
+  workspace and is left out of the base comparison until that is done. Change the CI hint to
+  `pnpm --filter @nx-lang/ir-runtime... build`.
+
+### RF22. The value comparison is undefined, and the host form cannot carry what the records pin
+
+- **Severity:** Medium
+- **Confidence:** High
+- **Location:** design.md D3 ("pinned by the records"), D8; specs/typescript-ir-runtime/spec.md
+  "TypeScript runtime renders a root once…" and "…passes the render-once conformance";
+  specs/reactive-runtime/spec.md (ADDED)
+- **Problem:** The records hold the value "in the goldens' tagged form", and `renderOnce` returns
+  the canonical host form. The two are not comparable as they stand:
+  - The tagged form tells an int from a float (`{ "int": "1" }`, `{ "float": "<hex>" }`,
+    `packages/value-stream/src/mirror.ts:934-937`); the host form is one JavaScript number. A
+    comparison on the returned value cannot see the difference open question 3 is about.
+  - The tagged form numbers handler tokens by first appearance (`mirror.ts:961-967`,
+    `crates/nx-value-stream/src/mirror.rs:249-260`), so no record pins the `token` string D3 says
+    the records pin. Only a script's batch bytes hold real tokens, and scripts start components.
+  - D8 names `readTagged` for scripts only. For records it says the runner "compares the value"
+    without saying it reads the engine's mirror, which `renderOnce` does not return.
+  - "The value SHALL equal the value Rust's `render_once` returns" cannot be tested: Rust returns
+    an `NxValue` from `read_value`, which no fixture records, and the scenario "Records hold the
+    rendered value" says the record holds "the value `render_once` returned" while the requirement
+    says the tagged form (`read_tagged`), which `Rendered` does not carry (`mod.rs:1389-1394`).
+- **Recommended fix:** Define the record comparison on the tagged read of the first batch: the
+  runner calls an internal entry that returns the batch (or the mirror) with the value, and
+  compares `readTagged()` with the record. State the host form as a fixed conversion of that read,
+  tested by hand-written cases for the `token` string and numbers. Reword the scenario to "the
+  tagged read of the first batch", and say the Rust runner reads it from the batch, not from
+  `Rendered.value`.
+
+### RF23. The recorded failure form is `code`, with `:limit` only for a resource limit
+
+- **Severity:** Low
+- **Confidence:** High
+- **Location:** specs/reactive-runtime/spec.md (ADDED, "the failure as `code:limit`");
+  specs/typescript-ir-runtime/spec.md conformance requirement; design.md Context, D6, D8
+- **Problem:** The Rust runner writes `code:limit` only when the diagnostic has a limit and the
+  bare code otherwise (`session/model.rs:253-259`). Of the 29 recorded failures, 28 are bare codes
+  (`nx-ir-constraint` 11, `nx-ir-division-by-zero` 7, and others) and one is
+  `nx-ir-resource-limit:maxCallDepth`. The new normative text describes every failure as
+  `code:limit`.
+- **Recommended fix:** Write "the failure as its diagnostic code, followed by `:` and the limit's
+  name for a resource limit" in the two requirements and in D8.
+
+### Verdict after verification
+
+The revision fixes what made the first version unacceptable (RF1, RF3, RF7, RF9, RF20) and is
+close. Before acceptance: define the value comparison (RF22, with RF6), decide how the bench loads
+the `session` entry (RF21), and settle the small gaps in RF2, RF5, RF8, RF14 and RF15. RF11 waits
+on the owner's answer to open question 3.
+
+## Fixes, round 2 (Opus, 2026-12-09)
+
+| ID | Fix |
+| --- | --- |
+| RF2 | D3: "keeping nothing beyond the call (Rust's `keeping` flag off)"; stage 2 keeps `renderOnce` equal to `start`'s first batch. |
+| RF5 | Link pairs under `specs/ir-templates/refused/link/` (D2, task 2.1, 2.4). |
+| RF6, RF22 | Conformance compares the mirror's tagged read of the TypeScript batch with the recorded tagged value; the host form is lossy by design and tested by hand-written cases; tokens in records numbered by first appearance; TS delta's equality restated on the tagged read; README task fixes "lifecycle start". |
+| RF8 | Scenario for `maxComponentDepth` in the TS delta. |
+| RF11 | Option (a) restated: only integral floats within ±2^53 become ints; ints stay ints; `-0.0`, NaN, infinities stay floats; deltas added before implementation; task 4.2 goldens include `-0.0`, NaN and a float beyond 2^53. |
+| RF12 | D5 list adds block and row bodies, handler construction and captures, props taken as one descriptor; the test checks hole sites and node sites of listed computations. |
+| RF14 | D7: both outcomes are allowed (MAY); a hand-written unbounded-recursion test. |
+| RF15 | Root `environment` from `program.json` used for records (D8, TS delta). |
+| RF17 | Over 10% slower prepare needs a stated reason (D2, task 2.5). |
+| RF21 | `runtime-performance` builds value-stream first; `compare.mjs` supplies its `dist` for both revisions and skips the workload on a base without the entry (D4, task 5.1, proposal Impact). |
+| RF23 | Failure form: the code, plus `:` and the limit's name when the diagnostic names one (D6, D8, deltas). |
+| Nits | Allocator is `NodeRuns` held in `live.rs` (D3, task 3.4); `wideInteger` is an entry of the `held` record (D8). |
+
+## Verification, round 2 (Fable, 2026-12-09)
+
+Checked only the nine partly fixed findings, RF21-RF23 and the two nits against the revised files
+and the code. `openspec validate add-typescript-render-once --strict` (CLI 1.2.0) passes. Every
+requirement's first line holds `SHALL`. The only line over 120 characters is
+`specs/typescript-ir-runtime/spec.md:159`, copied unchanged from the main spec (`spec.md:1249`).
+Round 2 added one false claim about the code (RF2), one mismatch between design and tasks (RF12)
+and one between design and a delta (RF24).
+
+Counts: 7 verified, 7 partially fixed, 0 not fixed. One new finding (RF24). Everything left is a
+wording or one-line fix; none changes what stage 1 builds.
+
+| ID | Status | Note |
+| --- | --- | --- |
+| RF2 | Partially fixed | The stage 2 duty is stated (D3). But D3 now says holes are evaluated with "Rust's `keeping` flag off", which is false: `render_once_reported` passes `true`, as `start` does (`session/mod.rs:1372-1380`, `438-446`; the flag picks `Machine::for_engine_keeping`, `mod.rs:78-82`). Say "with the same build as `start`, and the live tree and tables dropped when the call returns". |
+| RF5 | Partially fixed | Link pairs are in D2 and tasks 2.1, 2.4, and the TypeScript linker has `allowVersionMismatch` (`index.ts:1197`). The `ir-templates` delta does not mention them and its scenario contradicts them (RF24). |
+| RF6 | Verified | Comparison is defined on the tagged read (D8, TS delta); records are for function entrypoints; task 5.2 fixes the README's "lifecycle start". |
+| RF8 | Verified | Scenario "Component nesting is bounded" matches the guard (`session/place.rs:1773`, `>=` against 100). |
+| RF11 | Verified | Option (a) is restated so an `i64` stays an int; task 4.2 goldens cover `-0.0`, NaN and a float beyond 2^53; deltas are promised before implementation. The TypeScript evaluator already keeps `-0` out of ints (`index.ts:7680`). The choice waits on the owner. |
+| RF12 | Partially fixed | D5's list now has handlers, captures, props and block and row bodies. Task 4.4 still says "every `hole` and `node` site", while D5 limits the test to `node` sites of listed computations; and the list still omits four of the README's `node` site kinds (a sequence element, a provide body, a component's or the root's body, an `envContent` node; `specs/value-stream/README.md:210`). Complete the list and make task 4.4 say what D5 says. |
+| RF14 | Partially fixed | `maxStackBytes` is gone and D7 states both directions. D7 credits both to "the deltas' MAY", but both deltas' MAY cover only a call Rust ends with `maxStackBytes`; the reverse rests on the existing engine-limit requirement (`typescript-ir-runtime/spec.md:1093-1096`) and is at odds with the `reactive-runtime` delta's "SHALL match the render-once records". D7's hand-written test has no task and no scenario (task 4.5 covers scenarios only). |
+| RF15 | Verified | Root `environment` from `program.json` is in D8 and the TS delta, as the Rust runner reads it (`session/model.rs:492-499`). |
+| RF17 | Verified | 10% bound in D2 and task 2.5; the harness has a `prepare` phase (`bench/core.mjs:116`). |
+| RF21 | Verified | D4, task 5.1 and the proposal cover the job, `compare.mjs` and a base without the entry. Nits: the build hint D4 means is printed by the build job's verify step (`build.yml:292`), not by `runtime-performance`, and no task changes it; the job's comment "needs Node and nothing else" (`build.yml:359`) becomes false and the job needs `pnpm install`. |
+| RF22 | Partially fixed | The comparison is the tagged read on both sides, and the host form is said to be lossy. Left: the `reactive-runtime` scenario still says the record holds "the value `render_once` returned" (an `NxValue`; `Rendered` carries no batch or tagged read, `mod.rs:1389-1394`), and task 4.1 does not say how the Rust runner gets the tagged read; D3's "hand-written cases" for the host form (the `token` string, numbers) have no task or scenario. |
+| RF23 | Partially fixed | Both deltas, D6 and D8 are right. design.md Context (line 25) still says "a failure as `code:limit`". |
+| Nit: allocator | Verified | `NodeRuns`, held in `live.rs` (`session/live.rs:486`), in D3 and task 3.4. |
+| Nit: `wideInteger` | Partially fixed | D8 now says "the `host-values` script's `held` record's `wideInteger` entry". It is the entry `main.nx::held#wideInteger` of the render-once record `render-once/host-values.json` (line 103); the `host-values` script (`runtime/host-values/main.nx--Counter`) has no such case. |
+
+### RF24. The `ir-templates` delta does not hold the link pairs, and its scenario refuses them at prepare
+
+- **Severity:** Low
+- **Confidence:** High
+- **Location:** specs/ir-templates/spec.md "A reader validates the templates section" (the paragraph
+  on `specs/ir-templates/refused/` and the scenario "The TypeScript runtime refuses a section the
+  Rust reader refuses"); design.md D2; tasks.md 2.1, 2.4
+- **Problem:** Round 2 puts the link pairs under `specs/ir-templates/refused/link/` (D2, task 2.1).
+  The delta's paragraph still describes that directory as "the malformed sections the Rust tests
+  refuse" which "both readers SHALL refuse", and the scenario says that for "any image under
+  `specs/ir-templates/refused/`" `prepareNxIrModule` SHALL throw. The images of a link pair are
+  well formed: each prepares, and only linking fails, with `nx-ir-templates-link`
+  (`crates/nx-ir-runtime/src/program.rs:92-93`). Read as written, the scenario fails on every file
+  under `link/`. The delta also does not say that a pair is linked with the version check off
+  (`allow_version_mismatch`, as the Rust test does at
+  `crates/nx-codegen/src/ir_templates_tests.rs:1508`), without which linking fails for the version
+  first.
+- **Recommended fix:** In the delta, add a sentence for the link pairs (kept under
+  `specs/ir-templates/refused/link/`, named in `refused.json` with the entry module, linked with
+  the version check off, and refused by both runtimes at link with `nx-ir-templates-link`), limit
+  the existing scenario to the images outside `link/`, and add a scenario for a pair in the
+  TypeScript runtime (`linkNxIrProgram` with `allowVersionMismatch`).
+
+### Verdict after round 2
+
+Ready for the owner once the wording fixes above are made: correct the `keeping` claim (RF2), add
+the link pairs to the delta (RF24), align task 4.4 with D5 (RF12), give D7's and D3's hand-written
+tests a task (RF14, RF22), and fix the three stale phrases (RF22 scenario, RF23 Context line, the
+`wideInteger` reference). Open question 3 is the owner's.
+
+## Fixes, round 3 (Opus, 2026-12-09)
+
+| ID | Fix |
+| --- | --- |
+| RF2 | D3 now says holes keep derived results for the call as `start` does; both pass the same `keeping` flag. |
+| RF5, RF24 | `ir-templates` delta: link pairs under `refused/link/`, linked with the version check off, refused with `nx-ir-templates-link` by both runtimes (new scenario); the prepare scenario excludes `link/`. |
+| RF12 | D5 names every `node`-site block kind from `specs/value-stream/README.md`; task 4.4 matches D5. |
+| RF14 | D7: Rust-`maxStackBytes` case is the deltas' MAY; the reverse is the existing `engine` limit, not a conformance case; hand-written test is task 4.4a. |
+| RF22 | Records hold a `HostMirror` tagged read of `Session::start`'s first batch (task 4.1, D8, reactive-runtime scenario); host-form cases are task 4.4a. |
+| RF23 | Context's failure form corrected. |
+| Nits | `wideInteger` named as the render-once entry `main.nx::held#wideInteger`; D4 and task 5.1 name the build job's verify-step hint and the `runtime-performance` comment. |
+
+## Verification, round 3 (Fable, 2026-12-09)
+
+Checked only the six partly fixed findings, RF24 and the nits of round 2 against the revised files
+and the code. `openspec validate add-typescript-render-once --strict` (CLI 1.2.0) passes. Every
+requirement's first line holds `SHALL`. The only line over 120 characters is still
+`specs/typescript-ir-runtime/spec.md:159`, copied unchanged from the main spec. Round 3 added no
+contradiction between the files. It carried one wrong job name into D4 and task 5.1, which came
+from my round 2 note (RF25).
+
+Counts: 8 verified, 1 partially fixed, 0 not fixed. One new finding (RF25), a wording fix.
+
+| ID | Status | Note |
+| --- | --- | --- |
+| RF2 | Verified | D3 says holes keep derived results for the call as `start` does. Both calls pass `true` for `keeping` (`session/mod.rs:443`, `1377`), and the main spec says the same (`reactive-runtime/spec.md:19-21`). |
+| RF5, RF24 | Verified | The `ir-templates` delta keeps link pairs under `refused/link/`, links them with the version check off and refuses them with `nx-ir-templates-link`; the prepare scenario excludes `link/`; the new scenario covers both runtimes. It agrees with D2 and tasks 2.1, 2.4. |
+| RF12 | Verified | D5 names the README's six `node`-site block kinds (`specs/value-stream/README.md:210`), with the override as its own item. Task 4.4 says what D5 says. |
+| RF14 | Verified | D7 credits only the Rust-`maxStackBytes` case to the deltas' MAY, which is what both deltas say; the reverse is the existing `engine` limit and is said not to be a conformance case. The hand-written test is task 4.4a. |
+| RF22 | Verified | The `reactive-runtime` scenario, D8 and task 4.1 record a `HostMirror` tagged read of `Session::start`'s first batch. The runner's file already starts a session and reads the mirror for each entry (`session/model.rs:291`, `343`), and `read_tagged` exists (`nx-value-stream/src/mirror.rs:249`). Host-form cases are task 4.4a. |
+| RF23 | Verified | Context (design.md:24-25) gives the code, with `:` and the limit's name when the diagnostic names one. No `code:limit` is left in the change. |
+| Nit: `wideInteger` | Verified | D8 names the render-once entry `main.nx::held#wideInteger` of `render-once/host-values.json` (line 103). |
+| Nit: D4 CI wording | Partially fixed | The line numbers are right (`build.yml:292`, `:359`) and task 5.1 covers both edits. The job is misnamed (RF25). |
+
+### RF25. D4 and task 5.1 place the verify step in "the build job"; it is in the `rust` job
+
+- **Severity:** Low
+- **Confidence:** High
+- **Location:** design.md D4 (line 132); tasks.md 5.1
+- **Problem:** The step "Verify the committed TypeScript runtime build is current"
+  (`.github/workflows/build.yml:288-296`) is a step of the `rust` job (`build.yml:223`). The
+  workflow also has a job named `build` (`build.yml:29`), which has no such step. D4 calls the same
+  job "the Rust job" five lines earlier (design.md:124), so the text now names one job two ways,
+  and task 5.1 sends the implementer to the wrong job. My round 2 note on RF21 used "the build
+  job's verify step", and round 3 copied it. D4's sentence is also in the present tense ("prints
+  build instructions that name the dependency's build first"), though the hint today names only
+  `pnpm --filter @nx-lang/ir-runtime build` (`build.yml:292`).
+- **Recommended fix:** In D4 and task 5.1, write "the Rust job's verify step", and in D4 say the
+  hint "is changed to name the dependency's build first".
+
+### Verdict after round 3
+
+Ready for the owner. RF25 is a two-line wording fix and changes nothing that is built. Open
+question 3 is the owner's.
+
+## Fixes, round 4 (Opus, 2026-12-09)
+
+| ID | Fix |
+| --- | --- |
+| RF25 | D4 and task 5.1 name the Rust job's verify step, and D4 says its build hint is changed to name the dependency's build first. |

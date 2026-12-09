@@ -1,44 +1,45 @@
 ## Context
 
 The reactive template runtime is specified by `reactive-runtime` and implemented in Rust
-(`crates/nx-ir-runtime/src/session/`, about 18,100 lines on top of the shared evaluator). The
-TypeScript runtime (`runtime/typescript/src/index.ts`, 7,773 lines) evaluates values, runs the
-whole-value component lifecycle, keeps derived results within one call (#78), validates and skips
-`keys-v1` and `record-keys-v1`, and skips the templates section without validating it.
+(`crates/nx-ir-runtime/src/session/`, about 18,100 lines, over `nx-value-stream`'s schema,
+stream-template derivation, allocator and encoder). The TypeScript runtime
+(`runtime/typescript/src/index.ts`, 7,773 lines) evaluates values, runs the whole-value component
+lifecycle, keeps derived results within one call (#78), validates and skips `keys-v1` and
+`record-keys-v1`, and skips the templates section without validating it.
 
-The plan (doc: https://claude.ai/artifact/2SxinYGvVNmgLWteDi59Bd) builds the session in TypeScript
-in stages that mirror the Rust change's:
+The plan builds the session in TypeScript in stages that mirror the Rust change's:
 
 | Stage | Change | Content |
 | --- | --- | --- |
-| 1 | `add-typescript-render-once` (this) | templates reader, instantiation, fragments, scopes, place-scoped environment, keys, components in place, sinks, hole bodies, fuel, guards, meter, `renderOnce`, first batch |
-| 2 | `add-typescript-session` | cells, revisions, blocks that update, reconciliation, handlers, dispatch, flush, string frees, kept results, rollback, stress run against Rust |
+| 1 | `add-typescript-render-once` (this) | templates reader and link checks; the build, encoded and read back |
+| 2 | `add-typescript-session` | cells, revisions, blocks that update, dispatch, flush, frees, rollback, stress |
 | 3 | `add-typescript-hot-reload` | `reload` with the per-component state rule |
 | 4 | `move-previewer-to-session` | the enhanced previewer on the TS session |
 | 5 | codegen holes | generated JavaScript supplies hole bodies |
 
-What pins the behavior is already in the repository and names no runtime: the render-once records
-(`specs/value-stream/render-once/<program>.json`, fuel and meter report for every entrypoint and
-lifecycle start) and the session scripts (`specs/value-stream/runtime/<program>/`, whose `start`
-records the first batch's bytes, the mirror value, the fuel, the live nodes and the meter report).
+Rust's `render_once` (`session/mod.rs:1360-1395`) is `Session::start`'s build followed by the
+encoder and a `HostMirror` read of the batch: there is no separate path for evaluate once. The build
+writes `Root`, `Create` and `Instance` ops. The render-once records
+(`specs/value-stream/render-once/<program>.json`) hold, for every function entrypoint, the fuel and
+the meter report, whose flush entry counts the batch's ops and cells (`mod.rs:169-181`), or a
+failure as its code, with `:` and the limit's name when the diagnostic names a limit. A session
+script's `start` (`specs/value-stream/runtime/`) holds the first batch's bytes in the `.nxcs` file
+and the mirror value, fuel, live nodes and meter report in `expected.json`.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- `renderOnce` returns what Rust's `render_once` returns, for every corpus entrypoint.
+- `renderOnce` returns what Rust's `render_once` returns, for every corpus function entrypoint.
 - The first batch is byte-identical to a Rust session's `start` for every session script.
-- Fuel and meter reports are equal, event for event, so the two runtimes stop at the same place.
-- The engine's structure is the one stage 2 extends: nothing built here is thrown away when cells,
-  flush and dispatch arrive.
-- Hole bodies are pluggable from the first line, so codegen needs no engine change.
+- Fuel and meter reports are equal, so the two runtimes stop at the same event.
+- The engine's structure is the one stage 2 extends.
 
 **Non-Goals:**
 
-- Anything that runs after the first build (stage 2).
-- A public `Session` API. The first batch is reachable through the encoder sink in tests and in an
-  internal export; the public session API arrives in stage 2, shaped like `@nx-lang/sdk-wasm`'s
-  `NxSession` so hosts can move between the two.
+- Anything after the first build (stage 2).
+- A public sink, session or hole-body API. They are designed with stage 2's ops and published then,
+  shaped like `@nx-lang/sdk-wasm`'s `NxSession` so hosts can move between the two.
 - Changing the value-evaluation APIs, the whole-value lifecycle or their operation counts.
 - Speed beyond "no slower than the value evaluator on the same program". Tuning is later.
 
@@ -47,138 +48,197 @@ records the first batch's bytes, the mirror value, the fuel, the live nodes and 
 ### D1. Split `index.ts` first, as a pure move
 
 One commit moves code into modules (`image.ts` reader, `link.ts`, `evaluate.ts`, `environment.ts`,
-`host.ts` boundary values and input measure, `lifecycle.ts`, `limits.ts`, `color.ts` and `math.ts`
-as now) with `index.ts` re-exporting the same names. No behavior or name changes, so the diff can be
-reviewed as a move. The engine then lives beside them in `session/`, file for file with Rust's
-(`model.ts`, `place.ts`, `engine.ts`, `encode.ts`, `meter.ts`, `options.ts`), so a reader can hold
-the two side by side and stage 2 adds `live.ts`, `flush.ts`, `dispatch.ts` and the rest.
+`host.ts` boundary values and input measure, `lifecycle.ts`, `limits.ts`, with `color.ts` and
+`math.ts` as now), with `index.ts` re-exporting the same names. No behavior or name change, so the
+diff reviews as a move. The engine lives in `src/session/`, named after Rust's files so they can be
+read side by side: `options.ts`, `meter.ts`, `tables.ts` (node ids, string table, handler tokens),
+`live.ts` (the live tree), `place.ts`, `engine.ts`, `bodies.ts` (D5), `encode.ts`, and
+`schema.ts` and `derive.ts` for what `nx-value-stream`'s `schema.rs` and `templates.rs` do. Rust's
+`model.rs` is the test-only build and rebuild model; stage 1 does not port it (D8).
 
 *Alternative:* add the engine to `index.ts`. Rejected: the file is already past what one reader
 holds, and the session would roughly triple it.
 
 ### D2. The templates reader ports Rust's checks, and linking ports the link checks
 
-`NxIrImage` validates the templates section when it validates the other sections, before answering
-anything, with every check of `ir-templates` ("A reader validates the templates section"), and fails
-with `nx-ir-templates`. The section's tables are read in place through the image's `Uint32Array`
-views, as the other tables are, so nothing is decoded up front. Linking runs the shared resolver's
-checks and fails with `nx-ir-templates-link`, as `Program::link` does. An image with no templates
-section links and evaluates as today; `renderOnce` refuses it with `nx-ir-templates`, naming the
-module.
+`NxIrImage` validates the templates section with the other sections, before answering anything,
+with every check of `ir-templates` ("A reader validates the templates section"), failing with
+`nx-ir-templates`. The section is read in place through the image's `Uint32Array` views, so nothing
+is decoded up front. Linking runs the shared construction resolver's checks and fails with
+`nx-ir-templates-link`, as `Program::link` does (`program.rs:93`). An image with no templates
+section links and evaluates as today; `renderOnce` refuses it with `nx-ir-templates`.
 
-A refusal is a behavior change for a host that held a damaged image the compiler never writes; it
-closes the gap `ir-templates` accepted until this phase. The refused-image fixtures the Rust reader
-tests run through both readers.
+The refusals the Rust tests make today are mutations in memory (`crates/nx-codegen/src/
+ir_templates_tests.rs`). Part A adds a Rust test that writes each mutation as an image file under
+`specs/ir-templates/refused/` with a `refused.json` naming the expected code, regenerated with
+`NX_UPDATE_CORPUS=1` and checked unchanged otherwise, and both readers run every file. The corpus
+damage sweep that `runtime/typescript/test/corpus.test.mjs` runs over the templates section changes
+from "skipped, same outcome" to "refused with `nx-ir-templates` or read as valid, never another
+error".
 
-### D3. One engine, with the live tree built even when nothing is kept
+The link refusals get files too: pairs of images under `specs/ir-templates/refused/link/`, a module
+compiled against one revision of a library and the other revision it is linked with, each named in
+`refused.json` with `nx-ir-templates-link`.
 
-As in Rust, `renderOnce` builds the live tree (template instances, scopes, component instances,
-provide scopes, in arrays addressed by index), writes it to the sink, and drops it. Building the tree
-is what makes the live-node count, the instance depth and the batch cells exact, and it is the same
-code `start` runs in stage 2. Records of what each hole read are not kept (tracking off); kept
-derived results follow the within-call rule and are dropped when the call returns, so the meter
-counts equal a session's `start`.
+Validation costs every host that prepares an image, including those that never call `renderOnce`.
+Part A measures the prepare phase with the harness before and after; a slowdown over 10% on the
+harness's prepare workloads needs a stated reason in the PR before it merges.
 
-The engine's internal value form is the TypeScript runtime's canonical value, so the evaluator's
-results need no conversion. Fields of stream nodes are addressed by the index their stream type
-gives (`reactive-runtime`, "The reactive path addresses fields by index"): no name lookup on the
-path from a hole to the sink.
+### D3. One build, encoded and read back, as Rust does it
 
-### D4. Output goes to a sink
+`renderOnce` runs the build `start` will run in stage 2: it instantiates templates into the live
+tree (template instances, scopes, component instances, provide scopes, in arrays by index),
+evaluates holes keeping derived results for the call, as `start` does (Rust passes the same
+`keeping` flag to both), writes `Root`, `Create` and `Instance` ops through the encoder, applies the
+batch to a `HostMirror` and returns what the mirror reads, converted to host values. It keeps
+derived results by the within-call rule and drops everything when it returns. Encoding always
+happens, because the meter's flush entry counts the batch's ops and cells and `maxBatchCells` is
+checked on them. The output path is therefore the same in both modes, and a direct sink for
+in-process hosts is a stage 2 decision. Stage 2 keeps `renderOnce` equal to `start`'s first batch,
+as `reactive-runtime` requires of Rust.
 
-```ts
-interface NxSink {
-  instance(node: number, template: TemplateRef, fields: FieldWrites): void;
-  set(node: number, field: number, value: NxCanonicalValue | NodeRef): void;
-  // stage 2 adds list ops, replace, free and the realized-item ops
-  end(): void;
-}
-```
+The first batch needs:
 
-The encoder sink writes the value-stream batch through `@nx-lang/value-stream`'s writer, which is
-already byte-identical to Rust for dispatch batches and is extended to producer batches; the value
-sink builds the rendered value and backs `renderOnce`. `@nx-lang/ir-runtime` gains its first runtime
-dependency, `@nx-lang/value-stream`, which itself has none. A host that renders in-process
-(a DOM sink, a React adapter over a mirror) never pays for bytes.
+- the **stream schema** (types, fields by index, unions, namespaces) and **stream-template
+  derivation** from the IR templates section, ported from `nx-value-stream`'s `schema.rs` and
+  `templates.rs`;
+- the **node-id allocator** in runs (`nx_value_stream::NodeRuns`, held in Rust's `live.rs`), and
+  the **string table** in first-use order;
+- **handler tokens**: most session scripts' first values hold handlers, so the build constructs
+  handlers and numbers their tokens as Rust's tables do, even though nothing dispatches them until
+  stage 2;
+- **keys** for `for` blocks, evaluated and checked for duplicates (`nx-ir-duplicate-key`), with the
+  key event's fuel.
 
-*Alternative:* copy the encoder into `ir-runtime`. Rejected: two TypeScript encoders of one format
-would be a third thing to keep in step.
+The value returned is the mirror's read converted to the TypeScript runtime's canonical host form,
+with a handler as the `ActionHandler` record the value-evaluation APIs return, its `token` the
+mirror's numeric token as a string. The conversion is lossy by design (one JavaScript number for an
+int and a float); what conformance compares is the mirror's tagged read, which keeps them apart
+(D8). The host form is stated in the README and tested by hand-written cases.
 
-*Alternative:* encode always and decode on the host. Rejected for in-process hosts: it costs an
-encode and a decode per op for nothing. Bytes stay the contract across a boundary and in parity
-tests.
+### D4. A second entry for the engine
 
-### D5. Hole bodies behind one interface
+The engine and `renderOnce` are exported from `@nx-lang/ir-runtime/session`, which imports
+`@nx-lang/value-stream` (no dependencies of its own; `encodeBatch` already writes producer batches,
+and its `CellWriter` writes dispatch batches byte for byte with Rust). The root entry,
+`dist/src/index.js`, keeps only relative imports, because the Rust job runs the cost differential
+over the committed TypeScript `dist` before the workspace is built (`build.yml:249`, `:282`) and
+`bench/compare.mjs` extracts only `runtime/typescript/dist/src` (`:130-136`). A host that only
+evaluates values pays nothing for the session.
 
-Every computation the engine runs (a hole, a block's condition or items, a leaf, an override's
-value, a derived value) is run through `HoleBodies.run(site, context)`. The context is how a body
-reads: `context.prop(index)`, `context.state(index)`, `context.env(id)`, `context.argument(index)`,
-`context.local(...)`, and how it charges what the engine counts (calls and iterations). In this
-change the only implementation wraps the TypeScript IR evaluator: `run` evaluates the site's node
-with the context as its scope. Tracking is off, so the context only reads; stage 2 records reads
-through the same calls.
+The `renderOnce` bench workload does need the dependency. Part B builds `@nx-lang/value-stream`
+before the TypeScript runtime in the `runtime-performance` job, gives `compare.mjs` a temporary
+`node_modules` holding value-stream's built `dist` for both revisions, and skips the workload on a
+base revision that has no `session` entry. The Rust job's verify step (`build.yml:292`) prints
+build instructions, which are changed to name the dependency's build first, and the `runtime-performance` job's
+comment that it needs Node only (`build.yml:359`) is updated.
 
-Generated JavaScript (stage 5) implements the same interface with one function per site. That is
-the whole of what codegen has to provide, and why this boundary is fixed now rather than later.
+*Alternative:* copy the writer into `ir-runtime`. Rejected: two TypeScript writers of one format.
 
-### D6. Fuel and the meter without build-time specialization
+### D5. Hole bodies behind an internal interface
+
+Every computation the engine runs that evaluates an IR node goes through one internal
+`HoleBodies.run(site, context)`: a value, items or spread hole, a default hole, a block's condition
+or items, a block body of any kind `specs/value-stream/README.md` lists for `node` sites (a branch, a
+loop body, a sequence element, a provide body, a component's or the root's body, an `envContent`
+node), a key, a leaf, an override's value, a derived value, a component's
+state default, a parameter default, a handler's construction and the captures it takes, and props
+taken as one descriptor. The context is how a body reads props, state, environment values, arguments and
+locals, and how it reports calls and iterations. Stage 1's only implementation wraps the TypeScript
+IR evaluator. The engine's own events (instantiation, component) are not hole bodies.
+
+The interface is internal and not normative in stage 1: its shape is settled with stage 2, which
+records reads through it, and stage 5, which implements it with generated functions. Stage 1 keeps
+every IR evaluation behind it so that nothing has to be moved later, and a test that wraps the
+default implementation checks that every `hole` site, and every `node` site of a computation this
+list names, in the meter report was asked for.
+
+### D6. Fuel, guards and the meter
 
 JavaScript has no build-time specialization, so the engine always counts fuel (one subtraction and
-one comparison per event, as Rust's guard meter) and reports to a meter only when the options carry
-one: `meter?: NxMeterReport`, filled when the call ends, whether it returns or throws, as `usage` is.
-The report's form is the corpus form, so the runner compares it with the recorded JSON directly.
-Wall-clock time is not reported.
+one comparison per event, as Rust's guard meter does) and fills a meter report only when the options
+carry `meter`. The events, sites and charges are `reactive-runtime`'s. The options and defaults are
+Rust's `SessionOptions` and names: `maxFuel` (10,000,000), `maxInstanceDepth` (500),
+`maxComponentDepth`, `maxLiveNodes` (1,000,000), `maxBatchCells` (16,777,216), `maxCallDepth`,
+`maxRangeLength` and `maxInputSize`, with the fixed expression-nesting bound. A value that is not a
+non-negative safe integer is `nx-ir-options`. `renderOnce` ignores `maxOperations` and `origins`,
+so options can be shared with the value-evaluation APIs: a render takes fuel and reports no origins,
+as in Rust.
+`maxValueNesting` stays Rust-only, as it is for the value-evaluation APIs.
 
-`maxFuel` (10,000,000), `maxInstanceDepth` (500), `maxLiveNodes` (1,000,000), `maxBatchCells`
-(16,777,216), `maxCallDepth`, the fixed expression-nesting bound and `maxInputSize` apply with
-Rust's defaults and names. A value that is not a non-negative safe integer is `nx-ir-options`.
-`maxOperations` does not apply: a render takes fuel, not an operation budget, as in Rust.
+The meter report and `usage.fuel` are set only for a call that returns, matching Rust, which
+returns no report for a failed call; a failed call removes them. The failure itself is reported as
+any diagnostic, and the runner compares it in the records' form: the code, followed by `:` and the
+limit's name when the diagnostic names a limit.
 
 ### D7. No stack budget in TypeScript
 
-Rust's `maxStackBytes` measures native stack use. JavaScript cannot measure its stack. The TypeScript
-engine has no such option; an exhausted stack is the engine limit the runtime already reports
-(`nx-ir-resource-limit` naming `engine`). Corpus records whose Rust result names `maxStackBytes` are
-expected to fail in TypeScript with either `maxInstanceDepth`, `maxFuel` or `engine`, and the runner
-checks only that the call fails with `nx-ir-resource-limit` and returns no value. No corpus entrypoint
-reaches it today.
+Rust's `maxStackBytes` measures native stack use; JavaScript cannot measure its stack. The
+TypeScript engine has no such option. An exhausted JavaScript stack is the existing engine limit
+(`nx-ir-resource-limit` naming `engine`). Where Rust fails with `maxStackBytes`, TypeScript may fail
+with `maxInstanceDepth`, `maxComponentDepth`, `maxFuel` or `engine`; where Rust succeeds,
+TypeScript may fail with `engine` only on a stack Node gives less room than Rust's default budget
+covers. The first is allowed by the deltas' MAY; the second is a limit of the JavaScript engine that the
+runtime already reports as `engine`, and is not a conformance case; no corpus entrypoint or script reaches
+either today. A hand-written test renders an unbounded recursion of fragments and checks that
+TypeScript fails with `nx-ir-resource-limit` and returns no value.
 
-### D8. Conformance runner
+### D8. Conformance
 
+The Rust render-once runner adds each entry's rendered value, read with a `HostMirror`'s tagged
+read from the first batch of `Session::start` for the entry (equal to `render_once`'s by
+`reactive-runtime`), in the tagged form the goldens use, to
+`specs/value-stream/render-once/<program>.json`. Handler tokens there are numbered by first
+appearance, as in every golden, so they compare without depending on token values.
 `runtime/typescript/test/render-once.test.mjs`:
 
-- for every `specs/value-stream/render-once/<program>.json` entry, prepares the program from
-  `specs/ir-conformance/<program>/expected/*.nxir`, calls `renderOnce` with a meter, and compares
-  fuel and the report;
-- for every session script, runs the script's start through the encoder sink and compares the
-  bytes with the head of the `.nxcs` file up to the first batch's end, and the value a `HostMirror`
-  reads, the fuel, the live nodes and the meter with `expected.json`'s `start`;
-- for every corpus entrypoint, compares `renderOnce`'s value with ordinary evaluation where the
-  build model applies (`reactive-runtime`, "The session is validated against ordinary
-  evaluation").
+- for every entry, prepares the program from `specs/ir-conformance/<program>/expected/*.nxir`,
+  takes the entry module, the entrypoint, its arguments and its root `environment` from
+  `program.json` (positional arguments matched to the parameters by name, as the Rust runner does),
+  renders it with a meter, and compares the mirror's tagged read of the TypeScript batch with the
+  recorded value, then the fuel and the report, or the failure in the records' form;
+- for every session script, applies the script's options, arguments and environment, builds the
+  start, and compares the batch bytes with the first batch of the `.nxcs` file, and the value
+  (`readTagged`), fuel, live nodes and meter with `expected.json`'s `start`;
+- names the program, the entrypoint or script, and the first differing byte, site or path.
 
-A difference names the program, the entrypoint and the first differing byte or site. It runs in the
-package's `test` script and so in CI.
+Expected differences are a short list in the runner, each tied to a divergence
+`docs/nx-ir-format.md` already documents (integers beyond 2^53, as in the render-once entry
+`main.nx::held#wideInteger` of `specs/value-stream/render-once/host-values.json`; see open question
+3). Stage 1 adds no other entry. The build model is not ported: the recorded values come from Rust,
+whose build model already checks them against ordinary evaluation.
 
 ### D9. Process: TypeScript leads, Rust follows in the same change
 
-For this and every later stage: a behavior change is specified once, the corpus records are
-regenerated by the Rust runner as today, and both runtimes must pass before a change is archived.
-When the TypeScript side finds that Rust is wrong, the fix and a new corpus entry land in the same
-change. Stage 1 adds no behavior, so it expects no Rust change.
+For this and every later stage: a behavior change is specified once, the corpus records are written
+by the Rust runner, and both runtimes pass before a change is archived. When the TypeScript side
+finds Rust wrong, the fix and a corpus entry land in the same change. Stage 1 changes no runtime
+behavior unless open question 3 is taken.
+
+### D10. Two pull requests
+
+| Part | Content | Green because |
+| --- | --- | --- |
+| A | the split; the templates reader and link checks; refused images; the corpus sweep | no new API |
+| B | the `session` entry, `renderOnce`, records with values, the runner | the runner passes |
+
+Part A is useful on its own: the TypeScript runtime stops accepting damaged images.
 
 ## Risks / Trade-offs
 
-- **Byte parity is strict.** Op order, node-id runs and string-table order must match exactly.
-  → The rules are procedural in `value-stream` and `reactive-runtime`, the goldens pin them, and the
-  runner reports the first differing byte.
-- **Two engines to keep in step from now on.** → One spec, runtime-neutral scripts, and the rule in
+- **Byte parity is strict.** Op order, node-id runs, string-table order, handler tokens and the
+  schema's order must match exactly. → The rules are procedural in `value-stream` and
+  `reactive-runtime`, the goldens pin them, and the runner reports the first differing byte.
+- **Numbers at untyped positions.** At an element property or an `object` field, Rust writes an int
+  or a float by the value's variant (`session/place.rs:802-803`); a JavaScript number has no
+  variant, so `1.0` there is a float in Rust and indistinguishable from `1` in TypeScript. No golden
+  covers it today. → Open question 3; part B adds goldens for it either way.
+- **Size.** Part B ports the schema, derivation, tables, build and encoder, a few thousand lines of
+  TypeScript. → Measured per entry; the root entry is unaffected.
+- **Two engines to keep in step from now on.** → One spec, runtime-neutral records and scripts, and
   D9. Stage 2 adds a seeded differential stress run against the Rust session.
-- **The evaluator is reused through a new scope interface.** A mistake there changes values. → The
-  corpus and emitted-IR tests run unchanged, and the build model compares every entrypoint.
 - **Refusing malformed templates sections** could break a host holding a damaged image. → The
   compiler never writes one; the change log says so.
-- **Package size** grows by an estimated 15–25 KB gzipped. → Measured in the tasks and recorded.
 
 ## Migration Plan
 
@@ -186,8 +246,12 @@ Nothing moves. `renderOnce` is new; every existing API behaves as before except 
 
 ## Open Questions
 
-1. Should the first batch be exposed publicly in this change (for example
-   `renderOnce(..., { sink })`), or stay internal until the session API in stage 2? Recommended:
-   internal, so the public sink interface is designed once with stage 2's ops.
-2. `@nx-lang/value-stream` as a dependency (D4) or a writer copied into `ir-runtime`? Recommended:
-   the dependency.
+1. Should a sink be public in this change? Recommended: no; design it with stage 2's ops (D3).
+2. `@nx-lang/value-stream` as a dependency or a copied writer? Recommended: dependency, from the
+   `session` entry only (D4).
+3. Numbers at untyped positions: (a) at an untyped position, Rust writes a float whose value is
+   integral and within ±2^53 as an int (an int stays an int, beyond 2^53 too, and `-0.0`, NaN and
+   infinities stay floats), so the written tag depends on the number and TypeScript can match it;
+   or (b) keep Rust's rule and have the TypeScript evaluator carry floatness to untyped positions.
+   Recommended: (a), since a host reading JSON cannot tell `1.0` from `1` either. Whichever is
+   chosen, its `value-stream` and `reactive-runtime` deltas are added before implementation starts.

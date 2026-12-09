@@ -1,48 +1,79 @@
-## 1. Split the runtime into modules
+## 1. Part A: split the runtime into modules
 
 - [ ] 1.1 Move `runtime/typescript/src/index.ts` into `image.ts`, `link.ts`, `evaluate.ts`,
       `environment.ts`, `host.ts`, `lifecycle.ts` and `limits.ts` (D1), with `index.ts` re-exporting
-      the same names. No other change in the commit; `pnpm --filter @nx-lang/ir-runtime test` and
-      the bench pass unchanged, and the published `.d.ts` exports the same names.
+      the same names. No other change in the commit; the package's tests and the bench pass
+      unchanged, and the published `.d.ts` exports the same names.
 
-## 2. Templates section
+## 2. Part A: templates reader and link checks
 
-- [ ] 2.1 Read the templates section in place in `NxIrImage` and validate it with every check of
+- [ ] 2.1 Rust: a test in `crates/nx-codegen` that writes each templates-section mutation the reader
+      tests refuse as an image under `specs/ir-templates/refused/`, with `refused.json` naming the
+      expected diagnostic, and link pairs under `specs/ir-templates/refused/link/` for
+      `nx-ir-templates-link`; regenerated with `NX_UPDATE_CORPUS=1`, checked unchanged otherwise;
+      the Rust runtime refuses every file.
+- [ ] 2.2 Read the templates section in place in `NxIrImage` and validate it with every check of
       `ir-templates` (D2), failing with `nx-ir-templates`; linear time, or `n log n` where entries are
       matched.
-- [ ] 2.2 Port the shared construction resolver and the link checks, failing linking with
+- [ ] 2.3 Port the shared construction resolver and the link checks, failing linking with
       `nx-ir-templates-link` naming the module, the template and the declaration.
-- [ ] 2.3 Run the Rust reader's refused-section fixtures and the corpus damage sweep through the
-      TypeScript reader: each is refused with `nx-ir-templates` or read as valid, never another error.
+- [ ] 2.4 A test that runs every refused image and link pair through the TypeScript runtime; change
+      `corpus.test.mjs`'s templates damage sweep to "refused with `nx-ir-templates` or read as
+      valid, never another error".
+- [ ] 2.5 Measure the prepare phase with the harness before and after, and record it in the PR; over
+      10% slower needs a stated reason (D2).
 
-## 3. Engine for one build
+## 3. Part B: the build
 
-- [ ] 3.1 `session/options.ts`: `maxFuel`, `maxInstanceDepth`, `maxLiveNodes`, `maxBatchCells`,
-      `meter`, with Rust's defaults and `nx-ir-options` for bad values.
-- [ ] 3.2 `session/meter.ts`: fuel and the meter report in the corpus form (D6).
-- [ ] 3.3 `session/bodies.ts`: the hole-body interface and the read context; the implementation over
-      the TypeScript IR evaluator (D5).
-- [ ] 3.4 `session/model.ts` and `session/place.ts`: the live tree in arrays by index, template
-      instances, fragments, scopes, component instances rendered in place, provide scopes and the
-      environment of each position, keys for `for` blocks, kept results for the call (D3).
-- [ ] 3.5 `session/encode.ts`: the sink interface, the value sink, and the encoder sink over
-      `@nx-lang/value-stream`'s writer, extended to producer batches (D4). Node ids in runs and the
-      string table in Rust's order.
-- [ ] 3.6 `renderOnce` in `index.ts`, with the README section and the `usage.fuel` member.
+- [ ] 3.1 `session/options.ts`: `maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`,
+      `maxBatchCells`, `maxCallDepth`, `maxRangeLength`, `maxInputSize`, `meter`, with Rust's
+      defaults and `nx-ir-options` for bad values; `maxOperations` and `origins` ignored (D6).
+- [ ] 3.2 `session/meter.ts`: fuel and the meter report in the records' form, set only for a call
+      that returns; `usage.fuel`.
+- [ ] 3.3 `session/schema.ts` and `session/derive.ts`: the stream schema and stream-template
+      derivation, ported from `nx-value-stream`'s `schema.rs` and `templates.rs`.
+- [ ] 3.4 `session/tables.ts`: the string table in first-use order and handler tokens, as Rust's
+      `session/tables.rs` numbers them; the node-id allocator in runs, as `nx_value_stream::NodeRuns`
+      held by Rust's `live.rs`.
+- [ ] 3.5 `session/bodies.ts`: the internal hole-body interface over the TypeScript IR evaluator,
+      covering every computation D5 lists.
+- [ ] 3.6 `session/live.ts`, `session/place.ts`, `session/engine.ts`: the live tree, instantiation,
+      fragments, scopes, components rendered in place, provide scopes and the environment of each
+      position, keys for `for` blocks, handlers in the output, kept results for the call (D3).
+- [ ] 3.7 `session/encode.ts`: `Root`, `Create` and `Instance` ops through `@nx-lang/value-stream`'s
+      writer; `maxBatchCells` and `maxLiveNodes` checked on the batch.
+- [ ] 3.8 `renderOnce` in the `session` entry (`package.json` `exports["./session"]`): build,
+      encode, `HostMirror` read, conversion to host values. Check that `dist/src/index.js` imports
+      nothing outside the package (D4).
 
-## 4. Conformance
+## 4. Part B: conformance
 
-- [ ] 4.1 `test/render-once.test.mjs` over the render-once records, the session scripts' starts and
-      the build model (D8), added to the package's `test` script.
-- [ ] 4.2 A test that a substitute hole-body implementation gives the same batch, fuel and meter.
-- [ ] 4.3 Tests for every scenario of the spec deltas.
-- [ ] 4.4 Any Rust bug parity finds: fix, corpus entry and a line in the change's design (D9).
+- [ ] 4.1 Rust: the render-once corpus runner records each entry's value as a `HostMirror`'s tagged
+      read of `Session::start`'s first batch for the entry;
+      regenerate `specs/value-stream/render-once/`.
+- [ ] 4.2 Goldens for numbers at untyped positions (`1.0`, `1`, `-0.0`, NaN and an integral float
+      beyond 2^53 at an element property and an `object` field), and the encoder rule open question 3
+      settles, with its deltas, in Rust if (a) is chosen.
+- [ ] 4.3 `test/render-once.test.mjs` over the records and the session scripts' starts (D8), in the
+      package's `test` script, with the expected-differences list.
+- [ ] 4.4 A test that wraps the default hole-body implementation and checks that every `hole` site,
+      and every `node` site of a computation D5 lists, in the meter report was asked for.
+- [ ] 4.4a Hand-written tests of the host form `renderOnce` returns (an int, a float, a handler's
+      `ActionHandler` record) and of an unbounded recursion of fragments failing with
+      `nx-ir-resource-limit` and no value (D3, D7).
+- [ ] 4.5 Tests for every scenario of the spec deltas.
+- [ ] 4.6 Any Rust bug parity finds: fix, corpus entry and a line in the design (D9).
 
 ## 5. Measure and document
 
-- [ ] 5.1 Record the package size before and after (minified, gzipped) in the PR, and add a
-      `renderOnce` workload to `runtime/typescript/bench`, compared with `evaluateFunction` on the same
-      program.
-- [ ] 5.2 `docs/nx-ir-format.md` (*TypeScript runtime*), `runtime/typescript/README.md`,
-      `specs/future.md` (*The TypeScript runtime has no session* now names what stage 2 adds).
+- [ ] 5.1 Record the size of the root entry and the `session` entry (minified, gzipped) before and
+      after in the PR, and add a `renderOnce` workload to `runtime/typescript/bench`, compared with
+      `evaluateFunction` on the same program. Build `@nx-lang/value-stream` first in the
+      `runtime-performance` job, give `compare.mjs` a temporary `node_modules` with its `dist` for
+      both revisions, skip the workload on a base without the `session` entry, and update the Rust
+      job's printed build hint and the `runtime-performance` job's comment (D4).
+- [ ] 5.2 `docs/nx-ir-format.md` (*TypeScript runtime*, the limit names), `runtime/typescript/README.md`,
+      `specs/value-stream/README.md` (records hold values, for function entrypoints only, not
+      lifecycle starts; the TypeScript runner),
+      `specs/future.md` (*The TypeScript runtime has no session* names what stage 2 adds).
 - [ ] 5.3 `openspec validate add-typescript-render-once --strict`.
