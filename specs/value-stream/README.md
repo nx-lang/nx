@@ -120,7 +120,7 @@ in the epoch before the session's, as a host that has not applied a reload batch
 `<script>.expected.json` holds a `start` entry and one entry of `steps` for each step. An entry
 whose `batch` is `true` wrote the next batch of the `.nxcs` file, and its `value` is the tagged
 value a mirror reads once that batch is applied. It also records `liveNodes`, the nodes the output
-holds, and `fuel`, the costed events of the call: the build for `start`, and for a flush the
+holds, `liveItems`, the rows and leaf items it holds, and `fuel`, the costed events of the call: the build for `start`, and for a flush the
 computations it ran, and `meter`, the call's [meter report](#meter-reports). An entry whose `batch`
 is `false` wrote nothing:
 
@@ -177,7 +177,12 @@ records only which limit a failed step reached, not where. Two kinds of file pin
   sweeps every value from `0` up to the least under which every call gives what it gives under
   the defaults. It lists each value at which an outcome changes, with the outcome of every call,
   the start first: `ok`, or the failure's code with `:` and the limit's name. A value not listed
-  gives what the listed value below it gives. `the_limit_probes_are_recorded` in
+  gives what the listed value below it gives. `crossed` holds the same kind of sweep with other
+  limits fixed (`fixed`, the limit swept in `swept`, its changes in `changes`), which pins where
+  a count rises among the fuel's charges and against the other count: `maxFuel` under each value
+  of a live limit under which the start fails, and under both live limits at one below the least
+  the start passes; and `maxLiveItems` under each value of `maxLiveNodes` below the least under
+  which every call gives what it gives under the defaults. `the_limit_probes_are_recorded` in
   `tests/session_scripts.rs` writes them with `NX_UPDATE_CORPUS=1` and compares them otherwise;
   every runtime that implements a session replays them, the TypeScript one at each start so far.
 
@@ -205,7 +210,8 @@ The TypeScript runtime runs both. `runtime/typescript/test/render-once.test.mjs`
 entry of `render-once/` with `renderOnce` of `@nx-lang/ir-runtime/session/metered` and compares the
 value, the fuel and the meter report, or the failure, with the record; and for every script here it
 applies the script's options, arguments and environment and compares the first batch's bytes, the
-mirror's value, the fuel, the live nodes and the meter report with the script's `start`. It runs
+mirror's value, the fuel, the live nodes, the live items and the meter report with the script's
+`start`. It runs
 nothing after the start: the steps wait for the TypeScript session. A difference fails the test,
 naming the program, the entry or script, and the first differing byte, site or path, so a record
 or script regenerated for a change to the Rust engine fails there until the TypeScript engine

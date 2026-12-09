@@ -2,6 +2,7 @@
   "start": {
     "batch": true,
     "fuel": 52,
+    "liveItems": 27,
     "liveNodes": 25,
     "meter": {
       "flushes": [
@@ -474,6 +475,7 @@
     {
       "batch": true,
       "fuel": 5,
+      "liveItems": 27,
       "liveNodes": 25,
       "meter": {
         "flushes": [
@@ -818,6 +820,7 @@
     {
       "batch": true,
       "fuel": 7,
+      "liveItems": 27,
       "liveNodes": 25,
       "meter": {
         "flushes": [
@@ -1163,6 +1166,7 @@
     {
       "batch": true,
       "fuel": 6,
+      "liveItems": 27,
       "liveNodes": 25,
       "meter": {
         "flushes": [
@@ -1578,6 +1582,7 @@
     {
       "batch": true,
       "fuel": 37,
+      "liveItems": 48,
       "liveNodes": 40,
       "meter": {
         "flushes": [
@@ -2159,6 +2164,7 @@
     {
       "batch": true,
       "fuel": 11,
+      "liveItems": 48,
       "liveNodes": 40,
       "meter": {
         "flushes": [
@@ -2687,6 +2693,7 @@
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 6,
       "liveNodes": 10,
       "meter": {
         "flushes": [
@@ -2852,6 +2859,7 @@
     {
       "batch": true,
       "fuel": 37,
+      "liveItems": 27,
       "liveNodes": 25,
       "meter": {
         "flushes": [
@@ -3257,6 +3265,7 @@
     {
       "batch": true,
       "fuel": 5,
+      "liveItems": 27,
       "liveNodes": 25,
       "meter": {
         "flushes": [

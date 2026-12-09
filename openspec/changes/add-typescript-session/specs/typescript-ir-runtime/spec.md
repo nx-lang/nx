@@ -173,8 +173,8 @@ records hold it: the code, with `:` and the limit's name when the diagnostic nam
 converted to the host form as `renderOnce` converts a mirror's read, then the fuel, or the failure
 in the same form. For every session script in
 `specs/value-stream/runtime/`, it SHALL apply the script's options, arguments and environment and
-compare the first batch's bytes, the mirror value, the fuel, the live nodes and the meter report with
-the script's `start`. A difference SHALL fail the test, naming the program, the entrypoint or
+compare the first batch's bytes, the mirror value, the fuel, the live nodes, the live items and the
+meter report with the script's `start`. A difference SHALL fail the test, naming the program, the entrypoint or
 script, and the first differing byte, site or path. Expected differences SHALL be a list in the
 runner, each naming a divergence `docs/nx-ir-format.md` documents. The runner SHALL run in the
 package's `test` script.
@@ -322,8 +322,8 @@ The TypeScript tests SHALL run every session script in `specs/value-stream/runti
 `startSession` on the metered entry, every step up to its first `reload` step, and compare every
 batch's bytes with the `.nxcs` file, undone batches included, and, step by step, the mirror value,
 the realized items and their values, item failures, effects, stale tokens, a failure's code and
-discarded inputs, an undo's discarded inputs, live nodes, fuel and the meter report with the
-script's expected file. A difference SHALL fail the test naming the script, the step and the first
+discarded inputs, an undo's discarded inputs, live nodes, live items, fuel and the meter report
+with the script's expected file. A difference SHALL fail the test naming the script, the step and the first
 differing byte, path or site. Expected differences SHALL be a list in the runner, each naming a
 divergence `docs/nx-ir-format.md` documents. After every step that fails, the runner SHALL check that
 the session's state, as the package's tests can dump it, is what Rust's session holds after the

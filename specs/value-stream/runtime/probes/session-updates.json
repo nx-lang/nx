@@ -1,4 +1,2259 @@
 {
+  "crossed": [
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 17
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 0
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 17
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 1
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 24
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 2
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 24
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 3
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 31
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 4
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 31
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 5
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 42
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 6
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 42
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 7
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 49
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 8
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 49
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 9
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 56
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 10
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 56
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 11
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 64
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 12
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 65
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 13
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 69
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 14
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 70
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 15
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 74
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 16
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 75
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 17
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 79
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 18
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 79
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 19
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 79
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 20
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 79
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 21
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 79
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 22
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 5
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 0
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 10
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 1
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 11
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 2
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 14
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 3
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 16
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 4
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 17
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 5
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 17
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 6
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 18
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 7
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 21
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 8
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 23
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 9
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 24
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 10
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 24
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 11
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 25
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 12
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 28
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 13
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 30
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 14
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 31
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 15
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 35
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 16
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 36
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 17
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 39
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 18
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 41
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 19
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 42
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 20
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 42
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 21
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 43
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 22
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 46
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 23
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 48
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 24
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 49
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 25
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 49
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 26
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 50
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 27
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 53
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 28
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 55
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 29
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 56
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 30
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 60
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 31
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 62
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 32
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 64
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 33
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 64
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 34
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 65
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 35
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 67
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 36
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 69
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 37
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 69
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 38
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 70
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 39
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 72
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 40
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 74
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 41
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 74
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 42
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 76
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 43
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 77
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 44
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 78
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 45
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 79
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 46
+      },
+      "swept": "maxFuel"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 6
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 0
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 6
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 1
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 11
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 2
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 11
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 3
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 16
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 4
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 16
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 5
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 21
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 6
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 21
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 7
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 26
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 8
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 26
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 9
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 31
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 10
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 31
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 11
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 34
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 12
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 35
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 13
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 38
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 14
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 39
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 15
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 42
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 16
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 43
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 17
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 47
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 18
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 47
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 19
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 47
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 20
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 47
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 21
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveNodes"
+          ],
+          "value": 47
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 22
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok"
+          ],
+          "value": 47
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok"
+          ],
+          "value": 48
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveNodes",
+            "ok",
+            "ok"
+          ],
+          "value": 52
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 23
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok"
+          ],
+          "value": 47
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok"
+          ],
+          "value": 48
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveNodes",
+            "ok",
+            "ok"
+          ],
+          "value": 52
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 24
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok"
+          ],
+          "value": 47
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok"
+          ],
+          "value": 48
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveNodes",
+            "ok",
+            "ok"
+          ],
+          "value": 57
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 25
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok"
+          ],
+          "value": 47
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok"
+          ],
+          "value": 48
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveNodes",
+            "ok",
+            "ok"
+          ],
+          "value": 57
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 26
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok"
+          ],
+          "value": 47
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok"
+          ],
+          "value": 48
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveNodes",
+            "ok",
+            "ok"
+          ],
+          "value": 60
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 27
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok"
+          ],
+          "value": 47
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveItems",
+            "ok",
+            "ok"
+          ],
+          "value": 48
+        },
+        {
+          "outcomes": [
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "ok",
+            "nx-ir-resource-limit:maxLiveNodes",
+            "ok",
+            "ok"
+          ],
+          "value": 61
+        }
+      ],
+      "fixed": {
+        "maxLiveNodes": 28
+      },
+      "swept": "maxLiveItems"
+    },
+    {
+      "changes": [
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxFuel"
+          ],
+          "value": 0
+        },
+        {
+          "outcomes": [
+            "nx-ir-resource-limit:maxLiveItems"
+          ],
+          "value": 79
+        }
+      ],
+      "fixed": {
+        "maxLiveItems": 46,
+        "maxLiveNodes": 22
+      },
+      "swept": "maxFuel"
+    }
+  ],
   "limits": {
     "maxFuel": [
       {

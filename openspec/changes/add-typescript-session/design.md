@@ -22,7 +22,8 @@ and the calls), and `reload.rs`/`reloading.rs` (stage 3). `sdk-wasm`'s `NxSessio
 The session scripts in `specs/value-stream/runtime/` are the contract: 70 scripts, of which 19 hold
 a `reload` step, 3 an `undoFlush` and 14 a `realizeItem`. Each records the batches end to end in
 `.nxcs` and, per step, the mirror value, realized items, effects, stale tokens, failures,
-discarded inputs, live nodes, fuel and the meter report. A failed step records only its code and
+discarded inputs, live nodes, live items, fuel and the meter report. A failed step records only
+its code and
 the limit's name, not where in the call it failed.
 
 The plan's stages:
@@ -799,7 +800,8 @@ step up to its first step of a kind not yet implemented (`reload` at the end of 
 `realizeItem`, `reset` and `undoFlush` too in earlier parts, D15), compares each batch's bytes with
 the `.nxcs` file (an undone batch too), the mirror value, realized items and their values, item
 failures, effects, stale tokens, a failure's code and discarded inputs, an undo's discarded
-inputs, live nodes, fuel and the meter report with `expected.json`. It names the script, the step
+inputs, live nodes, live items, fuel and the meter report with `expected.json`. It names the
+script, the step
 and the first differing byte, path or site. A list in the runner names each script it cuts and
 where. Its expected-differences list starts empty. After each failed step it checks the
 session's `$session.dump` against the state D5 gives for that kind of call: for a failed flush or
@@ -832,6 +834,18 @@ every call's outcome. TypeScript's render-once runner replays the start of each 
 value and at the value below it, 9 sweeps; the steps wait for part B1. The start is the call that
 needs the most fuel in all three scripts, so the fuel sweeps change only the start; fuel per
 flush is pinned by the scripts' recorded fuel.
+
+*Crossed sweeps (review RF32).* A sweep of one limit with the others at their defaults cannot see
+which of two tight limits fires first, so a count moved past a charge (a row counted after its
+iteration) passed every test. Each probe also holds `crossed` sweeps, written by the same test:
+`maxFuel` under each value of `maxLiveNodes`, and of `maxLiveItems`, under which the start fails,
+and under both at one below the least the start passes; and `maxLiveItems` under each value of
+`maxLiveNodes` below the least under which every call gives what it gives under the defaults. The
+three probes hold 208 of them; TypeScript replays each start as it replays the single sweeps.
+Moving the row's count after its iteration charge, or a new leaf's count after its items are
+placed, in Rust fails `the_limit_probes_are_recorded`; the first in TypeScript fails the replay.
+The scripts record `liveItems` beside `liveNodes` (review RF33), and the render-once runner
+compares it at each start.
 
 **Differential stress.** `crates/nx-ir-runtime/tests/session_stress.rs` gains
 `NX_SESSION_STRESS_EMIT=<dir>`, which writes each run's steps as a session script with its `.nxcs`

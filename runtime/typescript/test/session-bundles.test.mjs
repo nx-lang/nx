@@ -99,7 +99,7 @@ function outcome(build, program, root, args, options) {
   const meter = {};
   try {
     const rendered = build.$session.render(program, root, args, { ...options, meter });
-    return { batch: Buffer.from(rendered.batch).toString("hex"), fuel: rendered.fuel, liveNodes: rendered.liveNodes, meter };
+    return { batch: Buffer.from(rendered.batch).toString("hex"), fuel: rendered.fuel, liveNodes: rendered.liveNodes, liveItems: rendered.liveItems, meter };
   } catch (error) {
     const diagnostic = error?.diagnostics?.[0];
     if (diagnostic === undefined) {
@@ -121,7 +121,7 @@ function compare(label, program, root, args, options) {
   if (right.failure === undefined && right.meter.sites !== undefined) {
     reported += 1;
   }
-  if (left.failure !== right.failure || left.batch !== right.batch || left.fuel !== right.fuel || left.liveNodes !== right.liveNodes) {
+  if (left.failure !== right.failure || left.batch !== right.batch || left.fuel !== right.fuel || left.liveNodes !== right.liveNodes || left.liveItems !== right.liveItems) {
     differing.push(`${label}: guarded ${left.failure ?? `${left.fuel} fuel`}, metered ${right.failure ?? `${right.fuel} fuel`}${left.batch === right.batch ? "" : ", and the batches differ"}`);
   }
 }

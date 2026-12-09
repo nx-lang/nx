@@ -2,6 +2,7 @@
   "start": {
     "batch": true,
     "fuel": 23,
+    "liveItems": 14,
     "liveNodes": 6,
     "meter": {
       "flushes": [
@@ -193,6 +194,7 @@
     {
       "batch": true,
       "fuel": 8,
+      "liveItems": 19,
       "liveNodes": 8,
       "meter": {
         "flushes": [
@@ -374,6 +376,7 @@
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 19,
       "liveNodes": 8,
       "meter": {
         "flushes": [
@@ -498,6 +501,7 @@
     {
       "batch": true,
       "fuel": 1,
+      "liveItems": 19,
       "liveNodes": 8,
       "meter": {
         "flushes": [
@@ -622,6 +626,7 @@
     {
       "batch": true,
       "fuel": 2,
+      "liveItems": 9,
       "liveNodes": 4,
       "meter": {
         "flushes": [
@@ -737,6 +742,7 @@
     {
       "batch": true,
       "fuel": 0,
+      "liveItems": 9,
       "liveNodes": 4,
       "meter": {
         "flushes": [

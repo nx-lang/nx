@@ -7,8 +7,9 @@
  * program's `program.json`; the mirror's tagged read of the batch must be the recorded value, then
  * the fuel and the meter report, or the failure as the records hold it: the code, with `:` and the
  * limit's name when the diagnostic names a limit. For a script, the first batch's bytes, the
- * mirror value, the fuel, the live nodes and the meter report must be the script's `start`. For a
- * limit probe (`runtime/probes/`), the start's outcome at each value where it changes. A
+ * mirror value, the fuel, the live nodes, the live items and the meter report must be the script's
+ * `start`. For a limit probe (`runtime/probes/`), the start's outcome at each value where it changes,
+ * in each sweep and each crossed sweep. A
  * difference fails, naming the program, the entrypoint or script, and the first differing byte,
  * site or path.
  *
@@ -281,6 +282,9 @@ for (const name of readdirSync(scriptsRoot).sort()) {
       if (found.liveNodes !== start.liveNodes) {
         throw new Error(`the live nodes differ: found ${found.liveNodes}, expected ${start.liveNodes}`);
       }
+      if (found.liveItems !== start.liveItems) {
+        throw new Error(`the live items differ: found ${found.liveItems}, expected ${start.liveItems}`);
+      }
       sameMeter(found.meter, start.meter);
     });
   }
@@ -289,20 +293,33 @@ for (const name of readdirSync(scriptsRoot).sort()) {
 // ---------------------------------------------------------------------------- the limit probes
 
 // Each probe lists, for `maxFuel`, `maxLiveNodes` and `maxLiveItems`, the values at which a call
-// of its script changes its outcome, with the outcome of every call, the start first. The start
-// is replayed at each listed value and at the value below it, which gives what the listed value
-// before it gives; the steps wait for the TypeScript session.
+// of its script changes its outcome, with the outcome of every call, the start first; and the
+// crossed sweeps, the same for one limit with others fixed, which pin where a count rises among the
+// charges and against the other count. The start is replayed at each listed value and at the value
+// below it, which gives what the listed value before it gives; the steps wait for the TypeScript
+// session.
 let probes = 0;
+let crossed = 0;
 const probesRoot = join(scriptsRoot, "probes");
 for (const file of existsSync(probesRoot) ? readdirSync(probesRoot).sort() : []) {
   const probe = JSON.parse(readFileSync(join(probesRoot, file), "utf8"));
   const script = JSON.parse(readFileSync(join(scriptsRoot, probe.script), "utf8"));
-  for (const [limit, changes] of Object.entries(probe.limits)) {
-    probes += 1;
-    check(`probe ${probe.script} ${limit}`, () => {
+  const sweeps = [
+    ...Object.entries(probe.limits).map(([swept, changes]) => ({ fixed: {}, swept, changes })),
+    ...(probe.crossed ?? []),
+  ];
+  for (const { fixed, swept, changes } of sweeps) {
+    const isCrossed = Object.keys(fixed).length > 0;
+    if (isCrossed) {
+      crossed += 1;
+    } else {
+      probes += 1;
+    }
+    const under = Object.entries(fixed).map(([limit, value]) => `${limit} ${value}, `).join("");
+    check(`probe ${probe.script} ${under}${swept}`, () => {
       const program = link(loadProgram(script.program), script.module);
       const startOf = (value) => {
-        const options = { ...script.options, [limit]: value };
+        const options = { ...script.options, ...fixed, [swept]: value };
         delete options.maxStackBytes;
         if (Object.keys(script.environment ?? {}).length > 0) {
           options.environment = environment(script.environment);
@@ -317,7 +334,7 @@ for (const file of existsSync(probesRoot) ? readdirSync(probesRoot).sort() : [])
         for (const [value, wanted] of cases) {
           const found = startOf(value);
           if (found !== wanted) {
-            throw new Error(`with ${limit} ${value} the start gives ${found}, expected ${wanted}`);
+            throw new Error(`with ${under}${swept} ${value} the start gives ${found}, expected ${wanted}`);
           }
         }
       });
@@ -325,13 +342,13 @@ for (const file of existsSync(probesRoot) ? readdirSync(probesRoot).sort() : [])
   }
 }
 
-console.log(`# ${roots} render-once records, ${scripts} session script starts and ${probes} limit probes: ${passed} pass, ${failures} fail, ${expected.size} expected differences`);
+console.log(`# ${roots} render-once records, ${scripts} session script starts, ${probes} limit probes and ${crossed} crossed sweeps: ${passed} pass, ${failures} fail, ${expected.size} expected differences`);
 if (differing.length > 0 && process.env.NX_RENDER_LIST) {
   console.log(differing.join("\n"));
 }
 if (failures > 0) {
   process.exitCode = 1;
-} else if (only === undefined && (roots < 400 || scripts < 60 || probes < 9)) {
-  console.log(`not ok - the corpus is smaller than it was: ${roots} records, ${scripts} scripts and ${probes} probes`);
+} else if (only === undefined && (roots < 400 || scripts < 60 || probes < 9 || crossed < 100)) {
+  console.log(`not ok - the corpus is smaller than it was: ${roots} records, ${scripts} scripts, ${probes} probes and ${crossed} crossed sweeps`);
   process.exitCode = 1;
 }

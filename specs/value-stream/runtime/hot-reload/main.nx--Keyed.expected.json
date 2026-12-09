@@ -2,6 +2,7 @@
   "start": {
     "batch": true,
     "fuel": 33,
+    "liveItems": 17,
     "liveNodes": 8,
     "meter": {
       "flushes": [
@@ -265,6 +266,7 @@
     {
       "batch": true,
       "fuel": 5,
+      "liveItems": 17,
       "liveNodes": 8,
       "meter": {
         "flushes": [
@@ -395,6 +397,7 @@
     {
       "batch": true,
       "fuel": 33,
+      "liveItems": 17,
       "liveNodes": 8,
       "meter": {
         "flushes": [

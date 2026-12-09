@@ -172,6 +172,7 @@ fn wrote(
         "batch": true,
         "value": mirror.read_tagged(),
         "liveNodes": session.live_nodes(),
+        "liveItems": session.live_items(),
         "fuel": session.fuel_spent(),
     });
     with_items(session, mirror, &mut recorded);
@@ -780,32 +781,98 @@ thread_local! {
     static PROBING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// The differential probe of D14 for one program: for each limit, every value from `0` up to
-/// the least under which every call gives what it gives under the defaults is run, and each value at which a call's outcome
-/// changes is listed with the outcomes of every call, the start first. A value not listed
-/// gives what the listed value below it gives.
+/// The changes of one sweep: `script` with the options `fixed` set is run under every value of
+/// `swept` from `0` until a run gives what it gives with `swept` at its default, and each value at
+/// which a call's outcome changes is listed with the outcomes of every call, the start first. A
+/// value not listed gives what the listed value below it gives.
+fn sweep(
+    corpus: &BTreeMap<String, CorpusProgram>,
+    script: &Json,
+    fixed: &[(&str, u64)],
+    swept: &str,
+) -> Vec<Json> {
+    let script = fixed.iter().fold(script.clone(), |script, (limit, value)| {
+        limited(&script, limit, *value)
+    });
+    let unlimited = outcomes(&run(corpus, &script).1);
+    let mut changes: Vec<Json> = Vec::new();
+    let mut last: Option<Vec<String>> = None;
+    for value in 0..100_000 {
+        let found = outcomes(&run(corpus, &limited(&script, swept, value)).1);
+        if last.as_ref() != Some(&found) {
+            changes.push(json!({ "value": value, "outcomes": found }));
+            last = Some(found.clone());
+        }
+        if found == unlimited {
+            return changes;
+        }
+    }
+    panic!("{swept}: no value under 100,000 gives what the default gives");
+}
+
+/// The least value of a live limit, from its sweep, under which the start succeeds.
+fn start_peak(changes: &[Json]) -> u64 {
+    changes
+        .iter()
+        .find(|change| change["outcomes"][0] == "ok")
+        .and_then(|change| change["value"].as_u64())
+        .expect("a value under which the start succeeds")
+}
+
+/// The differential probe of D14 for one program.
+///
+/// <para>`limits` holds, for each limit, its sweep with the other limits at their defaults.
+/// `crossed` holds sweeps with other limits fixed, which pin where a count rises among the
+/// charges and against the other count: `maxFuel` under each value of a live limit under which
+/// the start fails, and under both live limits one below the least the start passes; and
+/// `maxLiveItems` under each value of `maxLiveNodes` below the least under which every call
+/// gives what it gives under the defaults.</para>
 fn probe(corpus: &BTreeMap<String, CorpusProgram>, program: &str, script: &str) -> Json {
     let path = runtime_root().join(program).join(script);
     let base: Json =
         serde_json::from_str(&fs::read_to_string(&path).expect("a script")).expect("a script");
     let mut limits = serde_json::Map::new();
-    let unlimited = outcomes(&run(corpus, &base).1);
     for limit in PROBED {
-        let mut changes: Vec<Json> = Vec::new();
-        let mut last: Option<Vec<String>> = None;
-        for value in 0..100_000 {
-            let found = outcomes(&run(corpus, &limited(&base, limit, value)).1);
-            if last.as_ref() != Some(&found) {
-                changes.push(json!({ "value": value, "outcomes": found }));
-                last = Some(found.clone());
-            }
-            if found == unlimited {
-                break;
-            }
-        }
-        limits.insert(limit.to_string(), Json::Array(changes));
+        limits.insert(
+            limit.to_string(),
+            Json::Array(sweep(corpus, &base, &[], limit)),
+        );
     }
-    json!({ "script": format!("{program}/{script}"), "limits": limits })
+    let crossing = |fixed: &[(&str, u64)], swept: &str| {
+        let fixed_json: serde_json::Map<String, Json> = fixed
+            .iter()
+            .map(|(limit, value)| (limit.to_string(), json!(value)))
+            .collect();
+        json!({ "fixed": fixed_json, "swept": swept, "changes": sweep(corpus, &base, fixed, swept) })
+    };
+    let peak_of = |limit: &str| {
+        let changes = limits[limit].as_array().expect("a sweep");
+        let least = changes
+            .last()
+            .and_then(|change| change["value"].as_u64())
+            .expect("a sweep's last value");
+        (start_peak(changes), least)
+    };
+    let mut crossed = Vec::new();
+    for live in ["maxLiveNodes", "maxLiveItems"] {
+        for value in 0..peak_of(live).0 {
+            crossed.push(crossing(&[(live, value)], "maxFuel"));
+        }
+    }
+    for value in 0..peak_of("maxLiveNodes").1 {
+        crossed.push(crossing(&[("maxLiveNodes", value)], "maxLiveItems"));
+    }
+    let (nodes, _) = peak_of("maxLiveNodes");
+    let (items, _) = peak_of("maxLiveItems");
+    crossed.push(crossing(
+        &[("maxLiveNodes", nodes - 1), ("maxLiveItems", items - 1)],
+        "maxFuel",
+    ));
+    json!({
+        "script": format!("{program}/{script}"),
+        "limits": limits,
+        "crossed": crossed,
+    })
 }
 
 /// Every script on disk, in path order.
