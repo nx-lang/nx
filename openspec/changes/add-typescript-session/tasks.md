@@ -143,7 +143,7 @@
       holes in hole-list order, component bodies, blocks before content, overrides before bodies,
       rows in new order); record checks; computations created during the flush run at once; drop
       and free, with string counts released as content is dropped on the byte path.
-- [ ] 6.4 Kept results across flushes: variants by classification, changed-at and verified-at
+- [x] 6.4 Kept results across flushes: variants by classification, changed-at and verified-at
       revisions, records of direct inputs, validation stopping at the first input that does not
       hold, dropping unreferenced variants (the dependency records stage 1 left out).
 - [x] 6.5 If blocks keep the same branch and switch with one splice; for blocks match rows by key

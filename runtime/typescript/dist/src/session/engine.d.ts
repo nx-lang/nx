@@ -11,7 +11,7 @@
  * symbolic ops, children before parents, which `encode.ts` turns into a batch. The build is in
  * `place.ts`.</para>
  */
-import { type EnvironmentTrack, type KeptInput, type NxEnvironment } from "../environment.js";
+import { type DerivedSource, type EnvironmentTrack, type KeptInput, type NxEnvironment } from "../environment.js";
 import { NxFragment, evalNode, type EngineHooks, type EvalContext, type Evaluation } from "../evaluate.js";
 import type { NxCanonicalValue } from "../host.js";
 import { type NxIrImage, type NxPreparedModule, type PreparedDeclaration } from "../image.js";
@@ -24,6 +24,7 @@ import { Meter, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Schema, type Declared } from "./schema.js";
 import { Journaled, type CompRef } from "./journal.js";
+import { type VariantId } from "./kept.js";
 /** What a computation read: the cells, its direct inputs of the environment, and what it made that holds its place. */
 export interface Reads {
     readonly cells: readonly CellRef[];
@@ -243,6 +244,8 @@ export declare class Engine implements EngineHooks {
     ops: SOp[];
     /** Whether the call keeps derived results and takes the ones kept: a build or a flush does, a handler does not. */
     keeping: boolean;
+    /** The records the call wrote or dropped: the computation, the inputs it held and the ones it holds now. */
+    links: (readonly [CompRef, readonly KeptInput[], readonly KeptInput[]])[];
     constructor(program: NxPreparedProgram, limits: SessionLimits, evaluation: Evaluation, bodies: HoleBodies);
     get schema(): Schema;
     /**
@@ -311,15 +314,28 @@ export declare class Engine implements EngineHooks {
     record(at: CompRef): void;
     /** Runs `work` in the environment `environment` names, with the kept results found valid for that place. */
     inEnvironment<T>(context: EvalContext, node: number, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], work: () => T): T;
+    /**
+     * The kept variant of `key` this use may take, entered into the call's own reuse, or `undefined`
+     * when the session keeps none valid here or the call keeps nothing.
+     */
     takeKept(evaluation: Evaluation, key: unknown, start: number): {
         value: NxCanonicalValue;
     } | undefined;
     /** Starts a call: what an earlier call found valid at its places is forgotten. */
     beginCall(keeping: boolean): void;
+    /**
+     * Ends a call that keeps results: the store takes the revisions the call found variants valid at
+     * and the records it wrote or dropped, and drops every variant nothing holds an edge to. A call
+     * that fails does not come here, and its tree, with what it kept, is dropped.
+     */
+    endCall(): void;
     /** A new revision of the environment, in which the root values of `keys` changed. */
     changeRoots(keys: ReadonlySet<string>): void;
     beginDerived(): unknown;
-    endDerived(mark: unknown, evaluation: Evaluation, key: unknown, _start: number, value: NxCanonicalValue, track: EnvironmentTrack, passed: number | undefined): boolean;
+    endDerived(mark: unknown, evaluation: Evaluation, key: unknown, source: DerivedSource | undefined, value: NxCanonicalValue, track: EnvironmentTrack, passed: number | undefined): {
+        readonly variant: VariantId | undefined;
+        readonly reusable: boolean;
+    };
     /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */
     stream(module: number, template: number, tnode: number, ns: number): Stream;
     /** How the component template node `tnode` of template `template`, whose construction is `node`, gives its props. */

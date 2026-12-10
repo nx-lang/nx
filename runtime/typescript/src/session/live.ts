@@ -14,6 +14,7 @@ import type { PreparedDeclaration, PreparedField } from "../image.js";
 import type { LinkedModule } from "../link.js";
 import type { StreamInfo } from "./engine.js";
 import type { KeptInput } from "../environment.js";
+import { KeptStore, dumpInput } from "./kept.js";
 import type { Sv } from "./commit.js";
 import { compIndex, compSlot, type CompRef, type MarkedComp, type MarkedTree } from "./journal.js";
 import { pageCopy, slotCopy, wholeCopy } from "./probe.js";
@@ -396,19 +397,18 @@ export class Live implements MarkedTree {
     this.running = from.running;
   }
 
-  #kept: KeptStore = { revision: 0, roots: new Map(), variants: new Map() };
+  #kept = new KeptStore();
   #keptShared = false;
 
-  /** The results kept across calls, and the revision of each root value of the environment. */
-  get kept(): Readonly<KeptStore> {
+  /** The results kept across calls, with the revision of each root value of the environment. */
+  get kept(): KeptStore {
     return this.#kept;
   }
 
   /** The kept results, to write: copied whole the first time a call writes them. */
   keptMut(): KeptStore {
     if (this.#keptShared) {
-      const from = this.#kept;
-      this.#kept = { revision: from.revision, roots: new Map(from.roots), variants: new Map(from.variants) };
+      this.#kept = new KeptStore(this.#kept);
       this.#keptShared = false;
       wholeCopy();
     }
@@ -509,7 +509,10 @@ export class Live implements MarkedTree {
     for (const id of this.ids()) {
       slots.push(dumpSlot(this.#slots.get(id)!, this.generation(id)));
     }
-    return { slots, liveNodes: this.liveNodes, liveItems: this.liveItems, sequence: this.sequence, runs: this.#runs.dump(), free: [...this.#free] };
+    return {
+      slots, liveNodes: this.liveNodes, liveItems: this.liveItems, sequence: this.sequence, runs: this.#runs.dump(), free: [...this.#free],
+      kept: this.#kept.dump(),
+    };
   }
 
   // ------------------------------------------------------------------------------------ writing
@@ -982,7 +985,8 @@ const EMPTY: readonly NxCanonicalValue[] = [];
 
 function dumpSlot(slot: Slot, generation: number): unknown {
   const cell = (held: Cell): unknown => [held.value, [...held.readers].sort((left, right) => left - right)];
-  const comp = (held: Comp): unknown => [held.cells, held.inputs.length, held.overridden, held.captured, held.sources, held.around];
+  const comp = (held: Comp): unknown =>
+    [held.cells, held.inputs.map(dumpInput), held.verified, held.overridden, held.captured, held.sources, held.around];
   const made = (held: Made | undefined): unknown =>
     (held === undefined ? null : [held.module, held.template, held.tnode, held.ns, held.creator ?? null, held.through, held.captures.map(([at, c]) => [at, cell(c)])]);
   const plain = (held: readonly Plain[]): unknown => held.map((entry) => [comp(entry.comp), entry.values]);
@@ -1002,15 +1006,4 @@ function dumpSlot(slot: Slot, generation: number): unknown {
     case "block":
       return { ...base, node: slot.node, comp: comp(slot.comp), content: slot.content, len: slot.len, listed: slot.listed };
   }
-}
-
-/**
- * What a session keeps of derived results from one call to the next: the revision counter, the
- * revision at which each root value of the environment last changed, and the variants of each
- * result. A list of variants is replaced, never written in place.
- */
-export interface KeptStore {
-  revision: number;
-  readonly roots: Map<string, number>;
-  readonly variants: Map<unknown, readonly unknown[]>;
 }

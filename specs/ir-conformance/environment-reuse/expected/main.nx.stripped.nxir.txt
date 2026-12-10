@@ -1,6 +1,6 @@
-module main.nx fingerprint 112762604960138090
-requires environment-v1 environment-v2
-entrypoints functions [sized darkAccent lightAccent frenchAccent redAccent darkTone spaceOne tripledOne defaultTwice valueTwice valueOverride modeOverride unrelatedOverride branchNotTaken equalOverride fieldOverride bundleReads formulaTwice formulaOverride chain dive deepRead deepFresh] components []
+module main.nx fingerprint 3154165011707812141
+requires environment-v1 environment-v2 environment-v4
+entrypoints functions [sized darkAccent lightAccent frenchAccent redAccent darkTone spaceOne tripledOne defaultTwice valueTwice valueOverride modeOverride unrelatedOverride branchNotTaken equalOverride fieldOverride bundleReads formulaTwice formulaOverride chain dive deepRead deepFresh toned] components []
 
 union Mode
   case light constant
@@ -153,6 +153,11 @@ function deepRead(): int+ =
 function deepFresh(): int =
   dive(95)
 
+function toned() =
+  content {
+    <span tone=env.tone accent=env.color.accent />
+  }
+
 provide sized(env.scale)
 
 templates
@@ -164,3 +169,7 @@ templates
     <Colors> @11
       accent="navy"
       surface="black"
+  template @158 in toned
+    <span> @158
+      tone={hole 0: value @155}
+      accent={hole 1: value @157}

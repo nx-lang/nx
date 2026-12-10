@@ -791,6 +791,7 @@
         "environment-inline-provide",
         "environment-placed-content",
         "environment-placed-handlers",
+        "environment-reuse",
         "environment-values-at-read",
         "evaluation-cost",
         "expressions",
@@ -806,6 +807,7 @@
         "environment",
         "environment-placed-content",
         "environment-placed-handlers",
+        "environment-reuse",
         "environment-values-at-read",
         "realized-items",
         "session-updates"

@@ -386,7 +386,10 @@ class Session<R> implements NxSession<R> {
         beginEnvironment(this.#program, evaluation);
         evaluation.env.tracks = [];
         try {
-          return work(engine);
+          const value = work(engine);
+          // What the call kept, and the records it wrote, in the store's reverse indexes.
+          engine.endCall();
+          return value;
         } finally {
           this.#fuel = engine.meter.spent;
         }

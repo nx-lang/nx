@@ -882,6 +882,10 @@ function listOps(engine, node, field, offset, changes) {
 }
 // ---------------------------------------------------------------------------------------- dropping
 function forget(engine, at, comp) {
+    if (comp.inputs.length > 0) {
+        engine.links.push([at, comp.inputs, []]);
+    }
+    // A computation that is dropped takes its mark with it.
     engine.tables.clearMark(at);
     engine.live.forget(at, comp);
 }

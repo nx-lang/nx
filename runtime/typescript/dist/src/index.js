@@ -4698,10 +4698,12 @@ __export(evaluate_exports, {
 var environment_exports = {};
 __export(environment_exports, {
   NxEnvironment: () => NxEnvironment,
+  addInput: () => addInput,
   addUse: () => addUse,
   beginEnvironment: () => beginEnvironment,
   bundleEntriesOf: () => bundleEntriesOf,
   capturedOverrides: () => capturedOverrides,
+  derivedOf: () => derivedOf,
   derivedResult: () => derivedResult,
   enterKept: () => enterKept,
   environment: () => environment,
@@ -4714,12 +4716,14 @@ __export(environment_exports, {
   evalEnvironmentRead: () => evalEnvironmentRead,
   inEnvironment: () => inEnvironment,
   newEnvironmentState: () => newEnvironmentState,
+  newTrack: () => newTrack,
   nodeChildren: () => nodeChildren,
   overrideEntry: () => overrideEntry,
   placeSets: () => placeSets,
   provideCells: () => provideCells,
   pushEnvironmentLayer: () => pushEnvironmentLayer,
   pushedTouches: () => pushedTouches,
+  resolvedVariant: () => resolvedVariant,
   rootEnvironment: () => rootEnvironment,
   slotsRead: () => slotsRead,
   stampEnvironment: () => stampEnvironment,
@@ -5430,12 +5434,29 @@ function environmentByHostName(index, name) {
   }
   fail("nx-ir-environment-name", `The program declares no environment value named '${name}'.`);
 }
+function newTrack(kind) {
+  return { kind, leaves: /* @__PURE__ */ new Set(), low: void 0, inputs: [], edges: [], ownInputs: [] };
+}
 function addInput(track, input) {
   const keyed = (kind) => kind === "root" || kind === "override" || kind === "unchecked";
-  const known2 = track.inputs.some((held) => keyed(held.kind) && keyed(input.kind) ? held.key === input.key : held.kind === input.kind);
+  const known2 = track.inputs.some((held) => {
+    if (held.kind === "edge" || input.kind === "edge") {
+      return held.kind === "edge" && input.kind === "edge" && held.id === input.id;
+    }
+    return keyed(held.kind) && keyed(input.kind) ? held.key === input.key : held.kind === input.kind;
+  });
   if (!known2) {
     track.inputs.push(input);
   }
+}
+function addEdge(track, variant) {
+  if (track.kind === "read") {
+    if (!track.edges.includes(variant)) {
+      track.edges.push(variant);
+    }
+    return;
+  }
+  addInput(track, { kind: "edge", id: variant });
 }
 function lowest(left, right) {
   return left === void 0 ? right : right === void 0 ? left : Math.min(left, right);
@@ -5449,8 +5470,31 @@ function addUse(state, use) {
     top.leaves.add(leaf);
   }
   top.low = lowest(top.low, use.passed);
-  for (const input of use.inputs) {
+  if (use.variant !== void 0) {
+    addEdge(top, use.variant);
+    return;
+  }
+  for (const input of use.inputs ?? []) {
     addInput(top, input);
+  }
+}
+function inputsMark(state) {
+  const top = state.tracks?.[state.tracks.length - 1];
+  return top === void 0 ? void 0 : [top.inputs.length, top.edges.length];
+}
+function takeOwnInputs(state, mark) {
+  const top = state.tracks?.[state.tracks.length - 1];
+  if (mark === void 0 || top === void 0) {
+    return;
+  }
+  const [inputs, edges] = mark;
+  if (inputs < top.inputs.length) {
+    top.ownInputs.push(...top.inputs.splice(inputs));
+  }
+  if (edges < top.edges.length) {
+    for (const id of top.edges.splice(edges)) {
+      top.ownInputs.push({ kind: "edge", id });
+    }
   }
 }
 function endRead(state, key, info) {
@@ -5468,18 +5512,31 @@ function endRead(state, key, info) {
   }
   const nested = track.low;
   parent.low = lowest(parent.low, lowest(nested, info.low));
+  let forwardEdges = true;
   if (!info.ownWhole && !info.capped) {
     if (info.host) {
       if (nested === void 0) {
         if (info.beneath !== void 0) {
-          addInput(parent, { kind: "override", key, value: info.beneath, lookup: [] });
+          addInput(parent, { kind: "override", key, value: info.beneath, lookup: [...track.leaves] });
+        }
+        for (const input of track.ownInputs) {
+          addInput(parent, input);
         }
         return;
       }
       addInput(parent, { kind: "unchecked", key });
     } else {
-      addInput(parent, { kind: "root", key, edges: [] });
+      addInput(parent, { kind: "root", key, edges: [...track.edges] });
+      forwardEdges = false;
     }
+  }
+  if (forwardEdges) {
+    for (const edge of track.edges) {
+      addEdge(parent, edge);
+    }
+  }
+  for (const input of track.ownInputs) {
+    addInput(parent, input);
   }
   for (const input of track.inputs) {
     addInput(parent, input);
@@ -5632,7 +5689,7 @@ function noteEnvironmentRead(state, key) {
     }
   }
 }
-function derivedResult(evaluation, key, work) {
+function derivedResult(evaluation, key, source, work) {
   const state = evaluation.env;
   const start = state.layers.length;
   const kept = state.derived.get(key);
@@ -5665,9 +5722,9 @@ function derivedResult(evaluation, key, work) {
     state.derived.set(key, { value, reads: recording.reads, tracked: void 0 });
     return value;
   }
-  return derivedForEngine(evaluation, engine, key, start, work);
+  return derivedForEngine(evaluation, engine, key, source, start, work);
 }
-function derivedForEngine(evaluation, engine, key, start, work) {
+function derivedForEngine(evaluation, engine, key, source, start, work) {
   const state = evaluation.env;
   const taken = engine.takeKept(evaluation, key, start);
   if (taken !== void 0) {
@@ -5677,7 +5734,7 @@ function derivedForEngine(evaluation, engine, key, start, work) {
   state.evaluating.push(recording);
   const tracks = state.tracks;
   const depth = tracks.length;
-  const track = { leaves: /* @__PURE__ */ new Set(), low: void 0, inputs: [] };
+  const track = newTrack("derived");
   tracks.push(track);
   const mark = engine.beginDerived();
   let value;
@@ -5688,25 +5745,69 @@ function derivedForEngine(evaluation, engine, key, start, work) {
     tracks.length = depth;
   }
   const passed = track.low !== void 0 && track.low < start ? track.low : void 0;
-  const reusable = engine.endDerived(mark, evaluation, key, start, value, track, passed);
-  const tracked = { leaves: track.leaves, passed, inputs: track.inputs };
+  const ended = engine.endDerived(mark, evaluation, key, source, value, track, passed);
+  const tracked = {
+    variant: ended.variant,
+    passed,
+    leaves: track.leaves,
+    inputs: ended.variant === void 0 ? track.inputs : void 0
+  };
   addUse(state, tracked);
-  if (reusable && !holdsFragment(value)) {
+  if (ended.reusable && !holdsFragment(value)) {
     state.derived.set(key, { value, reads: recording.reads, tracked });
   }
   return value;
 }
-function enterKept(evaluation, key, start, value, use, hold) {
+function enterKept(evaluation, key, start, value, variant, leaves, hold) {
   const state = evaluation.env;
   const reads = /* @__PURE__ */ new Map();
-  for (const leaf of use.leaves) {
+  for (const leaf of leaves) {
     reads.set(leaf, environmentToken(state, leaf, start));
     noteEnvironmentRead(state, leaf);
   }
+  const use = { variant, passed: void 0, leaves, inputs: void 0 };
   addUse(state, use);
   if (hold) {
     state.derived.set(key, { value, reads, tracked: use });
   }
+}
+function resolvedVariant(state, key) {
+  return state.derived.get(key)?.tracked?.variant;
+}
+function derivedOf(program, evaluation, key, source, depth) {
+  return derivedResult(evaluation, key, source, () => {
+    switch (source.kind) {
+      case "value": {
+        const { linked, declaration } = source;
+        if (declaration.kind.tag !== "value") {
+          fail("nx-ir-reference", "A kept value names a declaration that is not a value.");
+        }
+        const kind = declaration.kind;
+        const declared = { ...declarationContext(program, linked, declaration, evaluation), depth };
+        return derivedRun(declared, () => {
+          const value = evalNode(kind.value, declared);
+          return kind.ty === void 0 ? value : normalizeValue(declared, kind.ty, value, `value '${declaration.name}'`);
+        });
+      }
+      case "default": {
+        const target = source.target;
+        const declared = { ...declarationContext(program, target.linked, target.declaration, evaluation), depth };
+        return derivedRun(declared, () => {
+          const evaluated = cappedEnvironment(evaluation, target.key, { exhausted: true }, () => evalNode(target.default, declared));
+          return normalizeValue(declared, target.ty, evaluated, `environment value '${target.key}'`);
+        });
+      }
+      case "provide": {
+        const provides = environmentIndex(program).provides;
+        const provide = provides?.list[source.position];
+        if (provides === void 0 || provide === void 0) {
+          fail("nx-ir-reference", "A kept provide names no provide of the entry module.");
+        }
+        const providesContext = { ...declarationContext(program, provides.linked, provides.declaration, evaluation), depth };
+        return derivedRun(providesContext, () => cappedEnvironment(evaluation, source.key, { provide: source.position }, () => evalNode(provide.value, providesContext)));
+      }
+    }
+  });
 }
 function beginEnvironment(program, evaluation) {
   const given = evaluation.environment;
@@ -5796,7 +5897,7 @@ function environmentValue(context, nodeIndex, target) {
     return readEnvironment(context, nodeIndex, target, void 0);
   }
   const depth = tracks.length;
-  tracks.push({ leaves: /* @__PURE__ */ new Set(), low: void 0, inputs: [] });
+  tracks.push(newTrack("read"));
   const info = { ownWhole: false, low: void 0, host: false, capped: false, beneath: void 0 };
   let value;
   try {
@@ -5849,7 +5950,9 @@ function readEnvironment(context, nodeIndex, target, info) {
         info.host = true;
       }
     }
+    const mark = isOwn && info !== void 0 ? inputsMark(state) : void 0;
     const value2 = environmentSourceValue(context, nodeIndex, target, { layer: position }, layer.source, layer);
+    takeOwnInputs(state, mark);
     const patch = layer.bundle && isUpdateRecordValue(value2);
     if (layer.path.length === 0 && !patch) {
       if (isOwn) {
@@ -5905,7 +6008,7 @@ function environmentSourceValue(context, nodeIndex, target, below, source, layer
     return source.value;
   }
   const evaluate2 = () => cappedEnvironment(context.evaluation, target.key, below, () => evalEnvironmentFormula(context, nodeIndex, source.formula));
-  return layer === void 0 ? evaluate2() : derivedResult(context.evaluation, layer, evaluate2);
+  return layer === void 0 ? evaluate2() : derivedResult(context.evaluation, layer, void 0, evaluate2);
 }
 function evalEnvironmentFormula(context, nodeIndex, formula) {
   if (formula.refused !== void 0 || formula.linked === void 0 || formula.declaration === void 0) {
@@ -6102,13 +6205,13 @@ function providedOrDefault(context, nodeIndex, target, below) {
         if (declaration.kind.tag !== "environment" || environmentKey(linked, declaration) !== target.key) {
           continue;
         }
-        const value2 = derivedResult(evaluation, `p${position}`, () => derivedRun(providesContext, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext))));
+        const value2 = derivedOf(context.program, evaluation, `p${position}`, { kind: "provide", position, key: target.key }, context.depth);
         if (provide.path.length === 0) {
           return applyPendingOverrides(context, nodeIndex, value2, pending);
         }
         pending.push({ path: provide.path, value: value2, patch: false });
       } else {
-        const bundle = derivedResult(evaluation, `b${position}:${target.key}`, () => derivedRun(providesContext, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext))));
+        const bundle = derivedOf(context.program, evaluation, `b${position}:${target.key}`, { kind: "provide", position, key: target.key }, context.depth);
         const entries = bundleEntries(providesContext, provide.value, bundle, index);
         for (let entry = entries.length - 1; entry >= 0; entry -= 1) {
           const { target: set, path, source } = entries[entry];
@@ -6125,14 +6228,7 @@ function providedOrDefault(context, nodeIndex, target, below) {
       }
     }
   }
-  const declared = {
-    ...declarationContext(context.program, target.linked, target.declaration, evaluation),
-    depth: context.depth
-  };
-  const value = derivedResult(evaluation, target, () => derivedRun(declared, () => {
-    const evaluated = cappedEnvironment(evaluation, target.key, { exhausted: true }, () => evalNode(target.default, declared));
-    return normalizeValue(declared, target.ty, evaluated, `environment value '${target.key}'`);
-  }));
+  const value = derivedOf(context.program, evaluation, target, { kind: "default", target }, context.depth);
   return applyPendingOverrides(context, nodeIndex, value, pending);
 }
 function derivedRun(declared, work) {
@@ -7210,16 +7306,7 @@ function evalReference(context, slot, name, nodeIndex) {
     return internal(new FunctionReferenceValue(linked, declaration));
   }
   if (declaration.kind.tag === "value") {
-    const kind = declaration.kind;
-    return derivedResult(context.evaluation, declaration, () => {
-      const valueContext = { ...context, linked, declaration, frame: [] };
-      const run = () => {
-        const value = evalNode(kind.value, valueContext);
-        return kind.ty === void 0 ? value : normalizeValue(valueContext, kind.ty, value, `value '${declaration.name}'`);
-      };
-      const engine = context.evaluation.engine;
-      return engine === void 0 ? run() : engine.derived(valueContext, linked, declaration, run);
-    });
+    return derivedOf(context.program, context.evaluation, declaration, { kind: "value", linked, declaration }, context.depth);
   }
   fail("nx-ir-reference", `Declaration '${name}' cannot be used as a value.`, context, nodeIndex);
 }

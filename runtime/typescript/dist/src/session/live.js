@@ -8,6 +8,7 @@
  * {@link Live.writable}, which is the write barrier; the types a reader gets are read-only, so a
  * write that skips it does not compile. A tree that was forked is never written again.</para>
  */
+import { KeptStore, dumpInput } from "./kept.js";
 import { compIndex, compSlot } from "./journal.js";
 import { pageCopy, slotCopy, wholeCopy } from "./probe.js";
 import { NodeRuns } from "./tables.js";
@@ -143,17 +144,16 @@ export class Live {
         this.sequence = from.sequence;
         this.running = from.running;
     }
-    #kept = { revision: 0, roots: new Map(), variants: new Map() };
+    #kept = new KeptStore();
     #keptShared = false;
-    /** The results kept across calls, and the revision of each root value of the environment. */
+    /** The results kept across calls, with the revision of each root value of the environment. */
     get kept() {
         return this.#kept;
     }
     /** The kept results, to write: copied whole the first time a call writes them. */
     keptMut() {
         if (this.#keptShared) {
-            const from = this.#kept;
-            this.#kept = { revision: from.revision, roots: new Map(from.roots), variants: new Map(from.variants) };
+            this.#kept = new KeptStore(this.#kept);
             this.#keptShared = false;
             wholeCopy();
         }
@@ -234,7 +234,10 @@ export class Live {
         for (const id of this.ids()) {
             slots.push(dumpSlot(this.#slots.get(id), this.generation(id)));
         }
-        return { slots, liveNodes: this.liveNodes, liveItems: this.liveItems, sequence: this.sequence, runs: this.#runs.dump(), free: [...this.#free] };
+        return {
+            slots, liveNodes: this.liveNodes, liveItems: this.liveItems, sequence: this.sequence, runs: this.#runs.dump(), free: [...this.#free],
+            kept: this.#kept.dump(),
+        };
     }
     // ------------------------------------------------------------------------------------ writing
     /**
@@ -679,7 +682,7 @@ export function aroundOf(live, child, own) {
 const EMPTY = [];
 function dumpSlot(slot, generation) {
     const cell = (held) => [held.value, [...held.readers].sort((left, right) => left - right)];
-    const comp = (held) => [held.cells, held.inputs.length, held.overridden, held.captured, held.sources, held.around];
+    const comp = (held) => [held.cells, held.inputs.map(dumpInput), held.verified, held.overridden, held.captured, held.sources, held.around];
     const made = (held) => (held === undefined ? null : [held.module, held.template, held.tnode, held.ns, held.creator ?? null, held.through, held.captures.map(([at, c]) => [at, cell(c)])]);
     const plain = (held) => held.map((entry) => [comp(entry.comp), entry.values]);
     const base = { id: slot.id, kind: slot.kind, parent: slot.parent ?? null, generation, watchers: [...slot.watchers].sort((left, right) => left - right) };

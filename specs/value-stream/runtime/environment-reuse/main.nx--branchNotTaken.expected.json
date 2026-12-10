@@ -1,0 +1,321 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 11,
+    "liveItems": 2,
+    "liveNodes": 0,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 20,
+          "ops": 1
+        }
+      ],
+      "sites": [
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 91
+        },
+        {
+          "call": 1,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "darkTone"
+        },
+        {
+          "call": 3,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "sized"
+        },
+        {
+          "derivedRun": 3,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "$provides"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.highContrast"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.scale"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.tone"
+        }
+      ]
+    },
+    "value": {
+      "list": [
+        {
+          "string": "soft"
+        },
+        {
+          "string": "soft"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": [
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.tone"
+          }
+        ]
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 3,
+      "liveItems": 2,
+      "liveNodes": 0,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 27,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "darkTone"
+          },
+          {
+            "derivedRun": 2,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.tone"
+          }
+        ]
+      },
+      "value": {
+        "list": [
+          {
+            "string": "chalk"
+          },
+          {
+            "string": "chalk"
+          }
+        ]
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 3,
+      "liveItems": 2,
+      "liveNodes": 0,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 20,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "darkTone"
+          },
+          {
+            "derivedRun": 2,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.tone"
+          }
+        ]
+      },
+      "value": {
+        "list": [
+          {
+            "string": "ink"
+          },
+          {
+            "string": "chalk"
+          }
+        ]
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": [
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "darkTone"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.tone"
+          }
+        ]
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 2,
+      "liveNodes": 0,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 26,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "darkTone"
+          },
+          {
+            "call": 1,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "sized"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "$provides"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.highContrast"
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "env.tone"
+          }
+        ]
+      },
+      "value": {
+        "list": [
+          {
+            "string": "soft"
+          },
+          {
+            "string": "soft"
+          }
+        ]
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    }
+  ]
+}

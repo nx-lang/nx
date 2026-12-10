@@ -1025,39 +1025,51 @@ every part has landed and the gate of D12 and D13 is met or its misses are accep
 
 Part B1 is `runtime/typescript/src/session/`: `session.ts` (`startSession` and the session shell),
 `live.ts` (the tree by id in pages of 256, the write barrier, cells, records and the kept store),
-`journal.ts` (Rust's `Journaled`), `commit.ts` and `sink.ts` (D4), `flush.ts` (Rust's `flush.rs`),
+`journal.ts` (Rust's `Journaled`), `kept.ts` (the store of Rust's `kept.rs`), `commit.ts` and `sink.ts` (D4),
+`flush.ts` (Rust's `flush.rs`),
 `dispatch.ts`, `probe.ts`, and the update halves of `engine.ts` and `place.ts`. `encode.ts` became
 `commit.ts`, and part H's seam (`$session.start`, `first-build.ts`) is gone: the benchmark pages
 start a session, and the `DomSink` spike is an `NxSink` (checked against `DomApplier` under jsdom
 for 0, 1, 10 and 1,000 rows).
 
-**Conformance.** `test/session-scripts.test.mjs` runs all 74 scripts of
-`specs/value-stream/runtime/` up to the cut, 1,065 steps over three runs (the metered bundle, the
+**Conformance.** `test/session-scripts.test.mjs` runs all 77 scripts of
+`specs/value-stream/runtime/` up to the cut, 1,197 steps over three runs (the metered bundle, the
 guarded bundle, and with dispatches sent through `dispatchActions`): every batch byte for byte,
 the mirror's value, the fuel, the live nodes and items, the meter report, the effects and stale
 tokens of every dispatch, every failure and its discarded inputs, and the session's dump after
 every failed step. It also replays every sweep of the limit probes through the steps (217 sweeps,
 739 runs). `reset` is implemented and its steps run; a script is cut at its first `realizeItem`,
 `releaseItem`, `undoFlush` or `reload` step, which is every script of `realized-items` (13) and of
-`hot-reload` (21). The other 40 scripts run whole. No Rust bug was found through parity, so task
+`hot-reload` (21). The other 43 scripts run whole. No Rust bug was found through parity, so task
 8.6 changed nothing.
+
+**Kept results (D3, task 6.4).** `session/kept.ts` is the store of Rust's `kept.rs`: variants by
+id with the revision each last changed at and was last found valid at, the variants of each
+result in the order they were kept, the reverse indexes (who holds an edge to a variant, who read
+a root value), `changeRoots`, `link`, `unlink` and the sweep of variants nothing holds an edge to.
+The engine holds what evaluates: `validate`, `edge_holds` and `keep` with its cutoff
+(`Engine.#validate`, `#edgeHolds`, `#keep`), and `environment.ts` tracks edges as `reuse.rs` does
+(a track's kind, the variants a read used, the inputs of a call's own layers, an override read's
+lookup). A record of a computation or of a variant holds an edge to the variant it used, not that
+variant's inputs. The store is part of the live tree: a call writes a copy, made whole at its
+first write, and a call that fails drops it with its tree.
+
+Three scripts over `environment-reuse`, recorded by the Rust runner, pin it. The program gained
+one root for them, `toned`, a `span` with a hole for each of two kept defaults.
+`main.nx--toned` sets `colorMode` to the value its default gives: `color`'s kept default read it,
+so it is stale, is evaluated again to the same value and keeps the revision it last changed at,
+and the flush spends one derived run and no hole run in both runtimes. Before the port this
+runtime ran the hole as well, and the script failed at that step. Its later steps change the
+value (one hole runs), change a root value neither default read (nothing runs), and clear the
+roots. `main.nx--defaultTwice` does the same under a root that is a value, and
+`main.nx--branchNotTaken` changes a root value a kept default read on no branch, then one it read,
+and reads the default under a provide of the root's own; before the port each differed from Rust
+in a later step (the fuel, the meter's sites). Three tests in `test/session-api.test.mjs` read the
+store through `$session.dump`: the ported `rollback.rs` test below, the cutoff with a failed flush
+that leaves the store as the last flush left it, and the sweep.
 
 **What differs from the decisions above.**
 
-- **Kept results keep no edges (D3, task 6.4).** A kept variant and a computation's record hold the
-  direct inputs of what they used *and of every kept result that used on the way*, flattened, where
-  Rust holds an edge to the variant. A variant records the revision it was kept at; a root value
-  that changed since makes it stale, and its next use evaluates it again and replaces it. There is
-  no changed-at revision, no reverse index and no sweep: a stale variant is dropped when its
-  replacement is kept. It is sound, and it writes the batches Rust writes. One thing differs, and
-  no script reaches it: when a root value changes under a kept result whose value comes out *the
-  same*, Rust evaluates the result again, finds its edge unchanged and runs nothing more, and this
-  runtime runs the computation that used it as well, whose write is then cut off as equal. The
-  ops are the same; the fuel is one hole run higher for each such computation. Rust's
-  `rollback.rs` test `a_computation_that_verifies_copies_only_its_own_page` asserts the edge in
-  the record and the mark it causes, and is not ported for that reason. Porting the edges
-  (`kept.rs`' `validate`, `edge_holds`, `keep` with its cutoff, and `reuse.rs`' edge tracking) is
-  what task 6.4 still lacks.
 - **A handler keeps no result (as Rust).** A dispatch and `setArguments` run with no kept store,
   as Rust's do (`keeping` in `mod.rs`): a handler takes no kept variant and keeps none.
 - **A slot copy copies the slot's cells (D5).** The barrier copies a page (256 references) and
@@ -1079,8 +1091,15 @@ every failed step. It also replays every sweep of the limit probes through the s
   objects, with no copy and no allocation per op in replay; the array itself is not reused from
   one call to the next.
 - **Cells carry no revision (D3, task 6.1).** A cell is a value and its readers, as Rust's is; the
-  session's one revision counter is the kept store's, advanced by `setEnvironment`. Marks, not
+  session's one revision counter is the kept store's, advanced by `setEnvironment`, and the
+  changed-at and verified-at revisions are those of kept variants and of records. Marks, not
   revisions, say what a flush runs.
+- **A check in the middle of an evaluation (task 6.4).** Rust validates a kept variant met in the
+  middle of an evaluation in a forked machine that stands at the place. This runtime sets aside
+  what is under way for the length of the check (the call's own layers, the evaluations and tracks
+  under way, the provides around them and the call's own reuse) and puts it back, which gives the
+  check the same state. The store keeps no revision for the host's own `$env` entries (`entered`
+  in Rust): `setEnvironment` here takes root values only.
 - **A fault that is no diagnostic leaves the session untouched.** An error thrown through a call
   that is not an `NxIrRuntimeError` (a planted fault, an engine bug) undoes the call's table writes
   and leaves `now`, the inputs and the inbound sequence as they were, a failed flush or reset
@@ -1134,8 +1153,7 @@ test's name:
 | `rollback.rs` `a_failed_flush_undoes_its_table_writes`, `a_failed_reset_puts_the_tables_back`, `a_clone_that_fails_a_flush_leaves_both_sessions_whole` | ported, without their `keep_undo` case (part B3) |
 | `rollback.rs` `a_call_whose_result_is_discarded_leaves_the_tables` | its `set_arguments` half ported; its `realize_item` half is part B2's |
 | `rollback.rs` `a_call_that_panics_after_writes_leaves_the_tables_and_the_marks` | ported for dispatch, flush and reset, a fault after each table write; its `realize_item` case is part B2's |
-| `rollback.rs` `a_failed_dispatch_leaves_no_marks`, `a_computation_under_a_provide_that_sets_the_value_verifies_with_one_page`, `resent_handlers_keep_the_handler_table_bounded` | ported (the last over 3,000 rounds) |
-| `rollback.rs` `a_computation_that_verifies_copies_only_its_own_page` | not ported: it asserts a kept-result edge (above) |
+| `rollback.rs` `a_failed_dispatch_leaves_no_marks`, `a_computation_that_verifies_copies_only_its_own_page`, `a_computation_under_a_provide_that_sets_the_value_verifies_with_one_page`, `resent_handlers_keep_the_handler_table_bounded` | ported (the last over 3,000 rounds) |
 | `rollback.rs` `a_failed_call_leaves_the_marks_it_found` | left out: it fails a call by the stack budget, on a realized item |
 | `model.rs` (2) | stage 1's: the render-once records and `test/render-once.test.mjs` |
 | `tables.rs` (1) | ported, `test/session-journal.test.mjs` |
@@ -1155,7 +1173,7 @@ test's name:
 | A disposed session refuses calls; A sink without batches refuses undo | `session-api`: "startSession checks its options, and a disposed session refuses every call" |
 | A batch over the cells limit fails the flush | `session-api`: "rollback.rs: a_failed_flush_undoes_its_table_writes" |
 | A failed flush writes nothing to the sink; The commit's checks run for every sink | `session-api`: "a call that fails writes nothing to the sink, and fails alike on both paths", "the commit refuses what the wire cannot carry on both paths, before any sink is told" |
-| Every sink sees the same ops | `session-api`: "a recording sink sees the ops of the byte batches, in order, with the same ids, for the same fuel" (all 74 scripts) |
+| Every sink sees the same ops | `session-api`: "a recording sink sees the ops of the byte batches, in order, with the same ids, for the same fuel" (all 77 scripts) |
 | A throwing sink breaks the session until a reset | `session-api`: "a sink that throws breaks the session until reset" |
 | A session flush that holds too many rows names the item limit | `session-scripts`: the peak pairs of `session-updates` and the `maxLiveItems` sweeps of the probes |
 | A script with a reload is run up to the reload; A probe pins where a limit fires (`reactive-runtime`) | `session-scripts`: the cut list and the probe sweeps |

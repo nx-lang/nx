@@ -8,7 +8,7 @@ import { MAX_EXPRESSION_NESTING, NX_DEFAULT_MAX_CALL_DEPTH, NX_DEFAULT_MAX_RANGE
 import { NX_IR_NONE, NxIrRuntimeError, admitsEmpty, admitsMany, binaryOperators, constantKinds, constrainedInterval, diagnostic, fail, failLimit, float32Text, float64Cells, float64View, intervalAdmits, intervalNumberText, intervalText, intrinsicNames, isObjectType, littleEndian, nodeKinds, unaryOperators, } from "./image.js";
 import { programOf } from "./link.js";
 import { decodeHostRecord, isPlainInput, measureRecord, measureValue, measureValues, readHostValue, requireHostList, requirePlainRecord, } from "./host.js";
-import { NxEnvironment, beginEnvironment, bundleEntriesOf, capturedOverrides, derivedResult, environmentField, environmentIndex, evalEnvironmentBundle, evalEnvironmentProvide, evalEnvironmentRead, newEnvironmentState, nodeChildren, pushEnvironmentLayer, rootEnvironment, slotsRead, stampEnvironment, } from "./environment.js";
+import { NxEnvironment, beginEnvironment, bundleEntriesOf, capturedOverrides, derivedOf, environmentField, environmentIndex, evalEnvironmentBundle, evalEnvironmentProvide, evalEnvironmentRead, newEnvironmentState, nodeChildren, pushEnvironmentLayer, rootEnvironment, slotsRead, stampEnvironment, } from "./environment.js";
 import { budgeted, canonicalizeRendered, handlerObject, isActionHandler, lengthCost, madeHandlers, reportedOutput, splitHandlerProperties, } from "./lifecycle.js";
 /** The `$type` of the prelude's range record. Its field names are `integerRange`'s. */
 const rangeTypeName = "Range";
@@ -1209,17 +1209,8 @@ function evalReference(context, slot, name, nodeIndex) {
         return internal(new FunctionReferenceValue(linked, declaration));
     }
     if (declaration.kind.tag === "value") {
-        const kind = declaration.kind;
         // The value reads no local, so it is reused while what it read is unchanged.
-        return derivedResult(context.evaluation, declaration, () => {
-            const valueContext = { ...context, linked, declaration, frame: [] };
-            const run = () => {
-                const value = evalNode(kind.value, valueContext);
-                return kind.ty === undefined ? value : normalizeValue(valueContext, kind.ty, value, `value '${declaration.name}'`);
-            };
-            const engine = context.evaluation.engine;
-            return engine === undefined ? run() : engine.derived(valueContext, linked, declaration, run);
-        });
+        return derivedOf(context.program, context.evaluation, declaration, { kind: "value", linked, declaration }, context.depth);
     }
     fail("nx-ir-reference", `Declaration '${name}' cannot be used as a value.`, context, nodeIndex);
 }

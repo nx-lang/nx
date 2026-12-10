@@ -160,7 +160,10 @@ dropped and moved by key and by position, an override computed from state, data 
 component, a bound emit, new arguments and environment values, a refused argument, a reset). The
 scripts of `realized-items` realize and release items of templated lists. The scripts of
 `hot-reload` reload the session with `hot-reload.v2`, one root for each kind of edit, and undo a
-flush, a reset and a reload. The others tap each
+flush, a reset and a reload. The three scripts of `environment-reuse` set root environment values
+under kept derived results: one a kept default read, to a value that leaves the default as it
+was, which evaluates the default again and runs no hole that used it (`toned`), one it read on
+no branch, and one it reads beneath a provide of the root's own. The others tap each
 handler of their output once, then one twice before a flush.
 
 The output limits `maxLiveNodes` and `maxLiveItems` are checked as the engine counts, and a script

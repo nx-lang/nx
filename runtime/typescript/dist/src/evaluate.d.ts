@@ -6,7 +6,7 @@ import { NxOriginEntry, NxRuntimeOptions } from "./limits.js";
 import { NxPreparedModule, PreparedDeclaration, PreparedDeclarationKind, PreparedDeclaredParam, PreparedField, PreparedType } from "./image.js";
 import { LinkedModule, NxPreparedProgram } from "./link.js";
 import { InputMeasure, NxCanonicalValue, NxHostRecord, NxHostValue } from "./host.js";
-import { EnvironmentState, EnvironmentTrack, NxEnvironment } from "./environment.js";
+import { DerivedSource, EnvironmentState, EnvironmentTrack, NxEnvironment } from "./environment.js";
 import { ActionHandlerValue, NxComponentInstance } from "./lifecycle.js";
 /** The `$type` of a rendered handler, and of the batch entry that invokes one by token. */
 export declare const actionHandlerTypeName = "ActionHandler";
@@ -204,11 +204,14 @@ export interface EngineHooks {
     /** Before a derived result is evaluated. Returns what {@link endDerived} takes. */
     beginDerived(): unknown;
     /**
-     * After a derived result was evaluated at a use that began at `start`: keeps it when it is a
-     * place's, adding to `track` what it holds of the place, and returns whether the call's own
-     * reuse may hold it.
+     * After a derived result was evaluated: keeps it when it is a place's, adding to `track` what it
+     * holds of the place, and returns its variant when it was kept and whether the call's own reuse
+     * may hold it.
      */
-    endDerived(mark: unknown, evaluation: Evaluation, key: unknown, start: number, value: NxCanonicalValue, track: EnvironmentTrack, passed: number | undefined): boolean;
+    endDerived(mark: unknown, evaluation: Evaluation, key: unknown, source: DerivedSource | undefined, value: NxCanonicalValue, track: EnvironmentTrack, passed: number | undefined): {
+        readonly variant: number | undefined;
+        readonly reusable: boolean;
+    };
     /** Notes that the evaluation under way made a handler, which belongs to the scope running. */
     madeHandler(capturesOverrides: boolean): unknown;
 }

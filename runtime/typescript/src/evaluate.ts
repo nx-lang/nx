@@ -21,8 +21,8 @@ import {
   measureValue, measureValues, readHostValue, requireHostList, requirePlainRecord,
 } from "./host.js";
 import {
-  EnvironmentLayerContent, EnvironmentState, EnvironmentTrack, EvaluatedOverride, NxEnvironment, beginEnvironment, bundleEntriesOf,
-  capturedOverrides, derivedResult, environmentField, environmentIndex, evalEnvironmentBundle, evalEnvironmentProvide,
+  DerivedSource, EnvironmentLayerContent, EnvironmentState, EnvironmentTrack, EvaluatedOverride, NxEnvironment, beginEnvironment, bundleEntriesOf,
+  capturedOverrides, derivedOf, environmentField, environmentIndex, evalEnvironmentBundle, evalEnvironmentProvide,
   evalEnvironmentRead, newEnvironmentState, nodeChildren, pushEnvironmentLayer, rootEnvironment, slotsRead,
   stampEnvironment,
 } from "./environment.js";
@@ -271,14 +271,14 @@ export interface EngineHooks {
   /** Before a derived result is evaluated. Returns what {@link endDerived} takes. */
   beginDerived(): unknown;
   /**
-   * After a derived result was evaluated at a use that began at `start`: keeps it when it is a
-   * place's, adding to `track` what it holds of the place, and returns whether the call's own
-   * reuse may hold it.
+   * After a derived result was evaluated: keeps it when it is a place's, adding to `track` what it
+   * holds of the place, and returns its variant when it was kept and whether the call's own reuse
+   * may hold it.
    */
   endDerived(
-    mark: unknown, evaluation: Evaluation, key: unknown, start: number, value: NxCanonicalValue, track: EnvironmentTrack,
+    mark: unknown, evaluation: Evaluation, key: unknown, source: DerivedSource | undefined, value: NxCanonicalValue, track: EnvironmentTrack,
     passed: number | undefined,
-  ): boolean;
+  ): { readonly variant: number | undefined; readonly reusable: boolean };
   /** Notes that the evaluation under way made a handler, which belongs to the scope running. */
   madeHandler(capturesOverrides: boolean): unknown;
 }
@@ -1442,17 +1442,8 @@ function evalReference(context: EvalContext, slot: number, name: string, nodeInd
     return internal(new FunctionReferenceValue(linked, declaration));
   }
   if (declaration.kind.tag === "value") {
-    const kind = declaration.kind;
     // The value reads no local, so it is reused while what it read is unchanged.
-    return derivedResult(context.evaluation, declaration, () => {
-      const valueContext = { ...context, linked, declaration, frame: [] };
-      const run = (): NxCanonicalValue => {
-        const value = evalNode(kind.value, valueContext);
-        return kind.ty === undefined ? value : normalizeValue(valueContext, kind.ty, value, `value '${declaration.name}'`);
-      };
-      const engine = context.evaluation.engine;
-      return engine === undefined ? run() : engine.derived(valueContext, linked, declaration, run);
-    });
+    return derivedOf(context.program, context.evaluation, declaration, { kind: "value", linked, declaration }, context.depth);
   }
   fail("nx-ir-reference", `Declaration '${name}' cannot be used as a value.`, context, nodeIndex);
 }

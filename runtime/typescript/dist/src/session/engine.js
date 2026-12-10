@@ -11,7 +11,7 @@
  * symbolic ops, children before parents, which `encode.ts` turns into a batch. The build is in
  * `place.ts`.</para>
  */
-import { capturedOverrides, enterKept, environmentByHostName, environmentIndex, environmentValueOf, inEnvironment, nodeChildren, placeSets, provideCells, pushedTouches, slotsRead, stampEnvironment, withRunEnvironment, } from "../environment.js";
+import { capturedOverrides, derivedOf, enterKept, environmentByHostName, environmentIndex, environmentValueOf, inEnvironment, nodeChildren, placeSets, provideCells, pushedTouches, newTrack, resolvedVariant, slotsRead, stampEnvironment, withRunEnvironment, } from "../environment.js";
 import { NxFragment, captureContent, evalNode, evalPlain, forcing, isFunctionReference, isObject, resolveReference, } from "../evaluate.js";
 import { NX_IR_NONE, NxIrRuntimeError, fail, failLimit, nodeKinds, } from "../image.js";
 import { isActionHandler } from "../lifecycle.js";
@@ -20,6 +20,7 @@ import { CellKind, Live, aroundOf, cellRef, environmentOf, sameScope, scopeAt, }
 import { Meter, NO_SITE, SiteKind, site } from "./meter.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder } from "./schema.js";
 import { Journaled, compSlot } from "./journal.js";
+import { computationUser } from "./kept.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 const TEMPLATES = "nx-ir-templates";
 const NO_READS = { cells: [], inputs: [], overridden: false, captured: false };
@@ -699,8 +700,12 @@ export class Engine {
     ops = [];
     /** Whether the call keeps derived results and takes the ones kept: a build or a flush does, a handler does not. */
     keeping = true;
-    /** Which variants hold at the place the build stands at. */
+    /** What the call found of each variant at the place it stands at. */
     #memo = new Map();
+    /** The revision at which the call found each variant valid, which the store takes when the call ends. */
+    #verified = new Map();
+    /** The records the call wrote or dropped: the computation, the inputs it held and the ones it holds now. */
+    links = [];
     #place = EMPTY;
     #around = EMPTY;
     #lastLinked;
@@ -976,7 +981,7 @@ export class Engine {
         };
         const environment = environmentOf(live, id, found.own);
         const around = aroundOf(live, id, found.own);
-        return this.outside(() => this.inEnvironment(context, found.node, environment, around, () => comp.inputs.every((input) => this.#inputHolds(evaluation, input, comp.verified))));
+        return this.outside(() => this.inEnvironment(context, found.node, environment, around, () => comp.inputs.every((input) => this.#inputHolds(evaluation, input, comp.verified) === "valid")));
     }
     /** Whether the session writes byte batches, and so counts the strings live values hold. */
     bytes = true;
@@ -989,6 +994,13 @@ export class Engine {
     /** Records what the last computation to end read as the record of `at`, and clears its mark. */
     record(at) {
         const reads = this.reads;
+        const old = this.live.compOf(at);
+        if (old === undefined) {
+            return;
+        }
+        if (old.inputs.length > 0 || reads.inputs.length > 0) {
+            this.links.push([at, old.inputs, reads.inputs]);
+        }
         this.tables.clearMark(at);
         this.live.record(at, reads.cells, reads.inputs, reads.overridden, reads.captured, this.live.kept.revision);
     }
@@ -1021,105 +1033,310 @@ export class Engine {
     #providesItsOwn(evaluation) {
         return evaluation.env.provided.length > evaluation.env.providedBase;
     }
+    /**
+     * The kept variant of `key` this use may take, entered into the call's own reuse, or `undefined`
+     * when the session keeps none valid here or the call keeps nothing.
+     */
     takeKept(evaluation, key, start) {
-        const variants = this.keeping ? this.live.kept.variants.get(key) : undefined;
-        if (variants === undefined) {
+        if (!this.keeping) {
             return undefined;
         }
         const state = evaluation.env;
-        for (const variant of variants) {
-            if (pushedTouches(state, variant.leaves, start)) {
+        // Validating a variant may keep another of the same result, so the list is read once.
+        for (const id of this.live.kept.variantsOf(key).slice()) {
+            const leaves = this.live.kept.leaves(id);
+            if (pushedTouches(state, leaves, start)) {
                 continue;
             }
-            if (variant.scope !== undefined && !sameScope(variant.scope, this.current)) {
+            const found = this.live.kept.variant(id);
+            const scope = found?.scope;
+            if (scope !== undefined && !sameScope(scope, this.current)) {
                 // Another scope's: a fragment or a handler in it belongs to that scope.
                 continue;
             }
             // A result that holds overrides or a place is valid where a computation of the place stands,
             // and not under a provide the call pushed itself.
-            if ((variant.around || variant.place) && this.#providesItsOwn(evaluation)) {
+            const around = found?.inputs.some((input) => input.kind === "around") === true;
+            const place = found?.inputs.some((input) => input.kind === "place") === true;
+            if ((around || place) && this.#providesItsOwn(evaluation)) {
                 continue;
             }
-            if (!this.#validHere(evaluation, variant)) {
+            if (this.#validityHere(evaluation, id) !== "valid") {
+                continue;
+            }
+            const variant = this.live.kept.variant(id);
+            if (variant === undefined) {
                 continue;
             }
             // One that is this place's or this scope's alone is not taken by the call's own reuse, which
-            // tells uses apart by what they read.
-            const hold = !(variant.around || variant.place || variant.scope !== undefined);
-            enterKept(evaluation, key, start, variant.value, { leaves: variant.leaves, passed: undefined, inputs: variant.inputs }, hold);
+            // tells uses apart by what they read. What used it holds what it holds.
+            const hold = !(around || place || scope !== undefined);
+            enterKept(evaluation, key, start, variant.value, id, leaves, hold);
             if (!hold) {
-                this.flags.captured ||= variant.around;
-                this.flags.madeData ||= variant.place;
-                this.flags.madeScoped ||= variant.scope !== undefined;
+                this.flags.captured ||= around;
+                this.flags.madeData ||= place;
+                this.flags.madeScoped ||= scope !== undefined;
             }
             return { value: variant.value };
         }
         return undefined;
     }
-    /** Whether a variant holds at the place the build stands at: its inputs in the order they were read. */
-    #validHere(evaluation, variant) {
-        const known = this.#memo.get(variant);
+    /**
+     * Whether variant `id` holds at the place the call stands at: found once per call and place, at
+     * the place itself, with what is under way set aside when the call is in the middle of something.
+     */
+    #validityHere(evaluation, id) {
+        const known = this.#memo.get(id);
         if (known !== undefined) {
             return known;
         }
         const state = evaluation.env;
-        let valid = true;
-        for (const input of variant.inputs) {
-            switch (input.kind) {
-                default:
-                    valid = this.#inputHolds(evaluation, input, variant.verified);
-            }
-            if (!valid) {
-                break;
-            }
+        if (state.layers.length === state.base && state.tracks.length === 0 && state.evaluating.length === 0) {
+            return this.#validate(evaluation, id);
         }
-        this.#memo.set(variant, valid);
-        return valid;
-    }
-    /** Whether one input of a record made at revision `verified` holds at the place the build stands at. */
-    #inputHolds(evaluation, input, verified) {
-        const state = evaluation.env;
-        switch (input.kind) {
-            case "root":
-                return !placeSets(state, input.key) && (this.live.kept.roots.get(input.key) ?? 0) <= verified;
-            case "override":
-                return placeSets(state, input.key) && this.#lookupEquals(evaluation, input.key, input.value);
-            case "unchecked":
-            case "edge":
-                return false;
-            case "around":
-                return input.value === this.#around || sameWritten(input.value, this.#around);
-            case "place":
-                return input.value === this.#place || sameWritten(input.value, this.#place);
-        }
-    }
-    /** Starts a call: what an earlier call found valid at its places is forgotten. */
-    beginCall(keeping) {
-        this.keeping = keeping;
-        this.#memo = new Map();
-        this.#place = EMPTY;
-        this.#around = EMPTY;
-    }
-    /** A new revision of the environment, in which the root values of `keys` changed. */
-    changeRoots(keys) {
-        const kept = this.live.keptMut();
-        kept.revision += 1;
-        for (const key of keys) {
-            kept.roots.set(key, kept.revision);
-        }
+        return this.#atPlace(evaluation, () => this.#validate(evaluation, id));
     }
     /**
-     * Whether what the lookup of `key` gives at the place is the same as `recorded` as a host would
-     * see it written. The lookup is made at the place itself, with nothing of the evaluation under
-     * way around it. A lookup that fails is not the same.
+     * Runs `work` at the place the call stands at, with nothing of the evaluation under way around
+     * it: the layers the call pushed, the derived results it is evaluating, what tracks them, the
+     * provides around it and the call's own reuse are set aside for the length of it, as Rust's
+     * forked machine holds none of them. What `work` spends is the call's.
      */
-    #lookupEquals(evaluation, key, recorded) {
+    #atPlace(evaluation, work) {
         const state = evaluation.env;
         const layers = state.layers.splice(state.base);
         const evaluating = state.evaluating.splice(0);
         const tracks = state.tracks.splice(0);
         const provided = state.provided;
-        state.provided = provided.slice(0, state.providedBase);
+        const providedBase = state.providedBase;
+        const derived = state.derived;
+        const flags = { ...this.flags };
+        state.provided = [];
+        state.providedBase = 0;
+        state.derived = new Map();
+        this.flags.captured = false;
+        this.flags.madeData = false;
+        this.flags.madeScoped = false;
+        try {
+            return work();
+        }
+        finally {
+            state.layers.length = state.base;
+            state.layers.push(...layers);
+            state.evaluating.length = 0;
+            state.evaluating.push(...evaluating);
+            state.tracks.length = 0;
+            state.tracks.push(...tracks);
+            state.provided = provided;
+            state.providedBase = providedBase;
+            state.derived = derived;
+            Object.assign(this.flags, flags);
+        }
+    }
+    /**
+     * Validates variant `id` here, at the place: its inputs in the order they were read, each
+     * classified at the place first, stopping at the first that does not hold.
+     */
+    #validate(evaluation, id) {
+        const known = this.#memo.get(id);
+        if (known !== undefined) {
+            return known;
+        }
+        const variant = this.live.kept.variant(id);
+        if (variant === undefined) {
+            return "other";
+        }
+        const verified = this.#verified.get(id) ?? variant.verified;
+        const inputs = variant.inputs;
+        let validity = "valid";
+        for (let position = 0; position < inputs.length; position += 1) {
+            validity = this.#inputHolds(evaluation, inputs[position], verified);
+            if (validity === "stale") {
+                // Replaceable here only if it is this place's: the reads after the one that changed are
+                // classified too, which costs nothing.
+                if (!inputs.slice(position + 1).every((input) => this.#classifiedAsRecorded(evaluation, input))) {
+                    validity = "other";
+                }
+            }
+            if (validity !== "valid") {
+                break;
+            }
+        }
+        if (validity === "valid") {
+            this.#verified.set(id, this.live.kept.revision);
+        }
+        this.#memo.set(id, validity);
+        return validity;
+    }
+    /**
+     * Whether a read is classified at the place as it was recorded: a root read where no layer of
+     * the place sets the value, and an override-supplied read where one does. An edge and a read
+     * beneath the call's own overrides are classified by what they lead to.
+     */
+    #classifiedAsRecorded(evaluation, input) {
+        switch (input.kind) {
+            case "root":
+                return !placeSets(evaluation.env, input.key);
+            case "override":
+                return placeSets(evaluation.env, input.key);
+            default:
+                return true;
+        }
+    }
+    /** Whether one input of a record found valid at revision `verified` holds at the place the call stands at. */
+    #inputHolds(evaluation, input, verified) {
+        const state = evaluation.env;
+        switch (input.kind) {
+            case "root": {
+                if (placeSets(state, input.key)) {
+                    return "other";
+                }
+                if (this.live.kept.rootRevision(input.key) > verified) {
+                    return "stale";
+                }
+                for (const edge of input.edges) {
+                    const holds = this.#edgeHolds(evaluation, edge, verified);
+                    if (holds !== "valid") {
+                        return holds;
+                    }
+                }
+                return "valid";
+            }
+            case "edge":
+                return this.#edgeHolds(evaluation, input.id, verified);
+            case "override":
+                if (!placeSets(state, input.key)) {
+                    return "other";
+                }
+                return this.#lookupEquals(evaluation, input.key, input.value) ? "valid" : "other";
+            case "unchecked":
+                return "stale";
+            case "around":
+                return input.value === this.#around || sameWritten(input.value, this.#around) ? "valid" : "other";
+            case "place":
+                return input.value === this.#place || sameWritten(input.value, this.#place) ? "valid" : "other";
+        }
+    }
+    /**
+     * Whether the edge to variant `edge` of a record found valid at revision `verified` holds: the
+     * variant validated first, evaluated again here with the cutoff when it is stale, and then
+     * changed no later than the record was found valid.
+     */
+    #edgeHolds(evaluation, edge, verified) {
+        const unchanged = () => {
+            const changed = this.live.kept.variant(edge)?.changed;
+            return changed !== undefined && changed <= verified ? "valid" : "stale";
+        };
+        switch (this.#validate(evaluation, edge)) {
+            case "valid":
+                return unchanged();
+            case "other":
+                return "other";
+            case "stale": {
+                const variant = this.live.kept.variant(edge);
+                if (variant === undefined) {
+                    return "other";
+                }
+                if (variant.scope !== undefined) {
+                    // What it makes belongs to a scope, and a check runs in none: the computation that used
+                    // it evaluates it again, in its own scope.
+                    return "stale";
+                }
+                const flags = { ...this.flags };
+                try {
+                    derivedOf(this.program, evaluation, variant.key, variant.source, 0);
+                }
+                catch (error) {
+                    // A limit is the call's failure; any other failure is the computation's to meet when it runs.
+                    if (!(error instanceof NxIrRuntimeError) || error.diagnostics.some((each) => each.code === "nx-ir-resource-limit")) {
+                        throw error;
+                    }
+                    Object.assign(this.flags, flags);
+                    return "stale";
+                }
+                if (resolvedVariant(evaluation.env, variant.key) !== edge) {
+                    // Evaluated here, it is another variant than the one the edge names.
+                    return "other";
+                }
+                return unchanged();
+            }
+        }
+    }
+    /**
+     * Keeps the result of `key` just evaluated, with the direct inputs it read, when the call keeps
+     * results: in place of a stale variant for the same place, with the cutoff, or as a new variant.
+     * Returns the variant.
+     */
+    #keep(key, source, value, inputs, scope) {
+        // A formula is evaluated where its layer is read, and is never kept.
+        if (!this.keeping || source === undefined) {
+            return undefined;
+        }
+        const held = this.live.kept;
+        const target = held.variantsOf(key).find((id) => {
+            // A stale variant of another scope is that scope's to replace.
+            const owner = held.variant(id)?.scope;
+            return !(owner !== undefined && !sameScope(owner, scope)) && this.#memo.get(id) === "stale";
+        });
+        let id;
+        if (target === undefined) {
+            id = this.live.keptMut().add(key, source, value, inputs, scope);
+        }
+        else {
+            id = target;
+            const old = held.variant(id);
+            const same = old !== undefined && sameWritten(old.value, value);
+            this.live.keptMut().replace(id, value, same, inputs, scope);
+            this.#verified.delete(id);
+        }
+        this.#memo.set(id, "valid");
+        return id;
+    }
+    /** Starts a call: what an earlier call found valid at its places is forgotten. */
+    beginCall(keeping) {
+        this.keeping = keeping;
+        this.#memo = new Map();
+        this.#verified = new Map();
+        this.links = [];
+        this.#place = EMPTY;
+        this.#around = EMPTY;
+    }
+    /**
+     * Ends a call that keeps results: the store takes the revisions the call found variants valid at
+     * and the records it wrote or dropped, and drops every variant nothing holds an edge to. A call
+     * that fails does not come here, and its tree, with what it kept, is dropped.
+     */
+    endCall() {
+        if (!this.keeping) {
+            return;
+        }
+        if (this.#verified.size === 0 && this.links.length === 0 && this.live.kept.swept) {
+            return;
+        }
+        const store = this.live.keptMut();
+        for (const [id, verified] of this.#verified) {
+            store.verify(id, verified);
+        }
+        for (const [at, old, now] of this.links) {
+            const user = computationUser(at);
+            store.unlink(user, old);
+            store.link(user, now);
+        }
+        this.links = [];
+        this.#verified = new Map();
+        store.sweep();
+    }
+    /** A new revision of the environment, in which the root values of `keys` changed. */
+    changeRoots(keys) {
+        this.live.keptMut().changeRoots(keys);
+    }
+    /**
+     * Whether what the lookup of `key` gives at the place is the same as `recorded` as a host would
+     * see it written. A check stands at the place itself, so the lookup is the place's. A lookup that
+     * fails is not the same.
+     */
+    #lookupEquals(evaluation, key, recorded) {
+        const flags = { ...this.flags };
         try {
             const context = {
                 program: this.program, linked: this.program.entry, declaration: this.program.entry.module.declarations[0], frame: [],
@@ -1129,16 +1346,10 @@ export class Engine {
         }
         catch (error) {
             if (error instanceof NxIrRuntimeError && !error.diagnostics.some((each) => each.code === "nx-ir-resource-limit")) {
+                Object.assign(this.flags, flags);
                 return false;
             }
             throw error;
-        }
-        finally {
-            state.layers.length = state.base;
-            state.layers.push(...layers);
-            state.evaluating.push(...evaluating);
-            state.tracks.push(...tracks);
-            state.provided = provided;
         }
     }
     beginDerived() {
@@ -1148,7 +1359,7 @@ export class Engine {
         this.flags.madeScoped = false;
         return outer;
     }
-    endDerived(mark, evaluation, key, _start, value, track, passed) {
+    endDerived(mark, evaluation, key, source, value, track, passed) {
         const outer = mark;
         const { captured, madeData: data, madeScoped: scoped } = this.flags;
         this.flags.captured ||= outer.captured;
@@ -1159,25 +1370,17 @@ export class Engine {
         const scope = scoped ? this.current : undefined;
         // Under a provide the call pushed itself, what was captured is no place's.
         const placed = !((captured || data) && this.#providesItsOwn(evaluation)) && !(scoped && scope === undefined);
+        // What the evaluation made may hold the overrides around the use, or the environment of the
+        // use. No read stands for either, so each is an input of the result's record of its own.
         if (placed && captured) {
             track.inputs.push({ kind: "around", value: capturedOverrides(evaluation.env) });
         }
         if (placed && data) {
             track.inputs.push({ kind: "place", value: this.#place });
         }
-        // A formula is evaluated where its layer is read, and is never kept.
-        const formula = typeof key === "object" && key !== null && "set" in key;
-        if (this.keeping && !formula && placed && passed === undefined && !track.inputs.some((input) => input.kind === "unchecked")) {
-            const kept = this.live.keptMut();
-            const variant = {
-                value, inputs: [...track.inputs], leaves: new Set(track.leaves), scope, around: captured, place: data, verified: kept.revision,
-            };
-            // A variant a root value has changed under is stale for good, and this one stands in its place.
-            const fresh = (kept.variants.get(key) ?? []).filter((held) => held.inputs.every((input) => input.kind !== "root" || (kept.roots.get(input.key) ?? 0) <= held.verified));
-            kept.variants.set(key, [...fresh, variant]);
-            this.#memo.set(variant, true);
-        }
-        return !captured && !data && !scoped;
+        // Nothing the call pushed itself supplied what a kept result read.
+        const variant = passed === undefined && placed ? this.#keep(key, source, value, track.inputs.slice(), scope) : undefined;
+        return { variant, reusable: !captured && !data && !scoped };
     }
     // ----------------------------------------------------------------------------- derivations
     /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */
@@ -1251,7 +1454,7 @@ export class Engine {
         evaluation.renderRead = [];
         evaluation.renderState = framed.state;
         const tracks = evaluation.env.tracks;
-        const track = { leaves: new Set(), low: undefined, inputs: [] };
+        const track = newTrack("render");
         tracks?.push(track);
         const depth = tracks?.length;
         try {

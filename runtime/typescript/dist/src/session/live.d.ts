@@ -13,6 +13,7 @@ import type { PreparedDeclaration, PreparedField } from "../image.js";
 import type { LinkedModule } from "../link.js";
 import type { StreamInfo } from "./engine.js";
 import type { KeptInput } from "../environment.js";
+import { KeptStore } from "./kept.js";
 import type { Sv } from "./commit.js";
 import { type CompRef, type MarkedComp, type MarkedTree } from "./journal.js";
 import { NodeRuns } from "./tables.js";
@@ -269,8 +270,8 @@ export declare class Live implements MarkedTree {
     /** The slot whose computation is running. */
     running: Id | undefined;
     constructor(from?: Live);
-    /** The results kept across calls, and the revision of each root value of the environment. */
-    get kept(): Readonly<KeptStore>;
+    /** The results kept across calls, with the revision of each root value of the environment. */
+    get kept(): KeptStore;
     /** The kept results, to write: copied whole the first time a call writes them. */
     keptMut(): KeptStore;
     /** A tree that holds what this one holds and shares its pages. This one is not written again. */
@@ -350,14 +351,4 @@ export declare function environmentOf(live: Live, child: Id, own: boolean): NxCa
  * from nothing.
  */
 export declare function aroundOf(live: Live, child: Id, own: boolean): readonly NxCanonicalValue[];
-/**
- * What a session keeps of derived results from one call to the next: the revision counter, the
- * revision at which each root value of the environment last changed, and the variants of each
- * result. A list of variants is replaced, never written in place.
- */
-export interface KeptStore {
-    revision: number;
-    readonly roots: Map<string, number>;
-    readonly variants: Map<unknown, readonly unknown[]>;
-}
 export {};

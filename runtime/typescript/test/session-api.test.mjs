@@ -950,6 +950,106 @@ check("rollback.rs: a_computation_under_a_provide_that_sets_the_value_verifies_w
   equal($session.dump(session).tables.comps.length, 0, "the marks after the flush");
 });
 
+/** The record of the computation `at` in a dump, a block's own or one of an instance's or a component's: its cells, its inputs and the revision it was verified at. */
+function recordOf(held, at) {
+  const slot = held.now.live.slots.find((each) => each.id === Math.floor(at / 0x100000));
+  const [cells, inputs, verified] = slot.kind === "block" ? slot.comp : slot.plain[at % 0x100000][0];
+  return { slot: slot.id, cells, inputs, verified };
+}
+
+check("rollback.rs: a_computation_that_verifies_copies_only_its_own_page", () => {
+  // `sized` places 2,000 counters and then a label that reads `locale`, so the label's slot is far
+  // from the root's page and from every counter's. The value that changes is `mode`, which nothing
+  // in the tree reads: the label is marked to be checked because its record holds an edge to a kept
+  // result, `locale`'s default, and the flush finds the record holds.
+  const { session } = open("session-updates", "sized", { count: 2000 });
+  const probe = $session.probe;
+  probe.pageCopies = 0;
+  session.setEnvironment({ mode: "dark" });
+  equal(probe.pageCopies, 0, "marking copies no page");
+  const before = JSON.parse(dump(session));
+  equal(before.tables.comps.length, 1, "the marks");
+  const [at, mark] = before.tables.comps[0];
+  equal(mark, 1, "the computation is marked to be checked");
+  const was = recordOf(before, at);
+  assert(was.slot > 512, `the label is on a page of its own: ${was.slot}`);
+  equal(was.inputs.length, 1, "the record's inputs");
+  assert(was.inputs[0].kind === "root" && was.inputs[0].edges.length > 0, `the record holds an edge to a kept result: ${stable(was.inputs)}`);
+  equal(session.flush(), undefined, "nothing ran");
+  equal(session.fuelSpent, 0, "nothing ran");
+  equal(probe.pageCopies, 1, "the verified record");
+  const after = JSON.parse(dump(session));
+  assert(recordOf(after, at).verified > was.verified, "the record took the new revision");
+  equal(after.tables.comps.length, 0, "the marks after the flush");
+});
+
+check("kept.rs: a root that changes under a kept result whose value is the same runs nothing that used it", () => {
+  // `defaultTwice` reads `color`, whose default reads `colorMode`. The host sets `colorMode` to the
+  // value its default gives: the root value changed, so the kept default is stale; it is evaluated
+  // again, comes out the same as written, and keeps the revision it last changed at, so the edge
+  // of the root's record holds and the root does not run.
+  const { session, mirror } = open("environment-reuse", "defaultTwice");
+  const kept = () => JSON.parse(dump(session)).now.live.kept;
+  const of = (store, key) => {
+    const users = store.readers.find(([read]) => read.endsWith(`::${key}`))?.[1] ?? [];
+    return store.variants.filter((variant) => users.includes(-1 - variant.id));
+  };
+  const first = kept();
+  equal(first.orphans, [], "every variant kept is held by a record");
+  const [color] = of(first, "colorMode");
+  assert(color !== undefined && of(first, "colorMode").length === 1, `one variant read colorMode: ${stable(first)}`);
+  assert(first.users.some(([id, users]) => id === color.id && users.some((user) => user >= 0)), "the root's record holds an edge to it");
+
+  session.setEnvironment({ colorMode: "light" });
+  const marked = kept();
+  equal(marked.revision, first.revision + 1, "the revision after a root value changed");
+  equal(of(marked, "colorMode")[0].verified, color.verified, "a variant the change reaches is not carried to the new revision");
+  assert(marked.variants.some((variant) => variant.verified === marked.revision), "a variant the change does not reach is");
+  equal(session.flush(), undefined, "the value is the same, so nothing is written");
+  equal(session.fuelSpent, 1, "one derived run, and no hole run");
+  const same = of(kept(), "colorMode")[0];
+  equal([same.id, same.changed, same.verified], [color.id, color.changed, marked.revision], "the variant kept its changed-at revision and was verified");
+
+  session.setEnvironment({ colorMode: "dark" });
+  const batch = session.flush();
+  assert(batch !== undefined, "another value is written");
+  mirror.apply(batch);
+  const changed = of(kept(), "colorMode")[0];
+  equal([changed.id, changed.changed], [color.id, marked.revision + 1], "the variant changed at the new revision, in place");
+
+  // A flush that fails leaves the store as the last flush left it.
+  const held = dump(session);
+  session.setEnvironment({});
+  $session.setLimits(session, { maxFuel: 0 });
+  equal(failure(() => session.flush()).limit?.name, "maxFuel", "the flush fails at its first charge");
+  $session.setLimits(session, { maxFuel: 1_000_000 });
+  equal(stable(JSON.parse(dump(session)).flushed.live.kept), stable(JSON.parse(held).now.live.kept), "the kept results after a failed flush");
+  equal(stable(JSON.parse(dump(session)).now.live.kept), stable(JSON.parse(held).now.live.kept), "the kept results the session goes on with");
+});
+
+check("kept.rs: a variant no record holds an edge to is dropped when the call ends", () => {
+  // `Toggle` of `session-updates` holds nothing of the environment; `sized` holds a label that
+  // reads `locale`. Setting the argument that drops every row but the label keeps its variant, and
+  // a session whose output reads no environment keeps none.
+  const { session, mirror } = open("session-updates", "sized", { count: 3 });
+  const kept = () => JSON.parse(dump(session)).now.live.kept;
+  const started = kept();
+  equal(started.variants.length, 1, "the default of locale");
+  equal(started.users.length, 1, "one variant is used");
+  equal(started.orphans, [], "nothing waits for a sweep");
+  session.setEnvironment({ locale: "fr" });
+  mirror.apply(session.flush());
+  const after = kept();
+  equal(after.variants, [], "the default nothing reads any more is dropped");
+  equal(after.users, [], "no edge is left");
+  assert(after.readers.every(([, users]) => users.every((user) => user >= 0)), "only computations read the environment");
+  session.setEnvironment({});
+  mirror.apply(session.flush());
+  equal(kept().variants.length, 1, "the default is kept again");
+  equal(kept().orphans, [], "and its use is linked");
+  reads(session, mirror);
+});
+
 check("rollback.rs: resent_handlers_keep_the_handler_table_bounded", () => {
   const { session, mirror } = open("session-updates", "sized", { count: 1 });
   let sizes;

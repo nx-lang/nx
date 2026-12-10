@@ -41,7 +41,9 @@ default under a new override of a value it read, of a value it did not read and 
 to the value it had, a default that read a value only on a branch it did not take, a field override
 applied to a reused default, an entry-module bundle that reads a value it sets read for both
 values, a formula read twice and again under a new override of what it reads, and a default reused
-at a call depth where evaluating it fails, with the case that evaluates it there. Each result is
+at a call depth where evaluating it fails, with the case that evaluates it there, and `toned`, an
+element with a hole for each of two defaults, which a session's scripts drive to pin what a kept
+default costs when a root value it read changes. Each result is
 what evaluating every source afresh gives, and each count shows what was evaluated once.
 `environment-handlers` dispatches a `Page` whose handlers read the environment where they are
 written: inside a `provide` block, on an element with `env.` attributes, through a function call,

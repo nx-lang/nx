@@ -213,19 +213,43 @@ export function environmentByHostName(index, name) {
     }
     fail("nx-ir-environment-name", `The program declares no environment value named '${name}'.`);
 }
-function addInput(track, input) {
+/** A new track of kind `kind`, with nothing read. */
+export function newTrack(kind) {
+    return { kind, leaves: new Set(), low: undefined, inputs: [], edges: [], ownInputs: [] };
+}
+/** Adds a direct input to a track, once: an edge by its variant, a read by its key, and what a result holds of its place by its kind. */
+export function addInput(track, input) {
     const keyed = (kind) => kind === "root" || kind === "override" || kind === "unchecked";
-    const known = track.inputs.some((held) => keyed(held.kind) && keyed(input.kind)
-        ? held.key === input.key
-        : held.kind === input.kind);
+    const known = track.inputs.some((held) => {
+        if (held.kind === "edge" || input.kind === "edge") {
+            return held.kind === "edge" && input.kind === "edge" && held.id === input.id;
+        }
+        return keyed(held.kind) && keyed(input.kind)
+            ? held.key === input.key
+            : held.kind === input.kind;
+    });
     if (!known) {
         track.inputs.push(input);
     }
 }
+/** Adds a use of variant `variant` to a track: one of the variants a read used, or an edge of anything else. */
+function addEdge(track, variant) {
+    if (track.kind === "read") {
+        if (!track.edges.includes(variant)) {
+            track.edges.push(variant);
+        }
+        return;
+    }
+    addInput(track, { kind: "edge", id: variant });
+}
 function lowest(left, right) {
     return left === undefined ? right : right === undefined ? left : Math.min(left, right);
 }
-/** Adds a use of a derived result to the track that encloses it. */
+/**
+ * Adds a use of a derived result to the track that encloses it: its variant as an edge or, for a
+ * result that was not kept, its direct inputs; the lowest layer the call pushed that it met; and
+ * the values it read.
+ */
 export function addUse(state, use) {
     const top = state.tracks?.[state.tracks.length - 1];
     if (top === undefined || use === undefined) {
@@ -235,11 +259,51 @@ export function addUse(state, use) {
         top.leaves.add(leaf);
     }
     top.low = lowest(top.low, use.passed);
-    for (const input of use.inputs) {
+    if (use.variant !== undefined) {
+        addEdge(top, use.variant);
+        return;
+    }
+    for (const input of use.inputs ?? []) {
         addInput(top, input);
     }
 }
-/** Ends the track of a read of `key`: what the read gives the track that encloses it. */
+/** How many direct inputs and edges the innermost track holds, for {@link takeOwnInputs}. */
+function inputsMark(state) {
+    const top = state.tracks?.[state.tracks.length - 1];
+    return top === undefined ? undefined : [top.inputs.length, top.edges.length];
+}
+/**
+ * Moves the direct inputs and edges the innermost track, a read's, recorded since `mark` among the
+ * inputs of the sources of the call's own layers.
+ */
+function takeOwnInputs(state, mark) {
+    const top = state.tracks?.[state.tracks.length - 1];
+    if (mark === undefined || top === undefined) {
+        return;
+    }
+    const [inputs, edges] = mark;
+    if (inputs < top.inputs.length) {
+        top.ownInputs.push(...top.inputs.splice(inputs));
+    }
+    if (edges < top.edges.length) {
+        for (const id of top.edges.splice(edges)) {
+            top.ownInputs.push({ kind: "edge", id });
+        }
+    }
+}
+/**
+ * Ends the track of a read of `key` that found its value as `info` says, and adds the read to the
+ * track around it.
+ *
+ * <para>A read no layer of the place sets is a root read, with the kept results that supplied it,
+ * followed by the direct inputs of what it evaluated on its way that no kept result stands for. A
+ * read a layer of the place sets is an override-supplied read, whose value stands for everything
+ * beneath the call's own layers, followed by the direct inputs of the sources of those layers. When
+ * a source of it was evaluated under a layer the call pushed itself, the value it found is not one
+ * a lookup at the place gives, so the read counts as changed at every check. A read the call's own
+ * layer sets wholly, and a read inside a source that is not one of the call's own layers, add only
+ * what they evaluated.</para>
+ */
 function endRead(state, key, info) {
     const tracks = state.tracks;
     const track = tracks.pop();
@@ -254,13 +318,20 @@ function endRead(state, key, info) {
         parent.leaves.add(leaf);
     }
     const nested = track.low;
+    // What the read met on its way, nested evaluations included.
     parent.low = lowest(parent.low, lowest(nested, info.low));
+    let forwardEdges = true;
     if (!info.ownWhole && !info.capped) {
         if (info.host) {
             if (nested === undefined) {
-                // The value found beneath the call's own layers stands for the place's sources.
+                // The value found beneath the call's own layers stands for the place's sources, but not
+                // for the formulas of the call's own path overrides on top of it, whose direct inputs
+                // alone follow it.
                 if (info.beneath !== undefined) {
-                    addInput(parent, { kind: "override", key, value: info.beneath, lookup: [] });
+                    addInput(parent, { kind: "override", key, value: info.beneath, lookup: [...track.leaves] });
+                }
+                for (const input of track.ownInputs) {
+                    addInput(parent, input);
                 }
                 return;
             }
@@ -269,8 +340,17 @@ function endRead(state, key, info) {
             addInput(parent, { kind: "unchecked", key });
         }
         else {
-            addInput(parent, { kind: "root", key, edges: [] });
+            addInput(parent, { kind: "root", key, edges: [...track.edges] });
+            forwardEdges = false;
         }
+    }
+    if (forwardEdges) {
+        for (const edge of track.edges) {
+            addEdge(parent, edge);
+        }
+    }
+    for (const input of track.ownInputs) {
+        addInput(parent, input);
     }
     for (const input of track.inputs) {
         addInput(parent, input);
@@ -458,7 +538,7 @@ function noteEnvironmentRead(state, key) {
  * their tokens computed again over the layers below where each began. A failure ends the call, so
  * it is never kept. This is the rule the Rust runtime follows, so both make the same decisions.
  */
-export function derivedResult(evaluation, key, work) {
+export function derivedResult(evaluation, key, source, work) {
     const state = evaluation.env;
     const start = state.layers.length;
     const kept = state.derived.get(key);
@@ -492,10 +572,10 @@ export function derivedResult(evaluation, key, work) {
         state.derived.set(key, { value, reads: recording.reads, tracked: undefined });
         return value;
     }
-    return derivedForEngine(evaluation, engine, key, start, work);
+    return derivedForEngine(evaluation, engine, key, source, start, work);
 }
 /** `derivedResult` in a call the template engine makes, which keeps results from one computation to the next. */
-function derivedForEngine(evaluation, engine, key, start, work) {
+function derivedForEngine(evaluation, engine, key, source, start, work) {
     const state = evaluation.env;
     const taken = engine.takeKept(evaluation, key, start);
     if (taken !== undefined) {
@@ -505,7 +585,7 @@ function derivedForEngine(evaluation, engine, key, start, work) {
     state.evaluating.push(recording);
     const tracks = state.tracks;
     const depth = tracks.length;
-    const track = { leaves: new Set(), low: undefined, inputs: [] };
+    const track = newTrack("derived");
     tracks.push(track);
     const mark = engine.beginDerived();
     let value;
@@ -518,32 +598,82 @@ function derivedForEngine(evaluation, engine, key, start, work) {
     }
     // A layer at or above where the evaluation began is its own.
     const passed = track.low !== undefined && track.low < start ? track.low : undefined;
-    const reusable = engine.endDerived(mark, evaluation, key, start, value, track, passed);
-    const tracked = { leaves: track.leaves, passed, inputs: track.inputs };
+    const ended = engine.endDerived(mark, evaluation, key, source, value, track, passed);
+    // A kept result's use is an edge to its variant; any other gives its direct inputs to what encloses it.
+    const tracked = {
+        variant: ended.variant, passed, leaves: track.leaves, inputs: ended.variant === undefined ? track.inputs : undefined,
+    };
     addUse(state, tracked);
     // A result that holds a fragment, or what a fragment or a handler in it captured, is the
     // result of this use only.
-    if (reusable && !holdsFragment(value)) {
+    if (ended.reusable && !holdsFragment(value)) {
         state.derived.set(key, { value, reads: recording.reads, tracked });
     }
     return value;
 }
 /**
- * Enters a result the engine kept into the call's own reuse, as if it had been evaluated at
- * `start`, with the values it read at any depth, and notes its reads in every derived evaluation
- * under way.
+ * Enters variant `variant` of the engine's kept results into the call's own reuse as the result of
+ * `key`, as if it had been evaluated at the call's start: its reads, `leaves`, with the tokens they
+ * have at a use that begins at `start`, noted in every derived evaluation under way, and the use
+ * added to what tracks it. With `hold` false the call's own reuse does not keep it.
  */
-export function enterKept(evaluation, key, start, value, use, hold) {
+export function enterKept(evaluation, key, start, value, variant, leaves, hold) {
     const state = evaluation.env;
     const reads = new Map();
-    for (const leaf of use.leaves) {
+    for (const leaf of leaves) {
         reads.set(leaf, environmentToken(state, leaf, start));
         noteEnvironmentRead(state, leaf);
     }
+    const use = { variant, passed: undefined, leaves, inputs: undefined };
     addUse(state, use);
     if (hold) {
         state.derived.set(key, { value, reads, tracked: use });
     }
+}
+/** The engine's variant the call's last result of `key` is, when it is one. */
+export function resolvedVariant(state, key) {
+    return state.derived.get(key)?.tracked?.variant;
+}
+/**
+ * Derived result `key`, which `source` describes, where the evaluation stands and at call depth
+ * `depth`: reused, taken from the engine's kept results, or evaluated afresh. A top-level value or
+ * a default is checked against its type; an entry-module provide's value, or a bundle provide's
+ * bundle, is evaluated under the cap of the value it is evaluated for.
+ */
+export function derivedOf(program, evaluation, key, source, depth) {
+    return derivedResult(evaluation, key, source, () => {
+        switch (source.kind) {
+            case "value": {
+                const { linked, declaration } = source;
+                if (declaration.kind.tag !== "value") {
+                    fail("nx-ir-reference", "A kept value names a declaration that is not a value.");
+                }
+                const kind = declaration.kind;
+                const declared = { ...declarationContext(program, linked, declaration, evaluation), depth };
+                return derivedRun(declared, () => {
+                    const value = evalNode(kind.value, declared);
+                    return kind.ty === undefined ? value : normalizeValue(declared, kind.ty, value, `value '${declaration.name}'`);
+                });
+            }
+            case "default": {
+                const target = source.target;
+                const declared = { ...declarationContext(program, target.linked, target.declaration, evaluation), depth };
+                return derivedRun(declared, () => {
+                    const evaluated = cappedEnvironment(evaluation, target.key, { exhausted: true }, () => evalNode(target.default, declared));
+                    return normalizeValue(declared, target.ty, evaluated, `environment value '${target.key}'`);
+                });
+            }
+            case "provide": {
+                const provides = environmentIndex(program).provides;
+                const provide = provides?.list[source.position];
+                if (provides === undefined || provide === undefined) {
+                    fail("nx-ir-reference", "A kept provide names no provide of the entry module.");
+                }
+                const providesContext = { ...declarationContext(program, provides.linked, provides.declaration, evaluation), depth };
+                return derivedRun(providesContext, () => cappedEnvironment(evaluation, source.key, { provide: source.position }, () => evalNode(provide.value, providesContext)));
+            }
+        }
+    });
 }
 /**
  * Resolves and checks the environment a call was given, before anything is evaluated. A root
@@ -658,7 +788,7 @@ function environmentValue(context, nodeIndex, target) {
     // In a call that tracks what it reads, the read is tracked: what it found, how, and what it
     // evaluated on its way.
     const depth = tracks.length;
-    tracks.push({ leaves: new Set(), low: undefined, inputs: [] });
+    tracks.push(newTrack("read"));
     const info = { ownWhole: false, low: undefined, host: false, capped: false, beneath: undefined };
     let value;
     try {
@@ -716,7 +846,9 @@ function readEnvironment(context, nodeIndex, target, info) {
                 info.host = true;
             }
         }
+        const mark = isOwn && info !== undefined ? inputsMark(state) : undefined;
         const value = environmentSourceValue(context, nodeIndex, target, { layer: position }, layer.source, layer);
+        takeOwnInputs(state, mark);
         const patch = layer.bundle && isUpdateRecordValue(value);
         if (layer.path.length === 0 && !patch) {
             if (isOwn) {
@@ -781,7 +913,7 @@ function environmentSourceValue(context, nodeIndex, target, below, source, layer
         return source.value;
     }
     const evaluate = () => cappedEnvironment(context.evaluation, target.key, below, () => evalEnvironmentFormula(context, nodeIndex, source.formula));
-    return layer === undefined ? evaluate() : derivedResult(context.evaluation, layer, evaluate);
+    return layer === undefined ? evaluate() : derivedResult(context.evaluation, layer, undefined, evaluate);
 }
 /** Evaluates a formula in the environment of the read, with its captured locals bound. */
 function evalEnvironmentFormula(context, nodeIndex, formula) {
@@ -997,14 +1129,14 @@ function providedOrDefault(context, nodeIndex, target, below) {
                 if (declaration.kind.tag !== "environment" || environmentKey(linked, declaration) !== target.key) {
                     continue;
                 }
-                const value = derivedResult(evaluation, `p${position}`, () => derivedRun(providesContext, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext))));
+                const value = derivedOf(context.program, evaluation, `p${position}`, { kind: "provide", position, key: target.key }, context.depth);
                 if (provide.path.length === 0) {
                     return applyPendingOverrides(context, nodeIndex, value, pending);
                 }
                 pending.push({ path: provide.path, value, patch: false });
             }
             else {
-                const bundle = derivedResult(evaluation, `b${position}:${target.key}`, () => derivedRun(providesContext, () => cappedEnvironment(evaluation, target.key, { provide: position }, () => evalNode(provide.value, providesContext))));
+                const bundle = derivedOf(context.program, evaluation, `b${position}:${target.key}`, { kind: "provide", position, key: target.key }, context.depth);
                 const entries = bundleEntries(providesContext, provide.value, bundle, index);
                 for (let entry = entries.length - 1; entry >= 0; entry -= 1) {
                     const { target: set, path, source } = entries[entry];
@@ -1021,14 +1153,7 @@ function providedOrDefault(context, nodeIndex, target, below) {
             }
         }
     }
-    const declared = {
-        ...declarationContext(context.program, target.linked, target.declaration, evaluation),
-        depth: context.depth,
-    };
-    const value = derivedResult(evaluation, target, () => derivedRun(declared, () => {
-        const evaluated = cappedEnvironment(evaluation, target.key, { exhausted: true }, () => evalNode(target.default, declared));
-        return normalizeValue(declared, target.ty, evaluated, `environment value '${target.key}'`);
-    }));
+    const value = derivedOf(context.program, evaluation, target, { kind: "default", target }, context.depth);
     return applyPendingOverrides(context, nodeIndex, value, pending);
 }
 /** Runs the evaluation of a derived result of `declared`'s declaration: one `derivedRun` event in a call the engine makes. */
