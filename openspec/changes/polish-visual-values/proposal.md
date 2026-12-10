@@ -39,6 +39,15 @@ a second code editor rather than a reading of the document, which is the viewer'
   kind and, as a folded element value does, the value it is named by or its summary. Unfolded, its
   properties read as rows, by the same rules. A summary looks one level into an element value that
   nothing names, so `FlowCompletion.continue` reads `Thanks · See you on the mat · Your answers…`.
+- **Selecting reveals a value an inspector folds away.** Selecting a node inside a folded element
+  value in an inspector, from the host's `selection`, Go to or the keys, opens every element value
+  that holds it, as it already unfolds groups, runs and comment blocks; today the inspector opens
+  but the value stays shut, so the selection cannot be seen, and the host, which sees no such fold
+  in `folded`, has no way to open it.
+- **The "Out of date" badge never covers the reading.** The badge floats over the reading's top
+  right corner today, over the text there. It moves into a row of its own above the reading that
+  takes room only while the badge shows, after the same half second the muting waits, and the row
+  and badge become the parts `toolbar` and `badge`, so a host can style, place or hide them.
 - **Labels in the UI font.** `--nx-viewer-prose-font-family` defaults to the element's UI font
   (`--nx-viewer-font-family`, then the system UI stack) instead of the code font, and labels, kinds,
   case chips, summaries and comments read in it, as `uitext` strings already do. Plain strings,
@@ -55,7 +64,9 @@ a second code editor rather than a reading of the document, which is the viewer'
   ("Values edit in place when the host allows it",
   "A row names its element by one value", and "The reading folds", whose folded group now reads
   the value an element value is named by rather than a count). The long fold and reference requirements are split into
-  shorter ones with their clauses kept; two intended wording changes ride along: the short element
+  shorter ones with their clauses kept, and "One element shows a source tree in any host", whose
+  stale scenario said the badge never moves the reading, is removed in favour of four shorter
+  requirements that keep its other clauses; two intended wording changes ride along: the short element
   value rule says "a case" rather than "a bare case", as the code already does, and editing a case
   no longer says "bare".
 
@@ -79,7 +90,8 @@ None.
 
 - `viewer`: long comment folding, case chips, reference chips without braces, folded element
   value summaries, element values that hold element values read as folded groups rather than
-  lines, and the UI font as the default prose and label face.
+  lines, the UI font as the default prose and label face, selection that opens the element values
+  holding it, and a stale badge in room of its own, exposed as parts.
 - `editor-language-service`: member completions after a type or import alias qualifier in an
   expression, and completions that honour the trigger character.
 - `language-protocol`: the completions request carries an optional trigger character.
@@ -90,7 +102,7 @@ None.
 ## Impact
 
 - `packages/viewer`: `src/source.ts` (reading, folds, summaries, chips), `src/index.ts` (fold state,
-  case popover, Go to, pending token), `src/editors.ts` (case options), `src/labels.ts` (case words,
+  case popover, Go to, pending token, `#select` opening element values, the toolbar's parts), `src/editors.ts` (case options), `src/labels.ts` (case words,
   `ai`), `src/styles.ts`, `README.md`, tests under `packages/viewer/test`, and a made-up fixture.
 - `crates/nx-language-service`: `src/lib.rs` (`completions`), `src/positions.rs` (the qualifier of a
   member access, recovery of `X.` in a condition or argument), tests. No grammar change.
@@ -102,7 +114,9 @@ None.
   and case text.
 - No source tree or source edit change: cases and names already carry what the reading needs, and
   `sourceEdit` already keeps a case's qualifier.
-- Hosts: ReachMe's Visual view sets no `--nx-viewer-*` property today, so its labels move to the
+- Hosts: a host that relied on the badge taking no room sees the reading move down one row while a
+  tree stays stale past half a second; `::part(badge)` lets it hide the badge and show staleness in
+  its own chrome. ReachMe's Visual view sets no `--nx-viewer-*` property today, so its labels move to the
   system UI font; setting `--nx-viewer-font-family` gives it its app font. The playground sets
   `--nx-viewer-prose-font-family` and keeps its face, with nested kinds, case chips and summaries now
   in it.

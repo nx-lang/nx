@@ -216,6 +216,22 @@ and kind alone, with no summary.
 
 ## ADDED Requirements
 
+### Requirement: The viewer is one element any host can use
+The repository SHALL publish `@nx-lang/viewer`, defining an `<nx-viewer>` custom element that shows
+a `SourceTree`, as `@nx-lang/language-protocol` types it, and the text it describes as a reading of
+that text. It SHALL depend on no UI framework, keep its markup and styles in a shadow root and follow
+the page's light or dark scheme. Without a DOM, importing the package SHALL do nothing; the package
+SHALL export a function that defines the element in a registry the host chooses.
+
+#### Scenario: A plain page
+- **WHEN** a page with no framework imports the package, adds `<nx-viewer>` and sets its `tree` and
+  `text`
+- **THEN** the element SHALL show the document's reading
+
+#### Scenario: Host styles don't reach in
+- **WHEN** the host page styles `div`, `span` or `button` elements globally
+- **THEN** the element's rendering SHALL not change
+
 ### Requirement: A folded group counts its children as it shows them
 A folded group's count SHALL count its children as the group shows them open: each element and each
 expression that gives elements, such as `{Children}`, once, and inside an `if`, a match or a `for`,
@@ -770,3 +786,75 @@ SHALL read under its property's name, a step in, a row to each of its properties
 - **THEN** a row `screen` SHALL read, folded, `Screen` and `Thanks · See you soon · Your answers are
   in.`, and unfolding it SHALL show rows `eyebrow`, `headline`, `body` and `primaryAction`, the last
   reading `Action.go` and `Keep chatting` as a line on its row
+
+### Requirement: The element takes its properties whenever they are set
+The element's properties SHALL be `tree`, `text`, `colors`, `icons`, `markdown`, `folded`,
+`selection`, `stale` and `editable`, and a property set before the element is defined SHALL take
+effect once it is.
+
+#### Scenario: Properties set early
+- **WHEN** a page sets `tree`, `text` and `stale` on an `<nx-viewer>` before the element is defined
+- **THEN** once it is defined, the element SHALL show that tree, muted as stale
+
+### Requirement: A string without its quotes reads its escapes
+Where the reading shows a string without its quotes, or with quiet quotes of its own, as a
+property's value, UI text or an id, it SHALL read the string's `\"` and `\\` escapes as the quote and
+backslash they stand for; a string drawn as code, between its own quotes, and a string holding any
+other escape SHALL read as written.
+
+#### Scenario: A quote in a string
+- **WHEN** a property's value, shown in a property sheet, is written `"Say \"hi\""`
+- **THEN** the reading SHALL read `Say "hi"`, as its field does
+
+### Requirement: A stale reading is badged in room of its own
+While `stale` is set the reading SHALL read muted and selection SHALL still work. Once `stale` has
+stayed set for half a second, an "Out of date" badge SHALL show in a row of its own above the
+reading, which takes room only while the badge shows, so the badge SHALL never cover the reading.
+The row and the badge SHALL be the parts `toolbar` and `badge`, so a host can style, place or hide
+them; a hidden badge SHALL take no room.
+
+#### Scenario: A stale tree
+- **WHEN** the host sets the element's `stale` property while it computes a newer tree
+- **THEN** the element SHALL mute its reading, show the "Out of date" badge once half a second has
+  passed, and selection SHALL still work
+
+#### Scenario: Stale for a moment
+- **WHEN** the host sets `stale` and clears it again within half a second, as while an edit's tree is
+  on its way
+- **THEN** the reading SHALL NOT be muted, badged or moved
+
+#### Scenario: The badge never covers the reading
+- **WHEN** the reading's first line runs to the pane's right edge and `stale` stays set for a second
+- **THEN** the badge SHALL read above that line, and its box SHALL overlap no line of the reading
+
+#### Scenario: A host hides the badge
+- **WHEN** the host styles `nx-viewer::part(badge)` with `display: none` and sets `stale` for a
+  second
+- **THEN** no badge SHALL show, the reading SHALL NOT move, and it SHALL still read muted
+
+### Requirement: Selecting opens the element values that hold the selection
+Selecting a node inside an element value folded in an inspector, by the host's `selection`, Go to
+or the keys, SHALL open every element value that holds it, as well as the inspector and every
+folded group that holds it, so the node reads selected on screen. The values it opens SHALL stay
+open, SHALL NOT enter `folded` and SHALL fire no `nx-fold`. A redraw SHALL open nothing.
+
+#### Scenario: The host selects into a folded value
+- **WHEN** a Panel's inspector reads its `badge` value `<Badge label="new" count=3 />` folded, and the
+  host sets `selection` to the key of that Badge's `label` property
+- **THEN** the inspector and the `badge` value SHALL open, `label`'s field SHALL read selected and be
+  scrolled into view, and `folded` SHALL be unchanged
+
+#### Scenario: Two values deep
+- **WHEN** the host selects a property of an element value held by another element value, both
+  folded in an inspector
+- **THEN** both values SHALL open and the property SHALL read selected
+
+## REMOVED Requirements
+
+### Requirement: One element shows a source tree in any host
+**Reason**: Split into shorter requirements, its clauses kept: "The viewer is one element any host
+can use", "The element takes its properties whenever they are set", "A string without its quotes
+reads its escapes" and "A stale reading is badged in room of its own", which replaces its stale
+scenarios, whose badge floated over the reading's text.
+**Migration**: None for hosts beyond the badge: it now takes a row above the reading after half a
+second, and a host can hide it through `::part(badge)`.

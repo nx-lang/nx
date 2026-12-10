@@ -49,6 +49,23 @@ See proposal.md for the problem. What the code does today:
   line of tags three deep: `FlowCompletion.continue` shows one property, so it stays a line however
   long. ReachMe's walkthrough hit this inside the `QuestionFlow` of a chat link's initial
   experience. `defaultFolded` (`source.ts:210`) folds runs and their declarations only.
+- **Selection inside an inspector's element value.** `#select` in `packages/viewer/src/index.ts`
+  (`index.ts:1769`), with `reveal`, opens the inspector of the selection's row (`#openDetailsKeys`,
+  `index.ts:942`), and `#selectNode` (`index.ts:1863`) unfolds the entries of `#folded` that hold
+  the key. An element value in an inspector opens through the private `#valuesOpen`
+  (`index.ts:469`), which only its chevron changes (`#toggleValue`, `index.ts:1017`), and
+  `writeNested` draws its fields only when that set holds its key (`source.ts:1216`). So a host
+  that sets `selection` to a property of a folded value gets an open inspector, a value still shut
+  and nothing selected on screen; `folded` reads `[]` then, and the host has no property that opens
+  the value. After a new tree, the selection moves to a folded unit that holds it only when that
+  unit is in `#folded` (`index.ts:1418`).
+- **The stale badge.** The toolbar is a sticky row of height 0 at the top of the frame, and the
+  badge is absolutely placed in it, `top: 4px; right: 8px` (`styles.ts:22`, `index.ts:681`), so it
+  floats over whatever the reading draws at its top right: a long first line, a row's title, a
+  value. It shows half a second after `stale` is set, as the muting does (`styles.ts:62`), and
+  `stale`'s setter and `attributeChangedCallback` toggle its `hidden` (`index.ts:1197`,
+  `index.ts:1322`). Nothing in the shadow root carries a `part`, so a host cannot move or hide it.
+  The viewer spec's "Stale for a moment" says showing or hiding the badge does not move the reading.
 - **Fonts.** `:host` sets `font-family: var(--nx-viewer-font-family, system-ui, …)`
   (`packages/viewer/src/styles.ts:9`), so the element does not take the page's font unless the host
   sets that property; `.source` sets the code font for the whole reading. Labels (`.field-lead`), row
@@ -250,6 +267,46 @@ pane would still read as tags, and nothing would fold. Fold deep values without 
 values: the folded `FlowCompletion.continue` would read its kind alone, which is what the reader
 found unhelpful.
 
+### Selecting opens the element values that hold the selection
+
+With `reveal`, as when the host sets `selection`, the reader goes to a name or walks with the keys,
+`#select` adds to `#valuesOpen` the key of every element value that holds the selected node (by the
+tree, as `#isInside` asks, not by comparing key strings, so `a.b` never counts as holding
+`a.bc.x`), before the render it already makes when inspectors open, and then unfolds `#folded`
+entries as today. Group folds, the new folded element-value groups included, keep unfolding
+through `#folded` and `nx-fold`; the values it opens in an inspector stay out of `folded`, as the
+chevron's do, and fire no `nx-fold`. The selected value itself is not opened, only what holds it.
+Without `reveal` (a redraw), nothing opens; a new tree whose selection sits inside a shut value
+selects that value, as it selects the folded group that hides a selection.
+
+*Alternatives:* put inspector value folds into `folded` and `nx-fold`: the host would get control,
+but every host would have to carry keys it never set, `collapseAll` would shut every value field
+in every open inspector, and the inspector's folds would mix with the reading's; selection is the
+one thing the host needs and it already has it. A host-settable `valuesOpen`: a second fold
+property to keep in step for one case. Select the shut value instead of the node inside it: the
+host asked for a node and would get another, and `nx-select` would disagree with `selection`.
+
+### The stale badge takes a row of its own
+
+The toolbar becomes a row in flow above the reading, no longer sticky, holding the badge at its
+right; it takes room only while the badge shows, and it appears with the badge, half a second after
+`stale` is set (the delay the muting uses, so a tree that comes quickly moves nothing), and goes at
+once. It scrolls away with the top of the reading; scrolled down, the muting still says the reading
+is out of date. The toolbar and badge get `part="toolbar"` and `part="badge"`, so a host can style
+them, place the badge in a corner it keeps free, or hide it (`::part(badge) { display: none }`)
+and show `stale` in its own chrome; a hidden badge takes no room. "One element shows a source tree
+in any host", whose stale scenario said the badge never moves the reading, is removed and its
+clauses kept in shorter requirements (the validator refuses a modified requirement that drops
+scenarios): the element, its properties, string escapes, and the stale badge, where a brief stale
+still moves nothing.
+
+*Alternatives:* keep it floating with a background and shadow: still covers the text it sits on.
+Reserve the row always: about 20 px at the top of every reading, the space the comment fold wins
+back. Keep it sticky in flow: sticky content still overlaps the rows scrolled under it. Pad the
+reading's first line on the right: the first line is a row, a comment or a fold, each laid out
+differently, and a sticky badge would still cover later lines. A `::part` alone: every host would
+have to place it to stop it covering text; the default must not cover anything.
+
 ### The prose face defaults to the element's UI font
 
 `--nx-viewer-prose-font-family` falls back to `--nx-viewer-font-family` and then the system UI
@@ -352,6 +409,11 @@ types `ContactKind.`. The VS Code extension picks it up from the server's capabi
   once with nothing, and Monaco cancels stale requests.
 - [A client that sends no trigger character] → it gets today's answers plus members in a member
   access; only the empty answer on a `.` depends on the field.
+
+- [The reading moves down one row when a tree stays stale] → only past half a second, once, and back
+  at once when the tree arrives; a host that wants no move hides the badge through `::part(badge)`.
+- [Opening values on selection leaves them open] → they stay open as a chevron's do, which is what
+  the reader then sees; the chevron shuts them again.
 
 ## Migration Plan
 
