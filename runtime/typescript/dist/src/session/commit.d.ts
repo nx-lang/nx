@@ -171,9 +171,10 @@ export interface CommitHeader {
  * types and templates the ops use, each numbered in order of first use, and the strings no live
  * value holds once the ops are applied listed as freed; the batch is `undefined` when it would say
  * nothing. Without, it numbers and checks alone, and lists what it defined for a sink; the strings
- * are numbered, counted and freed all the same, so `says` is what the byte path's would be.
+ * are numbered, counted and freed all the same, so `says` is what the byte path's would be. With
+ * `bytes` and `defining` it does both, for a render that reports the batch and replays to a sink.
  *
  * <para>Every table write goes through `sent`'s journal, so the caller undoes a commit that
  * throws, or one whose batch it refuses, by undoing the journal.</para>
  */
-export declare function commit(schema: Schema, sent: Journaled, ops: readonly SOp[], header: CommitHeader, bytes: boolean): Committed;
+export declare function commit(schema: Schema, sent: Journaled, ops: readonly SOp[], header: CommitHeader, bytes: boolean, defining?: boolean): Committed;

@@ -5,7 +5,7 @@
  * The guarded bundle must hold no meter attribution code and no per-site table, neither bundle may
  * hold a second copy of the evaluator (each takes it from the root entry, so a program the root
  * entry prepared is a program to the engine), the root entry must import nothing, and the two
- * builds must write the same batch and spend the same fuel, or fail alike, for every render-once
+ * builds must give the same value and spend the same fuel, or fail alike, for every render-once
  * record and every session script start.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -111,12 +111,19 @@ function loadProgram(name) {
 
 const link = (modules, entry) => linkNxIrProgram(modules.get(entry), { resolve: (identity) => modules.get(identity) });
 
-/** What one build makes of a render: its batch and fuel, or its failure. */
+/** A value as text that tells `-0` from `0`, a NaN from `null` and an infinity from a number. */
+const written = (value) => JSON.stringify(value, (_, held) => (typeof held === "number" && (!Number.isFinite(held) || Object.is(held, -0)) ? `number ${Object.is(held, -0) ? "-0" : String(held)}` : held));
+
+/** What one build makes of a render: its value and fuel, or its failure. */
 function outcome(build, program, root, args, options) {
   const meter = {};
   try {
     const rendered = build.$session.render(program, root, args, { ...options, meter });
-    return { batch: Buffer.from(rendered.batch).toString("hex"), fuel: rendered.fuel, liveNodes: rendered.liveNodes, liveItems: rendered.liveItems, meter };
+    // The guarded build writes no batch: its value is the value sink's, as the metered build's is.
+    if ((rendered.batch === undefined) !== (build === guarded)) {
+      throw new Error(build === guarded ? "the guarded build wrote a batch" : "the metered build wrote no batch");
+    }
+    return { value: written(rendered.value), fuel: rendered.fuel, liveNodes: rendered.liveNodes, liveItems: rendered.liveItems, meter };
   } catch (error) {
     const diagnostic = error?.diagnostics?.[0];
     if (diagnostic === undefined) {
@@ -138,12 +145,12 @@ function compare(label, program, root, args, options) {
   if (right.failure === undefined && right.meter.sites !== undefined) {
     reported += 1;
   }
-  if (left.failure !== right.failure || left.batch !== right.batch || left.fuel !== right.fuel || left.liveNodes !== right.liveNodes || left.liveItems !== right.liveItems) {
-    differing.push(`${label}: guarded ${left.failure ?? `${left.fuel} fuel`}, metered ${right.failure ?? `${right.fuel} fuel`}${left.batch === right.batch ? "" : ", and the batches differ"}`);
+  if (left.failure !== right.failure || left.value !== right.value || left.fuel !== right.fuel || left.liveNodes !== right.liveNodes || left.liveItems !== right.liveItems) {
+    differing.push(`${label}: guarded ${left.failure ?? `${left.fuel} fuel`}, metered ${right.failure ?? `${right.fuel} fuel`}${left.value === right.value ? "" : ", and the values differ"}`);
   }
 }
 
-check("the guarded and the metered build write the same batches and spend the same fuel for the corpus", () => {
+check("the guarded and the metered build give the same values and spend the same fuel for the corpus", () => {
   for (const file of readdirSync(recordsRoot).sort()) {
     const name = file.replace(/\.json$/, "");
     const manifest = JSON.parse(readFileSync(join(corpusRoot, name, "program.json"), "utf8"));

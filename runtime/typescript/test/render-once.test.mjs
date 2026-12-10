@@ -13,6 +13,11 @@
  * difference fails, naming the program, the entrypoint or script, and the first differing byte,
  * site or path.
  *
+ * Beside each, two checks of design D13: the value the metered entry returns, which the value sink
+ * builds from the ops, must be the stage 1 path's (the batch applied to a mirror and read in the
+ * host form); and the guarded entry, which writes no batch, must give the record's value converted
+ * to the host form and spend the record's fuel, or fail as the record fails.
+ *
  * `expected` lists the differences that are meant: each names an entry and the divergence
  * `docs/nx-ir-format.md` documents for it.
  */
@@ -20,9 +25,10 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { HostMirror, splitBatches } from "@nx-lang/value-stream";
+import { HostMirror, floatFromHex, splitBatches } from "@nx-lang/value-stream";
 
 import { environment, linkNxIrProgram, prepareNxIrModule } from "../dist/src/index.js";
+import { $session as guardedSession } from "../dist/src/session/index.js";
 import { $session } from "../dist/src/session/metered.js";
 
 const testRoot = fileURLToPath(new URL(".", import.meta.url));
@@ -152,6 +158,133 @@ function tagged(batch) {
   return mirror.readTagged();
 }
 
+/**
+ * The first path at which two host values differ, or `undefined` when they are the same: a `-0`
+ * is no `0`, a NaN is a NaN, and a record's fields are compared whatever order they stand in.
+ */
+function hostDifference(found, wanted, path = "") {
+  if (Object.is(found, wanted)) {
+    return undefined;
+  }
+  const plain = (value) => typeof value === "object" && value !== null;
+  if (!plain(found) || !plain(wanted) || Array.isArray(found) !== Array.isArray(wanted)) {
+    return `${path || "/"}: found ${JSON.stringify(found)}, expected ${JSON.stringify(wanted)}`;
+  }
+  const keys = Array.isArray(found)
+    ? Array.from({ length: Math.max(found.length, wanted.length) }, (_, index) => index)
+    : [...new Set([...Object.keys(found), ...Object.keys(wanted)])].sort();
+  for (const key of keys) {
+    if (!Array.isArray(found) && Object.hasOwn(found, key) !== Object.hasOwn(wanted, key)) {
+      return `${path}/${key}: ${Object.hasOwn(found, key) ? "found, and not expected" : "expected, and not found"}`;
+    }
+    const inner = hostDifference(found[key], wanted[key], `${path}/${key}`);
+    if (inner !== undefined) {
+      return inner;
+    }
+  }
+  return undefined;
+}
+
+/** A record's tagged value in the runtime's host form, each handler's token the order the tagged value gives it. */
+function hostOf(tagged) {
+  if (tagged.empty === true) {
+    return [];
+  }
+  if ("bool" in tagged) {
+    return tagged.bool;
+  }
+  if ("int" in tagged) {
+    return Number(tagged.int);
+  }
+  if ("float" in tagged) {
+    return floatFromHex(tagged.float);
+  }
+  if ("string" in tagged) {
+    return tagged.string;
+  }
+  if ("case" in tagged) {
+    return tagged.case;
+  }
+  if ("list" in tagged) {
+    return tagged.list.map(hostOf);
+  }
+  if ("handler" in tagged) {
+    return { $type: "ActionHandler", action: tagged.action, token: `#${tagged.handler}` };
+  }
+  if ("function" in tagged) {
+    return { $type: "Function", module: tagged.function.module, name: tagged.function.name };
+  }
+  const out = {};
+  const set = (name, value) => Object.defineProperty(out, name, { value, enumerable: true, writable: true, configurable: true });
+  if ("open" in tagged) {
+    for (const [name, value] of Object.entries(tagged.open)) {
+      set(name, hostOf(value));
+    }
+    return out;
+  }
+  set("$type", tagged.element ?? tagged.record);
+  for (const [name, value] of Object.entries(tagged.fields)) {
+    set(name, value.null === true ? null : hostOf(value));
+  }
+  return out;
+}
+
+/**
+ * A host value with each handler's token replaced by the order of its first appearance, as a
+ * tagged value numbers them: fields in field order, an open record's entries by code point.
+ */
+function numbered(value, tokens = new Map()) {
+  if (Array.isArray(value)) {
+    return value.map((item) => numbered(item, tokens));
+  }
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  if (value.$type === "ActionHandler" && typeof value.token === "string" && Object.keys(value).length === 3) {
+    if (!tokens.has(value.token)) {
+      tokens.set(value.token, tokens.size);
+    }
+    return { ...value, token: `#${tokens.get(value.token)}` };
+  }
+  const out = {};
+  for (const name of Object.keys(value)) {
+    Object.defineProperty(out, name, { value: numbered(value[name], tokens), enumerable: true, writable: true, configurable: true });
+  }
+  return out;
+}
+
+/**
+ * What the guarded entry makes of the same render (D13): its value, built by the value sink with
+ * no batch, against the record's tagged value in the host form, and its fuel; or its failure.
+ */
+function sameGuarded(program, root, args, options, wanted) {
+  let rendered;
+  try {
+    rendered = guardedSession.render(program, root, args, options);
+  } catch (error) {
+    const failure = failureOf(error);
+    if (failure !== wanted.failure) {
+      throw new Error(`the guarded entry's outcome differs: found ${failure} (${error.diagnostics[0].message}), expected ${wanted.failure ?? "a value"}`);
+    }
+    return;
+  }
+  if (wanted.failure !== undefined) {
+    throw new Error(`the guarded entry's outcome differs: found a value, expected ${wanted.failure}`);
+  }
+  if (rendered.batch !== undefined) {
+    throw new Error("the guarded entry wrote a batch");
+  }
+  if (wanted.value !== undefined) {
+    const difference = hostDifference(numbered(rendered.value), hostOf(wanted.value));
+    if (difference !== undefined) {
+      throw new Error(`the guarded entry's value differs at ${difference}`);
+    }
+  }
+  if (rendered.fuel !== wanted.fuel) {
+    throw new Error(`the guarded entry's fuel differs: found ${rendered.fuel}, expected ${wanted.fuel}`);
+  }
+}
+
 function run(program, root, args, options) {
   const meter = {};
   const usage = {};
@@ -159,6 +292,11 @@ function run(program, root, args, options) {
     const rendered = $session.render(program, root, args, { ...options, meter, usage });
     if (usage.fuel !== rendered.fuel) {
       throw new Error(`usage.fuel is ${usage.fuel}, and the call spent ${rendered.fuel}`);
+    }
+    // The value sink's value is the stage 1 path's: the batch applied to a mirror and read back.
+    const difference = hostDifference(rendered.value, $session.mirrorValue(rendered.batch));
+    if (difference !== undefined) {
+      throw new Error(`the value sink's value differs from the mirror's at ${difference}`);
     }
     return { ...rendered, meter };
   } catch (error) {
@@ -200,6 +338,7 @@ for (const file of readdirSync(recordsRoot).sort()) {
       });
       const options = entrypoint.environment === undefined ? {} : { environment: environment(entrypoint.environment) };
       const found = run(program, entrypoint.function, args, options);
+      sameGuarded(program, entrypoint.function, args, options, record);
       if (record.failure !== undefined || found.failure !== undefined) {
         if (found.failure !== record.failure) {
           throw new Error(`the outcome differs: found ${found.failure === undefined ? "a value" : `${found.failure} (${found.message})`}, expected ${record.failure ?? "a value"}`);
@@ -247,6 +386,7 @@ for (const name of readdirSync(scriptsRoot).sort()) {
         options.environment = environment(script.environment);
       }
       const found = run(program, script.root, script.arguments ?? {}, options);
+      sameGuarded(program, script.root, script.arguments ?? {}, options, start);
       if (start.failure !== undefined || found.failure !== undefined) {
         if (found.failure !== start.failure) {
           throw new Error(`the outcome differs: found ${found.failure === undefined ? "a value" : `${found.failure} (${found.message})`}, expected ${start.failure ?? "a value"}`);

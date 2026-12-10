@@ -1,6 +1,7 @@
 /**
  * The session entry: `renderOnce`, which renders a root of a program once through the template
- * engine and returns the value a host mirror reads from the first batch.
+ * engine and returns the value a host mirror would read from the first batch, built by a value
+ * sink from the ops (`value-sink.ts`).
  *
  * <para>This is the guarded build's source and the metered build's: the package build bundles it
  * twice, with `METERED` false for `@nx-lang/ir-runtime/session`, which charges fuel and holds no
@@ -24,7 +25,8 @@ type RenderOptions = NxSessionOptions & {
 /** What one render gave, for the package's own tests: the first batch as well as the value. */
 export interface Rendered {
     readonly value: NxCanonicalValue;
-    readonly batch: Uint8Array;
+    /** The first batch, which the metered build alone writes. */
+    readonly batch: Uint8Array | undefined;
     readonly fuel: number;
     readonly liveNodes: number;
     /** The rows and leaf items the build held. */
@@ -47,12 +49,15 @@ export interface Rendered {
  */
 export declare function renderOnce(program: NxPreparedProgram | NxPreparedModule, root: string, args?: NxHostRecord, options?: NxSessionOptions): NxCanonicalValue;
 /**
- * @internal What the package's own tests read of a render: the first batch, the fuel and the live
- * nodes beside the value, and the render run over other hole bodies; and, in the metered build
- * alone, what a test reads of a session (`dump`, `clone`, `setLimits`, `probe`). Not part of the API.
+ * @internal What the package's own tests read of a render: the fuel and the live nodes beside the
+ * value, and the render run over other hole bodies; and, in the metered build alone, the first
+ * batch, the stage 1 reading of one (`mirrorValue`) and what a test reads of a session (`dump`,
+ * `clone`, `setLimits`, `probe`). Not part of the API.
  */
 export declare const $session: {
     render(program: NxPreparedProgram | NxPreparedModule, root: string, args?: NxHostRecord, options?: RenderOptions, bodies?: HoleBodies): Rendered;
     bodies: HoleBodies;
     metered: boolean;
+    /** The stage 1 reading of a first batch (`mirror-value.ts`); in the metered build alone. */
+    mirrorValue?: (batch: Uint8Array) => NxCanonicalValue;
 } & Partial<NonNullable<typeof sessionInternals>>;

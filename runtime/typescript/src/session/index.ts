@@ -1,16 +1,13 @@
 /**
  * The session entry: `renderOnce`, which renders a root of a program once through the template
- * engine and returns the value a host mirror reads from the first batch.
+ * engine and returns the value a host mirror would read from the first batch, built by a value
+ * sink from the ops (`value-sink.ts`).
  *
  * <para>This is the guarded build's source and the metered build's: the package build bundles it
  * twice, with `METERED` false for `@nx-lang/ir-runtime/session`, which charges fuel and holds no
  * attribution code, and true for `@nx-lang/ir-runtime/session/metered`, which also counts events
  * by site and fills the `meter` option.</para>
  */
-
-import {
-  FIELD_FLAG_CONTENT, HostMirror, Occurrence, TYPE_FLAG_UPDATE, TypeKind, type MType, type MValue,
-} from "@nx-lang/value-stream";
 
 import { beginEnvironment } from "../environment.js";
 import { evaluate } from "../evaluate.js";
@@ -21,10 +18,13 @@ import { irBodies, type HoleBodies } from "./bodies.js";
 import { commit, typeStatic } from "./commit.js";
 import { Engine, statics } from "./engine.js";
 import type { NxMeterReport } from "./meter.js";
+import { mirrorValue } from "./mirror-value.js";
 import { readSessionLimits, type NxSessionOptions, type SessionLimits } from "./options.js";
 import { buildRoot } from "./place.js";
 import { DECLARED_ANY } from "./schema.js";
 import { sessionInternals } from "./session.js";
+import { replay } from "./sink.js";
+import { ValueSink } from "./value-sink.js";
 
 export {
   NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_COMPONENT_DEPTH, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH,
@@ -46,7 +46,8 @@ type RenderOptions = NxSessionOptions & { readonly meter?: unknown };
 /** What one render gave, for the package's own tests: the first batch as well as the value. */
 export interface Rendered {
   readonly value: NxCanonicalValue;
-  readonly batch: Uint8Array;
+  /** The first batch, which the metered build alone writes. */
+  readonly batch: Uint8Array | undefined;
   readonly fuel: number;
   readonly liveNodes: number;
   /** The rows and leaf items the build held. */
@@ -160,16 +161,14 @@ function render(
     throw refusal;
   }
   const rendered = firstBuild(program, root, args, options, bodies, limits, (engine) => {
-    // Nothing receives the batch, so it is not bound by `maxBatchCells`.
-    const batch = commit(engine.schema, engine.tables, engine.ops, FIRST, true).batch!;
-    const cells = batch.length / 4;
-    const mirror = new HostMirror();
-    try {
-      mirror.apply(batch);
-    } catch (error) {
-      fail("nx-ir-templates", `The rendered output is not a value stream: ${error instanceof Error ? error.message : String(error)}.`);
-    }
-    const value = mirror.root === null ? [] : read(mirror, mirror.root);
+    // The commit numbers the ops and makes the encoder's checks, so the render fails where a
+    // batch's encoding would, and the ops are replayed to a sink that builds the value. The metered
+    // build also writes the batch, for its report and for the package's tests. Nothing receives a
+    // batch, so neither build is bound by `maxBatchCells`.
+    const committed = commit(engine.schema, engine.tables, engine.ops, FIRST, metered, true);
+    const batch = committed.batch;
+    const cells = batch === undefined ? 0 : batch.length / 4;
+    const value = replay(new ValueSink(), engine.tables, committed, engine.ops, FIRST)!;
     const report = metered
       ? engine.meter.report(
           {
@@ -206,117 +205,6 @@ function render(
   return rendered;
 }
 
-// ------------------------------------------------------------------------------------------------
-// The value a mirror holds, in the runtime's canonical host form
-// ------------------------------------------------------------------------------------------------
-
-/**
- * Sets an own enumerable property, as `JSON.parse` does. A plain assignment to `__proto__` would
- * set the prototype and drop the field, so that one name is defined; every other is assigned,
- * which on an object literal is the same property and costs a tenth of defining it.
- */
-function setOwn(target: Record<string, NxCanonicalValue>, name: string, value: NxCanonicalValue): void {
-  if (name === "__proto__") {
-    Object.defineProperty(target, name, { value, enumerable: true, writable: true, configurable: true });
-  } else {
-    target[name] = value;
-  }
-}
-
-function read(mirror: HostMirror, value: MValue): NxCanonicalValue {
-  switch (value.k) {
-    case "empty":
-      return [];
-    case "bool":
-      return value.v;
-    case "int":
-      return Number(value.v);
-    case "float":
-      return value.v;
-    case "string":
-      return value.v;
-    case "case":
-      return mirror.types[value.type]!.cases[value.index]!;
-    case "node": {
-      const node = mirror.node(value.key)!;
-      if (node.type === null) {
-        return readOpen(mirror, node.named.entries());
-      }
-      // A node's fields are read in field order, whatever order the batch set them in.
-      const type = mirror.types[node.type]!;
-      const out: Record<string, NxCanonicalValue> = { $type: type.name };
-      const fields = node.fields;
-      if (fields.size === 1) {
-        for (const [field, held] of fields) {
-          readField(mirror, out, type, field, held);
-        }
-        return out;
-      }
-      const indices = Array.from(fields.keys()).sort(ascending);
-      for (let at = 0; at < indices.length; at += 1) {
-        readField(mirror, out, type, indices[at]!, fields.get(indices[at]!)!);
-      }
-      return out;
-    }
-    case "list":
-      return readItems(mirror, value.items);
-    case "record": {
-      const type = mirror.types[value.type]!;
-      const out: Record<string, NxCanonicalValue> = { $type: type.name };
-      for (const [field, held] of value.fields) {
-        readField(mirror, out, type, field, held);
-      }
-      return out;
-    }
-    case "open":
-      return readOpen(mirror, value.entries);
-    case "handler":
-      return { $type: "ActionHandler", action: mirror.types[value.action]!.name, token: String(value.token) };
-    case "function":
-      return { $type: "Function", module: value.module, name: value.name };
-  }
-}
-
-const ascending = (left: number, right: number): number => left - right;
-
-function readItems(mirror: HostMirror, items: readonly MValue[]): NxCanonicalValue[] {
-  const out = new Array<NxCanonicalValue>(items.length);
-  for (let at = 0; at < items.length; at += 1) {
-    out[at] = read(mirror, items[at]!);
-  }
-  return out;
-}
-
-/** Reads one field of a record into `out`, shaped as the mirror's own reads shape it. */
-function readField(mirror: HostMirror, out: Record<string, NxCanonicalValue>, type: MType, field: number, value: MValue): void {
-  const declared = type.fields[field]!;
-  const content = (declared.flags & FIELD_FLAG_CONTENT) !== 0;
-  if (value.k === "empty") {
-    if ((type.flags & TYPE_FLAG_UPDATE) !== 0) {
-      setOwn(out, declared.name, null);
-      return;
-    }
-    if (content) {
-      return;
-    }
-  }
-  if (value.k === "list") {
-    const single = (type.kind === TypeKind.element && content)
-      || declared.occurrence === Occurrence.one || declared.occurrence === Occurrence.optional;
-    setOwn(out, declared.name, single && value.items.length === 1 ? read(mirror, value.items[0]!) : readItems(mirror, value.items));
-    return;
-  }
-  setOwn(out, declared.name, read(mirror, value));
-}
-
-function readOpen(mirror: HostMirror, entries: Iterable<readonly [string, MValue]>): NxCanonicalValue {
-  const out: Record<string, NxCanonicalValue> = {};
-  for (const [name, value] of entries) {
-    setOwn(out, name, read(mirror, value));
-  }
-  return out;
-}
-
 const FIRST = { reset: false, epoch: 0, sequence: 0 };
 
 // ------------------------------------------------------------------------------------------------
@@ -348,9 +236,10 @@ export function renderOnce(
 }
 
 /**
- * @internal What the package's own tests read of a render: the first batch, the fuel and the live
- * nodes beside the value, and the render run over other hole bodies; and, in the metered build
- * alone, what a test reads of a session (`dump`, `clone`, `setLimits`, `probe`). Not part of the API.
+ * @internal What the package's own tests read of a render: the fuel and the live nodes beside the
+ * value, and the render run over other hole bodies; and, in the metered build alone, the first
+ * batch, the stage 1 reading of one (`mirrorValue`) and what a test reads of a session (`dump`,
+ * `clone`, `setLimits`, `probe`). Not part of the API.
  */
 export const $session = {
   render(
@@ -364,9 +253,12 @@ export const $session = {
   },
   bodies: irBodies,
   metered,
+  ...(metered ? { mirrorValue } : undefined),
   ...sessionInternals,
 } as {
   render(program: NxPreparedProgram | NxPreparedModule, root: string, args?: NxHostRecord, options?: RenderOptions, bodies?: HoleBodies): Rendered;
   bodies: HoleBodies;
   metered: boolean;
+  /** The stage 1 reading of a first batch (`mirror-value.ts`); in the metered build alone. */
+  mirrorValue?: (batch: Uint8Array) => NxCanonicalValue;
 } & Partial<NonNullable<typeof sessionInternals>>;

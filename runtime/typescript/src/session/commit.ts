@@ -201,7 +201,11 @@ class Walk {
   /** Whether the strings being numbered are a type's or a template's, which are never freed. */
   #pinning = false;
 
-  constructor(readonly schema: Schema, readonly sent: Journaled, readonly bytes: boolean) {}
+  /**
+   * With `bytes` the walk writes wire entries, and without it only numbers. With `defining` it
+   * also lists what it defined for a sink, which it always does without `bytes`.
+   */
+  constructor(readonly schema: Schema, readonly sent: Journaled, readonly bytes: boolean, readonly defining: boolean = !bytes) {}
 
   string(text: string, pinning = this.#pinning): number {
     const [id, given] = this.sent.stringId(text, pinning);
@@ -262,6 +266,8 @@ class Walk {
       for (const entry of type.cases) {
         this.string(entry, true);
       }
+    }
+    if (this.defining) {
       (this.defs ??= []).push({
         at: this.at,
         type: {
@@ -397,6 +403,24 @@ class Walk {
         const holes = template.holes.map((hole) => ({ tnode: hole.tnode, field: hole.field, position: hole.position ?? null, kind: hole.kind }));
         id = this.sent.addTemplate(key);
         this.templates.push({ id, tnodes, holes });
+        if (this.defining) {
+          // The entry again as a sink is told of it, with its statics as values: every type of it is sent.
+          (this.defs ??= []).push({
+            at: this.at,
+            template: {
+              id,
+              tnodes: template.tnodes.map((tnode, index) => ({
+                ...tnodes[index]!,
+                statics: tnode.statics.map(([field, position, value]) => ({
+                  field,
+                  position: position ?? null,
+                  value: typeStatic(this.schema, value, this.schema.get(tnode.type).fields[field]?.declared ?? DECLARED_ANY),
+                })),
+              })),
+              holes,
+            },
+          });
+        }
       } else {
         const tnodes = template.tnodes.map((tnode) => {
           const type = this.type(tnode.type);
@@ -499,13 +523,16 @@ class Walk {
  * types and templates the ops use, each numbered in order of first use, and the strings no live
  * value holds once the ops are applied listed as freed; the batch is `undefined` when it would say
  * nothing. Without, it numbers and checks alone, and lists what it defined for a sink; the strings
- * are numbered, counted and freed all the same, so `says` is what the byte path's would be.
+ * are numbered, counted and freed all the same, so `says` is what the byte path's would be. With
+ * `bytes` and `defining` it does both, for a render that reports the batch and replays to a sink.
  *
  * <para>Every table write goes through `sent`'s journal, so the caller undoes a commit that
  * throws, or one whose batch it refuses, by undoing the journal.</para>
  */
-export function commit(schema: Schema, sent: Journaled, ops: readonly SOp[], header: CommitHeader, bytes: boolean): Committed {
-  const walk = new Walk(schema, sent, bytes);
+export function commit(
+  schema: Schema, sent: Journaled, ops: readonly SOp[], header: CommitHeader, bytes: boolean, defining: boolean = !bytes,
+): Committed {
+  const walk = new Walk(schema, sent, bytes, defining);
   if (!bytes) {
     for (let at = 0; at < ops.length; at += 1) {
       walk.at = at;
@@ -522,6 +549,7 @@ export function commit(schema: Schema, sent: Journaled, ops: readonly SOp[], hea
   const firstId = sent.nextString;
   const encoded: Op[] = new Array<Op>(ops.length);
   for (let at = 0; at < ops.length; at += 1) {
+    walk.at = at;
     encoded[at] = walk.op(ops[at]!);
   }
   // A string no value holds any more is forgotten, sent or not.
@@ -549,5 +577,5 @@ export function commit(schema: Schema, sent: Journaled, ops: readonly SOp[], hea
     ops: encoded,
     frees,
   };
-  return { batch: encodeBatch(batch), says: true, defs: NO_DEFS, tokens };
+  return { batch: encodeBatch(batch), says: true, defs: walk.defs ?? NO_DEFS, tokens };
 }

@@ -540,6 +540,44 @@ check("the commit refuses what the wire cannot carry on both paths, before any s
   equal(outcomes, ["nx-ir-templates", "nx-ir-templates"]);
 });
 
+check("an instance whose template holds a static record naming a field its type lacks fails the commit on both paths", () => {
+  // An op log no linked image gives (D13): the commit makes the encoder's checks whether it writes
+  // bytes or only numbers for a sink, so a render through the value sink fails where a batch would.
+  const types = {
+    7: { name: "Card", kind: 0, flags: 0, module: undefined, ns: 0, union: undefined, case: undefined, cases: [], fields: [{ name: "at", valueKind: 0, occurrence: 0, flags: 0, action: undefined, declared: { kind: "any" } }] },
+    8: { name: "Point", kind: 0, flags: 0, module: undefined, ns: 0, union: undefined, case: undefined, cases: [], fields: [{ name: "x", valueKind: 0, occurrence: 0, flags: 0, action: undefined, declared: { kind: "any" } }] },
+  };
+  const schema = {
+    get: (key) => types[key],
+    resolveType: (name) => (name === "Point" ? 8 : undefined),
+    resolveCase: () => undefined,
+    fieldIndex: (key, name) => { const index = types[key].fields.findIndex((field) => field.name === name); return index < 0 ? undefined : index; },
+  };
+  const template = (property) => ({
+    ns: 0,
+    tnodes: [{ type: 7, addressable: true, statics: [[0, undefined, { tag: "record", typeName: "Point", properties: [[property, { tag: "int", value: 1n }]] }]] }],
+    holes: [],
+  });
+  const run = (property, asBytes, defining) => {
+    const told = [];
+    const sent = {
+      typeId: (key) => (told.includes(key) ? told.indexOf(key) : undefined), addType: (key) => told.push(key) - 1, stringId: () => [0, true],
+      nextString: 0, freeStrings: () => [], freeReleased: () => undefined, templateId: () => undefined, addTemplate: () => 0, sendHandler: () => 0,
+    };
+    return commit(schema, sent, [{ op: "instance", base: 0, key: "k", template: template(property), values: [] }], { reset: false, epoch: 0, sequence: 0 }, asBytes, defining);
+  };
+  // The field the type holds commits on each path, and a path that defines lists the template with its static typed.
+  assert(run("x", true, false).batch !== undefined, "the byte path wrote no batch for an instance it can write");
+  for (const [asBytes, defining] of [[false, true], [true, true]]) {
+    const defs = run("x", asBytes, defining).defs;
+    equal(defs.map((def) => (def.type !== undefined ? `type ${def.type.name}` : "template")), ["type Card", "type Point", "template"], "what the commit defined");
+    equal(defs[2].template.tnodes[0].statics[0].value.tag, "record", "the static as a sink is told of it");
+  }
+  const refused = [[true, false], [false, true], [true, true]].map(([asBytes, defining]) => failure(() => run("y", asBytes, defining)));
+  equal(refused.map((found) => found.code), ["nx-ir-templates", "nx-ir-templates", "nx-ir-templates"]);
+  assert(refused.every((found) => found.message.includes("Point has no field y")), `the refusals: ${refused.map((found) => found.message).join("; ")}`);
+});
+
 check("a sink that throws breaks the session until reset", () => {
   const log = [];
   const failAt = { op: undefined };

@@ -410,6 +410,10 @@ function wholeOf(program, root, args) {
   const mirror = new HostMirror();
   mirror.apply(rendered.batch);
   equal(rendered.value.whole, evaluateFunction(program, root, Object.values(args)).whole, `the value of ${root}`);
+  // The value sink's reading is the stage 1 path's, the batch applied to a mirror and read back, in
+  // each build (D13): a number at an `int` position written as a float is read as that float.
+  assert(Object.is(rendered.value.whole, $session.mirrorValue(rendered.batch).whole), `the value sink's ${root} is not the mirror's`);
+  assert(Object.is(renderGuarded(program, root, args).whole, rendered.value.whole), `the guarded build's ${root} is not the metered build's`);
   return [mirror.readTagged().fields.whole, rendered.value.whole];
 }
 
@@ -425,6 +429,8 @@ check("a whole number beyond 2^53 at an int field is the float it is, and never 
   for (const value of [2 ** 53 + 2, -(2 ** 53) - 2, 2 ** 60, 2 ** 63, 1e20, -1e20, 1e300]) {
     equal(wholeOf(program, "typedFields", { whole: value, real: 3 }), [float(value), value], `the host's ${value}`);
   }
+  // A fraction where the parameter says `int` is written as the float it is too (stage 1 RF27 and RF34).
+  equal(wholeOf(program, "typedFields", { whole: 1.5, real: 3 }), [float(1.5), 1.5], "the host's 1.5");
   equal(wholeOf(program, "typedFields", { whole: 2 ** 53, real: 3 }), [{ int: "9007199254740992" }, 2 ** 53], "2^53");
   equal(wholeOf(program, "typedFields", { whole: -(2 ** 53), real: 3 }), [{ int: "-9007199254740992" }, -(2 ** 53)], "-2^53");
   // What the program computes. Within the safe range it is Rust's int.
