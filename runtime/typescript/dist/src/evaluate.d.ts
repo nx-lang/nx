@@ -251,7 +251,10 @@ export declare const instanceOrigins: WeakMap<NxComponentInstance, RecordOrigins
 export declare function originated<T extends object>(record: T, context: EvalContext, nodeIndex: number): T;
 /** Gives `record`, rebuilt from `from`, the origin `from` has, in a call that keeps track of origins. */
 export declare function carryOrigin<T extends object>(record: T, from: object, evaluation: Evaluation): T;
-/** The `nx-ir-resource-limit` diagnostic, naming the `engine` limit, that a `RangeError` of the JavaScript engine is reported as. */
+/**
+ * The `nx-ir-resource-limit` diagnostic, naming the `engine` limit, that a `RangeError` of the
+ * JavaScript engine is reported as.
+ */
 export declare function engineLimit(error: RangeError): NxIrRuntimeError;
 /**
  * Runs one call of an exported evaluation function under the limits `options` sets, with the whole

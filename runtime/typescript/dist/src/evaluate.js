@@ -254,7 +254,10 @@ export function carryOrigin(record, from, evaluation) {
     }
     return record;
 }
-/** The `nx-ir-resource-limit` diagnostic, naming the `engine` limit, that a `RangeError` of the JavaScript engine is reported as. */
+/**
+ * The `nx-ir-resource-limit` diagnostic, naming the `engine` limit, that a `RangeError` of the
+ * JavaScript engine is reported as.
+ */
 export function engineLimit(error) {
     return new NxIrRuntimeError([
         {

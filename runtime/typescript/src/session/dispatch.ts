@@ -209,7 +209,10 @@ function patch(engine: Engine, id: Id, update: Readonly<Record<string, NxCanonic
   });
 }
 
-/** How deeply a value of component state may nest, a handler's capture counting as a level: the Rust runtime's bound. */
+/**
+ * How deeply a value of component state may nest, a handler's capture counting as a level: the Rust
+ * runtime's bound.
+ */
 export const MAX_VALUE_NESTING = 256;
 
 /**

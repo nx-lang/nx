@@ -192,7 +192,10 @@ function patch(engine, id, update) {
         }
     });
 }
-/** How deeply a value of component state may nest, a handler's capture counting as a level: the Rust runtime's bound. */
+/**
+ * How deeply a value of component state may nest, a handler's capture counting as a level: the Rust
+ * runtime's bound.
+ */
 export const MAX_VALUE_NESTING = 256;
 /**
  * How many levels `value` nests, itself included, having checked that none of them is past
