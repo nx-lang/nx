@@ -1468,15 +1468,15 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
 
 - **Severity:** Medium
 - **Evidence:** The rows are the content of the external `Rows`, so `DomApplier` hands the factory
-  the `tr` nodes and `Rows.update` places them (`packages/web/bench/jfb/nx/factories.js:26-35`,
-  `86-143`): a hand-written head and tail scan, a longest-increasing-run move, and two fast paths
+  the `tr` nodes and `Rows.update` places them (`packages/web/bench/jfb/nx/factories.js:14-34`,
+  `75-165`): a hand-written head and tail scan, a longest-increasing-run move, and two fast paths
   (`textContent = ""` for a clear, one fragment for a create or a replace). `DomApplier`'s own list
   ops for an intrinsic parent (`packages/web/src/dom.ts:734-767`) never run for the table. So for
   create, replace, append, swap, remove and clear the "NX sdk-wasm + DomApplier" column times
   benchmark code written for these nine rows on the part the keyed benchmark is about, and part
   C2's `DomSink` column will too. D12 chose the shape and says the per-batch `update` call is
   something "the report states"; the markdown and JSON state only which elements the factories
-  created (`bench-jfb.mjs:810-816`), and *As built* names `reconcile` without saying it stands in
+  created (`bench-jfb.mjs:820-826`), and *As built* names `reconcile` without saying it stands in
   for the applier. Upstream marks such implementations (its note on manual DOM manipulation).
 - **Recommendation:** State it in the report and in *As built*: which rows call `Rows.update`, and
   that the tbody's insert, move, remove and clear are the factory's. Decide whether the gate run
@@ -1490,7 +1490,7 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
 - **Evidence:** At `c821254606`, `forkedBenchmarkRunnerPuppeteer.ts:249-251` runs `window.gc(...)`,
   waits 40 ms and reads `performance.measureUserAgentSpecificMemory()`; the `Performance.getMetrics`
   / `JSHeapUsedSize` lines are commented out. The harness does what D12's text says
-  (`bench-jfb.mjs:618-622`), so it follows the design, but D12, task 3.3 and the README's "the
+  (`bench-jfb.mjs:656-659`), so it follows the design, but D12, task 3.3 and the README's "the
   benchmark's method" are wrong about upstream, and the values are not comparable with published
   results. It matters for gate 4: the JS heap leaves out DOM memory and, for `sdk-wasm`, the 20.7 MB
   of WebAssembly memory (reported beside it), which upstream's measure would count.
@@ -1504,9 +1504,9 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
 - **Severity:** Medium
 - **Evidence:** `measureRow`, `measureMemory` and the page steps throw on a trace without exactly
   one click, on no commit, and on a check that does not hold within about 7 s
-  (`bench-jfb.mjs:262-270`, `541-549`). Nothing catches it: the `finally` closes the browser, the
-  error leaves the script, and neither the JSON nor the markdown is written (`bench-jfb.mjs:880-1000`).
-  Upstream records the failed benchmark and goes on. A gate run is about 2,400 pages; one flake on
+  (`bench-jfb.mjs:259-267`, `564`, `580`). Nothing catches it: the `finally` closes the browser, the
+  error leaves the script, and neither the JSON nor the markdown is written (`bench-jfb.mjs:879-1003`).
+  Upstream records the failed benchmark and goes on. A gate run is about 2,200 pages; one flake on
   the last loses all five runs, and in CI the job turns red with an empty summary and no artifact.
 - **Recommendation:** Catch per row and app, retry the iteration a small number of times, record
   the failures in the JSON and the report, and write both whatever happened.
@@ -1514,11 +1514,11 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
 ### 🔴 Open - RF43 The trace is stopped 40 ms after the row's check where upstream waits 100 ms, and a missing commit falls back silently
 
 - **Severity:** Low
-- **Evidence:** `bench-jfb.mjs:587` sleeps 40 ms before `stopTracing`; upstream waits 100 ms
+- **Evidence:** `bench-jfb.mjs:625` sleeps 40 ms before `stopTracing`; upstream waits 100 ms
   (`forkedBenchmarkRunnerPuppeteer.ts:145`). The row's check can hold before the paint (React's
   swap has about 220 ms of layout and paint after 38 ms of script at 4x). When no commit follows
   the last event, `traceDuration` takes the last commit after the click without a note
-  (`bench-jfb.mjs:546`), which would read short; upstream logs it. Nothing in the committed runs
+  (`bench-jfb.mjs:578`), which would read short; upstream logs it. Nothing in the committed runs
   suggests it happened, but the JSON could not show it.
 - **Recommendation:** Wait 100 ms as upstream does, and count the fallbacks per cell in the JSON.
 
@@ -1527,10 +1527,10 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
 - **Severity:** Low
 - **Evidence:** Upstream's `checkTRcorrect` requires `aria-hidden="true"` on the remove glyph and
   fails the framework without it. The harness reads it into `markup.ariaHidden` and leaves it out
-  of `keyed` for every app (`bench-jfb.mjs:493`, `515`), so the check is weaker than upstream's for
+  of `keyed` for every app (`bench-jfb.mjs:510`, `532`), so the check is weaker than upstream's for
   React and Solid too. NX cannot write the attribute: `<span aria-hidden="true" />` and
   `<tr data-id={id} />` are syntax errors (confirmed with the SDK). *As built* says so, but D12's
-  body, its sketch and open question 10 still give each `tr` a `data-id`, the anchors carry `lbl`
+  body and its sketch still give each `tr` a `data-id` (`design.md:693`, `717`), the anchors carry `lbl`
   and `remove` classes upstream's rows do not have, and no task or issue tracks hyphenated
   attribute names, which any real page needs (`aria-*`, `data-*`).
 - **Recommendation:** Require `ariaHidden` for the apps that can write it and name NX's exception
@@ -1540,13 +1540,13 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
 ### 🔴 Open - RF45 The spike's seam ships in the published session entries, typed in the public declarations and untested there
 
 - **Severity:** Low
-- **Evidence:** `runtime/typescript/src/session/index.ts:320-401` exports `FirstBuildSink`,
+- **Evidence:** `runtime/typescript/src/session/index.ts:317-401` exports `FirstBuildSink`,
   `FirstBuildFrame` and `FirstBuilt` from `@nx-lang/ir-runtime/session` (40 lines of
   `dist/src/session/index.d.ts`; `@internal` is not stripped) and adds `$session.start`, 677 bytes
   in each of `index.js` and `metered.js`. No test of the runtime package calls it; only the
   harness's pages do. Its `"batch"` mode writes a batch with no `maxBatchCells` check and
-  `firstBuild` reports failures as "the arguments renderOnce is given". The name is the one D4 and
-  D5 give part B1's `start`. Public behavior is unchanged, and the README says `$session` is not an
+  `firstBuild` reports failures as "the arguments renderOnce is given". The name is the one the
+  design gives part B1's `start` (`design.md:135`). Public behavior is unchanged, and the README says `$session` is not an
   API.
 - **Recommendation:** Do not export the three interfaces from the entry (a type-only import in the
   spike needs none), add one test that `start` in its three modes gives the ops, fuel and batch of
@@ -1567,7 +1567,7 @@ committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (par
 
 - **Severity:** Low
 - **Evidence:** `nx/ts.js` and `nx/sink.js` pass finished `RowData` records as `Main`'s `rows`
-  (`labels.js:62-70`), so `make(first, labels)`, which the session column and D12's "row data in the
+  (`labels.js:64-71`), so `make(first, labels)`, which the session column and D12's "row data in the
   action" run in NX, is not in their time; they also keep no session state and rebuild the top bar
   on each click. *As built* gives the last two and the memory caveat. Their keyed check ("create
   only") holds for any page that renders again. The direction is safe for the checkpoint (a lower
