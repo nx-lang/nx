@@ -465,6 +465,19 @@ test("a label edit sets the text node's data and makes and removes no node", () 
     ]
   });
   sink.instance(10, 0, [str("danger"), str("first")]);
+  // A second instance, whose items hole holds its text as a list of one, sets the template's text
+  // node and creates none.
+  const document = container.ownerDocument;
+  const createText = document.createTextNode.bind(document);
+  let texts = 0;
+  document.createTextNode = (data: string) => {
+    texts++;
+    return createText(data);
+  };
+  sink.instance(12, 0, [str(""), { tag: "list", items: [str("other")] }]);
+  document.createTextNode = createText;
+  assert.equal(texts, 0);
+  assert.equal((sink.domOf(12) as Element).outerHTML, '<tr class=""><td><a>other</a></td></tr>');
   sink.root({ tag: "node", id: 10 });
   sink.end();
   assert.equal(container.innerHTML, '<tr class="danger"><td><a>first</a></td></tr>');

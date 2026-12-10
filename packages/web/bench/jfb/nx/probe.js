@@ -107,6 +107,19 @@ window.nx = {
       runs
     );
   },
+  /** The build alone and with `DomSink`, for a profile of the sink. */
+  async sinkParts(count, runs) {
+    const program = await fetchProgram("app.nxir");
+    const rows = buildRows(count);
+    const components = factories(() => ({ first: 0, labels: [] }));
+    return timeEach(
+      {
+        build: () => build(program, "Main", { rows }, noSink),
+        domSink: () => build(program, "Main", { rows }, new DomSink(document.createElement("div"), { components }))
+      },
+      runs
+    );
+  },
   /** Whether the spike and `DomSink` build the DOM `DomApplier` builds from one build of `Main` with `count` rows. */
   async equivalence(count) {
     const program = await fetchProgram("app.nxir");

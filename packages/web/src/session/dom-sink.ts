@@ -347,7 +347,8 @@ export class DomSink implements NxSink<void> {
           hole.setter!(el, this.attrOf(value));
           break;
         case HoleMode.Text: {
-          const text = textOf(value);
+          // An items hole holds its one text as a list of one.
+          const text = textOf(value.tag === "list" && value.items.length === 1 ? value.items[0]! : value);
           if (text !== null) {
             (el.firstChild as Text).data = text;
           } else {
