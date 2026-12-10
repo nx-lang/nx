@@ -1395,3 +1395,252 @@ fail the committed probes (RF32).
 
 **RF39 fix (coordinator, 2026-12-09).** (a) and (b) rewrapped under 120 characters; (c) the PR body's
 Summary no longer says the PR has no code. Formatting and PR text only.
+
+## New Findings Discovered During 2026-12-10 00:35 Review
+
+Implementation review of **part H** (the js-framework-benchmark harness and the early measurement),
+commits `16ca9702..8fc686dd`, against D12, D13, D15, tasks 3.1 to 3.7 and the `dom-applier` delta's
+benchmark requirement. No code was changed.
+
+**Reviewed code:** `packages/web/scripts/bench-jfb.mjs`, `packages/web/bench/jfb/{app.nx,app.test.mjs,vendor.mjs}`,
+`packages/web/bench/jfb/nx/*.js`, `packages/web/bench/jfb/vendor/**` (licenses, `vendor.json`, pages),
+`packages/web/bench/jfb/results/*.json`, `packages/web/{package.json,README.md}`,
+`.github/workflows/build.yml` (`dom-performance`), `runtime/typescript/src/session/index.ts` with the
+committed `dist`, `runtime/typescript/README.md`, and design.md's *As built (part H)*.
+
+**What was run, at `8fc686dd`:**
+
+- `runtime/typescript`: `pnpm test` passes, and its rebuild of `dist` leaves `git status` clean (dist
+  parity holds). `packages/web`: `pnpm test` passes, the three tests of `bench/jfb/app.test.mjs`
+  among them. `openspec validate add-typescript-session --strict`: valid.
+- `node bench/jfb/vendor.mjs` (network, `npm ci`, the upstream builds): it rewrote `vendor/` and
+  `git status` stayed clean, so the vendored React 19 and Solid output, stylesheet, licenses and
+  `vendor.json` are byte for byte what the upstream toolchain builds at `c821254606`.
+- The harness, with `CHROME` naming the preinstalled Chromium 158.0.8127.88: `--check` (all five
+  columns pass, about 6 s), and a short pass, `--iterations 3 --memory 2` (2 min 34 s). The short
+  pass gave: create 1k React 60.5, Solid 49.1, sdk-wasm 67.9 (1.12x React), byte path 82.1 (1.36x),
+  spike 71.0 (1.17x); create 10k 702.9, 528.0, 767.5, 748.7, 726.1 (one iteration each); JS heap
+  4.68, 3.04, 3.82 + 20.7 wasm, 4.76, 4.20 MB, equal to the committed run to two decimals; the
+  spike's DOM equal to `DomApplier`'s.
+- The upstream driver at the pinned commit (`webdriver-ts/src`: `benchmarksCommon.ts`,
+  `benchmarksPuppeteer.ts`, `forkedBenchmarkRunnerPuppeteer.ts`, `timeline.ts`, `isKeyed.ts`,
+  `common.ts`) was read against the harness.
+- Every number of *As built (part H)* was recomputed from `results/2026-12-10.json` and
+  `results/2026-12-10-first-pass.json`.
+- The check runs of `dom-performance` on GitHub for `ee1f1d0f`, `54664102` and `2bc974d5`: success,
+  15 to 17 minutes each.
+
+**What holds:**
+
+- *Same rows, warm-ups and slowdowns as upstream.* The nine rows' init and run steps, the warm-up
+  counts (5, 3 for update every 10th), the slowdowns (4x for update, select, swap and clear, 2x for
+  remove), 15 iterations, the retry rule of the page steps and the trace categories match the
+  pinned commit. Each iteration is a fresh page.
+- *Timing from the click to the paint.* `traceDuration` is upstream's `computeResultsCPU`: one
+  `click` `EventDispatch`, the renderer's events only, the first `Commit` after the last click,
+  animation frame, timer, layout or function call, and the same nine event names for script time.
+  Upstream's animation-frame delay adjustment is left out; none of the five pages renders from a
+  frame callback.
+- *The keyed checks are real.* The detector and the three rules (`tradded >= 1000 && trremoved >=
+  1000`; swap adds and removes with no new node; the stored `tr` is removed) are upstream's, and an
+  app that fails is not timed. React, Solid and NX on `sdk-wasm` pass all three.
+- *NX does the rows.* In the session column the host passes `{ first, labels }` and `make`,
+  `updated`, `swapped`, `without`, the selection and the keys are NX's; update every 10th and
+  select call no factory `update` (tested), and the label is a text child of an intrinsic `a`.
+  The factories build seven elements; NX builds the other 8,015.
+- *The numbers.* Every cell of the table, the ratios, both geometric means (1.09 / 1.58), the
+  script times, the create parts, the engine-only figures, the bundle sizes and the first pass's
+  69.1 / 81.9 are what the committed JSON holds. The JSON's commit, `2bc974d5`, has the harness of
+  the head (only documents and results changed after it).
+- *The checkpoint's conclusion.* The spike's create 1k was above 1.10x React in all three passes
+  (1.25, 1.18, and 1.17 in this review's), so "above gate 3" does not rest on one noisy run.
+- *CI.* `dom-performance` has `continue-on-error: true` as the three other report-only jobs have,
+  a 60-minute limit and no job needs it; a keyed-check failure or a slow row does not change the
+  exit code.
+- *The runtime change.* `render` is the same code moved under `firstBuild`; `renderOnce` and the
+  metered entry behave as before (the runtime's whole suite passes) and `dist` is the build of the
+  source.
+- *Licenses.* React, React DOM and scheduler (MIT), Solid (MIT), Bootstrap 3 with its glyph font
+  (MIT) and js-framework-benchmark (Apache-2.0) each have their license file beside the vendored
+  output, and `bench/` is outside the package's `files`.
+
+### 🔴 Open - RF40 The tbody's keyed child list is reconciled by the benchmark's own `reconcile`, not by `DomApplier`, and the report does not say so
+
+- **Severity:** Medium
+- **Evidence:** The rows are the content of the external `Rows`, so `DomApplier` hands the factory
+  the `tr` nodes and `Rows.update` places them (`packages/web/bench/jfb/nx/factories.js:26-35`,
+  `86-143`): a hand-written head and tail scan, a longest-increasing-run move, and two fast paths
+  (`textContent = ""` for a clear, one fragment for a create or a replace). `DomApplier`'s own list
+  ops for an intrinsic parent (`packages/web/src/dom.ts:734-767`) never run for the table. So for
+  create, replace, append, swap, remove and clear the "NX sdk-wasm + DomApplier" column times
+  benchmark code written for these nine rows on the part the keyed benchmark is about, and part
+  C2's `DomSink` column will too. D12 chose the shape and says the per-batch `update` call is
+  something "the report states"; the markdown and JSON state only which elements the factories
+  created (`bench-jfb.mjs:810-816`), and *As built* names `reconcile` without saying it stands in
+  for the applier. Upstream marks such implementations (its note on manual DOM manipulation).
+- **Recommendation:** State it in the report and in *As built*: which rows call `Rows.update`, and
+  that the tbody's insert, move, remove and clear are the factory's. Decide whether the gate run
+  may use the fast paths, and consider a second NX page whose `tr`s are children of an intrinsic
+  `tbody` (clicks taken by a listener on the table's factory parent), so one column measures the
+  package's own list ops.
+
+### 🔴 Open - RF41 D12 calls `JSHeapUsedSize` js-framework-benchmark's memory method; the pinned commit measures something else
+
+- **Severity:** Medium
+- **Evidence:** At `c821254606`, `forkedBenchmarkRunnerPuppeteer.ts:249-251` runs `window.gc(...)`,
+  waits 40 ms and reads `performance.measureUserAgentSpecificMemory()`; the `Performance.getMetrics`
+  / `JSHeapUsedSize` lines are commented out. The harness does what D12's text says
+  (`bench-jfb.mjs:618-622`), so it follows the design, but D12, task 3.3 and the README's "the
+  benchmark's method" are wrong about upstream, and the values are not comparable with published
+  results. It matters for gate 4: the JS heap leaves out DOM memory and, for `sdk-wasm`, the 20.7 MB
+  of WebAssembly memory (reported beside it), which upstream's measure would count.
+- **Recommendation:** Either measure as upstream does (the harness's server then sends the
+  cross-origin isolation headers the API needs) and keep `JSHeapUsedSize` as a second figure, or
+  keep the method and reword D12, task 3.3 and the README to "the JS heap after a forced
+  collection", saying what it leaves out.
+
+### 🔴 Open - RF42 One failed iteration ends the whole run with no report
+
+- **Severity:** Medium
+- **Evidence:** `measureRow`, `measureMemory` and the page steps throw on a trace without exactly
+  one click, on no commit, and on a check that does not hold within about 7 s
+  (`bench-jfb.mjs:262-270`, `541-549`). Nothing catches it: the `finally` closes the browser, the
+  error leaves the script, and neither the JSON nor the markdown is written (`bench-jfb.mjs:880-1000`).
+  Upstream records the failed benchmark and goes on. A gate run is about 2,400 pages; one flake on
+  the last loses all five runs, and in CI the job turns red with an empty summary and no artifact.
+- **Recommendation:** Catch per row and app, retry the iteration a small number of times, record
+  the failures in the JSON and the report, and write both whatever happened.
+
+### 🔴 Open - RF43 The trace is stopped 40 ms after the row's check where upstream waits 100 ms, and a missing commit falls back silently
+
+- **Severity:** Low
+- **Evidence:** `bench-jfb.mjs:587` sleeps 40 ms before `stopTracing`; upstream waits 100 ms
+  (`forkedBenchmarkRunnerPuppeteer.ts:145`). The row's check can hold before the paint (React's
+  swap has about 220 ms of layout and paint after 38 ms of script at 4x). When no commit follows
+  the last event, `traceDuration` takes the last commit after the click without a note
+  (`bench-jfb.mjs:546`), which would read short; upstream logs it. Nothing in the committed runs
+  suggests it happened, but the JSON could not show it.
+- **Recommendation:** Wait 100 ms as upstream does, and count the fallbacks per cell in the JSON.
+
+### 🔴 Open - RF44 The NX rows are not the benchmark's markup, the harness's check lets that pass, and the parser gap behind it has no task
+
+- **Severity:** Low
+- **Evidence:** Upstream's `checkTRcorrect` requires `aria-hidden="true"` on the remove glyph and
+  fails the framework without it. The harness reads it into `markup.ariaHidden` and leaves it out
+  of `keyed` for every app (`bench-jfb.mjs:493`, `515`), so the check is weaker than upstream's for
+  React and Solid too. NX cannot write the attribute: `<span aria-hidden="true" />` and
+  `<tr data-id={id} />` are syntax errors (confirmed with the SDK). *As built* says so, but D12's
+  body, its sketch and open question 10 still give each `tr` a `data-id`, the anchors carry `lbl`
+  and `remove` classes upstream's rows do not have, and no task or issue tracks hyphenated
+  attribute names, which any real page needs (`aria-*`, `data-*`).
+- **Recommendation:** Require `ariaHidden` for the apps that can write it and name NX's exception
+  in the report's keyed line; add a task (or an issue the design links) for hyphenated attribute
+  names before the gate run; bring D12's body in line with what was built.
+
+### 🔴 Open - RF45 The spike's seam ships in the published session entries, typed in the public declarations and untested there
+
+- **Severity:** Low
+- **Evidence:** `runtime/typescript/src/session/index.ts:320-401` exports `FirstBuildSink`,
+  `FirstBuildFrame` and `FirstBuilt` from `@nx-lang/ir-runtime/session` (40 lines of
+  `dist/src/session/index.d.ts`; `@internal` is not stripped) and adds `$session.start`, 677 bytes
+  in each of `index.js` and `metered.js`. No test of the runtime package calls it; only the
+  harness's pages do. Its `"batch"` mode writes a batch with no `maxBatchCells` check and
+  `firstBuild` reports failures as "the arguments renderOnce is given". The name is the one D4 and
+  D5 give part B1's `start`. Public behavior is unchanged, and the README says `$session` is not an
+  API.
+- **Recommendation:** Do not export the three interfaces from the entry (a type-only import in the
+  spike needs none), add one test that `start` in its three modes gives the ops, fuel and batch of
+  `renderOnce`'s build, and add to part B1's tasks that the commit replaces this seam.
+
+### 🔴 Open - RF46 `packages/web`'s tests now need `bindings/wasm` built, by a path the package does not declare
+
+- **Severity:** Low
+- **Evidence:** `package.json`'s `test` runs `bench/jfb/app.test.mjs`, which imports
+  `../../../../bindings/wasm/dist/src/node.js` (`app.test.mjs:15-16`). `@nx-lang/sdk-wasm` depends
+  on `@nx-lang/web`, so the package cannot declare it, and `pnpm --filter @nx-lang/web test` on a
+  tree where only this package's dependencies are built fails on a missing module instead of
+  testing the applier. It passes in CI because the whole workspace is built first.
+- **Recommendation:** Skip the test with a message when the SDK's build is absent, or run it from
+  `bindings/wasm`'s tests, which already depend on both packages.
+
+### 🔴 Open - RF47 The first-build columns do less than a create through a session, in one way *As built* does not name
+
+- **Severity:** Low
+- **Evidence:** `nx/ts.js` and `nx/sink.js` pass finished `RowData` records as `Main`'s `rows`
+  (`labels.js:62-70`), so `make(first, labels)`, which the session column and D12's "row data in the
+  action" run in NX, is not in their time; they also keep no session state and rebuild the top bar
+  on each click. *As built* gives the last two and the memory caveat. Their keyed check ("create
+  only") holds for any page that renders again. The direction is safe for the checkpoint (a lower
+  bound that still misses 1.10x), but the two columns' create rows are not the same work as the
+  other three's.
+- **Recommendation:** Say in *As built* and in the report's column notes that the rows arrive as
+  records, or pass `{ first, labels }` to a root that calls `make`.
+
+### 🔴 Open - RF48 The per-row ratios are quoted to two decimals from one run whose spread is wider than their differences
+
+- **Severity:** Low
+- **Evidence:** *As built* gives sdk-wasm "1.20 to 2.11 ... select the worst" and a ratio for each
+  row. This review's pass in the same kind of container gave 1.52 for select (React 17.6 against
+  14.8), 1.48 for update every 10th (1.33), 1.47 for clear (1.38), 1.12 for create 1k (1.20) and
+  0.35 for swap (0.26); the first pass has sdk-wasm's create 1k at 66.5 against React's 69.1 (0.96).
+  The text says the container is noisy and that this is not the gate run, and the conclusions it
+  draws hold in every pass, but a reader of the ratio list cannot tell which digits mean anything.
+- **Recommendation:** Give the ratios to one decimal or with the range the passes span, and say
+  that the first pass put sdk-wasm's create 1k under React's.
+
+### 🔴 Open - RF49 Small points of the harness, CI and attribution
+
+- **Severity:** Low
+- **Evidence:** (a) `bench-jfb.mjs` carries upstream's detector script, row steps and trace rule
+  (Apache-2.0) with "as js-framework-benchmark's ... makes them" and no pointer to
+  `vendor/LICENSE-js-framework-benchmark` or note that they were changed, which `labels.js` has.
+  (b) The scenario "An app that is not keyed is not reported" has no test; the path was read, not
+  run. (c) `dom-performance` takes 15 to 17 minutes, the longest job of the workflow, on every
+  push of a pull request, and the workflow cancels no superseded run (two were running for
+  `a0dae5e7` and `8fc686dd` at once). (d) The JSON records the commit but not whether the tree was
+  clean, and `--gate` on the day of another run overwrites `results/<date>.json`. (e) With several
+  runs the memory value is the median of all samples pooled, where D12 says the median over the
+  runs. (f) D13's table says its targets are measured with `runtime/typescript/bench`; part H's
+  engine-only figure is timed in the page, at 0.1 ms clock steps. (g) `index.ts` has two blank
+  lines before the seam's section.
+- **Recommendation:** (a) Add the license line to the script's header. (b) Add a page that renders
+  rows without keys and assert the harness reports no time for it. (c) Add a `concurrency` group
+  that cancels in progress, or run the job on `main` and on request. (d) Record `git status`'s
+  state and refuse to overwrite a result. (e), (f) Bring the code or the design's words in line.
+  (g) Remove one.
+
+### Questions (part H)
+
+- D13's engine-only target is written for the `rows` corpus program's `Page`, which misses by 2.5x
+  (19.2 ms against 7.75); *As built* adds that `app.nx`'s `Main` with host rows takes 6.7 ms and
+  meets it. Which program does the owner hold the target to at part C1?
+- RF40: may the gate run's NX app keep a hand-written reconcile with a clear and a replace fast
+  path in the `Rows` factory, or must the list ops be the package's?
+- The spec's scenario asks for a median for each of the nine rows for every app; the two TypeScript
+  columns have two until part C2, as D15 plans. Is that recorded anywhere a reader of the CI
+  summary sees it, other than the empty cells?
+
+### Summary of this review
+
+Part H does what tasks 3.1 to 3.7 say. The harness follows the pinned upstream driver in its rows,
+warm-ups, slowdowns, keyed rules and trace timing; the vendored apps rebuild byte for byte; the CI
+job reports and cannot fail the workflow; the runtime change leaves `renderOnce` and `dist` parity
+intact; and every number in *As built* is in the committed JSON, with the checkpoint's conclusion
+(the spike's create 1k above 1.10x React) reproduced in a third pass. Ten findings are open, none
+High. Three are Medium: the tbody's child list is reconciled by benchmark code and the report does
+not say it (RF40), the memory figure is not upstream's method although D12 says it is (RF41), and
+one failed iteration loses the whole run (RF42). RF40 and RF41 should be settled before the gate
+run of part C2 and RF42 before a five-run gate run is attempted; none blocks the owner's checkpoint.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF40 | Medium | High | The tbody's keyed list is placed by the benchmark's own `reconcile` in the `Rows` factory, not by `DomApplier`, and the report does not state it |
+| RF41 | Medium | High | D12 calls `JSHeapUsedSize` upstream's memory method; the pinned commit uses `measureUserAgentSpecificMemory()` |
+| RF42 | Medium | High | One failed iteration aborts the run and writes no JSON or markdown |
+| RF43 | Low | Medium | The trace stops 40 ms after the check (upstream 100 ms) and a missing commit falls back silently |
+| RF44 | Low | High | NX's rows lack `aria-hidden` and `data-id`, the harness's markup check is informational for every app, and hyphenated attribute names have no task |
+| RF45 | Low | High | The spike's seam and three interfaces ship in the public session entries, untested in the runtime package |
+| RF46 | Low | High | `packages/web`'s tests need `bindings/wasm` built through an undeclared path |
+| RF47 | Low | High | The first-build columns skip `make` (rows arrive as records), which *As built* does not name |
+| RF48 | Low | High | Per-row ratios quoted to two decimals from one run; a second pass moves them by up to 0.6 |
+| RF49 | Low | High | Attribution line, an untested refusal path, CI minutes without cancellation, result-file hygiene, two wording mismatches, a blank line |
