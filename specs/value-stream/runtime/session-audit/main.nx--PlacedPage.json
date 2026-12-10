@@ -1,0 +1,77 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "session-audit",
+  "root": "PlacedPage",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 1
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    }
+  ]
+}

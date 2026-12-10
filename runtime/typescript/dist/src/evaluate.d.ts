@@ -406,6 +406,11 @@ export declare function changedFields(update: NxRecordObject, program: NxPrepare
  */
 export declare function applyRecordUpdate(record: NxRecordObject, update: NxRecordObject): NxRecordObject;
 /**
+ * Whether two handlers are one handler as a session's flush compares them: the same node with the
+ * same capture, and nobody pays for the walk.
+ */
+export declare function sameHandler(left: ActionHandlerValue, right: ActionHandlerValue): boolean;
+/**
  * Binds an element's body to its content property.
  *
  * `hasBody` is whether a body was written, which is not the same as whether it produced anything.

@@ -1,0 +1,359 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 17,
+    "liveItems": 7,
+    "liveNodes": 5,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 189,
+          "ops": 4
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 114
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 116
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 118
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 114
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 116
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 117
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 118
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 118
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 118
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 713
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 714
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 716
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 725
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 730
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 737
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "FixedBox"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Written"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Tone"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "reads box"
+                        }
+                      },
+                      "record": "Label"
+                    }
+                  ]
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "tone page"
+                }
+              },
+              "record": "Label"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Written"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 2,
+      "liveItems": 7,
+      "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 118
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 725
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Tone"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "reads box"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "tone page!"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Written"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 2,
+      "liveItems": 7,
+      "liveNodes": 5,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 23,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 118
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 725
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Tone"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "reads box"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "tone page!!"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "session-audit",
+  "root": "Badges",
+  "steps": [
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    },
+    {
+      "dispatch": [
+        {
+          "action": {
+            "fields": {},
+            "record": "Button.Tapped"
+          },
+          "handler": 0
+        }
+      ]
+    },
+    {
+      "flush": true
+    }
+  ]
+}

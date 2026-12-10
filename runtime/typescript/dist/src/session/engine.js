@@ -12,7 +12,7 @@
  * `place.ts`.</para>
  */
 import { capturedOverrides, derivedOf, enterKept, environmentByHostName, environmentIndex, environmentValueOf, inEnvironment, nodeChildren, placeSets, provideCells, pushedTouches, newTrack, resolvedVariant, slotsRead, stampEnvironment, withRunEnvironment, } from "../environment.js";
-import { NxFragment, captureContent, evalNode, evalPlain, forcing, isFunctionReference, isObject, resolveReference, } from "../evaluate.js";
+import { NxFragment, captureContent, evalNode, evalPlain, forcing, isFunctionReference, isObject, resolveReference, sameHandler, } from "../evaluate.js";
 import { NX_IR_NONE, NxIrRuntimeError, fail, failLimit, nodeKinds, } from "../image.js";
 import { isActionHandler } from "../lifecycle.js";
 import { HANDLER_FIELD, IrHoleKind, StreamHoleKind, derive, readIrTemplate, } from "./derive.js";
@@ -1596,7 +1596,10 @@ export function sameWritten(left, right) {
     if (!isObject(left) || !isObject(right) || isFunctionReference(left) || isFunctionReference(right)) {
         return isFunctionReference(left) && isFunctionReference(right) && left.declaration === right.declaration;
     }
-    if (isActionHandler(left) || isActionHandler(right) || left instanceof NxFragment || right instanceof NxFragment) {
+    if (isActionHandler(left) || isActionHandler(right)) {
+        return isActionHandler(left) && isActionHandler(right) && sameHandler(left, right);
+    }
+    if (left instanceof NxFragment || right instanceof NxFragment) {
         return false;
     }
     const keys = Object.keys(left);

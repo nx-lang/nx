@@ -1,0 +1,679 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 16,
+    "liveItems": 6,
+    "liveNodes": 6,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 190,
+          "ops": 5
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 181
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 181
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 181
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 181
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 181
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 181
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1069
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1071
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1076
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1078
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1087
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Bodies"
+        },
+        {
+          "derivedRun": 3,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "card"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.mode"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "More"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Card"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Card"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 2,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Card"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 3,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "text": {
+                  "string": "n 0"
+                }
+              },
+              "record": "Label"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Bodies"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 4,
+      "liveItems": 6,
+      "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 35,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 181
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1076
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1078
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "card"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Card"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Card"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Card"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "n 1"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Bodies"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 4,
+      "liveItems": 6,
+      "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 35,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 181
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1076
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1078
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "card"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Card"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Card"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Card"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "n 2"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Bodies"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 4,
+      "liveItems": 6,
+      "liveNodes": 6,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 35,
+            "ops": 4
+          }
+        ],
+        "sites": [
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 181
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1076
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1078
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "card"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Card"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Card"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Card"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "text": {
+                    "string": "n 3"
+                  }
+                },
+                "record": "Label"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": [
+          {
+            "hole": 2,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 181
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1071
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1078
+          }
+        ]
+      }
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Seen",
+            "mode": "a"
+          },
+          "component": "Bodies"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Bodies"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Seen",
+            "mode": "b3"
+          },
+          "component": "Bodies"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Bodies"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Seen",
+            "mode": "dk"
+          },
+          "component": "Bodies"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Bodies"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    }
+  ]
+}

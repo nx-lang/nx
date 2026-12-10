@@ -1,0 +1,466 @@
+// Session audit: the programs of the `nx-api` session tests that no other corpus program holds, so
+// that a session script or a render-once record pins each for every runtime. The audit that maps
+// every test to what covers it is `openspec/changes/add-typescript-session/session-test-audit.md`.
+// The first half is function roots that render once; the second is components a script drives.
+abstract external component <Node />
+external component <Label extends Node text:string />
+external component <Button extends Node label:string emits { Tapped { } } />
+external component <Panel extends Node content children?:object+ />
+external component <Frame extends Node content children:object+ />
+
+environment mode: string = "light"
+environment tone: string = "plain"
+environment accent: string = "plain"
+environment other: string = "o"
+environment locale: string = "en"
+
+action Seen = { mode:string }
+
+// A fragment that is dropped is not evaluated; one that is placed fails.
+let zero = 0
+let dropped() = <ul>{if false { <li value={1 / zero} /> }}<li value=2 /></ul>
+let placedFailing() = <ul><li value={1 / zero} /></ul>
+
+// A member read forces a record, and an equality the markup it compares.
+type Item = { label:string }
+let pick(item: Item) = { item }
+let memberRead(name: string) = <p>{pick(<Item label={name} />).label}</p>
+let made(name: string) = <b>{name}</b>
+let madeAlike(name: string) = { made(name) == made(name) }
+
+// A function that returns markup is instantiated where it is placed: three rows, one template.
+let row(n: int, on: boolean) = <tr class={if on { "danger" } else { "" }}><td>{n}</td></tr>
+let threeRows() = <table>{for n in 1..=3 { row(n, n == 2) }}</table>
+
+// Markup reads the environment of its place, however it was written; text and a choice written
+// in a component use's content are computed where the use is.
+type Slot = { body: object }
+component <Leaf /> = { <i>{env.mode}</i> }
+component <Box content body:object+ /> = { <div>{provide env.mode="box" { body }}</div> }
+let named = <u>{env.mode}</u>
+let helper() = <s>{env.mode}</s>
+let slot() = <Slot body=<em>{env.mode}</em> />
+let boxedMarkup() = { provide env.mode="page" { <Box><b>{env.mode}</b><Leaf /></Box> } }
+let boxedPieces() = { provide env.mode="page" { <Box>{named}{helper()}{slot().body}</Box> } }
+let boxedText() = { provide env.mode="page" { <Box>{env.mode}<b>{env.mode}</b></Box> } }
+let boxedChoice() = {
+  provide env.mode="page" { <Box>{if env.mode == "page" { <b /> } else { <i /> }}</Box> }
+}
+
+// A fragment passes through the overrides of every body on its way.
+component <Inner content body:object+ /> = { <p>{provide env.mode="inner" { body }}</p> }
+component <Outer content body:object+ /> = {
+  provide env with { mode="outer" tone="outer" } { <Inner>{body}</Inner> }
+}
+let throughBodies() = { provide env.mode="page" { <Outer><b class={env.tone}>{env.mode}</b></Outer> } }
+
+// A record is data, computed where it is written; the markup it holds reads the place.
+type Tab = { title:string body:object }
+let tab() = <Tab title={env.mode} body=<b>{env.mode}</b> />
+let inBox(tab: Tab) = { provide env.mode="box" { <Frame>{tab}</Frame> } }
+let recordOfMarkup() = { provide env.mode="page" { inBox(tab()) } }
+
+// `apply` copies deferred markup as it is and `diff` compares it by computation, so the failing
+// hole never runs; markup that forcing captured and markup the engine deferred are one computation.
+type Holder = { body:object }
+let piece(): object = <b>{env.mode}</b>
+let otherPiece(): object = <b class="x">{env.mode}</b>
+let pieceTab(): Tab = <Tab title="t" body={piece()} />
+let renamed(t: Tab): Tab = { apply(t, <Tab.Update title="u" />) }
+let inner(piece: object) = <i>{provide env.mode="inner" { piece }}</i>
+let viaMember() = <p>{provide env.mode="outer" { inner(pieceTab().body) }}</p>
+let viaApply() = <p>{provide env.mode="outer" { inner(renamed(pieceTab()).body) }}</p>
+let failing(n: int): object = <b class={env.mode} size={10 / n} />
+let failingTab(n: int): Tab = <Tab title="t" body={failing(n)} />
+let diffAlike() = <p>{changed(diff(failingTab(0), failingTab(0)))}</p>
+let diffUnlike() = <p>{changed(diff(failingTab(0), failingTab(1)))}</p>
+let diffForced() = <p>{changed(diff(<Holder body={pieceTab().body} />, <Holder body={piece()} />))}</p>
+let diffDeferred() = <p>{changed(diff(<Holder body={piece()} />, <Holder body={piece()} />))}</p>
+let diffOther() = <p>{changed(diff(<Holder body={pieceTab().body} />, <Holder body={otherPiece()} />))}</p>
+
+// A literal pattern is compared with the list as it stands, and runs no markup the list holds.
+let literal(items: object+) = { if items is { "a" => "a" else => "other" } }
+let patternOverMarkup() = <p>{literal({ failing(0) failing(1) })}</p>
+
+// A top-level element reads the environment of each place it is read in.
+let modeLabel = <span>{env.mode}</span>
+let labelTwice() = <div>{provide env.mode="a" { modeLabel }}{provide env.mode="b" { modeLabel }}</div>
+let labelMixed() = <div>{modeLabel}{provide env.mode="b" { modeLabel }}</div>
+
+// Equality reads the elements a list or a record holds.
+type Boxed = { item:object label:string }
+let pair() = { <b /> <i /> }
+let otherPair() = { <b /> <u /> }
+let boxed(label: string) = <Boxed item=<b class={label} /> label="x" />
+let sameList() = <p>{pair() == pair()}</p>
+let otherList() = <p>{pair() == otherPair()}</p>
+let sameRecord() = <p>{boxed("a") == boxed("a")}</p>
+let otherRecord() = <p>{boxed("a") != boxed("b")}</p>
+
+// A range iterates in order.
+let ranged() = <p>{for i in 2..=4 { <b>{i}</b> }}</p>
+
+// A key is no fuel, and is not checked, in a loop that is no `for` block.
+type Keyed = { key id  id:int }
+let keyedPair(): Keyed+ = { <Keyed id=7 /> <Keyed id=7 /> }
+let ids(entries?:Keyed+): int* = { for e in entries { e.id } }
+let keyInFunction() = <p>{ids(keyedPair())}</p>
+
+// A descriptor a host supplies is normalized as props are, and a host record in an untyped
+// position is placed field by field.
+component <Card title:string = "dflt" /> = { <div>{title}</div> }
+let hosted(x: object) = <section>{x}</section>
+
+// What fuel counts: derived runs, bodies and overrides, one root for each rule.
+let items = { 1 2 3 }
+component <Gate open:boolean /> = { if open { <b>{env.mode}</b> } }
+let fuelPlain() = <p />
+let fuelDerived() = <p>{items}</p>
+let fuelGated() = <Gate open=true />
+let fuelProvided() = { provide env.mode="dark" { <p>{env.mode}</p> } }
+let same(s: string) = { s }
+let fuelInBlock() = <p>{provide env.mode="dark" { env.mode }}</p>
+let fuelInExpression() = <p>{same(provide env.mode="dark" { env.mode })}</p>
+let fuelFormula() = { provide env.accent={env.mode + "!"} { <p>{env.accent}<b>{env.accent}</b></p> } }
+let fuelUpdated() = <p>{same(provide env with { mode="dark" } { env.mode })}</p>
+let fuelNested(n: int) = { provide env.mode="d" { <div>{if n > 0 { fuelNested(n - 1) }}</div> } }
+
+// A root whose defaults read the environment, one through a top-level value that is kept.
+let greeting: string = { "hello " + env.locale }
+let greeted(label:string = {env.locale}, note:string = {greeting}) = <Label text={label + " " + note} />
+component <Root label:string = {env.locale} /> = { <Label text={"root " + label} /> }
+
+// A component whose body is an `if`: the branch it switches to is counted at a node's site.
+component <Gated /> = {
+  state { open:boolean = false }
+  <div><Button label="Open" onTapped=<State.Update open={open == false} /> /><Gate open={open} /></div>
+}
+
+// Keyed rows a host appends to, swaps, rotates, reverses and repeats a key of: rows of a component
+// that keeps a count, rows of two items, and rows whose key is the index.
+type Entry = {
+  key id
+
+  id:int
+  name:string
+}
+type Model = { entries?:Entry+ }
+let entry(i:int): Entry = <Entry id={i} name={"entry " + i} />
+let entries(first:int, count:int): Entry* = { for i in first..(first + count) { entry(i) } }
+let at(position:int, entries?:Entry+): Entry* = { for e, i in entries { if i == position { e } } }
+let swapped(a:int, b:int, entries?:Entry+): Entry* = {
+  for e, i in entries { if i == a { at(b, entries) } else { if i == b { at(a, entries) } else { e } } }
+}
+let rest(entries?:Entry+): Entry* = { for e, i in entries { if i > 0 { e } } }
+let reversed(n:int, entries?:Entry+): Entry* = { for i in 0..n { at(n - 1 - i, entries) } }
+component <Counter start:int = 0 /> = {
+  state { count:int = {start} }
+  <Button label={"row " + start + " count " + count} onTapped=<State.Update count={count + 1} /> />
+}
+component <Rows count:int = 4 /> = {
+  state { model:Model = <Model entries={entries(1, count)} /> total:int = {count} }
+  <Panel>
+    <Button label="Append" onTapped=<State.Update model=<Model entries={model.entries entries(total + 1, count)} /> total={total + count} /> />
+    <Button label="Swap" onTapped=<State.Update model=<Model entries={swapped(1, total - 2, model.entries)} /> /> />
+    <Button label="Rotate" onTapped=<State.Update model=<Model entries={rest(model.entries) at(0, model.entries)} /> /> />
+    <Button label="Reverse" onTapped=<State.Update model=<Model entries={reversed(total, model.entries)} /> /> />
+    <Button label="Repeat" onTapped=<State.Update model=<Model entries={model.entries at(0, model.entries)} /> total={total + 1} /> />
+    {for e in model.entries { <Counter start={e.id} /> }}
+  </Panel>
+}
+// The same commands over rows of two items each, and over rows whose key is the index.
+component <PairRows count:int = 4 /> = {
+  state { model:Model = <Model entries={entries(1, count)} /> total:int = {count} }
+  <Panel>
+    <Button label="Swap" onTapped=<State.Update model=<Model entries={swapped(1, total - 2, model.entries)} /> /> />
+    <Button label="Rotate" onTapped=<State.Update model=<Model entries={rest(model.entries) at(0, model.entries)} /> /> />
+    <Button label="Reverse" onTapped=<State.Update model=<Model entries={reversed(total, model.entries)} /> /> />
+    {for e in model.entries { <Label text={e.name} /> <Label text="-" /> }}
+    {for e, i in model.entries key i { <Counter start={e.id} /> }}
+    {for e in model.entries key { e.name e.id } { <Label text={e.name} /> }}
+  </Panel>
+}
+
+// Markup handed to a component reads its place and follows it; its handler reads where it was
+// written and runs against its builder.
+component <DarkBox content body:object+ /> = {
+  state { dark:boolean = false }
+  <Panel>
+    <Button label="Dark" onTapped=<State.Update dark={dark == false} /> />
+    {provide env.mode={if dark { "dark" } else { "box" }} { body }}
+  </Panel>
+}
+component <PlacedPage /> = {
+  state { saved:string = "none" taps:int = 0 }
+  <Panel>
+    {provide env.mode="page" {
+      <DarkBox>
+        <Label text={"reads " + env.mode} />
+        <Button label="Save" onTapped=<State.Update saved={env.mode} taps={taps + 1} /> />
+      </DarkBox>
+    }}
+    <Label text={"saved " + saved + " " + taps} />
+  </Panel>
+}
+
+// An override around where markup was written does not run the hole placed under another.
+component <FixedBox content body:object+ /> = { <Panel>{provide env.mode="box" { body }}</Panel> }
+component <Written /> = {
+  state { tone:string = "page" }
+  <Panel>
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { <FixedBox><Label text={"reads " + env.mode} /></FixedBox> }}
+    <Label text={"tone " + tone} />
+  </Panel>
+}
+
+// A top-level value placed under two overrides follows each across a flush.
+let suffix: string = { env.mode + "!" }
+let badge = <Label text={"badge " + suffix} />
+component <Badges /> = {
+  state { n:int = 0 }
+  <Panel>
+    <Button label="More" onTapped=<State.Update n={n + 1} /> />
+    {provide env.mode="a" { badge }}
+    {provide env.mode={"b" + n} { badge }}
+    {badge}
+  </Panel>
+}
+
+// A record follows the override where it was written, and its markup the place.
+type Titled = { title:string body:object }
+component <ToneBox content body:object+ /> = {
+  state { tone:string = "box" }
+  <Panel>
+    <Button label="Box" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { body }}
+  </Panel>
+}
+component <Carded /> = {
+  state { tone:string = "page" }
+  <Panel>
+    <Button label="Page" onTapped=<State.Update tone={tone + "?"} /> />
+    {provide env.mode={tone} {
+      <ToneBox><Titled title={"title " + env.mode} body=<Label text={"body " + env.mode} /> /></ToneBox>
+    }}
+  </Panel>
+}
+
+// A component's props run hole by hole: a title and a count from two fields, a default that reads
+// the title, a handler, content of three parts, and a spread, which makes the props one computation.
+action Reset = { }
+component <PropCard title:string count:int = 0 note:string = {title + "!"} tone:string = "plain"
+    content body?:object+ emits { Reset } /> = {
+  <Panel>
+    <Label text={title + " " + count + " " + note + " " + tone} />
+    <Button label="reset" onTapped=<Reset /> />
+    {body}
+  </Panel>
+}
+component <Props /> = {
+  state { a:int = 0 b:int = 0 on:boolean = false }
+  <Panel>
+    <Button label="a" onTapped=<State.Update a={a + 1} /> />
+    <Button label="b" onTapped=<State.Update b={b + 1} /> />
+    <Button label="on" onTapped=<State.Update on={!on} /> />
+    <PropCard title={"t" + a} count={b} onReset=<State.Update a=0 b=0 />>
+      <Label text="fixed" />
+      {if on { <Label text={"a is " + a} /> }}
+      {for i in 0..b { <Label text={"item " + i} /> }}
+    </PropCard>
+    <PropCard title={"s" + a} if on { tone="warm" } />
+  </Panel>
+}
+
+// Handlers under an override computed from state, which read the value it sets: in content handed
+// to a component, made by a function a hole of the content calls, and in a top-level value.
+component <Plain content body:object+ /> = { <Panel>{body}</Panel> }
+component <Saving /> = {
+  state { tone:string = "a" saved:string = "none" }
+  <Panel>
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} {
+      <Plain><Button label="Save" onTapped=<State.Update saved={env.mode} /> /></Plain>
+    }}
+    <Label text={"saved " + saved} />
+  </Panel>
+}
+let saver() = <Button label="Save" onTapped=<Seen mode={env.mode} /> />
+component <Called /> = {
+  state { tone:string = "a" }
+  <Panel>
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { <Plain><Panel>{saver()}</Panel></Plain> }}
+  </Panel>
+}
+// An override that changes runs only its readers.
+component <Header /> = { <Label text={"header " + env.mode} /> }
+component <Body /> = { <Label text="body" /> }
+component <Readers /> = {
+  state { tone:string = "a" }
+  <Panel>
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { <Header /> <Body /> <Plain><Label text="in the box" /></Plain> }}
+  </Panel>
+}
+// A top-level value that holds markup is kept across flushes, and one whose markup holds a
+// handler is made again only under the override that changed.
+let plain = <Label text={"plain " + env.mode} />
+component <KeptPlain /> = {
+  state { n:int = 0 }
+  <Panel>
+    <Button label="More" onTapped=<State.Update n={n + 1} /> />
+    {provide env.mode={"b" + n} { plain }}
+    {provide env.mode="fixed" { plain }}
+    <Label text={"n " + n} />
+  </Panel>
+}
+let reader = <Button label="Read" onTapped=<Seen mode={env.mode} /> />
+component <Kept /> = {
+  state { n:int = 0 }
+  <Panel>
+    <Button label="More" onTapped=<State.Update n={n + 1} /> />
+    {provide env.mode={"b" + n} { reader }}
+    {provide env.mode="fixed" { reader }}
+  </Panel>
+}
+
+// Handlers that reach markup through a default, and top-level values that hold a handler and are
+// used by more than one scope.
+environment saver: object = <Button label="Env" onTapped=<Seen mode={env.mode} /> />
+component <Saver
+  body:object = <Button label="Default" onTapped=<Saver.Saved mode={env.mode} /> />
+  emits { Saved { mode:string } }
+/> = {
+  <Panel>{body}</Panel>
+}
+component <Defaulted /> = {
+  state { tone:string = "a" }
+  <Panel>
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { <Saver /> }}
+  </Panel>
+}
+component <FromEnvironment /> = {
+  state { tone:string = "a" }
+  <Panel>
+    <Button label="Tone" onTapped=<State.Update tone={tone + "!"} /> />
+    {provide env.mode={tone} { <Panel>{env.saver}</Panel> }}
+  </Panel>
+}
+let save = <Button label="Save" onTapped=<Seen mode={env.mode} /> />
+component <A /> = { <Panel>{save}</Panel> }
+component <B /> = { <Panel>{save}</Panel> }
+component <Both /> = { <Panel><A /><B /></Panel> }
+external component <TabView tab:Tab />
+let card = <Tab title={env.mode} body=<Button label="Card" onTapped=<Seen mode={env.mode} /> /> />
+component <Bodies /> = {
+  state { n:int = 0 }
+  <Panel>
+    <Button label="More" onTapped=<State.Update n={n + 1} /> />
+    {provide env.mode="a" { card.body }}
+    {provide env.mode={"b" + n} { card.body }}
+    {card.body}
+    <Label text={"n " + n} />
+  </Panel>
+}
+component <Cards /> = {
+  state { n:int = 0 }
+  <Panel>
+    <Button label="More" onTapped=<State.Update n={n + 1} /> />
+    {provide env.mode="a" { <TabView tab={card} /> }}
+    {provide env.mode={"b" + n} { <TabView tab={card} /> }}
+    <TabView tab={card} />
+  </Panel>
+}
+// The same record with a button that reads the root value in its label, under a root that emits.
+action Kept2 = { mode:string }
+let owned = <Tab title={"t " + env.mode} body=<Button label={"b " + env.mode} onTapped=<Kept2 mode={env.mode} /> /> />
+component <Owner emits { Kept2 { mode:string } } /> = {
+  state { n:int = 0 }
+  <Panel>
+    <Button label="More" onTapped=<State.Update n={n + 1} /> />
+    {provide env.mode="a" { <TabView tab={owned} /> }}
+    {provide env.mode={"b" + n} { <TabView tab={owned} /> }}
+    <TabView tab={owned} />
+  </Panel>
+}
+
+// A record built from values is replaced whole when it changes, and one written inline is not.
+component <Count start:int = 0 /> = {
+  state { count:int = {start} }
+  <Button label={"count " + count} onTapped=<State.Update count={count + 1} /> />
+}
+let built(title:string, body:object): Tab = <Tab title={title} body={body} />
+let inline(title:string, start:int): Tab = <Tab title={title} body=<Count start={start} /> />
+component <Records /> = {
+  state { heading:string = "h" name:string = "t" }
+  <Panel>
+    <Button label="Heading" onTapped=<State.Update heading={heading + "!"} /> />
+    <Button label="Name" onTapped=<State.Update name={name + "?"} /> />
+    <Label text={heading} />
+    <TabView tab={built(name, <Count start=5 />)} />
+    <TabView tab={inline(name, 50)} />
+  </Panel>
+}
+
+// Handlers that read the environment under an element under a provide whose value follows state,
+// one shape beside the next: a top-level value and a function's result in a component's content,
+// a named prop, no component, content two components deep, a branch, a loop, an inner provide of
+// another value, keyed rows that reorder around a component that keeps a count, a branch with an
+// `else`, and a component's own body.
+let stored = <Button label={env.mode} onTapped=<Seen mode={env.mode} /> />
+let makes(x:int) = <Button label="s" onTapped=<Seen mode={env.mode + env.other} /> />
+component <Host content body?:object+ /> = { <Panel>{body}</Panel> }
+component <Nest content body?:object+ /> = { <Panel><Host>{body}</Host></Panel> }
+component <Keep content body?:object+ /> = {
+  state { c:int = 0 }
+  <Panel><Button label={"c" + c} onTapped=<State.Update c={c + 1} /> />{body}</Panel>
+}
+let order(rev:boolean): int* = { if rev { 3 1 2 } else { 1 2 3 } }
+let short(rev:boolean): int* = { if rev { 3 1 } else { 1 2 3 } }
+component <Wrap emits { Saved { mode:string } } /> = {
+  <Panel><Panel><Host>
+    <Button label="w" onTapped=<Wrap.Saved mode={env.mode + env.other} /> />
+  </Host></Panel></Panel>
+}
+component <Shapes emits { Saved { mode:string } } /> = {
+  state { tone:string = "a" rev:boolean = false flag:boolean = true other:string = "b" }
+  <Panel>
+    <Button label="tone" onTapped=<State.Update tone={tone + "?"} /> />
+    <Button label="rev" onTapped=<State.Update rev={rev == false} /> />
+    <Button label="flag" onTapped=<State.Update flag={flag == false} /> />
+    <Button label="other" onTapped=<State.Update other={other + "!"} /> />
+    {provide env.mode={tone} {
+      <Panel>
+        <Host>{stored}</Host>
+        <Host>{makes(1)}</Host>
+        <Host body={stored} />
+        {stored}
+        <Nest><Button label="s" onTapped=<Shapes.Saved mode={env.mode} /> /></Nest>
+        <Host><Host><Button label={env.mode} onTapped=<Shapes.Saved mode={env.mode} /> /></Host></Host>
+        {if flag { <Panel><Host><Button label="s" onTapped=<Shapes.Saved mode={env.mode} /> /></Host></Panel> }}
+        {for i in 0..2 { <Panel><Host><Button label="s" onTapped=<Shapes.Saved mode={env.mode} /> /></Host></Panel> }}
+        {provide env.other={other} {
+          <Panel><Keep><Panel><Host>
+            <Button label="s" onTapped=<Shapes.Saved mode={env.mode + env.other} /> />
+          </Host></Panel></Keep></Panel>
+        }}
+        {for x in order(rev) key x {
+          <Panel><Keep><Panel><Host>
+            <Button label={"r" + x} onTapped=<Shapes.Saved mode={env.mode + x} /> />
+          </Host></Panel></Keep></Panel>
+        }}
+        {for x in short(rev) {
+          <Keep><Host><Button label="s" onTapped=<Shapes.Saved mode={env.mode + env.other} /> /></Host></Keep>
+        }}
+        {if flag {
+          <Panel><Keep><Host><Button label="s" onTapped=<Shapes.Saved mode={env.mode + env.other} /> /></Host></Keep></Panel>
+        } else {
+          <Panel><Host><Keep><Button label="s" onTapped=<Shapes.Saved mode={env.mode + env.other} /> /></Keep></Host></Panel>
+        }}
+        <Wrap />
+      </Panel>
+    }}
+  </Panel>
+}

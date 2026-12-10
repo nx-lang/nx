@@ -17,7 +17,7 @@ import {
   newTrack, resolvedVariant, slotsRead, stampEnvironment, withRunEnvironment, type DerivedSource, type EnvironmentTrack, type KeptInput, type NxEnvironment,
 } from "../environment.js";
 import {
-  NxFragment, captureContent, evalNode, evalPlain, forcing, isFunctionReference, isObject, resolveReference, type EngineHooks,
+  NxFragment, captureContent, evalNode, evalPlain, forcing, isFunctionReference, isObject, resolveReference, sameHandler, type EngineHooks,
   type EvalContext, type Evaluation,
 } from "../evaluate.js";
 import type { NxCanonicalValue } from "../host.js";
@@ -1859,7 +1859,10 @@ export function sameWritten(left: unknown, right: unknown): boolean {
   if (!isObject(left) || !isObject(right) || isFunctionReference(left) || isFunctionReference(right)) {
     return isFunctionReference(left) && isFunctionReference(right) && left.declaration === right.declaration;
   }
-  if (isActionHandler(left) || isActionHandler(right) || left instanceof NxFragment || right instanceof NxFragment) {
+  if (isActionHandler(left) || isActionHandler(right)) {
+    return isActionHandler(left) && isActionHandler(right) && sameHandler(left, right);
+  }
+  if (left instanceof NxFragment || right instanceof NxFragment) {
     return false;
   }
   const keys = Object.keys(left);

@@ -28,6 +28,7 @@
         "realized-items",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "two-module"
       ],
@@ -55,6 +56,7 @@
         "question-flow",
         "realized-items",
         "rows",
+        "session-audit",
         "session-updates"
       ],
       "div": [
@@ -85,6 +87,7 @@
         "realized-items",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates"
       ],
       "fadd32": [
@@ -111,6 +114,7 @@
         "hot-reload.v2",
         "question-flow",
         "realized-items",
+        "session-audit",
         "session-updates"
       ],
       "idiv": [
@@ -122,7 +126,8 @@
         "expressions",
         "hot-reload",
         "hot-reload.v2",
-        "realized-items"
+        "realized-items",
+        "session-audit"
       ],
       "imod": [
         "expressions",
@@ -168,7 +173,8 @@
       "ne": [
         "expressions",
         "occurrence-lifting",
-        "question-flow"
+        "question-flow",
+        "session-audit"
       ],
       "or": [
         "expressions"
@@ -183,6 +189,7 @@
         "hot-reload.v2",
         "realized-items",
         "rows",
+        "session-audit",
         "session-updates"
       ]
     },
@@ -244,6 +251,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "snippet",
         "templates",
@@ -280,6 +288,7 @@
         "realized-items",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "snippet",
         "trailing-element",
@@ -298,6 +307,7 @@
         "environment-reuse",
         "environment-values-at-read",
         "realized-items",
+        "session-audit",
         "session-updates"
       ],
       "function": [
@@ -345,6 +355,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "snippet",
         "templates",
@@ -395,6 +406,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "templates",
         "two-module",
@@ -464,6 +476,7 @@
         "occurrence-lifting",
         "parameter-defaults",
         "question-flow",
+        "session-audit",
         "snippet"
       ]
     },
@@ -473,14 +486,17 @@
         "generic-records",
         "occurrences",
         "records",
+        "session-audit",
         "with-expressions"
       ],
       "changed": [
-        "records"
+        "records",
+        "session-audit"
       ],
       "diff": [
         "handlers",
-        "records"
+        "records",
+        "session-audit"
       ],
       "merge": [
         "records",
@@ -593,6 +609,7 @@
         "realized-items",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "two-module"
       ],
@@ -628,6 +645,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "templates",
         "with-expressions"
@@ -670,6 +688,7 @@
         "realized-items",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "two-module"
       ],
@@ -690,6 +709,7 @@
         "realized-items",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "snippet",
         "templates",
@@ -733,6 +753,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "templates",
         "two-module",
@@ -777,6 +798,7 @@
         "realized-items",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "snippet",
         "trailing-element",
@@ -799,6 +821,7 @@
         "host-values",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "templates"
       ],
@@ -810,6 +833,7 @@
         "environment-reuse",
         "environment-values-at-read",
         "realized-items",
+        "session-audit",
         "session-updates"
       ],
       "envProvide": [
@@ -825,6 +849,7 @@
         "environment-reuse",
         "environment-values-at-read",
         "realized-items",
+        "session-audit",
         "session-updates"
       ],
       "envRead": [
@@ -840,6 +865,7 @@
         "environment-reuse",
         "environment-values-at-read",
         "realized-items",
+        "session-audit",
         "session-updates"
       ],
       "envUpdate": [
@@ -848,7 +874,8 @@
         "environment-formulas",
         "environment-handlers",
         "environment-inline-provide",
-        "environment-reuse"
+        "environment-reuse",
+        "session-audit"
       ],
       "exists": [
         "occurrences",
@@ -871,6 +898,7 @@
         "realized-items",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "with-expressions"
       ],
@@ -880,6 +908,7 @@
         "ranges",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates"
       ],
       "if": [
@@ -898,6 +927,7 @@
         "realized-items",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "with-expressions"
       ],
@@ -914,7 +944,8 @@
         "environment-reuse",
         "evaluation-cost",
         "expressions",
-        "occurrence-patterns"
+        "occurrence-patterns",
+        "session-audit"
       ],
       "interval": [
         "conditional-properties",
@@ -926,6 +957,7 @@
         "handlers",
         "occurrences",
         "records",
+        "session-audit",
         "with-expressions"
       ],
       "member": [
@@ -958,6 +990,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "two-module",
         "with-expressions"
@@ -1012,6 +1045,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "snippet",
         "templates",
@@ -1057,6 +1091,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "templates",
         "two-module",
@@ -1105,6 +1140,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "snippet",
         "templates",
@@ -1155,6 +1191,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "templates",
         "two-module",
@@ -1209,6 +1246,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "snippet",
         "templates",
@@ -1226,10 +1264,12 @@
         "parameter-defaults",
         "question-flow",
         "realized-items",
+        "session-audit",
         "session-updates"
       ],
       "unary": [
-        "expressions"
+        "expressions",
+        "session-audit"
       ],
       "unionCase": [
         "agent-library",
@@ -1318,6 +1358,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "snippet",
         "trailing-element",
@@ -1369,6 +1410,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "snippet",
         "templates",
@@ -1413,6 +1455,7 @@
         "records",
         "rows",
         "rows-function",
+        "session-audit",
         "session-updates",
         "snippet",
         "templates",
@@ -1425,7 +1468,8 @@
         "expressions"
       ],
       "not": [
-        "expressions"
+        "expressions",
+        "session-audit"
       ]
     }
   },
@@ -1474,6 +1518,7 @@
     "records",
     "rows",
     "rows-function",
+    "session-audit",
     "session-updates",
     "snippet",
     "templates",

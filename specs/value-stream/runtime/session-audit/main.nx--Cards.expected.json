@@ -1,0 +1,966 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 26,
+    "liveItems": 13,
+    "liveNodes": 11,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 268,
+          "ops": 7
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 3,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 179
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 183
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 184
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 185
+        },
+        {
+          "hole": 0,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 179
+        },
+        {
+          "hole": 1,
+          "holeRun": 3,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 179
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 183
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 184
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 185
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 185
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 185
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 185
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1096
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1103
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 1109
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Cards"
+        },
+        {
+          "derivedRun": 3,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "card"
+        },
+        {
+          "derivedRun": 1,
+          "kind": "value",
+          "module": "main.nx",
+          "name": "env.mode"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "More"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "tab": {
+                  "fields": {
+                    "body": {
+                      "fields": {
+                        "label": {
+                          "string": "Card"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 1,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    "title": {
+                      "string": "a"
+                    }
+                  },
+                  "record": "Tab"
+                }
+              },
+              "record": "TabView"
+            },
+            {
+              "fields": {
+                "tab": {
+                  "fields": {
+                    "body": {
+                      "fields": {
+                        "label": {
+                          "string": "Card"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 2,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    "title": {
+                      "string": "b0"
+                    }
+                  },
+                  "record": "Tab"
+                }
+              },
+              "record": "TabView"
+            },
+            {
+              "fields": {
+                "tab": {
+                  "fields": {
+                    "body": {
+                      "fields": {
+                        "label": {
+                          "string": "Card"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 3,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    "title": {
+                      "string": "light"
+                    }
+                  },
+                  "record": "Tab"
+                }
+              },
+              "record": "TabView"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cards"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 13,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 26,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 179
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 179
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 184
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1103
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "card"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "Card"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "a"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "Card"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "b1"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "Card"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "light"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cards"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 13,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 26,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 179
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 179
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 184
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1103
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "card"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "Card"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "a"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "Card"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "b2"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "Card"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "light"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cards"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 5,
+      "liveItems": 13,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 26,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 179
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 179
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 184
+          },
+          {
+            "holeRun": 1,
+            "kind": "node",
+            "module": "main.nx",
+            "node": 1103
+          },
+          {
+            "derivedRun": 1,
+            "kind": "value",
+            "module": "main.nx",
+            "name": "card"
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "Card"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "a"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "Card"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "b3"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "Card"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "light"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [],
+        "sites": []
+      }
+    },
+    {
+      "batch": true,
+      "fuel": 4,
+      "liveItems": 13,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 21,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 179
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 183
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 184
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 185
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "More"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "Card"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 1,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "a"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "Card"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 2,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "b3"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              },
+              {
+                "fields": {
+                  "tab": {
+                    "fields": {
+                      "body": {
+                        "fields": {
+                          "label": {
+                            "string": "Card"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      "title": {
+                        "string": "dk"
+                      }
+                    },
+                    "record": "Tab"
+                  }
+                },
+                "record": "TabView"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Seen",
+            "mode": "a"
+          },
+          "component": "Cards"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cards"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Seen",
+            "mode": "b3"
+          },
+          "component": "Cards"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cards"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [
+        {
+          "action": {
+            "$type": "Seen",
+            "mode": "dk"
+          },
+          "component": "Cards"
+        }
+      ],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Cards"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 0,
+            "ops": 0
+          }
+        ],
+        "sites": []
+      }
+    }
+  ]
+}

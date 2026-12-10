@@ -1507,8 +1507,8 @@ function comparedLocals(context, formula) {
  * stopping at the first difference. The pair is the caller's charge. `undefined` when the markup
  * is not this program's, for the caller to compare the records.
  */
-function formulasEqual(left, right, context, nodeIndex) {
-    const names = comparedLocals(context, left);
+function formulasEqual(left, right, context, nodeIndex, known) {
+    const names = comparedLocals(known, left);
     if (names === undefined) {
         return undefined;
     }
@@ -1522,17 +1522,50 @@ function formulasEqual(left, right, context, nodeIndex) {
         if (!has(leftLocals) && !has(rightLocals)) {
             continue;
         }
-        if (has(leftLocals) !== has(rightLocals) || !valuesEqual(leftLocals[name], rightLocals[name], context, nodeIndex)) {
+        if (has(leftLocals) !== has(rightLocals) || !valuesEqual(leftLocals[name], rightLocals[name], context, nodeIndex, known)) {
             return false;
         }
     }
     for (const field of ["$env", "around"]) {
         const list = (formula) => (Array.isArray(formula[field]) ? formula[field] : []);
-        if (!valuesEqual(list(left), list(right), context, nodeIndex)) {
+        if (!valuesEqual(list(left), list(right), context, nodeIndex, known)) {
             return false;
         }
     }
     return true;
+}
+/**
+ * The markup formula ordinary evaluation captures where the engine made `fragment`: the same
+ * identity, the locals its markup reads as the fragment captured them, the overrides stamped on it
+ * and those written around it. `undefined` for a fragment no `envContent` node yielded. It is built
+ * to be compared and is never run.
+ */
+function formulaOf(fragment) {
+    if (fragment.deferred === undefined) {
+        return undefined;
+    }
+    const locals = {};
+    for (const [slot, name] of contentSlots(fragment.linked, fragment.node)) {
+        const bound = slot < fragment.frame.length ? fragment.frame[slot] : undefined;
+        if (bound !== undefined && !Object.prototype.hasOwnProperty.call(locals, name)) {
+            locals[name] = bound;
+        }
+    }
+    const formula = {
+        $type: contentTypeName,
+        module: fragment.linked.module.identity,
+        declaration: fragment.declaration.name,
+        node: fragment.deferred,
+        fingerprint: fragment.linked.module.fingerprint,
+        locals,
+    };
+    if (fragment.around.length > 0) {
+        formula.around = [...fragment.around];
+    }
+    if (fragment.stamps.length > 0) {
+        formula.$env = [...fragment.stamps];
+    }
+    return formula;
 }
 /**
  * An `envContent` node: the markup formula of `body`, capturing the locals it reads in ascending
@@ -1908,7 +1941,7 @@ function diffRecordValues(before, after, context, nodeIndex) {
             continue;
         }
         const next = fieldOrEmpty(after, key);
-        if (!valuesEqual(fieldOrEmpty(before, key), next, budgeted(context), nodeIndex)) {
+        if (!valuesEqual(fieldOrEmpty(before, key), next, budgeted(context), nodeIndex, context)) {
             output[key] = next;
         }
     }
@@ -1939,9 +1972,11 @@ function fieldOrEmpty(record, key) {
  *
  * <para>`context` is `undefined` when nobody pays: for a helper a host calls, and for an
  * evaluation with no budget (see `budgeted`). The walk then stops at the first difference between
- * two records as well, which cannot change the result.</para>
+ * two records as well, which cannot change the result. `known` is the evaluation the walk belongs
+ * to, paid for or not: with it two markup formulas of its program compare by computation, and
+ * without it, for a helper a host calls, as the records they are.</para>
  */
-function valuesEqual(left, right, context, nodeIndex) {
+function valuesEqual(left, right, context, nodeIndex, known = context) {
     if (context !== undefined) {
         charge(context, nodeIndex, 1);
     }
@@ -1949,7 +1984,7 @@ function valuesEqual(left, right, context, nodeIndex) {
         let equal = left.length === right.length;
         if (equal) {
             for (let index = 0; index < left.length; index += 1) {
-                if (!valuesEqual(left[index], right[index], context, nodeIndex)) {
+                if (!valuesEqual(left[index], right[index], context, nodeIndex, known)) {
                     equal = false;
                     break;
                 }
@@ -1958,10 +1993,10 @@ function valuesEqual(left, right, context, nodeIndex) {
         return equal;
     }
     if (Array.isArray(left)) {
-        return left.length === 1 && valuesEqual(left[0], right, context, nodeIndex);
+        return left.length === 1 && valuesEqual(left[0], right, context, nodeIndex, known);
     }
     if (Array.isArray(right)) {
-        return right.length === 1 && valuesEqual(left, right[0], context, nodeIndex);
+        return right.length === 1 && valuesEqual(left, right[0], context, nodeIndex, known);
     }
     if (isFunctionReference(left) || isFunctionReference(right)) {
         return isFunctionReference(left) && isFunctionReference(right) && left.declaration === right.declaration;
@@ -1969,17 +2004,28 @@ function valuesEqual(left, right, context, nodeIndex) {
     if (isActionHandler(left) || isActionHandler(right)) {
         return isActionHandler(left) && isActionHandler(right) && handlersEqual(left, right, context, nodeIndex);
     }
+    // A fragment that stands for a markup formula compares as that formula, with another such
+    // fragment and with a formula alike. Nothing of it is run. Any other fragment is forced before
+    // it is compared, so a pair with one is unequal.
+    if (left instanceof NxFragment || right instanceof NxFragment) {
+        const formula = (value) => value instanceof NxFragment ? formulaOf(value) : isObject(value) ? value : undefined;
+        const [leftFormula, rightFormula] = [formula(left), formula(right)];
+        if (leftFormula === undefined || rightFormula === undefined) {
+            return false;
+        }
+        return valuesEqual(leftFormula, rightFormula, context, nodeIndex, known);
+    }
     if (isObject(left) || isObject(right)) {
         if (!isObject(left) || !isObject(right)) {
             return false;
         }
-        if (context !== undefined && isContent(left) && isContent(right)) {
-            const equal = formulasEqual(left, right, context, nodeIndex);
+        if (known !== undefined && isContent(left) && isContent(right)) {
+            const equal = formulasEqual(left, right, context, nodeIndex, known);
             if (equal !== undefined) {
                 return equal;
             }
         }
-        return recordsEqual(left, right, context, nodeIndex);
+        return recordsEqual(left, right, context, nodeIndex, known);
     }
     if (context !== undefined && typeof left === "string" && typeof right === "string") {
         charge(context, nodeIndex, lengthCost(left.length < right.length ? left : right));
@@ -1996,7 +2042,7 @@ function valuesEqual(left, right, context, nodeIndex) {
  * names it had to read, however wide the records are and whichever is the wider. A walk nobody
  * pays for answers from the field counts when they differ, and stops at the first difference.
  */
-function recordsEqual(left, right, context, nodeIndex) {
+function recordsEqual(left, right, context, nodeIndex, known = context) {
     const [leftType, rightType] = [left.$type, right.$type];
     if (context !== undefined && typeof leftType === "string" && typeof rightType === "string") {
         charge(context, nodeIndex, lengthCost(leftType.length < rightType.length ? leftType : rightType));
@@ -2011,7 +2057,7 @@ function recordsEqual(left, right, context, nodeIndex) {
     const rightKeys = Object.keys(right).filter(isField);
     let equal = leftKeys.length === rightKeys.length;
     if (context === undefined) {
-        return equal && leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && valuesEqual(left[key], right[key]));
+        return equal && leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && valuesEqual(left[key], right[key], undefined, undefined, known));
     }
     for (const key of leftKeys) {
         charge(context, nodeIndex, lengthCost(key));
@@ -2023,7 +2069,7 @@ function recordsEqual(left, right, context, nodeIndex) {
     for (const key of leftKeys) {
         if (Object.prototype.hasOwnProperty.call(right, key)) {
             held += 1;
-            if (!valuesEqual(left[key], right[key], context, nodeIndex)) {
+            if (!valuesEqual(left[key], right[key], context, nodeIndex, known)) {
                 equal = false;
             }
         }
@@ -2062,6 +2108,13 @@ function handlersEqual(left, right, context, nodeIndex) {
         equal = mine === undefined || theirs === undefined ? mine === theirs : valuesEqual(mine, theirs, context, nodeIndex);
     }
     return equal;
+}
+/**
+ * Whether two handlers are one handler as a session's flush compares them: the same node with the
+ * same capture, and nobody pays for the walk.
+ */
+export function sameHandler(left, right) {
+    return left === right || handlersEqual(left, right);
 }
 // ------------------------------------------------------------------------------------------------
 // Boundary normalization
@@ -2542,7 +2595,7 @@ function evalBinary(context, nodeIndex, operator, lhs, rhs) {
             const [left, right] = forcing(context.evaluation, () => [
                 placeOutput(context, forceHeld(context, lhs, true)), placeOutput(context, forceHeld(context, rhs, true)),
             ]);
-            return valuesEqual(left, right, budgeted(context), nodeIndex) === (operator === "eq");
+            return valuesEqual(left, right, budgeted(context), nodeIndex, context) === (operator === "eq");
         }
         case "lt":
             return number(lhs) < number(rhs);
@@ -2633,7 +2686,7 @@ function patternMatches(value, pattern, context, nodeIndex) {
     if (isObject(value) && isObject(pattern) && typeof pattern.$type === "string") {
         return value.$type === pattern.$type;
     }
-    return valuesEqual(value, pattern, budgeted(context), nodeIndex);
+    return valuesEqual(value, pattern, budgeted(context), nodeIndex, context);
 }
 export function isFunctionReference(value) {
     return value instanceof FunctionReferenceValue;

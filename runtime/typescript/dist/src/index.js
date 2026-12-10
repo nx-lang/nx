@@ -4689,6 +4689,7 @@ __export(evaluate_exports, {
   readNamedHostArguments: () => readNamedHostArguments,
   requireObject: () => requireObject,
   resolveReference: () => resolveReference,
+  sameHandler: () => sameHandler,
   settleState: () => settleState,
   settleValue: () => settleValue,
   takenBranch: () => takenBranch
@@ -7549,8 +7550,8 @@ function comparedLocals(context, formula) {
   }
   return names;
 }
-function formulasEqual(left, right, context, nodeIndex) {
-  const names = comparedLocals(context, left);
+function formulasEqual(left, right, context, nodeIndex, known2) {
+  const names = comparedLocals(known2, left);
   if (names === void 0) {
     return void 0;
   }
@@ -7564,17 +7565,44 @@ function formulasEqual(left, right, context, nodeIndex) {
     if (!has(leftLocals) && !has(rightLocals)) {
       continue;
     }
-    if (has(leftLocals) !== has(rightLocals) || !valuesEqual(leftLocals[name], rightLocals[name], context, nodeIndex)) {
+    if (has(leftLocals) !== has(rightLocals) || !valuesEqual(leftLocals[name], rightLocals[name], context, nodeIndex, known2)) {
       return false;
     }
   }
   for (const field of ["$env", "around"]) {
     const list = (formula) => Array.isArray(formula[field]) ? formula[field] : [];
-    if (!valuesEqual(list(left), list(right), context, nodeIndex)) {
+    if (!valuesEqual(list(left), list(right), context, nodeIndex, known2)) {
       return false;
     }
   }
   return true;
+}
+function formulaOf(fragment) {
+  if (fragment.deferred === void 0) {
+    return void 0;
+  }
+  const locals = {};
+  for (const [slot, name] of contentSlots(fragment.linked, fragment.node)) {
+    const bound = slot < fragment.frame.length ? fragment.frame[slot] : void 0;
+    if (bound !== void 0 && !Object.prototype.hasOwnProperty.call(locals, name)) {
+      locals[name] = bound;
+    }
+  }
+  const formula = {
+    $type: contentTypeName,
+    module: fragment.linked.module.identity,
+    declaration: fragment.declaration.name,
+    node: fragment.deferred,
+    fingerprint: fragment.linked.module.fingerprint,
+    locals
+  };
+  if (fragment.around.length > 0) {
+    formula.around = [...fragment.around];
+  }
+  if (fragment.stamps.length > 0) {
+    formula.$env = [...fragment.stamps];
+  }
+  return formula;
 }
 function captureContent(context, nodeIndex, body) {
   charge(context, nodeIndex, 1);
@@ -7882,7 +7910,7 @@ function diffRecordValues(before, after, context, nodeIndex) {
       continue;
     }
     const next = fieldOrEmpty(after, key);
-    if (!valuesEqual(fieldOrEmpty(before, key), next, budgeted(context), nodeIndex)) {
+    if (!valuesEqual(fieldOrEmpty(before, key), next, budgeted(context), nodeIndex, context)) {
       output[key] = next;
     }
   }
@@ -7891,7 +7919,7 @@ function diffRecordValues(before, after, context, nodeIndex) {
 function fieldOrEmpty(record, key) {
   return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : [];
 }
-function valuesEqual(left, right, context, nodeIndex) {
+function valuesEqual(left, right, context, nodeIndex, known2 = context) {
   if (context !== void 0) {
     charge(context, nodeIndex, 1);
   }
@@ -7899,7 +7927,7 @@ function valuesEqual(left, right, context, nodeIndex) {
     let equal = left.length === right.length;
     if (equal) {
       for (let index = 0; index < left.length; index += 1) {
-        if (!valuesEqual(left[index], right[index], context, nodeIndex)) {
+        if (!valuesEqual(left[index], right[index], context, nodeIndex, known2)) {
           equal = false;
           break;
         }
@@ -7908,10 +7936,10 @@ function valuesEqual(left, right, context, nodeIndex) {
     return equal;
   }
   if (Array.isArray(left)) {
-    return left.length === 1 && valuesEqual(left[0], right, context, nodeIndex);
+    return left.length === 1 && valuesEqual(left[0], right, context, nodeIndex, known2);
   }
   if (Array.isArray(right)) {
-    return right.length === 1 && valuesEqual(left, right[0], context, nodeIndex);
+    return right.length === 1 && valuesEqual(left, right[0], context, nodeIndex, known2);
   }
   if (isFunctionReference(left) || isFunctionReference(right)) {
     return isFunctionReference(left) && isFunctionReference(right) && left.declaration === right.declaration;
@@ -7919,24 +7947,32 @@ function valuesEqual(left, right, context, nodeIndex) {
   if (isActionHandler(left) || isActionHandler(right)) {
     return isActionHandler(left) && isActionHandler(right) && handlersEqual(left, right, context, nodeIndex);
   }
+  if (left instanceof NxFragment || right instanceof NxFragment) {
+    const formula = (value) => value instanceof NxFragment ? formulaOf(value) : isObject(value) ? value : void 0;
+    const [leftFormula, rightFormula] = [formula(left), formula(right)];
+    if (leftFormula === void 0 || rightFormula === void 0) {
+      return false;
+    }
+    return valuesEqual(leftFormula, rightFormula, context, nodeIndex, known2);
+  }
   if (isObject(left) || isObject(right)) {
     if (!isObject(left) || !isObject(right)) {
       return false;
     }
-    if (context !== void 0 && isContent(left) && isContent(right)) {
-      const equal = formulasEqual(left, right, context, nodeIndex);
+    if (known2 !== void 0 && isContent(left) && isContent(right)) {
+      const equal = formulasEqual(left, right, context, nodeIndex, known2);
       if (equal !== void 0) {
         return equal;
       }
     }
-    return recordsEqual(left, right, context, nodeIndex);
+    return recordsEqual(left, right, context, nodeIndex, known2);
   }
   if (context !== void 0 && typeof left === "string" && typeof right === "string") {
     charge(context, nodeIndex, lengthCost(left.length < right.length ? left : right));
   }
   return left === right;
 }
-function recordsEqual(left, right, context, nodeIndex) {
+function recordsEqual(left, right, context, nodeIndex, known2 = context) {
   const [leftType, rightType] = [left.$type, right.$type];
   if (context !== void 0 && typeof leftType === "string" && typeof rightType === "string") {
     charge(context, nodeIndex, lengthCost(leftType.length < rightType.length ? leftType : rightType));
@@ -7949,7 +7985,7 @@ function recordsEqual(left, right, context, nodeIndex) {
   const rightKeys = Object.keys(right).filter(isField);
   let equal = leftKeys.length === rightKeys.length;
   if (context === void 0) {
-    return equal && leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && valuesEqual(left[key], right[key]));
+    return equal && leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && valuesEqual(left[key], right[key], void 0, void 0, known2));
   }
   for (const key of leftKeys) {
     charge(context, nodeIndex, lengthCost(key));
@@ -7961,7 +7997,7 @@ function recordsEqual(left, right, context, nodeIndex) {
   for (const key of leftKeys) {
     if (Object.prototype.hasOwnProperty.call(right, key)) {
       held += 1;
-      if (!valuesEqual(left[key], right[key], context, nodeIndex)) {
+      if (!valuesEqual(left[key], right[key], context, nodeIndex, known2)) {
         equal = false;
       }
     } else {
@@ -7989,6 +8025,9 @@ function handlersEqual(left, right, context, nodeIndex) {
     equal = mine === void 0 || theirs === void 0 ? mine === theirs : valuesEqual(mine, theirs, context, nodeIndex);
   }
   return equal;
+}
+function sameHandler(left, right) {
+  return left === right || handlersEqual(left, right);
 }
 function applyContentBinding(input, contentField, fields, content, path, hasBody) {
   if (content.length === 0 && !hasBody) {
@@ -8358,7 +8397,7 @@ function evalBinary(context, nodeIndex, operator, lhs, rhs) {
         placeOutput(context, forceHeld(context, lhs, true)),
         placeOutput(context, forceHeld(context, rhs, true))
       ]);
-      return valuesEqual(left, right, budgeted(context), nodeIndex) === (operator === "eq");
+      return valuesEqual(left, right, budgeted(context), nodeIndex, context) === (operator === "eq");
     }
     case "lt":
       return number(lhs) < number(rhs);
@@ -8429,7 +8468,7 @@ function patternMatches(value, pattern, context, nodeIndex) {
   if (isObject(value) && isObject(pattern) && typeof pattern.$type === "string") {
     return value.$type === pattern.$type;
   }
-  return valuesEqual(value, pattern, budgeted(context), nodeIndex);
+  return valuesEqual(value, pattern, budgeted(context), nodeIndex, context);
 }
 function isFunctionReference(value) {
   return value instanceof FunctionReferenceValue;

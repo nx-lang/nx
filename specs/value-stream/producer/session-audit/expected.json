@@ -1,0 +1,1089 @@
+{
+  "main.nx::boxedChoice": {
+    "source": "session-audit/main.nx::boxedChoice",
+    "values": [
+      {
+        "fields": {
+          "$env": {
+            "list": [
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "string": "page"
+                  },
+                  "value": {
+                    "string": "main.nx::mode"
+                  }
+                }
+              }
+            ]
+          },
+          "body": {
+            "list": [
+              {
+                "element": "b",
+                "fields": {},
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::boxedMarkup": {
+    "source": "session-audit/main.nx::boxedMarkup",
+    "values": [
+      {
+        "fields": {
+          "$env": {
+            "list": [
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "string": "page"
+                  },
+                  "value": {
+                    "string": "main.nx::mode"
+                  }
+                }
+              }
+            ]
+          },
+          "body": {
+            "list": [
+              {
+                "fields": {
+                  "around": {
+                    "list": [
+                      {
+                        "open": {
+                          "path": {
+                            "empty": true
+                          },
+                          "to": {
+                            "string": "page"
+                          },
+                          "value": {
+                            "string": "main.nx::mode"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "declaration": {
+                    "string": "boxedMarkup"
+                  },
+                  "fingerprint": {
+                    "string": "7319747935212529249"
+                  },
+                  "locals": {
+                    "open": {}
+                  },
+                  "module": {
+                    "string": "main.nx"
+                  },
+                  "node": {
+                    "int": "74"
+                  }
+                },
+                "record": "$content"
+              },
+              {
+                "fields": {},
+                "record": "Leaf"
+              }
+            ]
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::boxedPieces": {
+    "source": "session-audit/main.nx::boxedPieces",
+    "values": [
+      {
+        "fields": {
+          "$env": {
+            "list": [
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "string": "page"
+                  },
+                  "value": {
+                    "string": "main.nx::mode"
+                  }
+                }
+              }
+            ]
+          },
+          "body": {
+            "list": [
+              {
+                "fields": {
+                  "around": {
+                    "list": [
+                      {
+                        "open": {
+                          "path": {
+                            "empty": true
+                          },
+                          "to": {
+                            "string": "page"
+                          },
+                          "value": {
+                            "string": "main.nx::mode"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "declaration": {
+                    "string": "named"
+                  },
+                  "fingerprint": {
+                    "string": "7319747935212529249"
+                  },
+                  "locals": {
+                    "open": {}
+                  },
+                  "module": {
+                    "string": "main.nx"
+                  },
+                  "node": {
+                    "int": "63"
+                  }
+                },
+                "record": "$content"
+              },
+              {
+                "fields": {
+                  "around": {
+                    "list": [
+                      {
+                        "open": {
+                          "path": {
+                            "empty": true
+                          },
+                          "to": {
+                            "string": "page"
+                          },
+                          "value": {
+                            "string": "main.nx::mode"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "declaration": {
+                    "string": "helper"
+                  },
+                  "fingerprint": {
+                    "string": "7319747935212529249"
+                  },
+                  "locals": {
+                    "open": {}
+                  },
+                  "module": {
+                    "string": "main.nx"
+                  },
+                  "node": {
+                    "int": "66"
+                  }
+                },
+                "record": "$content"
+              },
+              {
+                "fields": {
+                  "around": {
+                    "list": [
+                      {
+                        "open": {
+                          "path": {
+                            "empty": true
+                          },
+                          "to": {
+                            "string": "page"
+                          },
+                          "value": {
+                            "string": "main.nx::mode"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "declaration": {
+                    "string": "slot"
+                  },
+                  "fingerprint": {
+                    "string": "7319747935212529249"
+                  },
+                  "locals": {
+                    "open": {}
+                  },
+                  "module": {
+                    "string": "main.nx"
+                  },
+                  "node": {
+                    "int": "69"
+                  }
+                },
+                "record": "$content"
+              }
+            ]
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::boxedText": {
+    "source": "session-audit/main.nx::boxedText",
+    "values": [
+      {
+        "fields": {
+          "$env": {
+            "list": [
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "string": "page"
+                  },
+                  "value": {
+                    "string": "main.nx::mode"
+                  }
+                }
+              }
+            ]
+          },
+          "body": {
+            "list": [
+              {
+                "string": "page"
+              },
+              {
+                "fields": {
+                  "around": {
+                    "list": [
+                      {
+                        "open": {
+                          "path": {
+                            "empty": true
+                          },
+                          "to": {
+                            "string": "page"
+                          },
+                          "value": {
+                            "string": "main.nx::mode"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "declaration": {
+                    "string": "boxedText"
+                  },
+                  "fingerprint": {
+                    "string": "7319747935212529249"
+                  },
+                  "locals": {
+                    "open": {}
+                  },
+                  "module": {
+                    "string": "main.nx"
+                  },
+                  "node": {
+                    "int": "91"
+                  }
+                },
+                "record": "$content"
+              }
+            ]
+          }
+        },
+        "record": "Box"
+      }
+    ]
+  },
+  "main.nx::diffAlike": {
+    "source": "session-audit/main.nx::diffAlike",
+    "values": [
+      {
+        "element": "p",
+        "fields": {},
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::diffDeferred": {
+    "source": "session-audit/main.nx::diffDeferred",
+    "values": [
+      {
+        "element": "p",
+        "fields": {},
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::diffForced": {
+    "source": "session-audit/main.nx::diffForced",
+    "values": [
+      {
+        "element": "p",
+        "fields": {},
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::diffOther": {
+    "source": "session-audit/main.nx::diffOther",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "string": "body"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::diffUnlike": {
+    "source": "session-audit/main.nx::diffUnlike",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "string": "body"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::dropped": {
+    "source": "session-audit/main.nx::dropped",
+    "values": [
+      {
+        "element": "ul",
+        "fields": {
+          "content": {
+            "element": "li",
+            "fields": {
+              "value": {
+                "int": "2"
+              }
+            },
+            "ns": 0
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::fuelDerived": {
+    "source": "session-audit/main.nx::fuelDerived",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "int": "1"
+              },
+              {
+                "int": "2"
+              },
+              {
+                "int": "3"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::fuelFormula": {
+    "source": "session-audit/main.nx::fuelFormula",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "string": "light!"
+              },
+              {
+                "element": "b",
+                "fields": {
+                  "content": {
+                    "string": "light!"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::fuelGated": {
+    "source": "session-audit/main.nx::fuelGated",
+    "values": [
+      {
+        "fields": {
+          "open": {
+            "bool": true
+          }
+        },
+        "record": "Gate"
+      }
+    ]
+  },
+  "main.nx::fuelInBlock": {
+    "source": "session-audit/main.nx::fuelInBlock",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "string": "dark"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::fuelInExpression": {
+    "source": "session-audit/main.nx::fuelInExpression",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "string": "dark"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::fuelNested#one": {
+    "source": "session-audit/main.nx::fuelNested#one",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "element": "div",
+            "fields": {},
+            "ns": 0
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::fuelNested#two": {
+    "source": "session-audit/main.nx::fuelNested#two",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "element": "div",
+            "fields": {
+              "content": {
+                "element": "div",
+                "fields": {},
+                "ns": 0
+              }
+            },
+            "ns": 0
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::fuelNested#zero": {
+    "source": "session-audit/main.nx::fuelNested#zero",
+    "values": [
+      {
+        "element": "div",
+        "fields": {},
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::fuelPlain": {
+    "source": "session-audit/main.nx::fuelPlain",
+    "values": [
+      {
+        "element": "p",
+        "fields": {},
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::fuelProvided": {
+    "source": "session-audit/main.nx::fuelProvided",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "string": "dark"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::fuelUpdated": {
+    "source": "session-audit/main.nx::fuelUpdated",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "string": "dark"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::greeted": {
+    "source": "session-audit/main.nx::greeted",
+    "values": [
+      {
+        "fields": {
+          "text": {
+            "string": "en hello en"
+          }
+        },
+        "record": "Label"
+      }
+    ]
+  },
+  "main.nx::hosted#defaulted": {
+    "source": "session-audit/main.nx::hosted#defaulted",
+    "values": [
+      {
+        "element": "section",
+        "fields": {
+          "content": {
+            "fields": {},
+            "record": "Card"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::hosted#outOfOrder": {
+    "source": "session-audit/main.nx::hosted#outOfOrder",
+    "values": [
+      {
+        "element": "section",
+        "fields": {
+          "content": {
+            "fields": {
+              "id": {
+                "int": "7"
+              },
+              "name": {
+                "string": "seven"
+              }
+            },
+            "record": "Entry"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::hosted#titled": {
+    "source": "session-audit/main.nx::hosted#titled",
+    "values": [
+      {
+        "element": "section",
+        "fields": {
+          "content": {
+            "fields": {
+              "title": {
+                "string": "Hi"
+              }
+            },
+            "record": "Card"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::keyInFunction": {
+    "source": "session-audit/main.nx::keyInFunction",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "int": "7"
+              },
+              {
+                "int": "7"
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::labelMixed": {
+    "source": "session-audit/main.nx::labelMixed",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "span",
+                "fields": {
+                  "content": {
+                    "string": "light"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "span",
+                "fields": {
+                  "content": {
+                    "string": "b"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::labelTwice": {
+    "source": "session-audit/main.nx::labelTwice",
+    "values": [
+      {
+        "element": "div",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "span",
+                "fields": {
+                  "content": {
+                    "string": "a"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "span",
+                "fields": {
+                  "content": {
+                    "string": "b"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::madeAlike#n": {
+    "source": "session-audit/main.nx::madeAlike#n",
+    "values": [
+      {
+        "bool": true
+      }
+    ]
+  },
+  "main.nx::memberRead#n": {
+    "source": "session-audit/main.nx::memberRead#n",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "string": "n"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::otherList": {
+    "source": "session-audit/main.nx::otherList",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "bool": false
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::otherRecord": {
+    "source": "session-audit/main.nx::otherRecord",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "bool": true
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::patternOverMarkup": {
+    "source": "session-audit/main.nx::patternOverMarkup",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "string": "other"
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::ranged": {
+    "source": "session-audit/main.nx::ranged",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "b",
+                "fields": {
+                  "content": {
+                    "int": "2"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "b",
+                "fields": {
+                  "content": {
+                    "int": "3"
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "b",
+                "fields": {
+                  "content": {
+                    "int": "4"
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::recordOfMarkup": {
+    "source": "session-audit/main.nx::recordOfMarkup",
+    "values": [
+      {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "body": {
+                    "element": "b",
+                    "fields": {
+                      "content": {
+                        "string": "box"
+                      }
+                    },
+                    "ns": 0
+                  },
+                  "title": {
+                    "string": "page"
+                  }
+                },
+                "record": "Tab"
+              }
+            ]
+          }
+        },
+        "record": "Frame"
+      }
+    ]
+  },
+  "main.nx::sameList": {
+    "source": "session-audit/main.nx::sameList",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "bool": true
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::sameRecord": {
+    "source": "session-audit/main.nx::sameRecord",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "bool": true
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::threeRows": {
+    "source": "session-audit/main.nx::threeRows",
+    "values": [
+      {
+        "element": "table",
+        "fields": {
+          "content": {
+            "list": [
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": ""
+                  },
+                  "content": {
+                    "element": "td",
+                    "fields": {
+                      "content": {
+                        "int": "1"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": "danger"
+                  },
+                  "content": {
+                    "element": "td",
+                    "fields": {
+                      "content": {
+                        "int": "2"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              },
+              {
+                "element": "tr",
+                "fields": {
+                  "class": {
+                    "string": ""
+                  },
+                  "content": {
+                    "element": "td",
+                    "fields": {
+                      "content": {
+                        "int": "3"
+                      }
+                    },
+                    "ns": 0
+                  }
+                },
+                "ns": 0
+              }
+            ]
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::throughBodies": {
+    "source": "session-audit/main.nx::throughBodies",
+    "values": [
+      {
+        "fields": {
+          "$env": {
+            "list": [
+              {
+                "open": {
+                  "path": {
+                    "empty": true
+                  },
+                  "to": {
+                    "string": "page"
+                  },
+                  "value": {
+                    "string": "main.nx::mode"
+                  }
+                }
+              }
+            ]
+          },
+          "body": {
+            "list": [
+              {
+                "fields": {
+                  "around": {
+                    "list": [
+                      {
+                        "open": {
+                          "path": {
+                            "empty": true
+                          },
+                          "to": {
+                            "string": "page"
+                          },
+                          "value": {
+                            "string": "main.nx::mode"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "declaration": {
+                    "string": "throughBodies"
+                  },
+                  "fingerprint": {
+                    "string": "7319747935212529249"
+                  },
+                  "locals": {
+                    "open": {}
+                  },
+                  "module": {
+                    "string": "main.nx"
+                  },
+                  "node": {
+                    "int": "119"
+                  }
+                },
+                "record": "$content"
+              }
+            ]
+          }
+        },
+        "record": "Outer"
+      }
+    ]
+  },
+  "main.nx::viaApply": {
+    "source": "session-audit/main.nx::viaApply",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "element": "i",
+            "fields": {
+              "content": {
+                "element": "b",
+                "fields": {
+                  "content": {
+                    "string": "inner"
+                  }
+                },
+                "ns": 0
+              }
+            },
+            "ns": 0
+          }
+        },
+        "ns": 0
+      }
+    ]
+  },
+  "main.nx::viaMember": {
+    "source": "session-audit/main.nx::viaMember",
+    "values": [
+      {
+        "element": "p",
+        "fields": {
+          "content": {
+            "element": "i",
+            "fields": {
+              "content": {
+                "element": "b",
+                "fields": {
+                  "content": {
+                    "string": "inner"
+                  }
+                },
+                "ns": 0
+              }
+            },
+            "ns": 0
+          }
+        },
+        "ns": 0
+      }
+    ]
+  }
+}

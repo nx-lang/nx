@@ -66,6 +66,21 @@ values (`Tabs`), an emit a parent binds (`Tally`), intrinsic content between sta
 (`Mixed`), a root function with arguments (`sized`), and one whose default reads the environment
 (`localized`). Its session scripts and the session stress test drive it.
 
+`session-audit` holds the programs of the `nx-api` session tests that no other program holds, so
+that a render-once record or a session script pins each for every runtime. Its function roots
+render once: markup that reads its place however it was written, records and lists that hold
+markup, `apply` and `diff` over deferred markup, equality and patterns over markup, a host
+descriptor, and one root for each rule of what fuel counts. Its components are driven by scripts:
+keyed rows that are appended to, swapped, rotated, reversed and given a repeated key (`Rows`,
+`PairRows`), markup and handlers placed under overrides computed from state (`PlacedPage`,
+`Written`, `Carded`, `Saving`, `Called`, `Readers`), top-level values that hold markup or a
+handler and are kept across flushes (`Badges`, `KeptPlain`, `Kept`, `Both`, `Bodies`, `Cards`,
+`Owner`), handlers a default makes (`Defaulted`, `FromEnvironment`), props that run hole by hole
+(`Props`), records built from values and written inline (`Records`), roots whose defaults read
+the environment (`greeted`, `Root`), a body that is an `if` (`Gated`), and handlers under
+elements, components, branches and loops below an override that follows state (`Shapes`).
+`openspec/changes/add-typescript-session/session-test-audit.md` maps each test to what covers it.
+
 `hot-reload` and `hot-reload.v2` are one program before and after an edit, for a session's reload:
 each root holds one kind of edit. A label changes beside a counter (`Labeled`); a state field is
 added (`Forms`); a stateless component gains state (`Wizards`); a field is removed, renamed and
@@ -135,7 +150,7 @@ are held to their recorded results, counts and input sizes as every program is.
 
 Overwriting a cell of an image links and runs its whole program again, so that sweep grows with
 the square of a program's size. A program with an image above 20,480 bytes is left out of it, and
-the test names the programs it leaves out: the two large ones, `session-updates`, `realized-items`,
+the test names the programs it leaves out: the two large ones, `session-updates`, `session-audit`, `realized-items`,
 `hot-reload` and `hot-reload.v2`, and the three that emit
 `@nx/color`'s `color.nx` image, and in the design programs also `@nx/design`'s `tokens.nx` and
 `palette.nx`, which are above the limit (`color-library`, `design-tokens` and

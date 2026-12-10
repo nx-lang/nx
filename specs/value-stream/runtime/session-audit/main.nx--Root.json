@@ -1,0 +1,34 @@
+{
+  "arguments": {},
+  "environment": {},
+  "module": "main.nx",
+  "options": {},
+  "program": "session-audit",
+  "root": "Root",
+  "steps": [
+    {
+      "setEnvironment": {
+        "locale": "fr"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "setArguments": {
+        "label": "mine"
+      }
+    },
+    {
+      "flush": true
+    },
+    {
+      "setEnvironment": {
+        "locale": "de"
+      }
+    },
+    {
+      "flush": true
+    }
+  ]
+}

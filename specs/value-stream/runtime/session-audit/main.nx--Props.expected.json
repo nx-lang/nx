@@ -1,0 +1,1582 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 29,
+    "liveItems": 13,
+    "liveNodes": 11,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 258,
+          "ops": 5
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 129
+        },
+        {
+          "instantiation": 2,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 0,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 129
+        },
+        {
+          "hole": 1,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 129
+        },
+        {
+          "hole": 2,
+          "holeRun": 2,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 129
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 6,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 7,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 8,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 9,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 10,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 11,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "hole": 12,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 137
+        },
+        {
+          "holeRun": 2,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 823
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 886
+        },
+        {
+          "component": 2,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "PropCard"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Props"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "a"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "b"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "on"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 2,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "t0 0 t0! plain"
+                        }
+                      },
+                      "record": "Label"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "reset"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 3,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    },
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "fixed"
+                        }
+                      },
+                      "record": "Label"
+                    }
+                  ]
+                }
+              },
+              "record": "Panel"
+            },
+            {
+              "fields": {
+                "children": {
+                  "list": [
+                    {
+                      "fields": {
+                        "text": {
+                          "string": "s0 0 s0! plain"
+                        }
+                      },
+                      "record": "Label"
+                    },
+                    {
+                      "fields": {
+                        "label": {
+                          "string": "reset"
+                        },
+                        "onTapped": {
+                          "action": "Button.Tapped",
+                          "handler": 4,
+                          "side": 0
+                        }
+                      },
+                      "record": "Button"
+                    }
+                  ]
+                }
+              },
+              "record": "Panel"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Props"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 7,
+      "liveItems": 15,
+      "liveNodes": 12,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 49,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 136
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 129
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 129
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 136
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 7,
+            "holeRun": 1,
+            "iteration": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "a"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "b"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "on"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "t0 1 t0! plain"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "reset"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "fixed"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "item 0"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "s0 0 s0! plain"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "reset"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Props"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 8,
+      "liveItems": 15,
+      "liveNodes": 12,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 33,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 129
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 8,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 9,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 10,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 11,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 12,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "a"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "b"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "on"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "t1 1 t1! plain"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "reset"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "fixed"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "item 0"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "s1 0 s1! plain"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "reset"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Props"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 11,
+      "liveItems": 17,
+      "liveNodes": 13,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 58,
+            "ops": 6
+          }
+        ],
+        "sites": [
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 134
+          },
+          {
+            "instantiation": 1,
+            "kind": "template",
+            "module": "main.nx",
+            "template": 136
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 129
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 129
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 134
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 136
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 9,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 10,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 11,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 12,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "a"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "b"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "on"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "t1 1 t1! plain"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "reset"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "fixed"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "a is 1"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "item 0"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "s1 0 s1! warm"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "reset"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Props"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 9,
+      "liveItems": 17,
+      "liveNodes": 13,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 39,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 129
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 134
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 8,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 9,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 10,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 11,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 12,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "a"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "b"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "on"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "t2 1 t2! plain"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "reset"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "fixed"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "a is 2"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "item 0"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "s2 0 s2! warm"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "reset"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "PropCard"
+          },
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Props"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 12,
+      "liveItems": 15,
+      "liveNodes": 12,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 45,
+            "ops": 5
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 129
+          },
+          {
+            "hole": 1,
+            "holeRun": 2,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 129
+          },
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 134
+          },
+          {
+            "hole": 3,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 4,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 7,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 8,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 9,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 10,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 11,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 12,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "a"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "b"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "on"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "t0 0 t0! plain"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "reset"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "fixed"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "a is 0"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "s0 0 s0! warm"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "reset"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Props"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 7,
+      "liveItems": 13,
+      "liveNodes": 11,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 32,
+            "ops": 3
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 129
+          },
+          {
+            "hole": 1,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 129
+          },
+          {
+            "hole": 6,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 9,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 10,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 11,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          },
+          {
+            "hole": 12,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 137
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "a"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "b"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "on"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "t0 0 t0! plain"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "reset"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 3,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      },
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "fixed"
+                          }
+                        },
+                        "record": "Label"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              },
+              {
+                "fields": {
+                  "children": {
+                    "list": [
+                      {
+                        "fields": {
+                          "text": {
+                            "string": "s0 0 s0! plain"
+                          }
+                        },
+                        "record": "Label"
+                      },
+                      {
+                        "fields": {
+                          "label": {
+                            "string": "reset"
+                          },
+                          "onTapped": {
+                            "action": "Button.Tapped",
+                            "handler": 4,
+                            "side": 0
+                          }
+                        },
+                        "record": "Button"
+                      }
+                    ]
+                  }
+                },
+                "record": "Panel"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}

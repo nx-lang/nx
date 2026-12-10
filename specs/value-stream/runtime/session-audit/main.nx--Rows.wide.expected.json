@@ -1,0 +1,890 @@
+{
+  "start": {
+    "batch": true,
+    "fuel": 70,
+    "liveItems": 36,
+    "liveNodes": 12,
+    "meter": {
+      "flushes": [
+        {
+          "cells": 281,
+          "ops": 8
+        }
+      ],
+      "sites": [
+        {
+          "instantiation": 6,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 90
+        },
+        {
+          "instantiation": 1,
+          "kind": "template",
+          "module": "main.nx",
+          "template": 98
+        },
+        {
+          "hole": 0,
+          "holeRun": 6,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 90
+        },
+        {
+          "hole": 1,
+          "holeRun": 6,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 90
+        },
+        {
+          "hole": 0,
+          "holeRun": 6,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 97
+        },
+        {
+          "hole": 0,
+          "holeRun": 1,
+          "iteration": 6,
+          "key": 6,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 98
+        },
+        {
+          "hole": 1,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 98
+        },
+        {
+          "hole": 2,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 98
+        },
+        {
+          "hole": 3,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 98
+        },
+        {
+          "hole": 4,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 98
+        },
+        {
+          "hole": 5,
+          "holeRun": 1,
+          "kind": "hole",
+          "module": "main.nx",
+          "template": 98
+        },
+        {
+          "holeRun": 6,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 507
+        },
+        {
+          "holeRun": 1,
+          "kind": "node",
+          "module": "main.nx",
+          "node": 594
+        },
+        {
+          "component": 6,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Counter"
+        },
+        {
+          "component": 1,
+          "kind": "component",
+          "module": "main.nx",
+          "name": "Rows"
+        },
+        {
+          "call": 1,
+          "iteration": 6,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "entries"
+        },
+        {
+          "call": 6,
+          "kind": "function",
+          "module": "main.nx",
+          "name": "entry"
+        }
+      ]
+    },
+    "value": {
+      "fields": {
+        "children": {
+          "list": [
+            {
+              "fields": {
+                "label": {
+                  "string": "Append"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 0,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Swap"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 1,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Rotate"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 2,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Reverse"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 3,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "Repeat"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 4,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "row 1 count 1"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 5,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "row 2 count 2"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 6,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "row 3 count 3"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 7,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "row 4 count 4"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 8,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "row 5 count 5"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 9,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            },
+            {
+              "fields": {
+                "label": {
+                  "string": "row 6 count 6"
+                },
+                "onTapped": {
+                  "action": "Button.Tapped",
+                  "handler": 10,
+                  "side": 0
+                }
+              },
+              "record": "Button"
+            }
+          ]
+        }
+      },
+      "record": "Panel"
+    }
+  },
+  "steps": [
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 36,
+      "liveNodes": 12,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 24,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 90
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Append"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Rotate"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Reverse"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Repeat"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 4,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 1 count 1"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 5,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 2 count 4"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 6,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 3 count 3"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 7,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 4 count 4"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 8,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 5 count 5"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 9,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 6 count 6"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 10,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Rows"
+          },
+          {
+            "call": 2,
+            "iteration": 12,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "at"
+          },
+          {
+            "call": 1,
+            "iteration": 6,
+            "kind": "function",
+            "module": "main.nx",
+            "name": "swapped"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 7,
+      "liveItems": 36,
+      "liveNodes": 12,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 21,
+            "ops": 2
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "key": 6,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 98
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Append"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Rotate"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Reverse"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Repeat"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 4,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 1 count 1"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 5,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 5 count 5"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 6,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 3 count 3"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 7,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 4 count 4"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 8,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 2 count 4"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 9,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 6 count 6"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 10,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    },
+    {
+      "batch": false,
+      "effects": [],
+      "meter": {
+        "flushes": [],
+        "sites": [
+          {
+            "handlerRun": 1,
+            "kind": "component",
+            "module": "main.nx",
+            "name": "Counter"
+          }
+        ]
+      },
+      "stale": 0
+    },
+    {
+      "batch": true,
+      "fuel": 1,
+      "liveItems": 36,
+      "liveNodes": 12,
+      "meter": {
+        "flushes": [
+          {
+            "cells": 24,
+            "ops": 1
+          }
+        ],
+        "sites": [
+          {
+            "hole": 0,
+            "holeRun": 1,
+            "kind": "hole",
+            "module": "main.nx",
+            "template": 90
+          }
+        ]
+      },
+      "value": {
+        "fields": {
+          "children": {
+            "list": [
+              {
+                "fields": {
+                  "label": {
+                    "string": "Append"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 0,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Swap"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 1,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Rotate"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 2,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Reverse"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 3,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "Repeat"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 4,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 1 count 1"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 5,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 5 count 5"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 6,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 3 count 3"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 7,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 4 count 4"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 8,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 2 count 5"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 9,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              },
+              {
+                "fields": {
+                  "label": {
+                    "string": "row 6 count 6"
+                  },
+                  "onTapped": {
+                    "action": "Button.Tapped",
+                    "handler": 10,
+                    "side": 0
+                  }
+                },
+                "record": "Button"
+              }
+            ]
+          }
+        },
+        "record": "Panel"
+      }
+    }
+  ]
+}
