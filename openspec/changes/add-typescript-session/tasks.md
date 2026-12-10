@@ -94,7 +94,8 @@
 - [x] 4.1 `session/commit.ts`: one walk of the op log that numbers types, templates and handler
       tokens at first use through the journaled tables, refuses what the wire cannot carry with
       `nx-ir-templates`, and, on the byte path only, writes the batch with its string table and
-      frees and checks `maxBatchCells` (D4). Stage 1's encoder tests pass through it.
+      frees and checks `maxBatchCells` (D4). Stage 1's encoder tests pass through it. (RF53: the
+      sink path numbers, counts and frees strings too, so both paths take the same sequence.)
 - [x] 4.2 `session/sink.ts`: `NxSink`, `SinkFrame`, `SinkValue` and the op log reused across
       calls; replay after a successful commit, passing the op log's own objects. It replaces part
       H's seam (`$session.start` and `session/first-build.ts`), and the benchmark pages move to it.
@@ -142,7 +143,7 @@
 - [x] 6.3 `flush.ts`: marking through subscriber lists and edges; the pre-order visit (instances'
       holes in hole-list order, component bodies, blocks before content, overrides before bodies,
       rows in new order); record checks; computations created during the flush run at once; drop
-      and free, with string counts released as content is dropped on the byte path.
+      and free, with string counts released as content is dropped (on every path since RF53).
 - [x] 6.4 Kept results across flushes: variants by classification, changed-at and verified-at
       revisions, records of direct inputs, validation stopping at the first input that does not
       hold, dropping unreferenced variants (the dependency records stage 1 left out).
