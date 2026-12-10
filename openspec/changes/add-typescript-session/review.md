@@ -3464,7 +3464,7 @@ All eight findings are fixed; the 12:56 verification below verified them.
   applies the reply synchronously; the first `update` dispatches `Clear`). All three fail without
   the fix.
 
-### 🔴 Open - RF85 "Never inside it" holds only for flushes the mount starts: under `flush: "sync"` a dispatch from `update` during a flush the host called runs a nested `session.flush()`
+### 🟡 Fixed - RF85 "Never inside it" holds only for flushes the mount starts: under `flush: "sync"` a dispatch from `update` during a flush the host called runs a nested `session.flush()`
 
 - **Severity:** Low
 - **Confidence:** High (probed; the nested flush gave the right DOM in the case tried)
@@ -3485,6 +3485,19 @@ All eight findings are fixed; the 12:56 verification below verified them.
   mount's `flush` defer on that instead of on its own flag, running the extra flush when the
   outer call has returned (a microtask is enough for a host-called flush). Or narrow the three
   sentences to "a flush `mountSession` runs". Test a host-called flush under `"sync"`.
+- **Fix:** The guard, not the wording. `DomSink` has a `writing` getter, set in `begin` and
+  cleared in `end`'s `finally` (and in `dispose`). `mountSession`'s `"sync"` dispatch now runs the
+  flush at once only when neither the mount's flush (`again`, as before) nor any session call is
+  writing; while the sink is `writing` outside the mount's flush (a factory's `update` in the
+  host's `flush`, a factory made in the host's `reset`) it queues the microtask flush. The queued
+  flush ignores `writing`, since a microtask runs on an empty stack (a call that threw before its
+  `end` cannot leave a flush deferred for good). New test *under sync, a dispatch during a flush or
+  reset the host calls is flushed after it returns* wraps both `session.flush` and `session.reset`
+  for depth (deepest 1), and checks that the append is not applied until the microtask, after the
+  host's flush and after the host's reset; it fails without the fix (6 rows inside the host's
+  flush). `mountSession`'s comment, the README, D11 and the `dom-applier` delta (requirement and a
+  new scenario) now say "a flush or reset the mount or the host runs"; `writing` is listed with
+  the additions beyond D11 and in the README.
 
 ### 🟡 Fixed - RF86 A throwing `dispose` is reported before the reset has built the new page, not after it, and an `onError` that throws there fails the reset
 

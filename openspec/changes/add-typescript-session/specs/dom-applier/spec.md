@@ -101,8 +101,9 @@ container, with the guarded `startSession` of `@nx-lang/ir-runtime/session` unle
 another, and SHALL return the session with an `unmount` that disposes the session and every factory
 view, empties the container and removes its delegated listeners, after which a dispatch SHALL send
 and report nothing; a second `unmount` SHALL do nothing. A start that throws SHALL dispose the
-views it made before the error reaches the caller. A dispatch made while a flush runs SHALL be
-flushed after that flush returns, never inside it. By default the first dispatch after a flush SHALL queue one microtask
+views it made before the error reaches the caller. A dispatch made while the session writes to the
+sink, in a flush or reset that the mount or the host runs, SHALL be flushed after that call returns,
+never inside it. By default the first dispatch after a flush SHALL queue one microtask
 that flushes once, so the dispatches made before it runs share one flush; with `flush: "sync"` each
 dispatch SHALL be followed by its flush. What each dispatch returns, its effects and stale tokens,
 SHALL go to the options' `onDispatched`, and a dispatch or flush that throws SHALL go to `onError`,
@@ -136,6 +137,12 @@ record of factories SHALL be the options' `components`, as `DomApplierOptions` n
 #### Scenario: A dispatch from update does not recurse
 - **WHEN** a factory's `update` dispatches under `flush: "sync"` after one field change
 - **THEN** `update` SHALL run once, and the dispatch SHALL be flushed after the running flush returns
+
+#### Scenario: A dispatch during the host's flush is not flushed inside it
+- **WHEN** under `flush: "sync"` the host calls `flush` on the mount's session, and a factory's
+  `update` dispatches during it
+- **THEN** no session call SHALL run inside that flush, and the dispatch SHALL be flushed after it
+  returns
 
 #### Scenario: A failed flush reaches the host
 - **WHEN** a click's flush fails for the fuel under `mountSession`

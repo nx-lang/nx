@@ -108,8 +108,8 @@ const applier = new DomApplier(container, {
   nothing for that event, and without `args` the action has no fields. See *Delegated events*.
 - `update` is called once at the end of each batch that changed the node's fields, and `dispose`
   when the node is freed or the session resets. A factory may return a bare `Node` instead.
-  `update` may dispatch: under `mountSession` the dispatch is flushed after the running flush
-  returns, never inside it. A `dispose` that throws during a reset does not stop it: the other
+  `update` may dispatch: under `mountSession` the dispatch is flushed after the running flush or
+  reset returns, never inside it. A `dispose` that throws during a reset does not stop it: the other
   views are disposed, the reset builds the new page, and then the first error goes to the
   options' `onError` (`reportError` or `console.error` by default). An `onError` that throws there
   does not fail the reset; its error goes to the default report.
@@ -203,8 +203,10 @@ names and no dispatch batch encoded; an int argument is passed as a number.
 
 - `flush: "microtask"` (the default) queues one microtask at the first dispatch after a flush, so
   every dispatch made before it runs, the two of one event listener among them, shares one flush.
-  `flush: "sync"` flushes after each dispatch. Under either, a dispatch made while a flush runs
-  (from a factory's `update`) is flushed once after that flush returns, never inside it.
+  `flush: "sync"` flushes after each dispatch. Under either, a dispatch made while the session
+  writes to the sink (from a factory, during a flush or reset the mount or the host runs) is
+  flushed once after that call returns, never inside it: after the mount's own flush at once, and
+  after a call the host made on `session` in a microtask.
 - `onDispatched` receives what each dispatch gave: the effects no handler took, and the stale
   tokens.
 - `onError` receives what a dispatch or a flush threw; neither throws into the event listener.
@@ -227,8 +229,9 @@ after every step of the runtime's session scripts. It differs in how:
 - A reset disposes every factory view and builds the container's content again.
 
 A `DomSink` takes no realized items (`realizeItem` is refused on its session). `domOf(id)` gives a
-node's DOM node, `stats` counts the templates built and cloned and the texts set in place, and
-`listenedTypes` lists the container's delegated event types.
+node's DOM node, `stats` counts the templates built and cloned and the texts set in place,
+`listenedTypes` lists the container's delegated event types, and `writing` says whether a session
+call is writing to the sink (from its `begin` until its `end` returns).
 
 ## Development
 

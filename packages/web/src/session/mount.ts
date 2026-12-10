@@ -58,10 +58,11 @@ export interface NxMount {
  * Starts a session of `program` from `start` on a {@link DomSink} that renders into `container`,
  * and returns it with its `unmount`. A factory's dispatch, from its context's `dispatch` or a
  * `listen`ed element, goes to the session's `dispatchActions` and is flushed as `options.flush`
- * says; neither a dispatch nor a flush throws into the event listener. A dispatch made while a flush
- * runs (from a factory's `update`) is flushed after that flush returns, never inside it. A failed
- * flush leaves the container as the last flush left it, and one that broke the session (its sink
- * threw) leaves it broken until the host calls `reset`. The start itself throws as `startSession`
+ * says; neither a dispatch nor a flush throws into the event listener. A dispatch made while the
+ * session writes to the sink (from a factory, in a flush or reset the mount or the host runs) is
+ * flushed after that call returns, never inside it. A failed flush leaves the container as the
+ * last flush left it, and one that broke the session (its sink threw) leaves it broken until the
+ * host calls `reset`. The start itself throws as `startSession`
  * does, after disposing the views its build made and emptying the container.
  */
 export function mountSession(
@@ -88,16 +89,7 @@ export function mountSession(
   let flushing = false;
   let again = false;
   let unmounted = false;
-  const flush = (): void => {
-    queued = false;
-    if (unmounted) {
-      return;
-    }
-    if (flushing) {
-      // A dispatch from a factory's `update` under `"sync"`: flushed once the running flush returns.
-      again = true;
-      return;
-    }
+  const run = (): void => {
     flushing = true;
     try {
       do {
@@ -110,6 +102,35 @@ export function mountSession(
       } while (again && !unmounted);
     } finally {
       flushing = false;
+    }
+  };
+  // A microtask runs on an empty stack, so no session call is writing to the sink then; a
+  // `writing` still set is left by a call that threw before its `end`.
+  const runQueued = (): void => {
+    queued = false;
+    if (!unmounted) {
+      run();
+    }
+  };
+  const queue = (): void => {
+    if (!queued) {
+      queued = true;
+      queueMicrotask(runQueued);
+    }
+  };
+  const flushNow = (): void => {
+    if (unmounted) {
+      return;
+    }
+    if (flushing) {
+      // A dispatch from a factory's `update` during the mount's flush: flushed once it returns.
+      again = true;
+    } else if (sink.writing) {
+      // A dispatch from a factory during a call the host made on `session` (a flush, a reset):
+      // flushed in a microtask, once that call has returned.
+      queue();
+    } else {
+      run();
     }
   };
   sink.connect((dispatch) => {
@@ -127,10 +148,9 @@ export function mountSession(
       report(error);
     }
     if (sync) {
-      flush();
-    } else if (!queued) {
-      queued = true;
-      queueMicrotask(flush);
+      flushNow();
+    } else {
+      queue();
     }
   });
   const unmount = (): void => {

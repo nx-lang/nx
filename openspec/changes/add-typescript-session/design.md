@@ -705,6 +705,14 @@ own (RF78: serialization would hide adjacent and empty text nodes, properties an
   is updated once per call, and `mountSession` never flushes inside a flush: under `"sync"` a
   dispatch made while a flush runs is marked, and one more flush runs when the running one
   returns (under `"microtask"` it queues the next microtask). One field change gives one `update`.
+  A view freed during the loop (an `update` that unmounts, or a batch a synchronous `send`
+  applies from one under `DomApplier`) is skipped, so no `update` comes after a `dispose` (RF84).
+  The guard covers the calls the host makes on `mount.session` too (RF85): `DomSink.writing` is
+  set from `begin` until `end` returns, and a `"sync"` dispatch made while it is set, outside the
+  mount's own flush (a factory's `update` in the host's `flush`, a factory made in the host's
+  `reset`), is flushed in a microtask. A microtask runs on an empty stack, so it flushes even if a
+  call that threw before its `end` left `writing` set. A kept context's `listen` adds nothing once
+  its node is freed, the session reset or the mount taken down (RF87).
 
   *A `dispose` that throws (RF81, the owner's answer).* A reset empties the sink's tables before
   any view's `dispose` runs, calls every `dispose` (each once, going on past one that throws),
@@ -2101,7 +2109,7 @@ adds its app's factories.
 - `mountSession` does not flush after a dispatch that threw (it changed nothing), and an
   `onDispatched` that throws goes to `onError`.
 - Additions beyond D11: `DomSink.connect` (how `mountSession` gives it the session), `dispose`,
-  `domOf`, `listenedTypes` (also on `DomApplier`) and `stats.textsInPlace`.
+  `domOf`, `listenedTypes` (also on `DomApplier`), `writing` and `stats.textsInPlace`.
 - The equivalence test runs each script's dispatches through `dispatchActions` on both sessions,
   and through bytes for a step that names an epoch, with one generic factory; it compares after
   every step, a superset of "after every flush and reset".

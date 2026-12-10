@@ -761,6 +761,86 @@ for (const flush of ["sync", "microtask"] as const) {
   });
 }
 
+test("under sync, a dispatch during a flush or reset the host calls is flushed after it returns", async () => {
+  const { document, make } = dom();
+  const container = make();
+  const errors: unknown[] = [];
+  let append: ExternalContext | undefined;
+  let updates = 0;
+  let dispatchOnMake = false;
+  const mount = mountSession(program("rows", "main.nx"), { root: "Page", arguments: { count: 3 } }, container, {
+    startSession: startSession as never,
+    flush: "sync",
+    onError: (error) => errors.push(error),
+    components: {
+      Command(context) {
+        const button = document.createElement("button");
+        const label = String(context.fields["label"]);
+        button.textContent = label;
+        if (label === "Append") {
+          append = context;
+          // A view that dispatches while it is made, here during the host's reset.
+          if (dispatchOnMake) {
+            dispatchOnMake = false;
+            context.dispatch("onTapped");
+          }
+        }
+        context.listen(button, "click", "onTapped");
+        return {
+          node: button,
+          update: (fields) => {
+            updates++;
+            button.textContent = String(fields["label"]);
+            append!.dispatch("onTapped");
+          }
+        };
+      }
+    }
+  });
+  const session = mount.session;
+  // No session call runs inside another.
+  let depth = 0;
+  let deepest = 0;
+  const nest = <T>(call: () => T): T => {
+    deepest = Math.max(deepest, ++depth);
+    try {
+      return call();
+    } finally {
+      depth--;
+    }
+  };
+  const flush = session.flush.bind(session);
+  const reset = session.reset.bind(session);
+  session.flush = () => nest(flush);
+  session.reset = () => nest(reset);
+  // The Update click's action, taken without the mount's flush so the host can flush it.
+  const dispatchActions = session.dispatchActions.bind(session);
+  let taken: Parameters<typeof session.dispatchActions>[0] = [];
+  session.dispatchActions = (actions) => {
+    taken = actions;
+    throw new Error("taken");
+  };
+  [...container.querySelectorAll("button")].find((b) => b.textContent === "Update")!.click();
+  session.dispatchActions = dispatchActions;
+  assert.deepEqual(errors.map((error) => (error as Error).message), ["taken"]);
+  session.dispatchActions(taken);
+  // The host's flush: the changed row's `update` dispatches an append, flushed in a microtask.
+  session.flush();
+  assert.equal(updates, 1);
+  assert.equal(container.querySelectorAll("tbody tr").length, 3);
+  await Promise.resolve();
+  assert.equal(container.querySelectorAll("tbody tr").length, 6);
+  // The host's reset: the Append view made in it dispatches, flushed once the reset returns.
+  dispatchOnMake = true;
+  session.reset();
+  assert.equal(container.querySelectorAll("tbody tr").length, 6);
+  await Promise.resolve();
+  assert.equal(container.querySelectorAll("tbody tr").length, 9);
+  assert.equal(deepest, 1);
+  assert.equal(errors.length, 1);
+  mount.unmount();
+});
+
 for (const flush of ["sync", "microtask"] as const) {
   test(`an unmount from a factory's update ends the flush and reports nothing (${flush})`, async () => {
     const { document, make } = dom();
