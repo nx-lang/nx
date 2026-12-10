@@ -2277,7 +2277,7 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
 (debug, 4 seeds, 408 scripts): 78 s, replayed in 35 s, 408 of 408 pass, 3 stopped at
 `maxStackBytes`. `openspec validate add-typescript-session --strict`: valid.
 
-### 🟡 Fixed - RF60 The replay never compares the inbound dispatch sequence with Rust's, and after an undo it does not check it at all
+### ✅ Verified - RF60 The replay never compares the inbound dispatch sequence with Rust's, and after an undo it does not check it at all
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2307,8 +2307,15 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   an `undoFlush` that gives the inbound sequence back for a flush too passes the committed scripts
   (none dispatches between a flush and its undo) and fails the stress replay, 11 scripts in one of
   four shards of the default seeds ("the next dispatch sequence is 1, expected 2").
+- **Verification:** Verified at `31a72a2e`. `Runner::step` writes `nextDispatchSequence` after
+  `run_step` on every step, and `session-runner.mjs` compares it after `meter`, on the path a failed
+  step and an undo take too; a script without the member fails rather than skipping. The committed
+  expected files: a script that loads each of the 93 changed files before and after `0e29f49d`,
+  drops `nextDispatchSequence` and compares, finds no other difference, and no step without the
+  member (the other 9 of the 102 have no steps); no later commit touches them. A release-built
+  stress emitter's scripts (below, RF63) carry the member and replay with it.
 
-### 🟡 Fixed - RF61 `sameAsItself` caches on an immutability that host `object` values do not have, and the design's "paid once a value" holds only for values without markup
+### ✅ Verified - RF61 `sameAsItself` caches on an immutability that host `object` values do not have, and the design's "paid once a value" holds only for values without markup
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -2342,8 +2349,14 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   before `1c415e47` (all within the run-to-run spread; an ad-hoc Node script, not the browser
   harness of part H, which was not run); a 1,000-row list compared with itself takes 20 µs and a
   10,000-row one 200 µs, per comparison, where the set made it free after the first.
+- **Verification:** Verified at `31a72a2e`. The `WeakSet` and `wholesome` are gone;
+  `sameAsItself` (`src/session/engine.ts`) walks every time, without allocating, and its comment
+  says why. No remaining claim of caching: `src/`, the README, `docs/` and design.md say the walk
+  is made on every comparison (design.md's part B3 paragraph now says the set was taken out, and
+  *As built (the 2026-12-10 06:25 review)* says "paid once a value" was true of none). The new
+  test passes. The documented host-mutation gap is judged separately in RF65.
 
-### 🟡 Fixed - RF62 A realized item that overflows the JavaScript stack fails the whole flush, where Rust fails the item alone, and no document says so
+### ✅ Verified - RF62 A realized item that overflows the JavaScript stack fails the whole flush, where Rust fails the item alone, and no document says so
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -2371,8 +2384,15 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   batch, the other items keep their content, and the item is built again when its item changes;
   it fails without the fix. Documented in `docs/nx-ir-format.md` (*The stack*), the README
   (*Realized items*), the `typescript-ir-runtime` delta and design.md.
+- **Verification:** Verified at `31a72a2e`. `guarded` maps a `RangeError` to `engineLimit`
+  (`engine` is not among `wholeCall`'s guards), rethrows the original otherwise, and puts back
+  `evaluation.nesting` before the rollback, which is right: `evalNode` raises and lowers the count
+  around each node with no `finally`, so a throw out of an item left its open nodes counted. A
+  `RangeError` thrown by the rollback itself is outside the `try` and still fails the whole call,
+  as the comment says. The new test passes. One leftover is stale documentation of the count
+  (RF66).
 
-### 🟡 Fixed - RF63 The nightly replay fails on a known difference: in a release build Rust stops `hot-reload/Nested` with `maxValueNesting`, which the replay does not treat as expected
+### ✅ Verified - RF63 The nightly replay fails on a known difference: in a release build Rust stops `hot-reload/Nested` with `maxValueNesting`, which the replay does not treat as expected
 
 - **Severity:** High
 - **Confidence:** High
@@ -2409,8 +2429,23 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   `NxIrLimit` and `Limit` doc comments and the `rust-ir-runtime` and `typescript-ir-runtime` deltas
   say that the bound covers component state in both sessions; the host boundary stays unbounded in
   TypeScript. Recorded in design.md, *As built (the 2026-12-10 06:25 review)*.
+- **Verification:** Verified at `31a72a2e`. `levelsOf` matches Rust's `Depths::levels_of`
+  (`value.rs:637-700`): the same check site (after `normalizeFields`, before any write, on the
+  fields the patch supplies only, `session/dispatch.rs:229-233`), the same count (a list, a record
+  and a handler each a level, a handler's `captured` and its `environment` list walked, a fragment,
+  a function and a scalar one level), the same failure test at entry (`depth > 256`) and on a
+  remembered value (`depth + known - 1 > 256`), and the same diagnostic: `nx-ir-resource-limit`,
+  `{ name: "maxValueNesting", value: 256 }`, "A value nests more than 256 levels deep.". The two
+  differences change no answer: TypeScript remembers every object for the patch where Rust
+  remembers only shared allocations (a memo of a value's own levels, which do not depend on where
+  it sits), and it skips a record's `$type` key, which Rust keeps outside `fields`. Rust also asks
+  the stack at each level; TypeScript's overflow is the `engine` limit. A release-built emitter at
+  the nightly's settings (`--release`, both `CARGO_PROFILE_RELEASE_*`, `--features metered`, 100
+  steps, no reloads) on 8 new seeds from 57310000: emitted in 80 s, 816 scripts, replayed with four
+  shards, 816 of 816 pass; `hot-reload/Nested` seed 57310006 records `maxValueNesting` at steps
+  107, 108, 113 and 114 and passes, so the new bound is exercised by the replay.
 
-### 🟡 Fixed - RF64 The nightly's new half roughly doubles its run with little margin under the new limit, and a Rust failure in the no-reload run is not named by seed
+### ✅ Verified - RF64 The nightly's new half roughly doubles its run with little margin under the new limit, and a Rust failure in the no-reload run is not named by seed
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -2438,6 +2473,17 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   (10.8 s a seed, against 14.5 s in turn), so about 90 min for 500 seeds and about 2 h for the
   job, of 240 min. The limit stays. The nightly itself has not run: its real time is to be recorded
   after the first scheduled run.
+- **Verification:** Verified at `31a72a2e`. The YAML parses, both scripts pass `bash -n`, and
+  the replay step and the seed step were run as GitHub runs them (`bash -eo pipefail`) with stub
+  `cargo` and `node`, 230 seeds in fifties: with no failure every chunk is written in the
+  background and replayed in turn (the last a chunk of 30); with the writing run of the chunk from
+  150 failing, the chunk from 100 is replayed first, then the step ends naming that run, and the
+  seed step finds the seed and step in `emit.log` and gives the no-reload command; with a replay
+  failing, the step ends and the seed step says nothing. `stress.log`'s passing header
+  (`session stress: seed`) is not matched by the grep (`session stress, seed`). When the replay
+  fails the next chunk's writing run is still in the background; GitHub ends orphan processes at
+  the job's end, so this is harmless. The reproduce command for the writing run names a debug
+  build, which RF63 showed may not reach the same failure (RF67).
 
 ### Questions (2026-12-10 06:25 review)
 
@@ -2477,13 +2523,95 @@ All five findings are fixed and await verification by the reviewer; none is left
 
 | ID | Status | Fix |
 | --- | --- | --- |
-| RF60 | 🟡 Fixed | Every expected step records `nextDispatchSequence`; the TypeScript runner compares it after every step |
-| RF61 | 🟡 Fixed | The `WeakSet` is removed; the walk is made each time and no longer allocates; bench recorded in design.md |
-| RF62 | 🟡 Fixed | `guarded` fails the item alone on a `RangeError`, and restores the nesting count after any item failure |
-| RF63 | 🟡 Fixed | Component state is bounded at 256 levels in the TypeScript session, naming `maxValueNesting`; release seeds 91234000, 91234002 and 91234004 pass |
-| RF64 | 🟡 Fixed | The nightly names a failing seed of either Rust run, and writes the next fifty while it replays the current one |
+| RF60 | ✅ Verified | Every expected step records `nextDispatchSequence`; the TypeScript runner compares it after every step |
+| RF61 | ✅ Verified | The `WeakSet` is removed; the walk is made each time and no longer allocates; bench recorded in design.md |
+| RF62 | ✅ Verified | `guarded` fails the item alone on a `RangeError`, and restores the nesting count after any item failure |
+| RF63 | ✅ Verified | Component state is bounded at 256 levels in the TypeScript session, naming `maxValueNesting`; release seeds 91234000, 91234002 and 91234004 pass |
+| RF64 | ✅ Verified | The nightly names a failing seed of either Rust run, and writes the next fifty while it replays the current one |
 
 One thing the fixes found beside the findings, fixed with RF62: an item failure of any kind left
 `evaluation.nesting` raised for the rest of its flush. One thing left as documented behaviour, not
 closed (RF61): a host that changes an object after passing it to a session and passes the same
 object again is not seen to have changed it; the README says to pass a new object.
+
+## New Findings Discovered During 2026-12-10 07:22 Verification
+
+### 🔴 Open - RF65 A host's object held by reference reaches further than the documented case; copying at the boundary is needed for parity
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** RF61's fix documents one consequence of the session holding a host's plain object
+  as passed (`readHostValue` returns it when nothing was left out, `src/host.ts:282-285`): the same
+  object, changed and passed again, is found unchanged, where Rust compares with its own copy. The
+  README (*A live session*) makes it a rule ("Do not change one after passing it"). But the same
+  aliasing has effects a host that never passes the object again also meets, and that the README
+  does not name: the cell keeps the host's object, so a later flush that evaluates a site reading
+  it for another reason reads the changed value with nothing invalidated, giving output part old
+  and part new; `undoFlush` puts back a value the host passed before the undone flush as the
+  object now is, changed since, where Rust puts back its copy as it was;
+  and `maxInputSize` was measured at the call, so growing the object afterwards bypasses it. Each
+  is a difference from Rust a host can reach through ordinary JavaScript (mutating state it owns),
+  and each is silent. Nothing detects the misuse, and the stress replay cannot: scripts are JSON,
+  read fresh. (The three effects follow from the code read; no test was written for them.) The
+  design's reason to leave the copy, four paths and the order measure-then-copy, is weak:
+  `readHostValue` already has a `fresh` mode that copies every array and plain object, the walk it
+  makes is the measuring walk's size, and a dispatch already reads its batch with `fresh` when it
+  keeps origins by object.
+- **Recommendation:** For parity, read the arguments, the environment values and the in-process
+  actions with `readHostValue(…, true)` (after the measure, as the design says) so the session holds
+  only its own objects, as Rust does, and drop the README rule; or, if the cost is not wanted,
+  `Object.freeze` what is held in the metered build so the tests and a debugging host see the
+  misuse, and name all three effects in the README, not only the passed-again case.
+
+### 🔴 Open - RF66 `Evaluation.nesting`'s comment still says a throw abandons the whole evaluation
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `src/evaluate.ts:148-151`: "A throw abandons the whole evaluation, so a failed call
+  needs no unwinding." Since RF62's fix a realized item's failure is caught by `guarded`, the flush
+  goes on, and `guarded` puts the count back (`src/session/items.ts:657`, `669`); the comment
+  states the assumption that RF62's side bug came from.
+- **Recommendation:** Say that a throw out of `evalNode` leaves the count raised, and that a
+  caller that catches and goes on (`guarded`) puts it back.
+
+### 🔴 Open - RF67 The nightly's reproduce command for a failing writing run names a debug build
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** "Name the failing seed" (`thorough.yml`) gives, for a failure in `emit.log`,
+  `NX_SESSION_STRESS_NO_RELOAD=1 NX_SESSION_STRESS_EMIT=<dir> NX_SESSION_STRESS_SEED=… cargo test
+  -p nx-ir-runtime --features metered --test session_stress`, a debug build, where the run that
+  failed was `--release` with both `CARGO_PROFILE_RELEASE_*` settings. RF63 showed the two builds
+  stop `hot-reload/Nested` at different limits and steps (`maxStackBytes` at 46 in debug,
+  `maxValueNesting` at 122 in release, seed 91234000), so a failure past where a debug build runs
+  out of stack does not reproduce with the command given. The stress run's command has the same
+  shape; the file header says "best with `--release`", but the summary, which is what a reader
+  copies, does not.
+- **Recommendation:** Give `--release` and the two `CARGO_PROFILE_RELEASE_*` settings in both
+  reproduce commands of the summary (or a debug command and a note that a stack-bound failure may
+  need the release one).
+
+## Verification 2026-12-10 07:22
+
+At `31a72a2e`. Each fix of RF60 to RF64 was checked in the code, the workflow and the documents,
+against the Rust session (`crates/nx-ir-runtime/src/session/`, `value.rs`'s `Depths`). No code was
+changed; the comparison and simulation scripts live outside the repository. RF59 (Fixed at the
+04:34 verification) was not in this verification's scope and stays as it is.
+
+**Run:** `runtime/typescript` `pnpm test`: exit 0, no `not ok`, `git status` clean after it.
+`cargo test --locked -p nx-ir-runtime --features metered`: exit 0 (the stress test 272 s in a
+debug build). A release-built emitter (the nightly's settings) on 8 new seeds from 57310000, 100
+steps: 816 of 816 scripts replay. `openspec validate add-typescript-session --strict`: valid.
+
+- **Verified (5):** RF60 to RF64.
+- **Reopened (0).**
+- **New (3):** RF65, Low: a host's object held by reference has effects beyond the documented
+  passed-again case, and copying at the boundary is needed for parity. RF66, Low: a stale comment
+  on `Evaluation.nesting`. RF67, Low: the nightly's reproduce command for the writing run is a
+  debug build.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF65 | Low | Medium | Host objects held by reference: stale partial re-evaluation, undo restoring the changed object and a `maxInputSize` bypass, beyond the documented case; copy at the boundary |
+| RF66 | Low | High | `Evaluation.nesting`'s comment says a throw abandons the evaluation; `guarded` now catches and restores |
+| RF67 | Low | Medium | The nightly summary's reproduce command for the writing run is a debug build; release and debug stop at different limits |
