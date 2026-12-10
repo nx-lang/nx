@@ -3219,8 +3219,7 @@ was found. The findings below are what remains.
 ### 🔴 Open - RF80 Delegation silently misses or misroutes a listened element that is outside the container or inside a shadow tree, and the default flush runs between the listeners of one user event
 
 - **Severity:** Low
-- **Confidence:** High for the first two (probed in jsdom), Medium for the third (from the HTML
-  event-loop rules, not run in a browser here)
+- **Confidence:** High (the first two probed in jsdom, the third in headless Chromium 158)
 - **Evidence:** `Delegation.handle` walks `parentNode` from `event.target` and only for events that
   reach the container's capture listener (`shared.ts:187-204`).
   - *Outside the container.* A factory that appends a dialog or menu to `document.body` and calls
@@ -3234,8 +3233,11 @@ was found. The findings below are what remains.
     platform runs its microtask checkpoint as soon as that listener returns, before the target's
     own listeners. So under the default flush the DOM is flushed before a factory's own listener on
     the same element sees the event, and a `listen` plus a factory's own `addEventListener` that
-    calls `context.dispatch` take two flushes, not one. The tests click from script (jsdom), where
-    the checkpoint waits for the whole dispatch, so they show one. The README's "every dispatch
+    calls `context.dispatch` take two flushes, not one. In Chromium, with a capture listener at a
+    container that queues a microtask and a listener on the button: a real click (through the
+    DevTools protocol) ran capture, the microtask, then the button's listener; `button.click()`
+    from script ran capture, the button's listener, then the microtask. The tests click from
+    script (jsdom), so they show the second order only. The README's "every dispatch
     made before it runs ... shares one flush" (`README.md:171-173`) and D11's "once the event
     listener that dispatched returns" are true of one listener only.
   The nearest-listener rule (an outer element listening for the same type is not told) and
@@ -3290,3 +3292,105 @@ was found. The findings below are what remains.
   kind of click are read from the DOM by the factory, upstream's manual-event-delegation note),
   so a published table carries it; nothing to change in the app until NX elements can carry a
   handler or a `data-id`.
+
+### 🔴 Open - RF83 *As built (part C2)* reads create 1k as 0.90x React and "met", and the sink's gain as "about 2.9 ms (36%)"; its own script times and this review's passes put both lower
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** Two passes of `bench-jfb.mjs --iterations 3 --memory 1` at `2938a4b3` on this
+  container (headless Chromium 158.0.8127.88, 4 cores of a Xeon at 2.30 GHz, clean tree; the second
+  ran beside a few short jsdom probes):
+
+  | | design (3 passes of 5) | pass 1 | pass 2 |
+  | --- | --- | --- | --- |
+  | geometric mean, `DomSink` / React 19 | 1.16 (1.07 to 1.18) | 1.13 | 1.15 |
+  | geometric mean, `DomSink` / Solid | 1.72 (1.57 to 1.84) | 1.77 | 1.60 |
+  | create 1k, React / `DomSink` (ms) | 83.5 / 75.4 = 0.90 | 74.1 / 75.8 = 1.02 | 63.9 / 83.5 = 1.31 |
+  | create 1k script, React / `DomSink` (ms) | 17.7 / 24.1 | 15.5 / 26.1 | 12.7 / 26.3 |
+  | create 10k ratio to React | 1.06 | 0.99 | 0.91 |
+  | clear ratio to React | 1.10 | 1.03 | 1.16 |
+  | update every 10th / select / remove ratio | 1.33 / 3.60 / 1.78 | 2.01 / 2.42 / 1.19 | 1.76 / 2.34 / 1.48 |
+  | JS heap after 1k, `DomSink` / React (MB) | 6.62 / 4.68 | 6.62 / 4.68 | 6.63 / 4.68 |
+  | sink's own time on create 1k, spike / `DomSink` (ms) | 7.1 to 8.3 / 5.1 to 6.3 | 6.27 / 5.04 | 10.14 / 8.02 |
+
+  The table reproduces: the geometric means, the heap, the sizes, the keyed checks (all five apps
+  `full`), the probe's DOM equality and the shape of every row. Two readings drawn from it do not:
+  - *Gate 3, create 1k.* `design.md:2001-2002` lists create 1k as met at 0.90. That ratio rests on
+    React's median of 83.5 ms in those passes (61.4 to 95.5); here React's was 74.1 and 63.9 and the
+    ratio 1.02 and 1.31, with `DomSink`'s own time in the same place (75 to 84 ms). The script times
+    in the design's own paragraph say the same thing in every pass: `DomSink` spends 24 to 26 ms of
+    script where React spends 13 to 18, and the two pages lay out and paint the same 1,000 rows, so
+    a quiet machine is more likely to show about 1.1 to 1.2x than 0.90. Clear (1.10 in the design,
+    1.03 and 1.16 here) is on the line in the same way. The paragraph does say "indicative only",
+    but "met by create 1k (0.90)" and the summary "the create rows are near React's" will be read
+    as a result.
+  - *The sink's gain.* "About 2.9 ms (36%) less" (`design.md:1959`) is the best of the pairings: the
+    three passes give 2.0, 3.0 and 1.9 ms, the four unminified pages 0.7, 2.0, 1.9 and 2.2, and this
+    review's two 1.2 and 2.1. About 2 ms, or a fifth to a third of the spike's time, is what the
+    figures support.
+  The rest of *Where the remaining time is* holds on these passes: the flush rows miss, their script
+  is the engine's (update every 10th 61 ms on `DomSink` against 35 to 47 on sdk-wasm for the same
+  ops), and memory misses by the same 1.41x.
+- **Recommendation:** In the gate paragraph give create 1k, create 10k and clear as "within the
+  noise of 1.10x here, not decided" with the range of the ratio across passes (0.90 to 1.31 for
+  create 1k with this review's two), and point to the script times as the steadier reading. Give
+  the sink's gain as about 2 ms with its range. No change to open question 16.
+
+## Verification 2026-12-10 12:19 (part C2)
+
+- `pnpm install --frozen-lockfile` at the repository root: "Lockfile is up to date", exit 0. The
+  hand-edited `pnpm-lock.yaml` adds only the `@nx-lang/ir-runtime` dev dependency link of
+  `packages/web`; `packages/web` `pnpm run verify:package` packs, installs and imports both entry
+  points (`.` and `./session`), with the peer rewritten from `workspace:^`.
+- `packages/web` `pnpm test` with `CHROME` set to Chromium 1243: exit 0; 32 tests and 5 tests
+  (`app.test.mjs`, `harness.test.mjs`), 0 failed, 0 skipped.
+- `runtime/typescript` `pnpm test`: exit 0, no `not ok`.
+- `OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@1.2.0 validate add-typescript-session --strict`:
+  valid.
+- `bench-jfb.mjs --iterations 3 --memory 1`, two passes: RF83.
+- Sizes with esbuild (minify, gzip level 9): RF77.
+- As built's counts: 102 session scripts, 68 without a realized item, undo or reload step, 544
+  steps: reproduced.
+- Checked and found sound, with no finding: the three paths of `app.test.mjs`; `null` from `args`;
+  `listen` on `DomApplier` and `DomSink` sharing one `Delegation`; freed and reset contexts; a
+  refused dispatch not flushed; a throwing `onDispatched`; ints handed to `dispatchActions` as
+  numbers. On that last one, probed with an action of `int`, `float64`, `string`, `boolean` and
+  `int+` fields: `DomApplier` on the byte path and `DomSink` gave the same state or the same
+  refusal for every case tried (a number for an int field, a `bigint` for a float field, wrong
+  kinds, a list of either, a `DispatchValue`) except an int beyond the safe integers, which
+  `DomSink` refuses (`nx-ir-dispatch`) and the byte path takes rounded (2^60 arrived as
+  1152921504606847000), as the deviation says. Outside part C2, seen while probing: the TypeScript
+  engine takes any number for an `int` field at the boundary on both paths (3.5 and `NaN` were
+  stored and shown; `normalizePrimitiveValue` checks integers only for `int32`), `encodeDispatch`
+  wraps an int outside 64 bits, an argument given as `undefined` throws a `TypeError` out of
+  `context.dispatch` on both paths, and an action field the type does not have is a throw from
+  `context.dispatch` under `DomApplier` and an `onError` report under `mountSession`.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF76 | Medium | High | A mounted session has no teardown: `session.dispose()` leaves views undisposed, the container and its listeners in place, and later events as errors; a failed start leaks its views too |
+| RF77 | Low | High | The size table's `@nx-lang/ir-runtime/session` rows are single files (158 KB); the bundled entry is 327 KB / 106 KB gzipped |
+| RF78 | Low | High | The equivalence test compares `innerHTML`, blind to text-node boundaries, placeholders, properties and namespaces |
+| RF79 | Medium | High | Under `flush: "sync"` a dispatch made in a factory's `update` re-runs `update` for every nested flush: 616 calls from one change, a stack overflow and a broken session |
+| RF80 | Low | High | Delegation misses a listened element outside the container, misroutes one inside a shadow tree, and a user's event is flushed before the element's own listeners run |
+| RF81 | Low | High | A `dispose` that throws during reset leaves a dead page on screen, double-disposes the other views and repeats on every reset |
+| RF82 | Low | Medium | The gate app reads the row id from the DOM in app code (upstream's manual event delegation note); the report does not say so |
+| RF83 | Low | Medium | Create 1k "met at 0.90x React" and the sink's "2.9 ms (36%)" are the favourable end of the noise; the table itself reproduces |
+
+## Questions (part C2)
+
+- Should `mountSession` return the session alone, as D11 writes it, or something that can unmount
+  (RF76)? The owner's, since it changes D11's signature.
+- Is a dispatch from a factory's `update` meant to be allowed (RF79)? If not, the README should
+  forbid it and the sink should refuse it rather than recurse.
+
+## Summary (part C2)
+
+RF74 and RF75 are verified. `DomSink` renders what `DomApplier` renders in every case this review
+could construct, compared node by node rather than by serialization, including the cases the tests
+do not reach; the lockfile, the `./session` export, the optional peer and the package check are
+right; the gate app is a fair keyed implementation with NX's own list ops placing the rows and one
+disclosure missing from the report (RF82); and the benchmark table reproduces on this container.
+The two findings that matter are in `mountSession`'s life cycle, not in the DOM work: there is no
+way to take a mount down (RF76), and `flush: "sync"` recurses when a factory dispatches from
+`update` (RF79). The rest are documentation and test-strength points.
