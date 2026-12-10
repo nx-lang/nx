@@ -2197,7 +2197,7 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
 
 ## New Findings Discovered During 2026-12-10 04:34 Verification
 
-### 🔴 Open - RF59 The scripts runner expects a failed flush to leave the caches of the last successful flush, where Rust and the fix leave those of the flush's start
+### 🟡 Fixed - RF59 The scripts runner expects a failed flush to leave the caches of the last successful flush, where Rust and the fix leave those of the flush's start
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -2216,6 +2216,10 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
 - **Recommendation:** Take the expected `caches` of a failed flush or reset from the dump before
   the step (`JSON.parse(before).caches`), not from `flushed`, and say why in the D5 comment there;
   or note in the runner that the comparison assumes no input fills the caches, for part C to revisit.
+- **Fix:** The runner takes the expected `caches` of a failed `flush` or `reset` from the dump
+  before the failed step (`{ ...flushed, inbound, caches: JSON.parse(before).caches }`), with a
+  comment that names Rust's `fail_flush`. Every other part of the expected state is still the
+  last flush's. All 102 scripts pass with it.
 
 ## Verification 2026-12-10 04:34
 

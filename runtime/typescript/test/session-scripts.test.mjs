@@ -454,7 +454,11 @@ function runScript(entry, label, script, expected, batches, inProcess, identitie
         // What the design's D5 gives for each kind of failed call.
         let wanted;
         if (kind === "flush" || kind === "reset") {
-          wanted = { ...flushed, inbound: after.inbound };
+          // The schema's extensions and the derivations are not part of what a failed flush puts
+          // back to the last flush: Rust's `fail_flush` keeps the caches every successful input
+          // since that flush filled (a `realizeItem` places content, and so can derive), and so
+          // they are those the session held before this step (RF59).
+          wanted = { ...flushed, inbound: after.inbound, caches: JSON.parse(before).caches };
           if (after.inbound !== inbound) {
             throw new Error(`${at}: a failed ${kind} moved the inbound sequence`);
           }
