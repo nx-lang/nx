@@ -147,7 +147,10 @@ export class Live {
     }
     #kept = new KeptStore();
     #keptShared = false;
-    /** The results kept across calls, with the revision of each root value of the environment. */
+    /**
+     * The results kept across calls, with the revision of each root value of the environment, to
+     * read: the store may be the last flushed tree's too, so the view has no member that writes.
+     */
     get kept() {
         return this.#kept;
     }
@@ -217,9 +220,6 @@ export class Live {
     owner(node) {
         const found = this.#owners.get(node);
         return found === undefined || found === NO_SLOT ? undefined : found;
-    }
-    get runs() {
-        return this.#runs;
     }
     /** Every slot id in use, ascending. */
     *ids() {

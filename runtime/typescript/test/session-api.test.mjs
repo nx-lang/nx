@@ -753,6 +753,13 @@ check("no module outside live.ts writes a slot of the live tree but through the 
     [/@ts-ignore|@ts-expect-error|@ts-nocheck/, "a suppressed type error"],
     [/\bas\s+any\b|:\s*any\b/, "an any"],
     [/\bas\s+unknown\s+as\s+(?:\{[^}]*\b(?:watchers|readers|content|holes|state|props|comp|plain)\b|Slot\b|Cell\b|Comp\b)/, "a cast of a slot, a cell or a record"],
+    // The kept store and the node id runs are shared with the last flushed tree until
+    // `keptMut()` and `writableRuns` copy them: `Live.kept` is a view with no member that
+    // writes, and the runs have no other way out (RF58).
+    [/\bas\s+(?:unknown\s+as\s+)?(?:KeptStore|NodeRuns)\b/, "a cast to the kept store or the node id runs"],
+    [/\.kept\s*\.\s*(?:add|replace|link|unlink|sweep|verify|changeRoots)\s*\(/, "a write of the kept store that skips keptMut()"],
+    [/\.kept\s*\.\s*revision\s*(?:[-+*]?=(?!=)|\+\+|--)/, "a write of the kept store's revision that skips keptMut()"],
+    [/\blive\s*\.\s*runs\b/, "the node id runs read past writableRuns"],
   ];
   const found = [];
   let files = 0;
@@ -774,6 +781,17 @@ check("no module outside live.ts writes a slot of the live tree but through the 
   // And the barrier is the one way in: a slot a call did not write is the object the last call left.
   const live = readFileSync(join(sessionRoot, "live.ts"), "utf8");
   assert(/writable\(id: Id\)/.test(live) && /pageCopy\(\)/.test(live) && /slotCopy\(\)/.test(live), "live.ts has no write barrier that counts its copies");
+  // The shared parts leave `live.ts` writable only through the accessors that copy them first.
+  assert(/get kept\(\): KeptView \{/.test(live) && /keptMut\(\): KeptStore \{\s*if \(this\.#keptShared\)/.test(live), "Live.kept is not a read-only view, or keptMut() does not copy a shared store");
+  assert(/get writableRuns\(\): NodeRuns \{\s*if \(this\.#runsShared\)/.test(live), "writableRuns does not copy shared runs");
+  const handedOut = [...live.matchAll(/^  (?:get )?(\w+)\([^)]*\): (?:KeptStore|NodeRuns) \{/gm)].map((found) => found[1]);
+  equal(handedOut, ["keptMut", "writableRuns"], "the members of Live that hand out the kept store or the runs");
+  // The patterns above find what they are for.
+  const samples = ["engine.live.kept.sweep();", "this.live.kept.revision += 1;", "(live.kept as KeptStore).link(user, inputs)", "const runs = live.runs;", "held as unknown as NodeRuns"];
+  for (const sample of samples) {
+    assert(barred.some(([pattern]) => pattern.test(sample)), `the lint does not find: ${sample}`);
+  }
+  assert(!barred.some(([pattern]) => pattern.test("if (this.live.kept.revision === verified && this.live.kept.swept) {")), "the lint bars a read");
 });
 
 // -------------------------------------------------------- Rust's session tests: `mod.rs`

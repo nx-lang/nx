@@ -73,7 +73,7 @@ function programOf(source) {
   try {
     const path = join(dir, "test.nx");
     writeFileSync(path, source);
-    const result = spawnSync("cargo", ["run", "-q", "-p", "nx-cli", "--", "codegen", path, "--target", "nx-ir", "--output", join(dir, "ir")], {
+    const result = spawnSync("cargo", ["run", "-q", "--locked", "-p", "nx-cli", "--", "codegen", path, "--target", "nx-ir", "--output", join(dir, "ir")], {
       cwd: repoRoot, encoding: "utf8",
     });
     if (result.status !== 0) {
@@ -458,6 +458,52 @@ check("ir_session_tests.rs: comparisons_agree_with_ordinary_evaluation_for_every
   equal(renderOnce(program, "diff_capturesMarkup_capturesMarkup"), { $type: "p" });
   equal(renderOnce(program, "alone_text"), { $type: "p", content: "a" });
   assert(differences.length === 0, `${differences.length} of the comparisons differ:\n${differences.slice(0, 30).join("\n")}`);
+});
+
+check("ordinary evaluation compares two markup formulas by computation with and without an operation budget (RF56)", () => {
+  // The equality change of the audit's finding 1 is the evaluator's, not the session's: `diff`,
+  // `==` over records and patterns compare two formulas of one markup node by the locals the
+  // markup reads, a state field only a handler body reads left out, whether or not the evaluation
+  // has an operation budget. Before, an evaluation with no budget compared them as records.
+  const program = programOf(`
+    external component <Button label:string emits { Tapped { } } />
+    environment mode: string = "light"
+    type Holder = { body:object+ }
+    component <Box content body:object+ /> = { <div>{body}</div> }
+    component <Saver /> = {
+      state { saved:string = "" }
+      <Box><Button label={env.mode} onTapped=<State.Update saved={saved + "!"} /> /></Box>
+    }
+    component <Shown /> = {
+      state { saved:string = "" }
+      <Box><Button label={env.mode + saved} onTapped=<State.Update saved={saved + "!"} /> /></Box>
+    }
+    let differ(left: object+, right: object+) = { changed(diff(<Holder body={left} />, <Holder body={right} />)) }
+    let alike(left: object+, right: object+) = { <Holder body={left} /> == <Holder body={right} /> }
+  `);
+  // The formula ordinary evaluation hands a host for the content, and the one a later render
+  // would: the same markup node, with another value of the state field.
+  const formulas = (component) => {
+    const first = initializeComponent(program, component, {}).rendered.body;
+    assert(JSON.stringify(first).includes("$content") && first[0].locals.saved === "", `${component} hands its host ${JSON.stringify(first)}`);
+    return [first, [{ ...first[0], locals: { ...first[0].locals, saved: "x" } }]];
+  };
+  const budgets = [{}, { maxOperations: 2 ** 40 }];
+  // Only the handler's body reads `saved` in `Saver`: the two formulas are the same computation.
+  const [handlerOnly, handlerOnlyLater] = formulas("Saver");
+  // The markup itself reads `saved` in `Shown`: the two differ.
+  const [read, readLater] = formulas("Shown");
+  const answers = budgets.map((options) => {
+    const budget = options.maxOperations === undefined ? "no budget" : "a budget";
+    equal(evaluateFunction(program, "differ", [handlerOnly, handlerOnlyLater], options), [], `${budget}: a state field only the handler reads`);
+    equal(evaluateFunction(program, "differ", [handlerOnly, handlerOnly], options), [], `${budget}: one formula twice`);
+    equal(evaluateFunction(program, "differ", [read, readLater], options), ["body"], `${budget}: a state field the markup reads`);
+    // `==` runs the markup where it is and compares what it built, handlers included.
+    return [[handlerOnly, handlerOnlyLater], [handlerOnly, handlerOnly], [read, readLater], [read, read]]
+      .map(([left, right]) => evaluateFunction(program, "alike", [left, right], options));
+  });
+  equal(answers[0], answers[1], "== with no budget and with one");
+  equal(answers[1], [false, true, false, true], "==");
 });
 
 console.log(`# ${passed} audit checks pass`);

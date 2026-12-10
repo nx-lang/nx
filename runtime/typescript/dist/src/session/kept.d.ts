@@ -52,8 +52,26 @@ export type Validity = "valid"
  | "stale"
 /** It was kept for another place: a read is supplied otherwise here, or an override gives another value. */
  | "other";
+/**
+ * What a module reads of the kept results: the store of a live tree as it stands, which the tree
+ * may share with the last flushed one. Nothing here writes; the store to write is
+ * `Live.keptMut()`'s, which copies a shared one first.
+ */
+export interface KeptView {
+    /** The revision of the environment the store stands at. */
+    readonly revision: number;
+    /** The revision at which the root value `key` last changed. */
+    rootRevision(key: string): number;
+    variant(id: VariantId): Variant | undefined;
+    /** The variants of the kept result `key`, in the order they were kept. */
+    variantsOf(key: unknown): readonly VariantId[];
+    /** Whether a sweep has anything to look at. */
+    readonly swept: boolean;
+    /** The root keys the variant `id` reads, itself or through the results it used. */
+    leaves(id: VariantId): Set<string>;
+}
 /** The session's kept results, its revision counter and its reverse indexes. */
-export declare class KeptStore {
+export declare class KeptStore implements KeptView {
     #private;
     revision: number;
     /** A new store, or a copy of `from` that shares nothing with it that either writes. */

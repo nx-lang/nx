@@ -184,7 +184,7 @@ The port is file by file and test by test. The Rust session's tests are not in `
 | `session/tables.rs` | 1 | ported as a unit test of `journal.ts` |
 | `session/model.rs` | 2 | ported |
 | `tests/session_items.rs` | 2 | ported |
-| `nx-api` `ir_session_tests.rs` | 33 | stay in Rust: they compile NX source, which TypeScript cannot |
+| `nx-api` `ir_session_tests.rs` | 33 | audited one by one (task 8.3, [session-test-audit.md](session-test-audit.md)): held by the `session-audit` corpus program's records and scripts, or ported in `test/session-audit.test.mjs`, which compiles its NX through `nx-cli` |
 | `nx-api` `ir_session_update_tests.rs` | 35 | likewise |
 | `nx-api` `ir_session_meter_tests.rs` | 5 | likewise |
 
@@ -1103,7 +1103,11 @@ its node's index (`ActionHandlerValue.node`), which a path writes a handler by.
 - **The barrier is enforced by types, and tested as a lint (task 5.2).** The views a module reads
   the tree through are readonly, so a write that skips `writable(id)` does not compile; the test
   scans the session's source for what would defeat that (a cast to a writable slot, a mapped type
-  that takes `readonly` off, a suppressed error, an `any`).
+  that takes `readonly` off, a suppressed error, an `any`). The parts a fork shares whole are
+  under the same rule (RF58): `Live.kept` is a `KeptView`, with no member that writes, and the
+  store to write is `keptMut()`'s; the node id runs leave `live.ts` through `writableRuns` alone.
+  `type-tests/session-barrier.ts` holds the writes that must not compile, and the lint bars a
+  cast to `KeptStore` or `NodeRuns` and a store write on `.kept`.
 - **Reads are recorded by the evaluator, not by `bodies.ts` (D3, task 6.2).** A computation's
   frame is built from the cells of its scope, and the evaluator notes each slot, state, capture and
   environment read of the running computation's frame (`Evaluation.renderFrame`, `renderRead`,

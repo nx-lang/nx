@@ -14,7 +14,7 @@ import type { PreparedDeclaration, PreparedField } from "../image.js";
 import type { LinkedModule } from "../link.js";
 import type { StreamInfo } from "./engine.js";
 import type { KeptInput } from "../environment.js";
-import { KeptStore, dumpInput } from "./kept.js";
+import { KeptStore, dumpInput, type KeptView } from "./kept.js";
 import type { Sv } from "./commit.js";
 import { compIndex, compSlot, type CompRef, type MarkedComp, type MarkedTree } from "./journal.js";
 import { pageCopy, slotCopy, wholeCopy } from "./probe.js";
@@ -403,8 +403,11 @@ export class Live implements MarkedTree {
   #kept = new KeptStore();
   #keptShared = false;
 
-  /** The results kept across calls, with the revision of each root value of the environment. */
-  get kept(): KeptStore {
+  /**
+   * The results kept across calls, with the revision of each root value of the environment, to
+   * read: the store may be the last flushed tree's too, so the view has no member that writes.
+   */
+  get kept(): KeptView {
     return this.#kept;
   }
 
@@ -491,10 +494,6 @@ export class Live implements MarkedTree {
   owner(node: number): Id | undefined {
     const found = this.#owners.get(node);
     return found === undefined || found === NO_SLOT ? undefined : found;
-  }
-
-  get runs(): NodeRuns {
-    return this.#runs;
   }
 
   /** Every slot id in use, ascending. */

@@ -2026,7 +2026,7 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   and the sink are collected once the session is disposed while the session object is kept, on
   both paths, and are not while a session is live.
 
-### 🔴 Open - RF56 The equality change alters ordinary evaluation with no operation budget, and no test of ordinary evaluation covers it
+### 🟡 Fixed - RF56 The equality change alters ordinary evaluation with no operation budget, and no test of ordinary evaluation covers it
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** `valuesEqual` now takes `known` (`evaluate.ts:2288-2340`), so with no
@@ -2040,8 +2040,18 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
 - **Recommendation:** Add a `runtime.test.ts` case that compares two such formulas through
   `evaluateFunction` with and without `maxOperations` and expects the same result, and say in the
   audit's finding 1 that ordinary evaluation changed too.
+- **Fix:** `test/session-audit.test.mjs`, "ordinary evaluation compares two markup formulas by
+  computation with and without an operation budget (RF56)": two formulas of one markup node that
+  differ only in a state field a handler body reads (the one a component hands its host, and
+  the same with another value of the field), and two that differ in a field the markup reads,
+  through `evaluateFunction` with no `maxOperations` and with one, over `diff` (the same answer
+  on both, `[]` and `["body"]`) and `==` over the records (the same on both; it runs the markup).
+  The test is there and not in `runtime.test.ts` because it needs compiled NX, which that file's
+  hand-written images do not have. With the evaluator of `3a39eb13` the first `diff` gives
+  `["body"]` with no budget and `[]` with one. Finding 1 of `session-test-audit.md` now says
+  ordinary evaluation changed too.
 
-### 🔴 Open - RF57 The documents describe part B1 inaccurately in places
+### 🟡 Fixed - RF57 The documents describe part B1 inaccurately in places
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (a) `runtime/typescript/README.md:977`, the `src/session/` row, still calls the
@@ -2058,8 +2068,18 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
 - **Recommendation:** Update the README row; correct (b) with RF52 and RF53's outcome; reword
   D3's table row to point at `session-test-audit.md`; pass `--locked` and say in the README that
   the package's tests build `nx-cli`.
+- **Fix:** (a) The README's `src/session/` row describes the session and lists every module, and
+  the layout table gained the rows for `session-scripts`, `session-api` and `session-journal`
+  that it lacked. (b) With RF52 and RF53 fixed the parity claims hold; the README (*A live
+  session*, *Sinks*) and `docs/nx-ir-format.md` now say that a failed call takes its schema
+  extensions back and that a sink's call takes a sequence number exactly when the byte path's
+  batch would. (c) D3's row for `ir_session_tests.rs` points at `session-test-audit.md` and
+  `test/session-audit.test.mjs`. `session-audit.test.mjs` and `session.test.mjs` pass `--locked`
+  to `cargo run`, and the README says `pnpm test` needs a Rust toolchain and which tests build
+  `nx-cli`. Not changed: `emitted-ir`, `math` and `graphics` tests, which are older than this
+  change, still run `cargo` without `--locked`.
 
-### 🔴 Open - RF58 The write barrier's types cover the slots but not the kept store or the node runs
+### 🟡 Fixed - RF58 The write barrier's types cover the slots but not the kept store or the node runs
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** *As built* says the barrier "is enforced by types", and the lint
@@ -2071,6 +2091,14 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   `writableRuns` (`session.ts:414`), so this is a guard that is missing, not a bug.
 - **Recommendation:** Type `kept` as a read-only view (an interface with the read methods only),
   drop or narrow `runs`, and extend the lint to `kept` and `runs`.
+- **Fix:** `Live.kept` returns `KeptView` (`kept.ts`), an interface with the read members only
+  (`revision` read-only, `rootRevision`, `variant`, `variantsOf`, `swept`, `leaves`); the store
+  to write is `keptMut()`'s. `Live.runs` is gone, so the runs leave `live.ts` through
+  `writableRuns` alone. `type-tests/session-barrier.ts` (compiled by `pnpm test`) holds the
+  writes that must not compile. The lint in `session-api` now also bars a cast to `KeptStore` or
+  `NodeRuns`, a store write or a revision write on `.kept`, and `live.runs`; checks that
+  `keptMut` and `writableRuns` are the only members of `Live` that return the store or the runs
+  and that each copies a shared one; and runs its new patterns over samples.
 
 ## Questions
 - RF53: should the spec keep "the sequence SHALL be the same for every sink", which costs the sink

@@ -2069,7 +2069,9 @@ JavaScript, with the members of `@nx-lang/sdk-wasm`'s `NxSession`: `firstBatch`,
 the fuel of every call and the meter report are the Rust session's, which
 `test/session-scripts.test.mjs` checks over every script of `specs/value-stream/runtime/`. A failed
 call throws `NxIrRuntimeError` with the diagnostic the Rust session reports and leaves the session
-as it was; a failed `flush` or `reset` goes back to the last successful flush. Three things are
+as it was, the element types and fields it added to the stream schema included; a failed `flush`
+or `reset` goes back to the last successful flush. A session started with a sink takes a sequence
+number for a call exactly when the byte path's batch would. Three things are
 this runtime's own:
 
 - **`note`.** A diagnostic may carry `note`, a string with more context. A failed `flush` or

@@ -73,7 +73,7 @@ function compile(source) {
   try {
     const path = join(dir, "test.nx");
     writeFileSync(path, source);
-    const result = spawnSync("cargo", ["run", "-q", "-p", "nx-cli", "--", "codegen", path, "--target", "nx-ir", "--output", join(dir, "ir")], {
+    const result = spawnSync("cargo", ["run", "-q", "--locked", "-p", "nx-cli", "--", "codegen", path, "--target", "nx-ir", "--output", join(dir, "ir")], {
       cwd: repoRoot, encoding: "utf8",
     });
     if (result.status !== 0) {

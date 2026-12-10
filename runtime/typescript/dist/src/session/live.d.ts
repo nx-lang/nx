@@ -13,7 +13,7 @@ import type { PreparedDeclaration, PreparedField } from "../image.js";
 import type { LinkedModule } from "../link.js";
 import type { StreamInfo } from "./engine.js";
 import type { KeptInput } from "../environment.js";
-import { KeptStore } from "./kept.js";
+import { KeptStore, type KeptView } from "./kept.js";
 import type { Sv } from "./commit.js";
 import { type CompRef, type MarkedComp, type MarkedTree } from "./journal.js";
 import { NodeRuns } from "./tables.js";
@@ -270,8 +270,11 @@ export declare class Live implements MarkedTree {
     /** The slot whose computation is running. */
     running: Id | undefined;
     constructor(from?: Live);
-    /** The results kept across calls, with the revision of each root value of the environment. */
-    get kept(): KeptStore;
+    /**
+     * The results kept across calls, with the revision of each root value of the environment, to
+     * read: the store may be the last flushed tree's too, so the view has no member that writes.
+     */
+    get kept(): KeptView;
     /** The kept results, to write: copied whole the first time a call writes them. */
     keptMut(): KeptStore;
     /** A tree that holds what this one holds and shares its pages. This one is not written again. */
@@ -293,7 +296,6 @@ export declare class Live implements MarkedTree {
     alive(scope: ScopeRef): boolean;
     /** The instance that owns node `node`. */
     owner(node: number): Id | undefined;
-    get runs(): NodeRuns;
     /** Every slot id in use, ascending. */
     ids(): IterableIterator<Id>;
     /** @internal What the tree holds, for a test to compare two points; nothing in the guarded build. */

@@ -33,7 +33,12 @@ Two differences in the TypeScript runtime, both fixed with the audit:
    the fragment's own fields, which reach themselves. Rust's `values_equal` compares such a
    fragment as the markup formula it stands for. The TypeScript equality now does the same
    (`formulaOf` in `src/evaluate.ts`), and compares two formulas by computation whether or not the
-   evaluation has an operation budget; before, a render with no budget compared them as records.
+   evaluation has an operation budget; before, an evaluation with no budget compared them as
+   records. That changes ordinary evaluation too, not only a session's render: `diff`, `==` over
+   records and patterns in `evaluateFunction` or a component's lifecycle with no `maxOperations`
+   now leave out a state field only a handler body reads, as they did under a budget and as Rust
+   does. `test/session-audit.test.mjs` pins it: "ordinary evaluation compares two markup formulas
+   by computation with and without an operation budget".
    Found by `session-audit::diffAlike`, `diffUnlike`, `diffForced`, `diffDeferred` and `diffOther`.
 2. **A flush wrote a node again when a computation gave an equal handler that was another
    object.** `sameWritten` took two handlers for the same only when they were one object; Rust's
