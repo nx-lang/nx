@@ -30,6 +30,25 @@ See proposal.md for the problem. What the code does today:
   `computedTitleOf` (the visualizer's `title`), its text content, its id, or `soleSetting`. A value
   whose visualizer says `title=title` reads its title; a value with no title that is not `inlineable`
   (more than four properties, a long string, or element values) reads its kind alone.
+- **Element values inside element values.** Two readings draw a property's element value. In an
+  inspector, `writtenField` (`packages/viewer/src/source.ts:1160`) gives an element value whose tag
+  holds properties alone (`nestable`) to `writeNested`, a field with a chevron, its kind and
+  `headValue`, unfolding into a nested inspector; `inlineable` (`source.ts:1270`) keeps any value
+  holding an element value off its line, so this reading never draws tags. Everywhere else (a
+  `let`'s value, and a value an inspector cannot nest, such as `QuestionFlow`, which holds content,
+  so its field reads it below as a group), the element reads by `shapeOf` (`source.ts:658`): a
+  group (`writeSheet`), a line (`writeLine`, `source.ts:1907`) or as written. `lineable`
+  (`source.ts:691`) takes an element as a line when each property's value fits a line, an element
+  value counting when it is itself a line (`inlineValue`, `source.ts:671`), and keeps it a line even
+  when measured not to fit if it shows one property at most (`source.ts:707`). `markFit` measures
+  only elements whose holder is a group (`source.ts:638`), so a line inside a line never wraps on
+  its own. A line that shares its line with a property's name draws `<` and `/>`, and
+  `writeLineValue` (`source.ts:1719`) draws a property's line-shaped element value as another line.
+  So `completion=<FlowCompletion.continue screen=<CompletionScreen … primaryAction=<CompletionAction.continue
+  label="Continue to chat" /> /> />` in a `QuestionFlow` group reads in its row's value cell as one
+  line of tags three deep: `FlowCompletion.continue` shows one property, so it stays a line however
+  long. ReachMe's walkthrough hit this inside the `QuestionFlow` of a chat link's initial
+  experience. `defaultFolded` (`source.ts:210`) folds runs and their declarations only.
 - **Fonts.** `:host` sets `font-family: var(--nx-viewer-font-family, system-ui, …)`
   (`packages/viewer/src/styles.ts:9`), so the element does not take the page's font unless the host
   sets that property; `.source` sets the code font for the whole reading. Labels (`.field-lead`), row
@@ -180,9 +199,10 @@ rejected, the chip already says "this is a name", and braces read as code.
 ### A folded element value sums up its first few values
 
 `headValue` keeps its order (title, text, id, sole setting) and gains a last step, for folded element
-values in an inspector only: a quiet summary of the first three set properties, in inspector order,
-whose value reads on one line as text, a case (in words), a name, or an element value named by its
-own title, text or id. Numbers, booleans and colors are skipped: `30 · 60 · 21` says nothing without
+values in an inspector and folded deep element values in a group (see below) only: a quiet summary
+of the first three set properties, in inspector order, whose value reads on one line as text, a case
+(in words), a name, or an element value named by its own title, text or id, or, one level down, by
+its own summary. Numbers, booleans and colors are skipped: `30 · 60 · 21` says nothing without
 labels. The summary is a label, not a value, so a click selects the element value rather than editing
 a property. "A row names its element by one value" is modified to point at this step, so one
 requirement states the rule.
@@ -192,6 +212,43 @@ the most precise, but a change to `@nx/visualizer` and the visualizer-declaratio
 case the derived rule covers; it can come later and would win over the derived summary. The first
 string only: misses cases and nested titles. A property count: what a folded group shows, and what
 the reader in the test found unhelpful.
+
+### An element value that holds an element value reads as a folded group
+
+An element is *deep* when it is a property's value and one of its own properties' values is an
+element, or a list that holds one. A deep element never reads as a line: `lineable` answers no for
+it, so it reads as a group, and so does every element holding it. Its default fold is folded: the
+structure is known from the tree alone, so `defaultFolded` adds its key beside the runs', and it
+folds and unfolds as any group does, through `folded`, `nx-fold`, `collapseAll`, `expandAll`, the
+fold control and the arrow keys, and unfolds when something inside it is selected.
+
+Folded, a deep element's group reads on its property's row, in the value column (`spansLines`
+answers no for a folded group): the fold control, its icon, its kind as written
+(`FlowCompletion.continue`), and the value `headValue` names it by, as a folded element value in an
+inspector reads (title, text, id, sole setting, then the summary), instead of a count of rows.
+Unfolded, it reads under its property's name, a step in, as a group does today: a row to each
+property, each by these same rules, so `screen` reads its own folded `CompletionScreen` and a
+`CompletionAction.continue` with nothing deep in it stays a line on its row.
+
+The summary looks one level down: a property whose element value nothing names (no title, text, id
+or sole setting) lends the values its own summary would read, counted toward the three. So the
+folded `FlowCompletion.continue`, whose one property is an unnamed `CompletionScreen`, reads
+`Thanks · See you on the mat · Your answers…`, and the same holds for that value folded in an
+inspector (`writeNested`). One level keeps the summary about the value itself and bounds the work.
+
+Only deep elements change. A short element value with no element in it (`<Thickness …/>`,
+`<CompletionAction.continue label="Continue to chat" />`) keeps its line on its row, tags included;
+making every element value fold is a larger change to the group reading than the walkthrough asks.
+
+*Alternatives:* the inspector's element value field (`writeNested`) in a group's row: it reads the
+same, but brings an inspector's labels, its `Show N unset` line and its own fold state
+(`valuesOpen`, which the host cannot set and `collapseAll` and `nx-fold` do not cover) into a
+reading that elsewhere names properties as written. Let a deep line wrap at its nested elements:
+still tags, and still one property per line deep. Drop only the one-property exception in
+`lineable`: a deep value measured not to fit would become an open group, but one that fits a wide
+pane would still read as tags, and nothing would fold. Fold deep values without summing up nested
+values: the folded `FlowCompletion.continue` would read its kind alone, which is what the reader
+found unhelpful.
 
 ### The prose face defaults to the element's UI font
 
@@ -286,6 +343,9 @@ types `ContactKind.`. The VS Code extension picks it up from the server's capabi
   written name, and names the rule would mangle read as written.
 - [Summaries add text to fields that were quiet] → at most three values, quieter than a title, cut to
   the line; a title wins.
+- [Deep values fold where a reader saw everything at once] → the row keeps the value's kind and
+  summary, one click opens it, and a host that wants them open sets `folded`. Groups the tests
+  measure today with a deep value in them change shape; those expectations change with the rule.
 - [A host relied on monospace prose without setting the property] → the README's styling table says
   so, and setting the property restores it.
 - [`.` as a trigger sends more completion requests] → outside a member access the service answers at
@@ -307,6 +367,8 @@ Bret delegated these choices; each has the default this change takes, open to hi
 - Is the complaint about folded rows of the composition, or about folded element values in an
   inspector? **Default:** folded element values in an inspector get the summary; composition rows
   keep the one-value rule.
+- Should an element value with no element in it (`<Thickness …/>`) also stop reading as tags on a
+  group's row? **Default:** no, only values that hold element values change in this change.
 - Is three lines the right threshold for folding a comment? **Default:** more than three lines, at
   the top level and between rows.
 - May ReachMe's showcase document be checked into the NX repository as a fixture? **Default:** no;

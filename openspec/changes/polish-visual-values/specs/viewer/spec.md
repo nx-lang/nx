@@ -3,8 +3,10 @@
 ### Requirement: The reading folds
 An element read as a group and a top-level declaration written over several lines SHALL each fold:
 a group to its header, followed by its title's value when its visualizer names a title and otherwise
-by how many properties and children it hides, cut to one line; a declaration to its first line.
-`if` and `for` blocks SHALL NOT fold.
+by how many properties and children it hides, cut to one line; a declaration to its first line. A
+group that is a property's element value SHALL instead fold to its header followed by the value it is
+named by, as "A folded element value is named as a row is" says, and SHALL read no count. `if` and
+`for` blocks SHALL NOT fold.
 
 #### Scenario: A folded group
 - **WHEN** the reader folds a group whose visualizer names `title` as its title and which sets
@@ -16,6 +18,11 @@ by how many properties and children it hides, cut to one line; a declaration to 
   two elements and an `else` writing one, a `for` writing one, and a match with two arms writing one
   each
 - **THEN** the group SHALL show its header and `7 children`
+
+#### Scenario: A folded element value group reads what names it
+- **WHEN** the group of a property's value is folded, the value being
+  `<Screen eyebrow="Thanks" headline="See you soon" primaryAction=<Action.go label="Keep chatting" /> />`
+- **THEN** the group SHALL show its header and, quieter, `Thanks · See you soon`, and no count
 
 #### Scenario: Supporting declarations come folded
 - **WHEN** a document imports a library, declares two types, a function and a visualizer, and then a
@@ -243,16 +250,17 @@ the left arrow SHALL fold it and the right arrow unfold it before they move the 
 - **THEN** the group SHALL fold and stay selected
 
 ### Requirement: The host and the reader share the folds
-Until the host or the reader folds anything, each run, each declaration in it and each long comment
-block SHALL be folded and everything else open, so the content comes first. `folded` SHALL hold the
+Until the host or the reader folds anything, each run, each declaration in it, each long comment
+block and each element value holding an element value SHALL be folded and everything else open, so
+the content comes first. `folded` SHALL hold the
 keys of what is folded; setting it SHALL fold exactly those, and `undefined` SHALL restore the
 defaults. `collapseAll` and `expandAll` SHALL fold and unfold everything, and each change the reader
 makes SHALL fire `nx-fold` with the keys folded.
 
 #### Scenario: The host sets the folds
 - **WHEN** the host sets `folded` to the key of one group
-- **THEN** that group alone SHALL be folded, runs and long comments SHALL read open, and no
-  `nx-fold` SHALL fire
+- **THEN** that group alone SHALL be folded, runs, long comments and element values that hold element
+  values SHALL read open, and no `nx-fold` SHALL fire
 
 ### Requirement: Folds follow the selection
 Selecting a node folded away SHALL unfold what hides it. Folding a unit that holds the selection, by
@@ -377,9 +385,10 @@ Content that holds elements SHALL read as the row's children.
 - **THEN** it SHALL read on one line, faded where it is cut, and SHALL stay when the inspector opens
 
 ### Requirement: A folded element value is named as a row is
-A folded element value in an inspector SHALL be named by the rule that names a row, or else, when it
-sets just one thing on one line, by that value, as a paint by its color, or else by the summary that
-"A folded element value sums up what it sets" describes.
+A folded element value, in an inspector or as a folded group on a property's row, SHALL be named by
+the rule that names a row, or else, when it sets just one thing on one line, by that value, as a
+paint by its color, or else by the summary that "A folded element value sums up what it sets"
+describes.
 
 #### Scenario: A folded value named by its one setting
 - **WHEN** a property's value, folded, is a `Note` whose visualizer sets `inline=false` and which
@@ -678,11 +687,11 @@ SHALL read the chosen case in words, muted as stale.
 - **THEN** the source SHALL then read `size=small`
 
 ### Requirement: A folded element value sums up what it sets
-A folded element value in an inspector that nothing names, by title, text, id or sole setting, SHALL
-read a quiet summary after its kind: the first three of its set properties, in inspector order,
-whose value reads on one line as text, a case, a name or an element value so named, each as its field
-reads it, joined by ` · `, cut and faded as a title is. Numbers, booleans and colors SHALL NOT enter
-it. A click on it SHALL select the element value. A composition row SHALL NOT read a summary.
+A folded element value that nothing names by title, text, id or sole setting SHALL read a quiet summary after its kind: the first three
+of its set properties, in inspector order, whose value reads on one line as text, a case, a name or
+an element value so named, each as its field reads it, joined by ` · `, cut and faded as a title is.
+Numbers, booleans and colors SHALL NOT enter it. A click on it SHALL select the element value. A
+composition row SHALL NOT read a summary.
 
 #### Scenario: A folded value with a title
 - **WHEN** a `Preview` whose visualizer has `title=title` writes `title="Northwind Bakery"` and a
@@ -708,3 +717,56 @@ it. A click on it SHALL select the element value. A composition row SHALL NOT re
 #### Scenario: Rows keep their rule
 - **WHEN** a `Star` row with no title, text or id writes `pointCount=5 fill={blue}`
 - **THEN** its row SHALL read its icon and `Star` alone, with no summary
+
+### Requirement: A summary looks one level into an unnamed element value
+In a summary, a property whose element value nothing names SHALL lend the values that value's own
+summary reads, each counted toward the three, one level down only.
+
+#### Scenario: A summary looks one level into an unnamed value
+- **WHEN** a property's value, folded, is `<Finish.carryOn screen=<Screen eyebrow="Thanks"
+  headline="See you soon" body="Your answers are in." primaryAction=<Action.go label="Keep chatting" />
+  /> />`, and neither `Finish` nor `Screen` has a visualizer title
+- **THEN** its field SHALL read `Finish.carryOn` and, quieter, `Thanks · See you soon · Your answers
+  are in.`
+
+### Requirement: An element value that holds an element value reads as a folded group
+An element that is a property's value and one of whose properties' values is an element, or a list
+that holds one, SHALL NOT read as a line, wherever it is, and nor SHALL any element that holds it: it
+SHALL read as a group, never as its tags, and SHALL start folded, keyed by its element. An element
+value with no element in it SHALL read as it does today.
+
+#### Scenario: A survey's completion reads folded
+- **WHEN** a `let` holds `<Survey title="Studio survey" finish=<Finish.carryOn screen=<Screen
+  eyebrow="Thanks" headline="See you soon" body="Your answers are in." primaryAction=<Action.go
+  label="Keep chatting" /> /> />>` holding a step, and the host sets no `folded`
+- **THEN** Survey's `finish` row SHALL read the fold control, `Finish.carryOn` and, quieter,
+  `Thanks · See you soon · Your answers are in.` on one line, cut and faded where the pane ends
+- **AND** no `<`, `/>` or `screen=` SHALL read on that row
+
+#### Scenario: A deep value that fits the pane still folds
+- **WHEN** the same document is read in a pane wide enough for the whole `finish` value on one line
+- **THEN** `finish` SHALL still read as a folded group, not as a line
+
+#### Scenario: A short element value keeps its line
+- **WHEN** a Card's property holds `<Thickness left=1 top=2 />`
+- **THEN** it SHALL read as a line on its row, as before, and SHALL NOT fold
+
+#### Scenario: Selecting into a deep value
+- **WHEN** the host selects `headline` inside the folded `finish` value
+- **THEN** `finish` and its `screen` SHALL unfold and `headline`'s row SHALL be selected
+
+#### Scenario: Collapsing and expanding everything
+- **WHEN** the reader unfolds `finish`, then the host calls `collapseAll`, then `expandAll`
+- **THEN** `finish` SHALL fold with everything else, then unfold with everything else
+
+### Requirement: A folded element value group reads on its property's row
+A folded group that is a property's element value SHALL read on its property's row, in the value
+column: its fold control, its icon, its kind as written and the value it is named by. Unfolded, it
+SHALL read under its property's name, a step in, a row to each of its properties.
+
+#### Scenario: Unfolding a deep value
+- **WHEN** a `Survey` group's `finish` row holds the folded `<Finish.carryOn screen=<Screen …
+  primaryAction=<Action.go label="Keep chatting" /> /> />` and the reader unfolds it
+- **THEN** a row `screen` SHALL read, folded, `Screen` and `Thanks · See you soon · Your answers are
+  in.`, and unfolding it SHALL show rows `eyebrow`, `headline`, `body` and `primaryAction`, the last
+  reading `Action.go` and `Keep chatting` as a line on its row

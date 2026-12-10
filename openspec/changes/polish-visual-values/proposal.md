@@ -32,6 +32,13 @@ a second code editor rather than a reading of the document, which is the viewer'
 - **Folded element values sum up what they set.** A folded element value in an inspector that has
   no title, text, id or sole setting reads a quiet one-line summary: the values its first few
   set properties name, in inspector order. A visualizer's `title` still wins.
+- **Element values that hold element values fold instead of reading as markup.** A property's
+  element value that itself holds an element value (`completion=<FlowCompletion.continue
+  screen=<CompletionScreen … primaryAction=<CompletionAction.continue … /> /> />`) never reads as one
+  line of tags: in a group it reads as a group of its own that starts folded, its row reading its
+  kind and, as a folded element value does, the value it is named by or its summary. Unfolded, its
+  properties read as rows, by the same rules. A summary looks one level into an element value that
+  nothing names, so `FlowCompletion.continue` reads `Thanks · See you on the mat · Your answers…`.
 - **Labels in the UI font.** `--nx-viewer-prose-font-family` defaults to the element's UI font
   (`--nx-viewer-font-family`, then the system UI stack) instead of the code font, and labels, kinds,
   case chips, summaries and comments read in it, as `uitext` strings already do. Plain strings,
@@ -46,7 +53,8 @@ a second code editor rather than a reading of the document, which is the viewer'
   when `.` is typed.
 - **Spec catch-up.** Existing viewer requirements that this change contradicts are modified with it
   ("Values edit in place when the host allows it",
-  "A row names its element by one value"). The long fold and reference requirements are split into
+  "A row names its element by one value", and "The reading folds", whose folded group now reads
+  the value an element value is named by rather than a count). The long fold and reference requirements are split into
   shorter ones with their clauses kept; two intended wording changes ride along: the short element
   value rule says "a case" rather than "a bare case", as the code already does, and editing a case
   no longer says "bare".
@@ -70,7 +78,8 @@ None.
 ### Modified Capabilities
 
 - `viewer`: long comment folding, case chips, reference chips without braces, folded element
-  value summaries, and the UI font as the default prose and label face.
+  value summaries, element values that hold element values read as folded groups rather than
+  lines, and the UI font as the default prose and label face.
 - `editor-language-service`: member completions after a type or import alias qualifier in an
   expression, and completions that honour the trigger character.
 - `language-protocol`: the completions request carries an optional trigger character.
