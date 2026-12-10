@@ -97,7 +97,11 @@ export function mountSession(
         try {
           session.flush();
         } catch (error) {
-          report(error);
+          // A factory that unmounted the page during the flush leaves the rest of the call's ops
+          // nowhere to go; that failure is the unmount's, not the host's.
+          if (!unmounted) {
+            report(error);
+          }
         }
       } while (again && !unmounted);
     } finally {

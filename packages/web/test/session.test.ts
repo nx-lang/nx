@@ -888,6 +888,41 @@ for (const flush of ["sync", "microtask"] as const) {
   });
 }
 
+for (const flush of ["sync", "microtask"] as const) {
+  test(`an unmount from a factory's make during a flush reports nothing (${flush})`, async () => {
+    const { document, make } = dom();
+    const container = make();
+    const errors: unknown[] = [];
+    let armed = false;
+    let mount: ReturnType<typeof mountSession> | undefined;
+    mount = mountSession(program("rows", "main.nx"), { root: "Page", arguments: { count: 3 } }, container, {
+      startSession: startSession as never,
+      flush,
+      onError: (error) => errors.push(error),
+      components: {
+        Command(context) {
+          // A redirect-style view: the first one made after arming closes the page.
+          if (armed) {
+            armed = false;
+            mount!.unmount();
+          }
+          const button = document.createElement("button");
+          button.textContent = String(context.fields["label"]);
+          context.listen(button, "click", "onTapped");
+          return { node: button };
+        }
+      }
+    });
+    const append = [...container.querySelectorAll("button")].find((b) => b.textContent === "Append")!;
+    armed = true;
+    append.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(errors, []);
+    assert.equal(container.childNodes.length, 0);
+  });
+}
+
 test("under DomApplier, a nested batch's freed views get no update after their dispose", () => {
   const { document, make } = dom();
   const container = make();

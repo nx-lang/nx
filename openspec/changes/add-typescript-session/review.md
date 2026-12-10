@@ -3630,7 +3630,7 @@ repository, and `git status` was clean after each.
 
 ## New Findings Discovered During 2026-12-10 13:10 Verification
 
-### 🔴 Open - RF88 An `unmount` from a factory call during a flush still reports `nx-session-sink` after the unmount
+### 🟡 Fixed - RF88 An `unmount` from a factory call during a flush still reports `nx-session-sink` after the unmount
 
 - **Severity:** Low
 - **Confidence:** High (probed in jsdom at `4979c627`, both flush modes)
@@ -3649,6 +3649,11 @@ repository, and `git status` was clean after each.
   and the error is only the torn-down sink), and add the factory case to the unmount test. A host
   that drives `mount.session.flush()` itself and unmounts from a factory still gets the throw; say
   so in the README or leave it.
+- **Fix:** `run()` in `mount.ts` drops a flush's error once `unmounted` is set. New test in
+  `test/session.test.ts`, "an unmount from a factory's make during a flush reports nothing", under
+  `"sync"` and `"microtask"`: the first `Command` made by `Append` unmounts; `onError` receives
+  nothing and the container ends empty. Both cases fail without the fix. A host that drives
+  `mount.session.flush()` itself still gets the throw, as the recommendation allows.
 
 ## Verification 2026-12-10 13:10 (RF84 to RF87)
 
