@@ -234,11 +234,48 @@ after the last flush, with the inbound sequence kept, after a failed flush or re
 before the step otherwise, with the inbound sequence one higher after a dispatch whose handler
 failed. It runs every script three times, on the metered bundle, on the guarded bundle, and with
 its dispatches sent in process through `dispatchActions`, and replays every sweep of the limit
-probes through the steps. The TypeScript session does not yet realize items, undo a flush or
-reload, so a script is run up to its first `realizeItem`, `releaseItem`, `undoFlush` or `reload`
-step: the *cut list*, which the test prints with the step each script was cut at. Today that is
-every script of `realized-items` and of `hot-reload`; the scripts of the other
-programs run whole.
+probes through the steps. After every undo it compares the session's state with the state it
+held before the undone call. The TypeScript session does not reload, so a script is run up to its
+first `reload` step: the *cut list*, which the test prints with the step each script was cut at.
+Today that is 19 of the 21 scripts of `hot-reload`; every other script runs whole, the 13 of
+`realized-items` and the undo steps of `hot-reload` before a reload among them.
+
+### The stress replay
+
+The scripts above are written by hand. The Rust stress test
+(`crates/nx-ir-runtime/tests/session_stress.rs`) drives every script's root through random taps,
+flushes, resets, argument and environment changes, realized and released items, tight limits and
+undone flushes, and can write each run as one more script:
+
+```sh
+NX_SESSION_STRESS_EMIT=/tmp/stress NX_SESSION_STRESS_NO_RELOAD=1 \
+  cargo test -p nx-ir-runtime --features metered --test session_stress
+NX_SESSION_STRESS_DIR=/tmp/stress node runtime/typescript/test/session-stress.test.mjs
+```
+
+`NX_SESSION_STRESS_EMIT=<dir>` writes every run under `<dir>/<program>/` as
+`<module>--<root>.seed-<seed>.json`, with the `.nxcs` file and the `.expected.json` file the script
+runner records for it; the `metered` build records the meter reports too. A tap names its token,
+since the run picked it from the mirror it held; an item names its element among the mirror's; and
+a call the run tried and the session refused is a step that fails. The script's session must end
+holding what the run's session holds, or the Rust test fails. `NX_SESSION_STRESS_NO_RELOAD` leaves
+the reloads out of the runs, so a runtime without `reload` replays each script whole;
+`NX_SESSION_STRESS_SEEDS`, `NX_SESSION_STRESS_ITERATIONS`, `NX_SESSION_STRESS_BASE_SEED` and
+`NX_SESSION_STRESS_SEED` choose the runs as they do without it. The files are written to be
+replayed and thrown away: none is committed.
+
+`runtime/typescript/test/session-stress.test.mjs` replays the directory `NX_SESSION_STRESS_DIR`
+names, each script as `session-scripts.test.mjs` runs one: three times, every batch byte for byte,
+with the state the session holds after every failed step and after every undo. With no directory
+named it has nothing to replay and says so; a directory with no script fails. `NX_SCRIPT_ONLY`
+keeps the scripts whose name holds it, and `NX_SESSION_STRESS_SHARD=<i>/<n>` every `n`-th script
+from the `i`-th. One difference is expected: the Rust runtime bounds its stack in bytes and the
+TypeScript one does not (`docs/nx-ir-format.md`, *The stack*), so a script is replayed up to the
+first step the Rust session failed naming `maxStackBytes`, and the run says how many were.
+
+The pull request build writes the default four seeds of 40 steps for every root and replays them
+(the `rust` job of `.github/workflows/build.yml`), and the nightly run writes and replays the
+seeds it ran (`.github/workflows/thorough.yml`), fifty seeds at a time.
 
 ## Identity records
 

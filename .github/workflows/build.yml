@@ -255,6 +255,17 @@ jobs:
         cargo clippy --locked -p nx-ir-runtime -p nx-api --all-targets --features nx-ir-runtime/metered,nx-api/metered -- -D warnings
         cargo test --locked -p nx-ir-runtime --features metered
         cargo test --locked -p nx-api --features metered --test codegen_parity ir_session
+    # The differential stress (`specs/value-stream/README.md`): the stress test runs its four
+    # seeds of every scripted root once more without reloads, which the TypeScript session does
+    # not have, and writes each run as a session script with its batches and what it expects. The
+    # TypeScript runtime's tests below replay them (`test/session-stress.test.mjs`), so a batch,
+    # a count or a restored state that differs between the two runtimes fails this job. The
+    # `metered` build records the meter reports the replay compares.
+    - name: 🎲 Write the session stress runs for the TypeScript replay
+      run: cargo test --locked -p nx-ir-runtime --features metered --test session_stress
+      env:
+        NX_SESSION_STRESS_EMIT: ${{ runner.temp }}/session-stress
+        NX_SESSION_STRESS_NO_RELOAD: '1'
     # The session harness asserts what its workloads do (the fuel of a one-cell flush, that an
     # idle flush writes nothing, that every corpus root the goldens record as starting starts).
     # A short run here fails the build on a crash or a failed assertion; its timings are not
@@ -295,8 +306,12 @@ jobs:
           echo "$changed"
           exit 1
         fi
+    # `NX_SESSION_STRESS_DIR` names the stress runs written above; without it the TypeScript
+    # runtime's stress replay has nothing to run and says so.
     - name: 🧪 Test the pnpm workspace
       run: pnpm -r test
+      env:
+        NX_SESSION_STRESS_DIR: ${{ runner.temp }}/session-stress
     # The workspace's npm packages are packed at this build's version and verified the way a
     # consumer installs them, so a manifest that cannot publish fails here rather than on a release
     # tag. The version comes from the same script as the NuGet and editor-assets versions.

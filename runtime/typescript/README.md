@@ -275,7 +275,8 @@ session.dispose();
 | `setArguments(values)`, `setEnvironment(values)` | Give the root new arguments, or the program new root environment values, by name. Values the same as the ones held change nothing. |
 | `flush()` | Runs what the inputs since the last flush changed and writes it, or returns `undefined`. |
 | `reset()` | Flushes with no batch for it and writes the whole output again, in the next epoch, for a host that lost its tree. |
-| `realizeItem`, `releaseItem`, `itemFailures`, `undoFlush` | The members of `sdk-wasm`'s session for realized items and undo. This build realizes no item and undoes no flush: the first two fail with `nx-session-item`, the last with `nx-session-undo`. |
+| `realizeItem(options)`, `releaseItem(item)`, `itemFailures()` | Build one item of a templated list at the host's request, let it go, and read which items the last flush emptied (*Realized items*). |
+| `undoFlush()` | Takes back the last successful flush or reset of a session started with `keepUndo` (*Undoing a flush*). |
 | `liveNodes`, `fuelSpent` | The nodes the output holds, and the fuel the last call spent. |
 | `dispose()` | Releases what the session holds: its trees, its tables, its engine, the arguments and environment it was given, its sink and its program, so a host that keeps the disposed object keeps none of them. It may be called again; any other member then throws with `nx-session-disposed`. |
 
@@ -286,6 +287,76 @@ failed `flush` or `reset` goes back to the last successful flush: the inputs sin
 and the first diagnostic's `note` names them, as `Discarded inputs: setArguments, dispatch 3.`
 The limits are those of a render (*Limits*), given under `limits` by the names diagnostics use, and
 `maxBatchCells` binds each batch.
+
+### Realized items
+
+A host that shows a few items of a long list realizes them one at a time, as a virtualized list
+renders its visible rows. The list is an external component with an items field and a field that
+holds a template function:
+
+```nx
+external component <List TItem:type ItemsSource?:TItem+ ItemTemplate?:<function Item:TItem Index:int />: Node />
+```
+
+```js
+const item = session.realizeItem({
+  node, // the list's node id in the value stream
+  template: "ItemTemplate",
+  items: "ItemsSource",
+  index: 12,
+  item: "Item",
+  indexParam: "Index", // left out for a template that takes only the item
+});
+mirror.apply(session.flush()); // ITEM_REALIZE carries the item's content
+session.releaseItem(item);
+```
+
+`realizeItem` calls the template with the item, and its index when `indexParam` names a parameter,
+at the place of the list: the content reads the environment overrides around the list, and its
+handlers dispatch as any other. The call returns the item's id, and the next flush's batch holds
+the content in `ITEM_REALIZE`. The session works as the Rust one does:
+
+- **The host decides what is realized.** The session builds content only for the items the host
+  asked for, and releases one by itself only when its key left the list or its element was removed.
+- **Items are matched by the key of their record type.** When the list changes, a realized item
+  follows the item with the same key (its position, for a type without a key), and the batch says
+  its new index in `ITEM_INDEX`. Realizing an item the session already holds returns the id it has
+  and builds nothing.
+- **State lasts until release.** A component in an item's content keeps its state while the item
+  is realized. `releaseItem` drops the content, and the next flush says `ITEM_RELEASE`; an id the
+  session does not hold is ignored.
+- **A failed item fails alone.** A `realizeItem` that fails (a parameter the template's type does
+  not have, an item the parameter does not admit, a template that divides by zero) throws and
+  changes nothing. An item whose content fails in a later flush is emptied and stays realized
+  while the rest of the flush goes through, and `itemFailures()` lists the items the last flush
+  emptied, each with its diagnostics. A failed item loses the state of its components. It is
+  built again when its item, its template or an environment value of its position changes, or
+  when the host releases it and realizes it again. A failure that names `maxFuel`,
+  `maxLiveNodes`, `maxLiveItems` or `maxBatchCells` is the whole call's: it fails the flush, as
+  with no realized item.
+- **The content counts.** An item's nodes and rows count against `maxLiveNodes` and
+  `maxLiveItems` as they are made, with the rest of the output.
+
+A `reset` releases every realized item: the host realizes again what it still shows. With a sink,
+the session realizes items only when the sink's `takesItems` is `true`; otherwise `realizeItem`
+fails with `nx-session-item` and changes nothing.
+
+### Undoing a flush
+
+A host that cannot apply a batch (its tree is too deep to draw, say) drops the batch and calls
+`session.undoFlush()`. The session then holds what it held after the flush before, which is what
+the host still shows: its tree, its realized items and their failures, its stream tables and the
+number its next batch takes. The call answers with the inputs that are gone, those the undone call
+flushed and then those taken since, by the names a failed flush gives them, such as
+`["dispatch 3", "realizeItem 2"]`. The sequence numbers of the dispatches stay spent. An undone
+`reset` also gives back the epoch and the dispatch sequence it changed.
+
+It undoes the last successful `flush` or `reset`, once: a second call, a call before the first
+flush, and a call on a session started without `keepUndo: true` fail with `nx-session-undo` and
+change nothing. A flush with no input is not a flush to undo and leaves the one before it to be
+undone, and so does a flush or reset that failed. `keepUndo` costs one more reference to the tree
+the session held before its last flush and that flush's records in the tables' journal; undoing
+copies nothing.
 
 ### Sinks
 
@@ -979,14 +1050,15 @@ reports for the request.
 | `src/lifecycle.ts` | Components, instances and dispatch |
 | `src/limits.ts` | Limits, fuel and what a call used |
 | `src/internals.ts` | What the session entries take from the root entry, exported from it as `$internals` |
-| `src/session/` | The session, ported from `crates/nx-ir-runtime/src/session`: `index.ts` (`renderOnce`, `startSession`, the `session` entry) and `metered.ts` (the `session/metered` entry), `session.ts` (`startSession` and the session's calls: inputs, flush, reset, failure and dispose), `engine.ts` (the run of one computation: scopes, the environment of a position, kept results, the schema and derivations a call may add to, fuel), `place.ts` (instantiation, placement, components, keys), `flush.ts` (the update: running what is marked, blocks, rows, list ops and frees), `dispatch.ts` (running a handler and what it produced), `live.ts` (the live tree, its forks and its write barrier), `kept.ts` (the derived results kept across calls, with their edges and revisions), `journal.ts` (the stream tables, the handler table and the marks, with the journal a failed call is undone by), `tables.ts` (node ids in runs), `commit.ts` (numbering and checking a call's ops, and writing them as a batch through `@nx-lang/value-stream`), `sink.ts` (the sink contract and the replay of a call's ops to one), `identity.ts` (the identity path and the reload path of a component instance), `bodies.ts` (the hole bodies: every computation the engine asks of the IR evaluator), `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `options.ts` (the session limits), `meter.ts` (fuel and the meter report) and `probe.ts` (what the metered build counts of the session's own mechanism, and the faults a test plants) |
+| `src/session/` | The session, ported from `crates/nx-ir-runtime/src/session`: `index.ts` (`renderOnce`, `startSession`, the `session` entry) and `metered.ts` (the `session/metered` entry), `session.ts` (`startSession` and the session's calls: inputs, flush, reset, undo, failure and dispose), `engine.ts` (the run of one computation: scopes, the environment of a position, kept results, the schema and derivations a call may add to, fuel), `place.ts` (instantiation, placement, components, keys), `flush.ts` (the update: running what is marked, blocks, rows, list ops and frees), `dispatch.ts` (running a handler and what it produced), `items.ts` (realized items: realizing and releasing one, matching by key, and an item that fails alone), `live.ts` (the live tree, its forks and its write barrier), `kept.ts` (the derived results kept across calls, with their edges and revisions), `journal.ts` (the stream tables, the handler table and the marks, with the journal a failed call is undone by), `tables.ts` (node ids in runs), `commit.ts` (numbering and checking a call's ops, and writing them as a batch through `@nx-lang/value-stream`), `sink.ts` (the sink contract and the replay of a call's ops to one), `identity.ts` (the identity path and the reload path of a component instance), `bodies.ts` (the hole bodies: every computation the engine asks of the IR evaluator), `schema.ts` and `derive.ts` (the stream schema and stream-template derivation of `nx-value-stream`), `options.ts` (the session limits), `meter.ts` (fuel and the meter report) and `probe.ts` (what the metered build counts of the session's own mechanism, and the faults a test plants) |
 | `build.mjs` | The build: `tsc`, then the root entry `dist/src/index.js` written as one file that imports nothing, then the two session bundles, `dist/src/session/index.js` and `dist/src/session/metered.js`, minified, which import the root entry and `@nx-lang/value-stream` |
 | `test/templates.test.mjs` | Refuses every image of `specs/ir-templates/refused` and every pair under its `link` with the diagnostic the Rust reader gives |
 | `test/session-encode.test.mjs` | Lifts the first batch of every session script of `specs/value-stream/runtime` back to symbolic ops over this runtime's schema and derivations, encodes it again and compares the bytes with the Rust session's |
 | `test/session-meter.test.mjs` | The session limits' defaults and refusals, the fuel each event costs and the meter report's form |
 | `test/render-once.test.mjs` | Renders every record of `specs/value-stream/render-once` and the start of every session script of `specs/value-stream/runtime` with the metered entry, and compares the batch, the value, the fuel, the live nodes and the meter report with the Rust runtime's; and replays the limit probes of `specs/value-stream/runtime/probes`, comparing the start's outcome at every value where it changes. Its `expected` list, empty now, is where a difference that is meant is named with its reason |
 | `test/session-scripts.test.mjs` | Runs every session script of `specs/value-stream/runtime` step by step and compares each batch, fuel and failure with the Rust session's, dumps the session around every failed step, and compares the identity paths and reload paths with Rust's |
-| `test/session-api.test.mjs` | The session's API, its sink path and its rollback: a recording sink against the byte path over every script (ops, ids, sequence, string table, fuel), the options and a disposed session, what a failed call takes back (tables, marks, schema), the write barrier's lint, and the Rust session's own tests this runtime ports |
+| `test/session-stress.test.mjs` | The differential stress replay: every run the Rust stress test wrote as a script under `NX_SESSION_STRESS_DIR` (`NX_SESSION_STRESS_EMIT` with `NX_SESSION_STRESS_NO_RELOAD` on the Rust side), run as the session scripts are, three times each; with no directory named it has nothing to replay and says so |
+| `test/session-api.test.mjs` | The session's API, its sink path, its rollback, its realized items and its undo: a recording sink against the byte path over every script (ops, ids, sequence, string table, fuel), the options and a disposed session, what a failed call takes back (tables, marks, schema), the write barrier's lint, and the Rust session's own tests this runtime ports |
 | `test/session-journal.test.mjs` | The journaled stream tables and the node id allocator as units: the Rust `tables.rs`' own test, ported, and the allocator's |
 | `test/session-bundles.test.mjs` | The guarded bundle holds no meter code and no dump writer or copy path of a session, both bundles import only the root entry and `@nx-lang/value-stream`, and both write the same batch and fuel for the corpus |
 | `test/session.test.mjs` | `renderOnce` over programs it compiles through the CLI: the scenarios of the specification, the limits, the host form, and that every hole the meter reports was asked of the hole bodies |

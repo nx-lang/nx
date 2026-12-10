@@ -7,7 +7,9 @@
  * `NX_SESSION_STRESS_DIR` names the directory, as a path or relative to the working directory.
  * Without it the test has nothing to replay and says so. The Rust test must have run with
  * `NX_SESSION_STRESS_NO_RELOAD` for a script to be replayed whole: one with a `reload` step is cut
- * there, as the conformance cuts it. `NX_SCRIPT_ONLY` keeps the scripts whose name holds it.
+ * there, as the conformance cuts it. `NX_SCRIPT_ONLY` keeps the scripts whose name holds it, and
+ * `NX_SESSION_STRESS_SHARD=<i>/<n>` every `n`-th script from the `i`-th, so that `n` processes
+ * replay a large directory between them.
  *
  * One difference is expected, and a script is replayed up to the first step that meets it: the
  * stack (`docs/nx-ir-format.md`, *The stack*). The Rust runtime bounds its stack in bytes, so a
@@ -33,6 +35,13 @@ if (!existsSync(root)) {
 }
 
 const only = process.env.NX_SCRIPT_ONLY;
+const shard = /^(\d+)\/([1-9]\d*)$/.exec(process.env.NX_SESSION_STRESS_SHARD ?? "0/1");
+if (shard === null || Number(shard[1]) >= Number(shard[2])) {
+  console.log(`# session stress: NX_SESSION_STRESS_SHARD is '${process.env.NX_SESSION_STRESS_SHARD}', expected <i>/<n> with i below n`);
+  process.exit(1);
+}
+const [shardIndex, shardCount] = [Number(shard[1]), Number(shard[2])];
+let found = 0;
 let scripts = 0;
 let passed = 0;
 let failures = 0;
@@ -50,6 +59,10 @@ for (const name of readdirSync(root).sort()) {
     const stem = file.replace(/\.json$/, "");
     const label = `${name}/${stem}`;
     if (only !== undefined && !label.includes(only)) {
+      continue;
+    }
+    found += 1;
+    if ((found - 1) % shardCount !== shardIndex) {
       continue;
     }
     scripts += 1;
@@ -83,7 +96,7 @@ if (stopped > 0) {
 if (cutAt.length > 0) {
   console.log(`# ${cutAt.length} scripts cut at a step a later part runs`);
 }
-if (scripts === 0) {
+if (found === 0) {
   console.log(`# session stress: ${root} holds no script`);
   process.exit(1);
 }

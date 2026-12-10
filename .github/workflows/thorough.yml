@@ -17,6 +17,18 @@
 # The whole run again: NX_SESSION_STRESS_BASE_SEED=<base seed> NX_SESSION_STRESS_SEEDS=500
 # NX_SESSION_STRESS_ITERATIONS=100, best with `--release` and the two `CARGO_PROFILE_RELEASE_*`
 # settings below. The log and the job summary give the base seed.
+#
+# The same seeds are then run once more without reloads, which the TypeScript session does not
+# have, and written as session scripts (`NX_SESSION_STRESS_EMIT`, `NX_SESSION_STRESS_NO_RELOAD`),
+# and the TypeScript runtime replays every one (`runtime/typescript/test/session-stress.test.mjs`):
+# the same batches, counts and restored states, or the job fails naming the script and the step.
+# A script is `<program>/<module>--<root>.seed-<seed>`; to replay one locally:
+#
+#   NX_SESSION_STRESS_SEED=<seed> NX_SESSION_STRESS_ITERATIONS=<iterations> \
+#     NX_SESSION_STRESS_EMIT=<dir> NX_SESSION_STRESS_NO_RELOAD=1 \
+#     cargo test -p nx-ir-runtime --features metered --test session_stress
+#   pnpm --filter "@nx-lang/ir-runtime..." build
+#   NX_SESSION_STRESS_DIR=<dir> NX_SCRIPT_ONLY=<script> node runtime/typescript/test/session-stress.test.mjs
 name: 🎲 Thorough tests
 
 on:
@@ -49,8 +61,10 @@ jobs:
     name: 🎲 Session stress
     runs-on: ubuntu-latest
     # The build takes a few minutes without a cache, and the default run about 20 minutes on a
-    # developer machine (about 2 s a seed), so an hour and a half leaves room for a slower runner.
-    timeout-minutes: 90
+    # developer machine (about 2 s a seed). Writing the same seeds as scripts runs each twice
+    # more, and the TypeScript replay runs each three times, so the differential half takes
+    # longer than the stress run itself: four hours leaves room for a slower runner.
+    timeout-minutes: 240
     env:
       CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: 'true'
       CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: 'true'
@@ -115,8 +129,63 @@ jobs:
         cargo test --release -p nx-ir-runtime --test session_stress --locked -- --nocapture 2>&1 \
           | tee "${RUNNER_TEMP}/stress.log"
       shell: bash
+    # The differential half: the same seeds without reloads, written as scripts by the `metered`
+    # build, which records the meter reports, and replayed through the TypeScript session. The
+    # runtime's `dist` is built here from its source, as the replay loads it. The seeds go fifty
+    # at a time, so that the scripts on disk stay small and a difference ends the job early, and
+    # four processes replay each fifty between them.
+    - name: Build the TypeScript runtime and the metered tests
+      run: |
+        pnpm --filter "@nx-lang/ir-runtime..." build
+        cargo test --release -p nx-ir-runtime --features metered --test session_stress --locked --no-run
+    - name: 🎲 Replay the seeds through the TypeScript session
+      id: replay
+      run: |
+        set -o pipefail
+        base=$NX_SESSION_STRESS_BASE_SEED
+        last=$((base + NX_SESSION_STRESS_SEEDS - 1))
+        dir="${RUNNER_TEMP}/session-stress"
+        for ((first = base; first <= last; first += 50)); do
+          count=$((last - first + 1 < 50 ? last - first + 1 : 50))
+          rm -rf "$dir"
+          echo "::group::Seeds ${first} to $((first + count - 1))"
+          NX_SESSION_STRESS_BASE_SEED=$first NX_SESSION_STRESS_SEEDS=$count \
+            NX_SESSION_STRESS_EMIT="$dir" NX_SESSION_STRESS_NO_RELOAD=1 \
+            cargo test --release -p nx-ir-runtime --features metered --test session_stress --locked -- --nocapture
+          pids=()
+          for shard in 0 1 2 3; do
+            NX_SESSION_STRESS_DIR="$dir" NX_SESSION_STRESS_SHARD="${shard}/4" \
+              node runtime/typescript/test/session-stress.test.mjs > "${RUNNER_TEMP}/replay.${shard}.log" 2>&1 &
+            pids+=($!)
+          done
+          failed=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || failed=1
+          done
+          cat "${RUNNER_TEMP}"/replay.?.log | tee -a "${RUNNER_TEMP}/replay.log"
+          echo "::endgroup::"
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::The TypeScript session differs from the Rust session in seeds ${first} to $((first + count - 1))."
+            exit 1
+          fi
+        done
+      shell: bash
+    - name: Name the scripts that differ in the summary
+      if: failure() && steps.replay.conclusion == 'failure'
+      run: |
+        {
+          echo
+          echo "### The TypeScript replay differs"
+          echo
+          echo "Each script is \`<program>/<module>--<root>.seed-<seed>\`; the head of this file says how to replay one."
+          echo
+          echo "\`\`\`"
+          { grep -s -A 2 '^not ok' "${RUNNER_TEMP}/replay.log" || echo "No script differs: the Rust run that writes the scripts failed; see the log."; } | head -n 60
+          echo "\`\`\`"
+        } >> "$GITHUB_STEP_SUMMARY"
+      shell: bash
     - name: Name the failing seed in the summary
-      if: failure()
+      if: failure() && steps.replay.conclusion != 'failure'
       run: |
         line=$(grep -m 1 'session stress, seed' "${RUNNER_TEMP}/stress.log" || true)
         if [ -z "$line" ]; then
