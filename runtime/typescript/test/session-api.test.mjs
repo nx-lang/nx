@@ -1490,6 +1490,48 @@ check("rollback.rs: a_failed_call_leaves_the_marks_it_found", () => {
   reads(session, mirror, { state: true });
 });
 
+check("a realized item that overflows the engine's stack in a flush fails alone (RF62)", () => {
+  const { session, mirror } = open("realized-items", "Roster");
+  const items = [0, 1, 2].map((index) => realize(session, mirror, index));
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  // `Fix` gives the second contact the weight 4, which its item's `Counter start={Item.weight}`
+  // reads. The hole that evaluates to it then recurses until the engine's stack ends, as content
+  // nested past it does: a real `RangeError`, thrown inside the item's step of the flush.
+  const bodies = $session.bodies;
+  const run = bodies.run;
+  let overflowed = 0;
+  bodies.run = function (...given) {
+    const value = run.apply(this, given);
+    if (value === 4) {
+      overflowed += 1;
+      const deeper = () => deeper() + 1;
+      deeper();
+    }
+    return value;
+  };
+  let batch;
+  try {
+    equal(session.dispatch(tap(session, mirror, 5)).stale, []);
+    batch = flushInto(session, mirror);
+  } finally {
+    bodies.run = run;
+  }
+  equal(overflowed, 1, "the holes that overflowed");
+  assert(batch !== undefined, "the flush goes through and writes a batch");
+  const failed = session.itemFailures();
+  equal(failed.map((entry) => entry.item), [items[1]], "the items the flush emptied");
+  equal([failed[0].diagnostics[0].code, failed[0].diagnostics[0].limit], ["nx-ir-resource-limit", { name: "engine" }]);
+  equal(itemsOf(session), items, "every item stays realized");
+  const contents = [...mirror.realizedItems].sort(([a], [b]) => a - b).map(([, item]) => stable(item.content));
+  assert(contents[0] !== contents[1] && contents[2] !== contents[1], "only the failed item is emptied");
+  reads(session, mirror, { state: true });
+  // The item is built again when its item changes: `Break` gives the contact another weight.
+  equal(session.dispatch(tap(session, mirror, 4)).stale, []);
+  assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
+  equal(session.itemFailures(), [], "the item failures after the item is built again");
+  reads(session, mirror, { state: true });
+});
+
 check("mod.rs: a_flush_guards_the_items_it_works_in_and_not_each_kept_item", () => {
   const { session, mirror } = open("realized-items", "Roster");
   for (let index = 0; index < 3; index += 1) {

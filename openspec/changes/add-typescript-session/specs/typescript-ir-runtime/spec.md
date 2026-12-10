@@ -94,7 +94,9 @@ site; both SHALL write identical batches and spend identical fuel. Only the mete
 and, when the call returns, set the meter report in the form the render-once records hold; a call
 that throws SHALL leave it empty. The report SHALL hold no wall-clock time. The runtime SHALL have
 no stack budget: where Rust fails with `maxStackBytes`, a call MAY fail with another
-`nx-ir-resource-limit`, `engine` among them, and SHALL return no value. A session's limits SHALL
+`nx-ir-resource-limit`, `engine` among them, and SHALL return no value. A realized item whose
+content reaches the `engine` limit in a session's flush SHALL fail alone, like any item failure, as
+the item that meets `maxStackBytes` does in Rust. A session's limits SHALL
 take `maxStackBytes`, refuse it as the other limits are refused when it is not a non-negative safe
 integer, and otherwise ignore it.
 

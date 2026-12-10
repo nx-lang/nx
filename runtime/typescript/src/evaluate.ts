@@ -394,6 +394,18 @@ export function carryOrigin<T extends object>(record: T, from: object, evaluatio
   return record;
 }
 
+/** The `nx-ir-resource-limit` diagnostic, naming the `engine` limit, that a `RangeError` of the JavaScript engine is reported as. */
+export function engineLimit(error: RangeError): NxIrRuntimeError {
+  return new NxIrRuntimeError([
+    {
+      severity: "error",
+      code: "nx-ir-resource-limit",
+      message: `The evaluation reached a limit of the JavaScript engine: ${error.message}`,
+      limit: { name: "engine" },
+    },
+  ]);
+}
+
 /**
  * Runs one call of an exported evaluation function under the limits `options` sets, with the whole
  * budget. An option that is not what it must be is refused before anything runs. Then the host's
@@ -474,14 +486,7 @@ export function evaluate<T>(options: NxRuntimeOptions, input: (measure: InputMea
     return result;
   } catch (error) {
     if (error instanceof RangeError) {
-      throw new NxIrRuntimeError([
-        {
-          severity: "error",
-          code: "nx-ir-resource-limit",
-          message: `The evaluation reached a limit of the JavaScript engine: ${error.message}`,
-          limit: { name: "engine" },
-        },
-      ]);
+      throw engineLimit(error);
     }
     throw error;
   } finally {

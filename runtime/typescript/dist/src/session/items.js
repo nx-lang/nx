@@ -8,7 +8,7 @@
  * parameters and its content is the block of the function's body. Everything below it is tracked
  * as anywhere else, so a flush updates it in place.</para>
  */
-import { NxFragment, isFunctionReference, isObject, normalizeValue, resolveReference } from "../evaluate.js";
+import { NxFragment, engineLimit, isFunctionReference, isObject, normalizeValue, resolveReference } from "../evaluate.js";
 import { NX_IR_NONE, NxIrRuntimeError, fail, } from "../image.js";
 import { isActionHandler } from "../lifecycle.js";
 import { SV_EMPTY } from "./commit.js";
@@ -539,6 +539,11 @@ export function releaseItem(engine, item) {
  * Runs `work`, and when it fails with anything but a guard of the whole call, puts the tree and
  * the batch back as they were and returns the failure. The node runs the work took stay taken
  * until the batch is written.
+ *
+ * <para>A `RangeError` of the JavaScript engine (its stack, or a string or an array past what it
+ * holds) is such a failure, with the `engine` limit. Putting the tree back runs where the work
+ * began, well above where the stack ran out; should it run out again there, that error leaves
+ * and fails the whole call, which puts everything back.</para>
  */
 function guarded(engine, work) {
     // The tables and the marks are no part of the snapshot: what the step writes to them is
@@ -551,13 +556,20 @@ function guarded(engine, work) {
         engine.ops.length, engine.frees.length, engine.released.length, engine.links.length, engine.itemIndex.length,
         engine.itemRelease.length, engine.taken.length, engine.itemFailures.length, engine.placing.length, engine.touchedLog.length,
     ];
+    const nesting = engine.evaluation.nesting;
     try {
         return { ok: true, value: work() };
     }
-    catch (error) {
+    catch (thrown) {
+        // An item that nests deeper than the engine's stack allows fails alone, as one that meets
+        // `maxStackBytes` does in Rust: here the engine's `RangeError` becomes the `engine` limit the
+        // call would report, and it is no guard of the whole call.
+        const error = thrown instanceof RangeError ? engineLimit(thrown) : thrown;
         if (!(error instanceof NxIrRuntimeError) || wholeCall(error)) {
-            throw error;
+            throw thrown;
         }
+        // The evaluation goes on, so the count of the nodes that were being evaluated is put back.
+        engine.evaluation.nesting = nesting;
         engine.tables.undoTo(undo);
         live.restore(snapshot);
         for (const entry of engine.touchedLog.splice(marks[9])) {

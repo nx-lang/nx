@@ -1414,6 +1414,19 @@ build was the first to record `maxValueNesting`. Reproduced with the nightly's s
 91234005, 612 scripts): before the fix 3 scripts failed (`Nested`, seeds 91234000, 91234002 and
 91234004, at steps 122, 117 and 108); after it 612 of 612 pass.
 
+**A realized item that overflows the engine's stack fails alone (RF62).** The review asked
+whether a whole-flush failure was the intended reading of "MAY fail with another
+`nx-ir-resource-limit`". It is not: the `reactive-runtime` delta requires an item that meets
+`maxStackBytes` in a flush to fail alone, and the engine's stack is this runtime's stack limit.
+`guarded` (`session/items.ts`) turns a `RangeError` into the `engine`-limit diagnostic
+(`engineLimit` in `evaluate.ts`, which the call's own handler shares) and treats it as any item
+failure; `engine` is not among the guards of the whole call. The step's rollback runs where the
+step began, far above where the stack ended; if it runs out again there, the error leaves and
+fails the whole call. `guarded` also puts back `evaluation.nesting`, the count of nodes being
+evaluated, which a throw left raised: before this an item failure of any kind left the count of
+the failed item's open nodes on the rest of the flush, toward `maxExpressionNesting`. The test
+plants a real overflow in the hole one item's content reads (`test/session-api.test.mjs`).
+
 ## Risks / Trade-offs
 
 - **Byte parity over many flushes is harder than for one build.** List-op choice, frees, string

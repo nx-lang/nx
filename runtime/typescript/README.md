@@ -336,7 +336,8 @@ the content in `ITEM_REALIZE`. The session works as the Rust one does:
   built again when its item, its template or an environment value of its position changes, or
   when the host releases it and realizes it again. A failure that names `maxFuel`,
   `maxLiveNodes`, `maxLiveItems` or `maxBatchCells` is the whole call's: it fails the flush, as
-  with no realized item.
+  with no realized item. An item whose content runs past the JavaScript engine's stack (the limit
+  `engine`) fails alone, as one that meets `maxStackBytes` does in the Rust session.
 - **The content counts.** An item's nodes and rows count against `maxLiveNodes` and
   `maxLiveItems` as they are made, with the rest of the output.
 

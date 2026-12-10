@@ -4664,6 +4664,7 @@ __export(evaluate_exports, {
   declarationContext: () => declarationContext,
   describeValue: () => describeValue,
   diffRecords: () => diffRecords,
+  engineLimit: () => engineLimit,
   evalNode: () => evalNode,
   evalPlain: () => evalPlain,
   evaluate: () => evaluate,
@@ -6573,6 +6574,16 @@ function carryOrigin(record, from, evaluation) {
   }
   return record;
 }
+function engineLimit(error) {
+  return new NxIrRuntimeError([
+    {
+      severity: "error",
+      code: "nx-ir-resource-limit",
+      message: `The evaluation reached a limit of the JavaScript engine: ${error.message}`,
+      limit: { name: "engine" }
+    }
+  ]);
+}
 function evaluate(options, input, run) {
   let refusal;
   const cleared = (clear) => {
@@ -6637,14 +6648,7 @@ function evaluate(options, input, run) {
     return result;
   } catch (error) {
     if (error instanceof RangeError) {
-      throw new NxIrRuntimeError([
-        {
-          severity: "error",
-          code: "nx-ir-resource-limit",
-          message: `The evaluation reached a limit of the JavaScript engine: ${error.message}`,
-          limit: { name: "engine" }
-        }
-      ]);
+      throw engineLimit(error);
     }
     throw error;
   } finally {

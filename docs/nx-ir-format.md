@@ -2128,7 +2128,11 @@ reaches:
 - **The stack.** The Rust runtime bounds its stack in bytes (`maxStackBytes`) and this one has
   no such bound: a render that nests deeper than the JavaScript engine's stack allows, inside
   every other limit, fails with `nx-ir-resource-limit` and the limit `engine`, where the Rust
-  runtime may succeed or name `maxStackBytes`.
+  runtime may succeed or name `maxStackBytes`. In a session's flush, a realized item whose
+  content nests deeper than the engine's stack allows fails alone, as an item that meets
+  `maxStackBytes` does in the Rust session: it is emptied and listed in `itemFailures` with the
+  limit `engine`, and the flush goes through. Any other call that runs out of the engine's stack
+  fails as a whole.
 - **Keys that are numbers.** A JavaScript number does not say whether it was an `int` or a
   float, so a for block whose keys, at a position that names no number type, hold both the int
   `1` and the float `1.0` fails with `nx-ir-duplicate-key` here and has two rows in the Rust

@@ -3,7 +3,7 @@
  * operators.
  */
 import { NxOriginEntry, NxRuntimeOptions } from "./limits.js";
-import { NxPreparedModule, PreparedDeclaration, PreparedDeclarationKind, PreparedDeclaredParam, PreparedField, PreparedType } from "./image.js";
+import { NxIrRuntimeError, NxPreparedModule, PreparedDeclaration, PreparedDeclarationKind, PreparedDeclaredParam, PreparedField, PreparedType } from "./image.js";
 import { LinkedModule, NxPreparedProgram } from "./link.js";
 import { InputMeasure, NxCanonicalValue, NxHostRecord, NxHostValue } from "./host.js";
 import { DerivedSource, EnvironmentState, EnvironmentTrack, NxEnvironment } from "./environment.js";
@@ -251,6 +251,8 @@ export declare const instanceOrigins: WeakMap<NxComponentInstance, RecordOrigins
 export declare function originated<T extends object>(record: T, context: EvalContext, nodeIndex: number): T;
 /** Gives `record`, rebuilt from `from`, the origin `from` has, in a call that keeps track of origins. */
 export declare function carryOrigin<T extends object>(record: T, from: object, evaluation: Evaluation): T;
+/** The `nx-ir-resource-limit` diagnostic, naming the `engine` limit, that a `RangeError` of the JavaScript engine is reported as. */
+export declare function engineLimit(error: RangeError): NxIrRuntimeError;
 /**
  * Runs one call of an exported evaluation function under the limits `options` sets, with the whole
  * budget. An option that is not what it must be is refused before anything runs. Then the host's

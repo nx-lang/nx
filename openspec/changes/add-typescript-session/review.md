@@ -2321,7 +2321,7 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   the design sentence to "once a value that holds no markup", and record the harness's update-rows
   number before and after `1c415e47`.
 
-### 🔴 Open - RF62 A realized item that overflows the JavaScript stack fails the whole flush, where Rust fails the item alone, and no document says so
+### 🟡 Fixed - RF62 A realized item that overflows the JavaScript stack fails the whole flush, where Rust fails the item alone, and no document says so
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -2339,6 +2339,16 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   and treat it as an item failure (it is not one of `WHOLE_CALL`), with a test that a realized item
   nested past the engine's stack fails alone; or, if a whole-flush failure is intended, say so in
   *The stack* and in the README's *Realized items*.
+- **Fix:** The item fails alone, by the owner's decision: `guarded` (`src/session/items.ts`) turns a
+  `RangeError` into the `engine`-limit `NxIrRuntimeError` (`engineLimit`, shared with `evaluate`)
+  and handles it as any item failure; a `RangeError` during the rollback itself still fails the
+  whole call. `guarded` now also restores `evaluation.nesting`, which any item failure left
+  raised for the rest of the flush (found while fixing; a throw was assumed to end the
+  evaluation). New test in `test/session-api.test.mjs`: a real stack overflow planted in the hole
+  one realized item reads empties that item alone with the limit `engine`, the flush writes its
+  batch, the other items keep their content, and the item is built again when its item changes;
+  it fails without the fix. Documented in `docs/nx-ir-format.md` (*The stack*), the README
+  (*Realized items*), the `typescript-ir-runtime` delta and design.md.
 
 ### 🟡 Fixed - RF63 The nightly replay fails on a known difference: in a release build Rust stops `hot-reload/Nested` with `maxValueNesting`, which the replay does not treat as expected
 
