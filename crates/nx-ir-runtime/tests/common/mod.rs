@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 pub mod model;
+pub mod scripts;
 
 use nx_ir_runtime::{Environment, LinkOptions, PreparedModule, Program, RuntimeOptions};
 use nx_value::NxValue;

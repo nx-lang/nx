@@ -30,19 +30,29 @@
 //! `NX_SESSION_STRESS_ITERATIONS` how many steps a seed takes (default 40), and
 //! `NX_SESSION_STRESS_BASE_SEED` the first seed (default 1). A failure names the seed,
 //! the step and the root, and `NX_SESSION_STRESS_SEED` runs that one seed again.</para>
+//!
+//! <para>`NX_SESSION_STRESS_EMIT=<dir>` also writes every run as a session script
+//! (`specs/value-stream/README.md`) under `<dir>/<program>/`, named for the root's script and
+//! the seed, with the batches and the expected file the script runner records for it: what
+//! another runtime replays to be compared with this one. A tap names its token, an item its
+//! element among the mirror's, and a call the run only tried is a step that fails. The script's
+//! session ends holding what the run's holds, or the test fails. `NX_SESSION_STRESS_NO_RELOAD`
+//! leaves the reloads out of the runs, for a runtime that has none.</para>
 
 mod common;
 
 use common::model::{action, Random};
+use common::scripts::pretty;
 use common::{corpus_root, link, load_corpus, prepare_all, properties, CorpusProgram};
 use nx_ir_runtime::{
     Environment, Program, RealizeItem, ReloadOptions, RuntimeOptions, Session, SessionOptions,
 };
 use nx_value::NxValue;
 use nx_value_stream::{encode_dispatch, HostMirror, HostValue};
-use serde_json::Value as Json;
+use serde_json::{json, Value as Json};
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::{Path, PathBuf};
 
 fn setting(name: &str, default: u64) -> u64 {
     std::env::var(name)
@@ -99,14 +109,14 @@ impl Pools {
     }
 
     /// Root values for some of the declared environment values; the others are cleared.
-    fn environment(&self, random: &mut Random) -> Environment {
+    fn roots(&self, random: &mut Random) -> Vec<(String, NxValue)> {
         let mut roots = Vec::new();
         for (name, default) in &self.environment {
             if random.below(3) > 0 {
                 roots.push((name.clone(), drawn(default, random)));
             }
         }
-        Environment::root(roots)
+        roots
     }
 
     /// Arguments for the root: each named one is a value its script gives, another of that
@@ -202,10 +212,63 @@ fn undone(
     rebuilt(at, session, mirror, random);
 }
 
+/// A dispatched value in the tagged form a script writes an action in, its types by name.
+fn tagged(mirror: &HostMirror, value: &HostValue) -> Json {
+    match value {
+        HostValue::Empty => json!({ "empty": true }),
+        HostValue::Bool(value) => json!({ "bool": value }),
+        HostValue::Int(value) => json!({ "int": value.to_string() }),
+        HostValue::Float(value) => json!({ "float": format!("{:016x}", value.to_bits()) }),
+        HostValue::Str(value) => json!({ "string": value }),
+        HostValue::List(items) => {
+            json!({ "list": items.iter().map(|item| tagged(mirror, item)).collect::<Vec<_>>() })
+        }
+        HostValue::Open(fields) => {
+            let fields: serde_json::Map<String, Json> = fields
+                .iter()
+                .map(|(name, value)| (name.clone(), tagged(mirror, value)))
+                .collect();
+            json!({ "open": fields })
+        }
+        HostValue::Record { ty, fields } => {
+            let found = &mirror.types()[*ty as usize];
+            let fields: serde_json::Map<String, Json> = fields
+                .iter()
+                .map(|(index, value)| {
+                    (
+                        found.fields[*index as usize].name.clone(),
+                        tagged(mirror, value),
+                    )
+                })
+                .collect();
+            json!({ "record": found.name, "fields": fields })
+        }
+        HostValue::Case { .. } => panic!("a script's action holds no case"),
+    }
+}
+
+/// Values by name as a script writes them.
+fn written<'v>(values: impl IntoIterator<Item = (&'v String, &'v NxValue)>) -> Json {
+    Json::Object(
+        values
+            .into_iter()
+            .map(|(name, value)| {
+                let json = serde_json::from_str(&common::json(value)).expect("json");
+                (name.clone(), json)
+            })
+            .collect(),
+    )
+}
+
 /// Dispatches one or two of the handlers `mirror` holds, each with a random action. A handler
 /// may fail, and a token may be one the session no longer holds: the dispatch then changes
-/// nothing, or runs nothing.
-fn tap_some(session: &mut Session, mirror: &HostMirror, random: &mut Random) {
+/// nothing, or runs nothing. The dispatch is added to `steps`, each handler by its token.
+fn tap_some(
+    session: &mut Session,
+    mirror: &HostMirror,
+    random: &mut Random,
+    steps: &mut Vec<Json>,
+) {
     let handlers = mirror.handlers();
     if handlers.is_empty() {
         return;
@@ -224,6 +287,76 @@ fn tap_some(session: &mut Session, mirror: &HostMirror, random: &mut Random) {
     )
     .expect("a dispatch batch");
     let _ = session.dispatch(&bytes);
+    let dispatches: Vec<Json> = dispatches
+        .iter()
+        .map(|(token, action)| json!({ "token": token, "action": tagged(mirror, action) }))
+        .collect();
+    steps.push(json!({ "dispatch": dispatches }));
+}
+
+/// Where the runs are written as scripts, when they are.
+fn emit_root() -> Option<PathBuf> {
+    std::env::var_os("NX_SESSION_STRESS_EMIT").map(PathBuf::from)
+}
+
+/// Whether the runs leave their reloads out.
+fn without_reloads() -> bool {
+    std::env::var_os("NX_SESSION_STRESS_NO_RELOAD").is_some()
+}
+
+/// Writes a run as a script under `dir`, with the batches and the expected file the script
+/// runner records for it. The script's session must end holding what the run's holds.
+fn emit(
+    dir: &Path,
+    corpus: &BTreeMap<String, CorpusProgram>,
+    source: &Path,
+    script: &Json,
+    seed: u64,
+    options: &Json,
+    steps: Vec<Json>,
+    session: &Session,
+) {
+    let name = script["program"].as_str().expect("program");
+    let stem = source
+        .file_stem()
+        .expect("a script's name")
+        .to_string_lossy();
+    let emitted = json!({
+        "program": name,
+        "module": script["module"],
+        "root": script["root"],
+        "arguments": script.get("arguments").cloned().unwrap_or_else(|| json!({})),
+        "environment": script.get("environment").cloned().unwrap_or_else(|| json!({})),
+        "options": options,
+        "steps": steps,
+    });
+    let held = |session: &Session| {
+        (
+            session.states(),
+            session.epoch(),
+            session.next_sequence(),
+            session.next_dispatch_sequence(),
+            session.pending_inputs(),
+            session.live_nodes(),
+            session.live_items(),
+            session.realized_items(),
+        )
+    };
+    let mut last = None;
+    let (stream, expected) = common::scripts::run_watched(corpus, &emitted, &mut |_, session| {
+        last = Some(held(session));
+    });
+    assert_eq!(
+        last,
+        Some(held(session)),
+        "session stress, seed {seed}, {name}/{stem}: the script of the run ends in another session"
+    );
+    let dir = dir.join(name);
+    fs::create_dir_all(&dir).expect("the directory of the scripts");
+    let path = dir.join(format!("{stem}.seed-{seed}.json"));
+    fs::write(&path, pretty(&emitted)).expect("a script");
+    fs::write(path.with_extension("expected.json"), pretty(&expected)).expect("an expected file");
+    fs::write(path.with_extension("nxcs"), stream).expect("a script's batches");
 }
 
 /// The session after an undone reload holds what `before`, a clone taken just before the
@@ -377,7 +510,17 @@ fn reload(
     Some(mirror)
 }
 
-fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, seen: &mut Seen) {
+#[allow(clippy::too_many_arguments)]
+fn run(
+    at: &str,
+    corpus: &BTreeMap<String, CorpusProgram>,
+    program: &Program,
+    source: &Path,
+    script: &Json,
+    seed: u64,
+    iterations: u64,
+    seen: &mut Seen,
+) {
     let root = script["root"].as_str().expect("root");
     let arguments = properties(script.get("arguments"));
     let environment = Environment::root(properties(script.get("environment")));
@@ -406,6 +549,18 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
     }
     let mut mirror = HostMirror::new();
     mirror.apply(&batch).expect("the first batch");
+    // The run as a script: its steps, the limits it runs under, and the items its steps
+    // realized, which a release names by their place.
+    let mut steps: Vec<Json> = Vec::new();
+    let mut limits = serde_json::Map::new();
+    if seed.is_multiple_of(3) {
+        limits.insert("maxLiveNodes".to_string(), json!(options.max_live_nodes));
+        if seed.is_multiple_of(2) {
+            limits.insert("maxLiveItems".to_string(), json!(options.max_live_items));
+        }
+    }
+    let mut realized: Vec<u32> = Vec::new();
+    let reloads = !without_reloads();
     // The session as it was when its undo slot was last filled or emptied: what an undone
     // flush or reset must give back.
     let mut earlier = session.clone();
@@ -417,13 +572,18 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
         if !lists.is_empty() && random.below(3) == 0 {
             let held = session.realized_items();
             if !held.is_empty() && random.below(4) == 0 {
+                let item = held[random.below(held.len())];
                 session
-                    .release_item(held[random.below(held.len())])
+                    .release_item(item)
                     .unwrap_or_else(|error| panic!("{at}: a release fails: {error}"));
                 seen.released += 1;
+                // An id is used again once it is released: the last step that realized it.
+                let place = realized.iter().rposition(|held| *held == item);
+                steps.push(json!({ "releaseItem": place.expect("a step realized the item") }));
                 continue;
             }
-            let node = lists[random.below(lists.len())];
+            let element = random.below(lists.len());
+            let node = lists[element];
             let index = random.below(5) as u32;
             let request = |index_param| RealizeItem {
                 node,
@@ -436,11 +596,31 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
             // A template may take no index, the list may be shorter, and the item may fail or
             // not fit: a refused realization changes nothing.
             let before = session.clone();
-            match session
-                .realize_item(request(Some("Index")))
-                .or_else(|_| session.realize_item(request(None)))
-            {
-                Ok(_) => seen.realized += 1,
+            let step = |index_param: Option<&str>| {
+                let mut body = json!({
+                    "element": element,
+                    "template": "ItemTemplate",
+                    "items": "ItemsSource",
+                    "index": index,
+                    "item": "Item",
+                });
+                if let Some(index_param) = index_param {
+                    body["indexParam"] = json!(index_param);
+                }
+                json!({ "realizeItem": body })
+            };
+            steps.push(step(Some("Index")));
+            let first = session.realize_item(request(Some("Index")));
+            if first.is_err() {
+                steps.push(step(None));
+            }
+            match first.or_else(|_| session.realize_item(request(None))) {
+                Ok(item) => {
+                    seen.realized += 1;
+                    if !before.realized_items().contains(&item) {
+                        realized.push(item);
+                    }
+                }
                 Err(_) => {
                     assert_eq!(
                         session.realized_items(),
@@ -458,14 +638,18 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
         }
         // One step in sixteen reloads the session with its own program.
         if random.below(16) == 0 {
+            if !reloads {
+                continue;
+            }
             let before = session.clone();
+            steps.push(json!({ "reload": script["program"] }));
             if let Some(reloaded) = reload(&at, program, &mut session, &mut random, seen) {
                 if options.keep_undo && random.below(3) == 0 {
                     // The host refuses the reload batch, at times after an input in the new
                     // epoch, and undoes the reload: the session before it is back, with the
                     // inputs it had pending, and the host keeps its mirror.
                     if random.below(2) == 0 {
-                        tap_some(&mut session, &reloaded, &mut random);
+                        tap_some(&mut session, &reloaded, &mut random, &mut steps);
                     }
                     session
                         .undo_flush()
@@ -473,6 +657,7 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
                     seen.undone_reloads += 1;
                     put_back(&at, &session, &before);
                     assert!(session.undo_flush().is_err(), "{at}: a second undo");
+                    steps.extend([json!({ "undoFlush": true }), json!({ "undoFlush": true })]);
                     if session.pending_inputs() == 0 {
                         rebuilt(&at, &session, &mirror, &mut random);
                     }
@@ -488,8 +673,10 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
         if options.keep_undo && random.below(8) == 0 {
             let resets = random.below(3) == 0;
             let written = if resets {
+                steps.push(json!({ "reset": true }));
                 session.reset().ok().map(Some)
             } else if session.pending_inputs() > 0 {
+                steps.push(json!({ "flush": true }));
                 session.flush().ok()
             } else {
                 None
@@ -503,9 +690,9 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
                         Some(batch) => {
                             let mut reset = HostMirror::new();
                             reset.apply(&batch).expect("the reset batch");
-                            tap_some(&mut session, &reset, &mut random);
+                            tap_some(&mut session, &reset, &mut random, &mut steps);
                         }
-                        None => tap_some(&mut session, &mirror, &mut random),
+                        None => tap_some(&mut session, &mirror, &mut random, &mut steps),
                     }
                     seen.undone_with_inputs += 1;
                 }
@@ -518,6 +705,7 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
                 }
                 undone(&at, &session, &earlier, &mirror, &mut random);
                 assert!(session.undo_flush().is_err(), "{at}: a second undo");
+                steps.extend([json!({ "undoFlush": true }), json!({ "undoFlush": true })]);
             } else {
                 // The flush or the reset failed: the session is what the mirror shows.
                 rebuilt(&at, &session, &mirror, &mut random);
@@ -526,58 +714,91 @@ fn run(at: &str, program: &Program, script: &Json, seed: u64, iterations: u64, s
             continue;
         }
         match random.below(20) {
-            0..=8 => tap_some(&mut session, &mirror, &mut random),
-            9..=14 => match session.flush() {
-                Ok(batch) => {
-                    if let Some(batch) = batch {
+            0..=8 => tap_some(&mut session, &mirror, &mut random, &mut steps),
+            9..=14 => {
+                // The flush, and the one after it that has nothing to say.
+                steps.extend([json!({ "flush": true }), json!({ "flush": true })]);
+                flush(
+                    &at,
+                    &mut session,
+                    &mut mirror,
+                    &mut earlier,
+                    &mut random,
+                    seen,
+                );
+            }
+            15 => {
+                steps.push(json!({ "reset": true }));
+                match session.reset() {
+                    Ok(batch) => {
+                        mirror = HostMirror::new();
                         mirror
                             .apply(&batch)
                             .unwrap_or_else(|error| panic!("{at}: the mirror refuses: {error}"));
+                        rebuilt(&at, &session, &mirror, &mut random);
+                        earlier = session.clone();
                     }
-                    seen.item_failures += session.item_failures().len() as u64;
-                    rebuilt(&at, &session, &mirror, &mut random);
-                    earlier = session.clone();
-                    // Nothing changed since: a second flush has nothing to say.
-                    assert!(
-                        matches!(session.flush(), Ok(None)),
-                        "{at}: a flush after a flush writes a batch"
-                    );
+                    Err(_) => rebuilt(&at, &session, &mirror, &mut random),
                 }
-                Err(_) => {
-                    seen.failed_flushes += 1;
-                    // The session is what the host's tree shows, and its inputs are gone.
-                    rebuilt(&at, &session, &mirror, &mut random);
-                    assert!(
-                        matches!(session.flush(), Ok(None)),
-                        "{at}: a flush after a failed flush writes a batch"
-                    );
-                }
-            },
-            15 => match session.reset() {
-                Ok(batch) => {
-                    mirror = HostMirror::new();
-                    mirror
-                        .apply(&batch)
-                        .unwrap_or_else(|error| panic!("{at}: the mirror refuses: {error}"));
-                    rebuilt(&at, &session, &mirror, &mut random);
-                    earlier = session.clone();
-                }
-                Err(_) => rebuilt(&at, &session, &mirror, &mut random),
-            },
+            }
             16 | 17 => {
                 // A value the boundary refuses changes nothing.
-                if session.set_arguments(&pools.arguments(&mut random)).is_ok() {
+                let arguments = pools.arguments(&mut random);
+                steps.push(json!({ "setArguments": written(&arguments) }));
+                if session.set_arguments(&arguments).is_ok() {
                     seen.argument_changes += 1;
                 }
             }
             _ => {
-                if session
-                    .set_environment(pools.environment(&mut random))
-                    .is_ok()
-                {
+                let roots = pools.roots(&mut random);
+                steps.push(json!({
+                    "setEnvironment": written(roots.iter().map(|(name, value)| (name, value)))
+                }));
+                if session.set_environment(Environment::root(roots)).is_ok() {
                     seen.environment_changes += 1;
                 }
             }
+        }
+    }
+    if let Some(dir) = emit_root() {
+        let limits = Json::Object(limits);
+        emit(&dir, corpus, source, script, seed, &limits, steps, &session);
+    }
+}
+
+/// Flushes the session, applies what it writes to the mirror and checks it against the model,
+/// after a failed flush too, and flushes again: nothing changed since, so that writes nothing.
+fn flush(
+    at: &str,
+    session: &mut Session,
+    mirror: &mut HostMirror,
+    earlier: &mut Session,
+    random: &mut Random,
+    seen: &mut Seen,
+) {
+    match session.flush() {
+        Ok(batch) => {
+            if let Some(batch) = batch {
+                mirror
+                    .apply(&batch)
+                    .unwrap_or_else(|error| panic!("{at}: the mirror refuses: {error}"));
+            }
+            seen.item_failures += session.item_failures().len() as u64;
+            rebuilt(at, session, mirror, random);
+            *earlier = session.clone();
+            assert!(
+                matches!(session.flush(), Ok(None)),
+                "{at}: a flush after a flush writes a batch"
+            );
+        }
+        Err(_) => {
+            seen.failed_flushes += 1;
+            // The session is what the host's tree shows, and its inputs are gone.
+            rebuilt(at, session, mirror, random);
+            assert!(
+                matches!(session.flush(), Ok(None)),
+                "{at}: a flush after a failed flush writes a batch"
+            );
         }
     }
 }
@@ -628,7 +849,9 @@ fn every_script_root_survives_random_inputs() {
             None => base..base + seeds,
         };
         for seed in range {
-            run(&at, &linked, &script, seed, iterations, &mut seen);
+            run(
+                &at, &corpus, &linked, path, &script, seed, iterations, &mut seen,
+            );
             runs += 1;
         }
     }
@@ -656,10 +879,13 @@ fn every_script_root_survives_random_inputs() {
         assert!(seen.realized > 0, "no item realized");
         assert!(seen.released > 0, "no item released");
         assert!(seen.item_failures > 0, "no realized item failed in a flush");
-        assert!(seen.reloads > 0, "no reload");
+        assert!(seen.reloads > 0 || without_reloads(), "no reload");
         assert!(seen.undone_flushes > 0, "no undone flush");
         assert!(seen.undone_resets > 0, "no undone reset");
         assert!(seen.undone_with_inputs > 0, "no undo after a later input");
-        assert!(seen.undone_reloads > 0, "no undone reload");
+        assert!(
+            seen.undone_reloads > 0 || without_reloads(),
+            "no undone reload"
+        );
     }
 }
