@@ -255,37 +255,41 @@
 
 ## 12. Part C2: the DOM sink
 
-- [ ] 12.1 `packages/web/src/session/`: `DomSink` sharing `DomApplier`'s setter table, namespaces
+- [x] 12.1 `packages/web/src/session/`: `DomSink` sharing `DomApplier`'s setter table, namespaces
       and factory contract; the dense node table; template build once and clone with hole paths;
       text updated in place; reset disposing factory views.
-- [ ] 12.2 `listen(element, type, field, args?)` on `ExternalContext` in both `DomSink` and
+- [x] 12.2 `listen(element, type, field, args?)` on `ExternalContext` in both `DomSink` and
       `DomApplier`: one capture-phase container listener per event type, the nearest listening
       element from the target for a bubbling event and the target alone for one that does not,
       `dispatchActions` in the sink and `encodeDispatch` in the applier; freed and reset contexts
       send nothing.
-- [ ] 12.3 `mountSession` with `components`, `flush` (`"microtask"` and `"sync"`), `onDispatched`,
+- [x] 12.3 `mountSession` with `components`, `flush` (`"microtask"` and `"sync"`), `onDispatched`,
       `onError` (falling back to `console.error` where `reportError` is not defined, tested under
       Node) and `startSession`, as D11 defines them.
-- [ ] 12.4 `package.json`: the `./session` export, `@nx-lang/ir-runtime` as a peer marked optional;
+- [x] 12.4 `package.json`: the `./session` export, `@nx-lang/ir-runtime` as a peer marked optional;
       a test that a bundle of the root entry holds no `ir-runtime` module.
-- [ ] 12.5 `test/session.test.ts` (jsdom): DOM equivalence with `DomApplier` after every flush and
+- [x] 12.5 `test/session.test.ts` (jsdom): DOM equivalence with `DomApplier` after every flush and
       reset for every script with no realized item, undo or reload step, with one set of
       factories; the template-clone count; text updated in place; one listener per event type;
       a non-bubbling event delegated to its target and not to a listening ancestor; a throwing
       factory breaking the session until `reset`.
-- [ ] 12.6 `packages/web/README.md` (`DomSink`, `mountSession`, `listen`, capture-phase delegation).
+- [x] 12.6 `packages/web/README.md` (`DomSink`, `mountSession`, `listen`, capture-phase delegation).
 
 ## 13. Part C2: the gate run
 
-- [ ] 13.1 Move the NX app's `Rows` and `Command` factories to `listen`, add the NX `DomSink` and
+- [x] 13.1 Move the NX app's `Rows` and `Command` factories to `listen`, add the NX `DomSink` and
       the TypeScript byte path with `DomApplier` columns. Place the tbody's rows as the owner
       answers open question 14 (recommended: NX's own list ops, not `Rows`' `reconcile`), and
       write `data-id` and `aria-hidden` if hyphenated attribute names have landed
-      (`specs/future.md`).
-- [ ] 13.2 Run the gate on the machine the owner names, commit the JSON under
+      (`specs/future.md`). *As built: the `tbody` is intrinsic and NX's list ops place its rows
+      (the owner's answer to question 14); a `DataTable` factory makes the `table` and takes the
+      rows' clicks with one `listen`; hyphenated attributes have not landed, so the id is still
+      read from the first cell and the glyph has no `aria-hidden`.*
+- [ ] 13.2 *(Not in part C2: waits for the owner's quiet machine; indicative passes of this
+      container are in As built (part C2).)* Run the gate on the machine the owner names, commit the JSON under
       `packages/web/bench/jfb/results/`, and record the result in the PR and in *As built*; a miss
       follows D12's rule.
-- [ ] 13.3 Sizes (minified, gzipped) of the root entry, both `session` bundles and
+- [x] 13.3 Sizes (minified, gzipped) of the root entry, both `session` bundles and
       `@nx-lang/web/session`, before and after, in the PR.
 
 ## 14. Every part
