@@ -2563,7 +2563,7 @@ object again is not seen to have changed it; the README says to pass a new objec
   `Object.freeze` what is held in the metered build so the tests and a debugging host see the
   misuse, and name all three effects in the README, not only the passed-again case.
 
-### 🔴 Open - RF66 `Evaluation.nesting`'s comment still says a throw abandons the whole evaluation
+### 🟡 Fixed - RF66 `Evaluation.nesting`'s comment still says a throw abandons the whole evaluation
 
 - **Severity:** Low
 - **Confidence:** High
@@ -2573,8 +2573,12 @@ object again is not seen to have changed it; the README says to pass a new objec
   states the assumption that RF62's side bug came from.
 - **Recommendation:** Say that a throw out of `evalNode` leaves the count raised, and that a
   caller that catches and goes on (`guarded`) puts it back.
+- **Fix (2026-12-10):** The comment on `Evaluation.nesting` (`src/evaluate.ts`) now says that a
+  throw out of `evalNode` leaves the count raised, that nothing unwinds it, and that a caller that
+  catches a failure and goes on with the same evaluation (`guarded` in `session/items.ts`) puts
+  back the count it noted. A comment only; no behaviour changed.
 
-### 🔴 Open - RF67 The nightly's reproduce command for a failing writing run names a debug build
+### 🟡 Fixed - RF67 The nightly's reproduce command for a failing writing run names a debug build
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -2590,6 +2594,15 @@ object again is not seen to have changed it; the README says to pass a new objec
 - **Recommendation:** Give `--release` and the two `CARGO_PROFILE_RELEASE_*` settings in both
   reproduce commands of the summary (or a debug command and a note that a stack-bound failure may
   need the release one).
+- **Fix (2026-12-10):** "Name the failing seed" (`thorough.yml`) gives `cargo test --release` with
+  `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true` and `CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true`
+  for a failure of either Rust run (the stress run and the run that writes the scripts share the
+  one command template), and says under it that a debug build may stop a deep program at another
+  step with another limit. The two commands in the file's header are the release ones too, and the
+  header says that the test's own message gives the command without `--release`. The step was run
+  here against a log of a writing-run failure (seed 91234000, step 122) and its summary read. The
+  message the Rust test itself prints (`session_stress.rs`) is unchanged: it cannot know its
+  build's profile settings.
 
 ## Verification 2026-12-10 07:22
 

@@ -12,11 +12,16 @@
 # runs it again locally, which the job summary repeats:
 #
 #   NX_SESSION_STRESS_SEED=<seed> NX_SESSION_STRESS_ITERATIONS=<step> \
-#     cargo test -p nx-ir-runtime --test session_stress
+#     CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
+#     cargo test --release -p nx-ir-runtime --test session_stress
+#
+# That is the build this job runs, and the one to reproduce with: a debug build runs out of stack
+# sooner and may stop a deep program at another step with another limit. The test's own message
+# gives the command without `--release`.
 #
 # The whole run again: NX_SESSION_STRESS_BASE_SEED=<base seed> NX_SESSION_STRESS_SEEDS=500
-# NX_SESSION_STRESS_ITERATIONS=100, best with `--release` and the two `CARGO_PROFILE_RELEASE_*`
-# settings below. The log and the job summary give the base seed.
+# NX_SESSION_STRESS_ITERATIONS=100, with the same build. The log and the job summary give the base
+# seed.
 #
 # The same seeds are then run once more without reloads, which the TypeScript session does not
 # have, and written as session scripts (`NX_SESSION_STRESS_EMIT`, `NX_SESSION_STRESS_NO_RELOAD`),
@@ -27,7 +32,8 @@
 #
 #   NX_SESSION_STRESS_SEED=<seed> NX_SESSION_STRESS_ITERATIONS=<iterations> \
 #     NX_SESSION_STRESS_EMIT=<dir> NX_SESSION_STRESS_NO_RELOAD=1 \
-#     cargo test -p nx-ir-runtime --features metered --test session_stress
+#     CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
+#     cargo test --release -p nx-ir-runtime --features metered --test session_stress
 #   pnpm --filter "@nx-lang/ir-runtime..." build
 #   NX_SESSION_STRESS_DIR=<dir> NX_SCRIPT_ONLY=<script> node runtime/typescript/test/session-stress.test.mjs
 name: 🎲 Thorough tests
@@ -274,7 +280,12 @@ jobs:
           echo
           echo "\`\`\`"
           echo "${settings}NX_SESSION_STRESS_SEED=${seed} NX_SESSION_STRESS_ITERATIONS=${step} \\"
-          echo "  cargo test -p nx-ir-runtime${features} --test session_stress"
+          echo "  CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \\"
+          echo "  cargo test --release -p nx-ir-runtime${features} --test session_stress"
           echo "\`\`\`"
+          echo
+          echo "That is this run's build. A debug build runs out of stack sooner, so it may stop a deep"
+          echo "program at another step with another limit (\`maxStackBytes\` where this build reaches"
+          echo "\`maxValueNesting\`)."
         } >> "$GITHUB_STEP_SUMMARY"
       shell: bash

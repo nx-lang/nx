@@ -146,8 +146,9 @@ export interface Evaluation {
   /** The operations left: `Infinity` when the host set no budget, which subtraction leaves alone. */
   remaining: number;
   /**
-   * How many `evalNode` calls are in progress. A throw abandons the whole evaluation, so a failed
-   * call needs no unwinding.
+   * How many `evalNode` calls are in progress. A throw out of `evalNode` leaves the count raised:
+   * nothing unwinds it. A caller that catches a failure and goes on with the same evaluation
+   * (`guarded` in `session/items.ts`, for an item that fails alone) puts back the count it noted.
    */
   nesting: number;
   /**
