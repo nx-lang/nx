@@ -8,6 +8,7 @@ import { NxFragment } from "../evaluate.js";
 import { fail } from "../image.js";
 import { eachString } from "./commit.js";
 import { internal, sameWritten } from "./engine.js";
+import { dropItems, dropRealized, visitItem, visitItems } from "./items.js";
 import { Mark, compRef } from "./journal.js";
 import { CellKind, ROOT, aroundOf, cellRef, environmentOf, sameScope, } from "./live.js";
 import { blockKind, blockRefs, buildBranch, buildRow, emitInstance, holeValue, holdPlaced, itemsOf, placeItem, placedLen, propValue, propsAt, refs, refsInto, rootArguments, rootProps, rootValue, rowLen, runFor, runIf, runLeaf, runOverride, runPlain, runProp, runProps, setEmits, setEntry, setProps, signature, } from "./place.js";
@@ -54,8 +55,12 @@ export function update(engine) {
         return internal("A flush left a computation marked.");
     }
 }
-function visit(engine, id) {
+export function visit(engine, id) {
     const tables = engine.tables;
+    if (engine.live.realized(id) !== undefined) {
+        visitItem(engine, id);
+        return;
+    }
     if (!hasWork(engine, id) || !engine.live.holds(id)) {
         return;
     }
@@ -75,6 +80,8 @@ function visit(engine, id) {
     for (const child of under) {
         visit(engine, child);
     }
+    // The realized items of an instance's elements, after the instance's own content.
+    visitItems(engine, id);
     if (under.some((child) => hasWork(engine, child)) || tables.isMarked(id)) {
         return internal("A flush marked a computation it had already passed.");
     }
@@ -98,7 +105,7 @@ export function placedSlots(placed, out) {
     }
 }
 /** The slots under `id`, in the order a flush visits them. */
-function children(engine, id) {
+export function children(engine, id) {
     const slot = engine.live.get(id);
     if (slot === undefined) {
         return [];
@@ -109,6 +116,7 @@ function children(engine, id) {
             return one(slot.child);
         case "component":
         case "row":
+        case "realized":
             return one(slot.body);
         case "instance": {
             const out = [];
@@ -145,7 +153,7 @@ function children(engine, id) {
  * Takes the mark of a computation, and returns whether it must run: one marked to run does, and
  * one marked to be checked does unless its record still holds in the environment of its place.
  */
-function takeMark(engine, at) {
+export function takeMark(engine, at) {
     const mark = engine.tables.clearMark(at);
     const comp = engine.live.compOf(at);
     if (mark !== Mark.check) {
@@ -713,7 +721,7 @@ function adjust(engine, id, delta) {
     let at = live.get(id)?.parent;
     while (at !== undefined) {
         const slot = live.get(at);
-        if (slot === undefined || slot.kind === "instance" || slot.kind === "root") {
+        if (slot === undefined || slot.kind === "instance" || slot.kind === "root" || slot.kind === "realized") {
             break;
         }
         if (slot.kind === "block") {
@@ -740,6 +748,8 @@ function sinkOf(engine, id) {
         switch (slot.kind) {
             case "root":
                 return { k: "root" };
+            case "realized":
+                return { k: "item", item: parent };
             case "component":
                 break;
             case "row": {
@@ -829,6 +839,12 @@ function changedAt(engine, id, changes) {
                 engine.emit({ op: "root", value: rootValue(engine) });
             }
             return;
+        case "item":
+            // An item's content is written whole, once, after the flush has visited it.
+            if (live.realized(sink.item) !== undefined) {
+                live.writableRealized(sink.item).dirty = true;
+            }
+            return;
         case "value": {
             const instance = live.instance(sink.instance);
             if (instance === undefined) {
@@ -844,6 +860,7 @@ function changedAt(engine, id, changes) {
                 return internal("A hole's node has no id.");
             }
             const node = instance.base + offset;
+            engine.touch(node, shape.field);
             const len = live.block(instance.holes[sink.hole])?.len ?? 0;
             let was = len;
             for (const change of changes) {
@@ -860,6 +877,7 @@ function changedAt(engine, id, changes) {
             return;
         }
         case "list":
+            engine.touch(sink.node, sink.field);
             listOps(engine, sink.node, sink.field, sink.offset, changes);
     }
 }
@@ -881,7 +899,7 @@ function listOps(engine, node, field, offset, changes) {
     }
 }
 // ---------------------------------------------------------------------------------------- dropping
-function forget(engine, at, comp) {
+export function forget(engine, at, comp) {
     if (comp.inputs.length > 0) {
         engine.links.push([at, comp.inputs, []]);
     }
@@ -981,6 +999,13 @@ export function dropSlot(engine, id, top) {
             for (const block of slot.holes) {
                 dropSlot(engine, block, false);
             }
+            // The items of its elements are released with it, before its nodes are freed.
+            for (const [, item] of slot.realized) {
+                dropSlot(engine, item, true);
+            }
+            return;
+        case "realized":
+            dropRealized(engine, id, slot);
             return;
         case "block": {
             forget(engine, compRef(id, 0), slot.comp);
@@ -1088,9 +1113,12 @@ function againBlock(engine, id) {
  */
 export function reset(engine) {
     const live = engine.live;
+    // A reset releases every realized item: the reset batch holds no item op.
+    dropItems(engine);
     engine.ops = [];
     engine.frees = [];
     engine.released = [];
+    engine.orphans = [];
     live.writableRuns.clear();
     live.liveNodes = 0;
     live.sequence = 0;
@@ -1137,13 +1165,35 @@ export function setArguments(engine, root, args) {
     });
     return changed;
 }
-/** The ops of a call, with the nodes it freed after them, ascending and each once. */
+/**
+ * The ops of a call: its own, then the items whose index changed, the items it released and the
+ * nodes it freed, ascending and each once. The runs taken for content that failed are given back
+ * with those the call freed.
+ */
 export function finish(engine) {
     const ops = engine.ops;
+    ops.push(...engine.itemIndex);
+    engine.itemIndex = [];
+    // A released item's nested items come before it, and siblings in ascending id.
+    const releases = engine.itemRelease.slice().sort((left, right) => {
+        const shared = Math.min(left.length, right.length);
+        for (let index = 0; index < shared; index += 1) {
+            if (left[index] !== right[index]) {
+                return left[index] - right[index];
+            }
+        }
+        return right.length - left.length;
+    });
+    engine.itemRelease = [];
+    for (const chain of releases) {
+        ops.push({ op: "itemRelease", item: chain[chain.length - 1] });
+    }
     const frees = [...new Set(engine.frees)].sort((left, right) => left - right);
     for (const node of frees) {
         ops.push({ op: "free", node });
     }
+    engine.released.push(...engine.orphans);
+    engine.orphans = [];
     return ops;
 }
 void aroundOf;

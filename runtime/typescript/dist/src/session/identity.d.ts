@@ -56,6 +56,13 @@ export type Step =
     readonly kind: "component";
     readonly module: number;
     readonly index: number;
+}
+/** A realized item, by its element's stream node, its template field and its key. */
+ | {
+    readonly kind: "realized";
+    readonly tnode: number;
+    readonly template: number;
+    readonly key: string;
 };
 /** The item of a leaf being placed: the leaf, the item's position and value, and how many instances it has placed so far. */
 export interface Placing {

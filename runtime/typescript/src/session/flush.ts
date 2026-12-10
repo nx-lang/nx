@@ -10,6 +10,7 @@ import { NxFragment } from "../evaluate.js";
 import { fail } from "../image.js";
 import { eachString, type SOp, type Sv } from "./commit.js";
 import { internal, sameWritten, type Engine, type PropHoles, type StreamInfo } from "./engine.js";
+import { dropItems, dropRealized, visitItem, visitItems } from "./items.js";
 import { Mark, compRef, type CompRef } from "./journal.js";
 import {
   CellKind, ROOT, aroundOf, cellRef, environmentOf, sameScope, type CellRef, type Comp, type Ctx, type Id, type Item, type Placed,
@@ -33,7 +34,9 @@ type Sink =
   /** The whole value of a hole of an instance; `offset` is where the block's items start in it. */
   | { readonly k: "value"; readonly instance: Id; readonly hole: number; readonly offset: number }
   /** Some of the items of a content list. */
-  | { readonly k: "list"; readonly node: number; readonly field: number; readonly offset: number };
+  | { readonly k: "list"; readonly node: number; readonly field: number; readonly offset: number }
+  /** The content of a realized item, which is written whole. */
+  | { readonly k: "item"; readonly item: Id };
 
 /** Sets the engine's hooks a flush answers. */
 export function attach(engine: Engine): void {
@@ -83,8 +86,12 @@ export function update(engine: Engine): void {
   }
 }
 
-function visit(engine: Engine, id: Id): void {
+export function visit(engine: Engine, id: Id): void {
   const tables = engine.tables;
+  if (engine.live.realized(id) !== undefined) {
+    visitItem(engine, id);
+    return;
+  }
   if (!hasWork(engine, id) || !engine.live.holds(id)) {
     return;
   }
@@ -103,6 +110,8 @@ function visit(engine: Engine, id: Id): void {
   for (const child of under) {
     visit(engine, child);
   }
+  // The realized items of an instance's elements, after the instance's own content.
+  visitItems(engine, id);
   if (under.some((child) => hasWork(engine, child)) || tables.isMarked(id)) {
     return internal("A flush marked a computation it had already passed.");
   }
@@ -128,7 +137,7 @@ export function placedSlots(placed: Placed, out: Id[]): void {
 }
 
 /** The slots under `id`, in the order a flush visits them. */
-function children(engine: Engine, id: Id): Id[] {
+export function children(engine: Engine, id: Id): Id[] {
   const slot = engine.live.get(id);
   if (slot === undefined) {
     return [];
@@ -139,6 +148,7 @@ function children(engine: Engine, id: Id): Id[] {
       return one(slot.child);
     case "component":
     case "row":
+    case "realized":
       return one(slot.body);
     case "instance": {
       const out: Id[] = [];
@@ -176,7 +186,7 @@ function children(engine: Engine, id: Id): Id[] {
  * Takes the mark of a computation, and returns whether it must run: one marked to run does, and
  * one marked to be checked does unless its record still holds in the environment of its place.
  */
-function takeMark(engine: Engine, at: CompRef): boolean {
+export function takeMark(engine: Engine, at: CompRef): boolean {
   const mark = engine.tables.clearMark(at);
   const comp = engine.live.compOf(at);
   if (mark !== Mark.check) {
@@ -751,7 +761,7 @@ function adjust(engine: Engine, id: Id, delta: number): void {
   let at = live.get(id)?.parent;
   while (at !== undefined) {
     const slot: Slot | undefined = live.get(at);
-    if (slot === undefined || slot.kind === "instance" || slot.kind === "root") {
+    if (slot === undefined || slot.kind === "instance" || slot.kind === "root" || slot.kind === "realized") {
       break;
     }
     if (slot.kind === "block") {
@@ -779,6 +789,8 @@ function sinkOf(engine: Engine, id: Id): Sink {
     switch (slot.kind) {
       case "root":
         return { k: "root" };
+      case "realized":
+        return { k: "item", item: parent };
       case "component":
         break;
       case "row": {
@@ -868,6 +880,12 @@ function changedAt(engine: Engine, id: Id, changes: readonly Change[]): void {
         engine.emit({ op: "root", value: rootValue(engine) });
       }
       return;
+    case "item":
+      // An item's content is written whole, once, after the flush has visited it.
+      if (live.realized(sink.item) !== undefined) {
+        live.writableRealized(sink.item).dirty = true;
+      }
+      return;
     case "value": {
       const instance = live.instance(sink.instance);
       if (instance === undefined) {
@@ -883,6 +901,7 @@ function changedAt(engine: Engine, id: Id, changes: readonly Change[]): void {
         return internal("A hole's node has no id.");
       }
       const node = instance.base + offset;
+      engine.touch(node, shape.field);
       const len = live.block(instance.holes[sink.hole])?.len ?? 0;
       let was = len;
       for (const change of changes) {
@@ -898,6 +917,7 @@ function changedAt(engine: Engine, id: Id, changes: readonly Change[]): void {
       return;
     }
     case "list":
+      engine.touch(sink.node, sink.field);
       listOps(engine, sink.node, sink.field, sink.offset, changes);
   }
 }
@@ -922,7 +942,7 @@ function listOps(engine: Engine, node: number, field: number, offset: number, ch
 
 // ---------------------------------------------------------------------------------------- dropping
 
-function forget(engine: Engine, at: CompRef, comp: Comp): void {
+export function forget(engine: Engine, at: CompRef, comp: Comp): void {
   if (comp.inputs.length > 0) {
     engine.links.push([at, comp.inputs, []]);
   }
@@ -1027,6 +1047,13 @@ export function dropSlot(engine: Engine, id: Id, top: boolean): void {
       for (const block of slot.holes) {
         dropSlot(engine, block, false);
       }
+      // The items of its elements are released with it, before its nodes are freed.
+      for (const [, item] of slot.realized) {
+        dropSlot(engine, item, true);
+      }
+      return;
+    case "realized":
+      dropRealized(engine, id, slot);
       return;
     case "block": {
       forget(engine, compRef(id, 0), slot.comp);
@@ -1138,9 +1165,12 @@ function againBlock(engine: Engine, id: Id): void {
  */
 export function reset(engine: Engine): void {
   const live = engine.live;
+  // A reset releases every realized item: the reset batch holds no item op.
+  dropItems(engine);
   engine.ops = [];
   engine.frees = [];
   engine.released = [];
+  engine.orphans = [];
   live.writableRuns.clear();
   live.liveNodes = 0;
   live.sequence = 0;
@@ -1190,13 +1220,35 @@ export function setArguments(engine: Engine, root: string, args: NxHostRecord): 
   return changed;
 }
 
-/** The ops of a call, with the nodes it freed after them, ascending and each once. */
+/**
+ * The ops of a call: its own, then the items whose index changed, the items it released and the
+ * nodes it freed, ascending and each once. The runs taken for content that failed are given back
+ * with those the call freed.
+ */
 export function finish(engine: Engine): SOp[] {
   const ops = engine.ops;
+  ops.push(...engine.itemIndex);
+  engine.itemIndex = [];
+  // A released item's nested items come before it, and siblings in ascending id.
+  const releases = engine.itemRelease.slice().sort((left, right) => {
+    const shared = Math.min(left.length, right.length);
+    for (let index = 0; index < shared; index += 1) {
+      if (left[index] !== right[index]) {
+        return left[index]! - right[index]!;
+      }
+    }
+    return right.length - left.length;
+  });
+  engine.itemRelease = [];
+  for (const chain of releases) {
+    ops.push({ op: "itemRelease", item: chain[chain.length - 1]! });
+  }
   const frees = [...new Set(engine.frees)].sort((left, right) => left - right);
   for (const node of frees) {
     ops.push({ op: "free", node });
   }
+  engine.released.push(...engine.orphans);
+  engine.orphans = [];
   return ops;
 }
 

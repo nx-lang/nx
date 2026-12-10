@@ -1497,8 +1497,9 @@ class TableReader {
                 const bases = this.#list(cursor, () => this.#ref(cursor));
                 const isAbstract = cursor.next() !== 0;
                 const updateTarget = this.#optRef(cursor);
-                // The key fields were validated with the entry, and this runtime keys nothing by them.
-                prepared = { tag: "record", fields, bases, isAbstract, updateTarget };
+                // The key fields were validated with the entry: a session matches its realized items by them.
+                const keyFields = cursor.finished ? [] : this.#list(cursor, () => cursor.next());
+                prepared = { tag: "record", fields, bases, isAbstract, updateTarget, keyFields };
                 break;
             }
             case declarationKinds.component: {

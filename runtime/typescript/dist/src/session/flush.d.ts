@@ -7,7 +7,8 @@
 import type { NxCanonicalValue, NxHostRecord } from "../host.js";
 import { type SOp, type Sv } from "./commit.js";
 import { type Engine } from "./engine.js";
-import { type CellRef, type Ctx, type Id, type Placed } from "./live.js";
+import { type CompRef } from "./journal.js";
+import { type CellRef, type Comp, type Ctx, type Id, type Placed } from "./live.js";
 /** A change of the items a block's content is, at offsets in that content. */
 export type Change = {
     readonly k: "set";
@@ -34,14 +35,23 @@ export declare function write(engine: Engine, cell: CellRef, value: NxCanonicalV
 export declare function markEntries(engine: Engine, source: Id, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean): void;
 /** Runs every marked computation of the tree, from the root. */
 export declare function update(engine: Engine): void;
+export declare function visit(engine: Engine, id: Id): void;
 /** The slots a placed item made, outermost first. */
 export declare function placedSlots(placed: Placed, out: Id[]): void;
+/** The slots under `id`, in the order a flush visits them. */
+export declare function children(engine: Engine, id: Id): Id[];
+/**
+ * Takes the mark of a computation, and returns whether it must run: one marked to run does, and
+ * one marked to be checked does unless its record still holds in the environment of its place.
+ */
+export declare function takeMark(engine: Engine, at: CompRef): boolean;
 /**
  * Makes the items of a leaf the items `values` gives, keeping what is the same: an item whose
  * value is unchanged, and an instance the fragment in its place would make again. Returns whether
  * the items of the stream changed.
  */
 export declare function reconcile(engine: Engine, id: Id, ctx: Ctx, given: readonly NxCanonicalValue[], listed: boolean): boolean;
+export declare function forget(engine: Engine, at: CompRef, comp: Comp): void;
 /**
  * Drops what was placed for an item: its instances, component instances and their state, their
  * computations and records, the tokens of its handlers and its nodes. `top` is whether the item
@@ -56,5 +66,9 @@ export declare function dropSlot(engine: Engine, id: Id, top: boolean): void;
 export declare function reset(engine: Engine): void;
 /** Binds the root's arguments again, writing each cell, and returns whether any changed. */
 export declare function setArguments(engine: Engine, root: string, args: NxHostRecord): boolean;
-/** The ops of a call, with the nodes it freed after them, ascending and each once. */
+/**
+ * The ops of a call: its own, then the items whose index changed, the items it released and the
+ * nodes it freed, ascending and each once. The runs taken for content that failed are given back
+ * with those the call freed.
+ */
 export declare function finish(engine: Engine): SOp[];

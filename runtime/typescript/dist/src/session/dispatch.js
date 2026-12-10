@@ -42,6 +42,39 @@ export function ownerOf(engine, scope) {
     return undefined;
 }
 /**
+ * The realized item whose function body, outside any component, made the scope: where a handler
+ * made there runs. `undefined` for any other scope.
+ */
+export function itemOf(engine, scope) {
+    const live = engine.live;
+    let at = scope;
+    while (at !== undefined) {
+        if (!live.alive(at)) {
+            return undefined;
+        }
+        const slot = live.get(at.id);
+        switch (slot?.kind) {
+            case "realized":
+                return at.id;
+            case "component":
+                if (at.body) {
+                    return undefined;
+                }
+                at = slot.made?.creator;
+                break;
+            case "instance":
+                at = slot.made.creator;
+                break;
+            case "row":
+                at = slot.parent === undefined ? undefined : scopeAt(live, slot.parent);
+                break;
+            default:
+                return undefined;
+        }
+    }
+    return undefined;
+}
+/**
  * Runs `handler` with `action`, and what it returns: a state update patches its owner, an emitted
  * action runs the handler bound to that emit, and anything else is added to `effects`.
  */
@@ -85,7 +118,10 @@ export function runHandler(engine, handler, action, depth, effects) {
         const kind = ownerSlot?.declaration.kind;
         const key = ownerSlot === undefined ? undefined : `${ownerSlot.linked.module.identity}::${ownerSlot.declaration.name}`;
         const liveState = owned !== undefined && kind?.tag === "component" && handler.owner === key ? { component: kind, state: owned.state } : undefined;
-        const environment = owned?.environment ?? [];
+        // A handler with no owner that a realized item's function body made runs in the environment
+        // of the item's position.
+        const item = owned !== undefined || scope === undefined ? undefined : itemOf(engine, scope);
+        const environment = owned?.environment ?? (item === undefined ? [] : environmentOf(live, item, false));
         results = engine.outside(() => forcing(engine.evaluation, () => engine.inEnvironment(context, handler.body, environment, [], () => invokeHandler(engine.program, handler, action, liveState, engine.evaluation))));
     }
     finally {

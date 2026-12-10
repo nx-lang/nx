@@ -67,6 +67,8 @@ export type Body = Common & (
   | { readonly what: "state"; readonly component: PreparedDeclaration }
   /** The root function's parameters, bound to the host's arguments by name, a default evaluated for one left out. */
   | { readonly what: "arguments"; readonly function: PreparedDeclaration; readonly arguments: NxHostRecord }
+  /** The parameters of a realized item's function, bound to values by position, a default evaluated for one left out. */
+  | { readonly what: "parameters"; readonly function: PreparedDeclaration; readonly values: readonly (NxCanonicalValue | undefined)[] }
 );
 
 /**
@@ -347,6 +349,8 @@ export const irBodies: HoleBodies = {
         const read = readNamedHostArguments(body.arguments, kind.params, context.evaluation);
         return bindParameters(context.program, context.linked, declaration, read, context.evaluation, 0, true).frame;
       }
+      case "parameters":
+        return bindParameters(context.program, context.linked, body.function, body.values, context.evaluation, 0, false).frame;
     }
   },
 };

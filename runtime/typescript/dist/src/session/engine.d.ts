@@ -14,7 +14,7 @@
 import { type DerivedSource, type EnvironmentTrack, type KeptInput, type NxEnvironment } from "../environment.js";
 import { NxFragment, evalNode, type EngineHooks, type EvalContext, type Evaluation } from "../evaluate.js";
 import type { NxCanonicalValue } from "../host.js";
-import { type NxIrImage, type NxPreparedModule, type PreparedDeclaration } from "../image.js";
+import { NxIrRuntimeError, type NxIrImage, type NxPreparedModule, type PreparedDeclaration } from "../image.js";
 import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Body, HoleBodies } from "./bodies.js";
 import { type IrTemplate, type StreamTemplate } from "./derive.js";
@@ -247,6 +247,18 @@ export declare class Engine implements EngineHooks {
     placing: Placing[];
     /** The node id runs the call freed, which the next batch gives back. */
     released: (readonly [number, number])[];
+    /** The node id runs the call took, in order: each run's base and then its length. */
+    taken: number[];
+    /** The runs taken for content that failed and was put back: no op names them, and they are released when the batch is written. */
+    orphans: (readonly [number, number])[];
+    /** The `ITEM_INDEX` ops of the batch, in visit order, and the realized items it releases, each by its chain of ids. */
+    itemIndex: SOp[];
+    itemRelease: (readonly number[])[];
+    /** The element fields whose value the call changed, by node and field, in the order they were first changed. */
+    touched: Set<number>;
+    touchedLog: number[];
+    /** The realized items that failed in the flush, in visit order. */
+    itemFailures: (readonly [number, NxIrRuntimeError])[];
     /** Whether the evaluation under way made a fragment or a handler that captures the overrides around it, data, or anything that belongs to its scope. */
     readonly flags: Flags;
     tables: Journaled<unknown>;
@@ -267,6 +279,12 @@ export declare class Engine implements EngineHooks {
     countItems(count: number): void;
     /** Adds an op to the batch. */
     emit(op: SOp): void;
+    /** Starts the output of a call: no op, nothing freed, taken or released, and no item touched or failed. */
+    beginOutput(): void;
+    /** Notes that the call changed field `field` of node `node`. */
+    touch(node: number, field: number): void;
+    /** Whether the call changed field `field` of node `node`. */
+    isTouched(node: number, field: number): boolean;
     /**
      * Notes the schema and the derivations in force, for a call that may fail: Rust's session gives
      * each call a copy of its caches and takes them back only when the call succeeds. The schema is

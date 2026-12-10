@@ -96,6 +96,12 @@ export type Body = Common & (
     readonly what: "arguments";
     readonly function: PreparedDeclaration;
     readonly arguments: NxHostRecord;
+}
+/** The parameters of a realized item's function, bound to values by position, a default evaluated for one left out. */
+ | {
+    readonly what: "parameters";
+    readonly function: PreparedDeclaration;
+    readonly values: readonly (NxCanonicalValue | undefined)[];
 });
 /**
  * What the `items` body gives. The items of a range are not held: each is made when its row is

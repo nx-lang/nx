@@ -24,6 +24,7 @@ import { runHandler, type Produced } from "./dispatch.js";
 import { Engine, statics } from "./engine.js";
 import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath } from "./identity.js";
 import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
+import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
 import { Live } from "./live.js";
 import type { NxMeterReport } from "./meter.js";
@@ -136,7 +137,9 @@ export interface NxSession<R = Uint8Array> {
 type Discarded =
   | { readonly k: "dispatch"; readonly sequence: number }
   | { readonly k: "arguments" }
-  | { readonly k: "environment" };
+  | { readonly k: "environment" }
+  | { readonly k: "item"; readonly item: number }
+  | { readonly k: "released"; readonly item: number };
 
 function discardedName(input: Discarded): string {
   switch (input.k) {
@@ -146,6 +149,10 @@ function discardedName(input: Discarded): string {
       return "setArguments";
     case "environment":
       return "setEnvironment";
+    case "item":
+      return `realizeItem ${input.item}`;
+    case "released":
+      return `releaseItem ${input.item}`;
   }
 }
 
@@ -168,6 +175,23 @@ interface Held {
   readonly arguments: NxHostRecord;
   readonly environment: NxEnvironment;
   readonly live: Live;
+}
+
+/**
+ * What `undoFlush` puts back, kept by the last successful flush or reset of a session started with
+ * `keepUndo`: what the session held after the successful flush before it, moved here where it
+ * would have been dropped. The journal's first segment takes the tables back to it.
+ */
+interface Undo {
+  /** Whether the call was a reset, which changed the epoch and the dispatch sequence. */
+  readonly reset: boolean;
+  readonly held: Held;
+  /** The inputs the call flushed. */
+  readonly inputs: readonly Discarded[];
+  /** The item failures of the flush before the call. */
+  readonly itemFailures: readonly NxIrItemFailure[];
+  readonly epoch: number;
+  readonly inbound: number;
 }
 
 /** A failed flush's error: the runtime's diagnostics, with the inputs the session discarded named in the first one's note. */
@@ -342,6 +366,10 @@ class Session<R> implements NxSession<R> {
   #now: Held;
   #flushed: Held;
   #inputs: Discarded[] = [];
+  /** The realized items that failed in the last successful flush, in visit order. */
+  #itemFailures: readonly NxIrItemFailure[] = [];
+  /** What `undoFlush` puts back: nothing without `keepUndo`, before the first successful flush or reset, and after an undo. */
+  #undo: Undo | undefined;
   #epoch = 0;
   #inbound = 0;
   #fuel = 0;
@@ -372,6 +400,8 @@ class Session<R> implements NxSession<R> {
       this.#now = from.#now;
       this.#flushed = from.#flushed;
       this.#inputs = [...from.#inputs];
+      this.#itemFailures = from.#itemFailures;
+      this.#undo = from.#undo;
       this.#epoch = from.#epoch;
       this.#inbound = from.#inbound;
       this.#fuel = from.#fuel;
@@ -476,10 +506,7 @@ class Session<R> implements NxSession<R> {
         engine.tables = this.#tables;
         engine.limits = this.#limits;
         engine.live = live;
-        engine.ops = [];
-        engine.frees = [];
-        engine.released = [];
-        engine.placing = [];
+        engine.beginOutput();
         engine.meter.begin(this.#limits.maxFuel);
         engine.beginCall(keeping);
         saved = engine.meter.saveCounts();
@@ -763,24 +790,81 @@ class Session<R> implements NxSession<R> {
     return { effects, stale };
   }
 
-  realizeItem(_options: NxRealizeItemOptions): number {
+  realizeItem(options: NxRealizeItemOptions): number {
     this.#open();
-    return fail("nx-session-item", "This build of the runtime realizes no items.");
+    if (this.#sink !== undefined && this.#sink.takesItems !== true) {
+      fail("nx-session-item", "The session's sink takes no realized items.");
+    }
+    const given: unknown = options;
+    if (typeof given !== "object" || given === null) {
+      fail("nx-ir-options", "realizeItem takes an options object.");
+    }
+    const { node, template, items, index, item, indexParam } = given as { readonly [name: string]: unknown };
+    const id = (value: unknown, name: string): number =>
+      (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0xffffffff
+        ? value
+        : fail("nx-ir-options", `The ${name} option must be a non-negative integer.`));
+    const name = (value: unknown, option: string): string =>
+      (typeof value === "string" ? value : fail("nx-ir-options", `The ${option} option must be a string.`));
+    const request = {
+      node: id(node, "node"), template: name(template, "template"), items: name(items, "items"), index: id(index, "index"),
+      item: name(item, "item"), indexParam: indexParam === undefined ? undefined : name(indexParam, "indexParam"),
+    };
+    const held = this.#now;
+    const live = held.live.fork();
+    const mark = this.#tables.position;
+    const [realized, isNew] = this.#run(held.environment, live, () => undefined, undefined, (engine) => realizeItem(engine, request));
+    if (isNew) {
+      this.#now = { arguments: held.arguments, environment: held.environment, live };
+      this.#inputs.push({ k: "item", item: realized });
+    } else {
+      // An item the session holds already is not built again: what the call wrote is undone with
+      // the tree it is discarded with.
+      this.#tables.undoTo(mark);
+    }
+    return realized;
   }
 
-  releaseItem(_item: number): void {
+  releaseItem(item: number): void {
     this.#open();
-    fail("nx-session-item", "This build of the runtime realizes no items.");
+    const held = this.#now;
+    const live = held.live.fork();
+    const mark = this.#tables.position;
+    const found = this.#run(held.environment, live, () => undefined, undefined, (engine) => releaseItem(engine, item), false);
+    if (found) {
+      this.#now = { arguments: held.arguments, environment: held.environment, live };
+      this.#inputs.push({ k: "released", item });
+    } else {
+      this.#tables.undoTo(mark);
+    }
   }
 
   itemFailures(): readonly NxIrItemFailure[] {
     this.#open();
-    return [];
+    return this.#itemFailures;
   }
 
   undoFlush(): readonly string[] {
     this.#open();
-    return fail("nx-session-undo", this.#keepUndo ? "This build of the runtime undoes no flush." : "The session was started without keepUndo.");
+    const undo = this.#undo;
+    if (undo === undefined) {
+      return fail(
+        "nx-session-undo",
+        this.#keepUndo ? "The session has no flush to undo." : "The session was started without keepUndo, so it keeps no flush to undo.",
+      );
+    }
+    this.#undo = undefined;
+    this.#tables.undoFlush();
+    this.#now = undo.held;
+    this.#flushed = undo.held;
+    this.#itemFailures = undo.itemFailures;
+    if (undo.reset) {
+      this.#epoch = undo.epoch;
+      this.#inbound = undo.inbound;
+    }
+    const inputs = [...undo.inputs, ...this.#inputs];
+    this.#inputs = [];
+    return inputs.map(discardedName);
   }
 
   // ------------------------------------------------------------------------------------ output
@@ -793,11 +877,24 @@ class Session<R> implements NxSession<R> {
     throw withDiscarded(error, discarded);
   }
 
-  #settle(live: Live, held: Held): void {
-    this.#tables.settle(false);
+  /**
+   * Ends a successful flush or reset: the tables are the host's from here, `now` is what the
+   * session flushed, and no input is pending. With `keepUndo`, what the session held after the
+   * flush before goes into the undo slot, with the inputs the call flushed and the failures that
+   * flush left; the journal keeps the call's interval. Called before a reset changes the epoch and
+   * the dispatch sequence, so the slot holds the ones before it.
+   */
+  #settle(live: Live, held: Held, reset: boolean, failures: readonly NxIrItemFailure[]): void {
+    const keep = this.#keepUndo;
+    this.#tables.settle(keep);
+    const before = this.#flushed;
+    const itemFailures = this.#itemFailures;
+    this.#itemFailures = failures;
     this.#now = { arguments: held.arguments, environment: held.environment, live };
     this.#flushed = this.#now;
+    const inputs = this.#inputs;
     this.#inputs = [];
+    this.#undo = keep ? { reset, held: before, inputs, itemFailures, epoch: this.#epoch, inbound: this.#inbound } : undefined;
   }
 
   flush(): R | undefined {
@@ -806,6 +903,7 @@ class Session<R> implements NxSession<R> {
     // no copy of the tree to make.
     if (this.#inputs.length === 0) {
       this.#fuel = 0;
+      this.#itemFailures = [];
       if (metered) {
         this.#flushes.push({ ops: 0, cells: 0 });
       }
@@ -817,12 +915,14 @@ class Session<R> implements NxSession<R> {
     const sequence = live.sequence;
     let ops: SOp[];
     let written: Written;
+    let failures: readonly NxIrItemFailure[] = [];
     const start = this.#tables.position;
     const counts = this.#engine.meter.saveCounts();
     const caches = this.#engine.noteCaches();
     try {
       ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
         update(engine);
+        failures = engine.itemFailures.map(([item, error]) => ({ item, diagnostics: error.diagnostics }));
         return finish(engine);
       });
       const mark = this.#tables.position;
@@ -843,7 +943,7 @@ class Session<R> implements NxSession<R> {
       }
       return this.#failFlush(error);
     }
-    this.#settle(live, held);
+    this.#settle(live, held, false, failures);
     return this.#deliver(written, ops, false, epoch, sequence);
   }
 
@@ -854,12 +954,14 @@ class Session<R> implements NxSession<R> {
     const epoch = this.#epoch + 1;
     let ops: SOp[];
     let written: Written;
+    let failures: readonly NxIrItemFailure[] = [];
     const start = this.#tables.position;
     const counts = this.#engine.meter.saveCounts();
     const caches = this.#engine.noteCaches();
     try {
       ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
         update(engine);
+        failures = engine.itemFailures.map(([item, error]) => ({ item, diagnostics: error.diagnostics }));
         resetOutput(engine);
         const all = finish(engine);
         // The runs a reset gave up are free already.
@@ -884,7 +986,7 @@ class Session<R> implements NxSession<R> {
       }
       return this.#failFlush(error);
     }
-    this.#settle(live, held);
+    this.#settle(live, held, true, failures);
     this.#epoch = epoch;
     this.#inbound = 0;
     this.#broken = false;
@@ -907,6 +1009,8 @@ class Session<R> implements NxSession<R> {
     this.#program = released;
     this.#sink = undefined;
     this.#inputs = [];
+    this.#itemFailures = [];
+    this.#undo = undefined;
     this.#flushes = [];
     this.#opaque = undefined;
   }
@@ -957,6 +1061,14 @@ class Session<R> implements NxSession<R> {
           })),
           caches: Engine.internals!.dump(session.#engine),
           inputs: session.#inputs.map(discardedName),
+          itemFailures: session.#itemFailures.map((failure) => [failure.item, failure.diagnostics.map((diagnostic) => diagnostic.code)]),
+          undo: session.#undo === undefined
+            ? null
+            : {
+              reset: session.#undo.reset, held: point(session.#undo.held), inputs: session.#undo.inputs.map(discardedName),
+              itemFailures: session.#undo.itemFailures.map((failure) => failure.item), epoch: session.#undo.epoch,
+              inbound: session.#undo.inbound,
+            },
           epoch: session.#epoch,
           inbound: session.#inbound,
           broken: session.#broken,

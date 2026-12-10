@@ -707,6 +707,18 @@ export class Engine {
     placing = [];
     /** The node id runs the call freed, which the next batch gives back. */
     released = [];
+    /** The node id runs the call took, in order: each run's base and then its length. */
+    taken = [];
+    /** The runs taken for content that failed and was put back: no op names them, and they are released when the batch is written. */
+    orphans = [];
+    /** The `ITEM_INDEX` ops of the batch, in visit order, and the realized items it releases, each by its chain of ids. */
+    itemIndex = [];
+    itemRelease = [];
+    /** The element fields whose value the call changed, by node and field, in the order they were first changed. */
+    touched = new Set();
+    touchedLog = [];
+    /** The realized items that failed in the flush, in visit order. */
+    itemFailures = [];
     /** The environment of the computation running, and how many entries of what a handler would capture now were captured before it started. */
     #scope = [EMPTY, 0];
     /** Whether the evaluation under way made a fragment or a handler that captures the overrides around it, data, or anything that belongs to its scope. */
@@ -758,6 +770,32 @@ export class Engine {
     /** Adds an op to the batch. */
     emit(op) {
         this.ops.push(op);
+    }
+    /** Starts the output of a call: no op, nothing freed, taken or released, and no item touched or failed. */
+    beginOutput() {
+        this.ops = [];
+        this.frees = [];
+        this.released = [];
+        this.taken = [];
+        this.orphans = [];
+        this.itemIndex = [];
+        this.itemRelease = [];
+        this.touched = new Set();
+        this.touchedLog = [];
+        this.itemFailures = [];
+        this.placing = [];
+    }
+    /** Notes that the call changed field `field` of node `node`. */
+    touch(node, field) {
+        const key = node * 0x10000 + field;
+        if (!this.touched.has(key)) {
+            this.touched.add(key);
+            this.touchedLog.push(key);
+        }
+    }
+    /** Whether the call changed field `field` of node `node`. */
+    isTouched(node, field) {
+        return this.touched.has(node * 0x10000 + field);
     }
     /** The schema as the build may add to it: a copy of the program's, made at the first addition. */
     #writable() {
@@ -1599,6 +1637,10 @@ export function frameOf(live, scope) {
         }
         if (slot.kind === "root") {
             slot.args.forEach(([index, cell], position) => put(index, cell, cellRef(CellKind.arg, 0, position)));
+            break;
+        }
+        if (slot.kind === "realized") {
+            slot.args.forEach(([index, cell], position) => put(index, cell, cellRef(CellKind.param, id, position)));
             break;
         }
         if (slot.kind === "row") {

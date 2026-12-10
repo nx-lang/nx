@@ -138,6 +138,9 @@ function pathWithin(live, id, placing, moduleOf, depth) {
             }
             case "root":
                 break;
+            case "realized":
+                steps.push({ kind: "realized", tnode: slot.tnode, template: slot.template, key: slot.key.text });
+                break;
         }
         const parent = slot.parent;
         if (parent === undefined) {
@@ -203,6 +206,8 @@ function writtenStep(step) {
             return `Instance(${step.module}, ${step.template}, ${step.tnode})`;
         case "component":
             return `Component(${step.module}, ${step.index})`;
+        case "realized":
+            return `Realized(${step.tnode}, ${step.template}, ${quoted(step.key)})`;
     }
 }
 /** An identity path written out, as Rust's `{:?}` writes its steps: two paths are the same when their texts are. */
@@ -276,10 +281,13 @@ export function reloadStates(live, moduleOf) {
                 walk(slot.body, inside, []);
                 return;
             }
+            // The realized items of an instance are not walked: they take no part in a reload.
             case "instance":
                 for (const hole of slot.holes) {
                     walk(hole, under, keys);
                 }
+                return;
+            case "realized":
                 return;
             case "block": {
                 const content = slot.content;

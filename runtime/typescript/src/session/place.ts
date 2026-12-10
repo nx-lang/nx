@@ -19,7 +19,7 @@ import {
 } from "./engine.js";
 import { compRef } from "./journal.js";
 import {
-  CellKind, NO_COMP, ROOT, aroundOf, cellRef, depthOf, environmentOf, newCell, scopeAt, type BlockSlot, type Cell, type ComponentSlot, type Ctx, type Id,
+  CellKind, NO_COMP, NO_ITEMS, ROOT, aroundOf, cellRef, depthOf, environmentOf, newCell, scopeAt, type BlockSlot, type Cell, type ComponentSlot, type Ctx, type Id,
   type InstanceSlot, type Item, type Made, type Placed, type Plain,
 } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site, type Site } from "./meter.js";
@@ -54,6 +54,7 @@ function ids(engine: Engine, count: number): number {
   if (base === undefined || base + count >= NONE) {
     return internal("The session ran out of node ids.");
   }
+  engine.taken.push(base, count);
   return base;
 }
 
@@ -65,6 +66,22 @@ export function newBlock(engine: Engine, parent: Id, spec: Spec): Id {
   return engine.live.insert(parent, {
     kind: "block", linked: spec.linked, module: spec.module, declaration: spec.declaration, node: spec.node, site: spec.site,
     within: spec.within, body: spec.body, ctx: spec.ctx, comp: NO_COMP, content: { kind: "leaf", items: [] }, len: 0, listed: false,
+  });
+}
+
+/**
+ * A new block for the content of realized item `id`: the body of the item's function, as the root
+ * function's body stands under the root.
+ */
+export function itemBlock(engine: Engine, id: Id, linked: LinkedModule, module: number, declaration: PreparedDeclaration, ns: number): Id {
+  const kind = declaration.kind;
+  if (kind.tag !== "function") {
+    return internal("A realized item names no function.");
+  }
+  return newBlock(engine, id, {
+    linked, module, declaration, node: kind.body, site: nodeSite(module, kind.body),
+    within: metered ? site(module, SiteKind.function, declaration.index) : NO_SITE, body: true,
+    ctx: { hint: DECLARED_ANY, ns, field: undefined, result: { linked, declaration }, items: false },
   });
 }
 
@@ -320,7 +337,7 @@ export function matchKeys(engine: Engine, block: BlockSlot, looped: Looped, keys
 }
 
 /** What matching one key costs: one, and more for long text and for what a list or a record holds. */
-function keyCost(value: NxCanonicalValue): number {
+export function keyCost(value: NxCanonicalValue): number {
   if (typeof value === "string") {
     return lengthCost(value) + 1;
   }
@@ -838,7 +855,7 @@ function instance(engine: Engine, owner: Id, fragment: NxFragment, key: string, 
   const made = madeOf(engine, fragment, ns);
   engine.meter.instantiation(metered ? site(made.module, SiteKind.template, fragment.template) : NO_SITE);
   const live = engine.live;
-  const id = live.insert(owner, { kind: "instance", made, key, info, base: NONE, plain: noPlain(info.plain.length), holes: [] });
+  const id = live.insert(owner, { kind: "instance", made, key, info, base: NONE, plain: noPlain(info.plain.length), holes: [], realized: NO_ITEMS, keyed: NO_ITEMS });
   number(engine, id, owner);
   // A plain computation runs where the first hole it feeds stands among the holes, and before any
   // hole it feeds.

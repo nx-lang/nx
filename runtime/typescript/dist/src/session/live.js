@@ -25,6 +25,8 @@ const cellIndex = (cell) => Math.floor(cell / 8) % 0x10000;
 export function newCell(value) {
     return { value, readers: new Set() };
 }
+/** The realized items of an instance that has none. */
+export const NO_ITEMS = [];
 export const NO_COMP = { cells: [], inputs: [], verified: 0, overridden: false, captured: false, sources: [], around: 0 };
 const PAGE = 256;
 const NO_SLOT = -1;
@@ -85,6 +87,8 @@ function cloneSlot(slot, generation) {
             return { ...slot, ...base, item: cloneCell(slot.item), index: cloneCell(slot.index) };
         case "instance":
             return { ...slot, ...base, made: cloneMade(slot.made), plain: clonePlain(slot.plain), holes: slot.holes.slice() };
+        case "realized":
+            return { ...slot, ...base, args: slot.args.map(([index, cell]) => [index, cloneCell(cell)]) };
         case "component":
             return {
                 ...slot, ...base, made: slot.made === undefined ? undefined : cloneMade(slot.made), props: slot.props.map(cloneCell),
@@ -107,6 +111,11 @@ export class Live {
     #owners;
     #runs;
     #runsShared;
+    /** The slot of each realized item, by the item's id. */
+    #items;
+    /** The item ids below the table's length that no item holds, ascending. */
+    #itemsFree;
+    #itemsFreeShared;
     liveNodes = 0;
     /** The rows of for blocks and the items of leaves: what `maxLiveItems` bounds. */
     liveItems = 0;
@@ -125,6 +134,9 @@ export class Live {
             this.#owners = new Pages();
             this.#runs = new NodeRuns();
             this.#runsShared = false;
+            this.#items = new Pages();
+            this.#itemsFree = [];
+            this.#itemsFreeShared = false;
             this.#slots.set(ROOT, {
                 kind: "root", id: ROOT, generation: this.#generation, parent: undefined, ordinal: 0, watchers: new Set(), args: [], child: undefined,
             }, this.#generation, undefined);
@@ -138,6 +150,9 @@ export class Live {
         this.#owners = from.#owners.fork();
         this.#runs = from.#runs;
         this.#runsShared = true;
+        this.#items = from.#items.fork();
+        this.#itemsFree = from.#itemsFree;
+        this.#itemsFreeShared = true;
         this.#kept = from.#kept;
         this.#keptShared = true;
         this.liveNodes = from.liveNodes;
@@ -166,6 +181,39 @@ export class Live {
     /** A tree that holds what this one holds and shares its pages. This one is not written again. */
     fork() {
         return new Live(this);
+    }
+    /**
+     * What the tree holds now, for a step of the call that may fail and be taken back: a fork, which
+     * shares every page. This tree goes on under a new generation, so what it writes from here it
+     * copies first, and the snapshot keeps what it was given.
+     */
+    snapshot() {
+        const held = new Live(this);
+        generations += 1;
+        this.#generation = generations;
+        this.#freeShared = true;
+        this.#itemsFreeShared = true;
+        return held;
+    }
+    /**
+     * Puts back what {@link snapshot} took, but for the node id runs and the kept results, which stay
+     * as the step left them: the runs it took stay taken until the batch is written, and what it kept
+     * is the call's.
+     */
+    restore(held) {
+        this.#generation = held.#generation;
+        this.#slots = held.#slots;
+        this.#generations = held.#generations;
+        this.#free = held.#free;
+        this.#freeShared = true;
+        this.#owners = held.#owners;
+        this.#items = held.#items;
+        this.#itemsFree = held.#itemsFree;
+        this.#itemsFreeShared = true;
+        this.liveNodes = held.liveNodes;
+        this.liveItems = held.liveItems;
+        this.sequence = held.sequence;
+        this.running = held.running;
     }
     // ------------------------------------------------------------------------------------ reading
     get(id) {
@@ -199,6 +247,79 @@ export class Live {
     row(id) {
         const slot = id === undefined ? undefined : this.#slots.get(id);
         return slot?.kind === "row" ? slot : undefined;
+    }
+    realized(id) {
+        const slot = id === undefined ? undefined : this.#slots.get(id);
+        return slot?.kind === "realized" ? slot : undefined;
+    }
+    // ----------------------------------------------------------------------------- realized items
+    /** The slot of realized item `item`. */
+    itemSlot(item) {
+        const found = this.#items.get(item);
+        return found === undefined || found === NO_SLOT ? undefined : found;
+    }
+    /** The realized items, in ascending id, each with its slot. */
+    itemSlots() {
+        const out = [];
+        for (let item = 0; item < this.#items.length; item += 1) {
+            const slot = this.#items.get(item);
+            if (slot !== NO_SLOT) {
+                out.push([item, slot]);
+            }
+        }
+        return out;
+    }
+    /** The first realized item, in ascending id. */
+    firstItem() {
+        for (let item = 0; item < this.#items.length; item += 1) {
+            const slot = this.#items.get(item);
+            if (slot !== NO_SLOT) {
+                return slot;
+            }
+        }
+        return undefined;
+    }
+    /** The lowest item id that is not realized. */
+    freeItem() {
+        return this.#itemsFree[0] ?? this.#items.length;
+    }
+    #freeItems() {
+        if (this.#itemsFreeShared) {
+            this.#itemsFree = this.#itemsFree.slice();
+            this.#itemsFreeShared = false;
+            wholeCopy();
+        }
+        return this.#itemsFree;
+    }
+    holdItem(item, slot) {
+        const known = this.#items.length;
+        if (item < known) {
+            const free = this.#freeItems();
+            const at = free.indexOf(item);
+            if (at >= 0) {
+                free.splice(at, 1);
+            }
+        }
+        else if (item > known) {
+            const free = this.#freeItems();
+            for (let id = known; id < item; id += 1) {
+                free.push(id);
+            }
+        }
+        this.#items.set(item, slot, this.#generation, NO_SLOT);
+    }
+    /** Lets go of item id `item` when `slot` holds it. */
+    letItem(item, slot) {
+        if (this.itemSlot(item) !== slot) {
+            return;
+        }
+        this.#items.set(item, NO_SLOT, this.#generation, NO_SLOT);
+        const free = this.#freeItems();
+        let at = 0;
+        while (at < free.length && free[at] < item) {
+            at += 1;
+        }
+        free.splice(at, 0, item);
     }
     get root() {
         return this.#slots.get(ROOT);
@@ -239,7 +360,7 @@ export class Live {
                 }
                 return {
                     slots, liveNodes: live.liveNodes, liveItems: live.liveItems, sequence: live.sequence, runs: NodeRuns.internals.dump(live.#runs),
-                    free: [...live.#free], kept: KeptStore.internals.dump(live.#kept),
+                    free: [...live.#free], kept: KeptStore.internals.dump(live.#kept), items: live.itemSlots(), itemsFree: [...live.#itemsFree],
                 };
             },
         }
@@ -272,6 +393,9 @@ export class Live {
         return this.writable(id);
     }
     writableComponent(id) {
+        return this.writable(id);
+    }
+    writableRealized(id) {
         return this.writable(id);
     }
     get writableRoot() {
@@ -346,6 +470,8 @@ export class Live {
                 return slot.kind === "row" ? slot.item : undefined;
             case CellKind.index:
                 return slot.kind === "row" ? slot.index : undefined;
+            case CellKind.param:
+                return slot.kind === "realized" ? slot.args[cellIndex(cell)]?.[1] : undefined;
             default:
                 return this.#cells(slot, kind)?.[cellIndex(cell)];
         }
@@ -377,6 +503,8 @@ export class Live {
             case "instance":
             case "component":
                 return slot.plain[index]?.comp;
+            case "realized":
+                return index === 0 ? slot.comp : undefined;
             default:
                 return undefined;
         }
@@ -400,6 +528,9 @@ export class Live {
                 slot.plain[index] = { comp, values: plain.values };
             }
         }
+        else if (slot.kind === "realized" && index === 0) {
+            slot.comp = comp;
+        }
     }
     computations(id) {
         const slot = this.#slots.get(id);
@@ -409,6 +540,8 @@ export class Live {
                 return slot.plain.length;
             case "block":
                 return slot.content.kind === "provide" ? slot.content.comps.length + 1 : 1;
+            case "realized":
+                return 1;
             default:
                 return 0;
         }
@@ -422,6 +555,9 @@ export class Live {
         let around = 0;
         let aroundOpen = true;
         let layersOpen = true;
+        // Under a realized item, what is captured as written around a place is the whole environment
+        // of the item's position: every source but the root.
+        let whole = false;
         const first = this.#slots.get(compSlot(at));
         if (first === undefined) {
             return [sources, around];
@@ -439,7 +575,12 @@ export class Live {
                 sources.push(id);
                 break;
             }
-            if (layersOpen) {
+            if (slot.kind === "realized") {
+                if (aroundOpen) {
+                    whole = true;
+                }
+            }
+            else if (layersOpen) {
                 switch (slot.kind) {
                     case "block":
                         if (slot.content.kind === "provide" && slot.content.body === below) {
@@ -453,7 +594,7 @@ export class Live {
                         sources.push(id);
                         if (aroundOpen) {
                             around = sources.length;
-                            aroundOpen = false;
+                            aroundOpen = whole;
                         }
                         if (slot.made.isData) {
                             layersOpen = false;
@@ -462,10 +603,10 @@ export class Live {
                     case "component":
                         sources.push(id);
                         if (aroundOpen) {
-                            if (slot.body !== below) {
+                            if (whole || slot.body !== below) {
                                 around = sources.length;
                             }
-                            aroundOpen = false;
+                            aroundOpen = whole;
                         }
                         break;
                     case "row":
@@ -550,6 +691,7 @@ export function scopeAt(live, id) {
         switch (slot.kind) {
             case "row":
             case "component":
+            case "realized":
                 return live.scopeRef(at, true);
             case "instance":
                 return live.scopeRef(at, false);
@@ -642,6 +784,7 @@ export function environmentOf(live, child, own) {
 export function aroundOf(live, child, own) {
     const layers = [];
     let base;
+    let item;
     let below = child;
     let at = own ? child : live.get(child)?.parent;
     scan: while (at !== undefined) {
@@ -667,6 +810,9 @@ export function aroundOf(live, child, own) {
                     base = slot.made?.around;
                 }
                 break scan;
+            case "realized":
+                item = at;
+                break scan;
             case "root":
                 break scan;
             case "row":
@@ -674,6 +820,11 @@ export function aroundOf(live, child, own) {
         }
         below = at;
         at = slot.parent;
+    }
+    // A realized item's function body starts from the whole environment of the item's position: a
+    // handler made there outside any component captures it.
+    if (item !== undefined) {
+        base = environmentOf(live, item, false);
     }
     if (layers.length === 0) {
         return base ?? EMPTY;
@@ -697,7 +848,19 @@ function dumpSlot(slot, generation) {
         case "row":
             return { ...base, item: cell(slot.item), index: cell(slot.index), key: slot.key ?? null, body: slot.body ?? null };
         case "instance":
-            return { ...base, made: made(slot.made), key: slot.key, base: slot.base, plain: plain(slot.plain), holes: slot.holes };
+            return {
+                ...base, made: made(slot.made), key: slot.key, base: slot.base, plain: plain(slot.plain), holes: slot.holes,
+                realized: slot.realized, keyed: slot.keyed,
+            };
+        case "realized":
+            return {
+                ...base, item: slot.item, tnode: slot.tnode, node: slot.node, template: slot.template, items: slot.items,
+                templateHole: slot.templateHole, itemsHole: slot.itemsHole, itemParam: slot.itemParam, indexParam: slot.indexParam ?? null,
+                function: slot.function, name: slot.declaration.name, key: [slot.key.declaring ?? null, slot.key.value, slot.key.sort],
+                index: slot.index, args: slot.args.map(([at, c]) => [at, cell(c)]), itemArg: slot.itemArg ?? null, indexArg: slot.indexArg ?? null,
+                body: slot.body ?? null, ns: slot.ns, chain: slot.chain, pending: slot.pending ?? null, written: slot.written,
+                releasing: slot.releasing, failed: slot.failed, dirty: slot.dirty, comp: comp(slot.comp),
+            };
         case "component":
             return {
                 ...base, made: made(slot.made), name: slot.declaration.name, props: slot.props.map(cell), state: slot.state.map(cell),

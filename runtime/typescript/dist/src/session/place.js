@@ -11,7 +11,7 @@ import { finishProp, normalized } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue } from "./commit.js";
 import { Class, internal, nested, onlyHole, sameWritten, streamKey, } from "./engine.js";
 import { compRef } from "./journal.js";
-import { CellKind, NO_COMP, ROOT, aroundOf, cellRef, depthOf, environmentOf, newCell, scopeAt, } from "./live.js";
+import { CellKind, NO_COMP, NO_ITEMS, ROOT, aroundOf, cellRef, depthOf, environmentOf, newCell, scopeAt, } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site } from "./meter.js";
 import { DECLARED_ANY, Namespace } from "./schema.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
@@ -26,6 +26,7 @@ function ids(engine, count) {
     if (base === undefined || base + count >= NONE) {
         return internal("The session ran out of node ids.");
     }
+    engine.taken.push(base, count);
     return base;
 }
 // ----------------------------------------------------------------------------------------- blocks
@@ -35,6 +36,21 @@ export function newBlock(engine, parent, spec) {
     return engine.live.insert(parent, {
         kind: "block", linked: spec.linked, module: spec.module, declaration: spec.declaration, node: spec.node, site: spec.site,
         within: spec.within, body: spec.body, ctx: spec.ctx, comp: NO_COMP, content: { kind: "leaf", items: [] }, len: 0, listed: false,
+    });
+}
+/**
+ * A new block for the content of realized item `id`: the body of the item's function, as the root
+ * function's body stands under the root.
+ */
+export function itemBlock(engine, id, linked, module, declaration, ns) {
+    const kind = declaration.kind;
+    if (kind.tag !== "function") {
+        return internal("A realized item names no function.");
+    }
+    return newBlock(engine, id, {
+        linked, module, declaration, node: kind.body, site: nodeSite(module, kind.body),
+        within: metered ? site(module, SiteKind.function, declaration.index) : NO_SITE, body: true,
+        ctx: { hint: DECLARED_ANY, ns, field: undefined, result: { linked, declaration }, items: false },
     });
 }
 /** The block `id`, which is held. */
@@ -267,7 +283,7 @@ export function matchKeys(engine, block, looped, keys) {
     });
 }
 /** What matching one key costs: one, and more for long text and for what a list or a record holds. */
-function keyCost(value) {
+export function keyCost(value) {
     if (typeof value === "string") {
         return lengthCost(value) + 1;
     }
@@ -759,7 +775,7 @@ function instance(engine, owner, fragment, key, ns, info) {
     const made = madeOf(engine, fragment, ns);
     engine.meter.instantiation(metered ? site(made.module, SiteKind.template, fragment.template) : NO_SITE);
     const live = engine.live;
-    const id = live.insert(owner, { kind: "instance", made, key, info, base: NONE, plain: noPlain(info.plain.length), holes: [] });
+    const id = live.insert(owner, { kind: "instance", made, key, info, base: NONE, plain: noPlain(info.plain.length), holes: [], realized: NO_ITEMS, keyed: NO_ITEMS });
     number(engine, id, owner);
     // A plain computation runs where the first hole it feeds stands among the holes, and before any
     // hole it feeds.

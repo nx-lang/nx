@@ -14,7 +14,7 @@ import type { LinkedModule } from "../link.js";
 import type { StreamInfo } from "./engine.js";
 import type { KeptInput } from "../environment.js";
 import { KeptStore, type KeptView } from "./kept.js";
-import type { Sv } from "./commit.js";
+import type { SOp, Sv } from "./commit.js";
 import { type CompRef, type MarkedComp, type MarkedTree } from "./journal.js";
 import { NodeRuns } from "./tables.js";
 import type { Site } from "./meter.js";
@@ -70,6 +70,19 @@ export declare const CellKind: {
     readonly index: 5;
     readonly param: 6;
 };
+/**
+ * The key of a realized item: the record type that declares the key clause with the values of the
+ * key fields, or the item's position. `text` tells two keys of one element apart, and `sort` two
+ * keys of one instance: it also names the element's stream node and its two fields.
+ */
+export interface ItemKey {
+    /** The module and declaration of the record type that declares the key clause, or `undefined` for an item keyed by its position. */
+    readonly declaring: readonly [number, number] | undefined;
+    readonly value: NxCanonicalValue;
+    /** The key as an identity path writes it. */
+    readonly text: string;
+    readonly sort: string;
+}
 export declare function cellRef(kind: number, id: Id, index: number): CellRef;
 /** A source value, and the computations that read it. */
 export interface Cell {
@@ -90,6 +103,8 @@ export interface Comp extends MarkedComp {
     /** How many of the sources supply the overrides a handler or a fragment made here captures. */
     readonly around: number;
 }
+/** The realized items of an instance that has none. */
+export declare const NO_ITEMS: readonly never[];
 export declare const NO_COMP: Comp;
 /** What a fragment gave the instance it was placed as. */
 export interface Made {
@@ -223,6 +238,62 @@ interface InstanceW extends SlotBase {
     plain: Plain[];
     /** The block of each stream hole. */
     holes: Id[];
+    /**
+     * The realized items of the instance's element nodes, in ascending item id: each item's id and
+     * its slot. The list is replaced, never changed, so an instance with none holds no list of its own.
+     */
+    realized: readonly (readonly [number, Id])[];
+    /** The same items by their key's `sort`, ascending: where a key is looked up. Replaced, never changed. */
+    keyed: readonly (readonly [string, Id])[];
+}
+/**
+ * A realized item: one call of the function an element's template field holds, for one item of the
+ * element's items field, which a host asked for. It stands under the template instance that holds
+ * the element, with the function's parameters as its cells and the block of the function's body as
+ * its content, as the root function's stand under the root.
+ */
+interface RealizedW extends SlotBase {
+    readonly kind: "realized";
+    /** The id the stream knows the item by. */
+    readonly item: number;
+    /** The element: its stream node in the instance, and its wire id. */
+    readonly tnode: number;
+    readonly node: number;
+    /** The template and items fields, by index in the element's type and by stream hole. */
+    readonly template: number;
+    readonly items: number;
+    readonly templateHole: number;
+    readonly itemsHole: number;
+    /** The parameter names the host bound the item and its index to. */
+    readonly itemParam: string;
+    readonly indexParam: string | undefined;
+    /** The function the template field held when the item was built, and its declaration. */
+    function: NxCanonicalValue;
+    linked: LinkedModule;
+    module: number;
+    declaration: PreparedDeclaration;
+    readonly key: ItemKey;
+    index: number;
+    /** The function's parameters, by slot, and which of them hold the item and the index. */
+    args: (readonly [number, Cell])[];
+    itemArg: number | undefined;
+    indexArg: number | undefined;
+    body: Id | undefined;
+    readonly ns: number;
+    /** The ids of the realized items this one is nested in, outermost first, then its own. */
+    readonly chain: readonly number[];
+    /** The ops that create its content, while no batch has written them. */
+    pending: readonly SOp[] | undefined;
+    /** Whether a batch has realized it for the host. */
+    written: boolean;
+    /** Whether the host released it: the next flush drops it. */
+    releasing: boolean;
+    /** Whether its content failed in a flush and is empty. */
+    failed: boolean;
+    /** Whether the flush under way changed an item of its content. */
+    dirty: boolean;
+    /** What a failed item waits on: its cells and the environment of its position. */
+    comp: Comp;
 }
 /** A component instance, rendered in place. */
 interface ComponentW extends SlotBase {
@@ -251,11 +322,12 @@ export type BlockSlot = View<BlockW>;
 export type RowSlot = View<RowW>;
 export type InstanceSlot = View<InstanceW>;
 export type ComponentSlot = View<ComponentW>;
-export type Slot = RootSlot | BlockSlot | RowSlot | InstanceSlot | ComponentSlot;
+export type RealizedSlot = View<RealizedW>;
+export type Slot = RootSlot | BlockSlot | RowSlot | InstanceSlot | ComponentSlot | RealizedSlot;
 /** A slot as {@link Live.writable} gives it. */
-export type Writable = RootW | BlockW | RowW | InstanceW | ComponentW;
+export type Writable = RootW | BlockW | RowW | InstanceW | ComponentW | RealizedW;
 /** What a new slot is made from: everything but what the tree gives it. */
-export type NewSlot = Omit<RootW, keyof SlotBase> | Omit<BlockW, keyof SlotBase> | Omit<RowW, keyof SlotBase> | Omit<InstanceW, keyof SlotBase> | Omit<ComponentW, keyof SlotBase>;
+export type NewSlot = Omit<RootW, keyof SlotBase> | Omit<BlockW, keyof SlotBase> | Omit<RowW, keyof SlotBase> | Omit<InstanceW, keyof SlotBase> | Omit<ComponentW, keyof SlotBase> | Omit<RealizedW, keyof SlotBase>;
 /**
  * The live tree of one session at one point: the slots by id, the node ids each instance owns,
  * the free ids and the counts a limit bounds.
@@ -279,6 +351,18 @@ export declare class Live implements MarkedTree {
     keptMut(): KeptStore;
     /** A tree that holds what this one holds and shares its pages. This one is not written again. */
     fork(): Live;
+    /**
+     * What the tree holds now, for a step of the call that may fail and be taken back: a fork, which
+     * shares every page. This tree goes on under a new generation, so what it writes from here it
+     * copies first, and the snapshot keeps what it was given.
+     */
+    snapshot(): Live;
+    /**
+     * Puts back what {@link snapshot} took, but for the node id runs and the kept results, which stay
+     * as the step left them: the runs it took stay taken until the batch is written, and what it kept
+     * is the call's.
+     */
+    restore(held: Live): void;
     get(id: Id): Slot | undefined;
     holds(id: Id): boolean;
     parentOf(id: Id): Id | undefined;
@@ -289,6 +373,18 @@ export declare class Live implements MarkedTree {
     instance(id: Id | undefined): InstanceSlot | undefined;
     component(id: Id | undefined): ComponentSlot | undefined;
     row(id: Id | undefined): RowSlot | undefined;
+    realized(id: Id | undefined): RealizedSlot | undefined;
+    /** The slot of realized item `item`. */
+    itemSlot(item: number): Id | undefined;
+    /** The realized items, in ascending id, each with its slot. */
+    itemSlots(): (readonly [number, Id])[];
+    /** The first realized item, in ascending id. */
+    firstItem(): Id | undefined;
+    /** The lowest item id that is not realized. */
+    freeItem(): number;
+    holdItem(item: number, slot: Id): void;
+    /** Lets go of item id `item` when `slot` holds it. */
+    letItem(item: number, slot: Id): void;
     get root(): RootSlot;
     made(id: Id): Made | undefined;
     generation(id: Id): number;
@@ -311,6 +407,7 @@ export declare class Live implements MarkedTree {
     writableRow(id: Id): RowW;
     writableInstance(id: Id): InstanceW;
     writableComponent(id: Id): ComponentW;
+    writableRealized(id: Id): RealizedW;
     get writableRoot(): RootW;
     /** The node id runs, to allocate from or release to. */
     get writableRuns(): NodeRuns;

@@ -13,6 +13,8 @@ export interface Probe {
     slotCopies: number;
     /** The parts of a live tree copied whole on their first write: free lists, node id runs and the kept-results store. */
     wholeCopies: number;
+    /** The steps of a flush that were guarded: a snapshot of the tree taken so that the step alone can fail. */
+    guards: number;
     /** A fault thrown once this many more table writes have been journaled; `undefined` for none. */
     faultAfterWrites: number | undefined;
     /** Whether the next call of a session throws a fault as it opens. */
@@ -30,3 +32,4 @@ export declare function callEntry(): void;
 export declare function pageCopy(): void;
 export declare function slotCopy(): void;
 export declare function wholeCopy(): void;
+export declare function guard(): void;

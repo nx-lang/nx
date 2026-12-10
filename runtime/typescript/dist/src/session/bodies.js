@@ -255,6 +255,8 @@ export const irBodies = {
                 const read = readNamedHostArguments(body.arguments, kind.params, context.evaluation);
                 return bindParameters(context.program, context.linked, declaration, read, context.evaluation, 0, true).frame;
             }
+            case "parameters":
+                return bindParameters(context.program, context.linked, body.function, body.values, context.evaluation, 0, false).frame;
         }
     },
 };

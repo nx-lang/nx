@@ -24,6 +24,11 @@ interface Spec {
 }
 /** A new block under `parent`, with no content yet. */
 export declare function newBlock(engine: Engine, parent: Id, spec: Spec): Id;
+/**
+ * A new block for the content of realized item `id`: the body of the item's function, as the root
+ * function's body stands under the root.
+ */
+export declare function itemBlock(engine: Engine, id: Id, linked: LinkedModule, module: number, declaration: PreparedDeclaration, ns: number): Id;
 /** The block position of a node nested in `spec`'s: a branch, a loop body, a sequence element or a provide body. */
 export declare function childSpec(engine: Engine, spec: Spec, node: number, items: boolean): Spec;
 /** Runs the condition of an if block, and returns the node of the branch taken. */
@@ -48,6 +53,8 @@ export declare function fill(engine: Engine, id: Id): void;
 export declare function setEntry(engine: Engine, id: Id, index: number, entry: readonly NxCanonicalValue[]): void;
 /** Charges one `key` event for each item's key and refuses a key an earlier item of the run has. */
 export declare function matchKeys(engine: Engine, block: BlockSlot, looped: Looped, keys: readonly NxCanonicalValue[]): void;
+/** What matching one key costs: one, and more for long text and for what a list or a record holds. */
+export declare function keyCost(value: NxCanonicalValue): number;
 /** A value as a key tells data apart: what a host would see written, with a fragment by the template node it constructs and its captures. */
 export declare function signature(engine: Engine, value: NxCanonicalValue): string;
 /**

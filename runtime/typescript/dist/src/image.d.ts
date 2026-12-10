@@ -399,6 +399,8 @@ export type PreparedDeclarationKind = {
     readonly bases: readonly NxIrReference[];
     readonly isAbstract: boolean;
     readonly updateTarget: NxIrReference | undefined;
+    /** The indexes of the fields of the type's key clause, its own or inherited, in written order; empty without one. */
+    readonly keyFields: readonly number[];
 } | {
     readonly tag: "component";
     readonly props: readonly PreparedField[];

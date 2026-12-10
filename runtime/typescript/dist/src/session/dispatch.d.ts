@@ -13,6 +13,11 @@ export type Produced = readonly [string | undefined, NxCanonicalValue];
 /** The component instance whose body the computations of `scope` belong to. */
 export declare function ownerOf(engine: Engine, scope: ScopeRef): Id | undefined;
 /**
+ * The realized item whose function body, outside any component, made the scope: where a handler
+ * made there runs. `undefined` for any other scope.
+ */
+export declare function itemOf(engine: Engine, scope: ScopeRef): Id | undefined;
+/**
  * Runs `handler` with `action`, and what it returns: a state update patches its owner, an emitted
  * action runs the handler bound to that emit, and anything else is added to `effects`.
  */

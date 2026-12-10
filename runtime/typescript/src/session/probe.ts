@@ -17,6 +17,8 @@ export interface Probe {
   slotCopies: number;
   /** The parts of a live tree copied whole on their first write: free lists, node id runs and the kept-results store. */
   wholeCopies: number;
+  /** The steps of a flush that were guarded: a snapshot of the tree taken so that the step alone can fail. */
+  guards: number;
   /** A fault thrown once this many more table writes have been journaled; `undefined` for none. */
   faultAfterWrites: number | undefined;
   /** Whether the next call of a session throws a fault as it opens. */
@@ -24,7 +26,7 @@ export interface Probe {
 }
 
 export const probe: Probe = {
-  tableWrites: 0, pageCopies: 0, slotCopies: 0, wholeCopies: 0, faultAfterWrites: undefined, faultAtCall: false,
+  tableWrites: 0, pageCopies: 0, slotCopies: 0, wholeCopies: 0, guards: 0, faultAfterWrites: undefined, faultAtCall: false,
 };
 
 /** The error a planted fault throws: no diagnostic, as a panic of the Rust session is none. */
@@ -72,5 +74,11 @@ export function slotCopy(): void {
 export function wholeCopy(): void {
   if (metered) {
     probe.wholeCopies += 1;
+  }
+}
+
+export function guard(): void {
+  if (metered) {
+    probe.guards += 1;
   }
 }

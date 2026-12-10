@@ -37,7 +37,9 @@ export type Step =
   /** A template instance, by its template node. */
   | { readonly kind: "instance"; readonly module: number; readonly template: number; readonly tnode: number }
   /** A component instance, by its declaration. */
-  | { readonly kind: "component"; readonly module: number; readonly index: number };
+  | { readonly kind: "component"; readonly module: number; readonly index: number }
+  /** A realized item, by its element's stream node, its template field and its key. */
+  | { readonly kind: "realized"; readonly tnode: number; readonly template: number; readonly key: string };
 
 /** How many scopes a path follows from a fragment to the scope that made it, each through its own path. */
 const MAX_CREATORS = 8;
@@ -184,6 +186,9 @@ function pathWithin(live: Live, id: Id, placing: readonly Placing[], moduleOf: M
       }
       case "root":
         break;
+      case "realized":
+        steps.push({ kind: "realized", tnode: slot.tnode, template: slot.template, key: slot.key.text });
+        break;
     }
     const parent = slot.parent;
     if (parent === undefined) {
@@ -249,6 +254,8 @@ function writtenStep(step: Step): string {
       return `Instance(${step.module}, ${step.template}, ${step.tnode})`;
     case "component":
       return `Component(${step.module}, ${step.index})`;
+    case "realized":
+      return `Realized(${step.tnode}, ${step.template}, ${quoted(step.key)})`;
   }
 }
 
@@ -369,10 +376,13 @@ export function reloadStates(live: Live, moduleOf: ModuleIndex): ReloadState[] {
         walk(slot.body, inside, []);
         return;
       }
+      // The realized items of an instance are not walked: they take no part in a reload.
       case "instance":
         for (const hole of slot.holes) {
           walk(hole, under, keys);
         }
+        return;
+      case "realized":
         return;
       case "block": {
         const content = slot.content;

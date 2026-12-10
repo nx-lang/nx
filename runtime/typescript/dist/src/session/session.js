@@ -23,6 +23,7 @@ import { runHandler } from "./dispatch.js";
 import { Engine, statics } from "./engine.js";
 import { enclosingInstance, reloadStates, signature, statesWritten, writtenReloadPath } from "./identity.js";
 import { attach, finish, reset as resetOutput, setArguments, update } from "./flush.js";
+import { realizeItem, releaseItem } from "./items.js";
 import { Journaled } from "./journal.js";
 import { Live } from "./live.js";
 import { readSessionLimits } from "./options.js";
@@ -38,6 +39,10 @@ function discardedName(input) {
             return "setArguments";
         case "environment":
             return "setEnvironment";
+        case "item":
+            return `realizeItem ${input.item}`;
+        case "released":
+            return `releaseItem ${input.item}`;
     }
 }
 /** The text of the overrides a handler captured, for a dump. */
@@ -218,6 +223,10 @@ class Session {
     #now;
     #flushed;
     #inputs = [];
+    /** The realized items that failed in the last successful flush, in visit order. */
+    #itemFailures = [];
+    /** What `undoFlush` puts back: nothing without `keepUndo`, before the first successful flush or reset, and after an undo. */
+    #undo;
     #epoch = 0;
     #inbound = 0;
     #fuel = 0;
@@ -247,6 +256,8 @@ class Session {
             this.#now = from.#now;
             this.#flushed = from.#flushed;
             this.#inputs = [...from.#inputs];
+            this.#itemFailures = from.#itemFailures;
+            this.#undo = from.#undo;
             this.#epoch = from.#epoch;
             this.#inbound = from.#inbound;
             this.#fuel = from.#fuel;
@@ -340,10 +351,7 @@ class Session {
                 engine.tables = this.#tables;
                 engine.limits = this.#limits;
                 engine.live = live;
-                engine.ops = [];
-                engine.frees = [];
-                engine.released = [];
-                engine.placing = [];
+                engine.beginOutput();
                 engine.meter.begin(this.#limits.maxFuel);
                 engine.beginCall(keeping);
                 saved = engine.meter.saveCounts();
@@ -620,21 +628,75 @@ class Session {
         this.#inputs.push({ k: "dispatch", sequence });
         return { effects, stale };
     }
-    realizeItem(_options) {
+    realizeItem(options) {
         this.#open();
-        return fail("nx-session-item", "This build of the runtime realizes no items.");
+        if (this.#sink !== undefined && this.#sink.takesItems !== true) {
+            fail("nx-session-item", "The session's sink takes no realized items.");
+        }
+        const given = options;
+        if (typeof given !== "object" || given === null) {
+            fail("nx-ir-options", "realizeItem takes an options object.");
+        }
+        const { node, template, items, index, item, indexParam } = given;
+        const id = (value, name) => (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0xffffffff
+            ? value
+            : fail("nx-ir-options", `The ${name} option must be a non-negative integer.`));
+        const name = (value, option) => (typeof value === "string" ? value : fail("nx-ir-options", `The ${option} option must be a string.`));
+        const request = {
+            node: id(node, "node"), template: name(template, "template"), items: name(items, "items"), index: id(index, "index"),
+            item: name(item, "item"), indexParam: indexParam === undefined ? undefined : name(indexParam, "indexParam"),
+        };
+        const held = this.#now;
+        const live = held.live.fork();
+        const mark = this.#tables.position;
+        const [realized, isNew] = this.#run(held.environment, live, () => undefined, undefined, (engine) => realizeItem(engine, request));
+        if (isNew) {
+            this.#now = { arguments: held.arguments, environment: held.environment, live };
+            this.#inputs.push({ k: "item", item: realized });
+        }
+        else {
+            // An item the session holds already is not built again: what the call wrote is undone with
+            // the tree it is discarded with.
+            this.#tables.undoTo(mark);
+        }
+        return realized;
     }
-    releaseItem(_item) {
+    releaseItem(item) {
         this.#open();
-        fail("nx-session-item", "This build of the runtime realizes no items.");
+        const held = this.#now;
+        const live = held.live.fork();
+        const mark = this.#tables.position;
+        const found = this.#run(held.environment, live, () => undefined, undefined, (engine) => releaseItem(engine, item), false);
+        if (found) {
+            this.#now = { arguments: held.arguments, environment: held.environment, live };
+            this.#inputs.push({ k: "released", item });
+        }
+        else {
+            this.#tables.undoTo(mark);
+        }
     }
     itemFailures() {
         this.#open();
-        return [];
+        return this.#itemFailures;
     }
     undoFlush() {
         this.#open();
-        return fail("nx-session-undo", this.#keepUndo ? "This build of the runtime undoes no flush." : "The session was started without keepUndo.");
+        const undo = this.#undo;
+        if (undo === undefined) {
+            return fail("nx-session-undo", this.#keepUndo ? "The session has no flush to undo." : "The session was started without keepUndo, so it keeps no flush to undo.");
+        }
+        this.#undo = undefined;
+        this.#tables.undoFlush();
+        this.#now = undo.held;
+        this.#flushed = undo.held;
+        this.#itemFailures = undo.itemFailures;
+        if (undo.reset) {
+            this.#epoch = undo.epoch;
+            this.#inbound = undo.inbound;
+        }
+        const inputs = [...undo.inputs, ...this.#inputs];
+        this.#inputs = [];
+        return inputs.map(discardedName);
     }
     // ------------------------------------------------------------------------------------ output
     #failFlush(error) {
@@ -644,11 +706,24 @@ class Session {
         this.#inputs = [];
         throw withDiscarded(error, discarded);
     }
-    #settle(live, held) {
-        this.#tables.settle(false);
+    /**
+     * Ends a successful flush or reset: the tables are the host's from here, `now` is what the
+     * session flushed, and no input is pending. With `keepUndo`, what the session held after the
+     * flush before goes into the undo slot, with the inputs the call flushed and the failures that
+     * flush left; the journal keeps the call's interval. Called before a reset changes the epoch and
+     * the dispatch sequence, so the slot holds the ones before it.
+     */
+    #settle(live, held, reset, failures) {
+        const keep = this.#keepUndo;
+        this.#tables.settle(keep);
+        const before = this.#flushed;
+        const itemFailures = this.#itemFailures;
+        this.#itemFailures = failures;
         this.#now = { arguments: held.arguments, environment: held.environment, live };
         this.#flushed = this.#now;
+        const inputs = this.#inputs;
         this.#inputs = [];
+        this.#undo = keep ? { reset, held: before, inputs, itemFailures, epoch: this.#epoch, inbound: this.#inbound } : undefined;
     }
     flush() {
         this.#open();
@@ -656,6 +731,7 @@ class Session {
         // no copy of the tree to make.
         if (this.#inputs.length === 0) {
             this.#fuel = 0;
+            this.#itemFailures = [];
             if (metered) {
                 this.#flushes.push({ ops: 0, cells: 0 });
             }
@@ -667,12 +743,14 @@ class Session {
         const sequence = live.sequence;
         let ops;
         let written;
+        let failures = [];
         const start = this.#tables.position;
         const counts = this.#engine.meter.saveCounts();
         const caches = this.#engine.noteCaches();
         try {
             ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
                 update(engine);
+                failures = engine.itemFailures.map(([item, error]) => ({ item, diagnostics: error.diagnostics }));
                 return finish(engine);
             });
             const mark = this.#tables.position;
@@ -695,7 +773,7 @@ class Session {
             }
             return this.#failFlush(error);
         }
-        this.#settle(live, held);
+        this.#settle(live, held, false, failures);
         return this.#deliver(written, ops, false, epoch, sequence);
     }
     reset() {
@@ -705,12 +783,14 @@ class Session {
         const epoch = this.#epoch + 1;
         let ops;
         let written;
+        let failures = [];
         const start = this.#tables.position;
         const counts = this.#engine.meter.saveCounts();
         const caches = this.#engine.noteCaches();
         try {
             ops = this.#run(held.environment, live, () => undefined, undefined, (engine) => {
                 update(engine);
+                failures = engine.itemFailures.map(([item, error]) => ({ item, diagnostics: error.diagnostics }));
                 resetOutput(engine);
                 const all = finish(engine);
                 // The runs a reset gave up are free already.
@@ -737,7 +817,7 @@ class Session {
             }
             return this.#failFlush(error);
         }
-        this.#settle(live, held);
+        this.#settle(live, held, true, failures);
         this.#epoch = epoch;
         this.#inbound = 0;
         this.#broken = false;
@@ -759,6 +839,8 @@ class Session {
         this.#program = released;
         this.#sink = undefined;
         this.#inputs = [];
+        this.#itemFailures = [];
+        this.#undo = undefined;
         this.#flushes = [];
         this.#opaque = undefined;
     }
@@ -803,6 +885,14 @@ class Session {
                     })),
                     caches: Engine.internals.dump(session.#engine),
                     inputs: session.#inputs.map(discardedName),
+                    itemFailures: session.#itemFailures.map((failure) => [failure.item, failure.diagnostics.map((diagnostic) => diagnostic.code)]),
+                    undo: session.#undo === undefined
+                        ? null
+                        : {
+                            reset: session.#undo.reset, held: point(session.#undo.held), inputs: session.#undo.inputs.map(discardedName),
+                            itemFailures: session.#undo.itemFailures.map((failure) => failure.item), epoch: session.#undo.epoch,
+                            inbound: session.#undo.inbound,
+                        },
                     epoch: session.#epoch,
                     inbound: session.#inbound,
                     broken: session.#broken,

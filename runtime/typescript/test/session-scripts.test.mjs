@@ -28,7 +28,7 @@ const corpusRoot = resolve(testRoot, "../../../specs/ir-conformance");
 const scriptsRoot = resolve(testRoot, "../../../specs/value-stream/runtime");
 
 /** The kinds of step a later part of the session runs: a script stops at its first one. */
-const cut = ["realizeItem", "releaseItem", "undoFlush", "reload"];
+const cut = ["reload"];
 
 const only = process.env.NX_SCRIPT_ONLY;
 let failures = 0;
@@ -161,7 +161,46 @@ function handlersOf(mirror) {
   if (mirror.root !== null) {
     walk(mirror.root);
   }
+  // Then each realized item's content, in ascending id.
+  for (const [, item] of [...mirror.realizedItems].sort(([a], [b]) => a - b)) {
+    walk(item.content);
+  }
   return tokens;
+}
+
+/**
+ * The wire ids of the nodes whose type has a field named `field`, in document order, as Rust's
+ * `HostMirror::nodes_with_field` lists them: the root first, then each realized item's content in
+ * ascending id. A script names an element by its place in this list.
+ */
+function nodesWithField(mirror, field) {
+  const out = [];
+  const walk = (value) => {
+    if (value.k === "list") {
+      value.items.forEach(walk);
+      return;
+    }
+    if (value.k !== "node") {
+      return;
+    }
+    const node = mirror.node(value.key);
+    if (node.type !== null && value.key < 2 ** 32 && mirror.types[node.type].fields.some((found) => found.name === field)) {
+      out.push(value.key);
+    }
+    for (const [, inner] of [...node.fields.entries()].sort((a, b) => a[0] - b[0])) {
+      walk(inner);
+    }
+    for (const [, inner] of [...node.named.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      walk(inner);
+    }
+  };
+  if (mirror.root !== null) {
+    walk(mirror.root);
+  }
+  for (const [, item] of [...mirror.realizedItems].sort(([a], [b]) => a - b)) {
+    walk(item.content);
+  }
+  return out;
 }
 
 /** A script's action, in the tagged form, as the value a dispatch batch carries. */
@@ -236,6 +275,11 @@ function hostValue(json) {
   }
 }
 
+/** A discarded input of a recording, as the session names it. */
+function discardedName(input) {
+  return typeof input === "string" ? input : Object.entries(input).map(([name, value]) => `${name} ${value}`)[0];
+}
+
 function sameMeter(found, wanted, at) {
   if (wanted === undefined) {
     return;
@@ -271,6 +315,8 @@ function runScript(entry, label, script, expected, batches, inProcess, identitie
       arguments: script.arguments ?? {},
       environment: script.environment ?? {},
       limits: script.options ?? {},
+      // A script that undoes a flush starts its session with the undo kept.
+      ...(script.steps.some((step) => step.undoFlush !== undefined) ? { keepUndo: true } : {}),
     });
   } catch (error) {
     const failure = failureOf(error);
@@ -281,14 +327,34 @@ function runScript(entry, label, script, expected, batches, inProcess, identitie
     throw new Error(`${label} start: found a session, expected ${JSON.stringify(expected.start.failure)}`);
   }
   const mirror = { held: new HostMirror() };
+  // The batches the mirror applied since its last reset, the realized items by the step that
+  // realized them, and the last batch an undo could take back: its step, and the batches the mirror
+  // held before it.
+  let applied = [];
+  const realized = [];
+  let lastWrote;
   let next = 0;
-  const wrote = (at, batch, recorded) => {
+  /** The realized items the mirror holds and the items the last flush emptied, against the recording. */
+  const withItems = (at, recorded) => {
+    sameJson(mirror.held.readItemsTagged(), recorded.items ?? [], `${at}: the realized items`);
+    const failed = session.itemFailures().map((failure) => {
+      const diagnostic = failure.diagnostics[0];
+      return { item: failure.item, failure: diagnostic.limit === undefined ? { code: diagnostic.code } : { code: diagnostic.code, limit: diagnostic.limit.name } };
+    });
+    sameJson(failed, recorded.itemFailures ?? [], `${at}: the item failures`);
+  };
+  const wrote = (at, batch, recorded, index) => {
     if (recorded.batch !== true) {
       throw new Error(`${at}: wrote a batch of ${batch.length} bytes, and the recording wrote none`);
     }
     sameBytes(batch, batches[next], at);
     next += 1;
+    if (index !== undefined) {
+      lastWrote = { step: index, applied };
+    }
     mirror.held.apply(batch);
+    applied = [...applied, batch];
+    withItems(at, recorded);
     trace.push(batch, session.fuelSpent);
     sameJson(mirror.held.readTagged(), recorded.value, `${at}: the value`);
     if (session.fuelSpent !== recorded.fuel) {
@@ -402,6 +468,69 @@ function runScript(entry, label, script, expected, batches, inProcess, identitie
           }
           break;
         }
+        // An element is named by its place among the nodes whose type has the template field.
+        case "realizeItem": {
+          const body = step.realizeItem;
+          const node = nodesWithField(mirror.held, body.template)[body.element];
+          if (node === undefined) {
+            throw new Error(`${at}: the output has no element ${body.element}`);
+          }
+          const item = session.realizeItem({
+            node, template: body.template, items: body.items, index: body.index, item: body.item,
+            ...(body.indexParam === undefined ? {} : { indexParam: body.indexParam }),
+          });
+          if (recorded.failure !== undefined) {
+            throw new Error(`${at}: realized item ${item}, expected ${JSON.stringify(recorded.failure)}`);
+          }
+          if (item !== recorded.item) {
+            throw new Error(`${at}: realized item ${item}, expected ${recorded.item}`);
+          }
+          if (metered) {
+            const isNew = !JSON.parse(before).now.live.items.some(([held]) => held === item);
+            if (isNew !== recorded.new) {
+              throw new Error(`${at}: the item is ${isNew ? "new" : "one the session held"}, expected ${recorded.new ? "a new one" : "one it held"}`);
+            }
+          }
+          if (recorded.new) {
+            realized.push(item);
+          }
+          break;
+        }
+        // An item is named by the `realizeItem` step that realized it, among those that did.
+        case "releaseItem": {
+          const item = realized[step.releaseItem];
+          if (item === undefined) {
+            throw new Error(`${at}: no step realized item ${step.releaseItem}`);
+          }
+          session.releaseItem(item);
+          break;
+        }
+        case "undoFlush": {
+          const inputs = session.undoFlush();
+          if (recorded.failure !== undefined) {
+            throw new Error(`${at}: undid a flush, expected ${JSON.stringify(recorded.failure)}`);
+          }
+          sameJson(inputs, (recorded.discarded ?? []).map(discardedName), `${at}: the discarded inputs`);
+          // The mirror goes back to the one held before the batch the undone call wrote, as a host
+          // that refused the batch holds it. The recording marks the step whose batch was undone.
+          const undone = lastWrote;
+          lastWrote = undefined;
+          if (undone !== undefined && expected.steps[undone.step].undone === true) {
+            applied = undone.applied;
+            mirror.held = new HostMirror();
+            for (const batch of applied) {
+              mirror.held.apply(batch);
+            }
+          }
+          if (metered) {
+            // The session is back at the epoch and the sequence the mirror is at.
+            const state = JSON.parse(dumpOf());
+            if (state.epoch !== mirror.held.epoch || state.now.live.sequence !== mirror.held.nextSequence) {
+              throw new Error(`${at}: after the undo the session is at epoch ${state.epoch}, sequence ${state.now.live.sequence}, and the mirror at ${mirror.held.epoch}, ${mirror.held.nextSequence}`);
+            }
+          }
+          break;
+        }
         case "flush": {
           const batch = session.flush();
           if (batch === undefined) {
@@ -411,15 +540,19 @@ function runScript(entry, label, script, expected, batches, inProcess, identitie
             if (session.fuelSpent !== (recorded.fuel ?? session.fuelSpent)) {
               throw new Error(`${at}: the fuel differs: found ${session.fuelSpent}, expected ${recorded.fuel}`);
             }
+            withItems(at, recorded);
           } else {
-            wrote(at, batch, recorded);
+            wrote(at, batch, recorded, index);
           }
           break;
         }
         case "reset": {
           const batch = session.reset();
+          const held = applied;
           mirror.held = new HostMirror();
+          applied = [];
           wrote(at, batch, recorded);
+          lastWrote = { step: index, applied: held };
           break;
         }
         default:
@@ -436,7 +569,7 @@ function runScript(entry, label, script, expected, batches, inProcess, identitie
       sameJson(failure, recorded.failure, `${at}: the failure (${error.diagnostics[0].message})`);
       const note = error.diagnostics[0].note;
       if (kind === "flush" || kind === "reset") {
-        discarded = (recorded.discarded ?? []).map((input) => (typeof input === "string" ? input : Object.entries(input).map(([name, value]) => `${name} ${value}`)[0]));
+        discarded = (recorded.discarded ?? []).map(discardedName);
         const said = discarded.length === 0 ? undefined : `Discarded inputs: ${discarded.join(", ")}.`;
         if ((note ?? "").endsWith(said ?? "") === false || (said === undefined && note !== undefined && note.includes("Discarded inputs"))) {
           throw new Error(`${at}: the note is ${JSON.stringify(note)}, expected it to end with ${JSON.stringify(said)}`);
@@ -563,6 +696,7 @@ function outcomesOf(script) {
   }
   let mirror = new HostMirror();
   mirror.apply(session.firstBatch);
+  const realized = [];
   for (const step of script.steps) {
     const kind = Object.keys(step).find((name) => name !== "epoch");
     if (cut.includes(kind)) {
@@ -585,6 +719,21 @@ function outcomesOf(script) {
           }));
           break;
         }
+        case "realizeItem": {
+          const body = step.realizeItem;
+          const before = meteredEntry.$session.dump(session).now.live.items.map(([item]) => item);
+          const item = session.realizeItem({
+            node: nodesWithField(mirror, body.template)[body.element], template: body.template, items: body.items, index: body.index,
+            item: body.item, ...(body.indexParam === undefined ? {} : { indexParam: body.indexParam }),
+          });
+          if (!before.includes(item)) {
+            realized.push(item);
+          }
+          break;
+        }
+        case "releaseItem":
+          session.releaseItem(realized[step.releaseItem]);
+          break;
         case "flush": {
           const batch = session.flush();
           if (batch !== undefined) {
