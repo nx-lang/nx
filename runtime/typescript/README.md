@@ -663,8 +663,12 @@ The `session` entry, `@nx-lang/ir-runtime/session`, and its metered build,
 
 The root entry's `$internals` and the session entries' `$session` are how the package's own
 entries and tests reach one another, and `$session.start`, the first build alone with its batch,
-its op log or a sink, is how `@nx-lang/web`'s js-framework-benchmark harness times it. They are not
-an API and change without notice.
+its op log or a sink, is how `@nx-lang/web`'s js-framework-benchmark harness times it. They are
+internal and test-only: not an API, and they change without notice. `$session.start` is a seam for
+part H of `add-typescript-session` that part B1's sink replaces; its sink's types are in no entry's
+exports. The declarations keep `$internals` and `$session` (marked `@internal`) rather than strip
+them with `stripInternal`, which would also strip the internal members of public types and the
+`$internals` the session entries are built against.
 
 The opened image (`NxIrImage`), the prepared types (`NxPreparedModule`, `NxPreparedProgram`,
 `PreparedDeclaration`) and the instance (`NxComponentInstance`) are exported so a host can read the
