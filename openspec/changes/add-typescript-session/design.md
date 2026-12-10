@@ -1451,7 +1451,8 @@ host passes a new object for a changed value: the same object passed again is th
 unless it holds a NaN or markup, where Rust compares with its own copy. Copying host values at the
 session's boundary would close that too; it was left, since the copy must come after the input
 is measured and before anything reads it, on four paths, for a difference a host avoids by not
-changing what it passed.
+changing what it passed. The next review's RF65 asked for the copy, and it is made now (*As built
+(the 2026-12-10 07:22 review)* below).
 
 Measured here (Node 22, 4 cores, `rows/Page` with 1,000 rows through a session, in-process
 dispatch and flush, median of 40 after 5 warm-up rounds, three runs each): update every tenth row
@@ -1481,6 +1482,46 @@ in place of about 120, so with the stress run (about 21 minutes) and the builds 
 two hours of its 240-minute limit, where it was about two and a half. The first scheduled run's
 own time is not known yet. *As built (part B3)* says "four processes to each fifty"; it is one for
 each core, with the next fifty being written beside them.
+
+### As built (the 2026-12-10 07:22 review: RF65 to RF67)
+
+**A session copies what it is given (RF65).** The arguments of `startSession` and `setArguments`,
+the root values of `startSession`'s and `setEnvironment`'s environment and the actions of
+`dispatchActions` are copied, every array and plain object, so the session holds no object of its
+host's, as Rust's holds none. The copy is `ownHostValue` (`src/host.ts`): `readHostValue`'s
+`fresh` reading, with a plain recursive copy for the usual value that reading returns as passed
+(no deeper than 32 levels, nothing to refuse, nothing left out). It is made in `Session.#run`
+once the call's input is measured and before the engine or the environment reads anything
+(`Evaluation.environment` is set to the copy there), so the order of a call's failures is what it
+was: a value the reading would refuse is left as passed, and the read that follows refuses it with
+the path it always gave. A handler or a function value is kept as it is. The three effects the
+finding names are closed and tested (`session-api`, "a session holds copies of what it is given"):
+a later flush or re-binding reads the value as passed, an undo puts back the value as passed, and
+what was measured against `maxInputSize` is what is held; the same object changed and passed again
+is a changed value. The README's rule ("do not change one after passing it") is gone.
+
+The alternative, freezing what the session holds in the metered build and documenting the
+effects, was to be taken if the copy cost more than about 3% on create 1k or an update with host
+row data. Measured here (Node 22.23, 4 cores, `app.nx`):
+
+| | Time |
+| --- | --- |
+| `ownHostValue` of `{ rows }`, 1,000 `RowData` records (the first-build columns' arguments) | 68 µs (65 to 92) |
+| the same through the `fresh` reading alone, before the plain copy was added | 118 µs |
+| `ownHostValue` of a `Command.Clicked` action with 1,000 labels (the session column's create) | 3.7 µs |
+| the walk `readHostValue` already made of `{ rows }` | 17 µs |
+| first build of `Main` with 1,000 host rows, no-op sink, before the copy / with it | 24.7 / 24.4 ms, 24.5 / 24.0 ms (two runs of 200, the two builds alternating in one process) |
+| create 1k through `dispatchActions` and a flush, before / with | 30.5 / 30.6 ms, 30.4 / 30.6 ms |
+| update every 10th row (no host data in the action), before / with | 9.5 / 9.4 ms, 9.9 / 10.0 ms |
+
+The copy is 0.3% of the first build it is part of in Node and 0.5% of the same build timed in the
+browser's page by part H's probe (14.3 ms at this commit), and the whole-call times do not tell
+the two builds apart (each ratio within 2% of 1, in both directions). After part C1 brought the
+build down it is still under 3% (*As built (part C1)*). So the copy was chosen, and nothing is
+frozen.
+
+**The comment on `Evaluation.nesting` (RF66)** says what `guarded` relies on. **The nightly's
+reproduce commands (RF67)** are the release build's, in the summary and in the file's header.
 
 ## Risks / Trade-offs
 

@@ -4639,6 +4639,7 @@ __export(host_exports, {
   measureRecord: () => measureRecord,
   measureValue: () => measureValue,
   measureValues: () => measureValues,
+  ownHostValue: () => ownHostValue,
   readHostRecord: () => readHostRecord,
   readHostValue: () => readHostValue,
   readHostValues: () => readHostValues,
@@ -8669,6 +8670,48 @@ function readHostValue(value, path, fresh = false) {
       }
     }
   }
+}
+function ownHostValue(value) {
+  if (isReadAsPassed(value, 0)) {
+    return copyAsPassed(value);
+  }
+  try {
+    return readHostValue(value, "", true);
+  } catch (error) {
+    if (error instanceof NxIrRuntimeError) {
+      return value;
+    }
+    throw error;
+  }
+}
+function copyAsPassed(value) {
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const items = new Array(value.length);
+    for (let index = 0; index < value.length; index += 1) {
+      const item = value[index];
+      items[index] = typeof item === "object" ? copyAsPassed(item) : item;
+    }
+    return items;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null || madeHandlers.has(value)) {
+    return value;
+  }
+  const copy = {};
+  const object = value;
+  for (const key in object) {
+    const held = object[key];
+    const own = typeof held === "object" ? copyAsPassed(held) : held;
+    if (key === "__proto__") {
+      Object.defineProperty(copy, key, { value: own, writable: true, enumerable: true, configurable: true });
+    } else {
+      copy[key] = own;
+    }
+  }
+  return copy;
 }
 var READ_AS_PASSED_DEPTH = 32;
 function isReadAsPassed(value, depth) {

@@ -2536,7 +2536,7 @@ object again is not seen to have changed it; the README says to pass a new objec
 
 ## New Findings Discovered During 2026-12-10 07:22 Verification
 
-### 🔴 Open - RF65 A host's object held by reference reaches further than the documented case; copying at the boundary is needed for parity
+### 🟡 Fixed - RF65 A host's object held by reference reaches further than the documented case; copying at the boundary is needed for parity
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -2562,6 +2562,17 @@ object again is not seen to have changed it; the README says to pass a new objec
   only its own objects, as Rust does, and drop the README rule; or, if the cost is not wanted,
   `Object.freeze` what is held in the metered build so the tests and a debugging host see the
   misuse, and name all three effects in the README, not only the passed-again case.
+- **Fix (2026-12-10):** The copy. `ownHostValue` (`src/host.ts`) copies every array and plain
+  object of the arguments, the environment's root values and the actions of `dispatchActions`,
+  in `Session.#run` after the input is measured and before anything reads it; a value the reading
+  would refuse is left as passed, so the refusal and its path are unchanged. Measured (design.md,
+  *As built (the 2026-12-10 07:22 review)*): 68 µs for 1,000 row records, 0.3% of the first build
+  with host rows in Node and 0.5% of the browser's, and create 1k and update through the session
+  within 2% of the build without it, in both directions; under the 3% the owner set, so nothing
+  is frozen instead. `session-api` has the test ("a session holds copies of what it is given"):
+  the three effects, an environment value, an in-process action held by state, and the refusals;
+  it fails on the build before the fix. The RF55 test now requires that a live session holds no
+  object its host passed. The README's rule is replaced by what the session does.
 
 ### 🟡 Fixed - RF66 `Evaluation.nesting`'s comment still says a throw abandons the whole evaluation
 
@@ -2628,3 +2639,13 @@ steps: 816 of 816 scripts replay. `openspec validate add-typescript-session --st
 | RF65 | Low | Medium | Host objects held by reference: stale partial re-evaluation, undo restoring the changed object and a `maxInputSize` bypass, beyond the documented case; copy at the boundary |
 | RF66 | Low | High | `Evaluation.nesting`'s comment says a throw abandons the evaluation; `guarded` now catches and restores |
 | RF67 | Low | Medium | The nightly summary's reproduce command for the writing run is a debug build; release and debug stop at different limits |
+
+### Fixes (2026-12-10, RF65 to RF67)
+
+All three findings are fixed and await verification by the reviewer.
+
+| ID | Status | Fix |
+| --- | --- | --- |
+| RF65 | 🟡 Fixed | The session copies arguments, environment values and in-process actions at its boundary; 68 µs per 1,000 records, measured under 1% of a create |
+| RF66 | 🟡 Fixed | `Evaluation.nesting`'s comment says a throw leaves the count raised and `guarded` puts it back |
+| RF67 | 🟡 Fixed | The summary's and the header's reproduce commands are the release build's, with both profile settings |

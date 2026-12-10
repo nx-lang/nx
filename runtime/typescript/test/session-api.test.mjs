@@ -659,8 +659,9 @@ check("startSession checks its options, and a disposed session refuses every cal
   collect();
   check("dispose releases the trees, the tables, the engine, the arguments and the sink (RF55)", () => {
     for (const { sunk, kept, disposed } of made) {
-      // A live session's first arguments went with the flush; the pending ones and the sink are the session's.
-      assert(kept.refs.slice(2).every((ref) => ref.deref() !== undefined), "a live session holds its pending arguments and its sink");
+      // A session copies what it is given (RF65): a live one holds none of its host's objects, and holds its sink.
+      assert(kept.refs.slice(0, 3).every((ref) => ref.deref() === undefined), "a live session holds an object its host passed");
+      assert(kept.refs.slice(3).every((ref) => ref.deref() !== undefined), "a live session holds its sink");
       assert(disposed.refs.every((ref) => ref.deref() === undefined), `a disposed session ${sunk ? "with a sink " : ""}still holds what it was given`);
       equal(codeOf(() => disposed.session.flush()), "nx-session-disposed");
       disposed.session.dispose();
@@ -846,6 +847,83 @@ check("an object compared with itself is walked each time: what a host's object 
   held.inner.x = 2;
   assert(sameWritten(held, held), "and the same as itself again without it");
   assert(sameWritten([null, "a", -0, { list: [] }], [null, "a", -0, { list: [] }]) && !sameWritten([0], [-0]), "equal values, and the zeros apart");
+});
+
+check("a session holds copies of what it is given: a host that changes an object it passed changes nothing (RF65)", () => {
+  // What the session's own output reads: a reset of a copy of it.
+  const written = (session) => {
+    const model = new HostMirror();
+    model.apply($session.clone(session).reset());
+    return stable(model.readTagged());
+  };
+  // An argument at an `object`-typed position, which no type copies.
+  const piece = { $type: "b", tone: "one", kept: [1, { deep: "a" }] };
+  const args = { piece };
+  const { session, mirror } = open("environment-placed-content", "frame", args, { keepUndo: true });
+  const first = written(session);
+  equal(stable(mirror.readTagged()), first, "the first batch");
+  piece.tone = "two";
+  piece.kept[1].deep = "b";
+  piece.kept.push(3);
+  args.piece = { $type: "b", tone: "three" };
+  equal(written(session), first, "the output written again after the host changed what it passed");
+  // The same object, changed and passed again, is a changed value, as in Rust.
+  session.setArguments({ piece });
+  const batch = session.flush();
+  assert(batch !== undefined, "the changed object passed again writes nothing");
+  applyTo(mirror, batch);
+  const second = written(session);
+  assert(second !== first && second.includes("two"), "the flush did not write the changed value");
+  equal(stable(mirror.readTagged()), second, "the mirror after the flush");
+  // An undo puts back the value as it was passed, not as the host's object is now.
+  piece.tone = "four";
+  session.undoFlush();
+  equal(written(session), first, "the output after the undo");
+  // What was measured is what is held: growing the object later puts nothing past `maxInputSize`.
+  const sized = startSession(program("environment-placed-content"), { root: "frame", arguments: args, limits: { maxInputSize: 64 } });
+  const small = written(sized);
+  for (let index = 0; index < 1000; index += 1) {
+    args.piece[`more${index}`] = "x".repeat(100);
+  }
+  sized.setEnvironment({ surface: "dark" });
+  sized.flush();
+  equal(written(sized).replaceAll("dark", "light"), small, "the arguments bound again after the host's object grew");
+
+  // An environment value.
+  const icon = { $type: "b", tone: "one" };
+  const boxed = startSession(program("environment-placed-content"), { root: "IconBox", environment: { icon } });
+  const before = written(boxed);
+  icon.tone = "two";
+  equal(written(boxed), before, "the output after the host changed an environment value it passed");
+  boxed.setEnvironment({ icon });
+  assert(boxed.flush() !== undefined && written(boxed) !== before, "the changed environment value passed again writes nothing");
+
+  // An in-process action, held by state.
+  const holder = open("held-records", "Holder");
+  const tokens = handlersOf(holder.mirror);
+  // Holder's handlers in tree order: Count, Swap, Fresh and the chooser's.
+  const chosen = tokens[3];
+  const item = { $type: "Item", name: "picked" };
+  const action = { $type: "Chooser.Chosen", item };
+  holder.session.dispatchActions([{ token: chosen, action }]);
+  item.name = "changed before the flush";
+  action.item = { $type: "Item", name: "replaced" };
+  applyTo(holder.mirror, holder.session.flush());
+  const picked = written(holder.session);
+  assert(picked.includes("picked") && !picked.includes("changed") && !picked.includes("replaced"), "the flush read the host's changed action");
+  item.name = "changed after it";
+  equal(written(holder.session), picked, "the output after the host changed an action it dispatched");
+
+  // What cannot be read is refused as before, by the same path, and a handler or a function value is kept as it is.
+  const cyclic = { $type: "b" };
+  cyclic.self = cyclic;
+  equal(
+    failure(() => session.setArguments({ piece: cyclic })).message,
+    "Expected piece.self to be a value of finite size, got an object that holds itself.",
+    "a value that holds itself",
+  );
+  const refused = failure(() => session.setArguments({ piece: [new Map()] }));
+  assert(refused.code === "nx-ir-boundary-type" && refused.message.startsWith("Expected piece[0] to be "), `a value that is no host value: ${refused.message}`);
 });
 
 // ----------------------------------------------------------------------------- the write barrier

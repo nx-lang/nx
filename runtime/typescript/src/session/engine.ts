@@ -1967,9 +1967,9 @@ export function frameOf(live: Live, scope: ScopeRef): Framed {
  * and holds no NaN. A handler is the same as itself whatever it captured.
  *
  * <para>The walk is made on every such comparison, as the Rust session's `same_written` makes it,
- * and its answer is not remembered by object: a value at an `object`-typed position can be the
- * host's own object (`readHostValue` returns plain data as it was passed), which the host may
- * change after the call, so what was found of it once says nothing of it later.</para>
+ * and its answer is not remembered by object. The session holds only objects of its own (it
+ * copies what a host passes, `ownHostValue`), so remembering would be sound; it was measured to
+ * save nothing on small records (the design's notes on RF61), and the walk is Rust's cost.</para>
  */
 function sameAsItself(value: unknown): boolean {
   if (typeof value !== "object" || value === null) {

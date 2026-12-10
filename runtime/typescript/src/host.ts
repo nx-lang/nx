@@ -4,7 +4,7 @@
  */
 
 import { nxStandardColor, nxStandardColorNames } from "./color.js";
-import { fail } from "./image.js";
+import { NxIrRuntimeError, fail } from "./image.js";
 import { NxRecordObject, isFunctionReference, isObject } from "./evaluate.js";
 import { lengthCost, madeHandlers } from "./lifecycle.js";
 
@@ -350,6 +350,63 @@ export function readHostValue(value: unknown, path: string, fresh = false): NxCa
       }
     }
   }
+}
+
+/**
+ * A copy of a value a host passed that shares no array and no plain object with it, for a caller
+ * that holds the value after its call returns: a session, whose host may change what it passed.
+ * It is {@link readHostValue}'s `fresh` reading. A value that reading would refuse is returned as
+ * it is, and so is whatever a later reading refuses it with, by the same path.
+ */
+export function ownHostValue<T>(value: T): T {
+  if (isReadAsPassed(value, 0)) {
+    return copyAsPassed(value) as T;
+  }
+  try {
+    return readHostValue(value, "", true) as T;
+  } catch (error) {
+    if (error instanceof NxIrRuntimeError) {
+      return value;
+    }
+    throw error;
+  }
+}
+
+/**
+ * The copy of a value {@link isReadAsPassed} answered `true` for: no deeper than
+ * `READ_AS_PASSED_DEPTH`, with nothing to refuse and no member left out, so it needs no stack of
+ * its own, no paths and no set of the objects it is inside. A handler or a function value is
+ * returned as it is, as the `fresh` reading returns it.
+ */
+function copyAsPassed(value: unknown): unknown {
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const items = new Array<unknown>(value.length);
+    for (let index = 0; index < value.length; index += 1) {
+      const item: unknown = value[index];
+      items[index] = typeof item === "object" ? copyAsPassed(item) : item;
+    }
+    return items;
+  }
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if ((prototype !== Object.prototype && prototype !== null) || madeHandlers.has(value)) {
+    return value;
+  }
+  const copy: Record<string, unknown> = {};
+  const object = value as Readonly<Record<string, unknown>>;
+  for (const key in object) {
+    const held = object[key];
+    const own = typeof held === "object" ? copyAsPassed(held) : held;
+    if (key === "__proto__") {
+      // An own member of that name, as a spread copies it: an assignment would set the prototype.
+      Object.defineProperty(copy, key, { value: own, writable: true, enumerable: true, configurable: true });
+    } else {
+      copy[key] = own;
+    }
+  }
+  return copy;
 }
 
 /** How deeply {@link isReadAsPassed} looks into a value before it leaves the value to the full reading. */

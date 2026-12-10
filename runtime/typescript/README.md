@@ -280,11 +280,11 @@ session.dispose();
 | `liveNodes`, `fuelSpent` | The nodes the output holds, and the fuel the last call spent. |
 | `dispose()` | Releases what the session holds: its trees, its tables, its engine, the arguments and environment it was given, its sink and its program, so a host that keeps the disposed object keeps none of them. It may be called again; any other member then throws with `nx-session-disposed`. |
 
-A session keeps the values it is given: the arguments, the environment values and, at an
-`object`-typed position, the plain objects of an in-process action are held as they were passed,
-not copied. Do not change one after passing it. To give the session a changed value, pass a new
-object: the same object passed again is compared with itself and found unchanged, where the Rust
-session, which copies what crosses its boundary, would see the change.
+A session holds copies of the values it is given, as the Rust session does: the arguments, the
+environment values and the actions of `dispatchActions` are copied, every array and plain object
+of them, once the call's input is measured and before anything reads it. A host may change or
+reuse an object after passing it; the session sees a change only when the value is passed again,
+and then compares it with the copy it holds. The copy costs about 70 µs for 1,000 small records.
 
 A call that fails throws `NxIrRuntimeError` and leaves the session as it was before the call, the
 stream tables and the schema later type entries are written from included. A

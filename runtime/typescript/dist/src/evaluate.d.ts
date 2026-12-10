@@ -93,8 +93,11 @@ export interface Evaluation {
     /** The entries of the call's report, once its value has been written for the host. */
     readonly entries: NxOriginEntry[];
     readonly callSites: RecordOrigin[] | undefined;
-    /** The environment the host gave the call. */
-    readonly environment: NxEnvironment;
+    /**
+     * The environment the host gave the call. A session puts its own copy here once the call's
+     * input is measured and before anything reads it.
+     */
+    environment: NxEnvironment;
     /** The environment state of the call: its layers of overrides and its root values. */
     readonly env: EnvironmentState;
     /** The template engine, in a call it makes; `undefined` in every call of the value-evaluation APIs. */

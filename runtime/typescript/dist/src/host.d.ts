@@ -133,6 +133,13 @@ export declare function measureInputSize(value: unknown, limit?: number): number
  */
 export declare function readHostValue(value: unknown, path: string, fresh?: boolean): NxCanonicalValue;
 /**
+ * A copy of a value a host passed that shares no array and no plain object with it, for a caller
+ * that holds the value after its call returns: a session, whose host may change what it passed.
+ * It is {@link readHostValue}'s `fresh` reading. A value that reading would refuse is returned as
+ * it is, and so is whatever a later reading refuses it with, by the same path.
+ */
+export declare function ownHostValue<T>(value: T): T;
+/**
  * Requires `fields` to be the plain object a host passes named values in: props, a state, a patch
  * or arguments by name.
  */

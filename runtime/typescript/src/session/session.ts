@@ -14,7 +14,7 @@ import { decodeDispatch, type Value as Wire } from "@nx-lang/value-stream";
 
 import { NxEnvironment, beginEnvironment, environment as rootEnvironmentOf } from "../environment.js";
 import { evaluate } from "../evaluate.js";
-import { measureRecord, measureValue, readHostValue, requirePlainRecord, type InputMeasure, type NxCanonicalValue, type NxHostRecord } from "../host.js";
+import { measureRecord, measureValue, ownHostValue, readHostValue, requirePlainRecord, type InputMeasure, type NxCanonicalValue, type NxHostRecord, type NxHostValue } from "../host.js";
 import { NxIrRuntimeError, fail, failLimit, type NxIrDiagnostic, type NxPreparedModule } from "../image.js";
 import { canonicalizeRendered, type ActionHandlerValue } from "../lifecycle.js";
 import { type LinkedModule, programOf, type NxPreparedProgram } from "../link.js";
@@ -373,6 +373,21 @@ function plain(program: ReadonlyMap<object, number>, value: unknown): unknown {
 }
 
 /**
+ * `given` with every root value copied ({@link ownHostValue}), so that the session holds no object
+ * of its host's. An environment with no array and no object among its values is returned as it is.
+ */
+function ownEnvironment(given: NxEnvironment): NxEnvironment {
+  let roots: (readonly [string, NxHostValue])[] | undefined;
+  given.roots.forEach(([name, value], index) => {
+    const owned = ownHostValue(value);
+    if (owned !== value) {
+      (roots ??= given.roots.slice())[index] = [name, owned];
+    }
+  });
+  return roots === undefined ? given : new NxEnvironment(roots, given.entries);
+}
+
+/**
  * What a copy of a session is made from, in the metered build. The module keeps the class to
  * itself, so nothing a host passes `startSession` is one, and the guarded build holds no copy path.
  */
@@ -453,8 +468,8 @@ class Session<R> implements NxSession<R> {
       fail("nx-ir-options", "The root option must name the root entrypoint.");
     }
     this.#root = options.root;
-    const args = (options.arguments ?? {}) as NxHostRecord;
-    const given = rootEnvironmentOf((options.environment ?? {}) as NxHostRecord);
+    let args = (options.arguments ?? {}) as NxHostRecord;
+    let given = rootEnvironmentOf((options.environment ?? {}) as NxHostRecord);
     const linked = programOf(program as NxPreparedProgram | NxPreparedModule);
     this.#program = linked;
     // Every image carries a templates section, or the program is refused before anything runs.
@@ -471,6 +486,10 @@ class Session<R> implements NxSession<R> {
     }, (built) => {
       buildRoot(built, this.#root, args);
       return finish(built);
+    }, true, () => {
+      args = ownHostValue(args);
+      given = ownEnvironment(given);
+      return given;
     });
     this.#engine = engine!;
     const written = this.#write(live, ops, false, 0);
@@ -509,6 +528,7 @@ class Session<R> implements NxSession<R> {
     engineOf: ((evaluation: Parameters<Parameters<typeof evaluate>[2]>[0]) => Engine) | undefined,
     work: (engine: Engine) => T,
     keeping = true,
+    own?: () => NxEnvironment | undefined,
   ): T {
     const limits = this.#limits;
     const runtime = {
@@ -526,6 +546,11 @@ class Session<R> implements NxSession<R> {
     try {
       callEntry();
       return evaluate(runtime, input, (evaluation) => {
+        // The input is measured: what the call was passed is copied before anything reads it.
+        const owned = own?.();
+        if (owned !== undefined) {
+          evaluation.environment = owned;
+        }
         const engine = engineOf === undefined ? this.#engine : engineOf(evaluation);
         engine.evaluation = evaluation;
         engine.tables = this.#tables;
@@ -651,14 +676,17 @@ class Session<R> implements NxSession<R> {
 
   setArguments(values: Readonly<Record<string, unknown>>): void {
     this.#open();
-    const args = values as NxHostRecord;
+    let args = values as NxHostRecord;
     const held = this.#now;
     const live = held.live.fork();
     const mark = this.#tables.position;
     const changed = this.#run(held.environment, live, (input) => this.#measure(input, args, held.environment), undefined, (engine) => {
       requirePlainRecord(args, "the arguments setArguments is given");
       return setArguments(engine, this.#root, args);
-    }, false);
+    }, false, () => {
+      args = ownHostValue(args);
+      return undefined;
+    });
     if (changed) {
       this.#now = { arguments: args, environment: held.environment, live };
       this.#inputs.push({ k: "arguments" });
@@ -671,7 +699,7 @@ class Session<R> implements NxSession<R> {
 
   setEnvironment(values: Readonly<Record<string, unknown>>): void {
     this.#open();
-    const given = rootEnvironmentOf(values as NxHostRecord);
+    let given = rootEnvironmentOf(values as NxHostRecord);
     const held = this.#now;
     const live = held.live.fork();
     const mark = this.#tables.position;
@@ -688,7 +716,7 @@ class Session<R> implements NxSession<R> {
         // The root's arguments are bound again: a default the host left to the program may read
         // the environment, and no computation of the live tree stands for it.
         setArguments(engine, this.#root, held.arguments);
-      }, false);
+      }, false, () => (given = ownEnvironment(given)));
     } catch (error) {
       this.#tables.undoTo(mark);
       throw error;
@@ -739,7 +767,7 @@ class Session<R> implements NxSession<R> {
       this.#fits(index, dispatch.token, handler, value);
       events.push([handler, value]);
     });
-    return this.#dispatched(events, stale);
+    return this.#dispatched(events, stale, true);
   }
 
   dispatchActions(actions: readonly NxActionDispatch[]): NxSessionDispatched {
@@ -771,7 +799,7 @@ class Session<R> implements NxSession<R> {
       this.#fits(index, token, handler, value);
       events.push([handler, value]);
     });
-    return this.#dispatched(events, stale);
+    return this.#dispatched(events, stale, true);
   }
 
   #fits(index: number, token: number, handler: ActionHandlerValue, value: NxCanonicalValue): void {
@@ -782,7 +810,12 @@ class Session<R> implements NxSession<R> {
     }
   }
 
-  #dispatched(events: readonly (readonly [ActionHandlerValue, NxCanonicalValue])[], stale: number[]): NxSessionDispatched {
+  #dispatched(
+    passed: readonly (readonly [ActionHandlerValue, NxCanonicalValue])[],
+    stale: number[],
+    inProcess = false,
+  ): NxSessionDispatched {
+    let events = passed;
     const held = this.#now;
     const sequence = this.#inbound;
     const live = held.live.fork();
@@ -801,7 +834,11 @@ class Session<R> implements NxSession<R> {
           runHandler(engine, handler, value as Record<string, NxCanonicalValue>, 0, produced);
         }
         return produced.map(([component, action]) => ({ component: component ?? null, action: canonicalizeRendered(action).value }));
-      }, false);
+      }, false, inProcess ? () => {
+        // An in-process action is the host's object; a byte dispatch's was decoded here.
+        events = events.map(([handler, value]) => [handler, ownHostValue(value)] as const);
+        return undefined;
+      } : undefined);
     } catch (error) {
       // A handler that fails spends the batch's number; a fault that is no diagnostic leaves the session untouched.
       if (taken && error instanceof NxIrRuntimeError) {
