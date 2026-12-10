@@ -136,10 +136,28 @@ export class Live {
         this.#owners = from.#owners.fork();
         this.#runs = from.#runs;
         this.#runsShared = true;
+        this.#kept = from.#kept;
+        this.#keptShared = true;
         this.liveNodes = from.liveNodes;
         this.liveItems = from.liveItems;
         this.sequence = from.sequence;
         this.running = from.running;
+    }
+    #kept = { revision: 0, roots: new Map(), variants: new Map() };
+    #keptShared = false;
+    /** The results kept across calls, and the revision of each root value of the environment. */
+    get kept() {
+        return this.#kept;
+    }
+    /** The kept results, to write: copied whole the first time a call writes them. */
+    keptMut() {
+        if (this.#keptShared) {
+            const from = this.#kept;
+            this.#kept = { revision: from.revision, roots: new Map(from.roots), variants: new Map(from.variants) };
+            this.#keptShared = false;
+            wholeCopy();
+        }
+        return this.#kept;
     }
     /** A tree that holds what this one holds and shares its pages. This one is not written again. */
     fork() {

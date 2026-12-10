@@ -269,6 +269,10 @@ export declare class Live implements MarkedTree {
     /** The slot whose computation is running. */
     running: Id | undefined;
     constructor(from?: Live);
+    /** The results kept across calls, and the revision of each root value of the environment. */
+    get kept(): Readonly<KeptStore>;
+    /** The kept results, to write: copied whole the first time a call writes them. */
+    keptMut(): KeptStore;
     /** A tree that holds what this one holds and shares its pages. This one is not written again. */
     fork(): Live;
     get(id: Id): Slot | undefined;
@@ -346,4 +350,14 @@ export declare function environmentOf(live: Live, child: Id, own: boolean): NxCa
  * from nothing.
  */
 export declare function aroundOf(live: Live, child: Id, own: boolean): readonly NxCanonicalValue[];
+/**
+ * What a session keeps of derived results from one call to the next: the revision counter, the
+ * revision at which each root value of the environment last changed, and the variants of each
+ * result. A list of variants is replaced, never written in place.
+ */
+export interface KeptStore {
+    revision: number;
+    readonly roots: Map<string, number>;
+    readonly variants: Map<unknown, readonly unknown[]>;
+}
 export {};

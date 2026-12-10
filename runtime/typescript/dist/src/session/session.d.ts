@@ -117,13 +117,12 @@ export declare function startSession(program: NxPreparedProgram | NxPreparedModu
 export declare function startSession<R>(program: NxPreparedProgram | NxPreparedModule, options: NxSessionStart & {
     sink: NxSink<R>;
 }): NxSession<R>;
-/** @internal What the metered entry's `$session` reads of a session. */
+/** @internal What the metered entry's `$session` reads of a session; `undefined` in the guarded build. */
 export declare const sessionInternals: {
     dump: (session: NxSession<unknown>) => unknown;
     clone: <R>(session: NxSession<R>) => NxSession<R>;
     setLimits: (session: NxSession<unknown>, limits: NxSessionLimits) => void;
-    tokens: (session: NxSession<unknown>) => (number | undefined)[];
     liveItems: (session: NxSession<unknown>) => number;
     takeMeterReport: (session: NxSession<unknown>) => NxMeterReport;
     probe: import("./probe.js").Probe;
-};
+} | undefined;

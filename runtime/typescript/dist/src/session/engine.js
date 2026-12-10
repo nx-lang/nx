@@ -16,10 +16,10 @@ import { NxFragment, captureContent, evalNode, evalPlain, forcing, isFunctionRef
 import { NX_IR_NONE, NxIrRuntimeError, fail, failLimit, nodeKinds, } from "../image.js";
 import { isActionHandler } from "../lifecycle.js";
 import { HANDLER_FIELD, IrHoleKind, StreamHoleKind, derive, readIrTemplate, } from "./derive.js";
-import { CellKind, Live, cellRef, sameScope, scopeAt, } from "./live.js";
+import { CellKind, Live, aroundOf, cellRef, environmentOf, sameScope, scopeAt, } from "./live.js";
 import { Meter, NO_SITE, SiteKind, site } from "./meter.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder } from "./schema.js";
-import { Journaled } from "./journal.js";
+import { Journaled, compSlot } from "./journal.js";
 const metered = typeof METERED === "undefined" ? true : METERED;
 const TEMPLATES = "nx-ir-templates";
 const NO_READS = { cells: [], inputs: [], overridden: false, captured: false };
@@ -697,8 +697,8 @@ export class Engine {
     flags = { captured: false, madeData: false, madeScoped: false };
     tables = new Journaled();
     ops = [];
-    /** The results kept from one computation to the next, by derived result. */
-    #kept = new Map();
+    /** Whether the call keeps derived results and takes the ones kept: a build or a flush does, a handler does not. */
+    keeping = true;
     /** Which variants hold at the place the build stands at. */
     #memo = new Map();
     #place = EMPTY;
@@ -955,8 +955,28 @@ export class Engine {
         return keys.size === 0 ? undefined : keys;
     }
     /** Whether the record of a computation marked to be checked still holds in the environment of its place. */
-    recordHolds(_at, _comp) {
-        return false;
+    recordHolds(at, comp) {
+        const live = this.live;
+        const id = compSlot(at);
+        const slot = live.get(id);
+        let found;
+        if (slot?.kind === "block") {
+            found = { linked: slot.linked, declaration: slot.declaration, node: slot.node, own: false };
+        }
+        else if (slot?.kind === "instance" || slot?.kind === "component") {
+            const made = slot.made;
+            found = made === undefined ? undefined : { linked: made.linked, declaration: made.declaration, node: made.node, own: true };
+        }
+        if (found === undefined) {
+            return false;
+        }
+        const evaluation = this.evaluation;
+        const context = {
+            program: this.program, linked: found.linked, declaration: found.declaration, frame: [], evaluation, depth: 0,
+        };
+        const environment = environmentOf(live, id, found.own);
+        const around = aroundOf(live, id, found.own);
+        return this.outside(() => this.inEnvironment(context, found.node, environment, around, () => comp.inputs.every((input) => this.#inputHolds(evaluation, input, comp.verified))));
     }
     /** Whether the session writes byte batches, and so counts the strings live values hold. */
     bytes = true;
@@ -970,7 +990,7 @@ export class Engine {
     record(at) {
         const reads = this.reads;
         this.tables.clearMark(at);
-        this.live.record(at, reads.cells, reads.inputs, reads.overridden, reads.captured, 0);
+        this.live.record(at, reads.cells, reads.inputs, reads.overridden, reads.captured, this.live.kept.revision);
     }
     // ------------------------------------------------------------------------------- kept results
     /** Runs `work` in the environment `environment` names, with the kept results found valid for that place. */
@@ -1002,7 +1022,7 @@ export class Engine {
         return evaluation.env.provided.length > evaluation.env.providedBase;
     }
     takeKept(evaluation, key, start) {
-        const variants = this.#kept.get(key);
+        const variants = this.keeping ? this.live.kept.variants.get(key) : undefined;
         if (variants === undefined) {
             return undefined;
         }
@@ -1046,22 +1066,8 @@ export class Engine {
         let valid = true;
         for (const input of variant.inputs) {
             switch (input.kind) {
-                case "root":
-                    valid = !placeSets(state, input.key);
-                    break;
-                case "override":
-                    valid = placeSets(state, input.key) && this.#lookupEquals(evaluation, input.key, input.value);
-                    break;
-                case "unchecked":
-                case "edge":
-                    valid = false;
-                    break;
-                case "around":
-                    valid = input.value === this.#around || sameWritten(input.value, this.#around);
-                    break;
-                case "place":
-                    valid = input.value === this.#place || sameWritten(input.value, this.#place);
-                    break;
+                default:
+                    valid = this.#inputHolds(evaluation, input, variant.verified);
             }
             if (!valid) {
                 break;
@@ -1069,6 +1075,38 @@ export class Engine {
         }
         this.#memo.set(variant, valid);
         return valid;
+    }
+    /** Whether one input of a record made at revision `verified` holds at the place the build stands at. */
+    #inputHolds(evaluation, input, verified) {
+        const state = evaluation.env;
+        switch (input.kind) {
+            case "root":
+                return !placeSets(state, input.key) && (this.live.kept.roots.get(input.key) ?? 0) <= verified;
+            case "override":
+                return placeSets(state, input.key) && this.#lookupEquals(evaluation, input.key, input.value);
+            case "unchecked":
+            case "edge":
+                return false;
+            case "around":
+                return input.value === this.#around || sameWritten(input.value, this.#around);
+            case "place":
+                return input.value === this.#place || sameWritten(input.value, this.#place);
+        }
+    }
+    /** Starts a call: what an earlier call found valid at its places is forgotten. */
+    beginCall(keeping) {
+        this.keeping = keeping;
+        this.#memo = new Map();
+        this.#place = EMPTY;
+        this.#around = EMPTY;
+    }
+    /** A new revision of the environment, in which the root values of `keys` changed. */
+    changeRoots(keys) {
+        const kept = this.live.keptMut();
+        kept.revision += 1;
+        for (const key of keys) {
+            kept.roots.set(key, kept.revision);
+        }
     }
     /**
      * Whether what the lookup of `key` gives at the place is the same as `recorded` as a host would
@@ -1129,17 +1167,14 @@ export class Engine {
         }
         // A formula is evaluated where its layer is read, and is never kept.
         const formula = typeof key === "object" && key !== null && "set" in key;
-        if (!formula && placed && passed === undefined && !track.inputs.some((input) => input.kind === "unchecked")) {
+        if (this.keeping && !formula && placed && passed === undefined && !track.inputs.some((input) => input.kind === "unchecked")) {
+            const kept = this.live.keptMut();
             const variant = {
-                value, inputs: [...track.inputs], leaves: new Set(track.leaves), scope, around: captured, place: data,
+                value, inputs: [...track.inputs], leaves: new Set(track.leaves), scope, around: captured, place: data, verified: kept.revision,
             };
-            const variants = this.#kept.get(key);
-            if (variants === undefined) {
-                this.#kept.set(key, [variant]);
-            }
-            else {
-                variants.push(variant);
-            }
+            // A variant a root value has changed under is stale for good, and this one stands in its place.
+            const fresh = (kept.variants.get(key) ?? []).filter((held) => held.inputs.every((input) => input.kind !== "root" || (kept.roots.get(input.key) ?? 0) <= held.verified));
+            kept.variants.set(key, [...fresh, variant]);
             this.#memo.set(variant, true);
         }
         return !captured && !data && !scoped;

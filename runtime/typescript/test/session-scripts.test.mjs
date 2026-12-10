@@ -476,8 +476,9 @@ for (const name of readdirSync(scriptsRoot).sort()) {
       // The guarded bundle writes the same batches for the same fuel, and so does a run whose
       // dispatches are sent in process.
       for (const [what, entry, inProcess] of [["the guarded bundle", guardedEntry, false], ["dispatchActions", meteredEntry, true]]) {
-        cutAt.length = before + (cutAt.length > before ? 1 : 0);
         const again = runScript(entry, `${label} [${what}]`, script, expected, batches, inProcess);
+        // A cut is listed once, for the first run.
+        cutAt.length = Math.min(cutAt.length, before + 1);
         if (again.length !== metered.length) {
           throw new Error(`${label}: ${what} wrote ${again.length / 2} batches, and the metered bundle ${metered.length / 2}`);
         }

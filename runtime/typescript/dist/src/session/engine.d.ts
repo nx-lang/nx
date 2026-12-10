@@ -241,6 +241,8 @@ export declare class Engine implements EngineHooks {
     readonly flags: Flags;
     tables: Journaled<unknown>;
     ops: SOp[];
+    /** Whether the call keeps derived results and takes the ones kept: a build or a flush does, a handler does not. */
+    keeping: boolean;
     constructor(program: NxPreparedProgram, limits: SessionLimits, evaluation: Evaluation, bodies: HoleBodies);
     get schema(): Schema;
     /**
@@ -296,7 +298,7 @@ export declare class Engine implements EngineHooks {
      */
     changedRoots(old: NxEnvironment, now: NxEnvironment): ReadonlySet<string> | undefined;
     /** Whether the record of a computation marked to be checked still holds in the environment of its place. */
-    recordHolds(_at: CompRef, _comp: Comp): boolean;
+    recordHolds(at: CompRef, comp: Comp): boolean;
     /** Whether the session writes byte batches, and so counts the strings live values hold. */
     bytes: boolean;
     /** Writes a cell during a flush; the flush sets it. */
@@ -312,6 +314,10 @@ export declare class Engine implements EngineHooks {
     takeKept(evaluation: Evaluation, key: unknown, start: number): {
         value: NxCanonicalValue;
     } | undefined;
+    /** Starts a call: what an earlier call found valid at its places is forgotten. */
+    beginCall(keeping: boolean): void;
+    /** A new revision of the environment, in which the root values of `keys` changed. */
+    changeRoots(keys: ReadonlySet<string>): void;
     beginDerived(): unknown;
     endDerived(mark: unknown, evaluation: Evaluation, key: unknown, _start: number, value: NxCanonicalValue, track: EnvironmentTrack, passed: number | undefined): boolean;
     /** What the node `(template, tnode)` of module `module` derives to in the namespace context `ns`. */

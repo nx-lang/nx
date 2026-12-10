@@ -274,6 +274,7 @@ class Session<R> implements NxSession<R> {
       this.#disposed = program.#disposed;
       this.#broken = program.#broken;
       this.#first = program.#first;
+      this.#member();
       return;
     }
     if (typeof options !== "object" || options === null) {
@@ -316,6 +317,14 @@ class Session<R> implements NxSession<R> {
     this.#now = { arguments: args, environment: given, live };
     this.#flushed = this.#now;
     this.#first = this.#deliver(written, ops, false, 0, 0);
+    this.#member();
+  }
+
+  /** Gives the session its `takeMeterReport` member, in the metered build. */
+  #member(): void {
+    if (metered) {
+      (this as unknown as { takeMeterReport: () => NxMeterReport }).takeMeterReport = () => Session.internals!.takeMeterReport(this);
+    }
   }
 
   // ------------------------------------------------------------------------------------ calls
@@ -337,6 +346,7 @@ class Session<R> implements NxSession<R> {
     input: (measure: InputMeasure) => void,
     engineOf: ((evaluation: Parameters<Parameters<typeof evaluate>[2]>[0]) => Engine) | undefined,
     work: (engine: Engine) => T,
+    keeping = true,
   ): T {
     const limits = this.#limits;
     const runtime = {
@@ -360,6 +370,7 @@ class Session<R> implements NxSession<R> {
         engine.frees = [];
         engine.released = [];
         engine.meter.begin(this.#limits.maxFuel);
+        engine.beginCall(keeping);
         saved = engine.meter.saveCounts();
         running = engine;
         evaluation.engine = engine;
@@ -459,12 +470,6 @@ class Session<R> implements NxSession<R> {
     return this.#now.live.liveNodes;
   }
 
-  /** The rows of for blocks and the items of leaves the session holds. */
-  get liveItems(): number {
-    this.#open();
-    return this.#now.live.liveItems;
-  }
-
   get fuelSpent(): number {
     this.#open();
     return this.#fuel;
@@ -479,7 +484,7 @@ class Session<R> implements NxSession<R> {
     const changed = this.#run(held.environment, live, (input) => this.#measure(input, args, held.environment), undefined, (engine) => {
       requirePlainRecord(args, "the arguments setArguments is given");
       return setArguments(engine, this.#root, args);
-    });
+    }, false);
     if (changed) {
       this.#now = { arguments: args, environment: held.environment, live };
       this.#inputs.push({ k: "arguments" });
@@ -504,11 +509,12 @@ class Session<R> implements NxSession<R> {
           same = true;
           return;
         }
+        engine.changeRoots(keys);
         this.#tables.markWatchers(live, 0, true, keys, false);
         // The root's arguments are bound again: a default the host left to the program may read
         // the environment, and no computation of the live tree stands for it.
         setArguments(engine, this.#root, held.arguments);
-      });
+      }, false);
     } catch (error) {
       this.#tables.undoTo(mark);
       throw error;
@@ -621,7 +627,7 @@ class Session<R> implements NxSession<R> {
           runHandler(engine, handler, value as Record<string, NxCanonicalValue>, 0, produced);
         }
         return produced.map(([component, action]) => ({ component: component ?? null, action: canonicalizeRendered(action).value }));
-      });
+      }, false);
     } catch (error) {
       if (taken) {
         this.#inbound += 1;
@@ -755,40 +761,54 @@ class Session<R> implements NxSession<R> {
 
   // ------------------------------------------------------------------------- the metered build
 
-  /** @internal The counts by site and the batches written since the report was last taken. */
-  takeMeterReport(): NxMeterReport {
-    this.#open();
-    const engine = this.#engine;
-    const report = engine.meter.report(
-      {
-        identity: (module) => engine.statics.order[module]!.identity,
-        declaration: (module, index) => engine.statics.order[module]!.declarations[index]!.name,
+  /**
+   * @internal What the metered entry reads of a session, and nothing in the guarded build, which
+   * holds none of it: the report, the dump, the copy and the limits.
+   */
+  static readonly internals = metered
+    ? {
+      takeMeterReport(session: Session<unknown>): NxMeterReport {
+        session.#open();
+        const engine = session.#engine;
+        const report = engine.meter.report(
+          {
+            identity: (module) => engine.statics.order[module]!.identity,
+            declaration: (module, index) => engine.statics.order[module]!.declarations[index]!.name,
+          },
+          0, 0,
+        ) ?? {};
+        engine.meter.clearCounts();
+        const flushes = session.#flushes;
+        session.#flushes = [];
+        return { sites: report.sites ?? [], flushes };
       },
-      0, 0,
-    ) ?? {};
-    engine.meter.clearCounts();
-    const flushes = this.#flushes;
-    this.#flushes = [];
-    return { ...(report.sites === undefined ? {} : { sites: report.sites }), flushes };
-  }
-
-  /** @internal What the session holds, for a test to compare. */
-  dump(): unknown {
-    const point = (held: Held): unknown => ({
-      arguments: held.arguments,
-      environment: held.environment.roots,
-      live: held.live.dump(),
-    });
-    return this.#plain({
-      now: point(this.#now),
-      flushed: point(this.#flushed),
-      tables: this.#tables.dump(() => null),
-      inputs: this.#inputs.map(discardedName),
-      epoch: this.#epoch,
-      inbound: this.#inbound,
-      broken: this.#broken,
-    });
-  }
+      dump(session: Session<unknown>): unknown {
+        const point = (held: Held): unknown => ({
+          arguments: held.arguments,
+          environment: held.environment.roots,
+          live: held.live.dump(),
+        });
+        return session.#plain({
+          now: point(session.#now),
+          flushed: point(session.#flushed),
+          tables: session.#tables.dump(() => null),
+          inputs: session.#inputs.map(discardedName),
+          epoch: session.#epoch,
+          inbound: session.#inbound,
+          broken: session.#broken,
+        });
+      },
+      clone<R>(session: Session<R>): Session<R> {
+        return new Session<R>(session, { root: session.#root });
+      },
+      setLimits(session: Session<unknown>, limits: NxSessionLimits): void {
+        session.#limits = readLimits({ ...(session.#limits as unknown as NxSessionLimits), ...limits });
+      },
+      liveItems(session: Session<unknown>): number {
+        return session.#now.live.liveItems;
+      },
+    }
+    : undefined;
 
   /** The objects of the program, which a dump names and does not write out. */
   #opaque: Map<object, number> | undefined;
@@ -871,22 +891,6 @@ class Session<R> implements NxSession<R> {
     };
     return write(value);
   }
-
-  /** @internal A copy of the session that shares nothing a call writes. */
-  clone(): Session<R> {
-    return new Session<R>(this, { root: this.#root });
-  }
-
-  /** @internal Sets the limits later calls run under. */
-  setLimits(limits: NxSessionLimits): void {
-    this.#limits = readLimits({ ...(this.#limits as unknown as NxSessionLimits), ...limits });
-  }
-
-  /** @internal The token each handler value of the output answers to, in the order the handlers were placed. */
-  tokens(): (number | undefined)[] {
-    const [handles] = this.#tables.handlerSizes;
-    return Array.from({ length: handles }, (_, handle) => this.#tables.tokenOf(handle));
-  }
 }
 
 /**
@@ -907,13 +911,14 @@ export function startSession<R>(program: NxPreparedProgram | NxPreparedModule, o
 }
 
 
-/** @internal What the metered entry's `$session` reads of a session. */
-export const sessionInternals = {
-  dump: (session: NxSession<unknown>): unknown => (session as Session<unknown>).dump(),
-  clone: <R>(session: NxSession<R>): NxSession<R> => (session as Session<R>).clone(),
-  setLimits: (session: NxSession<unknown>, limits: NxSessionLimits): void => (session as Session<unknown>).setLimits(limits),
-  tokens: (session: NxSession<unknown>): (number | undefined)[] => (session as Session<unknown>).tokens(),
-  liveItems: (session: NxSession<unknown>): number => (session as Session<unknown>).liveItems,
-  takeMeterReport: (session: NxSession<unknown>): NxMeterReport => (session as Session<unknown>).takeMeterReport(),
-  probe,
-};
+/** @internal What the metered entry's `$session` reads of a session; `undefined` in the guarded build. */
+export const sessionInternals = metered
+  ? {
+    dump: (session: NxSession<unknown>): unknown => Session.internals!.dump(session as Session<unknown>),
+    clone: <R>(session: NxSession<R>): NxSession<R> => Session.internals!.clone(session as Session<R>),
+    setLimits: (session: NxSession<unknown>, limits: NxSessionLimits): void => Session.internals!.setLimits(session as Session<unknown>, limits),
+    liveItems: (session: NxSession<unknown>): number => Session.internals!.liveItems(session as Session<unknown>),
+    takeMeterReport: (session: NxSession<unknown>): NxMeterReport => Session.internals!.takeMeterReport(session as Session<unknown>),
+    probe,
+  }
+  : undefined;

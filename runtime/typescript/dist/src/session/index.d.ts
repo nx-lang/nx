@@ -63,4 +63,4 @@ export declare const $session: {
     start: typeof start;
     bodies: HoleBodies;
     metered: boolean;
-} & Partial<typeof sessionInternals>;
+} & Partial<NonNullable<typeof sessionInternals>>;

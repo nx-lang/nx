@@ -8,6 +8,7 @@ import type { NxPreparedModule } from "../image.js";
 import type { NxPreparedProgram } from "../link.js";
 import type { NxMeterReport } from "./meter.js";
 import type { NxSessionOptions } from "./options.js";
+import type { NxSession } from "./session.js";
 export * from "./index.js";
 /** The options of a render in the metered build: those of any render, and where to report what it ran. */
 export interface NxMeteredSessionOptions extends NxSessionOptions {
@@ -23,3 +24,8 @@ export interface NxMeteredSessionOptions extends NxSessionOptions {
  * one, with what the call ran by source site and what it wrote.
  */
 export declare function renderOnce(program: NxPreparedProgram | NxPreparedModule, root: string, args?: NxHostRecord, options?: NxMeteredSessionOptions): NxCanonicalValue;
+/** A session of the metered build: one of the `session` entry's, which also reports what its calls ran. */
+export interface NxMeteredSession<R = Uint8Array> extends NxSession<R> {
+    /** What the calls since the report was last taken ran by source site, and what each wrote. */
+    takeMeterReport(): NxMeterReport;
+}

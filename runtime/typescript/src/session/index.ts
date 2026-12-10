@@ -420,10 +420,10 @@ export const $session = {
   start,
   bodies: irBodies,
   metered,
-  ...(metered ? sessionInternals : {}),
+  ...sessionInternals,
 } as {
   render(program: NxPreparedProgram | NxPreparedModule, root: string, args?: NxHostRecord, options?: RenderOptions, bodies?: HoleBodies): Rendered;
   start: typeof start;
   bodies: HoleBodies;
   metered: boolean;
-} & Partial<typeof sessionInternals>;
+} & Partial<NonNullable<typeof sessionInternals>>;

@@ -9,6 +9,7 @@
  * and undoes what it wrote, and a failed flush goes back to `flushed` and discards the inputs
  * since (D5).</para>
  */
+var _a;
 import { decodeDispatch } from "@nx-lang/value-stream";
 import { beginEnvironment, environment as rootEnvironmentOf } from "../environment.js";
 import { evaluate } from "../evaluate.js";
@@ -127,7 +128,7 @@ class Session {
     /** The ops and cells of each batch written since the report was last taken. */
     #flushes = [];
     constructor(program, options) {
-        if (program instanceof Session) {
+        if (program instanceof _a) {
             // A copy of a session, for a test: the tables and their journal copied whole, the trees
             // shared, as two points of one session share them.
             this.#program = program.#program;
@@ -146,6 +147,7 @@ class Session {
             this.#disposed = program.#disposed;
             this.#broken = program.#broken;
             this.#first = program.#first;
+            this.#member();
             return;
         }
         if (typeof options !== "object" || options === null) {
@@ -188,6 +190,13 @@ class Session {
         this.#now = { arguments: args, environment: given, live };
         this.#flushed = this.#now;
         this.#first = this.#deliver(written, ops, false, 0, 0);
+        this.#member();
+    }
+    /** Gives the session its `takeMeterReport` member, in the metered build. */
+    #member() {
+        if (metered) {
+            this.takeMeterReport = () => _a.internals.takeMeterReport(this);
+        }
     }
     // ------------------------------------------------------------------------------------ calls
     #measure(input, args, given) {
@@ -200,7 +209,7 @@ class Session {
      * Runs `work` as one call over `live`, in the environment `given`, under the call's own fuel.
      * What it wrote to the tables is undone when it throws.
      */
-    #run(given, live, input, engineOf, work) {
+    #run(given, live, input, engineOf, work, keeping = true) {
         const limits = this.#limits;
         const runtime = {
             maxCallDepth: limits.maxCallDepth,
@@ -223,6 +232,7 @@ class Session {
                 engine.frees = [];
                 engine.released = [];
                 engine.meter.begin(this.#limits.maxFuel);
+                engine.beginCall(keeping);
                 saved = engine.meter.saveCounts();
                 running = engine;
                 evaluation.engine = engine;
@@ -317,11 +327,6 @@ class Session {
         this.#open();
         return this.#now.live.liveNodes;
     }
-    /** The rows of for blocks and the items of leaves the session holds. */
-    get liveItems() {
-        this.#open();
-        return this.#now.live.liveItems;
-    }
     get fuelSpent() {
         this.#open();
         return this.#fuel;
@@ -335,7 +340,7 @@ class Session {
         const changed = this.#run(held.environment, live, (input) => this.#measure(input, args, held.environment), undefined, (engine) => {
             requirePlainRecord(args, "the arguments setArguments is given");
             return setArguments(engine, this.#root, args);
-        });
+        }, false);
         if (changed) {
             this.#now = { arguments: args, environment: held.environment, live };
             this.#inputs.push({ k: "arguments" });
@@ -360,11 +365,12 @@ class Session {
                     same = true;
                     return;
                 }
+                engine.changeRoots(keys);
                 this.#tables.markWatchers(live, 0, true, keys, false);
                 // The root's arguments are bound again: a default the host left to the program may read
                 // the environment, and no computation of the live tree stands for it.
                 setArguments(engine, this.#root, held.arguments);
-            });
+            }, false);
         }
         catch (error) {
             this.#tables.undoTo(mark);
@@ -477,7 +483,7 @@ class Session {
                     runHandler(engine, handler, value, 0, produced);
                 }
                 return produced.map(([component, action]) => ({ component: component ?? null, action: canonicalizeRendered(action).value }));
-            });
+            }, false);
         }
         catch (error) {
             if (taken) {
@@ -603,36 +609,51 @@ class Session {
         this.dispose();
     }
     // ------------------------------------------------------------------------- the metered build
-    /** @internal The counts by site and the batches written since the report was last taken. */
-    takeMeterReport() {
-        this.#open();
-        const engine = this.#engine;
-        const report = engine.meter.report({
-            identity: (module) => engine.statics.order[module].identity,
-            declaration: (module, index) => engine.statics.order[module].declarations[index].name,
-        }, 0, 0) ?? {};
-        engine.meter.clearCounts();
-        const flushes = this.#flushes;
-        this.#flushes = [];
-        return { ...(report.sites === undefined ? {} : { sites: report.sites }), flushes };
-    }
-    /** @internal What the session holds, for a test to compare. */
-    dump() {
-        const point = (held) => ({
-            arguments: held.arguments,
-            environment: held.environment.roots,
-            live: held.live.dump(),
-        });
-        return this.#plain({
-            now: point(this.#now),
-            flushed: point(this.#flushed),
-            tables: this.#tables.dump(() => null),
-            inputs: this.#inputs.map(discardedName),
-            epoch: this.#epoch,
-            inbound: this.#inbound,
-            broken: this.#broken,
-        });
-    }
+    /**
+     * @internal What the metered entry reads of a session, and nothing in the guarded build, which
+     * holds none of it: the report, the dump, the copy and the limits.
+     */
+    static internals = metered
+        ? {
+            takeMeterReport(session) {
+                session.#open();
+                const engine = session.#engine;
+                const report = engine.meter.report({
+                    identity: (module) => engine.statics.order[module].identity,
+                    declaration: (module, index) => engine.statics.order[module].declarations[index].name,
+                }, 0, 0) ?? {};
+                engine.meter.clearCounts();
+                const flushes = session.#flushes;
+                session.#flushes = [];
+                return { sites: report.sites ?? [], flushes };
+            },
+            dump(session) {
+                const point = (held) => ({
+                    arguments: held.arguments,
+                    environment: held.environment.roots,
+                    live: held.live.dump(),
+                });
+                return session.#plain({
+                    now: point(session.#now),
+                    flushed: point(session.#flushed),
+                    tables: session.#tables.dump(() => null),
+                    inputs: session.#inputs.map(discardedName),
+                    epoch: session.#epoch,
+                    inbound: session.#inbound,
+                    broken: session.#broken,
+                });
+            },
+            clone(session) {
+                return new _a(session, { root: session.#root });
+            },
+            setLimits(session, limits) {
+                session.#limits = readLimits({ ...session.#limits, ...limits });
+            },
+            liveItems(session) {
+                return session.#now.live.liveItems;
+            },
+        }
+        : undefined;
     /** The objects of the program, which a dump names and does not write out. */
     #opaque;
     /**
@@ -715,30 +736,19 @@ class Session {
         };
         return write(value);
     }
-    /** @internal A copy of the session that shares nothing a call writes. */
-    clone() {
-        return new Session(this, { root: this.#root });
-    }
-    /** @internal Sets the limits later calls run under. */
-    setLimits(limits) {
-        this.#limits = readLimits({ ...this.#limits, ...limits });
-    }
-    /** @internal The token each handler value of the output answers to, in the order the handlers were placed. */
-    tokens() {
-        const [handles] = this.#tables.handlerSizes;
-        return Array.from({ length: handles }, (_, handle) => this.#tables.tokenOf(handle));
-    }
 }
+_a = Session;
 export function startSession(program, options) {
     return new Session(program, options);
 }
-/** @internal What the metered entry's `$session` reads of a session. */
-export const sessionInternals = {
-    dump: (session) => session.dump(),
-    clone: (session) => session.clone(),
-    setLimits: (session, limits) => session.setLimits(limits),
-    tokens: (session) => session.tokens(),
-    liveItems: (session) => session.liveItems,
-    takeMeterReport: (session) => session.takeMeterReport(),
-    probe,
-};
+/** @internal What the metered entry's `$session` reads of a session; `undefined` in the guarded build. */
+export const sessionInternals = metered
+    ? {
+        dump: (session) => Session.internals.dump(session),
+        clone: (session) => Session.internals.clone(session),
+        setLimits: (session, limits) => Session.internals.setLimits(session, limits),
+        liveItems: (session) => Session.internals.liveItems(session),
+        takeMeterReport: (session) => Session.internals.takeMeterReport(session),
+        probe,
+    }
+    : undefined;
