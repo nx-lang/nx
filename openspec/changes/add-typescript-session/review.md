@@ -1935,7 +1935,7 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   whose flush leaves the original's dump and next batch unchanged. It fails with the restore
   taken out. *As built* corrected.
 
-### 🔴 Open - RF53 A sink's `begin` can be given a lower sequence than the byte path's batch, against the spec, and the test that would catch it leaves the sequence out
+### 🟡 Fixed - RF53 A sink's `begin` can be given a lower sequence than the byte path's batch, against the spec, and the test that would catch it leaves the sequence out
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `Session.#write` (`session.ts:428-430`) advances `live.sequence` on the byte path
@@ -1954,6 +1954,18 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   test that pins a strings-only flush on both paths; or keep the requirement and advance the sink
   path's sequence by the byte path's rule. Either way the frame comparison should include the
   sequence, with the expected offset if it is the former.
+- **Fix:** The spec's rule is kept: the sink path advances the sequence exactly as the byte path
+  does. The engine counts strings on every path (`Engine.bytes` is gone), and the sink's commit
+  numbers, pins and frees strings in the byte path's order (`Walk.number`, `numberOp`, the sink
+  branch of `type`), so `Committed.says` is the same on both paths; `Session.#write` advances the
+  sequence by it, and the metered report's `flushes` entry uses it. A call whose batch would hold
+  string frees alone tells the sink nothing and takes its number. Tests (`session-api`): the
+  recording-sink test now compares the frame's sequence, the sequence the next output takes, the
+  string table and the meter's ops on both paths after every output of every script; a new check
+  pins a frees-only commit on both paths at `commit`, since no script or audit program produces
+  such a batch (probed: none in `session-api`, `session-scripts`, `session-audit`). D4, *As
+  built*, the README's *Sinks* and `sink.ts` say so. Cost: a sink's session now keeps string
+  counts and walks its ops' strings at commit.
 
 ### 🔴 Open - RF54 The guarded bundle ships the clone and dump code, and its public `startSession` clones a session it is given
 - **Severity:** Medium

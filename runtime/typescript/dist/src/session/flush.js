@@ -901,9 +901,7 @@ function free(engine, node, run, nodes, top) {
 }
 /** Lets go of an inline value a live node no longer holds: its strings are counted out and its handlers' tokens retired. */
 function release(engine, value) {
-    if (engine.bytes) {
-        eachString(value, (text) => engine.tables.releaseString(text));
-    }
+    eachString(value, (text) => engine.tables.releaseString(text));
     releaseHandlers(engine, value);
 }
 function releaseHandlers(engine, value) {
@@ -940,9 +938,7 @@ export function dropPlaced(engine, placed, top) {
                 dropPlaced(engine, held, false);
             }
             for (const [name, held] of placed.named) {
-                if (engine.bytes) {
-                    engine.tables.releaseString(name);
-                }
+                engine.tables.releaseString(name);
                 dropPlaced(engine, held, false);
             }
             return;
@@ -1028,18 +1024,14 @@ export function dropSlot(engine, id, top) {
 function againPlaced(engine, placed) {
     switch (placed.kind) {
         case "inline":
-            if (engine.bytes) {
-                holdPlaced(engine, placed);
-            }
+            holdPlaced(engine, placed);
             return placed;
         case "list":
             return { kind: "list", items: placed.items.map((item) => againPlaced(engine, item)) };
         case "data": {
             const fields = placed.fields.map(([index, held]) => [index, againPlaced(engine, held)]);
             const named = placed.named.map(([name, held]) => {
-                if (engine.bytes) {
-                    engine.tables.holdString(name);
-                }
+                engine.tables.holdString(name);
                 return [name, againPlaced(engine, held)];
             });
             return engine.create(placed.type, fields, named);

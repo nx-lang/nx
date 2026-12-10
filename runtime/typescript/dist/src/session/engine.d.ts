@@ -333,8 +333,6 @@ export declare class Engine implements EngineHooks {
     changedRoots(old: NxEnvironment, now: NxEnvironment): ReadonlySet<string> | undefined;
     /** Whether the record of a computation marked to be checked still holds in the environment of its place. */
     recordHolds(at: CompRef, comp: Comp): boolean;
-    /** Whether the session writes byte batches, and so counts the strings live values hold. */
-    bytes: boolean;
     /** Writes a cell during a flush; the flush sets it. */
     write: (cell: CellRef, value: NxCanonicalValue) => void;
     /** Marks the readers of the environment entries a slot supplies; the flush sets it. */

@@ -438,9 +438,7 @@ export function placeItem(engine, owner, index, value, hint, ns) {
     finally {
         engine.placing.pop();
     }
-    if (engine.bytes) {
-        holdPlaced(engine, placed);
-    }
+    holdPlaced(engine, placed);
     return placed;
 }
 /** Numbers an instance just made among the instances the item being placed under `owner` has placed. */

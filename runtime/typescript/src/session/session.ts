@@ -286,7 +286,6 @@ class Session<R> implements NxSession<R> {
       const engine = new Engine(from.#program, from.#limits, from.#engine.evaluation, irBodies);
       attach(engine);
       attachPlace(engine);
-      engine.bytes = from.#engine.bytes;
       Engine.internals!.copyCaches(engine, from.#engine);
       this.#engine = engine;
       this.#tables = from.#tables.clone();
@@ -332,7 +331,6 @@ class Session<R> implements NxSession<R> {
       requirePlainRecord(args, "the arguments startSession is given");
       engine = new Engine(linked, this.#limits, evaluation, irBodies);
       engine.tables = this.#tables;
-      engine.bytes = this.#sink === undefined;
       attach(engine);
       attachPlace(engine);
       return engine;
@@ -452,7 +450,9 @@ class Session<R> implements NxSession<R> {
         failLimit({ name: "maxBatchCells", value: limit }, `The batch holds ${cells} cells, more than the ${limit} maxBatchCells allows.`);
       }
     }
-    if (batch !== undefined || (this.#sink !== undefined && (reset || ops.length > 0))) {
+    // A sink's call takes a sequence number whenever the byte path's batch would, a flush whose
+    // only content is string frees included, so the sequence is the same on every path.
+    if (committed.says) {
       live.sequence += 1;
     }
     return { batch, committed };
@@ -462,8 +462,7 @@ class Session<R> implements NxSession<R> {
   #deliver(written: Written, ops: readonly SOp[], reset: boolean, epoch: number, sequence: number): R | undefined {
     const sink = this.#sink;
     if (metered) {
-      const wrote = this.#sink === undefined ? written.batch !== undefined : reset || ops.length > 0;
-      this.#flushes.push({ ops: wrote ? ops.length : 0, cells: written.batch === undefined ? 0 : written.batch.length / 4 });
+      this.#flushes.push({ ops: written.committed.says ? ops.length : 0, cells: written.batch === undefined ? 0 : written.batch.length / 4 });
     }
     if (sink === undefined) {
       return written.batch as R | undefined;

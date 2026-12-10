@@ -172,6 +172,17 @@ class Walk {
             this.types.push({ id, kind: type.kind, flags: type.update ? 1 : 0, module, name, ns: type.ns, union, case: type.case ?? null, fields, cases });
         }
         else {
+            // The entry's strings are sent, and pinned, as the byte path's are, in its order.
+            if (type.module !== undefined) {
+                this.string(type.module, true);
+            }
+            this.string(type.name, true);
+            for (const field of type.fields) {
+                this.string(field.name, true);
+            }
+            for (const entry of type.cases) {
+                this.string(entry, true);
+            }
             (this.defs ??= []).push({
                 at: this.at,
                 type: {
@@ -225,9 +236,19 @@ class Walk {
             }
         }
     }
-    /** Numbers what a value uses, for a sink: its types and its handlers, in the order the wire writes them. */
+    /**
+     * Numbers what a value uses, for a sink: its strings, its types and its handlers, in the order
+     * the wire writes them ({@link value}), with nothing allocated.
+     */
     number(value) {
         switch (value.tag) {
+            case "string":
+                this.string(value.value);
+                return;
+            case "function":
+                this.string(value.module);
+                this.string(value.name);
+                return;
             case "case":
                 this.type(value.type);
                 return;
@@ -243,7 +264,8 @@ class Walk {
                 }
                 return;
             case "open":
-                for (const [, held] of value.entries) {
+                for (const [name, held] of value.entries) {
+                    this.string(name);
                     this.number(held);
                 }
                 return;
@@ -365,7 +387,8 @@ class Walk {
                 }
                 return;
             case "createOpen":
-                for (const [, value] of op.named) {
+                for (const [name, value] of op.named) {
+                    this.string(name);
                     this.number(value);
                 }
                 return;
@@ -389,7 +412,8 @@ class Walk {
  * Commits the ops of a call. With `bytes` it writes them as one producer batch, with the strings,
  * types and templates the ops use, each numbered in order of first use, and the strings no live
  * value holds once the ops are applied listed as freed; the batch is `undefined` when it would say
- * nothing. Without, it numbers and checks alone, and lists what it defined for a sink.
+ * nothing. Without, it numbers and checks alone, and lists what it defined for a sink; the strings
+ * are numbered, counted and freed all the same, so `says` is what the byte path's would be.
  *
  * <para>Every table write goes through `sent`'s journal, so the caller undoes a commit that
  * throws, or one whose batch it refuses, by undoing the journal.</para>
@@ -401,9 +425,13 @@ export function commit(schema, sent, ops, header, bytes) {
             walk.at = at;
             walk.numberOp(ops[at]);
         }
+        // The strings are counted and freed as the byte path's are: a call whose batch would hold
+        // only string frees takes a sequence number here too.
+        const unheld = sent.freeStrings();
         // No op of a later call names a handle this one released.
         sent.freeReleased();
-        return { batch: undefined, defs: walk.defs ?? NO_DEFS, tokens: walk.tokens ?? NO_TOKENS };
+        const says = header.reset || ops.length > 0 || unheld.length > 0;
+        return { batch: undefined, says, defs: walk.defs ?? NO_DEFS, tokens: walk.tokens ?? NO_TOKENS };
     }
     const firstId = sent.nextString;
     const encoded = new Array(ops.length);
@@ -426,7 +454,7 @@ export function commit(schema, sent, ops, header, bytes) {
     const tokens = walk.tokens ?? NO_TOKENS;
     if (!header.reset && encoded.length === 0 && walk.strings.length === 0 && walk.types.length === 0 && walk.templates.length === 0
         && frees.length === 0) {
-        return { batch: undefined, defs: NO_DEFS, tokens };
+        return { batch: undefined, says: false, defs: NO_DEFS, tokens };
     }
     const batch = {
         header: { reset: header.reset, direction: 0, epoch: header.epoch, sequence: header.sequence },
@@ -436,5 +464,5 @@ export function commit(schema, sent, ops, header, bytes) {
         ops: encoded,
         frees,
     };
-    return { batch: encodeBatch(batch), defs: NO_DEFS, tokens };
+    return { batch: encodeBatch(batch), says: true, defs: NO_DEFS, tokens };
 }

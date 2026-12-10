@@ -294,12 +294,16 @@ the sink: `begin` with the epoch, the sequence and whether it is a reset, then o
 in order (`root`, `create`, `createOpen`, `instance`, `set`, `listSplice`, `listSet`, `listMove`,
 `free`, and the realized-item ops), each stream type and template told once through `type` and
 `template` before the op that first uses it, then `end`, whose result the session's call returns.
-Node ids, type and template ids and handler tokens are the byte path's. A value's `type` is a
+Node ids, type and template ids, handler tokens, the epoch and the sequence are the byte path's: a
+call takes a sequence number exactly when its batch would, so a `begin` carries the sequence that
+batch would carry, and the numbers a sink sees may skip one where a batch would hold nothing but
+freed strings. A value's `type` is a
 schema key, which the frame's `typeId` maps to the stream type's id, and a handler value carries a
 handle, which the frame's `token` maps to its token.
 
-A call that fails gives the sink nothing. A session with a sink keeps no string table and is not
-bound by `maxBatchCells`, and `keepUndo` with a sink is refused with `nx-ir-options`, since a
+A call that fails gives the sink nothing. A session with a sink counts the strings its values hold
+as the byte path does, for the sequence, and is told none of them; it is not bound by
+`maxBatchCells`, and `keepUndo` with a sink is refused with `nx-ir-options`, since a
 sink's output cannot be taken back.
 
 A sink that throws has applied part of a call's ops, so the session is *broken*: the call throws

@@ -2,9 +2,10 @@
  * The sink contract: what receives a call's ops once the call has succeeded, in place of a byte
  * batch (add-typescript-session D4).
  *
- * <para>A session started with a sink writes no bytes and keeps no string table. Each call that
- * writes ops (the start, a flush, a reset) commits first (`commit.ts`), which numbers its types,
- * templates and handler tokens and makes the encoder's checks; then the op log is replayed here,
+ * <para>A session started with a sink writes no bytes. Each call that writes ops (the start, a
+ * flush, a reset) commits first (`commit.ts`), which numbers its types, templates and handler
+ * tokens, makes the encoder's checks, and counts and frees strings as the byte path does, so that
+ * a call takes a sequence number here exactly when its batch would; then the op log is replayed here,
  * one call of the sink for each op, in the op log's order, passing the op log's own objects. A
  * sink that throws leaves its output part-applied and breaks the session until `reset`.</para>
  */

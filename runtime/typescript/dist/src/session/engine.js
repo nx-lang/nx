@@ -1051,8 +1051,6 @@ export class Engine {
         const around = aroundOf(live, id, found.own);
         return this.outside(() => this.inEnvironment(context, found.node, environment, around, () => comp.inputs.every((input) => this.#inputHolds(evaluation, input, comp.verified) === "valid")));
     }
-    /** Whether the session writes byte batches, and so counts the strings live values hold. */
-    bytes = true;
     /** Writes a cell during a flush; the flush sets it. */
     write = () => internal("A cell was written outside a flush.");
     /** Marks the readers of the environment entries a slot supplies; the flush sets it. */

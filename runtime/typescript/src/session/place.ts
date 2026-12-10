@@ -499,9 +499,7 @@ export function placeItem(engine: Engine, owner: Id, index: number, value: NxCan
   } finally {
     engine.placing.pop();
   }
-  if (engine.bytes) {
-    holdPlaced(engine, placed);
-  }
+  holdPlaced(engine, placed);
   return placed;
 }
 

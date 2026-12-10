@@ -169,8 +169,8 @@ the `NxSession` class, the snapshots of D5), `commit.ts` (D4's commit pass, from
   rows by key with Rust's list-op rule (the fewest `LIST_SPLICE`, `LIST_SET` and `LIST_MOVE` its
   rule gives); provide blocks are scopes of override cells; sequences are blocks of blocks.
 - **Op order and frees.** The fixed op order of `reactive-runtime`; string counts released as the
-  engine drops content (Rust's `release` and `count_strings`, `flush.rs:1376-1396`), kept only
-  when the session writes batches (D4); node frees last in ascending id.
+  engine drops content (Rust's `release` and `count_strings`, `flush.rs:1376-1396`), kept on
+  every path (D4, *As built (part B1)*); node frees last in ascending id.
 
 The port is file by file and test by test. The Rust session's tests are not in `flush.rs`,
 `items.rs` or `dispatch.rs`, which hold none; they are:
@@ -250,8 +250,9 @@ Only then is the call a success: the tables' guard commits, `now` becomes the ca
 (D5), and the sequence advances. A failure in any step is a failure of the call, restored as D5
 says. The byte path is not an `NxSink`: it is the engine's own batch writer, and its string table
 and string counts are journaled engine state, as `tables.rs` has them. A session started with a
-sink keeps no string table and no string counts, writes no bytes, and is not bound by
-`maxBatchCells`, since no host receives a batch. It numbers types, templates and tokens all the
+sink writes no bytes, and is not bound by `maxBatchCells`, since no host receives a batch; it
+keeps the string table and the string counts all the same, because a call takes a sequence number
+when its batch would say anything, a string freed included (*As built (part B1)*). It numbers types, templates and tokens all the
 same, because dispatch, conformance and every sink need the same numbers. Commit charges no fuel,
 so the fuel of a call is the same on every path.
 
@@ -1134,10 +1135,16 @@ its node's index (`ActionHandlerValue.node`), which a path writes a handler by.
   later batch writes holds no field of a call that failed. A copy of a session (`$session.clone`)
   has an engine of its own, and `$session.dump` writes the schema's extensions and the
   derivations under `caches`, so the scripts' dump checks see a difference there.
-- **A sink's sequence.** On the byte path a flush whose only content is string frees writes a
-  batch; with a sink there are no strings, so that call writes nothing and takes no sequence
-  number. The sequence a sink's `begin` is given can therefore run behind the byte path's from
-  there on. Ops, ids and tokens are the same.
+- **A sink's sequence is the byte path's (RF53).** On the byte path a flush whose only content is
+  string frees writes a batch and takes a sequence number. For the spec's rule that the sequence
+  is the same for every sink, a session with a sink keeps the string table and its counts too,
+  against D4's first plan: the engine holds and releases strings on every path, and the sink's
+  commit numbers, pins and frees them in the byte path's order with nothing allocated
+  (`Walk.number`), so `Committed.says` is what the byte path's batch would be and the session
+  advances the sequence by it. Such a call tells the sink nothing, so the sequences a sink is
+  given may skip a number. `session-api` compares the frame's sequence, the sequence the next
+  output takes and the string table on both paths after every output of every script, and pins a
+  frees-only commit, which no script reaches.
 - **`SinkFrame.token` is per call.** It maps the handles of the handlers the call sent. A sink
   reads a handler value's token while it is given the op that carries it.
 - **A sink's failure.** The diagnostic's `note` is the sink's message, as the spec says, and its

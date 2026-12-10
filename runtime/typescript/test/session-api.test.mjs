@@ -13,6 +13,7 @@ import { linkNxIrProgram, prepareNxIrModule } from "../dist/src/index.js";
 import * as guarded from "../dist/src/session/index.js";
 import { $session, startSession } from "../dist/src/session/metered.js";
 import { commit } from "../dist/src/session/commit.js";
+import { Journaled } from "../dist/src/session/journal.js";
 import * as identity from "../dist/src/session/identity.js";
 
 const testRoot = fileURLToPath(new URL(".", import.meta.url));
@@ -283,9 +284,21 @@ check("a recording sink sees the ops of the byte batches, in order, with the sam
         if (decoded !== undefined && told !== undefined) {
           equal(told.types, decoded.types.map((type) => type.id), `${where}: the types told`);
           equal(told.templates, decoded.templates.map((template) => template.id), `${where}: the templates told`);
-          equal([told.begin.epoch, told.begin.reset], [decoded.header.epoch, decoded.header.reset], `${where}: the frame`);
+          equal(
+            [told.begin.epoch, told.begin.sequence, told.begin.reset], [decoded.header.epoch, decoded.header.sequence, decoded.header.reset],
+            `${where}: the frame, its sequence included`,
+          );
+        }
+        if (decoded !== undefined && told === undefined) {
+          // A batch that holds string frees alone: the sink is told nothing, and the call takes its sequence number all the same.
+          equal([decoded.ops.length, decoded.frees.length > 0], [0, true], `${where}: a batch the sink was told nothing of`);
         }
         equal(both[1].fuelSpent, both[0].fuelSpent, `${where}: the fuel`);
+        // The sequence the next output takes, and the string table with its counts and ids, are the same on both paths.
+        const held = both.map((session) => $session.dump(session));
+        equal(held[1].now.live.sequence, held[0].now.live.sequence, `${where}: the sequence the next output takes`);
+        equal(held[1].tables.strings, held[0].tables.strings, `${where}: the string table`);
+        equal(both[1].takeMeterReport().flushes.map((flush) => flush.ops), both[0].takeMeterReport().flushes.map((flush) => flush.ops), `${where}: the ops the meter reports`);
         outputs += 1;
       };
       const outcome = (run) => {
@@ -360,6 +373,31 @@ check("a recording sink sees the ops of the byte batches, in order, with the sam
     }
   }
   assert(scripts >= 70 && outputs >= 200, `only ${scripts} scripts and ${outputs} outputs were compared`);
+  // No script has a call whose batch holds string frees alone; the check below pins one at the commit.
+});
+
+check("a call whose batch holds string frees alone takes a sequence number on both paths (RF53)", () => {
+  const header = { reset: false, epoch: 0, sequence: 1 };
+  const outcomes = [true, false].map((asBytes) => {
+    const sent = new Journaled();
+    // A live value holds "gone", and a first call sends it.
+    sent.holdString("gone");
+    const first = commit({}, sent, [{ op: "root", value: { tag: "string", value: "gone" } }], { ...header, sequence: 0 }, asBytes);
+    assert(first.says, "the first call says something");
+    // The value is dropped by a call that writes no op: the byte path's batch frees the string.
+    sent.releaseString("gone");
+    const freed = commit({}, sent, [], header, asBytes);
+    const nothing = commit({}, sent, [], header, asBytes);
+    if (asBytes) {
+      const decoded = decodeBatch(freed.batch);
+      equal([decoded.ops.length, decoded.frees, decoded.header.sequence], [0, [[0, 1]], 1], "the batch of frees alone");
+    } else {
+      equal(freed.batch, undefined, "a sink's commit writes no bytes");
+    }
+    return { says: [first.says, freed.says, nothing.says], tables: sent.dump(() => null) };
+  });
+  equal(outcomes[0].says, [true, true, false], "the byte path");
+  equal(outcomes[1], outcomes[0], "the sink's commit says what the byte path's does, over the same string table");
 });
 
 /** A script's action as the canonical host value `dispatchActions` takes. */
