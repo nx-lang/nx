@@ -884,6 +884,10 @@ It misses by 2.5x. That program builds its rows in NX and renders each through t
 `RowView` with a `Command` per label; `app.nx`'s build of the same rows from the host, with
 intrinsic cells, takes 6.7 ms and meets it.
 
+*Owner decision (2026-12-10):* D13's engine-only target is measured on `app.nx`'s build with host
+row data, the program the gate runs. The `rows` page stays a tracked figure that part C1 should
+bring down, not a pass or fail target.
+
 **The checkpoint (D12, D15).** The spike puts create 1k at about 1.2x React 19 in every pass (1.25
 here, 1.18 in the short pass, 1.17 in the review's), above gate 3's 1.10; create 10k is at about
 1.0x. By D12, the owner decides before part B1
@@ -896,6 +900,10 @@ template clone and path walk) and C1's engine work, not the sink alone.
 The remaining seven rows cannot be judged until C2: the sdk-wasm column, the same tree with a flush
 through WebAssembly, is at about 1.2 to 2 on them, select the worst. Memory, as the JS heap, meets
 gate 4 (4.20 MB to React's 4.68), though for a first build only.
+
+*Owner decision at the checkpoint (2026-12-10):* proceed to part B1 and keep the gate as written.
+Part C1 is the part meant to cut the engine's script time; if part C2's gate run still misses, the
+miss goes in *As built* for the owner to accept or not, as D12 says.
 
 ### D13. `renderOnce` through a value sink, and the engine targets
 
@@ -1102,4 +1110,4 @@ review thread and wait for the owner's confirmation.
     `tr`s are children of an intrinsic `tbody`, placed by NX's own list ops (`DomSink`, and
     `DomApplier` in its column), with the rows' clicks taken by a listener on a factory around the
     table; the factory's `reconcile` stays only in a comparison column, if at all. Part H's app is
-    not rewritten before the owner answers.
+    not rewritten before the owner answers. *Owner decision (2026-12-10): no, as recommended.*
