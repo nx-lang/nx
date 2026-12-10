@@ -492,6 +492,44 @@ test("listen dispatches through one capture listener at the container", () => {
   window.Element.prototype.addEventListener = realAdd;
 });
 
+test("listen finds an element inside an open shadow root, and an element outside the container sends nothing", () => {
+  const { window, document, container } = dom();
+  const s = new Session();
+  const sent: Uint8Array[] = [];
+  const fired: string[] = [];
+  let outside: HTMLElement | undefined;
+  const applier = new DomApplier(container, {
+    send: (bytes) => sent.push(bytes),
+    components: {
+      Button: (context: ExternalContext) => {
+        const wrapper = document.createElement("section");
+        const root = wrapper.attachShadow({ mode: "open" });
+        const inner = document.createElement("button");
+        root.append(inner);
+        context.listen(wrapper, "click", "onTapped", () => (fired.push("wrapper"), {}));
+        context.listen(inner, "click", "onTapped", () => (fired.push("inner"), {}));
+        context.listen(inner, "focus", "onTapped", () => (fired.push("inner focus"), {}));
+        outside = document.createElement("dialog");
+        document.body.append(outside);
+        context.listen(outside, "click", "onTapped", () => (fired.push("outside"), {}));
+        return wrapper;
+      }
+    }
+  });
+  applier.apply(buttonPage(s, 5));
+  const inner = (container.firstChild as Element).shadowRoot!.querySelector("button")!;
+  inner.dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
+  assert.deepEqual(fired, ["inner"]);
+  inner.dispatchEvent(new window.FocusEvent("focus", { composed: true }));
+  assert.deepEqual(fired, ["inner", "inner focus"]);
+  (container.firstChild as HTMLElement).click();
+  assert.deepEqual(fired, ["inner", "inner focus", "wrapper"]);
+  // Not in the container: its events never reach the container's listener.
+  outside!.click();
+  assert.deepEqual(fired, ["inner", "inner focus", "wrapper"]);
+  assert.equal(sent.length, 3);
+});
+
 test("an external component without a factory is a placeholder naming its type", () => {
   const { container } = dom();
   const applier = new DomApplier(container);

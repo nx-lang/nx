@@ -654,8 +654,8 @@ identically under both. It differs in how:
   element's handler field and `args` for the event type in a `WeakMap` and adds no listener to the
   element. The sink adds one listener per event type at the container, in the capture phase, so that
   events that do not bubble (`focus`, `blur`, `mouseenter`) reach it too. On an event that bubbles
-  (`event.bubbles`) it walks from the target to the container and dispatches for the first element
-  that listens for that type. On one that does not, it dispatches only when the target itself
+  (`event.bubbles`) it walks the event's composed path from the target to the container and
+  dispatches for the first element that listens for that type. On one that does not, it dispatches only when the target itself
   listens, as a listener on the element would: a wrapper listening for `focus` or `mouseenter` is
   not told when a descendant gains focus or is entered. Capture runs before the element's own
   listeners, and a factory's `stopPropagation` does not stop a delegated dispatch; the README says
@@ -2099,6 +2099,12 @@ in D11 (*Teardown*, *Dispatch from `update`*, *A `dispose` that throws*, *Delega
 - RF81: `clear()` in both classes empties its tables first, disposes from a copy past a throwing
   `dispose`, empties the container, and reports the first error to the new `onError` option.
   Tested in both (`test/dom.test.ts`, `test/session.test.ts`).
+- RF80: `Delegation` walks `event.composedPath()` (an open shadow root's element is found; tested
+  in jsdom with an element outside the container sending nothing); the README and D11 give the
+  limits and both orders of the default flush against the element's own listeners, which
+  `test/browser/delegation-order.test.mjs` checks in Chromium through playwright-core (a click
+  through the page's input: delegated, flush, own; `element.click()`: delegated, own, flush). It
+  runs in `pnpm test` and in CI's `dom-performance` job, skipped without Chromium.
 
 ## Risks / Trade-offs
 

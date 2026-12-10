@@ -241,13 +241,15 @@ refuses the template-node golden in `refused/`; run every session script of
 byte path with a `DomApplier`, comparing the two containers after every step; test `listen`,
 `mountSession` and the sink's template clones and text in place; check that a bundle of the root
 entry holds no module of `@nx-lang/ir-runtime`; run the benchmark's NX app on its three paths under
-jsdom; and check that the benchmark harness refuses an app that is not keyed. Build the
-workspace first; `pnpm -r build` builds every package in order. The app's test reads the SDK's
-build from `bindings/wasm/dist`, which this package cannot declare (the SDK depends on it): without
-that build its tests are skipped with a message, and under CI (`CI` set) they fail. The
-harness test needs Chromium (`CHROME`, or playwright-core's own) and is skipped without it. In
-CI it runs only in the report-only `dom-performance` job, so a failure there shows on that job but
-does not fail the workflow; run it locally when changing the harness.
+jsdom; check that the benchmark harness refuses an app that is not keyed; and check in Chromium the
+order of a delegated dispatch's flush and the element's own listeners for a real and a scripted
+click. Build the workspace first; `pnpm -r build` builds every package in order. The app's test
+reads the SDK's build from `bindings/wasm/dist`, which this package cannot declare (the SDK depends
+on it): without that build its tests are skipped with a message, and under CI (`CI` set) they fail.
+The harness and order tests need Chromium (`CHROME`, or playwright-core's own) and are skipped
+without it. In CI they run only in the report-only `dom-performance` job, so a failure there shows
+on that job but does not fail the workflow; run them locally when changing the harness or the
+delegation.
 
 ### The js-framework-benchmark harness
 

@@ -477,11 +477,11 @@ jobs:
       run: pnpm --filter "@nx-lang/sdk-wasm..." build
     - name: 🌐 Install Chromium
       run: pnpm --filter @nx-lang/web exec playwright-core install --with-deps chromium
-    - name: 🧪 Test that the harness refuses a non-keyed app
+    - name: 🧪 Test that the harness refuses a non-keyed app, and the delegated flush's order
       working-directory: packages/web
       env:
         NX_JFB_REQUIRE_BROWSER: 1
-      run: node --test bench/jfb/harness.test.mjs
+      run: node --test bench/jfb/harness.test.mjs test/browser/delegation-order.test.mjs
     - name: ⏱ Run the benchmark
       run: pnpm --filter @nx-lang/web bench:jfb --out "$RUNNER_TEMP/jfb.json" --markdown "$GITHUB_STEP_SUMMARY"
     - name: 📢 Upload the result

@@ -3218,7 +3218,7 @@ was found. The findings below are what remains.
   one `update` per change).
 - **Fix:** `DomSink.end()` (and `DomApplier`'s batch end) takes the dirty set before the `update` loop; `mountSession` never flushes inside a flush: under `"sync"` a dispatch during a flush marks another flush, run once when the running one returns. Tested under both modes on `rows` with a row command whose `update` dispatches an append: one `update`, flush depth 1, six rows, no error (fails with both fixes reverted; the depth check fails with the mount guard alone reverted). D11 and the README allow a dispatch from `update` and say how it is flushed.
 
-### 🔴 Open - RF80 Delegation silently misses or misroutes a listened element that is outside the container or inside a shadow tree, and the default flush runs between the listeners of one user event
+### 🟡 Fixed - RF80 Delegation silently misses or misroutes a listened element that is outside the container or inside a shadow tree, and the default flush runs between the listeners of one user event
 
 - **Severity:** Low
 - **Confidence:** High (the first two probed in jsdom, the third in headless Chromium 158)
@@ -3251,6 +3251,7 @@ was found. The findings below are what remains.
   its event would fire there is nothing to delegate to: say so in the README (and D11), and
   consider a development-time warning from `listen`. Add to the README that the delegated dispatch
   and, for a user's event, its flush come before the element's own listeners.
+- **Fix:** `Delegation.handle` walks `event.composedPath()` up to the container (and takes `path[0]` as a non-bubbling event's target), so an element in an open shadow root is found; a closed shadow root and non-composed events are documented as not delegated. An element outside the container is documented (README *Delegated events*, D11 *Delegation limits*) as sending nothing, with the factory's own `addEventListener` as the way; no warning was added. The README now gives both orders of the default flush against the element's own listeners. Tests: jsdom (`test/dom.test.ts`: the shadow-root click and focus reach the inner element, the host's own click the wrapper, an outside dialog sends nothing; fails with the old `parentNode` walk) and Chromium via playwright-core (`test/browser/delegation-order.test.mjs`, added to `pnpm test` and CI's `dom-performance` step).
 
 ### 🟡 Fixed - RF81 A factory `dispose` that throws during a reset leaves the old page on screen with every control dead, disposes the other views twice, and repeats on each reset
 
