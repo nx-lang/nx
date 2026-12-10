@@ -1863,3 +1863,187 @@ RF40's fix states the shape and does not change it: whether the gate run may kee
 | --- | --- | --- | --- |
 | RF50 | Low | High | `harness.test.mjs` is skipped in `build` (no Chromium) and runs only in `dom-performance`, which cannot fail the workflow |
 | RF51 | Low | Medium | On a branch push the concurrency group cancels a waiting `dom-performance` job, which the comment does not say |
+
+## New Findings Discovered During 2026-12-10 04:09 Review
+
+Part B1's implementation (tasks 4 to 8; `0a2c7ebf` to `72121ca4`, after `36e07424`), against the
+Rust session (`crates/nx-ir-runtime/src/session/`) as reference: `runtime/typescript/src/session/`
+(`session.ts`, `commit.ts`, `sink.ts`, `live.ts`, `journal.ts`, `kept.ts`, `flush.ts`,
+`dispatch.ts`, `identity.ts`, `probe.ts`, the update halves of `engine.ts` and `place.ts`), the
+equality change of `src/evaluate.ts`, the tests (`session-api`, `session-scripts`,
+`session-audit`, `session-journal`, `session-bundles`, the type test), the `session-audit` corpus
+program and `tests/session_scripts.rs`, the `packages/web` bench pages, and the documents
+(`README.md`, `docs/nx-ir-format.md`, `specs/value-stream/README.md`, design *As built (part B1)*,
+`session-test-audit.md`). No code was changed; the probes are scripts outside the repository.
+
+**Run at `72121ca4`:** `runtime/typescript` `pnpm test` passes (3,039 checks);
+`cargo test -p nx-ir-runtime --features metered --test session_scripts` passes (4 tests);
+`packages/web` `pnpm test` passes (3, 1 skipped: no Chromium); `openspec validate
+add-typescript-session --strict`: valid.
+
+**What holds.** The write barrier: every slot write goes through `writable(id)`, cells, `made`,
+`plain`, `emits` and `holes` are copied with the slot, `content` arrays are replaced, the free
+list, node runs and kept store are copied whole on first write, and `Variant`s are immutable. A
+fault that is no diagnostic undoes the call's table writes and keeps `now`, the inputs and the
+inbound sequence in every call; a `RangeError` becomes the `engine` limit, so a JavaScript stack
+overflow does not wedge a session. `dispatch` and `dispatchActions` refuse what Rust's dispatch
+refuses, before the batch is taken (`#fits` checks the `$type` only, as Rust's does), and measure
+input before taking it. The new equality matches Rust's `formulas_equal` (identity with the
+fingerprint, the compared locals, `$env` and `around`), and a probe of `diff` over records holding
+non-deferred markup (`diff(<Holder body=<b/>/>, <Holder body=<b/>/>)` and the same record twice)
+gives the same result through `renderOnce` and ordinary evaluation. The bench pages use
+`startSession` as the spec's sink contract says. The guarded bundle holds no `probe`, `setLimits`,
+`takeMeterReport` or meter attribution.
+
+### 🔴 Open - RF52 A failed call leaves the schema extended, and a later batch's type entry carries the extension where Rust's does not
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** The engine is shared by every call of a session, and its schema with it:
+  `Engine.elementType` and `elementField` (`engine.ts:943-949`) clone the program's schema once
+  (`#writable`, `#ownSchema`) and from then on write it in place, and nothing restores it when a
+  call fails. Rust keeps the schema in `Caches`, which a call gets a copy of and the session takes
+  back only on success (`took`, `mod.rs:513-518`; `call`, `mod.rs:64-76`). *As built (part B1)*
+  says "nothing a host sees depends on" the schema's keys, but a stream type entry lists every
+  field the schema holds for the type when the commit first sends it (`commit.ts:226-246`), so an
+  element field added by a call that failed is written by the next call that sends the type.
+  Probe over `environment-placed-content`'s `frame(piece: object)`: start with `piece: "x"`;
+  `setArguments({ piece: { $type: "b", zzz: 1 } })`, `maxBatchCells` 5, `flush` fails
+  (`nx-ir-resource-limit`); limits back; `setArguments({ piece: { $type: "b", yyy: 2 } })`,
+  `flush`. The `b` type entry has four fields (`zzz` among them, and `yyy` at index 3 where it
+  would be 2) and the batch is 248 bytes; the same steps without the failed flush give three
+  fields and 220 bytes. Rust drops the failed flush's caches, so it writes the latter. No dump
+  check sees it: `$session.dump` holds no schema, and no script has a host record of an element
+  with a field its templates never name under a failed call. `$session.clone` shares the engine
+  too, so a clone's call extends the original's schema (Rust's `Clone` copies the caches).
+- **Recommendation:** Make the schema part of the call's state, as Rust's `Caches` are: at a
+  call's start note the schema in force and reset `#ownSchema`, so a call that extends it clones
+  it first; on failure (diagnostic or not) put the noted schema back, and keep the new one only
+  when the call is taken. The derivation caches (`#streams`, `#derived`) are deterministic, but
+  can follow the same rule for symmetry. Add the probe as a package test (byte path and sink
+  path), give `clone` its own schema, and correct the *As built* bullet "The schema is not rolled
+  back".
+
+### 🔴 Open - RF53 A sink's `begin` can be given a lower sequence than the byte path's batch, against the spec, and the test that would catch it leaves the sequence out
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** `Session.#write` (`session.ts:428-430`) advances `live.sequence` on the byte path
+  whenever a batch is written, a flush whose only content is string frees included, and on the
+  sink path only when there are ops. *As built (part B1)* states the consequence ("The sequence a
+  sink's `begin` is given can therefore run behind the byte path's from there on"), but the spec
+  delta still requires "Node ids, type and template ids, handler tokens, realized item ids, the
+  epoch and the sequence SHALL be the same for every sink and for the byte path"
+  (`specs/typescript-ir-runtime/spec.md`, the sink requirement). The recording-sink test that
+  checks the spec's "Every sink sees the same ops" compares `[epoch, reset]` of the frame and not
+  its `sequence` (`test/session-api.test.mjs:286`), so it passes over the divergence; the metered
+  report's `flushes` entry differs between the paths for the same call too (`session.ts:438`). The
+  README's *Sinks* and `docs/nx-ir-format.md` do not mention it.
+- **Recommendation:** Decide which holds. Either amend the spec delta (and README, *Sinks*; and
+  `docs/nx-ir-format.md`) to say a sink's sequence counts the calls that gave it ops, and add a
+  test that pins a strings-only flush on both paths; or keep the requirement and advance the sink
+  path's sequence by the byte path's rule. Either way the frame comparison should include the
+  sequence, with the expected offset if it is the former.
+
+### 🔴 Open - RF54 The guarded bundle ships the clone and dump code, and its public `startSession` clones a session it is given
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** The copy path of `$session.clone` is the `Session` constructor's own first branch
+  (`session.ts:267-289`: `if (program instanceof Session)`), and `startSession` calls that
+  constructor with whatever it is given (`session.ts:960-962`). In the guarded bundle,
+  `startSession(existing, { root: "anything", keepUndo: true, limits: "junk" })` returns a second
+  session that shares `existing`'s trees and engine and ignores every option (probe over
+  `session-updates`' `Toggle` with `dist/src/session/index.js`: no error, `firstBatch` the same
+  object). The class's dump writer (`#plain`, with its `$program` and `$seen` keys), `Live.dump`,
+  `KeptStore.dump` and `Journaled.dump` and `clone` are methods, which esbuild keeps under
+  `METERED=false`: `$program`, `$seen` and `free:[` are in `dist/src/session/index.js`. *As built*
+  and the README say "the guarded bundle holds none of their code"; `session-bundles.test.mjs`
+  checks meter marks and `session-api.test.mjs:482` the keys of `$session`, neither of which sees
+  this. The clone also shares the engine (meter counts, schema, caches), where Rust's `Clone`
+  copies them (see RF52).
+- **Recommendation:** Take the copy path out of the public constructor: build a clone in
+  `Session.internals.clone` (inside the `metered ? … : undefined` literal) from a private static
+  factory or a module-private token argument, so `startSession` never reaches it, and give the
+  clone its own schema and meter. Move the dump writers behind `metered` (free functions the
+  `internals` literal calls, or a module only the metered build imports) so the guarded bundle
+  drops them. Add marks for them to `session-bundles.test.mjs` and a check that
+  `startSession(session, …)` is refused.
+
+### 🔴 Open - RF55 `dispose` keeps the session's trees, tables and engine
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `dispose` (`session.ts:781-784`) sets `#disposed` and drops `#first`; `#now`,
+  `#flushed`, `#tables`, `#inputs` and `#engine` (with the program's statics and the last call's
+  op log) stay referenced. The spec delta says "`dispose` SHALL release everything the session
+  holds", and the README says it "Releases what the session holds". A host that keeps a disposed
+  session object (a component's ref, a map of sessions) keeps the whole live tree alive.
+- **Recommendation:** Drop the references in `dispose` (make the fields optional, or point them at
+  shared empty values), and add a test that a disposed session holds no `Live` (a `WeakRef` with
+  `--expose-gc`, or the dump's size through `$session`).
+
+### 🔴 Open - RF56 The equality change alters ordinary evaluation with no operation budget, and no test of ordinary evaluation covers it
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** `valuesEqual` now takes `known` (`evaluate.ts:2288-2340`), so with no
+  `maxOperations` (`budgeted(context)` is `undefined`) two markup formulas compare by computation,
+  leaving out a state local only handler bodies read, where before they compared as records. That
+  matches Rust, but it changes `==`, `diff` and patterns in ordinary evaluation, not only in a
+  session. The corpus runner evaluates under a budget (`test/corpus.test.mjs:197`, `360`: `2 **
+  40`), and the `session-audit` records that found the bug run through the session; no test runs
+  ordinary evaluation without a budget over two formulas that differ only in a handler-only local.
+  The audit's text and the commit say "a render with no budget", which understates the scope.
+- **Recommendation:** Add a `runtime.test.ts` case that compares two such formulas through
+  `evaluateFunction` with and without `maxOperations` and expects the same result, and say in the
+  audit's finding 1 that ordinary evaluation changed too.
+
+### 🔴 Open - RF57 The documents describe part B1 inaccurately in places
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** (a) `runtime/typescript/README.md:977`, the `src/session/` row, still calls the
+  directory "The template engine's first build", lists `encode.ts`, which is gone, and leaves out
+  `session.ts`, `commit.ts`, `sink.ts`, `flush.ts`, `journal.ts`, `dispatch.ts` and `probe.ts`.
+  (b) The README and `docs/nx-ir-format.md` say a failed call leaves the session as it was and
+  that every batch is the Rust session's, which RF52 contradicts, and the README's *Sinks* says
+  `begin` is given "the sequence" with no word of RF53. (c) D3's table says the `nx-api` session
+  tests "stay in Rust: they compile NX source, which TypeScript cannot", while
+  `test/session-audit.test.mjs` now compiles NX through `cargo run -q -p nx-cli` (without
+  `--locked`, so it may update `Cargo.lock` in CI, unlike the workflow's other cargo commands),
+  which makes `runtime/typescript`'s `pnpm test` need a Rust toolchain; the README's testing notes
+  do not say so.
+- **Recommendation:** Update the README row; correct (b) with RF52 and RF53's outcome; reword
+  D3's table row to point at `session-test-audit.md`; pass `--locked` and say in the README that
+  the package's tests build `nx-cli`.
+
+### 🔴 Open - RF58 The write barrier's types cover the slots but not the kept store or the node runs
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** *As built* says the barrier "is enforced by types", and the lint
+  (`test/session-api.test.mjs:648-680`) looks for casts that defeat the slot views. But
+  `Live.kept` (`live.ts:404`) returns the mutable `KeptStore`, and `Live.runs` (`live.ts:493`,
+  unused) the mutable `NodeRuns`, both shared with `flushed` until `keptMut()` or `writableRuns`
+  copies them; `engine.live.kept.link(...)` or `.sweep()` would compile and write the last
+  flushed tree's store. Today every write goes through `keptMut()` (`engine.ts:1514-1564`) and
+  `writableRuns` (`session.ts:414`), so this is a guard that is missing, not a bug.
+- **Recommendation:** Type `kept` as a read-only view (an interface with the read methods only),
+  drop or narrow `runs`, and extend the lint to `kept` and `runs`.
+
+## Questions
+- RF53: should the spec keep "the sequence SHALL be the same for every sink", which costs the sink
+  path string counts, or say a sink's sequence is its own?
+
+## Summary
+- Part B1 is a careful port: the scripts, the dump checks after every failed step, the probes and
+  the ported Rust tests pass, and the barrier, the journal and the fault handling hold under
+  reading. Two parity gaps lie where the scripts cannot reach: a failed call's schema extension
+  survives into later bytes (RF52), and a sink's sequence lags the byte path's against the spec
+  (RF53). The guarded bundle still carries the clone and dump code, and its public `startSession`
+  clones a session (RF54). The rest is small: `dispose` (RF55), a test for the equality change in
+  ordinary evaluation (RF56), the documents (RF57) and the barrier's types (RF58).
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF52 | Medium | High | A failed call's element-field extension stays in the shared schema and is written in a later type entry; Rust drops it |
+| RF53 | Medium | High | A sink's `begin` sequence can lag the byte path's, against the spec; the sink test leaves the sequence out |
+| RF54 | Medium | High | Guarded bundle keeps clone and dump code; `startSession(session, …)` clones a session, ignoring options |
+| RF55 | Low | High | `dispose` keeps the trees, tables and engine referenced |
+| RF56 | Low | Medium | Equality change alters ordinary evaluation without a budget; no ordinary-evaluation test |
+| RF57 | Low | High | README `src/session/` row stale; documents overstate parity; D3 row and the `nx-cli` build in `pnpm test` |
+| RF58 | Low | Medium | `Live.kept` and `Live.runs` hand out mutable shared objects; lint does not cover them |
