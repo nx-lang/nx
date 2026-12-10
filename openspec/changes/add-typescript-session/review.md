@@ -2243,3 +2243,99 @@ add-typescript-session --strict`: valid. A Node bench of the JFB app over `start
 | ID | Severity | Confidence | Summary |
 | --- | --- | --- | --- |
 | RF59 | Low | Medium | After a failed flush the runner expects the last flush's `caches`; parity is the flush's start, which differs once an input fills the caches |
+
+## New Findings Discovered During 2026-12-10 06:25 Review
+
+Review of the implementation of parts B2 and B3 (tasks 9 and 10; commits `d6aaf87c` to
+`25fc07af`), against the Rust session (`crates/nx-ir-runtime/src/session/`) as the reference.
+
+**Reviewed code:** `runtime/typescript/src/session/items.ts`, the B2/B3 changes to `session.ts`,
+`engine.ts` (`sameAsItself`, `sameWritten`, the call's item state), `flush.ts`, `live.ts`
+(`snapshot`/`restore`), `journal.ts` (`settle`, `undoFlush`, `undoTo`), `place.ts`;
+`test/session-runner.mjs`, `test/session-stress.test.mjs`, `test/session-api.test.mjs` (the
+ported `session_items.rs`, `undo.rs` and `rollback.rs` tests); `crates/nx-ir-runtime/tests/session_stress.rs`
+and `tests/common/scripts.rs`; `.github/workflows/build.yml` and `thorough.yml`; the README,
+`docs/nx-ir-format.md`, `specs/value-stream/README.md`, `specs/future.md`, D5, D14 and *As built
+(part B2)* and *(part B3)*.
+
+**Checked and found right:** `guarded` restores the same logs as Rust's (`items.rs:1004-1054`),
+keeping the node runs and the kept store and moving the step's taken runs to the orphans;
+`failItem`, `rebuildItem`, `visitItem`, `visitItems`, `matchItems` and `releaseItem` follow
+Rust's order and conditions (Rust's `lost_state`/`failed_on` are read only by the reload seeds,
+which are stage 3); `finish` orders `ITEM_RELEASE` by chain as Rust's `finish` does
+(`engine.rs:1176-1188`); `undoFlush` matches `mod.rs:1239-1270` for the flush case (slot taken
+first, both journal segments, failures put back, epoch and inbound only for a reset, inputs
+appended); an empty flush clears the item failures and leaves the slot, as Rust's does;
+`Journaled.settle(true)` keeps one segment, so `keepUndo` retains one earlier `Held` and one
+journal interval, as Rust does; the held-environment identity short-cuts in `#lookup`/`around`/
+`place` are Rust's `held_alike` `ptr_eq`. Rust's session `same` is uncharged
+(`Meter::uncharged`, `flush.rs:60-68`), so `sameAsItself` caching changes no fuel. The shard
+selector (`(found - 1) % n === i` over one sorted order) splits a directory exactly.
+
+**Run:** `runtime/typescript` `pnpm test`: exit 0. `cargo test --locked -p nx-ir-runtime
+--features metered`: exit 0 (the stress test 31 s in a debug build). The CI emit step locally
+(debug, 4 seeds, 408 scripts): 78 s, replayed in 35 s, 408 of 408 pass, 3 stopped at
+`maxStackBytes`. `openspec validate add-typescript-session --strict`: valid.
+
+### 🔴 Open - RF60 The replay never compares the inbound dispatch sequence with Rust's, and after an undo it does not check it at all
+
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** The expected files record no `nextDispatchSequence` (a step holds `batch`,
+  `effects`, `stale`, `meter`, `fuel`, ...), and the runner encodes every byte-path dispatch with
+  `sequence: session.nextDispatchSequence` (`test/session-runner.mjs:454`), so a wrong inbound
+  sequence is self-consistent and never fails a step. The dump checks do not close the gap: after
+  a failed flush the wanted state takes `inbound: after.inbound` (`:593`, checked only to be
+  unmoved), after a taken failed dispatch the `+1` is derived from TypeScript's own
+  `nextDispatchSequence` (`:575`), and after a successful `undoFlush` the wanted state takes
+  `inbound: after.inbound` (`:616`) with the comment that it "is the undo's own to give back or
+  keep". So an undo that gave back the inbound sequence for an undone flush (D5: only a reset gives
+  it back), or failed to for an undone reset, passes all 408 CI scripts and the nightly's ~51,000.
+  Only the hand-written `undo.rs` ports check it (`test/session-api.test.mjs:1644`, `1680-1684`).
+  Rust's emitter does compare `next_dispatch_sequence` (`session_stress.rs:334-352`), but against
+  its own run, not TypeScript's.
+- **Recommendation:** In the runner, after an undo, want `inbound` to be `undoable.inbound` when
+  the undone call was a `reset` and the dump before the step's otherwise (the runner knows which
+  step `lastWrote` names). Better, have `tests/common/scripts.rs` record `nextDispatchSequence`
+  (and `nextSequence`) in each expected step, and compare them in the runner.
+
+### 🔴 Open - RF61 `sameAsItself` caches on an immutability that host `object` values do not have, and the design's "paid once a value" holds only for values without markup
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** `wholesome` (`src/session/engine.ts:1965-1989`) records a value as holding no
+  fragment and no NaN forever, on the comment "A value does not change once it is made". Values
+  the runtime builds are not mutated, but a value at an `object`-typed position is the host's own
+  object: `readHostValue` returns plain data as passed (`src/host.ts:283-285`) and
+  `normalizePrimitiveValue("object")` returns it unchanged (`src/evaluate.ts:2756-2757`), so the
+  session's cell holds the host's object. A host that mutates it and passes it again to
+  `setArguments` is compared by identity and found unchanged, where Rust compares its own copy
+  and writes the change. The identity shortcut predates part B3, but B3's comment states the
+  invariant as fact and makes the stale answer permanent. Separately, a value that holds a
+  fragment is never cached (only `true` results are), so a content value with markup is walked on
+  every self-comparison until its first fragment, which contradicts *As built (part B3)*'s "the walk
+  is paid once a value"; it is Rust's cost too (`kept.rs:379`), and no bench number was recorded
+  for the change.
+- **Recommendation:** Either copy (or freeze) `object`-typed host values when they are read into a
+  session, or say in the comment and the README that a host must not mutate a value it passed. Fix
+  the design sentence to "once a value that holds no markup", and record the harness's update-rows
+  number before and after `1c415e47`.
+
+### 🔴 Open - RF62 A realized item that overflows the JavaScript stack fails the whole flush, where Rust fails the item alone, and no document says so
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** `guarded` (`src/session/items.ts:652-657`) rethrows anything that is not an
+  `NxIrRuntimeError`; a `RangeError` from a deep item becomes `nx-ir-resource-limit`/`engine` only
+  at the call's `evaluate` (`src/evaluate.ts:476`), so the flush fails and discards every input.
+  Rust's `whole_call` (`items.rs:87-96`) leaves `maxStackBytes` out, so there the item is emptied
+  and listed in `itemFailures` and the flush commits, which the `reactive-runtime` delta requires
+  ("A realized item whose content meets `maxStackBytes` in a flush SHALL fail alone"). The
+  `typescript-ir-runtime` delta allows "another `nx-ir-resource-limit`" where Rust names
+  `maxStackBytes`, and `docs/nx-ir-format.md` *The stack* describes only renders, so the change in
+  kind (a failed flush instead of an item failure) is undocumented. The stress replay cannot see
+  it: it stops each script at the first Rust `maxStackBytes` step.
+- **Recommendation:** In `guarded`, turn a `RangeError` into the `engine`-limit `NxIrRuntimeError`
+  and treat it as an item failure (it is not one of `WHOLE_CALL`), with a test that a realized item
+  nested past the engine's stack fails alone; or, if a whole-flush failure is intended, say so in
+  *The stack* and in the README's *Realized items*.
