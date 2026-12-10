@@ -23,8 +23,7 @@ import { readSessionLimits, type NxSessionOptions, type SessionLimits } from "./
 import { buildRoot } from "./place.js";
 import { DECLARED_ANY } from "./schema.js";
 import { sessionInternals } from "./session.js";
-import { replay } from "./sink.js";
-import { ValueSink } from "./value-sink.js";
+import { sinkValue } from "./value-sink.js";
 
 export {
   NX_DEFAULT_MAX_BATCH_CELLS, NX_DEFAULT_MAX_COMPONENT_DEPTH, NX_DEFAULT_MAX_FUEL, NX_DEFAULT_MAX_INSTANCE_DEPTH,
@@ -162,13 +161,13 @@ function render(
   }
   const rendered = firstBuild(program, root, args, options, bodies, limits, (engine) => {
     // The commit numbers the ops and makes the encoder's checks, so the render fails where a
-    // batch's encoding would, and the ops are replayed to a sink that builds the value. The metered
+    // batch's encoding would, and the value sink builds the value from the ops. The metered
     // build also writes the batch, for its report and for the package's tests. Nothing receives a
     // batch, so neither build is bound by `maxBatchCells`.
-    const committed = commit(engine.schema, engine.tables, engine.ops, FIRST, metered, true);
+    const committed = commit(engine.schema, engine.tables, engine.ops, FIRST, metered, false);
     const batch = committed.batch;
     const cells = batch === undefined ? 0 : batch.length / 4;
-    const value = replay(new ValueSink(), engine.tables, committed, engine.ops, FIRST)!;
+    const value = sinkValue(engine.schema, engine.ops, committed.tokens);
     const report = metered
       ? engine.meter.report(
           {

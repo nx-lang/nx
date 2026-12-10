@@ -37,7 +37,7 @@ check("the session entry loads beside the root entry", () => {
 const corpus = loadCorpus();
 const steps = buildSteps(runtime, corpus);
 
-const phases = ["prepare", "link", "evaluate", "render", "initialize", "resume", "evaluate with state", "dispatch", "input", "tool call"];
+const phases = ["prepare", "link", "evaluate", "render", "initialize", "resume", "evaluate with state", "dispatch", "input", "tool call", "first build", "flush"];
 check("the steps cover every phase but loading, which only a driver can time", () => {
   const missing = phases.filter((phase) => !steps.some((step) => step.phase === phase));
   if (missing.length > 0) {

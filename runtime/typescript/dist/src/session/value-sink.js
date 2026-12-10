@@ -1,18 +1,36 @@
 /**
- * The value sink: the sink `renderOnce` replays a first build to, which builds the canonical host
- * value the ops describe (add-typescript-session D13).
+ * The value sink: what `renderOnce` gives a first build's ops to, which builds the canonical host
+ * value they describe (add-typescript-session D13).
  *
  * <para>It gives the value a host mirror gives for the same ops written as a batch, applied and
- * read back, without the batch, the mirror or the read: a node's value is built when its op
- * arrives, and a reference to a node is that value. The ops of a first build name a node only
+ * read back, without the batch, the mirror or the read: a node's value is built when its op is
+ * reached, and a reference to a node is that value. The ops of a first build name a node only
  * after the op that made it, and place each node once, so no value is built twice and none is
  * shared.</para>
  *
- * <para>It checks nothing: the commit that numbers the ops makes the encoder's checks before any
- * op reaches a sink (`commit.ts`), and the templates come from an image the reader validated.</para>
+ * <para>It reads the op log itself, with the schema, and not through `replay` (`sink.ts`): a
+ * replay tells a sink each type and template as an entry numbered for the call, which a render
+ * would build for every template it instantiates and use once. How an instance of a stream
+ * template is put together depends on the template alone, so it is found once for a program and
+ * kept by the template (the design's *As built (part C1)* has what that saved).</para>
+ *
+ * <para>It checks nothing: the commit that numbers the ops makes the encoder's checks first
+ * (`commit.ts`), and the templates come from an image the reader validated.</para>
  */
-import { FIELD_FLAG_CONTENT, HoleKind, Occurrence, TYPE_FLAG_UPDATE, TypeKind } from "@nx-lang/value-stream";
+import { HoleKind, Occurrence, TypeKind } from "@nx-lang/value-stream";
 import { fail } from "../image.js";
+import { typeStatic } from "./commit.js";
+import { DECLARED_ANY } from "./schema.js";
+/** The plan of each stream template instantiated so far: a template is its program's, or its engine's, and is not changed once derived. */
+const plans = new WeakMap();
+function planOf(template) {
+    let found = plans.get(template);
+    if (found === undefined) {
+        found = plan(template);
+        plans.set(template, found);
+    }
+    return found;
+}
 function plan(template) {
     const fields = template.tnodes.map(() => new Map());
     const source = (tnode, field, entry) => {
@@ -27,14 +45,14 @@ function plan(template) {
     const depths = [];
     let next = 0;
     const offsets = template.tnodes.map((tnode, index) => {
-        for (const held of tnode.statics) {
-            source(index, held.field, { position: held.position, value: held.value, tnode: undefined, hole: undefined });
+        for (const [field, position, value] of tnode.statics) {
+            source(index, field, { position, value, tnode: undefined, hole: undefined });
         }
-        if (tnode.parent !== null && tnode.field !== null) {
+        if (tnode.parent !== undefined && tnode.field !== undefined) {
             source(tnode.parent, tnode.field, { position: tnode.position, value: undefined, tnode: index, hole: undefined });
         }
         let depth = 0;
-        for (let at = tnode.parent; at !== null && depth <= template.tnodes.length; at = template.tnodes[at]?.parent ?? null) {
+        for (let at = tnode.parent; at !== undefined && depth <= template.tnodes.length; at = template.tnodes[at]?.parent) {
             depth += 1;
         }
         depths.push(depth);
@@ -73,30 +91,49 @@ function setOwn(target, name, value) {
     }
 }
 const EMPTY = { tag: "empty" };
-/** A sink that builds the canonical host value of a first build. Its `end` returns the value. */
-export class ValueSink {
-    takesItems = false;
-    #frame;
-    #types = [];
-    #plans = [];
+/**
+ * The canonical host value the ops of a first build describe: `[]` when they set no root.
+ * `tokens` gives the token the commit gave each handler the ops hold.
+ */
+export function sinkValue(schema, ops, tokens) {
+    return new ValueSink(schema, tokens).read(ops);
+}
+class ValueSink {
+    schema;
+    tokens;
     /** The value of each node, by id. */
     #nodes = [];
-    #root = [];
-    begin(frame) {
-        this.#frame = frame;
+    /** A template's statics typed against the schema, as the commit types them: each once for the call. */
+    #typed = new Map();
+    constructor(schema, tokens) {
+        this.schema = schema;
+        this.tokens = tokens;
     }
-    type(id, type) {
-        this.#types[id] = type;
+    read(ops) {
+        let root = [];
+        for (let at = 0; at < ops.length; at += 1) {
+            const op = ops[at];
+            switch (op.op) {
+                case "root":
+                    root = this.#read(op.value);
+                    break;
+                case "create":
+                    this.#nodes[op.node] = this.#create(this.schema.get(op.type), op.fields);
+                    break;
+                case "createOpen":
+                    this.#nodes[op.node] = this.#open(op.named);
+                    break;
+                case "instance":
+                    this.#instance(op.base, planOf(op.template), op.values);
+                    break;
+                default:
+                    return fail("nx-ir-templates", `The value sink was given '${op.op}', an op no first build writes.`);
+            }
+        }
+        return root;
     }
-    template(id, template) {
-        this.#plans[id] = plan(template);
-    }
-    root(value) {
-        this.#root = this.#read(value);
-    }
-    create(node, type, fields) {
-        const declared = this.#types[type];
-        const out = { $type: declared.name };
+    #create(type, fields) {
+        const out = { $type: type.name };
         // A node's fields are read in field order, whatever order the op gives them in.
         let ordered = fields;
         for (let at = 1; at < fields.length; at += 1) {
@@ -106,22 +143,18 @@ export class ValueSink {
             }
         }
         for (let at = 0; at < ordered.length; at += 1) {
-            this.#field(out, declared, ordered[at][0], ordered[at][1]);
+            this.#field(out, type, ordered[at][0], ordered[at][1]);
         }
-        this.#nodes[node] = out;
+        return out;
     }
-    createOpen(node, entries) {
-        this.#nodes[node] = this.#open(entries);
-    }
-    instance(base, template, values) {
-        const found = this.#plans[template];
+    #instance(base, found, values) {
         const built = new Array(found.tnodes.length);
         for (const index of found.order) {
             const tnode = found.tnodes[index];
-            const declared = this.#types[tnode.type];
-            const out = { $type: declared.name };
+            const type = this.schema.get(tnode.type);
+            const out = { $type: type.name };
             for (const { field, sources } of tnode.fields) {
-                this.#sourced(out, declared, field, sources, found, values, built);
+                this.#sourced(out, type, field, sources, found, values, built);
             }
             built[index] = out;
             if (tnode.offset !== undefined) {
@@ -129,11 +162,18 @@ export class ValueSink {
             }
         }
     }
+    /** A static of a template typed against the schema, as an op's value is. */
+    #static(from, type, field) {
+        let typed = this.#typed.get(from);
+        if (typed === undefined) {
+            typed = typeStatic(this.schema, from.value, type.fields[field]?.declared ?? DECLARED_ANY);
+            this.#typed.set(from, typed);
+        }
+        return typed;
+    }
     /** Sets a template node's field from its sources: the items of each that is present, or the one value at no position. */
-    #sourced(out, declared, field, sources, found, values, built) {
-        const type = declared;
+    #sourced(out, type, field, sources, found, values, built) {
         const info = type.fields[field];
-        const content = (info.flags & FIELD_FLAG_CONTENT) !== 0;
         let items;
         for (let at = 0; at < sources.length; at += 1) {
             const from = sources[at];
@@ -152,9 +192,9 @@ export class ValueSink {
                 node = built[from.tnode];
             }
             else {
-                value = from.value;
+                value = this.#static(from, type, field);
             }
-            if (from.position === null) {
+            if (from.position === undefined) {
                 // The field's whole value. An items hole gives its first item, as the mirror's instance does.
                 if (node !== undefined) {
                     setOwn(out, info.name, node);
@@ -183,33 +223,32 @@ export class ValueSink {
         }
         // The field holds a list of the items, or the empty value: read as a field that holds either is.
         if (items.length === 0) {
-            if ((type.flags & TYPE_FLAG_UPDATE) !== 0) {
+            if (type.update) {
                 setOwn(out, info.name, null);
             }
-            else if (!content) {
+            else if (!info.content) {
                 setOwn(out, info.name, []);
             }
             return;
         }
-        const single = (type.kind === TypeKind.element && content)
+        const single = (type.kind === TypeKind.element && info.content)
             || info.occurrence === Occurrence.one || info.occurrence === Occurrence.optional;
         setOwn(out, info.name, single && items.length === 1 ? items[0] : items);
     }
     /** Reads one field of a record into `out`, shaped as a mirror's read shapes it. */
     #field(out, type, field, value) {
         const declared = type.fields[field];
-        const content = (declared.flags & FIELD_FLAG_CONTENT) !== 0;
         if (value.tag === "empty") {
-            if ((type.flags & TYPE_FLAG_UPDATE) !== 0) {
+            if (type.update) {
                 setOwn(out, declared.name, null);
                 return;
             }
-            if (content) {
+            if (declared.content) {
                 return;
             }
         }
         if (value.tag === "list") {
-            const single = (type.kind === TypeKind.element && content)
+            const single = (type.kind === TypeKind.element && declared.content)
                 || declared.occurrence === Occurrence.one || declared.occurrence === Occurrence.optional;
             setOwn(out, declared.name, single && value.items.length === 1 ? this.#read(value.items[0]) : this.#items(value.items));
             return;
@@ -245,7 +284,7 @@ export class ValueSink {
             case "string":
                 return value.value;
             case "case":
-                return this.#types[this.#frame.typeId(value.type)].cases[value.index];
+                return this.schema.get(value.type).cases[value.index];
             case "node": {
                 const node = this.#nodes[value.id];
                 return node === undefined ? fail("nx-ir-templates", `An op names node ${value.id} before the op that makes it.`) : node;
@@ -253,7 +292,7 @@ export class ValueSink {
             case "list":
                 return this.#items(value.items);
             case "record": {
-                const type = this.#types[this.#frame.typeId(value.type)];
+                const type = this.schema.get(value.type);
                 const out = { $type: type.name };
                 for (let at = 0; at < value.fields.length; at += 1) {
                     this.#field(out, type, value.fields[at][0], value.fields[at][1]);
@@ -263,41 +302,9 @@ export class ValueSink {
             case "open":
                 return this.#open(value.entries);
             case "handler":
-                return {
-                    $type: "ActionHandler", action: this.#types[this.#frame.typeId(value.action)].name, token: String(this.#frame.token(value.handle)),
-                };
+                return { $type: "ActionHandler", action: this.schema.get(value.action).name, token: String(this.tokens.get(value.handle)) };
             case "function":
                 return { $type: "Function", module: value.module, name: value.name };
         }
     }
-    set() {
-        notFirst();
-    }
-    listSplice() {
-        notFirst();
-    }
-    listSet() {
-        notFirst();
-    }
-    listMove() {
-        notFirst();
-    }
-    itemRealize() {
-        notFirst();
-    }
-    itemIndex() {
-        notFirst();
-    }
-    itemRelease() {
-        notFirst();
-    }
-    free() {
-        notFirst();
-    }
-    end() {
-        return this.#root;
-    }
-}
-function notFirst() {
-    return fail("nx-ir-templates", "The value sink was given an op no first build writes.");
 }

@@ -566,14 +566,14 @@ check("an instance whose template holds a static record naming a field its type 
     };
     return commit(schema, sent, [{ op: "instance", base: 0, key: "k", template: template(property), values: [] }], { reset: false, epoch: 0, sequence: 0 }, asBytes, defining);
   };
-  // The field the type holds commits on each path, and a path that defines lists the template with its static typed.
+  // The field the type holds commits on each path: the byte path, a sink told of each definition,
+  // and a render's value sink, which is told of none.
   assert(run("x", true, false).batch !== undefined, "the byte path wrote no batch for an instance it can write");
-  for (const [asBytes, defining] of [[false, true], [true, true]]) {
-    const defs = run("x", asBytes, defining).defs;
-    equal(defs.map((def) => (def.type !== undefined ? `type ${def.type.name}` : "template")), ["type Card", "type Point", "template"], "what the commit defined");
-    equal(defs[2].template.tnodes[0].statics[0].value.tag, "record", "the static as a sink is told of it");
-  }
-  const refused = [[true, false], [false, true], [true, true]].map(([asBytes, defining]) => failure(() => run("y", asBytes, defining)));
+  const defs = run("x", false, true).defs;
+  equal(defs.map((def) => (def.type !== undefined ? `type ${def.type.name}` : "template")), ["type Card", "type Point", "template"], "what the commit defined");
+  equal(defs[2].template.tnodes[0].statics[0].value.tag, "record", "the static as a sink is told of it");
+  equal(run("x", false, false).defs, [], "what a commit that defines nothing lists");
+  const refused = [[true, false], [false, true], [false, false]].map(([asBytes, defining]) => failure(() => run("y", asBytes, defining)));
   equal(refused.map((found) => found.code), ["nx-ir-templates", "nx-ir-templates", "nx-ir-templates"]);
   assert(refused.every((found) => found.message.includes("Point has no field y")), `the refusals: ${refused.map((found) => found.message).join("; ")}`);
 });

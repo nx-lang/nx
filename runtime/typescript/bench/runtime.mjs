@@ -1,6 +1,7 @@
 /**
  * Loading a build of the runtime for the harness, in Node: the root entry, `index.js` of the build
- * directory, with `renderOnce` of the `session` entry beside its exports when the build has one.
+ * directory, with `renderOnce` and `startSession` of the `session` entry beside its exports when the
+ * build has one.
  *
  * The root entry imports nothing. The `session` entry imports `@nx-lang/value-stream`, which is
  * resolved from where the build is: through the workspace for this package's own `dist`, and
@@ -14,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 /**
  * The runtime at `runtimeUrl`, the URL of a build's `index.js`: every export of the root entry,
- * and `renderOnce`. `problem` is why a `session` entry that is there could not be loaded.
+ * `renderOnce` and `startSession`. `problem` is why a `session` entry that is there could not be loaded.
  */
 export async function loadRuntime(runtimeUrl) {
   const root = await import(runtimeUrl);
@@ -24,7 +25,12 @@ export async function loadRuntime(runtimeUrl) {
   }
   try {
     const session = await import(sessionUrl.href);
-    return { runtime: typeof session.renderOnce === "function" ? { ...root, renderOnce: session.renderOnce } : root };
+    // A build from before sessions has `renderOnce` and no `startSession`, and its session steps are unavailable.
+    return {
+      runtime: typeof session.renderOnce === "function"
+        ? { ...root, renderOnce: session.renderOnce, ...(typeof session.startSession === "function" ? { startSession: session.startSession } : {}) }
+        : root,
+    };
   } catch (error) {
     return { runtime: root, problem: error instanceof Error ? error.message.split("\n")[0] : String(error) };
   }

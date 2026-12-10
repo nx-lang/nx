@@ -36,6 +36,8 @@ function compareNames(left, right) {
 export function numberValue(value, hint) {
     return writesAsInt(value, hint) ? { tag: "int", value: BigInt(value) } : { tag: "float", value };
 }
+/** The stream templates a checking walk found encodable, by the schema it checked them against. */
+const checked = new WeakMap();
 /** A static entry's value typed against the schema, as an op's value is. */
 export function typeStatic(schema, value, hint) {
     switch (value.tag) {
@@ -122,16 +124,27 @@ class Walk {
     /** Whether the strings being numbered are a type's or a template's, which are never freed. */
     #pinning = false;
     /**
-     * With `bytes` the walk writes wire entries, and without it only numbers. With `defining` it
-     * also lists what it defined for a sink, which it always does without `bytes`.
+     * With `bytes` the walk writes wire entries, and without it only numbers. Without `bytes`,
+     * `defining` says whether it also lists what it defined, for a sink that is told each type and
+     * template.
      */
     constructor(schema, sent, bytes, defining = !bytes) {
         this.schema = schema;
         this.sent = sent;
         this.bytes = bytes;
         this.defining = defining;
+        this.#checking = !bytes && !defining;
     }
+    /**
+     * Whether the walk only checks, for a render whose value sink reads the schema itself: nothing
+     * receives a string's id, so no string is numbered, and a template found encodable against this
+     * schema is not walked again. Types and handler tokens are numbered as on the other paths.
+     */
+    #checking;
     string(text, pinning = this.#pinning) {
+        if (this.#checking) {
+            return 0;
+        }
         const [id, given] = this.sent.stringId(text, pinning);
         if (given) {
             this.strings.push(text);
@@ -190,7 +203,7 @@ class Walk {
                 this.string(entry, true);
             }
         }
-        if (this.defining) {
+        if (!this.bytes && this.defining) {
             (this.defs ??= []).push({
                 at: this.at,
                 type: {
@@ -320,24 +333,27 @@ class Walk {
                 const holes = template.holes.map((hole) => ({ tnode: hole.tnode, field: hole.field, position: hole.position ?? null, kind: hole.kind }));
                 id = this.sent.addTemplate(key);
                 this.templates.push({ id, tnodes, holes });
-                if (this.defining) {
-                    // The entry again as a sink is told of it, with its statics as values: every type of it is sent.
-                    (this.defs ??= []).push({
-                        at: this.at,
-                        template: {
-                            id,
-                            tnodes: template.tnodes.map((tnode, index) => ({
-                                ...tnodes[index],
-                                statics: tnode.statics.map(([field, position, value]) => ({
-                                    field,
-                                    position: position ?? null,
-                                    value: typeStatic(this.schema, value, this.schema.get(tnode.type).fields[field]?.declared ?? DECLARED_ANY),
-                                })),
-                            })),
-                            holes,
-                        },
-                    });
+            }
+            else if (!this.defining) {
+                // Checked alone: each node's type, then its statics typed as an op's values are. What the
+                // check finds depends on the template and the schema alone, and a schema's types are not
+                // changed once they are there, so a template that passed is not checked again.
+                let passed = checked.get(this.schema);
+                if (passed === undefined) {
+                    passed = new WeakSet();
+                    checked.set(this.schema, passed);
                 }
+                if (!passed.has(template)) {
+                    for (const tnode of template.tnodes) {
+                        this.type(tnode.type);
+                        const fields = this.schema.get(tnode.type).fields;
+                        for (const [field, , value] of tnode.statics) {
+                            this.number(typeStatic(this.schema, value, fields[field]?.declared ?? DECLARED_ANY));
+                        }
+                    }
+                    passed.add(template);
+                }
+                id = this.sent.addTemplate(key);
             }
             else {
                 const tnodes = template.tnodes.map((tnode) => {
@@ -439,8 +455,11 @@ class Walk {
  * types and templates the ops use, each numbered in order of first use, and the strings no live
  * value holds once the ops are applied listed as freed; the batch is `undefined` when it would say
  * nothing. Without, it numbers and checks alone, and lists what it defined for a sink; the strings
- * are numbered, counted and freed all the same, so `says` is what the byte path's would be. With
- * `bytes` and `defining` it does both, for a render that reports the batch and replays to a sink.
+ * are numbered, counted and freed all the same, so `says` is what the byte path's would be.
+ * Without `bytes`, `defining` says whether it lists what it defined, which a sink told of each
+ * type and template needs. A render's commit takes neither: its value sink reads the schema
+ * itself and nothing receives an id, so the walk only checks, numbering types and handler tokens
+ * and no string, and fails where the other paths fail.
  *
  * <para>Every table write goes through `sent`'s journal, so the caller undoes a commit that
  * throws, or one whose batch it refuses, by undoing the journal.</para>
@@ -492,5 +511,5 @@ export function commit(schema, sent, ops, header, bytes, defining = !bytes) {
         ops: encoded,
         frees,
     };
-    return { batch: encodeBatch(batch), says: true, defs: walk.defs ?? NO_DEFS, tokens };
+    return { batch: encodeBatch(batch), says: true, defs: NO_DEFS, tokens };
 }
