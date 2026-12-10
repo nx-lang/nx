@@ -1460,6 +1460,11 @@ check("rollback.rs: a_failed_call_leaves_the_marks_it_found", () => {
   equal(failure(() => realize(session, mirror, 1)).limit?.name, "maxLiveNodes");
   $session.setLimits(session, { maxLiveNodes: 1_000_000 });
   equal(dump(session), before, "the failed call");
+  // The item's content counts against the item limit too, as it is made.
+  $session.setLimits(session, { maxLiveItems: $session.liveItems(session) });
+  equal(failure(() => realize(session, mirror, 1)).limit?.name, "maxLiveItems");
+  $session.setLimits(session, { maxLiveItems: 4_000_000 });
+  equal(dump(session), before, "the call failed by the item limit");
   assert(flushInto(session, mirror) !== undefined, "the flush writes a batch");
   const held = $session.dump(session).tables;
   equal([held.comps.length, held.journal], [0, [0, 0]], "the marks and the journal after the flush: no undo is kept by default");

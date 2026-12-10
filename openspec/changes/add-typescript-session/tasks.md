@@ -196,31 +196,31 @@
 
 ## 9. Part B2: realized items
 
-- [ ] 9.1 `items.ts`: `realizeItem`, `releaseItem`, matching by the item's record key, item failures
+- [x] 9.1 `items.ts`: `realizeItem`, `releaseItem`, matching by the item's record key, item failures
       that empty the item and let the flush go on, rebuild rules, `ITEM_REALIZE`, `ITEM_INDEX` and
       `ITEM_RELEASE` in order; the realization's content counted against both live limits as it
       grows; `realizeItem` on a sink that takes no items refused with `nx-session-item`, changing
       nothing.
-- [ ] 9.2 The runner stops cutting at `realizeItem`; `tests/session_items.rs` ported; the items
+- [x] 9.2 The runner stops cutting at `realizeItem`; `tests/session_items.rs` ported; the items
       cases of the audit (8.3) covered; README section on realized items.
 
 ## 10. Part B3: reset, undo and the differential stress
 
-- [ ] 10.1 `reset`: bring the tree up to date with no batch, then write a reset batch from the
+- [x] 10.1 `reset`: bring the tree up to date with no batch, then write a reset batch from the
       session's state in the next epoch, releasing realized items; a broken session mended by it.
-- [ ] 10.2 `undoFlush` with `keepUndo` on the byte path, as D5 lists it: the slot taken (a second
+- [x] 10.2 `undoFlush` with `keepUndo` on the byte path, as D5 lists it: the slot taken (a second
       undo fails with `nx-session-undo`); its `Held` put back as `now` and `flushed`; both journal
       segments undone, back to the flush before; that flush's item failures put back; the epoch
       and inbound sequence given back only for an undone reset; the undone flush's inputs
       returned, followed by those taken after it; `undo.rs`' tests ported through `$session.clone`.
-- [ ] 10.3 The runner cuts only at `reload`.
-- [ ] 10.4 Rust: `NX_SESSION_STRESS_EMIT=<dir>` and `NX_SESSION_STRESS_NO_RELOAD` in
+- [x] 10.3 The runner cuts only at `reload`.
+- [x] 10.4 Rust: `NX_SESSION_STRESS_EMIT=<dir>` and `NX_SESSION_STRESS_NO_RELOAD` in
       `tests/session_stress.rs`, writing each run as a script with its `.nxcs` and expected file.
-- [ ] 10.5 `test/session-stress.test.mjs` replays an emitted directory, with `$session.dump`
+- [x] 10.5 `test/session-stress.test.mjs` replays an emitted directory, with `$session.dump`
       checked after every failed step against the state D5 expects for its kind; CI's `rust` job
       emits four seeds per root and runs it;
       `.github/workflows/thorough.yml` emits its nightly seeds and replays them through TypeScript.
-- [ ] 10.6 `specs/value-stream/README.md` (stress replay), `specs/future.md` (what stage 3 adds).
+- [x] 10.6 `specs/value-stream/README.md` (stress replay), `specs/future.md` (what stage 3 adds).
 
 ## 11. Part C1: engine performance
 

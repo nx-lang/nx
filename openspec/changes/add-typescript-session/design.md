@@ -1238,6 +1238,157 @@ test's name:
 "A sink that takes no items refuses a realization" is part B2's: today every `realizeItem` fails
 with `nx-session-item`.
 
+### As built (part B2)
+
+Part B2 is `runtime/typescript/src/session/items.ts`, Rust's `items.rs`: `realizeItem`,
+`releaseItem`, the item's key (the key clause of its record type, which `image.ts` now keeps as
+`keyFields`, or its position), the match of the realized items of a list against the list's new
+items, `ITEM_REALIZE`, `ITEM_INDEX` and `ITEM_RELEASE` in Rust's order, and the item that fails
+alone. A realized item stands under the template instance that holds its element, as the root
+function stands under the root: its cells are the function's parameters and its content the block
+of the function's body (`itemBlock` in `place.ts`), so its nodes and rows are counted against
+`maxLiveNodes` and `maxLiveItems` where every other node and row is. A handler a function body
+of an item made, outside any component, runs in the environment of the item's position (`itemOf`
+in `dispatch.ts`), and an identity path names an item by its element, its template field and its
+key.
+
+**An item that fails alone.** A step of a flush that may fail for one item (`guarded` in
+`items.ts`) takes a snapshot of the call's tree, which is a fork that shares every page
+(`Live.snapshot`), notes the journal's position and the lengths of the call's logs, and on a
+failure that is no limit of the whole call (`maxFuel`, `maxLiveNodes`, `maxLiveItems`,
+`maxBatchCells`) puts all of it back and empties the item. The node id runs the step took stay
+taken until the batch is written, as in Rust. `$session.probe.guards` counts the snapshots, for
+Rust's test that a flush guards the items it has work in and not each item it keeps.
+
+**The calls.** `realizeItem` and `releaseItem` run on a fork as every call does. A `realizeItem`
+that finds the item realized, and a `releaseItem` of an id the session does not hold, drop the
+fork and undo what they wrote to the tables, and are no input. `realizeItem` on a session whose
+sink's `takesItems` is not `true` fails with `nx-session-item` before anything is read. A `reset`
+releases every realized item.
+
+**Conformance.** The runner no longer cuts at `realizeItem` or `releaseItem`: the 13 scripts of
+`realized-items` run whole, on three runs, with the realized items the mirror reads and the item
+failures compared after every flush, and the `realized-items` probe is replayed through its
+steps. The recording sink of `session-api` runs the item steps of every script on both paths
+(the ops, the ids of the items, the item failures).
+
+**Rust's tests (task 9.2),** in `test/session-api.test.mjs` under the Rust tests' names:
+
+| Rust test | In TypeScript |
+| --- | --- |
+| `tests/session_items.rs` `a_realized_item_is_what_calling_its_template_gives` | ported: `callFunction` of the template with each item of `Notes`, `Things`, `Scaled` and `Scraps`, 11 items |
+| `tests/session_items.rs` `a_realized_item_reads_the_overrides_around_its_list` | ported; it also checks that the call from the host reads the root's value |
+| `mod.rs` `a_flush_guards_the_items_it_works_in_and_not_each_kept_item` | ported, by `$session.probe.guards` |
+| `rollback.rs` `a_call_whose_result_is_discarded_leaves_the_tables` | ported, both halves |
+| `rollback.rs` `a_call_that_panics_after_writes_leaves_the_tables_and_the_marks` | ported as Rust has it: `realizeItem`, dispatch, flush and reset over `Roster`, with and without `keepUndo`, a fault at every table write; the `Toggle` cases of part B1 stay beside it |
+| `rollback.rs` `a_failed_call_leaves_the_marks_it_found` | ported with the second `realizeItem` failed by `maxLiveNodes` in place of the stack budget, which this runtime does not have |
+
+Rust's `assert_reads_as_the_model` compares a mirror with the rebuild model, which this runtime
+does not have. The ported tests compare the mirror with a reset of a copy of the session, and,
+since a reset releases the realized items, realize each again on the copy and compare the
+contents by index; where an item holds state a new item would not start with, they compare the
+ids alone. The bytes are compared with Rust's by the scripts and the stress replay.
+
+The spec's scenario "A sink that takes no items refuses a realization" is `session-api`: "spec: a
+sink that takes no items refuses a realization, and one that takes them is told them". The
+scenarios of `reactive-runtime` for realized items are the Rust session's, recorded in the scripts
+of `realized-items`, which now run whole.
+
+No Rust bug was found through parity in part B2.
+
+### As built (part B3)
+
+**Undo.** `undoFlush` is D5's: the session keeps an undo slot when started with `keepUndo` (the
+`Held` before the last successful flush or reset, the inputs that call flushed, the item failures
+the flush before left, and the epoch and inbound sequence before it), `#settle` fills it, and
+`undoFlush` takes it, undoes both journal segments (`Journaled.undoFlush`), puts the `Held` back
+as `now` and `flushed`, gives back the epoch and the inbound sequence for a reset alone, and
+returns the names of the undone call's inputs followed by those taken since. It copies no page,
+no slot and no table. `undoFlush` has the probe's fault point at its entry, as Rust's has
+`panic_point`.
+
+**The runner** cuts only at `reload`: 19 of the 21 scripts of `hot-reload` are cut there, and the
+other 83 scripts run whole, 2,340 steps over three runs. It starts a session with `keepUndo` when
+its script has an `undoFlush` step, takes the mirror back to the one held before the undone batch,
+and compares the names of the discarded inputs. Two checks go past what D5 and D14 list:
+
+- *After an undo* the runner compares `$session.dump` with the dump it kept before the undone
+  call: the one taken after the last call that settled a state (the start, a flush with an input,
+  a reset or an undo), with the item failures the session held since, no undo slot, an empty
+  journal, and the inbound sequence and the caches as they are. D5 gave a state for every failed
+  call and none for an undo that succeeds.
+- *The state a failed flush goes back to* is the dump kept after the last call that settled one:
+  the start, a flush with an input, a reset or an undo, with the item failures and the caches the
+  session held before the failed step. Part B1's runner kept the dump after any step that left no
+  input pending. A `setArguments` of the values held is such a step, and it leaves `now` holding
+  another object for an equal value; a dump names an object held twice, so that dump and the one
+  after a failed flush, where `now` is `flushed` again, differed in form and not in state. The
+  stress replay met it in some scripts of every seed set, after a failed flush and after an undo.
+
+**Rust's `undo.rs` (task 10.2),** in `test/session-api.test.mjs`, each against a copy taken with
+`$session.clone` at the flush the undo goes back to (`assertUndone`: the whole dump but the
+inbound sequence and the caches, an empty journal, no mark, no input, no slot):
+
+| Rust test | In TypeScript |
+| --- | --- |
+| `an_undone_flush_discards_the_tap`, `an_undone_flush_drops_the_items_it_wrote`, `an_undone_reset_gives_back_the_epoch`, `an_undone_flush_discards_the_inputs_taken_after_it`, `an_undone_reset_discards_the_inputs_taken_after_it`, `an_undo_after_a_failed_flush_undoes_the_flush_before`, `a_second_undo_fails_and_changes_nothing`, `a_panic_in_an_undo_changes_nothing`, `a_session_keeps_no_undo_by_default`, `an_item_realized_and_updated_in_one_flush_holds_live_handlers` | ported |
+| `a_first_build_leaves_an_empty_journal` | ported for a start and for the flush interval the journal keeps; its rebuild-model case is left out, since this runtime has no rebuild model |
+| `rollback.rs` `a_failed_flush_undoes_its_table_writes`, `a_failed_reset_puts_the_tables_back`, `a_clone_that_fails_a_flush_leaves_both_sessions_whole` | their `keep_undo` case added: each runs with and without it |
+| `mod.rs` `a_one_hole_dispatch_and_flush_copy_no_table`, the `keep_undo` half | ported: the dispatch and the flush copy what they copy without it, and the undo copies no page, no slot and no part of the tree |
+
+The reload cases of undo (an undone reload) are stage 3's.
+
+**The stress emitter (task 10.4).** The script helpers of `tests/session_scripts.rs` moved to
+`tests/common/scripts.rs`, and `tests/session_stress.rs` records each run's steps and, with
+`NX_SESSION_STRESS_EMIT=<dir>`, runs them through that runner to write
+`<dir>/<program>/<module>--<root>.seed-<seed>.json` with its `.nxcs` and expected file. A tap
+names its token, an item its element among the mirror's, and a call the run only tried is a step
+that fails. The script's session must end holding what the run's holds, or the test fails, which
+holds the emitter to the run. `NX_SESSION_STRESS_NO_RELOAD` leaves the reloads out. The meter
+reports are in the expected files only from a `metered` build, so the emitting runs use it.
+
+**The replay (task 10.5).** `test/session-stress.test.mjs` runs every script of the directory
+`NX_SESSION_STRESS_DIR` names through the runner of the conformance (`test/session-runner.mjs`,
+which both tests share), three runs each, with the dump compared after every failed step and
+every undo. It is in the package's `test` script, and without the variable says it has nothing to
+replay. Its one expected difference is the stack (`docs/nx-ir-format.md`, *The stack*): a script
+is replayed up to the first step Rust failed naming `maxStackBytes`, and the run says how many
+were. `NX_SESSION_STRESS_SHARD=<i>/<n>` splits a directory between processes.
+
+- *The pull request build.* The `rust` job runs the stress test once more, with the `metered`
+  feature, `NX_SESSION_STRESS_EMIT` and `NX_SESSION_STRESS_NO_RELOAD`, at the default four seeds of
+  40 steps (408 scripts), and gives the directory to `pnpm -r test`. D14 said the job's four seeds
+  would be emitted; the job's own run has reloads, which the replay would cut at, so the scripts
+  come from a second run of the same seeds without them.
+- *The nightly run.* `thorough.yml` runs its seeds as before, then writes the same seeds without
+  reloads and replays them, fifty seeds at a time, four processes to each fifty: 500 seeds of 100
+  steps are about 51,000 scripts, more than a runner should hold at once or one process replay in
+  the job's time. The job's limit went from 90 minutes to four hours. A difference names the
+  script, and the summary says how to replay it.
+
+**What the replay found.** Run here over the four default seeds of 40 steps (408 scripts), 24
+seeds of 100 steps from seed 5000 (2,448 scripts): every batch, count, failure and restored
+state is Rust's, over 293,000 steps, each on three runs. 27 of the 2,856 scripts were stopped at
+a `maxStackBytes` step of a debug build of the Rust test. Two differences were found on the way and
+fixed, neither in Rust:
+
+- *An object compared with itself.* `sameWritten` took one object for the same as itself. Rust's
+  `same_written` walks the value, and a fragment or a NaN is the same as nothing, itself included,
+  so a kept value that holds markup is written again where it is read again. Four of the 408
+  scripts differed (`environment-placed-content/iconGiven`, `session-audit/Props`): a site of the
+  meter, a fuel count. `sameWritten` now walks an object compared with itself until it has found
+  it to hold no fragment and no NaN, and remembers the values it found so (`sameAsItself` in
+  `engine.ts`, a `WeakSet`), so the walk is paid once a value.
+- *The runner's kept state,* above.
+
+No Rust bug was found through parity in part B3. The 24 seeds took 15 minutes to write with a
+debug build and 140 seconds to replay with four processes.
+
+**Documents (task 10.6).** `runtime/typescript/README.md` (*Realized items*, *Undoing a flush*,
+the members' table, the layout), `docs/nx-ir-format.md` (the session's members and the codes),
+`specs/value-stream/README.md` (the cut list, *The stress replay*) and `specs/future.md` (what
+stage 3 adds, under *The TypeScript session has no reload*).
+
 ## Risks / Trade-offs
 
 - **Byte parity over many flushes is harder than for one build.** List-op choice, frees, string

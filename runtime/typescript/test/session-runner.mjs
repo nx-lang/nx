@@ -399,12 +399,15 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
   sameIdentity(`${label} start`, -1);
 
   const dumpOf = () => (metered ? plain($session.dump(session)) : undefined);
-  let flushed = metered ? JSON.parse(dumpOf()) : undefined;
-  // What an undo puts back: the state the session held after the call before its last successful
-  // flush with an input, or reset, that settled one (the start, such a flush, a reset or an undo),
-  // with the item failures the session held since. An undo takes it, so a second has nothing to
-  // put back. A flush with no input settles nothing and empties the item failures.
-  let settled = flushed;
+  // The state the last call that settled one left: the start, a flush with an input, a reset or an
+  // undo. A failed flush or reset goes back to it. A flush with no input settles nothing, and
+  // neither does a call that takes no input, though it may hold another object for an equal value,
+  // as a `setArguments` of the values held does: a dump names an object held twice, so only the
+  // dump of a settled state has the form of the one a failed flush or an undo puts back.
+  let settled = metered ? JSON.parse(dumpOf()) : undefined;
+  // What an undo puts back: the state settled before the last successful flush with an input, or
+  // reset, with the item failures the session held then. An undo takes it, so a second has
+  // nothing to put back.
   let undoable;
   for (let index = 0; index < script.steps.length; index += 1) {
     const step = script.steps[index];
@@ -585,7 +588,9 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
           // back to the last flush: Rust's `fail_flush` keeps the caches every successful input
           // since that flush filled (a `realizeItem` places content, and so can derive), and so
           // they are those the session held before this step (RF59).
-          wanted = { ...flushed, inbound: after.inbound, caches: JSON.parse(before).caches };
+          // A flush with no input since emptied the item failures, which a failed flush leaves.
+          const held = JSON.parse(before);
+          wanted = { ...settled, inbound: after.inbound, caches: held.caches, itemFailures: held.itemFailures };
           if (after.inbound !== inbound) {
             throw new Error(`${at}: a failed ${kind} moved the inbound sequence`);
           }
@@ -600,9 +605,6 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
           throw new Error(`${at}: the state after the failure differs at ${difference}`);
         }
       }
-      // The state a failed flush or reset puts back is the one the last successful flush, reset
-      // or undo left. A call that takes no input may still hold another object for an equal
-      // value, as `setArguments` does, and so is not taken as that state.
       if (failure === undefined && kind === "undoFlush") {
         // What D5 gives for an undo: the state before the undone call, with no undo left and an
         // empty journal. The inbound sequence is the undo's own to give back or keep, and the
@@ -617,12 +619,10 @@ export function runScript(entry, label, script, expected, batches, inProcess, id
           throw new Error(`${at}: the state after the undo differs at ${difference}`);
         }
       }
-      if (failure === undefined && (kind === "flush" || kind === "reset" || kind === "undoFlush")) {
-        if (kind !== "flush" || JSON.parse(before).inputs.length > 0) {
-          undoable = kind === "undoFlush" || after.undo === null ? undefined : { ...settled, itemFailures: flushed.itemFailures };
-          settled = after;
-        }
-        flushed = after;
+      const held = JSON.parse(before);
+      if (failure === undefined && (kind === "reset" || kind === "undoFlush" || (kind === "flush" && held.inputs.length > 0))) {
+        undoable = kind === "undoFlush" || after.undo === null ? undefined : { ...settled, itemFailures: held.itemFailures };
+        settled = after;
       }
     }
     sameIdentity(at, index);
