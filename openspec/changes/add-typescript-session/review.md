@@ -2339,3 +2339,48 @@ selector (`(found - 1) % n === i` over one sorted order) splits a directory exac
   and treat it as an item failure (it is not one of `WHOLE_CALL`), with a test that a realized item
   nested past the engine's stack fails alone; or, if a whole-flush failure is intended, say so in
   *The stack* and in the README's *Realized items*.
+
+### 🔴 Open - RF63 The nightly replay fails on a known difference: in a release build Rust stops `hot-reload/Nested` with `maxValueNesting`, which the replay does not treat as expected
+
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** The replay's one expected difference is a step that names `maxStackBytes`
+  (`test/session-stress.test.mjs:74`). Rust's other stack-shaped, Rust-only limit is
+  `maxValueNesting` (256 levels of a host value or of component state, `value.rs:609-617`,
+  `error.rs:44`), which TypeScript does not bound (`docs/nx-ir-format.md:1494-1497`). Which of the
+  two fires first depends on the build: a debug build runs out of stack first, a release build
+  reaches 256 levels first. Seed `91234000` of `hot-reload/main.nx--Nested`, 100 steps: the debug
+  emitter records `maxStackBytes` at step 46 (the replay stops there); the release emitter, with
+  the nightly's `CARGO_PROFILE_RELEASE_*` settings, records `maxValueNesting` at step 122, and the
+  replay fails: `step 122 (dispatch): the dispatch ran, expected {"code":"nx-ir-resource-limit",
+  "limit":"maxValueNesting"}`. Eight release seeds of 100 steps from `91234000`, replayed with
+  four shards: 813 of 816 scripts pass, and all three failures are `Nested` (seeds `91234000`,
+  `91234002`, `91234004`). `thorough.yml` emits with `--release` and 100 steps, so its first chunk of
+  50 seeds almost surely fails and the nightly goes red on every run. *As built (part B3)*'s
+  429,000 steps were written by a debug build, which is why it was not seen; the PR job is also
+  debug and 40 steps.
+- **Recommendation:** Treat a step Rust failed naming `maxValueNesting` like `maxStackBytes` in
+  the replay (stop the script there, count it in the summary), and name both in the test's header,
+  `specs/value-stream/README.md` (*The stress replay*) and *As built (part B3)*; or bound state
+  nesting at 256 in the TypeScript session. Either way extend `docs/nx-ir-format.md` (line 1497),
+  which names only the host-boundary case, to component state. Re-run a release-built sample before
+  relying on the nightly.
+
+### 🔴 Open - RF64 The nightly's new half roughly doubles its run with little margin under the new limit, and a Rust failure in the no-reload run is not named by seed
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** Measured here on 4 cores with the nightly's release settings, 8 seeds of 100
+  steps: the stress run 20 s, the emitting run 60 s, the four-shard replay 56 s. Scaled to 500
+  seeds: about 21 min, 62 min and 58 min, so with the builds about 2.5 h of the 240 min limit,
+  and the emit and replay alternate rather than overlap (`thorough.yml`, the replay step's loop).
+  A slower runner leaves little margin. When `cargo test` fails inside the replay loop (a Rust
+  failure of the no-reload run, whose random stream differs from the first run's once a reload
+  would have been drawn, `session_stress.rs:641-645`), `steps.replay.conclusion` is `failure`, so
+  "Name the failing seed" is skipped (`if: failure() && steps.replay.conclusion != 'failure'`) and
+  the summary says only that "the Rust run that writes the scripts failed", without the seed that
+  `stress.log`'s grep would have named.
+- **Recommendation:** Tee the emitting run's output to a log and let the seed step grep it too (or
+  print the seed line in the replay summary). Record the measured nightly time in *As built (part
+  B3)* after the first run; if it is near the limit, run the next chunk's emit while the previous
+  chunk replays, or replay with `nproc` shards.
