@@ -1,12 +1,13 @@
-// The keyed js-framework-benchmark app in NX (design D12 of add-typescript-session). Every row's
-// `tr`, `td`, `a` and `span` is an intrinsic element and each label is a text child of its `a`, so
-// a label update is a string set in a text position and calls no factory. NX intrinsic elements
-// take no handlers, so two external components carry the events: `Rows` makes the `tbody` and
-// takes every row's clicks, and `Command` makes one top-bar button. The host builds row data with
-// the benchmark's label generator and passes it in the action of the create, replace and append
-// buttons; keys, rows and every update go through NX.
+// The keyed js-framework-benchmark app in NX (design D12 of add-typescript-session). The `tbody`
+// and every row's `tr`, `td`, `a` and `span` are intrinsic elements, so NX's own list ops place
+// the rows (open question 14), and each label is a text child of its `a`, so a label update is a
+// string set in a text position and calls no factory. NX intrinsic elements take no handlers, so
+// two external components carry the events: `DataTable` makes the `table` around the `tbody` and
+// takes every row's clicks with one `listen`, and `Command` makes one top-bar button. The host
+// builds row data with the benchmark's label generator and passes it in the action of the create,
+// replace and append buttons; keys, rows and every update go through NX.
 external component <Command id:string label:string emits { Clicked { first:int labels?:string+ } } />
-external component <Rows content rows?:object+ emits { RowClicked { id:int remove:boolean } } />
+external component <DataTable content body?:object+ emits { RowClicked { id:int remove:boolean } } />
 
 type RowData = { id:int label:string }
 type Table = { rows?:RowData+ }
@@ -70,13 +71,13 @@ component <Main rows?:RowData+ /> = {
         </div>
       </div>
     </div>
-    <table class="table table-hover table-striped test-data">
-      <Rows
-        onRowClicked={if action.remove {
-          <State.Update table=<Table rows={without(action.id, table.rows)} /> />
-        } else {
-          <State.Update selected={action.id} />
-        }}>
+    <DataTable
+      onRowClicked={if action.remove {
+        <State.Update table=<Table rows={without(action.id, table.rows)} /> />
+      } else {
+        <State.Update selected={action.id} />
+      }}>
+      <tbody>
         {for row in table.rows key row.id {
           <tr class={if row.id == selected { "danger" } else { "" }}>
             <td class="col-md-1">{row.id}</td>
@@ -85,8 +86,8 @@ component <Main rows?:RowData+ /> = {
             <td class="col-md-6" />
           </tr>
         }}
-      </Rows>
-    </table>
+      </tbody>
+    </DataTable>
     <span class="preloadicon glyphicon glyphicon-remove" />
   </div>
 }

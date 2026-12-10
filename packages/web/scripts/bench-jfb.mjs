@@ -74,7 +74,6 @@ const ALL_ROWS = [
   "08_create1k-after1k_x2",
   "09_clear1k_x8"
 ];
-const CREATE_ROWS = ["01_run1k", "07_create10k"];
 
 // `ariaHidden`: the app writes upstream's `aria-hidden="true"` on the remove glyph, which its keyed
 // check then requires; NX's parser does not yet take a hyphenated attribute name (specs/future.md).
@@ -83,20 +82,8 @@ const APPS = [
   { key: "react", name: "React 19", path: "/react-hooks/index.html", rows: ALL_ROWS, session: true, ariaHidden: true },
   { key: "solid", name: "Solid", path: "/solid/index.html", rows: ALL_ROWS, session: true, ariaHidden: true },
   { key: "nx-wasm", name: "NX sdk-wasm + DomApplier", path: "/nx-wasm/index.html", rows: ALL_ROWS, session: true },
-  {
-    key: "nx-ts",
-    name: "NX TS first build, byte path + DomApplier",
-    path: "/nx-ts/index.html",
-    rows: CREATE_ROWS,
-    session: false
-  },
-  {
-    key: "nx-sink",
-    name: "NX TS first build, DomSink spike",
-    path: "/nx-sink/index.html",
-    rows: CREATE_ROWS,
-    session: false
-  },
+  { key: "nx-ts", name: "NX TS byte path + DomApplier", path: "/nx-ts/index.html", rows: ALL_ROWS, session: true },
+  { key: "nx-sink", name: "NX TS DomSink", path: "/nx-sink/index.html", rows: ALL_ROWS, session: true },
   // A page that updates its rows in place, for the test that a non-keyed app is not reported.
   {
     key: "nonkeyed",
@@ -356,6 +343,7 @@ async function buildNx() {
     "@nx-lang/sdk-wasm": path.join(repoDir, "bindings", "wasm", "dist", "src", "browser.js"),
     "@nx-lang/ir-runtime/session": path.join(repoDir, "runtime", "typescript", "dist", "src", "session", "index.js"),
     "@nx-lang/ir-runtime": path.join(repoDir, "runtime", "typescript", "dist", "src", "index.js"),
+    "@nx-lang/web/session": path.join(packageDir, "dist", "src", "session", "index.js"),
     "@nx-lang/web": path.join(packageDir, "dist", "src", "index.js")
   };
   const sizes = {};
@@ -861,19 +849,34 @@ function markdown(result) {
     const cell = (x) => `${f(x.median, 2)} (${f(x.min, 2)} to ${f(x.max, 2)})`;
     lines.push("Script of a create, by part, in the page into a detached container (ms, median (min to max)):");
     lines.push("");
-    lines.push("| rows | build | build + batch | + DomApplier | build + DomSink spike |");
-    lines.push("| --- | --- | --- | --- | --- |");
+    lines.push("| rows | build | build + batch | + DomApplier | build + part H's spike | build + DomSink |");
+    lines.push("| --- | --- | --- | --- | --- | --- |");
     for (const [rows, parts] of Object.entries(p)) {
       lines.push(
-        `| ${rows} | ${cell(parts.build)} | ${cell(parts.batch)} | ${cell(parts.applier)} | ${cell(parts.sink)} |`
+        `| ${rows} | ${cell(parts.build)} | ${cell(parts.batch)} | ${cell(parts.applier)} | ${cell(parts.sink)} | ` +
+          `${parts.domSink === undefined ? "" : cell(parts.domSink)} |`
       );
     }
     lines.push("");
+    lines.push(
+      "A sink's own time is its column less the build's: " +
+        Object.entries(p)
+          .map(
+            ([rows, parts]) =>
+              `${rows} spike ${f(parts.sink.median - parts.build.median, 2)} ms` +
+              (parts.domSink === undefined ? "" : `, DomSink ${f(parts.domSink.median - parts.build.median, 2)} ms`)
+          )
+          .join("; ") +
+        "."
+    );
+    lines.push("");
   }
   if (result.spikeEquivalence !== undefined) {
+    const e = result.spikeEquivalence;
     lines.push(
-      `The spike's DOM for 1k rows ${result.spikeEquivalence.same ? "equals" : "DIFFERS FROM"} DomApplier's ` +
-        `(${result.spikeEquivalence.length} characters serialized).`
+      `The first build's DOM for 1k rows: part H's spike's ${e.spike ?? e.same ? "equals" : "DIFFERS FROM"} ` +
+        `DomApplier's, and DomSink's ${e.domSink ?? e.same ? "equals" : "DIFFERS FROM"} it ` +
+        `(${e.length} characters serialized).`
     );
     lines.push("");
   }
@@ -889,7 +892,8 @@ function markdown(result) {
   if (result.factoryDom !== undefined) {
     lines.push(
       `Which DOM the NX app's factories built: ${result.factoryDom.factories.join(", ")}; NX built the other ` +
-        `${result.factoryDom.nx} elements, every row's among them (${result.factoryDom.rowElements} under the tbody).`
+        `${result.factoryDom.nx} elements, the tbody and every row's among them (${result.factoryDom.rowElements} ` +
+        "under the tbody)."
     );
     lines.push("");
   }
@@ -900,23 +904,14 @@ function markdown(result) {
       "several runs each value is the median of the runs' medians."
   );
   lines.push("");
-  if (columns.includes("nx-wasm")) {
+  if (columns.some((c) => c.startsWith("nx-"))) {
     lines.push(
-      "The NX app's table body is the `Rows` factory's: create, replace, append, swap, remove and clear call its " +
-        "`update` once, and the benchmark's own `reconcile` in `bench/jfb/nx/factories.js` (a head and tail scan, " +
-        "a longest-increasing-run move, a clear and a one-fragment create as fast paths) inserts, moves and " +
-        "removes the `tr`s NX built. DomApplier's own list operations do not place the rows; update every 10th " +
-        "and select call no factory."
-    );
-    lines.push("");
-  }
-  if (columns.includes("nx-ts") || columns.includes("nx-sink")) {
-    lines.push(
-      "The two NX TS first-build columns dispatch to no session: each create starts one over `Main` again with " +
-        "the rows passed as finished `RowData` records (the session column builds them in NX from the ids and " +
-        "labels) and rebuilds the top bar, so their create rows are not the same work as the other columns'. " +
-        "The session of the build on the page is kept until the next build replaces it, so the memory row " +
-        "counts a live session of 1,000 rows, as React's counts its tree."
+      "The NX app's `tbody` and rows are intrinsic elements: NX's own list operations (DomApplier's, or " +
+        "DomSink's) insert, move and remove the `tr`s, and no factory places a row. The `DataTable` factory " +
+        "makes the `table` around the `tbody` and takes the rows' clicks with one `listen`, and each `Command` " +
+        "factory makes a top-bar button that listens for its click; both are delegated to one capture-phase " +
+        "listener per event type at the container. Each NX column holds one session for the whole page and " +
+        "flushes after each dispatch."
     );
     lines.push("");
   }
@@ -1155,7 +1150,7 @@ try {
         }
       });
     }
-    // The gate of D12, judged on the DomSink column: before part C2 only its create rows exist.
+    // The gate of D12, judged on the DomSink column.
     const sink = result.apps["nx-sink"];
     const react = result.apps.react;
     const solid = result.apps.solid;
@@ -1166,15 +1161,15 @@ try {
       result.gate = {
         "1. geometric mean / Solid <= 1.35": complete
           ? f(geomean(measured.map((id) => sink.rows[id].value / solid.rows[id].value)), 2)
-          : `not yet (the spike has ${measured.length} of 9 rows)`,
+          : `not yet (${measured.length} of 9 rows)`,
         "2. geometric mean / React 19 <= 1.0": complete
           ? f(geomean(measured.map((id) => sink.rows[id].value / react.rows[id].value)), 2)
-          : `not yet (the spike has ${measured.length} of 9 rows)`,
+          : `not yet (${measured.length} of 9 rows)`,
         "3. no row above 1.10 x React 19": perRow.join(", "),
         "4. memory after 1k rows <= React 19's":
           sink.memory?.heap && react.memory?.heap
             ? `JS heap ${f(sink.memory.heap.median, 2)} MB against ${f(react.memory.heap.median, 2)} MB ` +
-              "(the session of the first build, kept alive)"
+              "(the page's live session)"
             : "not measured"
       };
     }

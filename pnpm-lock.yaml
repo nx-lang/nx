@@ -266,6 +266,9 @@ importers:
         specifier: workspace:*
         version: link:../value-stream
     devDependencies:
+      '@nx-lang/ir-runtime':
+        specifier: workspace:*
+        version: link:../../runtime/typescript
       '@types/jsdom':
         specifier: ^21.1.7
         version: 21.1.7

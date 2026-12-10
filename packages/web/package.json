@@ -19,6 +19,10 @@
     ".": {
       "types": "./dist/src/index.d.ts",
       "import": "./dist/src/index.js"
+    },
+    "./session": {
+      "types": "./dist/src/session/index.d.ts",
+      "import": "./dist/src/session/index.js"
     }
   },
   "types": "./dist/src/index.d.ts",
@@ -37,7 +41,16 @@
   "dependencies": {
     "@nx-lang/value-stream": "workspace:*"
   },
+  "peerDependencies": {
+    "@nx-lang/ir-runtime": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "@nx-lang/ir-runtime": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@nx-lang/ir-runtime": "workspace:*",
     "@types/jsdom": "^21.1.7",
     "@types/node": "^22.20.0",
     "esbuild": "0.28.2",

@@ -1,8 +1,11 @@
-// The benchmark's NX app under jsdom, on `@nx-lang/sdk-wasm`'s session with `DomApplier` (task 3.2
-// of add-typescript-session): which updates call a factory's `update`. It reads the SDK's build
-// from `bindings/wasm/dist`, which `pnpm -r build` writes before the workspace's tests run. The
-// package cannot declare it (`@nx-lang/sdk-wasm` depends on this package), so without that build
-// the two tests that mount the app are skipped with a message, and in CI (`CI` set) the file fails.
+// The benchmark's NX app under jsdom (task 3.2 and part C2 of add-typescript-session) on its three
+// NX paths: `@nx-lang/sdk-wasm`'s session with `DomApplier`, the TypeScript session's byte path with
+// `DomApplier`, and `DomSink` under `mountSession`. Every button and row click of the benchmark
+// leaves the same DOM on all three, NX's own list ops place the rows, and no row update calls a
+// factory. It reads the SDK's build from `bindings/wasm/dist`, which `pnpm -r build` writes before
+// the workspace's tests run. The package cannot declare it (`@nx-lang/sdk-wasm` depends on this
+// package), so without that build the tests are skipped with a message, and in CI (`CI` set) the
+// file fails.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,8 +13,11 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { JSDOM } from "jsdom";
+import { prepareNxIrProgram } from "@nx-lang/ir-runtime";
+import { startSession } from "@nx-lang/ir-runtime/session";
 
 import { DomApplier } from "../../dist/src/index.js";
+import { mountSession } from "../../dist/src/session/index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sdk = path.resolve(here, "..", "..", "..", "..", "bindings", "wasm", "dist", "src", "node.js");
@@ -24,26 +30,38 @@ if (!sdkBuilt && process.env.CI) {
 }
 const { window } = new JSDOM('<!doctype html><div id="main"></div>');
 globalThis.document = window.document;
-const { commandArgs, factories, reconcile } = await import("./nx/factories.js");
-const { buildLabels } = await import("./nx/labels.js");
+const { factories } = await import("./nx/factories.js");
 
 let host;
+let program;
 if (sdkBuilt) {
   const { createNxHost, loadNxModule } = await import(pathToFileURL(sdk).href);
   host = createNxHost(await loadNxModule());
+  const artifact = host.buildProgramArtifact(appSource(), { fileName: "app.nx" });
+  program = prepareNxIrProgram(artifact.generateNxIr()[0].bytes);
+  artifact.dispose();
 }
 
-/** The app mounted on a session, with every factory `update` call counted by type. */
-function mount() {
-  const artifact = host.buildProgramArtifact(fs.readFileSync(path.join(here, "app.nx"), "utf8"), {
-    fileName: "app.nx"
-  });
-  const session = artifact.startSession({ root: "Main" });
-  artifact.dispose();
-  const updates = { Rows: 0, Command: 0 };
-  const made = factories((id, context) => context.dispatch("onClicked", commandArgs(id, buildLabels)));
+function appSource() {
+  return fs.readFileSync(path.join(here, "app.nx"), "utf8");
+}
+
+/** Labels made in the same order on every path, so the three DOMs compare. */
+function labelsFrom() {
+  let next = 1;
+  return (count) => {
+    const first = next;
+    next += count;
+    return { first, labels: Array.from({ length: count }, (_, i) => `label ${first + i}`) };
+  };
+}
+
+/** The factories with every `update` call counted by type. */
+function counted(updates) {
+  const made = factories(labelsFrom());
   const components = {};
   for (const [name, factory] of Object.entries(made)) {
+    updates[name] = 0;
     components[name] = (context) => {
       const result = factory(context);
       const view = "nodeType" in result ? { node: result } : result;
@@ -56,7 +74,11 @@ function mount() {
       };
     };
   }
-  const container = window.document.createElement("div");
+  return components;
+}
+
+/** An applier whose dispatches a byte session runs and flushes at once. */
+function applierOn(session, container, components) {
   const applier = new DomApplier(container, {
     send(bytes) {
       session.dispatch(bytes);
@@ -68,78 +90,101 @@ function mount() {
     components
   });
   applier.apply(session.firstBatch);
+}
+
+/** The app on one path, with its factory updates counted. */
+function mount(kind) {
+  const container = window.document.createElement("div");
+  window.document.body.append(container);
+  const updates = {};
+  const components = counted(updates);
+  let session;
+  if (kind === "wasm") {
+    const artifact = host.buildProgramArtifact(appSource(), { fileName: "app.nx" });
+    session = artifact.startSession({ root: "Main" });
+    artifact.dispose();
+    applierOn(session, container, components);
+  } else if (kind === "ts") {
+    session = startSession(program, { root: "Main" });
+    applierOn(session, container, components);
+  } else {
+    session = mountSession(program, { root: "Main" }, container, {
+      components,
+      flush: "sync",
+      onError: (error) => {
+        throw error;
+      }
+    });
+  }
   const click = (selector) =>
     container.querySelector(selector).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
   const rows = () => Array.from(container.querySelectorAll("tbody>tr"));
   return { session, updates, click, rows, container };
 }
 
-test("update every 10th row calls no factory's update", { skip: noSdk }, () => {
-  const app = mount();
-  app.click("#run");
-  assert.equal(app.rows().length, 1000);
-  assert.equal(app.updates.Rows, 1);
-  const before = app.rows();
-  app.updates.Rows = 0;
-  app.click("#update");
-  assert.deepEqual(app.updates, { Rows: 0, Command: 0 });
-  const after = app.rows();
-  assert.ok(
-    after.every((row, i) => row === before[i]),
-    "every row keeps its tr"
-  );
-  assert.match(after[0].querySelector("a.lbl").textContent, / !!!$/);
-  assert.doesNotMatch(after[1].querySelector("a.lbl").textContent, / !!!$/);
-  app.session.dispose();
+const KINDS = ["wasm", "ts", "sink"];
+
+test("the three NX paths build the same DOM for every benchmark step", { skip: noSdk }, () => {
+  const apps = KINDS.map(mount);
+  const steps = [
+    "#run",
+    "#update",
+    "tbody>tr:nth-of-type(2)>td:nth-of-type(2)>a",
+    "#swaprows",
+    "tbody>tr:nth-of-type(4)>td:nth-of-type(3)>a>span",
+    "#add",
+    "#run",
+    "#clear",
+    "#add",
+    "#runlots",
+    "#clear"
+  ];
+  for (const step of steps) {
+    for (const app of apps) {
+      app.click(step);
+    }
+    const [wasm, ts, sink] = apps.map((app) => app.container.innerHTML);
+    assert.equal(ts, wasm, `${step}: the byte path differs from sdk-wasm`);
+    assert.equal(sink, wasm, `${step}: DomSink differs from sdk-wasm`);
+  }
+  for (const app of apps) {
+    assert.deepEqual(app.updates, { DataTable: 0, Command: 0 }, "no factory's update was called");
+    app.session.dispose();
+  }
 });
 
-test("select changes no factory field, and the rows' content calls Rows' update once per batch", { skip: noSdk }, () => {
-  const app = mount();
-  app.click("#run");
-  app.updates.Rows = 0;
-  app.click("tbody>tr:nth-of-type(2)>td:nth-of-type(2)>a");
-  assert.equal(app.rows()[1].className, "danger");
-  assert.deepEqual(app.updates, { Rows: 0, Command: 0 });
-  const [second, last] = [app.rows()[1], app.rows()[998]];
-  app.click("#swaprows");
-  assert.equal(app.updates.Rows, 1);
-  assert.equal(app.rows()[1], last);
-  assert.equal(app.rows()[998], second);
-  app.click("tbody>tr:nth-of-type(4)>td:nth-of-type(3)>a>span");
-  assert.equal(app.updates.Rows, 2);
-  assert.equal(app.rows().length, 999);
-  app.click("#add");
-  assert.equal(app.rows().length, 1999);
-  app.click("#clear");
-  assert.equal(app.rows().length, 0);
-  assert.equal(app.updates.Rows, 4);
-  app.session.dispose();
-});
-
-test("reconcile moves only the nodes off the longest run in order", () => {
-  const parent = window.document.createElement("tbody");
-  const nodes = Array.from({ length: 10 }, (_, i) => {
-    const tr = window.document.createElement("tr");
-    tr.textContent = String(i);
-    return tr;
+for (const kind of KINDS) {
+  test(`${kind}: NX's list ops place the rows, keyed, and a row update calls no factory`, { skip: noSdk }, () => {
+    const app = mount(kind);
+    app.click("#run");
+    assert.equal(app.rows().length, 1000);
+    const before = app.rows();
+    app.click("#update");
+    const after = app.rows();
+    assert.ok(
+      after.every((row, i) => row === before[i]),
+      "every row keeps its tr"
+    );
+    assert.match(after[0].querySelector("a.lbl").textContent, / !!!$/);
+    assert.doesNotMatch(after[1].querySelector("a.lbl").textContent, / !!!$/);
+    app.click("tbody>tr:nth-of-type(2)>td:nth-of-type(2)>a");
+    assert.equal(app.rows()[1].className, "danger");
+    const [second, last] = [app.rows()[1], app.rows()[998]];
+    app.click("#swaprows");
+    assert.equal(app.rows()[1], last);
+    assert.equal(app.rows()[998], second);
+    const fourth = app.rows()[3];
+    app.click("tbody>tr:nth-of-type(4)>td:nth-of-type(3)>a>span");
+    assert.equal(app.rows().length, 999);
+    assert.ok(!app.rows().includes(fourth));
+    // A click on a row that is not on a link dispatches nothing.
+    app.click("tbody>tr:nth-of-type(3)>td:nth-of-type(4)");
+    assert.equal(app.rows()[2].className, "");
+    app.click("#add");
+    assert.equal(app.rows().length, 1999);
+    app.click("#clear");
+    assert.equal(app.rows().length, 0);
+    assert.deepEqual(app.updates, { DataTable: 0, Command: 0 });
+    app.session.dispose();
   });
-  reconcile(parent, nodes);
-  const moved = [];
-  const insertBefore = parent.insertBefore.bind(parent);
-  parent.insertBefore = (node, anchor) => {
-    moved.push(node.textContent);
-    return insertBefore(node, anchor);
-  };
-  const swapped = [...nodes];
-  [swapped[1], swapped[8]] = [swapped[8], swapped[1]];
-  reconcile(parent, swapped);
-  assert.deepEqual(Array.from(parent.childNodes), swapped);
-  assert.deepEqual(moved, ["1", "8"]);
-  reconcile(
-    parent,
-    swapped.filter((_, i) => i !== 4)
-  );
-  assert.equal(parent.childNodes.length, 9);
-  reconcile(parent, []);
-  assert.equal(parent.childNodes.length, 0);
-});
+}

@@ -437,6 +437,61 @@ test("an external button dispatches its handler", () => {
   assert.equal(sent.length, 2);
 });
 
+test("listen dispatches through one capture listener at the container", () => {
+  const { window, document, container } = dom();
+  const s = new Session();
+  const sent: Uint8Array[] = [];
+  const own: string[] = [];
+  const realAdd = window.Element.prototype.addEventListener;
+  window.Element.prototype.addEventListener = function (this: Element, type: string, ...rest: unknown[]) {
+    own.push(`${this === container ? "container" : this.tagName.toLowerCase()} ${type}`);
+    return (realAdd as (...args: unknown[]) => void).call(this, type, ...rest);
+  } as typeof realAdd;
+  const contexts: ExternalContext[] = [];
+  const applier = new DomApplier(container, {
+    send: (bytes) => sent.push(bytes),
+    components: {
+      Button: (context: ExternalContext) => {
+        contexts.push(context);
+        const wrapper = document.createElement("section");
+        const el = document.createElement("button");
+        const glyph = document.createElement("span");
+        el.append(glyph);
+        wrapper.append(el);
+        context.listen(el, "click", "onTapped");
+        context.listen(wrapper, "focus", "onTapped");
+        context.listen(el, "mouseenter", "onTapped", () => null);
+        return wrapper;
+      }
+    }
+  });
+  applier.apply(buttonPage(s, 5));
+  assert.deepEqual(own, ["container click", "container focus", "container mouseenter"]);
+  assert.deepEqual(applier.listenedTypes, ["click", "focus", "mouseenter"]);
+  // A click on the glyph bubbles to the nearest listening element, the button.
+  (container.querySelector("span") as HTMLElement).click();
+  assert.equal(sent.length, 1);
+  assert.equal(decodeDispatch(sent[0]!).dispatches[0]!.token, 5);
+  // Focus does not bubble: the button's focus is not the wrapper's, which listens for it.
+  container.querySelector("button")!.dispatchEvent(new window.FocusEvent("focus"));
+  assert.equal(sent.length, 1);
+  container.querySelector("section")!.dispatchEvent(new window.FocusEvent("focus"));
+  assert.equal(sent.length, 2);
+  // `args` giving null sends nothing.
+  container.querySelector("button")!.dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(sent.length, 2);
+  // After a reset the old view's elements and context send nothing.
+  const old = container.querySelector("button")!;
+  applier.apply(buttonPage(new Session(1), 9));
+  assert.equal(contexts[0]!.dispatch("onTapped"), false);
+  old.click();
+  assert.equal(sent.length, 2);
+  (container.querySelector("button") as HTMLElement).click();
+  assert.equal(sent.length, 3);
+  assert.equal(decodeDispatch(sent[2]!).dispatches[0]!.token, 9);
+  window.Element.prototype.addEventListener = realAdd;
+});
+
 test("an external component without a factory is a placeholder naming its type", () => {
   const { container } = dom();
   const applier = new DomApplier(container);

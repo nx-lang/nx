@@ -1,0 +1,759 @@
+/**
+ * `@nx-lang/web/session` under jsdom: `DomSink` against `DomApplier` over the session scripts, the
+ * template clones, text set in place, the delegation of `listen`, and `mountSession`'s flushing and
+ * error reports (design D11 of add-typescript-session).
+ */
+
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { build } from "esbuild";
+import { JSDOM } from "jsdom";
+import {
+  encodeDispatch,
+  FIELD_FLAG_CONTENT,
+  HoleKind,
+  HostMirror,
+  TypeKind,
+  ValueKind,
+  type DispatchValue
+} from "@nx-lang/value-stream";
+import { linkNxIrProgram, prepareNxIrModule, type NxPreparedModule } from "@nx-lang/ir-runtime";
+import {
+  $session,
+  NX_DEFAULT_MAX_FUEL,
+  startSession,
+  type NxSession,
+  type SinkFrame
+} from "@nx-lang/ir-runtime/session/metered";
+
+import { DomApplier } from "../src/dom.js";
+import type { ExternalContext, ExternalFactory, HostField } from "../src/shared.js";
+import { DomSink, mountSession } from "../src/session/index.js";
+
+const specs = new URL("../../../../specs/", import.meta.url);
+const scriptsDir = new URL("value-stream/runtime/", specs);
+const corpusDir = new URL("ir-conformance/", specs);
+
+function dom() {
+  const { window } = new JSDOM("<!doctype html><body></body>");
+  const document = window.document;
+  const make = () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    return container;
+  };
+  return { window, document, make };
+}
+
+// ------------------------------------------------------------------------------------------------
+// Programs and scripts
+// ------------------------------------------------------------------------------------------------
+
+const programs = new Map<string, Map<string, NxPreparedModule>>();
+
+function program(name: string, entry: string) {
+  let modules = programs.get(name);
+  if (modules === undefined) {
+    modules = new Map();
+    const dir = new URL(`${name}/expected/`, corpusDir);
+    for (const file of readdirSync(dir)) {
+      if (file.endsWith(".nxir") && !file.endsWith(".stripped.nxir")) {
+        const module = prepareNxIrModule(new Uint8Array(readFileSync(new URL(file, dir))));
+        modules.set(module.identity, module);
+      }
+    }
+    programs.set(name, modules);
+  }
+  const held = modules;
+  return linkNxIrProgram(held.get(entry)!, { resolve: (identity) => held.get(identity) });
+}
+
+interface Script {
+  program: string;
+  module: string;
+  root: string;
+  arguments?: Record<string, unknown>;
+  environment?: Record<string, unknown>;
+  options?: Record<string, unknown>;
+  steps: Record<string, unknown>[];
+}
+
+/** Every session script with no realized item, undo or reload step. */
+function scripts(): [string, Script][] {
+  const out: [string, Script][] = [];
+  for (const name of readdirSync(scriptsDir).sort()) {
+    if (name === "probes") {
+      continue;
+    }
+    const dir = new URL(`${name}/`, scriptsDir);
+    for (const file of readdirSync(dir).sort()) {
+      if (!file.endsWith(".json") || file.endsWith(".expected.json")) {
+        continue;
+      }
+      const script = JSON.parse(readFileSync(new URL(file, dir), "utf8")) as Script;
+      const cut = ["realizeItem", "releaseItem", "undoFlush", "reload"];
+      if (script.steps.some((step) => cut.some((kind) => kind in step))) {
+        continue;
+      }
+      out.push([`${name}/${file}`, script]);
+    }
+  }
+  return out;
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+/** The token of each handler a mirror holds, in document order, as the runtime's runner lists them. */
+function handlersOf(mirror: any): number[] {
+  const tokens: number[] = [];
+  const byName = ([a]: [string, unknown], [b]: [string, unknown]) => (a < b ? -1 : a > b ? 1 : 0);
+  const walk = (value: any): void => {
+    switch (value.k) {
+      case "node": {
+        const node = mirror.node(value.key);
+        const entries =
+          node.type === null
+            ? [...node.named.entries()].sort(byName)
+            : [...node.fields.entries()].sort((a: any, b: any) => a[0] - b[0]);
+        for (const [, inner] of entries) {
+          walk(inner);
+        }
+        return;
+      }
+      case "list":
+        value.items.forEach(walk);
+        return;
+      case "record":
+        value.fields.forEach(([, inner]: any) => walk(inner));
+        return;
+      case "open":
+        value.entries.forEach(([, inner]: any) => walk(inner));
+        return;
+      case "handler":
+        tokens.push(value.token);
+        return;
+      default:
+    }
+  };
+  if (mirror.root !== null) {
+    walk(mirror.root);
+  }
+  return tokens;
+}
+
+function float(hex: string): number {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setBigUint64(0, BigInt(`0x${hex}`));
+  return view.getFloat64(0);
+}
+
+/** A script's action as a dispatch batch's value. */
+function dispatchValueOf(mirror: any, json: any): DispatchValue {
+  if (typeof json.record === "string") {
+    const type = mirror.types.findIndex((held: any) => held.name === json.record);
+    const fields = Object.entries(json.fields ?? {}).map(([field, value]) => {
+      const index = mirror.types[type].fields.findIndex((declared: any) => declared.name === field);
+      return [index, dispatchValueOf(mirror, value)] as const;
+    });
+    return { kind: "record", type, fields };
+  }
+  const [key, value] = Object.entries(json)[0] as [string, any];
+  switch (key) {
+    case "empty":
+      return { kind: "empty" };
+    case "bool":
+      return { kind: "bool", value };
+    case "int":
+      return { kind: "int", value: BigInt(value) };
+    case "float":
+      return { kind: "float", value: float(value) };
+    case "string":
+      return { kind: "string", value };
+    case "list":
+      return { kind: "list", items: value.map((item: any) => dispatchValueOf(mirror, item)) };
+    case "open":
+      return {
+        kind: "open",
+        entries: Object.entries(value).map(([name, inner]) => [name, dispatchValueOf(mirror, inner)] as const)
+      };
+    default:
+      throw new Error(`a script's action holds no '${key}'`);
+  }
+}
+
+/** A script's action as the host value `dispatchActions` takes. */
+function hostValueOf(json: any): unknown {
+  if (typeof json.record === "string") {
+    const out: Record<string, unknown> = { $type: json.record };
+    for (const [field, value] of Object.entries(json.fields ?? {})) {
+      out[field] = hostValueOf(value);
+    }
+    return out;
+  }
+  const [key, value] = Object.entries(json)[0] as [string, any];
+  switch (key) {
+    case "empty":
+      return [];
+    case "bool":
+    case "string":
+      return value;
+    case "int":
+      return Number(value);
+    case "float":
+      return float(value);
+    case "list":
+      return value.map(hostValueOf);
+    case "open":
+      return Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, hostValueOf(inner)]));
+    default:
+      throw new Error(`a script's action holds no '${key}'`);
+  }
+}
+
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+/** A field as text, for the generic factory's `fields` attribute. */
+function fieldText(value: HostField): string {
+  return JSON.stringify(value, (_, held: unknown) =>
+    typeof held === "bigint" ? `${held}n` : typeof held === "object" && held !== null && "nodeType" in held ? "<node>" : held
+  );
+}
+
+/**
+ * One set of factories for every external type: an `nx-ext` element naming its type, with its
+ * scalar fields as one attribute and its node fields as children, drawn again on each update.
+ */
+function genericFactories(document: Document, log?: string[]): Readonly<Record<string, ExternalFactory>> {
+  const draw = (el: Element, fields: Readonly<Record<string, HostField>>): void => {
+    el.textContent = "";
+    const scalars: Record<string, HostField> = {};
+    for (const name of Object.keys(fields).sort()) {
+      const value = fields[name]!;
+      const items = Array.isArray(value) ? value : [value];
+      if (items.length > 0 && items.every((item) => typeof item === "object" && item !== null && "nodeType" in item)) {
+        for (const item of items) {
+          el.append(item as Node);
+        }
+      } else {
+        scalars[name] = value;
+      }
+    }
+    el.setAttribute("fields", fieldText(scalars));
+  };
+  return new Proxy(
+    {},
+    {
+      get: (_, name) =>
+        typeof name !== "string"
+          ? undefined
+          : (context: ExternalContext) => {
+              const el = document.createElement("nx-ext");
+              el.setAttribute("type", name);
+              draw(el, context.fields);
+              log?.push(`make ${name}`);
+              return {
+                node: el,
+                update: (fields: Readonly<Record<string, HostField>>) => {
+                  log?.push(`update ${name}`);
+                  draw(el, fields);
+                },
+                dispose: () => log?.push(`dispose ${name}`)
+              };
+            }
+    }
+  );
+}
+
+function failureOf(error: unknown): string {
+  const diagnostic = (error as { diagnostics?: { code: string }[] }).diagnostics?.[0];
+  if (diagnostic === undefined) {
+    throw error;
+  }
+  return diagnostic.code;
+}
+
+/**
+ * Runs a script on the byte path with `DomApplier` and on a `DomSink`, with the same factories,
+ * and compares the two containers after the start and after every step.
+ */
+function bothWays(label: string, script: Script): { compared: number; textsInPlace: number } {
+  const { document, make } = dom();
+  const viaApplier = make();
+  const viaSink = make();
+  const linked = program(script.program, script.module);
+  const start = {
+    root: script.root,
+    arguments: script.arguments ?? {},
+    environment: script.environment ?? {},
+    limits: script.options ?? {}
+  };
+  let bytes: NxSession;
+  try {
+    bytes = startSession(linked, start);
+  } catch (error) {
+    failureOf(error);
+    assert.throws(() => startSession(linked, { ...start, sink: new DomSink(viaSink) }), `${label}: the start`);
+    return { compared: 0, textsInPlace: 0 };
+  }
+  const applier = new DomApplier(viaApplier, { components: genericFactories(document) });
+  const sink = new DomSink(viaSink, { components: genericFactories(document) });
+  const viaSession = startSession(linked, { ...start, sink });
+  let mirror = new HostMirror();
+  const applied = (batch: Uint8Array): void => {
+    applier.apply(batch);
+    mirror.apply(batch);
+  };
+  applied(bytes.firstBatch);
+  let compared = 0;
+  const same = (at: string): void => {
+    assert.equal(viaSink.innerHTML, viaApplier.innerHTML, `${label} ${at}: the two containers differ`);
+    compared++;
+  };
+  same("start");
+  script.steps.forEach((step, index) => {
+    const kind = Object.keys(step).find((name) => name !== "epoch")!;
+    const at = `step ${index} (${kind})`;
+    const run = <T>(session: NxSession<T>): string | T | undefined => {
+      try {
+        switch (kind) {
+          case "setArguments":
+            session.setArguments(step.setArguments as Record<string, unknown>);
+            return undefined;
+          case "setEnvironment":
+            session.setEnvironment(step.setEnvironment as Record<string, unknown>);
+            return undefined;
+          case "dispatch": {
+            const handlers = handlersOf(mirror);
+            const list = step.dispatch as { token?: number; handler?: number; action: unknown }[];
+            const tokenOf = (d: { token?: number; handler?: number }) => d.token ?? handlers[d.handler!]!;
+            if (step.epoch === undefined) {
+              session.dispatchActions(
+                list.map((d) => ({ token: tokenOf(d), action: hostValueOf(d.action) as Record<string, unknown> }))
+              );
+            } else {
+              const epoch = step.epoch === "before" ? mirror.epoch - 1 : mirror.epoch;
+              session.dispatch(
+                encodeDispatch({
+                  epoch,
+                  sequence: session.nextDispatchSequence,
+                  dispatches: list.map((d) => ({ token: tokenOf(d), value: dispatchValueOf(mirror, d.action) }))
+                })
+              );
+            }
+            return undefined;
+          }
+          case "flush":
+            return session.flush();
+          case "reset":
+            return session.reset();
+          default:
+            throw new Error(`${label} ${at}: a script has no step '${kind}'`);
+        }
+      } catch (error) {
+        return `failed ${failureOf(error)}`;
+      }
+    };
+    const onBytes = run(bytes);
+    const onSink = run(viaSession);
+    if (typeof onBytes === "string") {
+      assert.equal(onSink, onBytes, `${label} ${at}: the outcome`);
+    } else {
+      assert.equal(typeof onSink === "string" ? onSink : "ran", "ran", `${label} ${at}: the outcome`);
+      if (onBytes instanceof Uint8Array) {
+        if (kind === "reset") {
+          mirror = new HostMirror();
+        }
+        applied(onBytes);
+      }
+    }
+    same(at);
+  });
+  bytes.dispose();
+  viaSession.dispose();
+  return { compared, textsInPlace: sink.stats.textsInPlace };
+}
+
+// ------------------------------------------------------------------------------------------------
+// Equivalence with DomApplier
+// ------------------------------------------------------------------------------------------------
+
+test("DomSink and DomApplier build the same DOM after every step of every script", () => {
+  const all = scripts();
+  assert.ok(all.length > 50, `only ${all.length} scripts`);
+  let compared = 0;
+  let texts = 0;
+  for (const [label, script] of all) {
+    const ran = bothWays(label, script);
+    compared += ran.compared;
+    texts += ran.textsInPlace;
+  }
+  assert.ok(compared > 500, `only ${compared} comparisons`);
+  assert.ok(texts > 0, "no script set a text in place");
+});
+
+test("a thousand rows clone one template once built", () => {
+  const { document, make } = dom();
+  const linked = program("rows", "main.nx");
+  const sink = new DomSink(make(), { components: genericFactories(document) });
+  startSession(linked, { root: "Page", arguments: { count: 1000 }, sink }).dispose();
+  const applier = new DomApplier(make(), { components: genericFactories(document) });
+  applier.apply(startSession(linked, { root: "Page", arguments: { count: 1000 } }).firstBatch);
+  // One template for the row, and a handful for the page: each built once.
+  assert.ok(sink.stats.templatesBuilt < 10, `${sink.stats.templatesBuilt} templates built`);
+  assert.ok(sink.stats.templateClones >= 1000 && sink.stats.templateClones < 1010, `${sink.stats.templateClones} clones`);
+  assert.deepEqual(sink.stats.templatesBuilt, applier.stats.templatesBuilt);
+  assert.deepEqual(sink.stats.templateClones, applier.stats.templateClones);
+});
+
+// ------------------------------------------------------------------------------------------------
+// The sink driven op by op
+// ------------------------------------------------------------------------------------------------
+
+const ELEMENT = TypeKind.element;
+const EXTERNAL = TypeKind.externalComponent;
+
+function typeEntry(id: number, kind: number, name: string, fields: { name: string; kind?: number; content?: boolean }[]) {
+  return {
+    id,
+    kind,
+    flags: 0,
+    module: null,
+    name,
+    ns: 0,
+    union: null,
+    case: null,
+    cases: [],
+    fields: fields.map((f) => ({
+      name: f.name,
+      valueKind: f.kind ?? ValueKind.string,
+      occurrence: 0,
+      flags: f.content === true ? FIELD_FLAG_CONTENT : 0,
+      actionType: null
+    }))
+  };
+}
+
+/** A frame whose schema keys are the stream ids and whose handles are the tokens. */
+function frame(sequence: number, reset = false): SinkFrame {
+  return { epoch: 0, sequence, reset, typeId: (key) => key, token: (handle) => handle };
+}
+
+const str = (value: string) => ({ tag: "string", value }) as const;
+
+test("a label edit sets the text node's data and makes and removes no node", () => {
+  const { window, make } = dom();
+  const container = make();
+  const sink = new DomSink(container);
+  // A row template: <tr class={hole 0}><td><a>{hole 1}</a></td></tr>.
+  sink.begin(frame(0));
+  sink.type(0, typeEntry(0, ELEMENT, "tr", [{ name: "class" }, { name: "content", content: true }]));
+  sink.type(1, typeEntry(1, ELEMENT, "td", [{ name: "content", content: true }]));
+  sink.type(2, typeEntry(2, ELEMENT, "a", [{ name: "content", content: true }]));
+  sink.template(0, {
+    id: 0,
+    tnodes: [
+      { type: 0, addressable: true, parent: null, field: null, position: null, statics: [] },
+      { type: 1, addressable: false, parent: 0, field: 1, position: 0, statics: [] },
+      { type: 2, addressable: true, parent: 1, field: 0, position: 0, statics: [] }
+    ],
+    holes: [
+      { tnode: 0, field: 0, position: null, kind: HoleKind.value },
+      { tnode: 2, field: 0, position: 0, kind: HoleKind.items }
+    ]
+  });
+  sink.instance(10, 0, [str("danger"), str("first")]);
+  sink.root({ tag: "node", id: 10 });
+  sink.end();
+  assert.equal(container.innerHTML, '<tr class="danger"><td><a>first</a></td></tr>');
+  const text = container.querySelector("a")!.firstChild;
+  const observer = new window.MutationObserver(() => {});
+  observer.observe(container, { childList: true, subtree: true });
+  sink.begin(frame(1));
+  sink.listSet(11, 0, 0, str("second"));
+  sink.end();
+  sink.begin(frame(2));
+  sink.set(11, 0, str("third"));
+  sink.end();
+  assert.equal(container.innerHTML, '<tr class="danger"><td><a>third</a></td></tr>');
+  assert.equal(container.querySelector("a")!.firstChild, text);
+  assert.equal(observer.takeRecords().length, 0);
+  assert.equal(sink.stats.textsInPlace, 2);
+  // The same edits through DomApplier's batches give the same DOM; free leaves the table.
+  sink.begin(frame(3));
+  sink.free(10);
+  sink.root({ tag: "empty" });
+  sink.end();
+  assert.equal(container.innerHTML, "");
+  assert.equal(sink.domOf(10), undefined);
+  assert.equal(sink.domOf(11), undefined);
+});
+
+/** A sink with one external `Field` of a wrapper and an input, which `listen` as `setup` says. */
+function listening(setup: (context: ExternalContext, wrapper: Element, input: HTMLInputElement) => void) {
+  const { window, document, make } = dom();
+  const container = make();
+  const sent: { token: number; action: unknown }[] = [];
+  const own: string[] = [];
+  const realAdd = window.Element.prototype.addEventListener;
+  window.Element.prototype.addEventListener = function (this: Element, type: string, ...rest: unknown[]) {
+    own.push(`${this === container ? "container" : this.tagName.toLowerCase()} ${type}`);
+    return (realAdd as (...args: unknown[]) => void).call(this, type, ...rest);
+  } as typeof realAdd;
+  const sink = new DomSink(container, {
+    components: {
+      Field(context) {
+        const wrapper = document.createElement("section");
+        const input = document.createElement("input");
+        const inner = document.createElement("span");
+        wrapper.append(input, inner);
+        setup(context, wrapper, input);
+        return wrapper;
+      }
+    }
+  });
+  sink.connect((dispatch) => sent.push(dispatch));
+  sink.begin(frame(0));
+  sink.type(0, typeEntry(0, ELEMENT, "div", [{ name: "content", content: true }]));
+  sink.type(1, typeEntry(1, EXTERNAL, "Field", [{ name: "onChanged", kind: ValueKind.handler }]));
+  sink.type(2, typeEntry(2, TypeKind.record, "Changed", [{ name: "text" }]));
+  const fields: [number, { tag: "handler"; action: number; handle: number }][] = [
+    [0, { tag: "handler", action: 2, handle: 7 }]
+  ];
+  for (let i = 0; i < 3; i++) {
+    sink.create(20 + i, 1, fields);
+  }
+  sink.create(30, 0, [[0, { tag: "list", items: [0, 1, 2].map((i) => ({ tag: "node", id: 20 + i }) as const) }]]);
+  sink.root({ tag: "node", id: 30 });
+  sink.end();
+  return { window, document, container, sink, sent, own };
+}
+
+test("listen adds one capture listener per event type and none to an element", () => {
+  const { window, container, sent, own } = listening((context, wrapper, input) => {
+    context.listen(input, "input", "onChanged", (event) => ({ text: (event.target as HTMLInputElement).value }));
+    context.listen(wrapper, "click", "onChanged", () => ({ text: "clicked" }));
+  });
+  assert.deepEqual(own, ["container input", "container click"]);
+  const input = container.querySelector("input")!;
+  input.value = "a";
+  input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  assert.deepEqual(sent, [{ token: 7, action: { $type: "Changed", text: "a" } }]);
+  // A click on the inner span reaches the nearest listening ancestor, its wrapper.
+  (container.querySelectorAll("span")[2] as HTMLElement).click();
+  assert.deepEqual(sent[1], { token: 7, action: { $type: "Changed", text: "clicked" } });
+  assert.equal(sent.length, 2);
+});
+
+test("an event that does not bubble goes to its target alone", () => {
+  const { window, container, sent } = listening((context, wrapper) => {
+    context.listen(wrapper, "focus", "onChanged", () => ({ text: "wrapper" }));
+  });
+  const input = container.querySelector("input")!;
+  input.dispatchEvent(new window.FocusEvent("focus", { bubbles: false }));
+  assert.equal(sent.length, 0, "a wrapper is not told of a descendant's focus");
+  container.querySelector("section")!.dispatchEvent(new window.FocusEvent("focus", { bubbles: false }));
+  assert.deepEqual(sent, [{ token: 7, action: { $type: "Changed", text: "wrapper" } }]);
+});
+
+test("args giving null sends nothing, and a freed or reset node's context sends nothing", () => {
+  const contexts: ExternalContext[] = [];
+  const { window, container, sink, sent } = listening((context, wrapper) => {
+    contexts.push(context);
+    context.listen(wrapper, "click", "onChanged", (event) =>
+      (event.target as Element).tagName === "SPAN" ? null : { text: "label" }
+    );
+  });
+  (container.querySelector("span") as HTMLElement).click();
+  assert.equal(sent.length, 0);
+  (container.querySelector("section") as HTMLElement).click();
+  assert.equal(sent.length, 1);
+  sink.begin(frame(1));
+  sink.free(20);
+  sink.end();
+  assert.equal(contexts[0]!.dispatch("onChanged", { text: "x" }), false);
+  assert.equal(contexts[1]!.dispatch("onChanged", { text: "x" }), true);
+  sink.begin(frame(0, true));
+  sink.end();
+  assert.equal(contexts[1]!.dispatch("onChanged", { text: "x" }), false);
+  container.querySelectorAll("section").forEach((label) => label.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+  assert.equal(sent.length, 2);
+});
+
+// ------------------------------------------------------------------------------------------------
+// mountSession
+// ------------------------------------------------------------------------------------------------
+
+/** The rows page under `mountSession`, with a `Command` factory that renders a button per command. */
+function mountedRows(options: Parameters<typeof mountSession>[3] = {}) {
+  const { window, document, make } = dom();
+  const container = make();
+  const linked = program("rows", "main.nx");
+  const buttons: ExternalContext[] = [];
+  const session = mountSession(linked, { root: "Page", arguments: { count: 3 } }, container, {
+    startSession: startSession as never,
+    ...options,
+    components: {
+      Command(context) {
+        const button = document.createElement("button");
+        button.textContent = String(context.fields["label"]);
+        buttons.push(context);
+        context.listen(button, "click", "onTapped");
+        return { node: button, update: (fields) => (button.textContent = String(fields["label"])) };
+      }
+    }
+  });
+  const button = (label: string) =>
+    [...container.querySelectorAll("button")].find((b) => b.textContent === label) as HTMLButtonElement;
+  return { window, container, session, button, buttons };
+}
+
+test("two dispatches in one event share one microtask flush", async () => {
+  const dispatched: unknown[] = [];
+  const { container, session, button } = mountedRows({ onDispatched: (d) => dispatched.push(d) });
+  let flushes = 0;
+  const flush = session.flush.bind(session);
+  session.flush = () => {
+    flushes++;
+    return flush();
+  };
+  assert.equal(container.querySelectorAll("tbody tr").length, 3);
+  // Append twice before the microtask runs.
+  button("Append").click();
+  button("Append").click();
+  assert.equal(flushes, 0);
+  assert.equal(container.querySelectorAll("tbody tr").length, 3);
+  await Promise.resolve();
+  assert.equal(flushes, 1);
+  assert.equal(container.querySelectorAll("tbody tr").length, 9);
+  assert.equal(dispatched.length, 2);
+  session.dispose();
+});
+
+test("a sync mount flushes after each dispatch, and a freed row's context sends nothing", () => {
+  const dispatched: { stale: readonly number[] }[] = [];
+  const { container, session, button, buttons } = mountedRows({ flush: "sync", onDispatched: (d) => dispatched.push(d) });
+  button("Append").click();
+  assert.equal(container.querySelectorAll("tbody tr").length, 6);
+  button("Clear").click();
+  assert.equal(container.querySelectorAll("tbody tr").length, 0);
+  // A row's command was freed with its row: its context sends nothing.
+  const freed = buttons.find((context) => context.fields["label"] === "pretty red table");
+  assert.ok(freed !== undefined);
+  assert.equal(freed.dispatch("onTapped"), false);
+  assert.equal(dispatched.length, 2);
+  session.dispose();
+});
+
+test("a failed flush goes to onError, keeps the DOM, and the next click flushes", async () => {
+  const errors: unknown[] = [];
+  const { container, session, button } = mountedRows({ onError: (error) => errors.push(error) });
+  const before = container.innerHTML;
+  $session.setLimits!(session as never, { maxFuel: 10 });
+  button("Append").click();
+  await Promise.resolve();
+  assert.equal(errors.length, 1);
+  assert.equal(failureOf(errors[0]), "nx-ir-resource-limit");
+  assert.equal(container.innerHTML, before);
+  $session.setLimits!(session as never, { maxFuel: NX_DEFAULT_MAX_FUEL });
+  button("Append").click();
+  await Promise.resolve();
+  assert.deepEqual(errors.map(failureOf), ["nx-ir-resource-limit"]);
+  // The failed flush discarded the first append (D5), so the second makes the only new rows.
+  assert.equal(container.querySelectorAll("tbody tr").length, 6);
+  session.dispose();
+});
+
+test("with no onError and no reportError, a failure goes to console.error", async () => {
+  assert.equal((globalThis as { reportError?: unknown }).reportError, undefined);
+  const logged: unknown[] = [];
+  const real = console.error;
+  console.error = (error: unknown) => logged.push(error);
+  try {
+    const { session, button } = mountedRows();
+    session.dispose();
+    button("Append").click();
+    await Promise.resolve();
+  } finally {
+    console.error = real;
+  }
+  assert.equal(logged.length, 1);
+  assert.equal(failureOf(logged[0]), "nx-session-disposed");
+});
+
+test("a throwing factory breaks the session until reset", async () => {
+  const { document, make } = dom();
+  const container = make();
+  const errors: unknown[] = [];
+  let throwing = false;
+  const linked = program("rows", "main.nx");
+  const session = mountSession(linked, { root: "Page", arguments: { count: 2 } }, container, {
+    startSession: startSession as never,
+    onError: (error) => errors.push(error),
+    components: {
+      Command(context) {
+        if (throwing && String(context.fields["label"]).length > 10) {
+          throw new Error("the factory failed");
+        }
+        const button = document.createElement("button");
+        button.textContent = String(context.fields["label"]);
+        context.listen(button, "click", "onTapped");
+        return button;
+      }
+    }
+  });
+  const append = () =>
+    ([...container.querySelectorAll("button")].find((b) => b.textContent === "Append") as HTMLButtonElement).click();
+  throwing = true;
+  append();
+  await Promise.resolve();
+  assert.equal(errors.length, 1);
+  assert.equal(failureOf(errors[0]), "nx-session-sink");
+  assert.throws(() => session.flush());
+  throwing = false;
+  // The reset builds the container again from what the session holds, the append's rows with it.
+  session.reset();
+  assert.equal(container.querySelectorAll("tbody tr").length, 4);
+  append();
+  await Promise.resolve();
+  assert.equal(errors.length, 1);
+  assert.equal(container.querySelectorAll("tbody tr").length, 6);
+  session.dispose();
+});
+
+// ------------------------------------------------------------------------------------------------
+// The package's entries
+// ------------------------------------------------------------------------------------------------
+
+test("a bundle of the root entry holds no ir-runtime module", async () => {
+  const root = fileURLToPath(new URL("../src/index.js", import.meta.url));
+  assert.ok(existsSync(root));
+  const result = await build({
+    entryPoints: [root],
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "browser",
+    metafile: true,
+    logLevel: "silent"
+  });
+  const inputs = Object.keys(result.metafile.inputs);
+  assert.ok(inputs.some((input) => input.includes("value-stream")));
+  assert.deepEqual(
+    inputs.filter((input) => input.includes("ir-runtime") || input.includes("runtime/typescript")),
+    []
+  );
+  // The session entry imports the runtime and bundles its own sink.
+  const session = await build({
+    entryPoints: [fileURLToPath(new URL("../src/session/index.js", import.meta.url))],
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "browser",
+    metafile: true,
+    logLevel: "silent"
+  });
+  assert.ok(Object.keys(session.metafile.inputs).some((input) => input.includes("runtime/typescript")));
+});

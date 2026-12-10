@@ -4,7 +4,8 @@
 // instance and walks each hole's path once, renders external components through the factories
 // `DomApplier` takes, and builds what `DomApplier` builds from the same build's batch (the harness
 // compares the two). It builds only: an op that updates what a build made is refused. A spike: not
-// part of the package.
+// part of the package. Part C2's `DomSink` (`@nx-lang/web/session`) replaces it; the probe page keeps
+// it as the baseline its create parts are measured against.
 import { FIELD_FLAG_CONTENT, HoleKind, TypeKind, ValueKind } from "@nx-lang/value-stream";
 
 const NAMESPACES = ["http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg", "http://www.w3.org/1998/Math/MathML"];
@@ -491,13 +492,14 @@ export class DomSinkSpike {
     if (factory === undefined) {
       return;
     }
-    // The spike has no session to dispatch to: a factory's `dispatch` sends nothing.
+    // The spike has no session to dispatch to: a factory's `dispatch` and `listen` send nothing.
     const made = factory({
       type: type.name,
       get fields() {
         return fields();
       },
-      dispatch: () => false
+      dispatch: () => false,
+      listen: () => {}
     });
     const view = "nodeType" in made ? { node: made } : made;
     this.views.push(view);

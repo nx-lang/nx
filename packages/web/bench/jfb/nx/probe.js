@@ -1,8 +1,11 @@
-// The probe page, which no column times: D13's first build with no output (the build and its commit, given to a sink that does nothing) of the `rows` corpus
-// program's `Page`, timed in the page, and the spike's equivalence check against `DomApplier`.
+// The probe page, which no column times: D13's first build with no output (the build and its
+// commit, given to a sink that does nothing) of the `rows` corpus program's `Page`, timed in the
+// page; the script of a create by part, with part H's spike and part C2's `DomSink`; and the check
+// that both build what `DomApplier` builds.
 import { prepareNxIrProgram } from "@nx-lang/ir-runtime";
 import { startSession } from "@nx-lang/ir-runtime/session";
 import { DomApplier } from "@nx-lang/web";
+import { DomSink } from "@nx-lang/web/session";
 
 import { DomSinkSpike } from "./dom-sink-spike.js";
 import { factories } from "./factories.js";
@@ -84,13 +87,13 @@ window.nx = {
   },
   /**
    * The script of a create of the app's `Main` with `count` rows, by part, into a detached
-   * container: the build, the build and the batch, the batch applied by `DomApplier`, and the
-   * spike's sink in place of the batch.
+   * container: the build, the build and the batch, the batch applied by `DomApplier`, the spike's
+   * sink in place of the batch, and `DomSink`'s. A sink's own time is its row less `build`.
    */
   async createParts(count, runs) {
     const program = await fetchProgram("app.nxir");
     const rows = buildRows(count);
-    const components = factories(() => {});
+    const components = factories(() => ({ first: 0, labels: [] }));
     return timeEach(
       {
         build: () => build(program, "Main", { rows }, noSink),
@@ -98,20 +101,28 @@ window.nx = {
         applier: () => {
           new DomApplier(document.createElement("div"), { components }).apply(build(program, "Main", { rows }));
         },
-        sink: () => build(program, "Main", { rows }, new DomSinkSpike(document.createElement("div"), { components }))
+        sink: () => build(program, "Main", { rows }, new DomSinkSpike(document.createElement("div"), { components })),
+        domSink: () => build(program, "Main", { rows }, new DomSink(document.createElement("div"), { components }))
       },
       runs
     );
   },
-  /** Whether the spike builds the DOM `DomApplier` builds from one build of `Main` with `count` rows. */
+  /** Whether the spike and `DomSink` build the DOM `DomApplier` builds from one build of `Main` with `count` rows. */
   async equivalence(count) {
     const program = await fetchProgram("app.nxir");
     const rows = buildRows(count);
-    const components = factories(() => {});
+    const components = factories(() => ({ first: 0, labels: [] }));
     const viaApplier = document.createElement("div");
     new DomApplier(viaApplier, { components }).apply(build(program, "Main", { rows }));
+    const viaSpike = document.createElement("div");
+    build(program, "Main", { rows }, new DomSinkSpike(viaSpike, { components }));
     const viaSink = document.createElement("div");
-    build(program, "Main", { rows }, new DomSinkSpike(viaSink, { components }));
-    return { same: viaApplier.innerHTML === viaSink.innerHTML, length: viaApplier.innerHTML.length };
+    build(program, "Main", { rows }, new DomSink(viaSink, { components }));
+    return {
+      same: viaApplier.innerHTML === viaSpike.innerHTML && viaApplier.innerHTML === viaSink.innerHTML,
+      spike: viaApplier.innerHTML === viaSpike.innerHTML,
+      domSink: viaApplier.innerHTML === viaSink.innerHTML,
+      length: viaApplier.innerHTML.length
+    };
   }
 };

@@ -1,10 +1,10 @@
-// NX on `@nx-lang/sdk-wasm`'s session with `DomApplier`: the session's column of the report. The
+// NX on `@nx-lang/sdk-wasm`'s session with `DomApplier`: the WebAssembly column of the report. The
 // page builds `app.nx` with the SDK at startup, and each dispatch is flushed and applied at once
 // (the `"sync"` flush of design D11).
 import { compileNxModule, createNxHost } from "@nx-lang/sdk-wasm";
 import { DomApplier } from "@nx-lang/web";
 
-import { commandArgs, factories } from "./factories.js";
+import { factories } from "./factories.js";
 import { buildLabels } from "./labels.js";
 import { mountChrome } from "./page.js";
 
@@ -26,7 +26,7 @@ const applier = new DomApplier(container, {
       applier.apply(batch);
     }
   },
-  components: factories((id, context) => context.dispatch("onClicked", commandArgs(id, buildLabels)))
+  components: factories(buildLabels)
 });
 applier.apply(session.firstBatch);
 window.nx = { column: "wasm", memoryBytes: () => host.memoryBytes };
