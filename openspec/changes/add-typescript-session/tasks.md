@@ -66,23 +66,23 @@
 
 ## 3. Part H: the harness first, and an early measurement
 
-- [ ] 3.1 `packages/web/bench/jfb/`: React 19 (`react-hooks`) and Solid (`solid`) keyed apps
+- [x] 3.1 `packages/web/bench/jfb/`: React 19 (`react-hooks`) and Solid (`solid`) keyed apps
       vendored as built output at a pinned js-framework-benchmark commit, with licenses, pinned
       versions and `vendor.mjs`, which rebuilds them with the upstream toolchain (D12).
-- [ ] 3.2 The NX app (`app.nx`, `RowData` keyed by `id`, D12's shape: intrinsic `tr`, `td` and
+- [x] 3.2 The NX app (`app.nx`, `RowData` keyed by `id`, D12's shape: intrinsic `tr`, `td` and
       `a` with each label a text child of its `a`, one `Rows` factory making the `tbody` and
       taking clicks for every row, a `Command` factory per top-bar button; row data from the
       host's label generator), bundled with esbuild in production mode, on `sdk-wasm` with
       `DomApplier`; a test that "update every 10th" calls no factory's `update`.
-- [ ] 3.3 `scripts/bench-jfb.mjs` and `bench:jfb`: headless Chromium, the keyed checks, the nine
+- [x] 3.3 `scripts/bench-jfb.mjs` and `bench:jfb`: headless Chromium, the keyed checks, the nine
       rows, the upstream CPU slowdowns and warm-ups, trace-based timing from the click to the end
       of the paint, D12's full run and gate run, memory by forced collection and
       `JSHeapUsedSize`, bundle sizes, JSON and markdown output with the gate's four results and
       which DOM the factories built.
-- [ ] 3.4 CI `dom-performance` job, report-only, writing the table to the job summary.
-- [ ] 3.5 The create rows on stage 1's first build through the byte path and `DomApplier`, as a
+- [x] 3.4 CI `dom-performance` job, report-only, writing the table to the job summary.
+- [x] 3.5 The create rows on stage 1's first build through the byte path and `DomApplier`, as a
       column of the report.
-- [ ] 3.6 Spike: a minimal sink seam on stage 1's first build and a `DomSink` prototype for
+- [x] 3.6 Spike: a minimal sink seam on stage 1's first build and a `DomSink` prototype for
       `ROOT`, `CREATE` and `INSTANCE`, timed on create 1k and create 10k. The engine-only first
       build and commit of `rows` `Page` with 1,000 rows, against React 19's create-1k script time.
 - [ ] 3.7 Record the run in *As built* (machine, browser, commit, every column) and hand the owner
