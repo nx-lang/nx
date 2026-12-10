@@ -32,6 +32,7 @@ import {
 import { DomApplier } from "../src/dom.js";
 import type { ExternalContext, ExternalFactory, HostField } from "../src/shared.js";
 import { DomSink, mountSession } from "../src/session/index.js";
+import { structure } from "./structure.js";
 
 const specs = new URL("../../../../specs/", import.meta.url);
 const scriptsDir = new URL("value-stream/runtime/", specs);
@@ -309,7 +310,7 @@ function bothWays(label: string, script: Script): { compared: number; textsInPla
   applied(bytes.firstBatch);
   let compared = 0;
   const same = (at: string): void => {
-    assert.equal(viaSink.innerHTML, viaApplier.innerHTML, `${label} ${at}: the two containers differ`);
+    assert.equal(structure(viaSink), structure(viaApplier), `${label} ${at}: the two containers differ`);
     compared++;
   };
   same("start");

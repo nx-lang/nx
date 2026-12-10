@@ -3173,7 +3173,7 @@ was found. The findings below are what remains.
   single-file ones and name what the single file leaves out), in the design and wherever the PR
   quotes them.
 
-### 🔴 Open - RF78 The equivalence test compares `innerHTML`, which cannot see what `DomSink` does differently: text-node boundaries, placeholders, properties and namespaces
+### 🟡 Fixed - RF78 The equivalence test compares `innerHTML`, which cannot see what `DomSink` does differently: text-node boundaries, placeholders, properties and namespaces
 
 - **Severity:** Low
 - **Confidence:** High
@@ -3193,6 +3193,7 @@ was found. The findings below are what remains.
   handful of programs to the compared set that the session scripts may not hold: SVG, form
   properties with a `select`, a sole-content hole that changes between text, nothing and an
   element, and two list holes in one parent.
+- **Fix:** `bothWays` compares `structure()` (`test/structure.ts`): one line per node with the element's namespace, sorted attributes and the `value` / `checked` / `selected` properties of form elements, and every text node and comment on its own line with its data. New `test/equivalence.test.ts` compiles a program with the SDK (skipped without `bindings/wasm/dist`, failing under CI, as `app.test.mjs` does) and compares both paths after every argument change and a reset for SVG with attribute holes, `input`/`select`/`option`/`textarea` properties, a sole-content hole cycling through text, an element, an int and `""`, a hole with no else, and two list holes with static text and a hole between them; plus a check that the dump distinguishes split text, an HTML vs SVG `circle` and a typed `value`, which `innerHTML` does not. No difference found. D11, the `dom-applier` delta and the README say "node by node" instead of "serializes identically".
 
 ### 🟡 Fixed - RF79 With `flush: "sync"`, a factory that dispatches from `update` is called again for every nested flush: one field change gave 616 `update` calls, a stack overflow and a broken session
 

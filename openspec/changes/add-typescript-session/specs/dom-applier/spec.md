@@ -82,9 +82,11 @@ new session with a token or type id that now means something else.
 item. It SHALL mount the root into a container element the host gives it and apply each call's ops
 to the DOM directly, with no encoding, no string table and no decoding. It SHALL render what
 `DomApplier` renders, with the same setter table, namespaces, content children, external-component
-factories and placeholders, so that after every start, flush and reset the container's serialized
-DOM SHALL equal what `DomApplier` builds from the byte path's batches for the same session, with the
-same factories. It SHALL build each stream template's static structure once and clone it for each
+factories and placeholders, so that after every start, flush and reset the container's DOM SHALL
+equal, node by node, what `DomApplier` builds from the byte path's batches for the same session, with the
+same factories: the same elements in the same namespaces with the same attributes and form
+properties (`value`, `checked`, `selected`), and the same text nodes and comments, each on its own.
+It SHALL build each stream template's static structure once and clone it for each
 instance, reaching its holes by paths computed once. A string that replaces a string in a text
 position SHALL update the text node's data in place. A reset SHALL dispose every factory view and
 build the container's content again. When the sink throws while applying a call, the session SHALL
@@ -108,7 +110,7 @@ record of factories SHALL be the options' `components`, as `DomApplierOptions` n
 #### Scenario: The two DOM paths agree
 - **WHEN** a corpus script with no realized item, undo or reload step runs on a `DomSink`, and the
   same script's batches are applied by a `DomApplier` to a second container, with the same factories
-- **THEN** the two containers SHALL serialize identically after every flush and reset
+- **THEN** the two containers SHALL hold the same DOM, node by node, after every flush and reset
 
 #### Scenario: A thousand rows clone one template
 - **WHEN** a start instantiates the `RowView` template 1,000 times on a `DomSink`

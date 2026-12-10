@@ -212,8 +212,8 @@ names and no dispatch batch encoded; an int argument is passed as a number.
 - `startSession` runs another entry's `startSession`, such as the metered one, for tests.
 
 `DomSink` renders what `DomApplier` renders from the same session's batches, with the same setter
-table, namespaces, factories and placeholders; the package's tests compare the two after every step
-of the runtime's session scripts. It differs in how:
+table, namespaces, factories and placeholders; the package's tests compare the two, node by node,
+after every step of the runtime's session scripts. It differs in how:
 
 - A template's static DOM is built once. An instance clones it and reaches the nodes it needs by a
   walk of `firstChild` and `nextSibling` steps worked out once; a hole that is its element's only
@@ -238,7 +238,9 @@ pnpm --filter @nx-lang/web bench:jfb  # js-framework-benchmark's keyed rows, aga
 The tests apply every golden stream in `specs/value-stream/` to a `DomApplier` and check that it
 refuses the template-node golden in `refused/`; run every session script of
 `specs/value-stream/runtime/` with no realized item, undo or reload step on a `DomSink` and on the
-byte path with a `DomApplier`, comparing the two containers after every step; test `listen`,
+byte path with a `DomApplier`, comparing the two containers node by node after every step (and
+the same for a few programs compiled with the SDK: SVG, form properties, sole-content holes, two
+list holes in one parent); test `listen`,
 `mountSession` and the sink's template clones and text in place; check that a bundle of the root
 entry holds no module of `@nx-lang/ir-runtime`; run the benchmark's NX app on its three paths under
 jsdom; check that the benchmark harness refuses an app that is not keyed; and check in Chromium the

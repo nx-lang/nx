@@ -639,8 +639,9 @@ its measurement, for a later Rust change; none changes Rust in this change.
 
 `DomSink` (`@nx-lang/web/session`) implements `NxSink<void>` with `takesItems` false. It renders
 what `DomApplier` renders, with the same setter table, namespaces, external components and
-placeholders (`dom-applier`), so that for every session the DOM after each flush serializes
-identically under both. It differs in how:
+placeholders (`dom-applier`), so that for every session the DOM after each flush is the same under
+both, node by node: namespaces, attributes, form properties, and each text node and comment on its
+own (RF78: serialization would hide adjacent and empty text nodes, properties and namespaces). It differs in how:
 
 - **Templates:** on a template's first use it builds the static DOM once, with each hole's position
   as a path of child steps, and on `instance` clones it and walks the paths once.
@@ -1047,7 +1048,7 @@ the nightly `thorough.yml` run emits its 500 seeds and replays them through Type
 **DOM equivalence.** `packages/web/test/session.test.ts`, under jsdom, runs every script that
 holds no `realizeItem`, `undoFlush` or `reload` step on a `DomSink` and, beside it, applies the
 byte path's batches to a `DomApplier`, with one set of factories, and compares the containers'
-serialized DOM after every flush and reset.
+DOM, node by node, after every flush and reset.
 
 ### D15. Seven pull requests, measured early
 
@@ -2105,6 +2106,14 @@ in D11 (*Teardown*, *Dispatch from `update`*, *A `dispose` that throws*, *Delega
   `test/browser/delegation-order.test.mjs` checks in Chromium through playwright-core (a click
   through the page's input: delegated, flush, own; `element.click()`: delegated, own, flush). It
   runs in `pnpm test` and in CI's `dom-performance` job, skipped without Chromium.
+- RF78: the equivalence test compares `structure()` (`test/structure.ts`): one line a node, with
+  each element's namespace, sorted attributes and form properties, and each text node and comment
+  on its own. `test/equivalence.test.ts` adds programs compiled with the SDK (skipped without its
+  build, failing under CI): SVG, `input` / `select` / `option` / `textarea` properties, a
+  sole-content hole cycling through text, an element, an int and the empty string, a hole that
+  shows nothing, and two list holes with static content between them in one parent, compared after
+  every argument change and a reset; and a test that the dump tells apart what `innerHTML` does
+  not (split text, namespace, a typed `value`). No difference was found.
 
 ## Risks / Trade-offs
 
