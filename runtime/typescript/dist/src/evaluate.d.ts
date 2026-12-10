@@ -98,7 +98,18 @@ export interface Evaluation {
     readonly env: EnvironmentState;
     /** The template engine, in a call it makes; `undefined` in every call of the value-evaluation APIs. */
     engine: EngineHooks | undefined;
+    /** The frame of the engine's computation that is running, whose slot reads are noted; `undefined` for none. */
+    renderFrame: readonly NxCanonicalValue[] | undefined;
+    /** The slots of {@link renderFrame} the computation read. */
+    renderRead: boolean[];
+    /** The slots of the frame that are the owner's state, as a first slot and an end. */
+    renderState: readonly [number, number];
 }
+/**
+ * Notes that the engine's computation read slot `slot` of its own frame. For a handler the body
+ * bound, only a prop slot is a read: the handler reads the state live when it runs.
+ */
+export declare function noteRenderSlot(evaluation: Evaluation, slot: number, propsOnly: boolean): void;
 /**
  * A construction the template engine left unevaluated: what it constructs, where, and what its
  * nodes read. Only a call the engine makes holds one. Placing it instantiates its template; an
@@ -131,6 +142,8 @@ export declare class NxFragment {
     readonly deferred: number | undefined;
     /** The scope of the computation that made it. */
     readonly scope: unknown;
+    /** Whether it reads the cells of that scope where its frame holds no slot of its own. */
+    readonly through: boolean;
     constructor(linked: LinkedModule, declaration: PreparedDeclaration, depth: number, 
     /** The construction node, and the template node it is the root of. */
     node: number, template: number, tnode: number, 
@@ -151,7 +164,9 @@ export declare class NxFragment {
     /** The `envContent` node that yielded it, when one did. */
     deferred: number | undefined, 
     /** The scope of the computation that made it. */
-    scope: unknown);
+    scope: unknown, 
+    /** Whether it reads the cells of that scope where its frame holds no slot of its own. */
+    through?: boolean);
     /** The fragment as a value the evaluator carries. */
     get value(): NxCanonicalValue;
     /** The fragment with other stamps or another `deferred`. */

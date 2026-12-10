@@ -175,7 +175,7 @@ function render(
           cells,
         )
       : undefined;
-    return { value, batch, fuel: engine.meter.spent, liveNodes: engine.liveNodes, liveItems: engine.liveItems, report };
+    return { value, batch, fuel: engine.meter.spent, liveNodes: engine.live.liveNodes, liveItems: engine.live.liveItems, report };
   });
   // The reports are the host's objects, and a write to one can run the host's code. Whatever that
   // does, the call's own outcome stands.
@@ -364,7 +364,7 @@ function start(
     } else if (output !== "ops") {
       replay(engine, output);
     }
-    return { batch, ops: engine.ops.length, fuel: engine.meter.spent, liveNodes: engine.liveNodes };
+    return { batch, ops: engine.ops.length, fuel: engine.meter.spent, liveNodes: engine.live.liveNodes };
   });
 }
 

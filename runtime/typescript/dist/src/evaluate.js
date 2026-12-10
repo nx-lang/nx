@@ -83,6 +83,16 @@ export function evaluateFunction(program, name, args = [], options = {}) {
     });
 }
 /**
+ * Notes that the engine's computation read slot `slot` of its own frame. For a handler the body
+ * bound, only a prop slot is a read: the handler reads the state live when it runs.
+ */
+export function noteRenderSlot(evaluation, slot, propsOnly) {
+    if (propsOnly && slot >= evaluation.renderState[0] && slot < evaluation.renderState[1]) {
+        return;
+    }
+    evaluation.renderRead[slot] = true;
+}
+/**
  * A construction the template engine left unevaluated: what it constructs, where, and what its
  * nodes read. Only a call the engine makes holds one. Placing it instantiates its template; an
  * operation that needs what it holds evaluates it, as ordinary evaluation would have where it was
@@ -104,6 +114,7 @@ export class NxFragment {
     ns;
     deferred;
     scope;
+    through;
     constructor(linked, declaration, depth, 
     /** The construction node, and the template node it is the root of. */
     node, template, tnode, 
@@ -124,7 +135,9 @@ export class NxFragment {
     /** The `envContent` node that yielded it, when one did. */
     deferred, 
     /** The scope of the computation that made it. */
-    scope) {
+    scope, 
+    /** Whether it reads the cells of that scope where its frame holds no slot of its own. */
+    through = false) {
         this.linked = linked;
         this.declaration = declaration;
         this.depth = depth;
@@ -140,6 +153,7 @@ export class NxFragment {
         this.ns = ns;
         this.deferred = deferred;
         this.scope = scope;
+        this.through = through;
     }
     /** The fragment as a value the evaluator carries. */
     get value() {
@@ -147,7 +161,7 @@ export class NxFragment {
     }
     /** The fragment with other stamps or another `deferred`. */
     with(change) {
-        return new NxFragment(this.linked, this.declaration, this.depth, this.node, this.template, this.tnode, this.typeName, this.isData, change.frame ?? this.frame, this.around, this.environment, change.stamps ?? this.stamps, this.ns, change.deferred ?? this.deferred, this.scope);
+        return new NxFragment(this.linked, this.declaration, this.depth, this.node, this.template, this.tnode, this.typeName, this.isData, change.frame ?? this.frame, this.around, this.environment, change.stamps ?? this.stamps, this.ns, change.deferred ?? this.deferred, this.scope, this.through);
     }
 }
 /** `value`, evaluated if it is a fragment: for an operation that needs what a fragment holds. */
@@ -292,6 +306,9 @@ export function evaluate(options, input, run) {
         environment: options.environment ?? rootEnvironment,
         env: newEnvironmentState(),
         engine: undefined,
+        renderFrame: undefined,
+        renderRead: [],
+        renderState: [0, 0],
     };
     if (!(evaluation.environment instanceof NxEnvironment)) {
         fail("nx-ir-options", "The environment option must be an environment made with environment(values).");
@@ -888,6 +905,9 @@ function evalNodeKind(index, context) {
             return evalConstant(context, entry[1], index);
         case nodeKinds.slot: {
             const slot = entry[1];
+            if (context.frame === context.evaluation.renderFrame) {
+                context.evaluation.renderRead[slot] = true;
+            }
             if (slot >= context.frame.length || context.frame[slot] === undefined) {
                 fail("nx-ir-slot", `Local slot '${image.string(entry[2])}' was not bound.`, context, index);
             }
@@ -1121,7 +1141,11 @@ function handlerSlots(linked, nodeIndex) {
 function capturedSlots(context, nodeIndex) {
     const slots = handlerSlots(context.linked, nodeIndex);
     const captured = new Array(slots.length === 0 ? 0 : slots[slots.length - 1] + 1);
+    const rendering = context.frame === context.evaluation.renderFrame;
     for (const slot of slots) {
+        if (rendering) {
+            noteRenderSlot(context.evaluation, slot, true);
+        }
         if (slot < context.frame.length) {
             captured[slot] = context.frame[slot];
         }
@@ -1525,7 +1549,12 @@ function formulasEqual(left, right, context, nodeIndex) {
 export function captureContent(context, nodeIndex, body) {
     charge(context, nodeIndex, 1);
     const locals = {};
+    const rendering = context.frame === context.evaluation.renderFrame;
+    const handlerOnly = rendering ? handlerOnlySlots(context.linked, body) : undefined;
     for (const [slot, name] of contentSlots(context.linked, body)) {
+        if (handlerOnly !== undefined) {
+            noteRenderSlot(context.evaluation, slot, handlerOnly.has(slot));
+        }
         const bound = slot < context.frame.length ? context.frame[slot] : undefined;
         if (bound !== undefined && !Object.prototype.hasOwnProperty.call(locals, name)) {
             locals[name] = bound;

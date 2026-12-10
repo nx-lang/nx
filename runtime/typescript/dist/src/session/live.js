@@ -2,41 +2,549 @@
  * The live tree a build makes: the root, blocks, rows, template instances and component
  * instances, each under the slot that placed it, as the Rust session's `live.rs` holds them.
  *
- * <para>A render builds the tree once and drops it, so a slot holds what the build reads again
- * while it runs: where a block's node is, the environment a provide scope or a stamped fragment
- * gives the positions under it, the frame a scope's computations run over, and what each block
- * placed, from which the ops name their values. The cells, revisions and records a session keeps
- * to update the tree are stage 2's.</para>
+ * <para>The slots are held by id in pages of 256, and a tree is forked for each call
+ * (add-typescript-session D5): a fork shares every page with the tree it was made from, and copies
+ * a page, and a slot of it, the first time it writes one. Every write of a slot goes through
+ * {@link Live.writable}, which is the write barrier; the types a reader gets are read-only, so a
+ * write that skips it does not compile. A tree that was forked is never written again.</para>
  */
-/** The scope a computation of the block or row `slot` runs in: the nearest row, instance or component body at or above it, or the root. */
-export function scopeAt(slot) {
-    let at = slot;
+import { compIndex, compSlot } from "./journal.js";
+import { pageCopy, slotCopy, wholeCopy } from "./probe.js";
+import { NodeRuns } from "./tables.js";
+/** The root's slot. */
+export const ROOT = 0;
+export const CellKind = { arg: 0, prop: 1, state: 2, capture: 3, item: 4, index: 5, param: 6 };
+export function cellRef(kind, id, index) {
+    return (id * 0x10000 + index) * 8 + kind;
+}
+const cellKind = (cell) => cell % 8;
+const cellId = (cell) => Math.floor(cell / 0x80000);
+const cellIndex = (cell) => Math.floor(cell / 8) % 0x10000;
+export function newCell(value) {
+    return { value, readers: new Set() };
+}
+export const NO_COMP = { cells: [], inputs: [], verified: 0, overridden: false, captured: false, sources: [], around: 0 };
+const PAGE = 256;
+const NO_SLOT = -1;
+/** A list in pages, each shared with the lists it was forked from until it is written. */
+class Pages {
+    pages = [];
+    /** The generation that may write each page in place. */
+    owners = [];
+    length = 0;
+    fork() {
+        const copy = new Pages();
+        copy.pages = this.pages.slice();
+        copy.owners = this.owners.slice();
+        copy.length = this.length;
+        return copy;
+    }
+    get(index) {
+        return index < this.length ? this.pages[index >> 8][index & 255] : undefined;
+    }
+    /** The page of `index`, to write. */
+    page(index, generation) {
+        const at = index >> 8;
+        let page = this.pages[at];
+        if (page === undefined) {
+            page = [];
+            this.pages[at] = page;
+            this.owners[at] = generation;
+        }
+        else if (this.owners[at] !== generation) {
+            page = page.slice();
+            this.pages[at] = page;
+            this.owners[at] = generation;
+            pageCopy();
+        }
+        return page;
+    }
+    set(index, value, generation, fill) {
+        while (this.length <= index) {
+            this.page(this.length, generation)[this.length & 255] = fill;
+            this.length += 1;
+        }
+        this.page(index, generation)[index & 255] = value;
+    }
+}
+let generations = 0;
+const cloneCell = (cell) => ({ value: cell.value, readers: new Set(cell.readers) });
+const cloneMade = (made) => ({ ...made, captures: made.captures.map(([slot, cell]) => [slot, cloneCell(cell)]) });
+const clonePlain = (plain) => plain.map((entry) => ({ comp: entry.comp, values: entry.values }));
+/** A copy of a slot that shares nothing a write changes in place with the slot it was made from. */
+function cloneSlot(slot, generation) {
+    const base = { generation, watchers: new Set(slot.watchers) };
+    switch (slot.kind) {
+        case "root":
+            return { ...slot, ...base, args: slot.args.map(([index, cell]) => [index, cloneCell(cell)]) };
+        case "block":
+            return { ...slot, ...base };
+        case "row":
+            return { ...slot, ...base, item: cloneCell(slot.item), index: cloneCell(slot.index) };
+        case "instance":
+            return { ...slot, ...base, made: cloneMade(slot.made), plain: clonePlain(slot.plain), holes: slot.holes.slice() };
+        case "component":
+            return {
+                ...slot, ...base, made: slot.made === undefined ? undefined : cloneMade(slot.made), props: slot.props.map(cloneCell),
+                state: slot.state.map(cloneCell), emits: slot.emits.slice(), plain: clonePlain(slot.plain),
+            };
+    }
+}
+/**
+ * The live tree of one session at one point: the slots by id, the node ids each instance owns,
+ * the free ids and the counts a limit bounds.
+ */
+export class Live {
+    #generation;
+    #slots;
+    /** How many times each slot id was removed. */
+    #generations;
+    #free;
+    #freeShared;
+    /** The instance that owns each node id. */
+    #owners;
+    #runs;
+    #runsShared;
+    liveNodes = 0;
+    /** The rows of for blocks and the items of leaves: what `maxLiveItems` bounds. */
+    liveItems = 0;
+    /** The sequence number of the next batch. */
+    sequence = 0;
+    /** The slot whose computation is running. */
+    running;
+    constructor(from) {
+        generations += 1;
+        this.#generation = generations;
+        if (from === undefined) {
+            this.#slots = new Pages();
+            this.#generations = new Pages();
+            this.#free = [];
+            this.#freeShared = false;
+            this.#owners = new Pages();
+            this.#runs = new NodeRuns();
+            this.#runsShared = false;
+            this.#slots.set(ROOT, {
+                kind: "root", id: ROOT, generation: this.#generation, parent: undefined, ordinal: 0, watchers: new Set(), args: [], child: undefined,
+            }, this.#generation, undefined);
+            this.#generations.set(ROOT, 0, this.#generation, 0);
+            return;
+        }
+        this.#slots = from.#slots.fork();
+        this.#generations = from.#generations.fork();
+        this.#free = from.#free;
+        this.#freeShared = true;
+        this.#owners = from.#owners.fork();
+        this.#runs = from.#runs;
+        this.#runsShared = true;
+        this.liveNodes = from.liveNodes;
+        this.liveItems = from.liveItems;
+        this.sequence = from.sequence;
+        this.running = from.running;
+    }
+    /** A tree that holds what this one holds and shares its pages. This one is not written again. */
+    fork() {
+        return new Live(this);
+    }
+    // ------------------------------------------------------------------------------------ reading
+    get(id) {
+        return this.#slots.get(id);
+    }
+    holds(id) {
+        return this.#slots.get(id) !== undefined;
+    }
+    parentOf(id) {
+        return this.#slots.get(id)?.parent;
+    }
+    watchersOf(id) {
+        return this.#slots.get(id)?.watchers;
+    }
+    /** How many slot ids the tree has given. */
+    get size() {
+        return this.#slots.length;
+    }
+    block(id) {
+        const slot = id === undefined ? undefined : this.#slots.get(id);
+        return slot?.kind === "block" ? slot : undefined;
+    }
+    instance(id) {
+        const slot = id === undefined ? undefined : this.#slots.get(id);
+        return slot?.kind === "instance" ? slot : undefined;
+    }
+    component(id) {
+        const slot = id === undefined ? undefined : this.#slots.get(id);
+        return slot?.kind === "component" ? slot : undefined;
+    }
+    row(id) {
+        const slot = id === undefined ? undefined : this.#slots.get(id);
+        return slot?.kind === "row" ? slot : undefined;
+    }
+    get root() {
+        return this.#slots.get(ROOT);
+    }
+    made(id) {
+        const slot = this.#slots.get(id);
+        return slot?.kind === "instance" || slot?.kind === "component" ? slot.made : undefined;
+    }
+    generation(id) {
+        return this.#generations.get(id) ?? 0;
+    }
+    scopeRef(id, body) {
+        return { id, generation: this.generation(id), body };
+    }
+    alive(scope) {
+        return this.#slots.get(scope.id) !== undefined && this.generation(scope.id) === scope.generation;
+    }
+    /** The instance that owns node `node`. */
+    owner(node) {
+        const found = this.#owners.get(node);
+        return found === undefined || found === NO_SLOT ? undefined : found;
+    }
+    get runs() {
+        return this.#runs;
+    }
+    /** Every slot id in use, ascending. */
+    *ids() {
+        for (let id = 0; id < this.#slots.length; id += 1) {
+            if (this.#slots.get(id) !== undefined) {
+                yield id;
+            }
+        }
+    }
+    // ------------------------------------------------------------------------------------ writing
+    /**
+     * The slot `id`, to write: the write barrier. A slot of an older generation is copied first,
+     * and its page before it, so the trees this one was forked from keep theirs.
+     */
+    writable(id) {
+        const slot = this.#slots.get(id);
+        if (slot === undefined) {
+            throw new Error("A slot of the live tree is gone.");
+        }
+        if (slot.generation === this.#generation) {
+            return slot;
+        }
+        const copy = cloneSlot(slot, this.#generation);
+        slotCopy();
+        this.#slots.page(id, this.#generation)[id & 255] = copy;
+        return copy;
+    }
+    writableBlock(id) {
+        return this.writable(id);
+    }
+    writableRow(id) {
+        return this.writable(id);
+    }
+    writableInstance(id) {
+        return this.writable(id);
+    }
+    writableComponent(id) {
+        return this.writable(id);
+    }
+    get writableRoot() {
+        return this.writable(ROOT);
+    }
+    #freeList() {
+        if (this.#freeShared) {
+            this.#free = this.#free.slice();
+            this.#freeShared = false;
+            wholeCopy();
+        }
+        return this.#free;
+    }
+    /** The node id runs, to allocate from or release to. */
+    get writableRuns() {
+        if (this.#runsShared) {
+            this.#runs = this.#runs.clone();
+            this.#runsShared = false;
+            wholeCopy();
+        }
+        return this.#runs;
+    }
+    /** Adds a slot under `parent`, and returns its id. */
+    insert(parent, slot) {
+        const free = this.#freeList();
+        const id = free.length > 0 ? free.pop() : this.#slots.length;
+        const made = { ...slot, id, generation: this.#generation, parent, ordinal: 0, watchers: new Set() };
+        this.#slots.set(id, made, this.#generation, undefined);
+        if (id >= this.#generations.length) {
+            this.#generations.set(id, 0, this.#generation, 0);
+        }
+        return id;
+    }
+    /** Removes a slot, and returns what it held. Its id is free at once, with a new generation. */
+    remove(id) {
+        const slot = this.#slots.get(id);
+        if (slot === undefined) {
+            return undefined;
+        }
+        this.#slots.page(id, this.#generation)[id & 255] = undefined;
+        this.#generations.set(id, this.generation(id) + 1, this.#generation, 0);
+        this.#freeList().push(id);
+        return slot;
+    }
+    /** Gives the `count` node ids from `base` to `instance`, or to none. */
+    own(base, count, instance) {
+        for (let node = base; node < base + count; node += 1) {
+            if (instance !== undefined) {
+                this.#owners.set(node, instance, this.#generation, NO_SLOT);
+            }
+            else if (node < this.#owners.length) {
+                this.#owners.set(node, NO_SLOT, this.#generation, NO_SLOT);
+            }
+        }
+    }
+    // -------------------------------------------------------------------------------------- cells
+    #cells(slot, kind) {
+        return slot === undefined ? undefined : cellsOf(slot, kind);
+    }
+    cell(cell) {
+        const kind = cellKind(cell);
+        const slot = this.#slots.get(kind === CellKind.arg ? ROOT : cellId(cell));
+        if (slot === undefined) {
+            return undefined;
+        }
+        switch (kind) {
+            case CellKind.arg:
+                return slot.kind === "root" ? slot.args[cellIndex(cell)]?.[1] : undefined;
+            case CellKind.capture:
+                return (slot.kind === "instance" || slot.kind === "component" ? slot.made : undefined)?.captures[cellIndex(cell)]?.[1];
+            case CellKind.item:
+                return slot.kind === "row" ? slot.item : undefined;
+            case CellKind.index:
+                return slot.kind === "row" ? slot.index : undefined;
+            default:
+                return this.#cells(slot, kind)?.[cellIndex(cell)];
+        }
+    }
+    /** The cell `cell` of a slot made writable. */
+    #cellW(cell) {
+        const kind = cellKind(cell);
+        const id = kind === CellKind.arg ? ROOT : cellId(cell);
+        if (this.cell(cell) === undefined) {
+            return undefined;
+        }
+        this.writable(id);
+        return this.cell(cell);
+    }
+    /** Sets the value of a cell, whoever reads it. */
+    setCell(cell, value) {
+        const held = this.#cellW(cell);
+        if (held !== undefined) {
+            held.value = value;
+        }
+    }
+    // ------------------------------------------------------------------------------- computations
+    compOf(at) {
+        const slot = this.#slots.get(compSlot(at));
+        const index = compIndex(at);
+        switch (slot?.kind) {
+            case "block":
+                return index === 0 ? slot.comp : slot.content.kind === "provide" ? slot.content.comps[index - 1] : undefined;
+            case "instance":
+            case "component":
+                return slot.plain[index]?.comp;
+            default:
+                return undefined;
+        }
+    }
+    #setComp(at, comp) {
+        const slot = this.writable(compSlot(at));
+        const index = compIndex(at);
+        if (slot.kind === "block") {
+            if (index === 0) {
+                slot.comp = comp;
+            }
+            else if (slot.content.kind === "provide") {
+                const comps = slot.content.comps.slice();
+                comps[index - 1] = comp;
+                slot.content = { ...slot.content, comps };
+            }
+        }
+        else if (slot.kind === "instance" || slot.kind === "component") {
+            const plain = slot.plain[index];
+            if (plain !== undefined) {
+                slot.plain[index] = { comp, values: plain.values };
+            }
+        }
+    }
+    computations(id) {
+        const slot = this.#slots.get(id);
+        switch (slot?.kind) {
+            case "instance":
+            case "component":
+                return slot.plain.length;
+            case "block":
+                return slot.content.kind === "provide" ? slot.content.comps.length + 1 : 1;
+            default:
+                return 0;
+        }
+    }
+    /**
+     * The slots whose environment the computation `at` reads, nearest first, and how many of them
+     * supply the overrides a handler or a fragment made there captures.
+     */
+    #sourcesOf(at) {
+        const sources = [];
+        let around = 0;
+        let aroundOpen = true;
+        let layersOpen = true;
+        const first = this.#slots.get(compSlot(at));
+        if (first === undefined) {
+            return [sources, around];
+        }
+        const own = first.kind === "instance" || first.kind === "component";
+        let below = compSlot(at);
+        let next = own ? compSlot(at) : first.parent;
+        while (next !== undefined) {
+            const id = next;
+            const slot = this.#slots.get(id);
+            if (slot === undefined) {
+                break;
+            }
+            if (slot.kind === "root") {
+                sources.push(id);
+                break;
+            }
+            if (layersOpen) {
+                switch (slot.kind) {
+                    case "block":
+                        if (slot.content.kind === "provide" && slot.content.body === below) {
+                            sources.push(id);
+                            if (aroundOpen) {
+                                around = sources.length;
+                            }
+                        }
+                        break;
+                    case "instance":
+                        sources.push(id);
+                        if (aroundOpen) {
+                            around = sources.length;
+                            aroundOpen = false;
+                        }
+                        if (slot.made.isData) {
+                            layersOpen = false;
+                        }
+                        break;
+                    case "component":
+                        sources.push(id);
+                        if (aroundOpen) {
+                            if (slot.body !== below) {
+                                around = sources.length;
+                            }
+                            aroundOpen = false;
+                        }
+                        break;
+                    case "row":
+                        break;
+                }
+            }
+            below = id;
+            next = slot.parent;
+        }
+        return [sources, around];
+    }
+    /**
+     * Records what the computation `at` read: it leaves the cells it reads no more and joins those
+     * it reads now, and watches the slots that supply its environment when it read any of it.
+     */
+    record(at, cells, inputs, overridden, captured, verified) {
+        const old = this.compOf(at);
+        if (old === undefined) {
+            return;
+        }
+        for (const cell of old.cells) {
+            if (!cells.includes(cell)) {
+                this.#cellW(cell)?.readers.delete(at);
+            }
+        }
+        for (const cell of cells) {
+            if (!old.cells.includes(cell)) {
+                this.#cellW(cell)?.readers.add(at);
+            }
+        }
+        const [sources, around] = overridden || captured || inputs.length > 0 ? this.#sourcesOf(at) : [[], 0];
+        const watched = old.sources;
+        if (sources.length !== watched.length || sources.some((source, index) => source !== watched[index])) {
+            for (const source of watched) {
+                if (this.#slots.get(source)?.watchers.has(at)) {
+                    this.writable(source).watchers.delete(at);
+                }
+            }
+            for (const source of sources) {
+                if (this.#slots.get(source) !== undefined) {
+                    this.writable(source).watchers.add(at);
+                }
+            }
+        }
+        this.#setComp(at, { cells, inputs, verified, overridden, captured, sources, around });
+    }
+    /** Marks the record of `at` as found to hold at revision `verified`. */
+    verify(at, verified) {
+        const comp = this.compOf(at);
+        if (comp !== undefined && comp.verified !== verified) {
+            this.#setComp(at, { ...comp, verified });
+        }
+    }
+    /** Takes a computation that is gone, whose record was `comp`, out of what it read. */
+    forget(at, comp) {
+        for (const cell of comp.cells) {
+            if (this.cell(cell)?.readers.has(at)) {
+                this.#cellW(cell).readers.delete(at);
+            }
+        }
+        for (const source of comp.sources) {
+            if (this.#slots.get(source)?.watchers.has(at)) {
+                this.writable(source).watchers.delete(at);
+            }
+        }
+    }
+}
+function cellsOf(slot, kind) {
+    if (slot.kind !== "component") {
+        return undefined;
+    }
+    return kind === CellKind.prop ? slot.props : kind === CellKind.state ? slot.state : undefined;
+}
+/** The scope a computation of the block or row `id` runs in: the nearest row, instance or component body at or above it, or the root. */
+export function scopeAt(live, id) {
+    let at = id;
     while (at !== undefined) {
-        switch (at.kind) {
+        const slot = live.get(at);
+        if (slot === undefined) {
+            break;
+        }
+        switch (slot.kind) {
             case "row":
             case "component":
-            case "root":
-                return { slot: at, body: true };
+                return live.scopeRef(at, true);
             case "instance":
-                return { slot: at, body: false };
+                return live.scopeRef(at, false);
+            case "root":
+                return live.scopeRef(ROOT, true);
             case "block":
                 break;
         }
-        at = at.parent;
+        at = slot.parent;
     }
-    throw new Error("a slot of the live tree has no root");
+    return live.scopeRef(ROOT, true);
 }
 /** Whether two scopes are one. */
 export function sameScope(left, right) {
-    return left === right || (left !== undefined && right !== undefined && left.slot === right.slot && left.body === right.body);
+    return left === right
+        || (left !== undefined && right !== undefined && left.id === right.id && left.generation === right.generation && left.body === right.body);
 }
-/** How many slots of one kind are at or above `slot`. */
-export function depthOf(slot, kind) {
+/** How many slots of one kind are at or above `id`. */
+export function depthOf(live, id, kind) {
     let depth = 0;
-    for (let at = slot; at !== undefined; at = at.parent) {
-        if (at.kind === kind) {
+    for (let at = id; at !== undefined;) {
+        const slot = live.get(at);
+        if (slot === undefined) {
+            break;
+        }
+        if (slot.kind === kind) {
             depth += 1;
         }
+        at = slot.parent;
     }
     return depth;
 }
@@ -46,40 +554,44 @@ export function depthOf(slot, kind) {
  * `own` is whether the layers of `child` itself are among them, as they are for the holes of an
  * instance and the body of a component.
  */
-export function environmentOf(child, own) {
+export function environmentOf(live, child, own) {
     // Innermost first, each layer's entries in order.
     const layers = [];
     let whole;
     let below = child;
-    let at = own ? child : child.parent;
+    let at = own ? child : live.get(child)?.parent;
     while (at !== undefined) {
-        if (at.kind === "block") {
-            const content = at.content;
+        const slot = live.get(at);
+        if (slot === undefined) {
+            break;
+        }
+        if (slot.kind === "block") {
+            const content = slot.content;
             if (content.kind === "provide" && content.body === below) {
                 for (let index = content.entries.length - 1; index >= 0; index -= 1) {
                     layers.push(content.entries[index]);
                 }
             }
         }
-        else if (at.kind === "instance") {
-            layers.push(at.made.stamps);
-            if (at.made.isData) {
-                whole = at.made.environment;
+        else if (slot.kind === "instance") {
+            layers.push(slot.made.stamps);
+            if (slot.made.isData) {
+                whole = slot.made.environment;
                 break;
             }
         }
-        else if (at.kind === "component") {
+        else if (slot.kind === "component") {
             // The body reads the layers a descriptor carried; the computations of the component's own
             // template node do not.
-            if (at.body === below) {
-                layers.push(at.carried);
+            if (slot.body === below) {
+                layers.push(slot.carried);
             }
-            if (at.made !== undefined) {
-                layers.push(at.made.stamps);
+            if (slot.made !== undefined) {
+                layers.push(slot.made.stamps);
             }
         }
         below = at;
-        at = at.parent;
+        at = slot.parent;
     }
     const entries = whole === undefined ? [] : [...whole];
     for (let index = layers.length - 1; index >= 0; index -= 1) {
@@ -93,15 +605,19 @@ export function environmentOf(child, own) {
  * instance the position is in, then the provide scopes between the two. A component's body starts
  * from nothing.
  */
-export function aroundOf(child, own) {
+export function aroundOf(live, child, own) {
     const layers = [];
     let base;
     let below = child;
-    let at = own ? child : child.parent;
+    let at = own ? child : live.get(child)?.parent;
     scan: while (at !== undefined) {
-        switch (at.kind) {
+        const slot = live.get(at);
+        if (slot === undefined) {
+            break;
+        }
+        switch (slot.kind) {
             case "block": {
-                const content = at.content;
+                const content = slot.content;
                 if (content.kind === "provide" && content.body === below) {
                     for (let index = content.entries.length - 1; index >= 0; index -= 1) {
                         layers.push(content.entries[index]);
@@ -110,11 +626,11 @@ export function aroundOf(child, own) {
                 break;
             }
             case "instance":
-                base = at.made.around;
+                base = slot.made.around;
                 break scan;
             case "component":
-                if (at.body !== below) {
-                    base = at.made?.around;
+                if (slot.body !== below) {
+                    base = slot.made?.around;
                 }
                 break scan;
             case "root":
@@ -123,7 +639,7 @@ export function aroundOf(child, own) {
                 break;
         }
         below = at;
-        at = at.parent;
+        at = slot.parent;
     }
     if (layers.length === 0) {
         return base ?? EMPTY;

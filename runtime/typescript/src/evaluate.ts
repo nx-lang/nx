@@ -174,6 +174,23 @@ export interface Evaluation {
   readonly env: EnvironmentState;
   /** The template engine, in a call it makes; `undefined` in every call of the value-evaluation APIs. */
   engine: EngineHooks | undefined;
+  /** The frame of the engine's computation that is running, whose slot reads are noted; `undefined` for none. */
+  renderFrame: readonly NxCanonicalValue[] | undefined;
+  /** The slots of {@link renderFrame} the computation read. */
+  renderRead: boolean[];
+  /** The slots of the frame that are the owner's state, as a first slot and an end. */
+  renderState: readonly [number, number];
+}
+
+/**
+ * Notes that the engine's computation read slot `slot` of its own frame. For a handler the body
+ * bound, only a prop slot is a read: the handler reads the state live when it runs.
+ */
+export function noteRenderSlot(evaluation: Evaluation, slot: number, propsOnly: boolean): void {
+  if (propsOnly && slot >= evaluation.renderState[0] && slot < evaluation.renderState[1]) {
+    return;
+  }
+  evaluation.renderRead[slot] = true;
 }
 
 /**
@@ -209,6 +226,8 @@ export class NxFragment {
     readonly deferred: number | undefined,
     /** The scope of the computation that made it. */
     readonly scope: unknown,
+    /** Whether it reads the cells of that scope where its frame holds no slot of its own. */
+    readonly through: boolean = false,
   ) {}
 
   /** The fragment as a value the evaluator carries. */
@@ -221,7 +240,7 @@ export class NxFragment {
     return new NxFragment(
       this.linked, this.declaration, this.depth, this.node, this.template, this.tnode, this.typeName, this.isData,
       change.frame ?? this.frame, this.around, this.environment, change.stamps ?? this.stamps, this.ns,
-      change.deferred ?? this.deferred, this.scope,
+      change.deferred ?? this.deferred, this.scope, this.through,
     );
   }
 }
@@ -426,6 +445,9 @@ export function evaluate<T>(options: NxRuntimeOptions, input: (measure: InputMea
     environment: options.environment ?? rootEnvironment,
     env: newEnvironmentState(),
     engine: undefined,
+    renderFrame: undefined,
+    renderRead: [],
+    renderState: [0, 0],
   };
   if (!(evaluation.environment instanceof NxEnvironment)) {
     fail("nx-ir-options", "The environment option must be an environment made with environment(values).");
@@ -1102,6 +1124,9 @@ function evalNodeKind(index: number, context: EvalContext): NxCanonicalValue {
       return evalConstant(context, entry[1]!, index);
     case nodeKinds.slot: {
       const slot = entry[1]!;
+      if (context.frame === context.evaluation.renderFrame) {
+        context.evaluation.renderRead[slot] = true;
+      }
       if (slot >= context.frame.length || context.frame[slot] === undefined) {
         fail("nx-ir-slot", `Local slot '${image.string(entry[2]!)}' was not bound.`, context, index);
       }
@@ -1341,7 +1366,11 @@ function handlerSlots(linked: LinkedModule, nodeIndex: number): readonly number[
 function capturedSlots(context: EvalContext, nodeIndex: number): NxCanonicalValue[] {
   const slots = handlerSlots(context.linked, nodeIndex);
   const captured: NxCanonicalValue[] = new Array(slots.length === 0 ? 0 : slots[slots.length - 1]! + 1);
+  const rendering = context.frame === context.evaluation.renderFrame;
   for (const slot of slots) {
+    if (rendering) {
+      noteRenderSlot(context.evaluation, slot, true);
+    }
     if (slot < context.frame.length) {
       captured[slot] = context.frame[slot]!;
     }
@@ -1774,7 +1803,12 @@ function formulasEqual(
 export function captureContent(context: EvalContext, nodeIndex: number, body: number): NxCanonicalValue {
   charge(context, nodeIndex, 1);
   const locals: Record<string, NxCanonicalValue> = {};
+  const rendering = context.frame === context.evaluation.renderFrame;
+  const handlerOnly = rendering ? handlerOnlySlots(context.linked, body) : undefined;
   for (const [slot, name] of contentSlots(context.linked, body)) {
+    if (handlerOnly !== undefined) {
+      noteRenderSlot(context.evaluation, slot, handlerOnly.has(slot));
+    }
     const bound = slot < context.frame.length ? context.frame[slot] : undefined;
     if (bound !== undefined && !Object.prototype.hasOwnProperty.call(locals, name)) {
       locals[name] = bound;

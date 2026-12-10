@@ -1224,7 +1224,11 @@ export function slotsRead(linked: LinkedModule, root: number): (readonly [number
 function captureEnvironmentFormula(context: EvalContext, nodeIndex: number, value: number): EnvironmentFormula {
   charge(context, nodeIndex, 1);
   const locals: [string, NxCanonicalValue][] = [];
+  const rendering = context.frame === context.evaluation.renderFrame;
   for (const [slot, name] of slotsRead(context.linked, value)) {
+    if (rendering) {
+      context.evaluation.renderRead[slot] = true;
+    }
     const bound = slot < context.frame.length ? context.frame[slot] : undefined;
     if (bound !== undefined && locals.every(([known]) => known !== name)) {
       locals.push([name, bound]);

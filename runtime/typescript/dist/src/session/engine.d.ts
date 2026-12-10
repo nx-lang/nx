@@ -11,7 +11,7 @@
  * symbolic ops, children before parents, which `encode.ts` turns into a batch. The build is in
  * `place.ts`.</para>
  */
-import { type EnvironmentTrack } from "../environment.js";
+import { type EnvironmentTrack, type KeptInput } from "../environment.js";
 import { NxFragment, evalNode, type EngineHooks, type EvalContext, type Evaluation } from "../evaluate.js";
 import type { NxCanonicalValue } from "../host.js";
 import { type NxIrImage, type NxPreparedModule, type PreparedDeclaration } from "../image.js";
@@ -19,12 +19,18 @@ import type { LinkedModule, NxPreparedProgram } from "../link.js";
 import type { Body, HoleBodies } from "./bodies.js";
 import { type IrTemplate, type StreamTemplate } from "./derive.js";
 import type { SOp } from "./commit.js";
-import { type FieldRef, type ScopeRef } from "./live.js";
+import { Live, type CellRef, type FieldRef, type Id, type ScopeRef } from "./live.js";
 import { Meter, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Schema, type Declared } from "./schema.js";
-import { Journaled } from "./journal.js";
-import { NodeRuns } from "./tables.js";
+import { Journaled, type CompRef } from "./journal.js";
+/** What a computation read: the cells, its direct inputs of the environment, and what it made that holds its place. */
+export interface Reads {
+    readonly cells: readonly CellRef[];
+    readonly inputs: readonly KeptInput[];
+    readonly overridden: boolean;
+    readonly captured: boolean;
+}
 export declare function internal(message: string): never;
 /** What the engine does with a node when the evaluator reaches it. */
 export declare const Class: {
@@ -204,7 +210,7 @@ export declare class Engine implements EngineHooks {
     #private;
     readonly program: NxPreparedProgram;
     readonly limits: SessionLimits;
-    readonly evaluation: Evaluation;
+    evaluation: Evaluation;
     readonly bodies: HoleBodies;
     forcing: number;
     readonly statics: Statics;
@@ -213,14 +219,16 @@ export declare class Engine implements EngineHooks {
     keyNs: number;
     /** The scope of the computation running. */
     current: ScopeRef | undefined;
+    /** What the last computation to end read. */
+    reads: Reads;
+    /** The live tree the call works on. */
+    live: Live;
+    /** The node id runs the call freed, which the next batch gives back. */
+    released: (readonly [number, number])[];
     /** Whether the evaluation under way made a fragment or a handler that captures the overrides around it, data, or anything that belongs to its scope. */
     readonly flags: Flags;
-    readonly runs: NodeRuns;
-    readonly tables: Journaled<unknown>;
-    readonly ops: SOp[];
-    liveNodes: number;
-    /** The rows of for blocks and the items of leaves the build holds: what `maxLiveItems` bounds. */
-    liveItems: number;
+    tables: Journaled<unknown>;
+    ops: SOp[];
     constructor(program: NxPreparedProgram, limits: SessionLimits, evaluation: Evaluation, bodies: HoleBodies);
     get schema(): Schema;
     /**
@@ -256,6 +264,21 @@ export declare class Engine implements EngineHooks {
      * the fragment was made under.
      */
     forced(context: EvalContext, fragment: NxFragment): NxCanonicalValue;
+    /**
+     * The frame a fragment's nodes read: what it captured, and for the slots it left to its scope
+     * the scope's cells as they stand, each a read of the computation running.
+     */
+    fragmentFrame(fragment: NxFragment): NxCanonicalValue[];
+    /** Whether the session writes byte batches, and so counts the strings live values hold. */
+    bytes: boolean;
+    /** Writes a cell during a flush; the flush sets it. */
+    write: (cell: CellRef, value: NxCanonicalValue) => void;
+    /** Marks the readers of the environment entries a slot supplies; the flush sets it. */
+    markEntries: (id: Id, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean) => void;
+    /** The state a component instance starts from in place of its defaults, when the call rebuilds what it held. */
+    seeded: (id: Id, state: readonly NxCanonicalValue[]) => NxCanonicalValue[] | undefined;
+    /** Records what the last computation to end read as the record of `at`, and clears its mark. */
+    record(at: CompRef): void;
     /** Runs `work` in the environment `environment` names, with the kept results found valid for that place. */
     inEnvironment<T>(context: EvalContext, node: number, environment: readonly NxCanonicalValue[], around: readonly NxCanonicalValue[], work: () => T): T;
     takeKept(evaluation: Evaluation, key: unknown, start: number): {
@@ -281,8 +304,17 @@ export declare class Engine implements EngineHooks {
     /** Runs `work` as no computation: what it makes belongs to no scope. */
     outside<T>(work: () => T): T;
 }
-/** The frame of a scope: each slot the scope binds, as a frame a computation may write to. */
-export declare function frameOf(scope: ScopeRef): NxCanonicalValue[];
+/** The frame of a scope, the cell each of its slots came from, and which slots are the owner's state. */
+export interface Framed {
+    readonly frame: NxCanonicalValue[];
+    readonly origins: (CellRef | undefined)[];
+    readonly state: readonly [number, number];
+}
+/**
+ * The frame of a scope: each slot the scope binds, from the cells along the scopes it is in, the
+ * nearest first, as a frame a computation may write to.
+ */
+export declare function frameOf(live: Live, scope: ScopeRef): Framed;
 /**
  * Whether two values are the same as a host would see them written: `-0` distinct from `0`, and a
  * NaN the same as nothing.

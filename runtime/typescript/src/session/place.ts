@@ -15,11 +15,12 @@ import type { LinkedModule } from "../link.js";
 import { finishProp, normalized, type Body, type Looped } from "./bodies.js";
 import { SV_ABSENT, SV_EMPTY, TYPE_ENTRY, eachString, numberValue, type Sv } from "./commit.js";
 import {
-  Class, internal, nested, onlyHole, streamKey, type Engine, type PropHoles, type StreamInfo,
+  Class, internal, nested, onlyHole, sameWritten, streamKey, type Engine, type PropHoles, type StreamInfo,
 } from "./engine.js";
+import { compRef } from "./journal.js";
 import {
-  aroundOf, depthOf, environmentOf, scopeAt, type BlockSlot, type ComponentSlot, type Ctx, type InstanceSlot, type Made,
-  type Placed, type RootSlot, type RowSlot, type Slot,
+  CellKind, NO_COMP, ROOT, aroundOf, cellRef, depthOf, environmentOf, newCell, scopeAt, type BlockSlot, type Cell, type ComponentSlot, type Ctx, type Id,
+  type InstanceSlot, type Item, type Made, type Placed, type Plain,
 } from "./live.js";
 import { NO_SITE, SiteKind, compareCodePoints, holeSite, site, type Site } from "./meter.js";
 import { DECLARED_ANY, Namespace, type Declared } from "./schema.js";
@@ -49,7 +50,7 @@ interface Spec {
 
 /** Takes a run of `count` node ids. */
 function ids(engine: Engine, count: number): number {
-  const base = engine.runs.allocate(count);
+  const base = engine.live.writableRuns.allocate(count);
   if (base === undefined || base + count >= NONE) {
     return internal("The session ran out of node ids.");
   }
@@ -59,16 +60,21 @@ function ids(engine: Engine, count: number): number {
 // ----------------------------------------------------------------------------------------- blocks
 
 /** A new block under `parent`, with no content yet. */
-function newBlock(parent: Slot, spec: Spec): BlockSlot {
+export function newBlock(engine: Engine, parent: Id, spec: Spec): Id {
   // A spec may be a block itself, so each member is named.
-  return {
-    kind: "block", parent, linked: spec.linked, module: spec.module, declaration: spec.declaration, node: spec.node, site: spec.site,
-    within: spec.within, body: spec.body, ctx: spec.ctx, content: { kind: "leaf", items: [] }, len: 0, listed: false,
-  };
+  return engine.live.insert(parent, {
+    kind: "block", linked: spec.linked, module: spec.module, declaration: spec.declaration, node: spec.node, site: spec.site,
+    within: spec.within, body: spec.body, ctx: spec.ctx, comp: NO_COMP, content: { kind: "leaf", items: [] }, len: 0, listed: false,
+  });
+}
+
+/** The block `id`, which is held. */
+function blockAt(engine: Engine, id: Id): BlockSlot {
+  return engine.live.block(id) ?? internal("A block of the live tree is gone.");
 }
 
 /** The block position of a node nested in `spec`'s: a branch, a loop body, a sequence element or a provide body. */
-function childSpec(engine: Engine, spec: Spec, node: number, items: boolean): Spec {
+export function childSpec(engine: Engine, spec: Spec, node: number, items: boolean): Spec {
   const kind = engine.statics.classOf(spec.module, node);
   return {
     linked: spec.linked,
@@ -89,7 +95,7 @@ function contextAt(engine: Engine, linked: LinkedModule, declaration: PreparedDe
 
 /**
  * Runs a computation of `block` over the frame of the block's scope, in the environment of its
- * position, charging one hole run at `at` first.
+ * position, charging one hole run at `at` first. What it read is the engine's `reads`.
  */
 function runBlock(engine: Engine, block: BlockSlot, at: Site | undefined, what: "condition" | "items" | "leaf" | { override: number }): unknown {
   const sites = at === undefined ? [] : [at];
@@ -99,9 +105,10 @@ function runBlock(engine: Engine, block: BlockSlot, at: Site | undefined, what: 
   const body: Body = typeof what === "string"
     ? { what, module: block.module, node: block.node, sites }
     : { what: "override", index: what.override, module: block.module, node: block.node, sites };
+  const live = engine.live;
   return engine.run(
-    block, scopeAt(block), environmentOf(block, false), aroundOf(block, false), block.within ?? at ?? block.site, block.ctx.ns,
-    (context) => engine.bodies.run(body, context, engine),
+    block, scopeAt(live, block.id), environmentOf(live, block.id, false), aroundOf(live, block.id, false),
+    block.within ?? at ?? block.site, block.ctx.ns, (context) => engine.bodies.run(body, context, engine),
   );
 }
 
@@ -116,98 +123,190 @@ function chargeBlock(engine: Engine, block: BlockSlot): void {
   }
 }
 
-/** Builds the content of a new block. */
-export function fill(engine: Engine, block: BlockSlot): void {
-  const image = block.linked.module.artifact;
-  const entry = image.entry("nodes", block.node);
-  switch (entry[0]) {
+/** Runs the condition of an if block, and returns the node of the branch taken. */
+export function runIf(engine: Engine, id: Id): number | undefined {
+  const block = blockAt(engine, id);
+  const taken = runBlock(engine, block, block.site, "condition") as number | undefined;
+  engine.record(compRef(id, 0));
+  return taken;
+}
+
+/** Builds the branch an if block took as its content. */
+export function buildBranch(engine: Engine, id: Id, taken: number | undefined): void {
+  const spec = blockAt(engine, id);
+  const body = taken === undefined ? undefined : newBlock(engine, id, childSpec(engine, spec, taken, false));
+  const block = engine.live.writableBlock(id);
+  block.content = { kind: "if", taken, body };
+  block.len = 0;
+  block.listed = true;
+  if (body !== undefined) {
+    fill(engine, body);
+    const built = blockAt(engine, body);
+    const after = engine.live.writableBlock(id);
+    after.len = built.len;
+    after.listed = built.listed;
+  }
+}
+
+/** Runs the items of a for block, and its keys, which must not repeat. */
+export function runFor(engine: Engine, id: Id): Looped {
+  const block = blockAt(engine, id);
+  const looped = runBlock(engine, block, block.site, "items") as Looped;
+  engine.record(compRef(id, 0));
+  if (looped.keys !== undefined) {
+    matchKeys(engine, block, looped, looped.keys);
+  }
+  return looped;
+}
+
+/** Builds one row of the for block `id` at `position`, and returns it; the block does not hold it yet. */
+export function buildRow(engine: Engine, id: Id, position: number, item: NxCanonicalValue, key: NxCanonicalValue | undefined): Id {
+  const block = blockAt(engine, id);
+  const entry = block.linked.module.artifact.entry("nodes", block.node);
+  const row = engine.live.insert(id, {
+    kind: "row", itemSlot: entry[1]!, indexSlot: entry[3] === NX_IR_NONE ? undefined : entry[3]!, item: newCell(item),
+    index: newCell(position), key, body: undefined,
+  });
+  // The row is counted when it is created, before its iteration is charged.
+  engine.countItems(1);
+  engine.meter.iteration(block.site ?? (metered ? engine.meter.site : NO_SITE));
+  const body = newBlock(engine, row, childSpec(engine, block, entry[6]!, true));
+  engine.live.writableRow(row).body = body;
+  fill(engine, body);
+  return row;
+}
+
+/** How many items of the stream a row's body is. */
+export function rowLen(engine: Engine, row: Id): number {
+  return engine.live.block(engine.live.row(row)?.body)?.len ?? 0;
+}
+
+/** Runs override `index` of a provide scope, and returns the `$env` entry it gives. */
+export function runOverride(engine: Engine, id: Id, index: number): NxCanonicalValue {
+  const block = blockAt(engine, id);
+  const cells = provideCells(block.linked.module.artifact.entry("nodes", block.node));
+  // An override is charged at its value's node.
+  const at = nodeSite(block.module, cells.overrides[index]!.value);
+  const value = runBlock(engine, block, at, { override: index }) as NxCanonicalValue;
+  engine.record(compRef(id, index + 1));
+  return value;
+}
+
+/** Runs the computation of a leaf, and returns its value. */
+export function runLeaf(engine: Engine, id: Id): NxCanonicalValue {
+  const block = blockAt(engine, id);
+  // A construction and deferred markup are no computation of the leaf's: the first costs nothing
+  // here, and the second charges its own capture.
+  const kind = engine.statics.classOf(block.module, block.node);
+  const at = block.body || kind === Class.block || kind === Class.hole ? block.site : undefined;
+  const value = runBlock(engine, block, at, "leaf") as NxCanonicalValue;
+  engine.record(compRef(id, 0));
+  return value;
+}
+
+/** What kind of block a node is. */
+export function blockKind(block: BlockSlot): "if" | "for" | "seq" | "provide" | "leaf" {
+  if (block.node === NX_IR_NONE) {
+    return "leaf";
+  }
+  switch (block.linked.module.artifact.entry("nodes", block.node)[0]) {
     case nodeKinds.if:
-    case nodeKinds.ifIs: {
-      const taken = runBlock(engine, block, block.site, "condition") as number | undefined;
-      const body = taken === undefined ? undefined : newBlock(block, childSpec(engine, block, taken, false));
-      block.content = { kind: "if", body };
-      block.len = 0;
-      block.listed = true;
-      if (body !== undefined) {
-        fill(engine, body);
-        block.len = body.len;
-        block.listed = body.listed;
-      }
-      return;
-    }
+    case nodeKinds.ifIs:
+      return "if";
     case nodeKinds.for:
-    case nodeKinds.forRange: {
-      const looped = runBlock(engine, block, block.site, "items") as Looped;
-      if (looped.keys !== undefined) {
-        matchKeys(engine, block, looped, looped.keys);
-      }
-      const rows: RowSlot[] = [];
+    case nodeKinds.forRange:
+      return "for";
+    case nodeKinds.array:
+      return "seq";
+    case nodeKinds.envProvide:
+      return "provide";
+    default:
+      return "leaf";
+  }
+}
+
+/** Builds the content of a new block. */
+export function fill(engine: Engine, id: Id): void {
+  const spec = blockAt(engine, id);
+  const image = spec.linked.module.artifact;
+  const live = engine.live;
+  switch (blockKind(spec)) {
+    case "if":
+      buildBranch(engine, id, runIf(engine, id));
+      return;
+    case "for": {
+      const looped = runFor(engine, id);
+      const block = live.writableBlock(id);
+      const rows: Id[] = [];
       block.content = { kind: "for", rows };
       block.listed = looped.listed;
-      const itemSlot = entry[1]!;
-      const indexSlot = entry[3] === NX_IR_NONE ? undefined : entry[3]!;
       for (let position = 0; position < looped.count; position += 1) {
-        const row: RowSlot = { kind: "row", parent: block, itemSlot, indexSlot, item: looped.item(position), index: position, body: undefined };
-        // The row is counted when it is created, before its iteration is charged.
-        engine.countItems(1);
-        engine.meter.iteration(block.site ?? (metered ? engine.meter.site : NO_SITE));
-        const body = newBlock(row, childSpec(engine, block, entry[6]!, true));
-        row.body = body;
-        fill(engine, body);
+        const row = buildRow(engine, id, position, looped.item(position), looped.keys?.[position]);
         rows.push(row);
-        block.len += body.len;
+        block.len += rowLen(engine, row);
       }
       return;
     }
-    case nodeKinds.array: {
-      chargeBlock(engine, block);
-      const elements: BlockSlot[] = [];
+    case "seq": {
+      chargeBlock(engine, spec);
+      const block = live.writableBlock(id);
+      const elements: Id[] = [];
       block.content = { kind: "seq", elements };
       block.listed = true;
-      for (const element of nested(image, block.node)) {
-        const child = newBlock(block, childSpec(engine, block, element, true));
+      for (const element of nested(image, spec.node)) {
+        const child = newBlock(engine, id, childSpec(engine, spec, element, true));
         fill(engine, child);
         elements.push(child);
-        block.len += child.len;
+        block.len += blockAt(engine, child).len;
       }
       return;
     }
-    case nodeKinds.envProvide: {
-      chargeBlock(engine, block);
-      const cells = provideCells(entry);
+    case "provide": {
+      chargeBlock(engine, spec);
+      const cells = provideCells(image.entry("nodes", spec.node));
       const count = cells.overrides.length;
       const entries: NxCanonicalValue[][] = [];
+      const comps = [];
       for (let index = 0; index < count; index += 1) {
         entries.push([]);
+        comps.push(NO_COMP);
       }
-      const content: Extract<BlockSlot["content"], { kind: "provide" }> = { kind: "provide", entries, body: undefined };
-      block.content = content;
+      live.writableBlock(id).content = { kind: "provide", entries, comps, body: undefined };
       for (let index = 0; index < count; index += 1) {
-        // An override is charged at its value's node.
-        const at = nodeSite(block.module, cells.overrides[index]!.value);
-        entries[index] = [runBlock(engine, block, at, { override: index }) as NxCanonicalValue];
+        const entry = runOverride(engine, id, index);
+        setEntry(engine, id, index, [entry]);
       }
-      const child = newBlock(block, childSpec(engine, block, cells.body, false));
-      content.body = child;
+      const child = newBlock(engine, id, childSpec(engine, spec, cells.body, false));
+      const block = live.writableBlock(id);
+      if (block.content.kind === "provide") {
+        block.content = { ...block.content, body: child };
+      }
       fill(engine, child);
-      block.len = child.len;
-      block.listed = child.listed;
+      const built = blockAt(engine, child);
+      block.len = built.len;
+      block.listed = built.listed;
       return;
     }
     default: {
-      // A construction and deferred markup are no computation of the leaf's: the first costs
-      // nothing here, and the second charges its own capture.
-      const kind = engine.statics.classOf(block.module, block.node);
-      const at = block.body || kind === Class.block || kind === Class.hole ? block.site : undefined;
-      const value = runBlock(engine, block, at, "leaf") as NxCanonicalValue;
-      const [values, listed] = itemsOf(engine, block, block.ctx, value, true);
-      fillLeaf(engine, block, block.ctx, values, listed);
+      const value = runLeaf(engine, id);
+      const [values, listed] = itemsOf(engine, blockAt(engine, id), spec.ctx, value, true);
+      fillLeaf(engine, id, spec.ctx, values, listed);
     }
   }
 }
 
+/** Sets the `$env` entries override `index` of a provide scope gave. */
+export function setEntry(engine: Engine, id: Id, index: number, entry: readonly NxCanonicalValue[]): void {
+  const block = engine.live.writableBlock(id);
+  if (block.content.kind === "provide") {
+    const entries = block.content.entries.slice();
+    entries[index] = entry;
+    block.content = { ...block.content, entries };
+  }
+}
+
 /** Charges one `key` event for each item's key and refuses a key an earlier item of the run has. */
-function matchKeys(engine: Engine, block: BlockSlot, looped: Looped, keys: readonly NxCanonicalValue[]): void {
+export function matchKeys(engine: Engine, block: BlockSlot, looped: Looped, keys: readonly NxCanonicalValue[]): void {
   const at = block.site ?? (metered ? engine.meter.site : NO_SITE);
   const seen = new Set<string>();
   keys.forEach((key, index) => {
@@ -241,7 +340,7 @@ function keyCost(value: NxCanonicalValue): number {
 const bits = new DataView(new ArrayBuffer(8));
 
 /** A value as a key tells data apart: what a host would see written, with a fragment by the template node it constructs and its captures. */
-function signature(engine: Engine, value: NxCanonicalValue): string {
+export function signature(engine: Engine, value: NxCanonicalValue): string {
   if (value === null) {
     return "[]";
   }
@@ -323,7 +422,7 @@ function duplicateKey(block: BlockSlot, item: NxCanonicalValue, key: NxCanonical
  * fragment of its markup, and every list spliced. The second result is whether the value was a
  * list.
  */
-function itemsOf(engine: Engine, block: BlockSlot, ctx: Ctx, value: NxCanonicalValue, normalize: boolean): [NxCanonicalValue[], boolean] {
+export function itemsOf(engine: Engine, block: BlockSlot, ctx: Ctx, value: NxCanonicalValue, normalize: boolean): [NxCanonicalValue[], boolean] {
   let fitted = value;
   if (normalize && ctx.field !== undefined) {
     fitted = normalized(engine, ctx.field, ctx.items, value);
@@ -368,30 +467,38 @@ function isFormula(value: NxCanonicalValue): value is Record<string, NxCanonical
  */
 function formula(engine: Engine, block: BlockSlot, held: Record<string, NxCanonicalValue>): NxCanonicalValue {
   const open = openContent(contextAt(engine, block.linked, block.declaration), undefined, held);
-  const environment = [...environmentOf(block, false), ...open.stamps];
+  const environment = [...environmentOf(engine.live, block.id, false), ...open.stamps];
   const value = engine.outside(() =>
     engine.inEnvironment(open.run, open.node, environment, open.around, () => evalNode(open.body, open.run)));
   return stampEnvironment(open.run, open.node, value, open.stamps, environmentIndex(engine.program));
 }
 
 /** Places the items of a new leaf. */
-function fillLeaf(engine: Engine, block: BlockSlot, ctx: Ctx, values: readonly NxCanonicalValue[], listed: boolean): void {
+export function fillLeaf(engine: Engine, id: Id, ctx: Ctx, values: readonly NxCanonicalValue[], listed: boolean): void {
   // A new leaf's items are counted together, before any is placed.
   engine.countItems(values.length);
-  const items: Placed[] = [];
+  const items: Item[] = [];
   let len = 0;
   for (const value of values) {
-    const placed = place(engine, block, value, ctx.hint, ctx.ns);
-    holdPlaced(engine, placed);
-    len += placedLen(placed);
-    items.push(placed);
+    const placed = placeItem(engine, id, value, ctx.hint, ctx.ns);
+    len += placedLen(engine, placed);
+    items.push({ value, placed });
   }
+  const block = engine.live.writableBlock(id);
   block.content = { kind: "leaf", items };
   block.len = len;
   block.listed = listed;
 }
 
-/** How many items of the stream a placed item is. */
+/** Places an item of a leaf, and counts the strings its values hold. */
+export function placeItem(engine: Engine, owner: Id, value: NxCanonicalValue, hint: Declared, ns: number): Placed {
+  const placed = place(engine, owner, value, hint, ns);
+  if (engine.bytes) {
+    holdPlaced(engine, placed);
+  }
+  return placed;
+}
+
 /** Counts every string occurrence in the values of an item a live node now holds. */
 export function holdPlaced(engine: Engine, placed: Placed): void {
   const tables = engine.tables;
@@ -419,8 +526,9 @@ export function holdPlaced(engine: Engine, placed: Placed): void {
   }
 }
 
-function placedLen(placed: Placed): number {
-  return placed.kind === "component" ? (placed.slot.body?.len ?? 0) : 1;
+/** How many items of the stream a placed item is. */
+export function placedLen(engine: Engine, placed: Placed): number {
+  return placed.kind === "component" ? (engine.live.block(engine.live.component(placed.id)?.body)?.len ?? 0) : 1;
 }
 
 // ---------------------------------------------------------------------------------------- placing
@@ -431,7 +539,7 @@ const inline = (value: Sv): Placed => ({ kind: "inline", value });
  * Places a value in a field, in a hole or at the root, under the block `owner`: every fragment it
  * holds is instantiated and every authored component's descriptor becomes a component instance.
  */
-function place(engine: Engine, owner: BlockSlot, value: NxCanonicalValue, hint: Declared, ns: number): Placed {
+export function place(engine: Engine, owner: Id, value: NxCanonicalValue, hint: Declared, ns: number): Placed {
   if (value === null) {
     return inline(SV_EMPTY);
   }
@@ -487,7 +595,7 @@ function place(engine: Engine, owner: BlockSlot, value: NxCanonicalValue, hint: 
   const record = value as Record<string, NxCanonicalValue>;
   const name = typeof record.$type === "string" ? record.$type : undefined;
   if (name === contentTypeName) {
-    return place(engine, owner, formula(engine, owner, record), hint, ns);
+    return place(engine, owner, formula(engine, blockAt(engine, owner), record), hint, ns);
   }
   if (name !== undefined && environmentIndex(engine.program).componentNames.has(name)) {
     return descriptor(engine, owner, record, name, ns);
@@ -496,20 +604,22 @@ function place(engine: Engine, owner: BlockSlot, value: NxCanonicalValue, hint: 
 }
 
 /** What an op names for something placed and kept: a node by its id, and an inline value whole. */
-function refs(placed: Placed): Sv {
+export function refs(engine: Engine, placed: Placed): Sv {
   switch (placed.kind) {
     case "inline":
       return placed.value;
     case "data":
       return { tag: "node", id: placed.node };
     case "instance":
-      return { tag: "node", id: placed.slot.base };
-    case "component":
-      return placed.slot.body === undefined ? SV_EMPTY : compose(placed.slot.body);
+      return { tag: "node", id: engine.live.instance(placed.id)?.base ?? NONE };
+    case "component": {
+      const body = engine.live.component(placed.id)?.body;
+      return body === undefined ? SV_EMPTY : compose(engine, body);
+    }
     case "list": {
       const out: Sv[] = [];
       for (const item of placed.items) {
-        refsInto(item, out);
+        refsInto(engine, item, out);
       }
       return out.length === 0 ? SV_EMPTY : { tag: "list", items: out };
     }
@@ -517,63 +627,68 @@ function refs(placed: Placed): Sv {
 }
 
 /** Appends the items of the stream a placed item is. */
-function refsInto(placed: Placed, out: Sv[]): void {
+export function refsInto(engine: Engine, placed: Placed, out: Sv[]): void {
   if (placed.kind === "component") {
-    if (placed.slot.body !== undefined) {
-      blockRefs(placed.slot.body, out);
+    const body = engine.live.component(placed.id)?.body;
+    if (body !== undefined) {
+      blockRefs(engine, body, out);
     }
   } else {
-    out.push(refs(placed));
+    out.push(refs(engine, placed));
   }
 }
 
 /** Appends the items of the stream a block's content is, in order. */
-function blockRefs(block: BlockSlot, out: Sv[]): void {
-  const content = block.content;
-  switch (content.kind) {
+export function blockRefs(engine: Engine, id: Id, out: Sv[]): void {
+  const live = engine.live;
+  const content = live.block(id)?.content;
+  switch (content?.kind) {
     case "leaf":
       for (const item of content.items) {
-        refsInto(item, out);
+        refsInto(engine, item.placed, out);
       }
       break;
     case "if":
     case "provide":
       if (content.body !== undefined) {
-        blockRefs(content.body, out);
+        blockRefs(engine, content.body, out);
       }
       break;
     case "seq":
       for (const element of content.elements) {
-        blockRefs(element, out);
+        blockRefs(engine, element, out);
       }
       break;
     case "for":
       for (const row of content.rows) {
-        if (row.body !== undefined) {
-          blockRefs(row.body, out);
+        const body = live.row(row)?.body;
+        if (body !== undefined) {
+          blockRefs(engine, body, out);
         }
       }
+      break;
+    default:
       break;
   }
 }
 
 /** The whole value of a block's content: its one item, a list of its items, or `empty`. */
-function compose(block: BlockSlot): Sv {
+export function compose(engine: Engine, id: Id): Sv {
   const items: Sv[] = [];
-  blockRefs(block, items);
+  blockRefs(engine, id, items);
   if (items.length === 0) {
     return SV_EMPTY;
   }
-  return items.length === 1 && !block.listed ? items[0]! : { tag: "list", items };
+  return items.length === 1 && engine.live.block(id)?.listed !== true ? items[0]! : { tag: "list", items };
 }
 
 function create(engine: Engine, type: number | undefined, fields: readonly (readonly [number, Placed])[], named: readonly (readonly [string, Placed])[]): Placed {
   engine.count(1);
   const node = ids(engine, 1);
   if (type === undefined) {
-    engine.emit({ op: "createOpen", node, named: named.map(([name, placed]) => [name, refs(placed)] as const) });
+    engine.emit({ op: "createOpen", node, named: named.map(([name, placed]) => [name, refs(engine, placed)] as const) });
   } else {
-    engine.emit({ op: "create", node, type, fields: fields.map(([index, placed]) => [index, refs(placed)] as const) });
+    engine.emit({ op: "create", node, type, fields: fields.map(([index, placed]) => [index, refs(engine, placed)] as const) });
   }
   return { kind: "data", node, type, fields, named };
 }
@@ -583,7 +698,7 @@ function create(engine: Engine, type: number | undefined, fields: readonly (read
  * indexes, an intrinsic element, or an open record by name. One that is a node, or holds one, is
  * created.
  */
-function data(engine: Engine, owner: BlockSlot, record: Record<string, NxCanonicalValue>, name: string | undefined, hint: Declared, ns: number): Placed {
+function data(engine: Engine, owner: Id, record: Record<string, NxCanonicalValue>, name: string | undefined, hint: Declared, ns: number): Placed {
   if (name === undefined) {
     return open(engine, owner, undefined, record, ns);
   }
@@ -615,7 +730,7 @@ function data(engine: Engine, owner: BlockSlot, record: Record<string, NxCanonic
   });
 }
 
-function element(engine: Engine, owner: BlockSlot, tag: string, record: Record<string, NxCanonicalValue>, around: number): Placed {
+function element(engine: Engine, owner: Id, tag: string, record: Record<string, NxCanonicalValue>, around: number): Placed {
   const ns = tag === "svg" ? Namespace.svg : tag === "math" ? Namespace.mathml : around;
   const childNs = ns === Namespace.svg && tag === "foreignObject" ? Namespace.html : ns;
   const key = engine.elementType(ns, tag);
@@ -641,7 +756,7 @@ function element(engine: Engine, owner: BlockSlot, tag: string, record: Record<s
   return create(engine, key, fields, []);
 }
 
-function open(engine: Engine, owner: BlockSlot, name: string | undefined, record: Record<string, NxCanonicalValue>, ns: number): Placed {
+function open(engine: Engine, owner: Id, name: string | undefined, record: Record<string, NxCanonicalValue>, ns: number): Placed {
   const entries: [string, Placed][] = [];
   if (name !== undefined) {
     entries.push([TYPE_ENTRY, inline({ tag: "string", value: name })]);
@@ -665,20 +780,26 @@ function open(engine: Engine, owner: BlockSlot, name: string | undefined, record
 // -------------------------------------------------------------------------------------- instances
 
 function madeOf(engine: Engine, fragment: NxFragment, ns: number): Made {
+  const captures: (readonly [number, Cell])[] = [];
+  fragment.frame.forEach((value, slot) => {
+    if (value !== undefined) {
+      captures.push([slot, newCell(value)]);
+    }
+  });
   return {
     linked: fragment.linked, module: engine.module(fragment.linked), declaration: fragment.declaration, node: fragment.node,
-    template: fragment.template, tnode: fragment.tnode, ns, frame: fragment.frame, stamps: fragment.stamps, around: fragment.around,
-    environment: fragment.environment, isData: fragment.isData,
+    template: fragment.template, tnode: fragment.tnode, ns, creator: fragment.scope as Made["creator"], through: fragment.through,
+    captures, stamps: fragment.stamps, around: fragment.around, environment: fragment.environment, isData: fragment.isData,
   };
 }
 
 /** Places a fragment: instantiates its template, or creates the component instance it describes. */
-function instantiate(engine: Engine, owner: BlockSlot, fragment: NxFragment, ns: number): Placed {
+function instantiate(engine: Engine, owner: Id, fragment: NxFragment, ns: number): Placed {
   const keyNs = fragment.ns ?? ns;
   const module = engine.module(fragment.linked);
   const stream = engine.stream(module, fragment.template, fragment.tnode, keyNs);
   const limit = engine.limits.maxInstanceDepth;
-  if (depthOf(owner, "instance") >= limit) {
+  if (depthOf(engine.live, owner, "instance") >= limit) {
     failLimit(
       { name: "maxInstanceDepth", value: limit }, `Template instances nest more than the ${limit} levels maxInstanceDepth allows.`,
       contextAt(engine, fragment.linked, fragment.declaration), fragment.node,
@@ -689,10 +810,13 @@ function instantiate(engine: Engine, owner: BlockSlot, fragment: NxFragment, ns:
     : instance(engine, owner, fragment, streamKey(module, fragment.template, fragment.tnode, keyNs), keyNs, stream);
 }
 
-function instance(engine: Engine, owner: BlockSlot, fragment: NxFragment, key: string, ns: number, info: StreamInfo): Placed {
+const noPlain = (count: number): Plain[] => Array.from({ length: count }, () => ({ comp: NO_COMP, values: [] }));
+
+function instance(engine: Engine, owner: Id, fragment: NxFragment, key: string, ns: number, info: StreamInfo): Placed {
   const made = madeOf(engine, fragment, ns);
   engine.meter.instantiation(metered ? site(made.module, SiteKind.template, fragment.template) : NO_SITE);
-  const slot: InstanceSlot = { kind: "instance", parent: owner, made, key, info, base: NONE, plain: info.plain.map(() => []), holes: [] };
+  const live = engine.live;
+  const id = live.insert(owner, { kind: "instance", made, key, info, base: NONE, plain: noPlain(info.plain.length), holes: [] });
   // A plain computation runs where the first hole it feeds stands among the holes, and before any
   // hole it feeds.
   const ran = info.plain.map(() => false);
@@ -701,7 +825,9 @@ function instance(engine: Engine, owner: BlockSlot, fragment: NxFragment, key: s
       return;
     }
     ran[index] = true;
-    slot.plain[index] = runPlain(engine, slot, info, index);
+    const values = runPlain(engine, id, info, index);
+    const slot = live.writableInstance(id);
+    slot.plain[index] = { comp: slot.plain[index]!.comp, values };
   };
   for (let index = 0; index < info.holes.length; index += 1) {
     const first = info.first[index] ?? NONE;
@@ -711,24 +837,35 @@ function instance(engine: Engine, owner: BlockSlot, fragment: NxFragment, key: s
         run(plain);
       }
     });
-    const block = holeBlock(slot, info, index);
-    slot.holes.push(block);
-    fillHole(engine, slot, info, index, block);
+    const block = holeBlock(engine, id, info, index);
+    live.writableInstance(id).holes.push(block);
+    fillHole(engine, id, info, index, block);
   }
   for (let plain = 0; plain < info.plain.length; plain += 1) {
     run(plain);
   }
-  // The nodes of a template instance whose holes hold their content, and its `INSTANCE`.
+  emitInstance(engine, id);
+  return { kind: "instance", id };
+}
+
+/** Takes the node ids of a template instance whose holes hold their content, and writes its `INSTANCE`. */
+export function emitInstance(engine: Engine, id: Id): void {
+  const live = engine.live;
+  const info = live.instance(id)!.info;
   engine.count(info.template.tnodes.length);
-  slot.base = ids(engine, info.addressable);
+  const base = ids(engine, info.addressable);
+  const slot = live.writableInstance(id);
+  slot.base = base;
+  live.own(base, info.addressable, id);
   engine.emit({
-    op: "instance", base: slot.base, key, template: info.template, values: info.holes.map((_, index) => holeValue(slot, info, index)),
+    op: "instance", base, key: slot.key, template: info.template, values: info.holes.map((_, index) => holeValue(engine, id, index)),
   });
-  return { kind: "instance", slot };
 }
 
 /** The whole value of a stream hole, as an `INSTANCE` writes it. */
-function holeValue(slot: InstanceSlot, info: StreamInfo, index: number): Sv {
+export function holeValue(engine: Engine, id: Id, index: number): Sv {
+  const slot = engine.live.instance(id)!;
+  const info = slot.info;
   const hole = info.holes[index]!;
   const block = slot.holes[index];
   if (block === undefined) {
@@ -736,11 +873,11 @@ function holeValue(slot: InstanceSlot, info: StreamInfo, index: number): Sv {
   }
   if (hole.layout) {
     const items: Sv[] = [];
-    blockRefs(block, items);
+    blockRefs(engine, block, items);
     return items.length === 0 ? SV_EMPTY : { tag: "list", items };
   }
-  const unset = hole.src.kind === "plain" && slot.plain[hole.src.plain]?.[hole.src.at] === undefined;
-  const value = compose(block);
+  const unset = hole.src.kind === "plain" && slot.plain[hole.src.plain]?.values[hole.src.at] === undefined;
+  const value = compose(engine, block);
   if (value.tag === "empty") {
     if (unset) {
       return SV_ABSENT;
@@ -752,10 +889,10 @@ function holeValue(slot: InstanceSlot, info: StreamInfo, index: number): Sv {
 }
 
 /** The block of a stream hole, before it has content. */
-function holeBlock(slot: InstanceSlot, info: StreamInfo, index: number): BlockSlot {
+function holeBlock(engine: Engine, id: Id, info: StreamInfo, index: number): Id {
   const hole = info.template.holes[index]!;
   const shape = info.holes[index]!;
-  const { linked, module, declaration, template } = slot.made;
+  const { linked, module, declaration, template } = engine.live.instance(id)!.made;
   const ctx: Ctx = {
     hint: shape.hint, ns: info.childNs[hole.tnode] ?? Namespace.html, field: shape.field, result: undefined, items: shape.layout,
   };
@@ -763,47 +900,52 @@ function holeBlock(slot: InstanceSlot, info: StreamInfo, index: number): BlockSl
   const src = shape.src;
   switch (src.kind) {
     case "block":
-      return newBlock(slot, { ...common, node: src.node, site: holeAt(module, template, src.hole), ctx });
+      return newBlock(engine, id, { ...common, node: src.node, site: holeAt(module, template, src.hole), ctx });
     case "inline":
-      return newBlock(slot, { ...common, node: src.node, site: nodeSite(module, src.node), ctx: { ...ctx, field: undefined } });
+      return newBlock(engine, id, { ...common, node: src.node, site: nodeSite(module, src.node), ctx: { ...ctx, field: undefined } });
     default:
-      return newBlock(slot, { ...common, node: NX_IR_NONE, site: undefined, ctx });
+      return newBlock(engine, id, { ...common, node: NX_IR_NONE, site: undefined, ctx });
   }
 }
 
-function fillHole(engine: Engine, slot: InstanceSlot, info: StreamInfo, index: number, block: BlockSlot): void {
+/** The fragment of the component a component hole of instance `id` constructs: it reads what the instance's fragment captured. */
+export function holeFragment(engine: Engine, id: Id, src: { readonly tnode: number; readonly node: number }): NxCanonicalValue {
+  const slot = engine.live.instance(id)!;
+  const made = slot.made;
+  const image = made.linked.module.artifact;
+  const entry = image.entry("nodes", src.node);
+  if (entry[0] !== nodeKinds.component) {
+    return internal("A component hole's node is no component.");
+  }
+  return new NxFragment(
+    made.linked, made.declaration, 0, src.node, made.template, src.tnode, image.string(entry[2]!), false, [], made.around, EMPTY,
+    EMPTY, made.ns, undefined, engine.live.scopeRef(id, false), true,
+  ).value;
+}
+
+function fillHole(engine: Engine, id: Id, info: StreamInfo, index: number, block: Id): void {
   const src = info.holes[index]!.src;
+  const ctx = blockAt(engine, block).ctx;
   switch (src.kind) {
     case "block":
     case "inline":
       fill(engine, block);
       return;
-    case "component": {
-      const made = slot.made;
-      const image = made.linked.module.artifact;
-      const entry = image.entry("nodes", src.node);
-      if (entry[0] !== nodeKinds.component) {
-        return internal("A component hole's node is no component.");
-      }
-      // The component's construction reads what the instance's fragment captured.
-      const fragment = new NxFragment(
-        made.linked, made.declaration, 0, src.node, made.template, src.tnode, image.string(entry[2]!), false, made.frame,
-        made.around, EMPTY, EMPTY, made.ns, undefined, { slot, body: false },
-      );
-      fillLeaf(engine, block, block.ctx, [fragment.value], false);
+    case "component":
+      fillLeaf(engine, block, ctx, [holeFragment(engine, id, src)], false);
       return;
-    }
     case "plain": {
-      const value = slot.plain[src.plain]?.[src.at];
-      const [values, listed] = value === undefined ? [[], true] as const : itemsOf(engine, block, block.ctx, value, false);
-      fillLeaf(engine, block, block.ctx, values, listed);
+      const value = engine.live.instance(id)!.plain[src.plain]?.values[src.at];
+      const [values, listed] = value === undefined ? [[], true] as const : itemsOf(engine, blockAt(engine, block), ctx, value, false);
+      fillLeaf(engine, block, ctx, values, listed);
     }
   }
 }
 
 /** Runs a plain computation of a template instance: a default, or a spread group. */
-function runPlain(engine: Engine, slot: InstanceSlot, info: StreamInfo, index: number): (NxCanonicalValue | undefined)[] {
-  const made = slot.made;
+export function runPlain(engine: Engine, id: Id, info: StreamInfo, index: number): (NxCanonicalValue | undefined)[] {
+  const live = engine.live;
+  const made = live.instance(id)!.made;
   const plain = info.plain[index]!;
   const at = holeAt(made.module, made.template, plain.hole);
   engine.meter.holeRun(at);
@@ -814,9 +956,10 @@ function runPlain(engine: Engine, slot: InstanceSlot, info: StreamInfo, index: n
       }
     : { what: "group", module: made.module, node: made.node, sites: [at], info: plain, template: made.template, construction: made.node };
   const value = engine.run(
-    made, { slot, body: false }, environmentOf(slot, true), made.around, at, made.ns,
+    made, live.scopeRef(id, false), environmentOf(live, id, true), made.around, at, made.ns,
     (context) => engine.bodies.run(body, context, engine),
   );
+  engine.record(compRef(id, index));
   return plain.kind === "default" ? [value as NxCanonicalValue] : (value as (NxCanonicalValue | undefined)[]);
 }
 
@@ -824,13 +967,13 @@ function runPlain(engine: Engine, slot: InstanceSlot, info: StreamInfo, index: n
 
 function newComponent(
   engine: Engine,
-  owner: Slot,
+  owner: Id,
   made: Made | undefined,
   linked: LinkedModule,
   declaration: PreparedDeclaration,
   name: string,
   ns: number,
-): ComponentSlot {
+): Id {
   const component = declaration.kind;
   if (component.tag !== "component") {
     return internal("A component instance names no component.");
@@ -839,16 +982,22 @@ function newComponent(
     fail("nx-ir-component", `Component '${name}' cannot be rendered because it has no body.`);
   }
   const limit = engine.limits.maxComponentDepth;
-  if (depthOf(owner, "component") >= limit) {
+  if (depthOf(engine.live, owner, "component") >= limit) {
     failLimit(
       { name: "maxComponentDepth", value: limit }, `Component instances nest more than the ${limit} levels maxComponentDepth allows.`,
       contextAt(engine, linked, declaration),
     );
   }
-  return {
-    kind: "component", parent: owner, made, linked, module: engine.module(linked), declaration, ns, props: [], state: [], plain: [],
+  return engine.live.insert(owner, {
+    kind: "component", made, linked, module: engine.module(linked), declaration, ns, props: [], state: [], emits: [], plain: [],
     carried: EMPTY, body: undefined,
-  };
+  });
+}
+
+/** How the template node of the component instance `id` gives its props. */
+export function propsAt(engine: Engine, id: Id): PropHoles | "whole" {
+  const made = engine.live.made(id) ?? internal("A component instance has no construction.");
+  return engine.propsOf(made.linked, made.template, made.tnode, made.node);
 }
 
 /**
@@ -856,7 +1005,7 @@ function newComponent(
  * gives, evaluated in the scope that made the fragment and the environment of its place, with its
  * content left as fragments.
  */
-function componentFragment(engine: Engine, owner: BlockSlot, fragment: NxFragment, keyNs: number, ns: number): Placed {
+function componentFragment(engine: Engine, owner: Id, fragment: NxFragment, keyNs: number, ns: number): Placed {
   const image = fragment.linked.module.artifact;
   const entry = image.entry("nodes", fragment.node);
   if (entry[0] !== nodeKinds.component) {
@@ -864,68 +1013,75 @@ function componentFragment(engine: Engine, owner: BlockSlot, fragment: NxFragmen
   }
   const name = image.string(entry[2]!);
   const target = resolveReference(fragment.linked, entry[1]!, name);
-  const slot = newComponent(engine, owner, madeOf(engine, fragment, keyNs), target.linked, target.declaration, name, ns);
+  const id = newComponent(engine, owner, madeOf(engine, fragment, keyNs), target.linked, target.declaration, name, ns);
+  const live = engine.live;
   const props = engine.propsOf(fragment.linked, fragment.template, fragment.tnode, fragment.node);
   if (props === "whole") {
-    slot.plain = [[]];
-    setProps(slot, runProps(engine, slot));
+    live.writableComponent(id).plain = noPlain(1);
+    setProps(engine, id, runProps(engine, id));
   } else {
     // The holes the construction wrote run first, then each default as its prop is reached, since
     // a default may read the props before it. That is the order of the IR template's hole list.
     const computations = props.holes.length + (props.fixed.length > 0 ? 1 : 0);
-    slot.plain = [];
-    for (let index = 0; index < computations; index += 1) {
-      slot.plain.push([]);
-    }
+    live.writableComponent(id).plain = noPlain(computations);
     for (let index = 0; index < computations; index += 1) {
       if (props.holes[index]?.default !== true) {
-        runProp(engine, slot, props, index);
+        runProp(engine, id, props, index);
       }
     }
     props.props.forEach((parts, prop) => {
       const only = onlyHole(parts);
       if (only !== undefined && props.holes[only]?.default === true) {
-        runProp(engine, slot, props, only);
+        runProp(engine, id, props, only);
       }
-      slot.props.push(propValue(engine, slot, props, prop));
+      const value = propValue(engine, id, props, prop);
+      live.writableComponent(id).props.push(newCell(value));
     });
+    setEmits(engine, id, props);
   }
-  start(engine, slot);
-  return { kind: "component", slot };
+  start(engine, id);
+  return { kind: "component", id };
 }
 
 /**
  * Runs one computation of a component instance's template node and keeps what it gave: a hole,
  * which is one hole run, or the node's literals and child constructions.
  */
-function runProp(engine: Engine, slot: ComponentSlot, holes: PropHoles, index: number): void {
+export function runProp(engine: Engine, id: Id, holes: PropHoles, index: number): void {
+  const live = engine.live;
+  const slot = live.component(id) ?? internal("A component instance is gone.");
   const made = slot.made ?? internal("A component instance has no construction.");
   const hole = holes.holes[index];
   // A default that reads the props before it runs over the instance's props.
-  const scope = { slot, body: hole !== undefined && hole.default && hole.reads };
-  const environment = environmentOf(slot, true);
+  const scope = live.scopeRef(id, hole !== undefined && hole.default && hole.reads);
+  const environment = environmentOf(live, id, true);
+  let values: NxCanonicalValue[];
   if (hole === undefined) {
     const body: Body = { what: "fixed", module: made.module, node: made.node, sites: [], nodes: holes.fixed };
-    slot.plain[index] = engine.run(
+    values = engine.run(
       made, scope, environment, made.around, undefined, made.ns, (context) => engine.bodies.run(body, context, engine),
     ) as NxCanonicalValue[];
-    return;
+  } else {
+    const at = holeAt(made.module, made.template, holes.first + index);
+    engine.meter.holeRun(at);
+    const body: Body = {
+      what: "prop", module: made.module, node: made.node, sites: [at], holes, index, construction: made.node,
+      target: { linked: slot.linked, declaration: slot.declaration },
+    };
+    values = [
+      engine.run(made, scope, environment, made.around, at, made.ns, (context) => engine.bodies.run(body, context, engine)) as NxCanonicalValue,
+    ];
   }
-  const at = holeAt(made.module, made.template, holes.first + index);
-  engine.meter.holeRun(at);
-  const body: Body = {
-    what: "prop", module: made.module, node: made.node, sites: [at], holes, index, construction: made.node,
-    target: { linked: slot.linked, declaration: slot.declaration },
-  };
-  slot.plain[index] = [
-    engine.run(made, scope, environment, made.around, at, made.ns, (context) => engine.bodies.run(body, context, engine)) as NxCanonicalValue,
-  ];
+  engine.record(compRef(id, index));
+  const written = live.writableComponent(id);
+  written.plain[index] = { comp: written.plain[index]!.comp, values };
 }
 
 /** The value of prop `prop` of a component instance, from what the computations of its template node gave. */
-function propValue(engine: Engine, slot: ComponentSlot, holes: PropHoles, prop: number): NxCanonicalValue {
+export function propValue(engine: Engine, id: Id, holes: PropHoles, prop: number): NxCanonicalValue {
+  const slot = engine.live.component(id) ?? internal("A component instance is gone.");
   const parts = holes.props[prop] ?? internal("A component's template node has no such prop.");
-  const given = (index: number, at: number): NxCanonicalValue => slot.plain[index]?.[at] ?? [];
+  const given = (index: number, at: number): NxCanonicalValue => slot.plain[index]?.values[at] ?? [];
   const values = parts.parts.map((part) => ("hole" in part ? given(part.hole, 0) : given(holes.holes.length, part.fixed)));
   if (onlyHole(parts) !== undefined) {
     return values[0] ?? [];
@@ -946,13 +1102,23 @@ function propValue(engine: Engine, slot: ComponentSlot, holes: PropHoles, prop: 
   return engine.outside(() => finishProp(engine, at, parts.content, values));
 }
 
+/** Binds each emit of a component instance to the handler its hole gave. */
+export function setEmits(engine: Engine, id: Id, holes: PropHoles): void {
+  const slot = engine.live.writableComponent(id);
+  slot.emits = holes.emits.map((hole) => {
+    const given = hole === undefined ? undefined : slot.plain[hole]?.values[0];
+    return given !== undefined && isActionHandler(given) ? given : undefined;
+  });
+}
+
 /**
  * Runs the one computation of a component instance's template node whose props are one evaluation:
  * its construction, which gives the descriptor whose fields are the props. Each hole of the node
  * is one hole run.
  */
-function runProps(engine: Engine, slot: ComponentSlot): Record<string, NxCanonicalValue> {
-  const made = slot.made ?? internal("A component instance has no construction.");
+export function runProps(engine: Engine, id: Id): Record<string, NxCanonicalValue> {
+  const live = engine.live;
+  const made = live.made(id) ?? internal("A component instance has no construction.");
   const found = engine.statics.template(made.module, made.template)?.nodes[made.tnode];
   const sites: Site[] = [];
   if (found !== undefined) {
@@ -964,48 +1130,79 @@ function runProps(engine: Engine, slot: ComponentSlot): Record<string, NxCanonic
   }
   const body: Body = { what: "props", module: made.module, node: made.node, sites };
   const value = engine.run(
-    made, { slot, body: false }, environmentOf(slot, true), made.around, undefined, made.ns,
+    made, live.scopeRef(id, false), environmentOf(live, id, true), made.around, undefined, made.ns,
     (context) => engine.bodies.run(body, context, engine),
   ) as NxCanonicalValue;
+  engine.record(compRef(id, 0));
   if (!isObject(value) || value instanceof NxFragment) {
     return internal("A component's construction gave no descriptor.");
   }
   return value;
 }
 
-/** Writes a component instance's props and the layers its descriptor carried from the descriptor's fields. */
-function setProps(slot: ComponentSlot, descriptor: Record<string, NxCanonicalValue>): void {
+/**
+ * Writes a component instance's props, its emits and the layers its descriptor carried from the
+ * descriptor's fields. The props of an instance that has some are written as cells are, so their
+ * readers run again.
+ */
+export function setProps(engine: Engine, id: Id, descriptor: Record<string, NxCanonicalValue>): void {
+  const live = engine.live;
+  const slot = live.component(id) ?? internal("A component instance is gone.");
   const component = slot.declaration.kind;
   if (component.tag !== "component") {
     return internal("A component instance names no component.");
   }
-  slot.props = component.props.map((field) => (Object.prototype.hasOwnProperty.call(descriptor, field.name) ? descriptor[field.name]! : []));
+  const first = slot.props.length === 0;
+  const given = (name: string): NxCanonicalValue | undefined =>
+    (Object.prototype.hasOwnProperty.call(descriptor, name) ? descriptor[name] : undefined);
+  component.props.forEach((field, prop) => {
+    const value = given(field.name) ?? [];
+    if (first) {
+      live.writableComponent(id).props.push(newCell(value));
+    } else {
+      engine.write(cellRef(CellKind.prop, id, prop), value);
+    }
+  });
   const carried = descriptor[environmentField];
-  slot.carried = Array.isArray(carried) ? carried : EMPTY;
+  const entries: readonly NxCanonicalValue[] = Array.isArray(carried) ? carried : EMPTY;
+  const written = live.writableComponent(id);
+  written.emits = component.emits.map((emit) => {
+    const handler = given(`on${emit.name}`);
+    return handler !== undefined && isActionHandler(handler) ? handler : undefined;
+  });
+  const old = written.carried;
+  written.carried = entries;
+  if (!first && !sameWritten(old, entries)) {
+    engine.markEntries(id, old, entries, false);
+  }
 }
 
 /**
  * Starts a component instance whose props are set: its state from its defaults, evaluated once and
  * forced at every depth, and its body.
  */
-function start(engine: Engine, slot: ComponentSlot): void {
+export function start(engine: Engine, id: Id): void {
+  const live = engine.live;
+  const slot = live.component(id) ?? internal("A component instance is gone.");
   const component = slot.declaration.kind;
   if (component.tag !== "component" || component.body < 0) {
     return internal("A component instance has no body.");
   }
   const at = metered ? site(slot.module, SiteKind.component, slot.declaration.index) : NO_SITE;
   engine.meter.component(at);
-  const block = newBlock(slot, {
+  const block = newBlock(engine, id, {
     linked: slot.linked, module: slot.module, declaration: slot.declaration, node: component.body,
     site: nodeSite(slot.module, component.body), within: undefined, body: true,
     ctx: { hint: DECLARED_ANY, ns: slot.ns, field: undefined, result: undefined, items: false },
   });
-  slot.body = block;
+  live.writableComponent(id).body = block;
   const body: Body = { what: "state", module: slot.module, node: NX_IR_NONE, sites: [], component: slot.declaration };
-  slot.state = engine.run(
-    { linked: slot.linked, declaration: slot.declaration, node: component.body }, { slot, body: true }, environmentOf(block, false),
-    EMPTY, at, slot.ns, (context) => engine.bodies.run(body, context, engine),
+  // The state's defaults are evaluated once: what they read is no record of any computation.
+  const state = engine.run(
+    { linked: slot.linked, declaration: slot.declaration, node: component.body }, live.scopeRef(id, true),
+    environmentOf(live, block, false), EMPTY, at, slot.ns, (context) => engine.bodies.run(body, context, engine),
   ) as NxCanonicalValue[];
+  live.writableComponent(id).state = (engine.seeded(id, state) ?? state).map(newCell);
   fill(engine, block);
 }
 
@@ -1033,7 +1230,7 @@ function componentNamed(engine: Engine, name: string): { linked: LinkedModule; d
  * it. The descriptor may be a host's, so its props are normalized as a component's props are at
  * the boundary and its `$env` entries are checked to be this program's.
  */
-function descriptor(engine: Engine, owner: BlockSlot, record: Record<string, NxCanonicalValue>, name: string, ns: number): Placed {
+function descriptor(engine: Engine, owner: Id, record: Record<string, NxCanonicalValue>, name: string, ns: number): Placed {
   const found = componentNamed(engine, name);
   if (found === undefined) {
     fail("nx-ir-component", `Component '${name}' was not found.`);
@@ -1052,7 +1249,7 @@ function descriptor(engine: Engine, owner: BlockSlot, record: Record<string, NxC
     }
     bundleEntriesOf(context, node, carried, environmentIndex(engine.program), []);
   }
-  const environment = [...environmentOf(owner, true), ...(Array.isArray(carried) ? carried : [])];
+  const environment = [...environmentOf(engine.live, owner, true), ...(Array.isArray(carried) ? carried : [])];
   const path = `${name} props`;
   const supplied: Record<string, NxCanonicalValue> = {};
   for (const [field, value] of Object.entries(record)) {
@@ -1067,14 +1264,63 @@ function descriptor(engine: Engine, owner: BlockSlot, record: Record<string, NxC
   engine.outside(() =>
     engine.inEnvironment(context, node, environment, EMPTY, () =>
       normalizeFields(engine.program, linked, declaration, component.props, fields, frame, path, false, engine.evaluation)));
-  const slot = newComponent(engine, owner, undefined, linked, declaration, name, ns);
-  slot.props = component.props.map((_, index) => frame[index] ?? []);
+  const id = newComponent(engine, owner, undefined, linked, declaration, name, ns);
+  const slot = engine.live.writableComponent(id);
+  slot.props = component.props.map((_, index) => newCell(frame[index] ?? []));
   slot.carried = Array.isArray(carried) ? carried : EMPTY;
-  start(engine, slot);
-  return { kind: "component", slot };
+  start(engine, id);
+  return { kind: "component", id };
 }
 
 // ------------------------------------------------------------------------------------------- root
+
+/** The root function's parameters bound from the host's arguments, as cells by slot. */
+export function rootArguments(engine: Engine, found: PreparedDeclaration, args: NxHostRecord): (readonly [number, Cell])[] {
+  const entry = engine.program.entry;
+  const module = engine.module(entry);
+  const at = metered ? site(module, SiteKind.function, found.index) : NO_SITE;
+  const outer = metered ? engine.meter.enter(at) : undefined;
+  let frame: NxCanonicalValue[];
+  try {
+    frame = engine.bodies.run(
+      { what: "arguments", module, node: NX_IR_NONE, sites: [], function: found, arguments: args }, contextAt(engine, entry, found), engine,
+    ) as NxCanonicalValue[];
+  } finally {
+    if (outer !== undefined) {
+      engine.meter.enter(outer);
+    }
+  }
+  const cells: (readonly [number, Cell])[] = [];
+  frame.forEach((value, slot) => {
+    if (value !== undefined) {
+      cells.push([slot, newCell(value)]);
+    }
+  });
+  return cells;
+}
+
+/** The props of the root component normalized from the host's arguments, by prop. */
+export function rootProps(engine: Engine, root: string, component: PreparedDeclaration, args: NxHostRecord): NxCanonicalValue[] {
+  const kind = component.kind;
+  if (kind.tag !== "component") {
+    return internal("A component instance names no component.");
+  }
+  const entry = engine.program.entry;
+  const path = `${root} props`;
+  const read = withoutEnvironment(readHostRecord(args, path));
+  const { fields } = splitHandlerProperties(entry, component, resolveParentHandlersInProps(read, undefined, path), path);
+  const frame: NxCanonicalValue[] = [];
+  normalizeFields(engine.program, entry, component, kind.props, fields, frame, path, false, engine.evaluation);
+  return kind.props.map((_, index) => frame[index] ?? []);
+}
+
+/** The whole value of the root's content. */
+export function rootValue(engine: Engine): Sv {
+  const live = engine.live;
+  const child = live.root.child;
+  const body = child === undefined ? undefined : live.component(child) !== undefined ? live.component(child)!.body : child;
+  return body === undefined ? SV_EMPTY : compose(engine, body);
+}
 
 /**
  * Builds the root entrypoint `root` of the entry module with `args` by name, and writes the op
@@ -1083,43 +1329,28 @@ function descriptor(engine: Engine, owner: BlockSlot, record: Record<string, NxC
 export function buildRoot(engine: Engine, root: string, args: NxHostRecord): void {
   const program = engine.program;
   const entry = program.entry;
-  const slot: RootSlot = { kind: "root", parent: undefined, frame: [] };
+  const live = engine.live;
   const ctx: Ctx = { hint: DECLARED_ANY, ns: Namespace.html, field: undefined, result: undefined, items: false };
   const module = engine.module(entry);
-  let body: BlockSlot | undefined;
   const found = program.functionEntrypoints.get(root);
   const component = program.componentEntrypoints.get(root);
   if (found !== undefined && found.kind.tag === "function") {
     const at = metered ? site(module, SiteKind.function, found.index) : NO_SITE;
-    const outer = metered ? engine.meter.enter(at) : undefined;
-    try {
-      slot.frame = engine.bodies.run(
-        { what: "arguments", module, node: NX_IR_NONE, sites: [], function: found, arguments: args }, contextAt(engine, entry, found), engine,
-      ) as NxCanonicalValue[];
-    } finally {
-      if (outer !== undefined) {
-        engine.meter.enter(outer);
-      }
-    }
-    body = newBlock(slot, {
+    live.writableRoot.args = rootArguments(engine, found, args);
+    const body = newBlock(engine, ROOT, {
       linked: entry, module, declaration: found, node: found.kind.body, site: nodeSite(module, found.kind.body), within: at, body: true,
       ctx: { ...ctx, result: { linked: entry, declaration: found } },
     });
+    live.writableRoot.child = body;
     fill(engine, body);
   } else if (component !== undefined && component.kind.tag === "component") {
-    const path = `${root} props`;
-    const read = withoutEnvironment(readHostRecord(args, path));
-    const { fields } = splitHandlerProperties(entry, component, resolveParentHandlersInProps(read, undefined, path), path);
-    const frame: NxCanonicalValue[] = [];
-    normalizeFields(program, entry, component, component.kind.props, fields, frame, path, false, engine.evaluation);
-    const instance = newComponent(engine, slot, undefined, entry, component, root, Namespace.html);
-    instance.props = component.kind.props.map((_, index) => frame[index] ?? []);
-    start(engine, instance);
-    body = instance.body;
+    const props = rootProps(engine, root, component, args);
+    const id = newComponent(engine, ROOT, undefined, entry, component, root, Namespace.html);
+    live.writableComponent(id).props = props.map(newCell);
+    live.writableRoot.child = id;
+    start(engine, id);
   } else {
     fail("nx-ir-missing-entrypoint", `Root entrypoint '${root}' was not found.`);
   }
-  engine.emit({ op: "root", value: body === undefined ? SV_EMPTY : compose(body) });
+  engine.emit({ op: "root", value: rootValue(engine) });
 }
-
-export type { ActionHandlerValue };

@@ -33,17 +33,27 @@ import {
   type StreamTemplate,
 } from "./derive.js";
 import type { SOp } from "./commit.js";
-import { sameScope, type FieldRef, type ScopeRef, type Slot } from "./live.js";
+import { CellKind, Live, cellRef, sameScope, scopeAt, type Cell, type CellRef, type FieldRef, type Id, type ScopeRef } from "./live.js";
 import { Meter, NO_SITE, SiteKind, site, type Site } from "./meter.js";
 import type { SessionLimits } from "./options.js";
 import { Namespace, Schema, TypeKind, elementShapes, linkOrder, type Declared } from "./schema.js";
-import { Journaled } from "./journal.js";
-import { NodeRuns } from "./tables.js";
+import { Journaled, type CompRef } from "./journal.js";
 
 declare const METERED: boolean | undefined;
 const metered: boolean = typeof METERED === "undefined" ? true : METERED;
 
 const TEMPLATES = "nx-ir-templates";
+
+/** What a computation read: the cells, its direct inputs of the environment, and what it made that holds its place. */
+export interface Reads {
+  readonly cells: readonly CellRef[];
+  readonly inputs: readonly KeptInput[];
+  readonly overridden: boolean;
+  readonly captured: boolean;
+}
+
+const NO_READS: Reads = { cells: [], inputs: [], overridden: false, captured: false };
+const NO_ORIGINS: readonly (CellRef | undefined)[] = [];
 
 export function internal(message: string): never {
   return fail(TEMPLATES, message);
@@ -803,16 +813,21 @@ export class Engine implements EngineHooks {
   keyNs: number = Namespace.html;
   /** The scope of the computation running. */
   current: ScopeRef | undefined;
+  /** The cells the slots of the running computation's frame came from, and the cells it read besides. */
+  #origins: readonly (CellRef | undefined)[] = [];
+  #extra: CellRef[] = [];
+  /** What the last computation to end read. */
+  reads: Reads = NO_READS;
+  /** The live tree the call works on. */
+  live = new Live();
+  /** The node id runs the call freed, which the next batch gives back. */
+  released: (readonly [number, number])[] = [];
   /** The environment of the computation running, and how many entries of what a handler would capture now were captured before it started. */
   #scope: readonly [readonly NxCanonicalValue[], number] = [EMPTY, 0];
   /** Whether the evaluation under way made a fragment or a handler that captures the overrides around it, data, or anything that belongs to its scope. */
   readonly flags: Flags = { captured: false, madeData: false, madeScoped: false };
-  readonly runs = new NodeRuns();
-  readonly tables = new Journaled();
-  readonly ops: SOp[] = [];
-  liveNodes = 0;
-  /** The rows of for blocks and the items of leaves the build holds: what `maxLiveItems` bounds. */
-  liveItems = 0;
+  tables = new Journaled();
+  ops: SOp[] = [];
   /** The results kept from one computation to the next, by derived result. */
   readonly #kept = new Map<unknown, Variant[]>();
   /** Which variants hold at the place the build stands at. */
@@ -825,7 +840,7 @@ export class Engine implements EngineHooks {
   constructor(
     readonly program: NxPreparedProgram,
     readonly limits: SessionLimits,
-    readonly evaluation: Evaluation,
+    public evaluation: Evaluation,
     readonly bodies: HoleBodies,
   ) {
     this.statics = statics(program);
@@ -843,16 +858,16 @@ export class Engine implements EngineHooks {
    * takes it above `maxLiveNodes`, as the Rust runtime's does.
    */
   count(count: number): void {
-    this.liveNodes += count;
-    if (this.liveNodes > this.limits.maxLiveNodes) {
+    this.live.liveNodes += count;
+    if (this.live.liveNodes > this.limits.maxLiveNodes) {
       pastLimit("maxLiveNodes", this.limits.maxLiveNodes, "live nodes");
     }
   }
 
   /** Counts `count` more live items, created at once: a row of a for block, or the items of a leaf. */
   countItems(count: number): void {
-    this.liveItems += count;
-    if (this.liveItems > this.limits.maxLiveItems) {
+    this.live.liveItems += count;
+    if (this.live.liveItems > this.limits.maxLiveItems) {
       pastLimit("maxLiveItems", this.limits.maxLiveItems, "live items");
     }
   }
@@ -938,14 +953,21 @@ export class Engine implements EngineHooks {
     }
     const frame: NxCanonicalValue[] = [];
     const held = context.frame;
+    // In the computation's own frame a slot that is a cell of the scope is read from there when a
+    // hole runs, and is no capture.
+    const through = this.current !== undefined && held === context.evaluation.renderFrame;
+    const origins = through ? this.#origins : NO_ORIGINS;
     for (const slot of this.statics.slots(context.linked, index)) {
+      if (origins[slot] !== undefined) {
+        continue;
+      }
       if (slot < held.length && held[slot] !== undefined) {
         frame[slot] = held[slot]!;
       }
     }
     return new NxFragment(
       context.linked, context.declaration, context.depth, index, template, tnode, typeName, isData, frame, around, environment,
-      EMPTY, tnode !== 0 ? this.keyNs : undefined, undefined, this.current,
+      EMPTY, tnode !== 0 ? this.keyNs : undefined, undefined, this.current, through,
     ).value;
   }
 
@@ -1017,7 +1039,7 @@ export class Engine implements EngineHooks {
    */
   forced(context: EvalContext, fragment: NxFragment): NxCanonicalValue {
     const inner: EvalContext = {
-      program: this.program, linked: fragment.linked, declaration: fragment.declaration, frame: [...fragment.frame],
+      program: this.program, linked: fragment.linked, declaration: fragment.declaration, frame: this.fragmentFrame(fragment),
       evaluation: context.evaluation, depth: fragment.depth,
     };
     const result = forcing(context.evaluation, () =>
@@ -1025,6 +1047,52 @@ export class Engine implements EngineHooks {
         ? this.inEnvironment(inner, fragment.node, fragment.environment, fragment.around, () => evalPlain(fragment.node, inner))
         : withRunEnvironment(inner, fragment.node, fragment.stamps, fragment.around, () => evalPlain(fragment.node, inner)));
     return stampEnvironment(inner, fragment.node, result, fragment.stamps, environmentIndex(this.program));
+  }
+
+  /**
+   * The frame a fragment's nodes read: what it captured, and for the slots it left to its scope
+   * the scope's cells as they stand, each a read of the computation running.
+   */
+  fragmentFrame(fragment: NxFragment): NxCanonicalValue[] {
+    const frame = [...fragment.frame];
+    const scope = fragment.scope as ScopeRef | undefined;
+    if (scope === undefined || !fragment.through) {
+      return frame;
+    }
+    if (!this.live.alive(scope)) {
+      return internal("A fragment outlived the scope it was made in.");
+    }
+    const framed = frameOf(this.live, scope);
+    for (const slot of this.statics.slots(fragment.linked, fragment.node)) {
+      if (frame[slot] !== undefined) {
+        continue;
+      }
+      const value = framed.frame[slot];
+      if (value !== undefined) {
+        frame[slot] = value;
+        const cell = framed.origins[slot];
+        if (cell !== undefined && this.current !== undefined) {
+          this.#extra.push(cell);
+        }
+      }
+    }
+    return frame;
+  }
+
+  /** Whether the session writes byte batches, and so counts the strings live values hold. */
+  bytes = true;
+  /** Writes a cell during a flush; the flush sets it. */
+  write: (cell: CellRef, value: NxCanonicalValue) => void = () => internal("A cell was written outside a flush.");
+  /** Marks the readers of the environment entries a slot supplies; the flush sets it. */
+  markEntries: (id: Id, old: readonly NxCanonicalValue[], now: readonly NxCanonicalValue[], around: boolean) => void = () => undefined;
+  /** The state a component instance starts from in place of its defaults, when the call rebuilds what it held. */
+  seeded: (id: Id, state: readonly NxCanonicalValue[]) => NxCanonicalValue[] | undefined = () => undefined;
+
+  /** Records what the last computation to end read as the record of `at`, and clears its mark. */
+  record(at: CompRef): void {
+    const reads = this.reads;
+    this.tables.clearMark(at);
+    this.live.record(at, reads.cells, reads.inputs, reads.overridden, reads.captured, 0);
   }
 
   // ------------------------------------------------------------------------------- kept results
@@ -1277,12 +1345,17 @@ export class Engine implements EngineHooks {
     ns: number,
     work: (context: EvalContext) => T,
   ): T {
+    const framed = frameOf(this.live, scope);
+    const evaluation = this.evaluation;
     const context: EvalContext = {
-      program: this.program, linked: where.linked, declaration: where.declaration, frame: frameOf(scope),
-      evaluation: this.evaluation, depth: 0,
+      program: this.program, linked: where.linked, declaration: where.declaration, frame: framed.frame, evaluation, depth: 0,
     };
     const outerCurrent = this.current;
+    const outerOrigins = this.#origins;
+    const outerExtra = this.#extra;
     this.current = scope;
+    this.#origins = framed.origins;
+    this.#extra = [];
     const outerSite = metered && at !== undefined ? this.meter.enter(at) : undefined;
     const outerNs = this.keyNs;
     this.keyNs = ns;
@@ -1292,9 +1365,44 @@ export class Engine implements EngineHooks {
     this.flags.captured = false;
     this.flags.madeData = false;
     this.flags.madeScoped = false;
+    const outerFrame = evaluation.renderFrame;
+    const outerRead = evaluation.renderRead;
+    const outerState = evaluation.renderState;
+    evaluation.renderFrame = framed.frame;
+    evaluation.renderRead = [];
+    evaluation.renderState = framed.state;
+    const tracks = evaluation.env.tracks;
+    const track: EnvironmentTrack = { leaves: new Set(), low: undefined, inputs: [] };
+    tracks?.push(track);
+    const depth = tracks?.length;
     try {
-      return this.inEnvironment(context, where.node, environment, around, () => work(context));
+      const value = this.inEnvironment(context, where.node, environment, around, () => work(context));
+      const read = evaluation.renderRead;
+      const cells: CellRef[] = [];
+      for (let slot = 0; slot < read.length; slot += 1) {
+        if (read[slot] === true) {
+          const cell = framed.origins[slot];
+          if (cell !== undefined) {
+            cells.push(cell);
+          }
+        }
+      }
+      for (const cell of this.#extra) {
+        if (!cells.includes(cell)) {
+          cells.push(cell);
+        }
+      }
+      this.reads = {
+        cells, inputs: track.inputs, overridden: track.low !== undefined || this.flags.madeData, captured: this.flags.captured,
+      };
+      return value;
     } finally {
+      if (tracks !== undefined && depth !== undefined) {
+        tracks.length = depth - 1;
+      }
+      evaluation.renderFrame = outerFrame;
+      evaluation.renderRead = outerRead;
+      evaluation.renderState = outerState;
       Object.assign(this.flags, outerFlags);
       this.#scope = outerScope;
       this.keyNs = outerNs;
@@ -1302,6 +1410,8 @@ export class Engine implements EngineHooks {
         this.meter.enter(outerSite);
       }
       this.current = outerCurrent;
+      this.#origins = outerOrigins;
+      this.#extra = outerExtra;
     }
   }
 
@@ -1317,31 +1427,80 @@ export class Engine implements EngineHooks {
   }
 }
 
-/** The frame of a scope: each slot the scope binds, as a frame a computation may write to. */
-export function frameOf(scope: ScopeRef): NxCanonicalValue[] {
-  const slot: Slot = scope.slot;
-  switch (slot.kind) {
-    case "root":
-      return [...slot.frame];
-    case "row": {
-      let under: Slot = slot.parent;
-      while (under.kind === "block") {
-        under = under.parent;
-      }
-      const frame = frameOf({ slot: under, body: under.kind !== "instance" });
-      frame[slot.itemSlot] = slot.item;
-      if (slot.indexSlot !== undefined) {
-        frame[slot.indexSlot] = slot.index;
-      }
-      return frame;
+/** The frame of a scope, the cell each of its slots came from, and which slots are the owner's state. */
+export interface Framed {
+  readonly frame: NxCanonicalValue[];
+  readonly origins: (CellRef | undefined)[];
+  readonly state: readonly [number, number];
+}
+
+/**
+ * The frame of a scope: each slot the scope binds, from the cells along the scopes it is in, the
+ * nearest first, as a frame a computation may write to.
+ */
+export function frameOf(live: Live, scope: ScopeRef): Framed {
+  const frame: NxCanonicalValue[] = [];
+  const origins: (CellRef | undefined)[] = [];
+  let state: readonly [number, number] = [0, 0];
+  const put = (slot: number, cell: Cell, origin: CellRef): void => {
+    if (frame[slot] !== undefined) {
+      return;
     }
-    case "component":
-      return scope.body ? [...slot.props, ...slot.state] : [...(slot.made?.frame ?? [])];
-    case "instance":
-      return [...slot.made.frame];
-    case "block":
+    frame[slot] = cell.value;
+    origins[slot] = origin;
+  };
+  let at: ScopeRef = scope;
+  for (;;) {
+    const id = at.id;
+    const slot = live.get(id);
+    if (slot === undefined) {
+      return internal("A scope of the live tree is gone.");
+    }
+    if (slot.kind === "root") {
+      slot.args.forEach(([index, cell], position) => put(index, cell, cellRef(CellKind.arg, 0, position)));
+      break;
+    }
+    if (slot.kind === "row") {
+      put(slot.itemSlot, slot.item, cellRef(CellKind.item, id, 0));
+      if (slot.indexSlot !== undefined) {
+        put(slot.indexSlot, slot.index, cellRef(CellKind.index, id, 0));
+      }
+      if (slot.parent === undefined) {
+        break;
+      }
+      const under = frameOf(live, scopeAt(live, slot.parent));
+      under.frame.forEach((value, index) => {
+        if (value !== undefined && frame[index] === undefined) {
+          frame[index] = value;
+          origins[index] = under.origins[index];
+        }
+      });
+      if (state[0] === state[1]) {
+        state = under.state;
+      }
+      break;
+    }
+    if (slot.kind === "component" && at.body) {
+      slot.props.forEach((cell, index) => put(index, cell, cellRef(CellKind.prop, id, index)));
+      const first = slot.props.length;
+      slot.state.forEach((cell, index) => put(first + index, cell, cellRef(CellKind.state, id, index)));
+      state = [first, first + slot.state.length];
+      break;
+    }
+    if (slot.kind === "block") {
       return internal("A block is no scope.");
+    }
+    const made = slot.made;
+    if (made === undefined) {
+      break;
+    }
+    made.captures.forEach(([index, cell], position) => put(index, cell, cellRef(CellKind.capture, id, position)));
+    if (made.creator === undefined || !made.through) {
+      break;
+    }
+    at = made.creator;
   }
+  return { frame, origins, state };
 }
 
 /**
