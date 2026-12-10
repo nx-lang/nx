@@ -2057,9 +2057,34 @@ piece of markup reading the environment where it is placed. It builds what the R
 `Session::start` builds, writes the same first batch, reads it back through
 `@nx-lang/value-stream`'s mirror and returns the mirror's value in the host form: a handler is an
 `ActionHandler` record whose `token` is the stream's token as a string. Nothing is kept after the
-call, and nothing after the first build is ported: no flush, dispatch, cell or reset. Every image
+call. Every image
 of the program must carry a templates section; a program with one that has none is refused with
 `nx-ir-templates`, naming the module, and still evaluates.
+
+The same entry exposes `startSession`, the session of the Rust runtime (*Rust runtime* below) in
+JavaScript, with the members of `@nx-lang/sdk-wasm`'s `NxSession`: `firstBatch`, `dispatch`,
+`setArguments`, `setEnvironment`, `flush`, `reset` and `dispose`, and beside them
+`dispatchActions`, which runs handlers by token with no bytes as one dispatch batch,
+`nextDispatchSequence`, `liveNodes` and `fuelSpent`. For the same images and inputs every batch,
+the fuel of every call and the meter report are the Rust session's, which
+`test/session-scripts.test.mjs` checks over every script of `specs/value-stream/runtime/`. A failed
+call throws `NxIrRuntimeError` with the diagnostic the Rust session reports and leaves the session
+as it was; a failed `flush` or `reset` goes back to the last successful flush. Three things are
+this runtime's own:
+
+- **`note`.** A diagnostic may carry `note`, a string with more context. A failed `flush` or
+  `reset` that discarded inputs names them in the note of its first diagnostic, as
+  `Discarded inputs: dispatch 3, setArguments.`, after the diagnostic's own note and a space when
+  it has one.
+- **`nx-session-disposed`.** Any member but `dispose` called on a disposed session.
+- **`nx-session-sink`.** A session may be started with a *sink*, which receives each call's ops
+  once the call has succeeded, in place of a batch. A sink that throws has applied part of them, so
+  the call fails with `nx-session-sink`, its note the sink's message, and so does every later call
+  but `reset` and `dispose`, until a `reset` writes the whole output again.
+
+`realizeItem` and `releaseItem` fail with `nx-session-item` and `undoFlush` with `nx-session-undo`
+until this runtime realizes items and undoes a flush; it has no `reload`. `maxStackBytes` is
+checked and ignored.
 
 A render counts fuel, as a session of the Rust runtime does (*Rust runtime* below), with the same
 events and the same defaults: `maxFuel` (ten million), `maxInstanceDepth` (500),

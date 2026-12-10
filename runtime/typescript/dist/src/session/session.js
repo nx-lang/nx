@@ -39,6 +39,15 @@ function discardedName(input) {
             return "setEnvironment";
     }
 }
+/** The text of the overrides a handler captured, for a dump. */
+function writtenOf(value) {
+    try {
+        return JSON.stringify(value, (_, held) => (typeof held === "bigint" ? String(held) : typeof held === "function" ? "<function>" : held));
+    }
+    catch {
+        return "<not written>";
+    }
+}
 /** A failed flush's error: the runtime's diagnostics, with the inputs the session discarded named in the first one's note. */
 function withDiscarded(error, discarded) {
     if (!(error instanceof NxIrRuntimeError) || discarded.length === 0 || error.diagnostics.length === 0) {
@@ -650,7 +659,12 @@ class Session {
                 return session.#plain({
                     now: point(session.#now),
                     flushed: point(session.#flushed),
-                    tables: session.#tables.dump(() => null),
+                    tables: session.#tables.dump((handler) => ({
+                        action: handler.action.declaration.name,
+                        // How many overrides the handler captured, and their text: a dump names an object held twice by its number.
+                        overrides: handler.environment?.length ?? null,
+                        written: handler.environment === undefined ? null : writtenOf(handler.environment),
+                    })),
                     inputs: session.#inputs.map(discardedName),
                     epoch: session.#epoch,
                     inbound: session.#inbound,

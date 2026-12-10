@@ -236,6 +236,91 @@ no stack bound of its own, so a render nested deeper than the JavaScript engine 
 the limit `engine`; and a loop whose keys hold both an `int` and a float of the same value reports
 a duplicate key, because a JavaScript number does not say which it was.
 
+## A live session
+
+`startSession`, of the `session` entry, renders a root and keeps it: the session of the Rust
+runtime, run in JavaScript, with the members of `@nx-lang/sdk-wasm`'s `NxSession`. Its first batch
+builds the output, inputs change what the session holds and write nothing, and `flush` writes one
+batch that brings the host's tree up to date.
+
+```ts
+import { prepareNxIrProgram } from "@nx-lang/ir-runtime";
+import { startSession } from "@nx-lang/ir-runtime/session";
+import { HostMirror, encodeDispatch } from "@nx-lang/value-stream";
+
+const session = startSession(prepareNxIrProgram(bytes), {
+  root: "Page",
+  arguments: { count: 3 },
+  environment: { locale: "en" },
+  limits: { maxFuel: 1_000_000 },
+});
+const mirror = new HostMirror();
+mirror.apply(session.firstBatch);
+
+// A click: run the handler the host's tree holds a token for, then write what changed.
+session.dispatchActions([{ token, action: { $type: "Button.Tapped" } }]);
+const batch = session.flush(); // undefined when nothing is to be said
+if (batch !== undefined) {
+  mirror.apply(batch);
+}
+session.dispose();
+```
+
+| Member | What it does |
+| --- | --- |
+| `firstBatch` | What the first build wrote: apply it first. |
+| `dispatch(batch)` | Runs the handlers a dispatch batch names (`encodeDispatch` of `@nx-lang/value-stream`), and answers with `effects`, the actions no handler took, each with the `component` that emitted it, and `stale`, the tokens the output no longer holds. The batch must carry the session's epoch and `nextDispatchSequence`. |
+| `dispatchActions(actions)` | The same with no bytes: each entry a handler `token` and its `action` as a canonical host value with its `$type`. It is one dispatch batch and takes the next sequence number, so a host may mix the two. An action that is not the handler's action type is refused with `nx-ir-dispatch`. |
+| `nextDispatchSequence` | The sequence number the next dispatch batch must carry. |
+| `setArguments(values)`, `setEnvironment(values)` | Give the root new arguments, or the program new root environment values, by name. Values the same as the ones held change nothing. |
+| `flush()` | Runs what the inputs since the last flush changed and writes it, or returns `undefined`. |
+| `reset()` | Flushes with no batch for it and writes the whole output again, in the next epoch, for a host that lost its tree. |
+| `realizeItem`, `releaseItem`, `itemFailures`, `undoFlush` | The members of `sdk-wasm`'s session for realized items and undo. This build realizes no item and undoes no flush: the first two fail with `nx-session-item`, the last with `nx-session-undo`. |
+| `liveNodes`, `fuelSpent` | The nodes the output holds, and the fuel the last call spent. |
+| `dispose()` | Releases what the session holds. It may be called again; any other member then throws with `nx-session-disposed`. |
+
+A call that fails throws `NxIrRuntimeError` and leaves the session as it was before the call. A
+dispatch whose batch was taken and whose handler then failed still spends its sequence number. A
+failed `flush` or `reset` goes back to the last successful flush: the inputs since are discarded,
+and the first diagnostic's `note` names them, as `Discarded inputs: setArguments, dispatch 3.`
+The limits are those of a render (*Limits*), given under `limits` by the names diagnostics use, and
+`maxBatchCells` binds each batch.
+
+### Sinks
+
+With `sink`, a session writes no bytes. Each call that writes ops (the start, a flush, a reset)
+first numbers and checks them as the byte path does, and once the call has succeeded gives them to
+the sink: `begin` with the epoch, the sequence and whether it is a reset, then one call for each op
+in order (`root`, `create`, `createOpen`, `instance`, `set`, `listSplice`, `listSet`, `listMove`,
+`free`, and the realized-item ops), each stream type and template told once through `type` and
+`template` before the op that first uses it, then `end`, whose result the session's call returns.
+Node ids, type and template ids and handler tokens are the byte path's. A value's `type` is a
+schema key, which the frame's `typeId` maps to the stream type's id, and a handler value carries a
+handle, which the frame's `token` maps to its token.
+
+A call that fails gives the sink nothing. A session with a sink keeps no string table and is not
+bound by `maxBatchCells`, and `keepUndo` with a sink is refused with `nx-ir-options`, since a
+sink's output cannot be taken back.
+
+A sink that throws has applied part of a call's ops, so the session is *broken*: the call throws
+with `nx-session-sink`, its `note` the sink's message, and every later call but `reset` and
+`dispose` throws with `nx-session-sink` too. The session itself took the call, so `reset` writes
+the whole output to the sink again in a new epoch, and mends it.
+
+### Against `@nx-lang/sdk-wasm`
+
+A session started without a sink is assignable to `sdk-wasm`'s `NxSession` without `reload` and
+`itemFailures`, and the options of one start the other. Three things differ:
+
+- **The error class.** A failed call throws `NxIrRuntimeError`, where `sdk-wasm` throws
+  `NxEvaluationError`. The diagnostics carry the same codes, limits and notes.
+- **Item failures.** `itemFailures` gives each item's `NxIrDiagnostic`s, the runtime's own.
+- **`maxStackBytes`.** It is checked as every limit is and then ignored: this runtime has no stack
+  budget, and a call nested deeper than the JavaScript engine allows fails with the limit `engine`.
+
+It has no `reload` yet. The metered entry's sessions also have `takeMeterReport()`, which gives what
+the calls since the last report ran by source site and what each wrote.
+
 ## Environment values
 
 A program that declares `environment` values reads them with `env.name`. A host gives an evaluation
@@ -591,6 +676,10 @@ an exhausted budget from runaway recursion without reading the message:
 No other diagnostic carries `limit`. Runtime options the runtime cannot use are refused with
 `nx-ir-options` before anything is evaluated.
 
+A diagnostic may carry `note`, more context for the failure. A session's failed `flush` or `reset`
+names the inputs it discarded there, and a sink's failure carries the sink's message
+(*A live session*).
+
 A diagnostic for a failure in an argument of the function a host called, through `callFunction`
 or `evaluateFunction`, carries `argument`: the declared name of the parameter the value was passed
 for, whether the arguments were passed by name or by position.
@@ -657,16 +746,21 @@ The `session` entry, `@nx-lang/ir-runtime/session`, and its metered build,
 | Export | What it does |
 | --- | --- |
 | `renderOnce` | Render a root once through the template engine, with arguments by name (*Rendering a root once*). The metered build's also fills `options.meter`. |
+| `startSession` | Start a live session over a root (*A live session*). |
+| `NxSession`, `NxSessionStart`, `NxSessionLimits` | The session, the options it starts from, and its limits by the names diagnostics use. |
+| `NxSessionDispatched`, `NxSessionEffect`, `NxActionDispatch` | What a dispatch answers with, one of its effects, and one entry of `dispatchActions`. |
+| `NxRealizeItemOptions`, `NxIrItemFailure` | The request of `realizeItem`, and one entry of `itemFailures`. |
+| `NxSink`, `SinkFrame`, `SinkValue`, `StreamTypeEntry`, `StreamTemplateEntry` | The sink contract (*Sinks*): the sink, what it reads of a call, a value of an op, and a stream type and template as a sink is told of them. |
 | `NxSessionOptions` | The options of a render: the runtime options and `maxFuel`, `maxInstanceDepth`, `maxComponentDepth`, `maxLiveNodes`, `maxLiveItems` and `maxBatchCells`. |
-| `NxMeteredSessionOptions`, `NxMeterReport`, `NxMeterSite` | The metered build's options, with `meter`, and the types of the report and of each of its sites. |
+| `NxMeteredSessionOptions`, `NxMeteredSession`, `NxMeterReport`, `NxMeterSite` | The metered build's options, with `meter`, its session, with `takeMeterReport`, and the types of the report and of each of its sites. |
 | `NX_DEFAULT_MAX_FUEL`, `NX_DEFAULT_MAX_INSTANCE_DEPTH`, `NX_DEFAULT_MAX_COMPONENT_DEPTH`, `NX_DEFAULT_MAX_LIVE_NODES`, `NX_DEFAULT_MAX_LIVE_ITEMS`, `NX_DEFAULT_MAX_BATCH_CELLS` | The defaults of the render limits. |
 
 The root entry's `$internals` and the session entries' `$session` are how the package's own
-entries and tests reach one another, and `$session.start`, the first build alone with its batch,
-its op log or a sink, is how `@nx-lang/web`'s js-framework-benchmark harness times it. They are
-internal and test-only: not an API, and they change without notice. `$session.start` is a seam for
-part H of `add-typescript-session` that part B1's sink replaces; its sink's types are in no entry's
-exports. The declarations keep `$internals` and `$session` (marked `@internal`) rather than strip
+entries and tests reach one another. In the metered entry `$session` also holds what the tests
+read of a session: `dump`, `clone`, `setLimits` and `probe`, the counts of the session's own
+mechanism and the faults a test plants; the guarded bundle holds none of them. They are internal
+and test-only: not an API, and they change without notice. The declarations keep `$internals` and
+`$session` (marked `@internal`) rather than strip
 them with `stripInternal`, which would also strip the internal members of public types and the
 `$internals` the session entries are built against.
 

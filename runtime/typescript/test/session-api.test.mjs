@@ -680,6 +680,27 @@ check("no module outside live.ts writes a slot of the live tree but through the 
 
 // -------------------------------------------------------- Rust's session tests: `mod.rs`
 
+check("mod.rs: a_handler_in_placed_markup_captures_the_overrides_where_it_was_written", () => {
+  // `Page` writes its handlers under no provide: each captures an empty list of overrides.
+  const { session } = open("environment-placed-handlers", "Page");
+  const handlers = $session.dump(session).tables.held.filter((held) => held !== null);
+  equal(handlers.length, 2, "the handlers");
+  for (const [handler] of handlers) {
+    equal(handler.overrides, 0, "the overrides a handler that reads the environment captured");
+  }
+});
+
+check("mod.rs: a_handler_keeps_the_override_it_was_written_under_when_another_body_places_it", () => {
+  // `Framed` writes a `Button` with a handler under `surface="page"` and gives it to `Box`, which
+  // places it under `surface="box"`: the handler captures the one override it was written under.
+  const { session } = open("environment-placed-handlers", "Framed");
+  const handlers = $session.dump(session).tables.held.filter((held) => held !== null);
+  equal(handlers.length, 1, "the handlers");
+  const { overrides, written } = handlers[0][0];
+  equal(overrides, 1, written);
+  assert(written.includes('"page"') && !written.includes('"box"'), written);
+});
+
 check("mod.rs: a_flush_with_no_input_runs_nothing", () => {
   const { session, mirror } = open("rows", "Page", { count: 5 });
   equal(session.flush(), undefined);

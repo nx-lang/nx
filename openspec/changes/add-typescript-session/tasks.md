@@ -176,7 +176,7 @@
       sequence after a failed flush or reset; the dump before, inbound one higher, after a taken
       dispatch whose handler failed; the dump before otherwise); the peak pairs and the probes of
       1.7 and 1.8 replayed.
-- [ ] 8.2 Port the Rust session tests of D3's table that part B1 covers (`mod.rs`, `rollback.rs`,
+- [x] 8.2 Port the Rust session tests of D3's table that part B1 covers (`mod.rs`, `rollback.rs`,
       `model.rs`), the probe tests D3's second table ports through `$session.probe` among them,
       naming each test left out and why (reload, stack budget, a later part, or a Rust-only
       measure of Rust's maps and conversions); `reloading.rs` listed as stage 3.
@@ -184,9 +184,9 @@
       add a script, written by the Rust runner, for each that none covers; the table in the PR.
 - [x] 8.4 Both bundles write identical batches and fuel for every script run; the guarded bundle
       still holds no meter code and no `$session` (`test/session-bundles.test.mjs`).
-- [ ] 8.5 Tests for every scenario of the spec deltas that part B1 implements, named in the PR.
-- [ ] 8.6 Any Rust bug parity finds: fix, script and a line in the design (stage 1 D9).
-- [ ] 8.7 `runtime/typescript/README.md` (`startSession`, sinks, the broken state, the differences
+- [x] 8.5 Tests for every scenario of the spec deltas that part B1 implements, named in the PR.
+- [x] 8.6 Any Rust bug parity finds: fix, script and a line in the design (stage 1 D9).
+- [x] 8.7 `runtime/typescript/README.md` (`startSession`, sinks, the broken state, the differences
       from `sdk-wasm`: error class, item-failure diagnostics, `maxStackBytes`),
       `docs/nx-ir-format.md` (the codes `nx-session-sink` and `nx-session-disposed`, the
       diagnostic's `note`) and `specs/value-stream/README.md` (the TypeScript session runner and

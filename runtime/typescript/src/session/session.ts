@@ -153,6 +153,15 @@ interface Written {
   readonly committed: ReturnType<typeof commit>;
 }
 
+/** The text of the overrides a handler captured, for a dump. */
+function writtenOf(value: unknown): string {
+  try {
+    return JSON.stringify(value, (_, held: unknown) => (typeof held === "bigint" ? String(held) : typeof held === "function" ? "<function>" : held));
+  } catch {
+    return "<not written>";
+  }
+}
+
 /** What a session holds at one point. A point that was taken is never written again. */
 interface Held {
   readonly arguments: NxHostRecord;
@@ -805,7 +814,12 @@ class Session<R> implements NxSession<R> {
         return session.#plain({
           now: point(session.#now),
           flushed: point(session.#flushed),
-          tables: session.#tables.dump(() => null),
+          tables: session.#tables.dump((handler) => ({
+            action: handler.action.declaration.name,
+            // How many overrides the handler captured, and their text: a dump names an object held twice by its number.
+            overrides: handler.environment?.length ?? null,
+            written: handler.environment === undefined ? null : writtenOf(handler.environment),
+          })),
           inputs: session.#inputs.map(discardedName),
           epoch: session.#epoch,
           inbound: session.#inbound,

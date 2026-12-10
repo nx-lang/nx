@@ -1021,6 +1021,142 @@ serialized DOM after every flush and reset.
 Each part carries the documentation of what it changes (AGENTS.md). The change is archived when
 every part has landed and the gate of D12 and D13 is met or its misses are accepted as D12 says.
 
+### As built (part B1)
+
+Part B1 is `runtime/typescript/src/session/`: `session.ts` (`startSession` and the session shell),
+`live.ts` (the tree by id in pages of 256, the write barrier, cells, records and the kept store),
+`journal.ts` (Rust's `Journaled`), `commit.ts` and `sink.ts` (D4), `flush.ts` (Rust's `flush.rs`),
+`dispatch.ts`, `probe.ts`, and the update halves of `engine.ts` and `place.ts`. `encode.ts` became
+`commit.ts`, and part H's seam (`$session.start`, `first-build.ts`) is gone: the benchmark pages
+start a session, and the `DomSink` spike is an `NxSink` (checked against `DomApplier` under jsdom
+for 0, 1, 10 and 1,000 rows).
+
+**Conformance.** `test/session-scripts.test.mjs` runs all 74 scripts of
+`specs/value-stream/runtime/` up to the cut, 1,065 steps over three runs (the metered bundle, the
+guarded bundle, and with dispatches sent through `dispatchActions`): every batch byte for byte,
+the mirror's value, the fuel, the live nodes and items, the meter report, the effects and stale
+tokens of every dispatch, every failure and its discarded inputs, and the session's dump after
+every failed step. It also replays every sweep of the limit probes through the steps (217 sweeps,
+739 runs). `reset` is implemented and its steps run; a script is cut at its first `realizeItem`,
+`releaseItem`, `undoFlush` or `reload` step, which is every script of `realized-items` (13) and of
+`hot-reload` (21). The other 40 scripts run whole. No Rust bug was found through parity, so task
+8.6 changed nothing.
+
+**What differs from the decisions above.**
+
+- **Kept results keep no edges (D3, task 6.4).** A kept variant and a computation's record hold the
+  direct inputs of what they used *and of every kept result that used on the way*, flattened, where
+  Rust holds an edge to the variant. A variant records the revision it was kept at; a root value
+  that changed since makes it stale, and its next use evaluates it again and replaces it. There is
+  no changed-at revision, no reverse index and no sweep: a stale variant is dropped when its
+  replacement is kept. It is sound, and it writes the batches Rust writes. One thing differs, and
+  no script reaches it: when a root value changes under a kept result whose value comes out *the
+  same*, Rust evaluates the result again, finds its edge unchanged and runs nothing more, and this
+  runtime runs the computation that used it as well, whose write is then cut off as equal. The
+  ops are the same; the fuel is one hole run higher for each such computation. Rust's
+  `rollback.rs` test `a_computation_that_verifies_copies_only_its_own_page` asserts the edge in
+  the record and the mark it causes, and is not ported for that reason. Porting the edges
+  (`kept.rs`' `validate`, `edge_holds`, `keep` with its cutoff, and `reuse.rs`' edge tracking) is
+  what task 6.4 still lacks.
+- **A handler keeps no result (as Rust).** A dispatch and `setArguments` run with no kept store,
+  as Rust's do (`keeping` in `mod.rs`): a handler takes no kept variant and keeps none.
+- **A slot copy copies the slot's cells (D5).** The barrier copies a page (256 references) and
+  then the slot; the slot copy also copies the cells the slot holds, with their reader sets, and
+  the slot's watcher set, rather than replacing each array at its write. It is what Rust's
+  `Arc::make_mut` of a slot does, and it is one copy per slot per call. `mod.rs`'s one-tap test
+  holds here with Rust's numbers: a dispatch copies one page and a flush one, in a tree of 2,000
+  counters.
+- **The barrier is enforced by types, and tested as a lint (task 5.2).** The views a module reads
+  the tree through are readonly, so a write that skips `writable(id)` does not compile; the test
+  scans the session's source for what would defeat that (a cast to a writable slot, a mapped type
+  that takes `readonly` off, a suppressed error, an `any`).
+- **Cells carry no revision (D3, task 6.1).** A cell is a value and its readers, as Rust's is; the
+  session's one revision counter is the kept store's, advanced by `setEnvironment`. Marks, not
+  revisions, say what a flush runs.
+- **A fault that is no diagnostic leaves the session untouched.** An error thrown through a call
+  that is not an `NxIrRuntimeError` (a planted fault, an engine bug) undoes the call's table writes
+  and leaves `now`, the inputs and the inbound sequence as they were, a failed flush or reset
+  included, as a panic of the Rust session does. Only a diagnostic makes a flush go back to
+  `flushed`.
+- **The schema is not rolled back.** A call that fails after it extended the schema with an
+  element type or a field (an intrinsic the templates did not name) leaves the schema extended.
+  The stream type ids are journaled and are taken back; the schema's keys are not ids, and nothing
+  a host sees depends on them.
+- **A sink's sequence.** On the byte path a flush whose only content is string frees writes a
+  batch; with a sink there are no strings, so that call writes nothing and takes no sequence
+  number. The sequence a sink's `begin` is given can therefore run behind the byte path's from
+  there on. Ops, ids and tokens are the same.
+- **`SinkFrame.token` is per call.** It maps the handles of the handlers the call sent. A sink
+  reads a handler value's token while it is given the op that carries it.
+- **A sink's failure.** The diagnostic's `note` is the sink's message, as the spec says, and its
+  `message` says the output is part-applied.
+- **`$session` in the guarded bundle.** `$session.render`, `bodies` and `metered` stay there, as
+  in stage 1; `dump`, `clone`, `setLimits`, `probe`, `liveItems` and `takeMeterReport` are in the
+  metered bundle alone, and the guarded bundle holds none of their code
+  (`test/session-bundles.test.mjs`, `test/session-api.test.mjs`).
+- **The type test** is `type-tests/session-assignable.ts`, compiled by `tsconfig.types.json` in
+  the `test` script against `bindings/wasm/src`, the source of `sdk-wasm`'s declarations, so it
+  needs no build of that package.
+
+**What part B1 leaves for later parts.**
+
+- **Identity paths (task 7.1's `identity.ts`).** Component instances have their prop and state
+  cells; the written path of an instance is read only by `reload`, so `identity.rs` is not ported
+  and waits for stage 3. The engine's `seeded` hook, which a reload uses to start an instance from
+  kept state, is in place and unused.
+- **`realizeItem`, `releaseItem`, `itemFailures`, `undoFlush`.** The members exist; the first two
+  fail with `nx-session-item`, `undoFlush` with `nx-session-undo`, and `itemFailures` is empty,
+  until parts B2 and B3. `keepUndo` is read and refused with a sink; the journal keeps the flush
+  segments undo needs (`journal.ts`), and the session keeps no undo slot yet.
+- **The audit of the `nx-api` codegen session tests (task 8.3)** is not done: the 78 tests
+  (38, 35 and 5) are not yet mapped to scripts.
+
+**Rust's session tests (task 8.2).** Ported to `test/session-api.test.mjs`, each under the Rust
+test's name:
+
+| Rust test | In TypeScript |
+| --- | --- |
+| `mod.rs` `a_handler_in_placed_markup_captures_the_overrides_where_it_was_written`, `a_handler_keeps_the_override_it_was_written_under_when_another_body_places_it` | ported, through the dump's handler table |
+| `mod.rs` `a_flush_with_no_input_runs_nothing`, `a_call_that_panics_leaves_the_session_as_it_was`, `a_failed_flush_or_reset_reports_nothing`, `the_session_guards_default_as_the_capability_states` | ported |
+| `mod.rs` `a_one_hole_dispatch_and_flush_copy_no_table` | ported for the page and slot copies (one page each); its `keep_undo` half waits for part B3, and its cache-entry and string-visit counts measure Rust's maps |
+| `mod.rs` `fuel_is_charged_before_the_work_and_names_max_fuel`, `the_evaluator_reports_calls_and_iterations_to_the_engines_meter`, `a_build_stops_at_the_node_that_passes_the_limit`, `a_loop_that_makes_no_node_stops_at_the_item_limit`, `the_live_items_are_rows_and_leaf_items` | stage 1's: `test/session.test.mjs`, the render-once records of `evaluation-cost`, and the limit probes |
+| `mod.rs` `a_flush_hashes_no_name_scans_no_field_builds_no_name_keyed_map_and_converts_no_value`, `a_dispatch_hashes_a_fixed_number_of_names`, `the_probe_counts_a_conversion_at_the_api`, `a_value_evaluation_counts_operations_and_no_fuel` | Rust-only: they measure Rust's maps, conversions and evaluator |
+| `mod.rs` `a_flush_guards_the_items_it_works_in_and_not_each_kept_item` | part B2, with realized items |
+| `mod.rs` `a_stack_budget_set_between_calls_applies_to_the_next_call` | left out: this runtime has no stack budget |
+| `rollback.rs` `a_failed_flush_undoes_its_table_writes`, `a_failed_reset_puts_the_tables_back`, `a_clone_that_fails_a_flush_leaves_both_sessions_whole` | ported, without their `keep_undo` case (part B3) |
+| `rollback.rs` `a_call_whose_result_is_discarded_leaves_the_tables` | its `set_arguments` half ported; its `realize_item` half is part B2's |
+| `rollback.rs` `a_call_that_panics_after_writes_leaves_the_tables_and_the_marks` | ported for dispatch, flush and reset, a fault after each table write; its `realize_item` case is part B2's |
+| `rollback.rs` `a_failed_dispatch_leaves_no_marks`, `a_computation_under_a_provide_that_sets_the_value_verifies_with_one_page`, `resent_handlers_keep_the_handler_table_bounded` | ported (the last over 3,000 rounds) |
+| `rollback.rs` `a_computation_that_verifies_copies_only_its_own_page` | not ported: it asserts a kept-result edge (above) |
+| `rollback.rs` `a_failed_call_leaves_the_marks_it_found` | left out: it fails a call by the stack budget, on a realized item |
+| `model.rs` (2) | stage 1's: the render-once records and `test/render-once.test.mjs` |
+| `tables.rs` (1) | ported, `test/session-journal.test.mjs` |
+| `undo.rs` (11), `tests/session_items.rs` (2) | parts B3 and B2 |
+| `reloading.rs` (24) | stage 3 |
+
+**The spec's scenarios part B1 implements (task 8.5),** and the test of each:
+
+| Scenario (`typescript-ir-runtime`) | Test |
+| --- | --- |
+| Two dispatches and one flush give one batch | `session-api`: "spec: two dispatches and one flush give one batch" |
+| A host swaps the wasm SDK for the TypeScript session | `type-tests/session-assignable.ts` |
+| An in-process dispatch is one batch; A failed flush throws and the session goes on; A failed flush names what it discarded | `session-api`: "spec: an in-process dispatch is one batch, and a failed flush names what it discarded" |
+| A host mixes byte and in-process dispatches | `session-api`: "a dispatch batch is checked against the session's epoch and sequence, and bytes and actions mix"; every script, run with `dispatchActions` |
+| A failed flush restores the last flushed state | `session-api`: "spec: a failed flush restores the last flushed state"; `session-scripts`, the dump after every failed flush |
+| A dispatch whose handler fails is still taken | `session-api`: "spec: a dispatch whose handler fails is still taken" |
+| A disposed session refuses calls; A sink without batches refuses undo | `session-api`: "startSession checks its options, and a disposed session refuses every call" |
+| A batch over the cells limit fails the flush | `session-api`: "rollback.rs: a_failed_flush_undoes_its_table_writes" |
+| A failed flush writes nothing to the sink; The commit's checks run for every sink | `session-api`: "a call that fails writes nothing to the sink, and fails alike on both paths", "the commit refuses what the wire cannot carry on both paths, before any sink is told" |
+| Every sink sees the same ops | `session-api`: "a recording sink sees the ops of the byte batches, in order, with the same ids, for the same fuel" (all 74 scripts) |
+| A throwing sink breaks the session until a reset | `session-api`: "a sink that throws breaks the session until reset" |
+| A session flush that holds too many rows names the item limit | `session-scripts`: the peak pairs of `session-updates` and the `maxLiveItems` sweeps of the probes |
+| A script with a reload is run up to the reload; A probe pins where a limit fires (`reactive-runtime`) | `session-scripts`: the cut list and the probe sweeps |
+| A byte difference in a later batch is located | `session-scripts` names the step, the byte and the cell |
+| The client build carries no meter | `session-bundles` |
+
+"A sink that takes no items refuses a realization" is part B2's: today every `realizeItem` fails
+with `nx-session-item`.
+
 ## Risks / Trade-offs
 
 - **Byte parity over many flushes is harder than for one build.** List-op choice, frees, string

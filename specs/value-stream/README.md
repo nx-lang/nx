@@ -184,7 +184,8 @@ records only which limit a failed step reached, not where. Two kinds of file pin
   the start passes; and `maxLiveItems` under each value of `maxLiveNodes` below the least under
   which every call gives what it gives under the defaults. `the_limit_probes_are_recorded` in
   `tests/session_scripts.rs` writes them with `NX_UPDATE_CORPUS=1` and compares them otherwise;
-  every runtime that implements a session replays them, the TypeScript one at each start so far.
+  every runtime that implements a session replays them, the TypeScript one through every
+  step it runs (see below).
 
 After every flush and reset the runner also checks the session against its rebuild model: a mirror
 of `Session::rebuild`, the first batch of a session started from the same arguments, environment
@@ -211,11 +212,25 @@ entry of `render-once/` with `renderOnce` of `@nx-lang/ir-runtime/session/metere
 value, the fuel and the meter report, or the failure, with the record; and for every script here it
 applies the script's options, arguments and environment and compares the first batch's bytes, the
 mirror's value, the fuel, the live nodes, the live items and the meter report with the script's
-`start`. It runs
-nothing after the start: the steps wait for the TypeScript session. A difference fails the test,
+`start`. A difference fails the test,
 naming the program, the entry or script, and the first differing byte, site or path, so a record
 or script regenerated for a change to the Rust engine fails there until the TypeScript engine
 makes the same change. The runner writes no golden.
+
+`runtime/typescript/test/session-scripts.test.mjs` then runs the steps, through `startSession` of
+the metered entry: after every step it compares what the script records for it, the batch's bytes,
+the mirror's value, the fuel, the live nodes, the live items and the meter report, a dispatch's
+effects and stale tokens, or the failure and the inputs a failed flush discarded. After every
+failed step it also compares the session's state with what a failed call must leave: the state
+after the last flush, with the inbound sequence kept, after a failed flush or reset; the state
+before the step otherwise, with the inbound sequence one higher after a dispatch whose handler
+failed. It runs every script three times, on the metered bundle, on the guarded bundle, and with
+its dispatches sent in process through `dispatchActions`, and replays every sweep of the limit
+probes through the steps. The TypeScript session does not yet realize items, undo a flush or
+reload, so a script is run up to its first `realizeItem`, `releaseItem`, `undoFlush` or `reload`
+step: the *cut list*, which the test prints with the step each script was cut at. Today that is
+every script of `realized-items` and of `hot-reload`; the scripts of the other
+programs run whole.
 
 ## Meter reports
 

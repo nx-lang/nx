@@ -296,8 +296,8 @@ for (const name of readdirSync(scriptsRoot).sort()) {
 // of its script changes its outcome, with the outcome of every call, the start first; and the
 // crossed sweeps, the same for one limit with others fixed, which pin where a count rises among the
 // charges and against the other count. The start is replayed at each listed value and at the value
-// below it, which gives what the listed value before it gives; the steps wait for the TypeScript
-// session.
+// below it, which gives what the listed value before it gives; `test/session-scripts.test.mjs`
+// replays the steps.
 let probes = 0;
 let crossed = 0;
 const probesRoot = join(scriptsRoot, "probes");
