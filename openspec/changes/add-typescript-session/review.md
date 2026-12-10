@@ -1895,7 +1895,7 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
 `startSession` as the spec's sink contract says. The guarded bundle holds no `probe`, `setLimits`,
 `takeMeterReport` or meter attribution.
 
-### 🟡 Fixed - RF52 A failed call leaves the schema extended, and a later batch's type entry carries the extension where Rust's does not
+### ✅ Verified - RF52 A failed call leaves the schema extended, and a later batch's type entry carries the extension where Rust's does not
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The engine is shared by every call of a session, and its schema with it:
@@ -1934,8 +1934,24 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   `maxBatchCells`) and on a sink that records the fields it is told, a planted fault, and a copy
   whose flush leaves the original's dump and next batch unchanged. It fails with the restore
   taken out. *As built* corrected.
+- **Verification:** Verified at `a48ab18f`. Every failing path restores the noted caches: `#run`'s catch
+  covers a failed `dispatch`/`dispatchActions` (taken or not), `setArguments` and `setEnvironment`,
+  a fault that is no diagnostic included; `flush` and `reset` note them again outside `#run`, so a
+  refused batch (`#write`'s `maxBatchCells`, a commit that throws) is covered too. The first build
+  notes nothing, and fails whole. What a failed flush keeps matches Rust: `fail_flush`
+  (`mod.rs:914`) keeps `self.caches` as the inputs since the last flush left them, and TypeScript
+  restores to the flush's start, which is the same. The scripts runner compares the whole dump after
+  every failed step (`session-scripts.test.mjs:452-470`, `firstDifference` over every key), so the
+  new `caches` entry is compared; the dump has no `$`-keyed filter that drops it. A temporary copy
+  of the runner (deleted) that also compared `caches` around every successful input found no input
+  in any script that changes them, as expected: only placement and derivation (flush, reset, start)
+  extend the schema. The `session-api` RF52 test passes, and `copyCaches` gives a copy its own
+  engine with the schema unowned on both sides. Cost: `noteCaches` is one small object and a flag
+  per call, and a call that extends the schema clones it once; the byte path's 1k create and update
+  times in the bench below are unchanged within noise. One gap in the runner, not in the fix, is
+  RF59.
 
-### 🟡 Fixed - RF53 A sink's `begin` can be given a lower sequence than the byte path's batch, against the spec, and the test that would catch it leaves the sequence out
+### ✅ Verified - RF53 A sink's `begin` can be given a lower sequence than the byte path's batch, against the spec, and the test that would catch it leaves the sequence out
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** `Session.#write` (`session.ts:428-430`) advances `live.sequence` on the byte path
@@ -1966,8 +1982,30 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   such a batch (probed: none in `session-api`, `session-scripts`, `session-audit`). D4, *As
   built*, the README's *Sinks* and `sink.ts` say so. Cost: a sink's session now keeps string
   counts and walks its ops' strings at commit.
+- **Verification:** Verified. The sink branch of `Walk.type` sends the entry's strings in the byte branch's
+  order (module, name, fields, cases), `number`/`numberOp` cover string, function, open-record and
+  `createOpen` names, and `commit` frees the unheld strings on the sink path and sets `says` from
+  the reset, the ops and the frees, which is the byte path's "batch is not `undefined`" (with no op
+  there can be no new string, type or template). `#write` advances the sequence by `says` alone and
+  `#deliver` reports `flushes` by it. The recording-sink test now compares the frame's sequence, the
+  next sequence, the string table and the meter's ops after every output of every script, which
+  would catch any ordering drift. **Design:** keeping the spec's rule is the right call (it is what
+  `sdk-wasm` and a host replaying batches and sink frames side by side rely on), and D4, *As
+  built*, the README's *Sinks*, `sink.ts` and tasks 4.1 and 6.3 now say the sink keeps string counts; the
+  other "no string table" phrases left (proposal, `dom-applier` spec) are about `DomSink`'s own
+  state, not the session's, and still hold. **Cost:** a quick Node bench of the JFB app
+  (`packages/web/bench/jfb/build/app.nxir`, a no-op sink, three alternating runs against the
+  committed `dist` of `2d6fcb01`): sink path, create 1k rows 16.6-16.9 ms before, 17.3-18.1 ms
+  after (about +4 %, 0.7 ms), update every 10th row 6.25-6.42 ms before, 6.34-6.56 ms after (about
+  +1 %); byte path unchanged within noise (create 17.8-18.6 ms, update 6.4-6.7 ms on both). At 10k
+  rows the runs were too noisy (GC) to separate. That is an acceptable price for the spec's rule.
+  **Frees-only test:** adequate. The case is reached by no script, the audit corpus or any
+  construction I could find (a dropped value gives a `set` or `free` op), so a session-level test
+  would need a planted fault; the commit-level check pins the one new branch (`unheld.length > 0`
+  with no op) on both paths over one table, and the session's wiring of it is the single `says`
+  test that every script output already exercises.
 
-### 🟡 Fixed - RF54 The guarded bundle ships the clone and dump code, and its public `startSession` clones a session it is given
+### ✅ Verified - RF54 The guarded bundle ships the clone and dump code, and its public `startSession` clones a session it is given
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The copy path of `$session.clone` is the `Session` constructor's own first branch
@@ -2005,8 +2043,20 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   what is left of `clone` there is `Schema.clone` and `NodeRuns.clone`, which the engine uses.
   `session-bundles` checks those marks in both bundles and `session-api` that both builds refuse
   `startSession(session, …)`.
+- **Verification:** Verified in the built `dist/src/session/index.js` (127,170 bytes): none of `$program`,
+  `$seen`, `$map`, `$bytes`, `nextFresh:`, `orphans:`, `journal:[`, `extended:`, `copyCaches`,
+  `Copy` or `this.of=`; every `static internals` is `void 0`; the four `clone` hits are
+  `Schema.clone`, `NodeRuns.clone` and their two calls (`#writable`, `writableRuns`); the meter's
+  `saveCounts`/`restoreCounts` are the guarded meter's empty methods. `session-bundles` checks
+  these marks in both bundles. `startSession(session, …)` gives `nx-ir-options` in both builds
+  (`session-api.test.mjs:553`). Accepted inputs: `startSession(program | module, options)`, a
+  prepared program (`entry`) or a prepared module (`artifact`), which is design D1; `sdk-wasm`'s
+  `startSession(options)` is a method of the program artifact, so it takes the same thing, the
+  program, by its receiver. A forged object with an `entry` or `artifact` key still throws a raw
+  `TypeError` rather than `nx-ir-options`, as `renderOnce` does with one; a typed API needs no
+  more.
 
-### 🟡 Fixed - RF55 `dispose` keeps the session's trees, tables and engine
+### ✅ Verified - RF55 `dispose` keeps the session's trees, tables and engine
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `dispose` (`session.ts:781-784`) sets `#disposed` and drops `#first`; `#now`,
@@ -2025,8 +2075,13 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   weak references to the arguments record, a host record the live tree holds, a pending input
   and the sink are collected once the session is disposed while the session object is kept, on
   both paths, and are not while a session is live.
+- **Verification:** Verified. `dispose` drops `#now`, `#flushed`, `#tables`, `#engine`, `#program`, `#sink`,
+  the inputs, the first batch, the flush list and the dump cache; every member, `firstBatch` and
+  the `$session` readers included, is refused with `nx-session-disposed` first, and a second
+  `dispose` returns. The `WeakRef` test (both paths) passes. Only `#root` and `#limits`, a string
+  and a small record, stay.
 
-### 🟡 Fixed - RF56 The equality change alters ordinary evaluation with no operation budget, and no test of ordinary evaluation covers it
+### ✅ Verified - RF56 The equality change alters ordinary evaluation with no operation budget, and no test of ordinary evaluation covers it
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** `valuesEqual` now takes `known` (`evaluate.ts:2288-2340`), so with no
@@ -2050,8 +2105,12 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   hand-written images do not have. With the evaluator of `3a39eb13` the first `diff` gives
   `["body"]` with no budget and `[]` with one. Finding 1 of `session-test-audit.md` now says
   ordinary evaluation changed too.
+- **Verification:** Verified. `session-audit.test.mjs` runs the two pairs of formulas through
+  `evaluateFunction` with and without `maxOperations`, over `diff` and `==`, and expects the same
+  answers; the place (compiled NX, so not `runtime.test.ts`) is justified. `session-test-audit.md`
+  finding 1 says ordinary evaluation changed.
 
-### 🟡 Fixed - RF57 The documents describe part B1 inaccurately in places
+### ✅ Verified - RF57 The documents describe part B1 inaccurately in places
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** (a) `runtime/typescript/README.md:977`, the `src/session/` row, still calls the
@@ -2078,8 +2137,15 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   to `cargo run`, and the README says `pnpm test` needs a Rust toolchain and which tests build
   `nx-cli`. Not changed: `emitted-ir`, `math` and `graphics` tests, which are older than this
   change, still run `cargo` without `--locked`.
+- **Verification:** Verified. (a) The README's `src/session/` row lists every module and the layout table has the
+  three test rows. (b) The README and `docs/nx-ir-format.md` say a failed call takes back its
+  schema extensions and that a sink's call takes a sequence number when the byte path's batch
+  would; with RF52 and RF53 verified those claims hold. (c) D3's row points at
+  `session-test-audit.md`; `session.test.mjs` and `session-audit.test.mjs` pass `--locked`, and
+  the README says `pnpm test` needs a Rust toolchain. The older tests left without `--locked` are
+  outside this change.
 
-### 🟡 Fixed - RF58 The write barrier's types cover the slots but not the kept store or the node runs
+### ✅ Verified - RF58 The write barrier's types cover the slots but not the kept store or the node runs
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** *As built* says the barrier "is enforced by types", and the lint
@@ -2099,10 +2165,16 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
   `NodeRuns`, a store write or a revision write on `.kept`, and `live.runs`; checks that
   `keptMut` and `writableRuns` are the only members of `Live` that return the store or the runs
   and that each copies a shared one; and runs its new patterns over samples.
+- **Verification:** Verified. `Live.kept` returns `KeptView` (read members only, `revision` read-only),
+  `Live.runs` is gone, `type-tests/session-barrier.ts` holds the writes that must not compile and
+  is compiled by `pnpm test` (`tsconfig.types.json`), and the lint covers casts to `KeptStore` and
+  `NodeRuns`, writes through `.kept` and `live.runs`. `KeptView.leaves` returns a `Set`, but it is
+  computed per call, not shared state.
 
 ## Questions
 - RF53: should the spec keep "the sequence SHALL be the same for every sink", which costs the sink
-  path string counts, or say a sink's sequence is its own?
+  path string counts, or say a sink's sequence is its own? *(Answered by the fix: the spec is kept;
+  the cost is measured under RF53's verification.)*
 
 ## Summary
 - Part B1 is a careful port: the scripts, the dump checks after every failed step, the probes and
@@ -2122,3 +2194,48 @@ gives the same result through `renderOnce` and ordinary evaluation. The bench pa
 | RF56 | Low | Medium | Equality change alters ordinary evaluation without a budget; no ordinary-evaluation test |
 | RF57 | Low | High | README `src/session/` row stale; documents overstate parity; D3 row and the `nx-cli` build in `pnpm test` |
 | RF58 | Low | Medium | `Live.kept` and `Live.runs` hand out mutable shared objects; lint does not cover them |
+
+## New Findings Discovered During 2026-12-10 04:34 Verification
+
+### 🔴 Open - RF59 The scripts runner expects a failed flush to leave the caches of the last successful flush, where Rust and the fix leave those of the flush's start
+
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** After a failed `flush` or `reset` the runner wants `{ ...flushed, inbound }`
+  (`test/session-scripts.test.mjs:457-461`), `flushed` being the dump after the last step that
+  left no input, and since RF52 that dump holds `caches`. Rust's `fail_flush` (`mod.rs:914-921`)
+  puts back `now` and the tables but keeps `self.caches`, which hold what every successful input
+  since the last flush added; RF52's fix restores to the caches noted at the flush's start, the
+  same thing. So the runner's expected `caches` is right only while no input between two flushes
+  extends the schema or makes a derivation. That holds today: a temporary copy of the runner
+  (deleted) that compared `caches` around every successful input found none that changes them in
+  any script, since only placement and derivation (start, flush, reset) do. It stops holding once
+  an input places content, which `realizeItem` does in Rust and will in part C (the runner already
+  stops the `realized-items` scripts at their first `realizeItem`): a script whose `realizeItem`
+  derives a stream before a failed flush would be reported as a difference that is in fact parity.
+- **Recommendation:** Take the expected `caches` of a failed flush or reset from the dump before
+  the step (`JSON.parse(before).caches`), not from `flushed`, and say why in the D5 comment there;
+  or note in the runner that the comparison assumes no input fills the caches, for part C to revisit.
+
+## Verification 2026-12-10 04:34
+
+At `a48ab18f`. Each fix of RF52 to RF58 was checked in the code, the built bundles and the
+documents, against the Rust session (`crates/nx-ir-runtime/src/session/mod.rs`) for RF52. No code
+was changed; a temporary copy of the scripts runner was deleted and the probes and bench scripts
+live outside the repository.
+
+**Run:** `runtime/typescript` `pnpm test` passes (exit 0; its rebuild of `dist` leaves `git status`
+clean). `cargo test --locked -p nx-ir-runtime --features metered --test session_scripts` passes
+(4 tests). `packages/web` `pnpm test` passes (3, 1 skipped: no Chromium). `openspec validate
+add-typescript-session --strict`: valid. A Node bench of the JFB app over `startSession` and
+`dispatchActions`/`flush`, byte path and a no-op sink, against the committed build of `2d6fcb01`
+(numbers under RF53).
+
+- **Verified (7):** RF52 to RF58.
+- **Reopened (0).**
+- **New (1):** RF59, Low: a test-runner assumption that holds today and stops holding with part C's
+  items.
+
+| ID | Severity | Confidence | Summary |
+| --- | --- | --- | --- |
+| RF59 | Low | Medium | After a failed flush the runner expects the last flush's `caches`; parity is the flush's start, which differs once an input fills the caches |
