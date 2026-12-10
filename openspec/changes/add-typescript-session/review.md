@@ -3020,7 +3020,7 @@ RF67 are verified.
 
 ## New Findings Discovered During 2026-12-10 10:52 Verification
 
-### 🔴 Open - RF74 The interleaved `components` ratios do not stay in the range D13's table gives, and `root` is above its gate in every run here
+### 🟡 Fixed - RF74 The interleaved `components` ratios do not stay in the range D13's table gives, and `root` is above its gate in every run here
 
 - **Severity:** Low
 - **Confidence:** Medium
@@ -3039,8 +3039,18 @@ RF67 are verified.
   say that on a shared machine they straddle the gate; in question 15/16 state that `components`
   `root` may be above 4x on this reading too, and either raise `--samples` or report a p95 of the
   isolates' ratios for roots of a few microseconds, so the owner chooses with the spread in view.
+- **Fix:** Six more runs of `bench/run.mjs --interleave --samples 150` at `d1fbf507`: `labels` 3.78,
+  4.09, 3.88, 4.28, 4.55, 4.52x and `root` 4.49, 4.49, 5.00, 4.03, 5.37, 4.26x (isolates 2.76 to
+  11.36x and 3.61 to 13.44x); `large-catalog` 0.77 to 0.84x and `question-flow` 1.58 to 1.65x. With
+  the design's three and the review's five, 14 runs: `labels` 3.5 to 4.55x (above 4x in 6) and
+  `root` 3.97 to 5.37x (above 4x in 11). D13's table in *As built (part C1)* gives that range and
+  says both rows straddle the gate, `root` above it in 11 of 14; a paragraph *The spread (RF74)*
+  gives every run and the isolates' range and says a root of a few microseconds moves by more than
+  the gate's margin on a shared machine; the *Findings for Rust* line, task 11.5, open questions 15
+  and 16 and the runtime README carry the same range, and question 15 says that choosing the
+  interleaved reading does not by itself meet the `components` gate.
 
-### 🔴 Open - RF75 *As built (part H)* still says gate 4 is met, from a page that had disposed its session
+### 🟡 Fixed - RF75 *As built (part H)* still says gate 4 is met, from a page that had disposed its session
 
 - **Severity:** Low
 - **Confidence:** High
@@ -3052,6 +3062,9 @@ RF67 are verified.
 - **Recommendation:** Keep the historical figure and add "(of a disposed session; with the session
   kept, 6.05 MB, not met: *Where the create-1k time goes*)", as the gate-3 table in part C1 did for
   its rows.
+- **Fix:** *As built (part H)*'s checkpoint line keeps the historical figure and adds that it is of
+  a page that had disposed its session, and that with the session kept the JS heap is 6.05 MB, 1.29x
+  React's, so gate 4 is not met, pointing to *As built (part C1)*, *Where the create-1k time goes*.
 
 ## Verification 2026-12-10 10:52
 
@@ -3075,3 +3088,12 @@ Verified RF68 to RF73 (commits `2511d30c`, `b39c6cb4`, `3ac65b90`, `8b42704e`, `
 | --- | --- | --- | --- |
 | RF74 | Low | Medium | Interleaved `components` ratios spread wider than D13's table says; `root` above its 4x gate in all five runs here |
 | RF75 | Low | High | *As built (part H)* still says gate 4 is met, from a page that disposed its session |
+
+### Fixes (2026-12-10, RF74 and RF75)
+
+Both findings are fixed and await verification by the reviewer.
+
+| ID | Status | Fix |
+| --- | --- | --- |
+| RF74 | 🟡 Fixed | 14 interleaved runs: `components` `labels` 3.5 to 4.55x and `root` 3.97 to 5.37x, above 4x in 11 of 14; the design, tasks and README say it straddles the gate |
+| RF75 | 🟡 Fixed | *As built (part H)*'s gate-4 line says its figure is of a disposed session and points to the 6.05 MB live-session figure |

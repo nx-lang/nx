@@ -246,8 +246,9 @@
       unwrapped scalars in `SinkValue` pay off, measured and recorded. *The table is in As built
       (part C1); on the harness's isolated steps `question-flow` and `components` are above their
       gates; on the interleaved measurement the stage 1 figures came from (`bench/run.mjs
-      --interleave`) `large-catalog` and `question-flow` are met and `components` `root` is at
-      its 4x gate; the two tracked `rows` targets are missed. Open questions 15 and 16 ask the
+      --interleave`) `large-catalog` and `question-flow` are met and `components` straddles its
+      4x gate on a shared machine (`root` 3.97 to 5.37x, above 4x in 11 of 14 runs; RF74); the
+      two tracked `rows` targets are missed. Open questions 15 and 16 ask the
       owner which reading the gates take and whether the misses are accepted. Unwrapped scalars: bounded from the profile at 2.7%, not
       adopted.*
 - [x] 11.6 The design's *Findings for Rust*: each variant that paid off, with numbers; README notes.

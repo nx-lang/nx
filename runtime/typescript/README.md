@@ -980,10 +980,12 @@ alone, and `evaluateFunction` alone in an isolate runs up to twice as fast as it
 that has also run the session engine, which is every host that renders. `node bench/run.mjs
 --interleave` (after a build) measures the ratio where both run: for each root with both rows it
 warms the two in turn and samples them in turn in one isolate, in each of 5 isolates
-(`--isolates`), and reports the median of the isolates' ratios with the least and the largest. Three
-runs on a shared 4-core container, Node 22.23: `large-catalog` 0.76 to 0.80x, `question-flow` 1.52 to
-1.67x, `components` `labels` 3.5 to 3.6x and `root` 4.0x (single isolates from 3.1x to 6.2x). The
-JSON goes to `bench/out/render-ratio.json`.
+(`--isolates`), and reports the median of the isolates' ratios with the least and the largest. Over
+14 runs on a shared 4-core container, Node 22.23: `large-catalog` 0.76 to 0.84x, `question-flow` 1.52
+to 1.67x, `components` `labels` 3.5 to 4.55x and `root` 3.97 to 5.37x (single isolates from 2.8x to
+13.4x). A root of a few microseconds moves by more than a gate's margin on a shared machine:
+`components` straddles its 4x gate, and `root` was above it in 11 of the 14 runs. The JSON goes to
+`bench/out/render-ratio.json`.
 
 **Comparing two revisions.** `bench:compare` answers whether a change made a call slower. It
 reads the base revision's committed build (`dist/src`) and its corpus images from Git, the merge

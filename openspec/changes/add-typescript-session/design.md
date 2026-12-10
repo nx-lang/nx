@@ -910,7 +910,9 @@ script needs to drop by about 10 ms: the sink's DOM work (the spike is a first c
 template clone and path walk) and C1's engine work, not the sink alone.
 The remaining seven rows cannot be judged until C2: the sdk-wasm column, the same tree with a flush
 through WebAssembly, is at about 1.2 to 2 on them, select the worst. Memory, as the JS heap, meets
-gate 4 (4.20 MB to React's 4.68), though for a first build only.
+gate 4 (4.20 MB to React's 4.68), though for a first build only, and of a page that had disposed
+its session: with the session of the build kept alive, as a page keeps it, the JS heap is 6.05 MB,
+1.29x React's, and gate 4 is not met (*As built (part C1)*, *Where the create-1k time goes*; RF75).
 
 *Owner decision at the checkpoint (2026-12-10):* proceed to part B1 and keep the gate as written.
 Part C1 is the part meant to cut the engine's script time; if part C2's gate run still misses, the
@@ -1650,7 +1652,7 @@ medians of 150 samples in the middle isolate of 3.
 | --- | --- | --- | --- |
 | `renderOnce` / `evaluateFunction`, `large-catalog`, the two in turn in one isolate (`bench/run.mjs --interleave`) | 1.45 to 1.53x | 0.76 to 0.80x (606 µs / 754 µs) | 1.3x / 1.1x: met |
 | the same, `question-flow` `definition` | 3.30x | 1.52 to 1.67x (269 / 161 µs) | 2.0x / 1.5x: gate met |
-| the same, `components` `labels` and `root` | 5.4 to 7.5x | 3.5 to 3.6x and 4.0x (7.09 / 1.99 µs, 11.6 / 2.93 µs) | 4x / 3x: `labels` under the gate, `root` at it |
+| the same, `components` `labels` and `root` | 5.4 to 7.5x | 3.5 to 4.6x and 4.0 to 5.4x over 14 runs (7.09 / 1.99 µs, 11.6 / 2.93 µs in one) | 4x / 3x: both straddle the gate; `root` above it in 11 of 14 runs |
 | `large-catalog`, the harness's steps (each alone in its isolate) | 2.24x (2.13 ms / 952 µs) | 0.57x (771 µs / 1.35 ms) | |
 | `question-flow`, the harness's steps | 10.4x (1.36 ms / 131 µs) | 2.41x (386 / 160 µs) | above the 2.0x gate |
 | `components`, the harness's steps | 38x and 31x (124 / 3.25 µs, 148 / 4.82 µs) | 7.9x and 6.7x (15.9 / 2.01 µs, 15.9 / 2.36 µs) | above the 4x gate |
@@ -1670,9 +1672,18 @@ three such runs (150 samples) and the times of the last; single isolates gave 0.
 1.46 to 1.80x, 3.1 to 4.7x for `labels` and 3.3 to 6.2x for `root`. An earlier text of this table
 had 0.70x, 1.51x, 3.5x and 3.4x from a script that was not committed; the mode reproduces the
 first three and puts `components` `root` at 4.0x (3.97, 3.99 and 4.01 in the three runs), on the
-gate and not under it. On the interleaved reading the `large-catalog` and `question-flow` gates
-are met and `components` is at its gate; on the harness's own steps the two small programs are
-above their gates. Which reading the gate takes is the owner's (open question 15).
+gate and not under it. *The spread (RF74).* Three runs understate it. Over 14 runs on this shared
+container (the three above, the review's five at `ace116f4` and six more at `d1fbf507`, 150
+samples each but one), `components` `labels` was 3.5 to 4.55x (above 4x in 6 of the 14) and
+`root` 3.97 to 5.37x (above 4x in 11 of the 14: 4.27, 4.52, 4.06, 4.56, 4.20 in the review's runs,
+4.49, 4.49, 5.00, 4.03, 5.37, 4.26 in the last six); single isolates ranged from 2.8 to 11.4x for
+`labels` and 3.6 to 13.4x for `root`, and `evaluateFunction` alone moved from 1.8 to 5.5 µs between
+runs. For a root of a few microseconds the ratio on a shared machine moves by more than the gate's
+margin, so `components` straddles the 4x gate and its root is more often above it than on it;
+`large-catalog` (0.76 to 0.84x) and `question-flow` (1.52 to 1.67x) stay where the table puts them
+in every run. On the interleaved reading the `large-catalog` and `question-flow` gates are met and
+`components` straddles its gate, `root` mostly above it; on the harness's own steps the two small
+programs are above their gates. Which reading the gate takes is the owner's (open question 15).
 
 A select on `rows` re-runs every row, since each row's
 class reads the selected id; 0.15 ms is the cost of two rows, and reaching it needs the row's
@@ -1861,7 +1872,7 @@ change, and the Rust runtime may already do some.
 - *`renderOnce` with no batch and no mirror.* The value read from the op log with a cached plan
   per template, and a commit that only checks, with the templates found encodable remembered per
   schema: `renderOnce` over `evaluateFunction` from 1.5x to 0.8x on `large-catalog`, 3.3x to 1.5
-  to 1.7x on `question-flow`, about 6x to 3.5 to 4.0x on `components`; the least heap of a 4,990-row render from
+  to 1.7x on `question-flow`, about 6x to 3.5 to 5.4x on `components` (the spread of 14 runs); the least heap of a 4,990-row render from
   89 MB to 55.
 - *Reference-first equality* was already there in both runtimes' shape and measures nothing more.
 - *What does not carry:* about half of the in-page script gap was V8's, not the engine's design. A
@@ -1967,10 +1978,12 @@ review thread and wait for the owner's confirmation.
     times the two in turn in one isolate. `evaluateFunction` alone runs about twice as fast as it
     does in an isolate that has run the session engine, so the two readings differ by that much on
     small roots: `question-flow` 2.41x alone and 1.52 to 1.67x interleaved (gate 2.0x),
-    `components` 6.7 to 7.9x alone and 3.5 to 4.0x interleaved (gate 4x). **Recommended:** the
+    `components` 6.7 to 7.9x alone and 3.5 to 5.4x interleaved over 14 runs (gate 4x). **Recommended:** the
     interleaved mode, the median of 5 isolates: a host that renders has loaded and run both, the
     stage 1 figures the gates were set from were taken that way, and it is now reproducible from
-    the repository. On it `components` `root` is at 4.0x, on the gate, which question 16 covers.
+    the repository. On it `components` straddles the gate on a shared machine: `root` was 3.97 to
+    5.37x and above 4x in 11 of 14 runs, `labels` 3.5 to 4.55x (RF74), which question 16 covers.
+    Choosing this reading does not by itself meet the `components` gate.
 16. **Are part C1's misses accepted (RF71, RF72)?** D12's rule keeps the change open until the
     owner accepts a miss in writing in *As built*. *Pending the owner's decision on gate 3.* The
     misses, with their numbers in *As built (part C1)*:
@@ -1982,7 +1995,8 @@ review thread and wait for the owner's confirmation.
     - *Gate 4 on the JS heap:* 6.05 MB with the session of 1,000 rows alive against React's 4.68.
       The 4.10 MB reported before was of a page that had disposed its session.
     - *D13:* on the harness's isolated steps `question-flow` (2.41x) and `components` (6.7 to
-      7.9x) are above their gates; interleaved, `components` `root` is at 4.0x. The tracked `rows`
+      7.9x) are above their gates; interleaved, `components` straddles its gate (`root` 3.97 to 5.37x,
+      above 4x in 11 of 14 runs; `labels` 3.5 to 4.55x). The tracked `rows`
       figures (a first build in the page at half React's script, a select under 0.15 ms) are
       missed and are not gates.
     - *Task 11.1's per-instance bitmask* was not built and is moved to D10's *Later*.
